@@ -52,5 +52,11 @@ state implementation. The import form is visible but uploads are rejected.
 Concordance fixture occurrences cover only selected sample identities, so some
 illustrative Browse rows open an empty Concordance.
 
-Verdict: pending live learner reaction. No composition or navigation decision
-has been resolved and no accepted product documentation has been changed.
+Verdict: the learner selected **C — Working desk** and confirmed navigation,
+compact disclosure, and action hierarchy. The canonical decision lives only in
+the [ticket resolution](https://github.com/justin-hayes/mouseion/issues/1571#issuecomment-6060437210).
+The compact capture is exploratory: the final agreement keeps deck status and
+Prepare/Download visible while collapsing supporting notes; this refinement is
+recorded in the resolution, not implemented here. Accepted product documentation
+and production code remain unchanged. Exceptional navigation/recovery is now a
+separate [decision ticket](https://github.com/justin-hayes/mouseion/issues/1578).
