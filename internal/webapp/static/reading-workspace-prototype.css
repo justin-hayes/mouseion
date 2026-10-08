@@ -1,0 +1,61 @@
+/* THROWAWAY composition only. The actual Mouseion stylesheet owns controls,
+   fonts, palette, focus, responsive tables, shell, and native disclosures. */
+.workspace-prototype #main-content { padding-bottom: 10rem; }
+.prototype-notice { color: var(--mouseion-color-text-muted); font-size: 13px; margin-block: 0 1.5rem; }
+.prototype-browse { min-width: 0; }
+.prototype-browse-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.prototype-browse-heading h2 { margin-bottom: 0; }
+.workspace-prototype .prototype-browse .vocabulary-scope { border: 0; padding: 0; margin-block: .5rem 1rem; background: transparent; color: var(--mouseion-color-text-muted); font-size: 13px; }
+.workspace-prototype .prototype-browse .vocabulary-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem 1rem; margin-block: 1rem; border-block: 1px solid var(--mouseion-color-border); padding-block: .75rem; }
+.workspace-prototype .prototype-browse .vocabulary-filter > label:first-of-type,
+.workspace-prototype .prototype-browse .vocabulary-filter > .input { grid-column: 1; margin: 0; width: 100%; min-width: 0; }
+.workspace-prototype .prototype-browse .vocabulary-filter > p { grid-column: 1 / -1; font-size: 13px; margin: 0; }
+.workspace-prototype .prototype-browse .vocabulary-filter > label:nth-of-type(2) { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.workspace-prototype .prototype-browse .vocabulary-filter > span { display: none; }
+.workspace-prototype .prototype-browse .vocabulary-filter > button { grid-column: 2; grid-row: 2; }
+.workspace-prototype .prototype-browse a.vocabulary-lemma-link { display: inline-flex; align-items: center; min-height: 44px; }
+.workspace-prototype .prototype-browse td small { display: block; }
+.workspace-prototype .prototype-browse #vocabulary-results-heading { font-size: 16px; }
+.workspace-prototype .prototype-browse #vocabulary-browse-results > p { font-size: 13px; color: var(--mouseion-color-text-muted); }
+.workspace-prototype[data-prototype-variant="B"] .journey-book--goal { grid-template-columns: 8rem minmax(0, 1fr) minmax(12rem, 18rem); }
+.workspace-prototype[data-prototype-variant="B"] .journey-book--goal .journey-book__cover,
+.workspace-prototype[data-prototype-variant="B"] .journey-book--goal .book-cover-media { width: 8rem; }
+.workspace-prototype[data-prototype-variant="B"] .journey-goal { margin-bottom: 2rem; }
+.workspace-prototype[data-prototype-variant="C"] .journey-book--goal { grid-template-columns: 4.5rem minmax(0, 1fr); gap: 1.5rem; }
+.workspace-prototype[data-prototype-variant="C"] .journey-book--goal .journey-book__cover,
+.workspace-prototype[data-prototype-variant="C"] .journey-book--goal .book-cover-media { width: 4.5rem; }
+.workspace-prototype[data-prototype-variant="C"] .journey-book__title { font-size: 31px; }
+.workspace-prototype[data-prototype-variant="C"] .journey-book__author { font-size: 16px; }
+.workspace-prototype[data-prototype-variant="C"] .journey-book__lifecycle { margin-top: .5rem; }
+.workspace-prototype[data-prototype-variant="C"] .journey-goal { margin-bottom: 1.5rem; }
+.prototype-desk { display: grid; grid-template-columns: minmax(0, 1fr) 16rem; gap: 2rem; align-items: start; }
+.prototype-desk > .prototype-browse { grid-column: 1; grid-row: 1; width: 100%; }
+.prototype-desk > .prototype-desk-margin { grid-column: 2; grid-row: 1; min-width: 0; width: 100%; border-inline-start: 2px solid var(--mouseion-color-border); padding-inline-start: 1rem; color: var(--mouseion-color-text-muted); font-size: 13px; }
+.prototype-desk-margin .reading-note + .reading-note { margin-top: 1.5rem; }
+.prototype-desk-margin h2 { font: 650 13px/1.4 var(--mouseion-font-application); margin-bottom: .25rem; }
+.prototype-desk-margin p { margin-bottom: .5rem; }
+.prototype-desk-margin .button { max-width: 100%; white-space: normal; }
+.prototype-switcher { position: fixed; z-index: 20; bottom: 1rem; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 1rem); padding: .5rem .75rem; border: 2px solid var(--mouseion-color-control-border); border-radius: 6px; background: var(--mouseion-color-surface-raised); box-shadow: 0 4px 20px #17232d30; font-size: 13px; }
+.prototype-switcher-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; }
+.prototype-switcher-row button { min-width: 44px; }
+.prototype-switcher-row label { display: flex; align-items: center; gap: .5rem; margin: 0; }
+.prototype-switcher-row select { width: auto; font-size: 13px; }
+.prototype-switcher details summary { min-height: 32px; justify-content: center; }
+.prototype-switcher details p { max-width: 65ch; margin: .5rem; }
+@media (max-width: 60rem) { .prototype-desk { grid-template-columns: minmax(0, 1fr); } .prototype-desk > .prototype-desk-margin { grid-column: 1; grid-row: 1; } .prototype-desk > .prototype-browse { grid-row: 2; } }
+@media (max-width: 40rem) {
+  .workspace-prototype[data-prototype-variant="B"] .journey-book--goal,
+  .workspace-prototype[data-prototype-variant="C"] .journey-book--goal { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); column-gap: 1rem; }
+  .workspace-prototype[data-prototype-variant="B"] .journey-book--goal .journey-book__cover,
+  .workspace-prototype[data-prototype-variant="C"] .journey-book--goal .journey-book__cover,
+  .workspace-prototype[data-prototype-variant="B"] .journey-book--goal .book-cover-media,
+  .workspace-prototype[data-prototype-variant="C"] .journey-book--goal .book-cover-media { width: 3.5rem; }
+  .workspace-prototype .journey-book__title { font-size: 25px; }
+  .workspace-prototype[data-prototype-variant="C"] .journey-book__title { font-size: 25px; }
+  .workspace-prototype[data-prototype-variant="B"] .journey-book--goal .journey-book__evidence { grid-column: 1 / -1; margin-top: 1rem; }
+  .workspace-prototype .prototype-browse .vocabulary-filter { grid-template-columns: minmax(0, 1fr); }
+  .workspace-prototype .prototype-browse .vocabulary-filter > button { grid-column: 1; grid-row: auto; }
+  .prototype-switcher { bottom: .5rem; width: calc(100% - 1rem); }
+  .prototype-switcher-row label { width: 100%; justify-content: center; }
+  .prototype-switcher-row select { max-width: 70%; }
+}

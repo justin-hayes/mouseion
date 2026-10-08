@@ -52,7 +52,11 @@ func main() {
 		}
 	})
 	mux.Handle("/static/", webapp.StaticHandler())
-	mux.Handle("/", h)
+	// THROWAWAY: read comparison assets from disk for quick visual iteration.
+	prototypeAssets := http.StripPrefix("/static/", http.FileServer(http.Dir("internal/webapp/static")))
+	mux.Handle("GET /static/reading-workspace-prototype.css", prototypeAssets)
+	mux.Handle("GET /static/reading-workspace-prototype.js", prototypeAssets)
+	mux.Handle("/", readingWorkspacePrototype(h))
 	log.Print("mouseion fixture server listening")
 	log.Fatal((&http.Server{
 		Addr:              addr,

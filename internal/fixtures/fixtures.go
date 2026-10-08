@@ -519,6 +519,23 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 		{CanonicalLemma: "gehen", UPOS: "VERB", OccurrenceCount: 5, AcrossBooksOccurrenceCount: 8, Generated: true},
 		{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 2, Known: true, InBookDeck: true},
 	}
+	// THROWAWAY: illustrative dense inventory for layout/paging reactions, not NLP
+	// output, observed book evidence, or the current reading's frozen snapshot.
+	for i, item := range strings.Fields("weg/NOUN tag/NOUN kommen/VERB sehen/VERB sagen/VERB zeit/NOUN mensch/NOUN wissen/VERB machen/VERB bleiben/VERB stehen/VERB finden/VERB leben/VERB denken/VERB hand/NOUN auge/NOUN jahr/NOUN gehen/VERB lassen/VERB welt/NOUN geben/VERB nehmen/VERB kind/NOUN alt/ADJ gut/ADJ klein/ADJ groß/ADJ lang/ADJ neu/ADJ heute/ADV wieder/ADV immer/ADV dort/ADV hier/ADV zurück/ADV vielleicht/ADV plötzlich/ADJ allein/ADV leise/ADJ wirklich/ADJ erzählen/VERB fragen/VERB antworten/VERB") {
+		parts := strings.Split(item, "/")
+		lemma, upos := parts[0], parts[1]
+		if lemma == "gehen" {
+			continue
+		}
+		rows = append(rows, domain.VocabularyBrowseRow{CanonicalLemma: lemma, UPOS: upos, OccurrenceCount: int64(50 - i), AcrossBooksOccurrenceCount: int64(180 - i*3), Known: i%7 == 0, Reserved: i%9 == 0, InBookDeck: i%11 == 0})
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].OccurrenceCount != rows[j].OccurrenceCount {
+			return rows[i].OccurrenceCount > rows[j].OccurrenceCount
+		}
+		return rows[i].CanonicalLemma < rows[j].CanonicalLemma
+	})
+	inventoryTotal := int64(len(rows))
 	if !query.IncludeAll {
 		filtered := rows[:0]
 		for _, row := range rows {
@@ -539,12 +556,14 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 		rows = filtered
 	}
 	page.Total = int64(len(rows))
-	page.InventoryTotal = 2
-	page.ScopedInventoryTotal = 2
+	page.InventoryTotal = inventoryTotal
+	page.ScopedInventoryTotal = inventoryTotal
 	lastPage := max(1, int((page.Total+24)/25))
 	if page.Page > lastPage {
 		page.Page = lastPage
 	}
+	start := (page.Page - 1) * 25
+	rows = rows[start:min(start+25, len(rows))]
 	count, selected, err := s.VocabularyBrowseSelectionState(ctx, owner, language, rows)
 	if err != nil {
 		return domain.VocabularyBrowsePage{}, err

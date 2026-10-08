@@ -148,5 +148,10 @@ browser-smoke-webkit:
 dev: go-tmp
 	go run ./cmd/server
 
+# THROWAWAY: Reading workspace comparison; fixture data only, no database.
+.PHONY: prototype-reading
+prototype-reading: go-tmp
+	MOUSEION_FIXTURE_ADDR=127.0.0.1:8107 go run ./cmd/fixtureserver
+
 clean:
 	rm -rf bin .pytest_cache .ruff_cache nlp/src/mouseion_nlp.egg-info
