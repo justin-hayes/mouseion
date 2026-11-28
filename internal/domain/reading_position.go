@@ -34,7 +34,7 @@ type PagePlace struct {
 	Page, Count int
 }
 
-// Percent is the whole percentage shown for the position, rounded down so a
+// Percent is the whole percentage shown for the position, floored so a
 // position of 99.6% never reads as 100%.
 func (p ReadingPosition) Percent() int {
 	// The stored fraction has six decimals, so scaling to millionths is exact

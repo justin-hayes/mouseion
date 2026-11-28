@@ -466,9 +466,6 @@
   .inline {
     display: inline;
   }
-  .rounded {
-    border-radius: 0.25rem;
-  }
   .alert-error {
     border-color: var(--color-error);
     color: var(--color-error-content);
@@ -498,10 +495,6 @@
   .btn-primary {
     --btn-color: var(--color-primary);
     --btn-fg: var(--color-primary-content);
-  }
-  .btn-secondary {
-    --btn-color: var(--color-secondary);
-    --btn-fg: var(--color-secondary-content);
   }
 }
 @layer components {
