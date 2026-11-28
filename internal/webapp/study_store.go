@@ -30,6 +30,12 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// ListStudyBoostsForBook is the Book's active Boosts, most recent first,
 	// with how many of each one's items are in study.
 	ListStudyBoostsForBook(ctx context.Context, owner, bookID string) ([]domain.BoostProgress, error)
+	// ListStudyBoosts is the language's active Boosts, most recent first, with
+	// their Book's title and how many of each one's items are in study.
+	ListStudyBoosts(ctx context.Context, owner, language string) ([]domain.BoostProgress, error)
+	// EndStudyBoost ends the language's active Boost as removed and leaves Study
+	// progress alone. A Boost that is not active is domain.ErrNotFound.
+	EndStudyBoost(ctx context.Context, owner, language, boostID string, now time.Time) error
 	// CountStudyReviewsDue is how many reviews are still due on the Study day
 	// containing now: the count Today's finish line holds, read as one count.
 	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)

@@ -21,6 +21,8 @@ func studyBoostScenarios() []Scenario {
 		{Name: "an item's Boost Book is its most recent active Boost's", Run: boostBookOfItemScenario},
 		{Name: "the study stream puts active Boosts first, round-robin from the most recent, and drops items in study", Run: boostStreamScenario},
 		{Name: "a Book's Boosts list most recent first with how many items are in study", Run: boostProgressScenario},
+		{Name: "a language lists its active Boosts with their Book's title, and removing one ends it and leaves Study progress alone", Run: boostRemoveScenario},
+
 		{Name: "removing a Book from Reading ends its Boosts and leaves Study progress alone", Run: boostRemovedWithBookScenario},
 		{Name: "a refused Remove of the Current reading leaves its Boosts active", Run: boostRefusedRemoveEndsNothingScenario},
 		{Name: "finishing or ending the Current reading leaves its Boosts active", Run: boostSurvivesFinishAndEndScenario},
@@ -225,6 +227,61 @@ func boostBookOfItemScenario(t *testing.T, h Harness) {
 	book, err = h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("haus"))
 	require.NoError(t, err)
 	assert.Empty(t, book, "no active Boost, no Boost Book")
+}
+
+func boostRemoveScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	first := boostBook(t, h, 3)
+	second := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Zug", Lemma: "zug", UPOS: "NOUN"}}})
+	older, err := h.StudyBoosts().StartStudyBoost(owner, first, "", studyBoostDay)
+	require.NoError(t, err)
+	newer, err := h.StudyBoosts().StartStudyBoost(owner, second, "", studyBoostDay.Add(time.Hour))
+	require.NoError(t, err)
+	introducedStudyWord(t, h, owner, studyNoun("haus"))
+
+	boosts, err := h.StudyBoosts().ListStudyBoosts(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, boosts, 2)
+	assert.Equal(t, []string{newer.ID, older.ID}, []string{boosts[0].ID, boosts[1].ID}, "every active Boost of the language, most recent first")
+	assert.Equal(t, second, boosts[0].BookID)
+	assert.NotEmpty(t, boosts[0].BookTitle)
+	assert.Equal(t, 1, boosts[1].InStudy)
+	assert.Equal(t, 5, boosts[1].Total)
+	elsewhere, err := h.StudyBoosts().ListStudyBoosts(owner, "it")
+	require.NoError(t, err)
+	assert.Empty(t, elsewhere, "another language lists none")
+	none, err := h.StudyBoosts().ListStudyBoosts(h.Seeds().OtherOwner(), Language)
+	require.NoError(t, err)
+	assert.Empty(t, none, "another learner lists none")
+
+	stream, err := h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, stream.Boosts, 2)
+	progressBefore, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.ErrorIs(t, h.StudyBoosts().EndStudyBoost(owner, "it", older.ID, studyBoostDay.Add(2*time.Hour)), domain.ErrNotFound, "another language's Remove is not found")
+	require.ErrorIs(t, h.StudyBoosts().EndStudyBoost(h.Seeds().OtherOwner(), Language, older.ID, studyBoostDay.Add(2*time.Hour)), domain.ErrNotFound, "another learner's Remove is not found")
+	require.NoError(t, h.StudyBoosts().EndStudyBoost(owner, Language, older.ID, studyBoostDay.Add(2*time.Hour)))
+
+	stream, err = h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Len(t, stream.Boosts, 1, "a removed Boost's words return to the usual order")
+	boosts, err = h.StudyBoosts().ListStudyBoosts(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, boosts, 1)
+	assert.Equal(t, newer.ID, boosts[0].ID, "a removed Boost is no longer listed")
+	forBook, err := h.StudyBoosts().ListStudyBoostsForBook(owner, first)
+	require.NoError(t, err)
+	assert.Empty(t, forBook, "nor on its Book")
+	progressAfter, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, progressBefore, progressAfter, "removing a Boost leaves Study progress alone")
+	require.ErrorIs(t, h.StudyBoosts().EndStudyBoost(owner, Language, older.ID, studyBoostDay.Add(3*time.Hour)), domain.ErrNotFound, "a Boost already ended is not found")
+
+	again, err := h.StudyBoosts().StartStudyBoost(owner, first, "", studyBoostDay.Add(4*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hund", "w01", "w02", "w03"}, boostLemmas(again), "the removed Boost's items can be boosted again")
 }
 
 func boostStreamLemmas(ordered []domain.StudyCandidate) []string {

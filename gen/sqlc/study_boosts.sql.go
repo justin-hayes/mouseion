@@ -8,7 +8,39 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const endStudyBoost = `-- name: EndStudyBoost :execrows
+UPDATE study_boost
+   SET ended_at = $1, end_reason = $2::text
+ WHERE owner_id = $3 AND id = $4::uuid
+   AND language = $5::text AND ended_at IS NULL
+`
+
+type EndStudyBoostParams struct {
+	EndedAt   pgtype.Timestamptz
+	EndReason string
+	Owner     string
+	Boost     string
+	Language  string
+}
+
+// Ends the learner's active Boost of the language as removed; nothing else changes.
+func (q *Queries) EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endStudyBoost,
+		arg.EndedAt,
+		arg.EndReason,
+		arg.Owner,
+		arg.Boost,
+		arg.Language,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const endStudyBoostsOfBook = `-- name: EndStudyBoostsOfBook :exec
 UPDATE study_boost
@@ -332,6 +364,64 @@ func (q *Queries) ListStudyBoostProgressForBook(ctx context.Context, arg ListStu
 			&i.ID,
 			&i.Language,
 			&i.BookID,
+			&i.CreatedAt,
+			&i.Total,
+			&i.InStudy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyBoostProgressForLanguage = `-- name: ListStudyBoostProgressForLanguage :many
+SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
+       count(*)::int AS total, count(p.id)::int AS in_study
+  FROM study_boost b
+  JOIN books k ON k.owner_id = b.owner_id AND k.id = b.book_id
+  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
+  LEFT JOIN study_progress p ON p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
+   AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
+ WHERE b.owner_id = $1 AND b.language = $2::text AND b.ended_at IS NULL
+ GROUP BY b.id, b.language, b.book_id, k.title, b.created_at
+ ORDER BY b.created_at DESC, b.id DESC
+`
+
+type ListStudyBoostProgressForLanguageParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyBoostProgressForLanguageRow struct {
+	ID        string
+	Language  string
+	BookID    string
+	BookTitle string
+	CreatedAt time.Time
+	Total     int
+	InStudy   int
+}
+
+// The language's active Boosts, most recent first, with their Book's title and
+// how many of each one's items are in study.
+func (q *Queries) ListStudyBoostProgressForLanguage(ctx context.Context, arg ListStudyBoostProgressForLanguageParams) ([]ListStudyBoostProgressForLanguageRow, error) {
+	rows, err := q.db.Query(ctx, listStudyBoostProgressForLanguage, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyBoostProgressForLanguageRow{}
+	for rows.Next() {
+		var i ListStudyBoostProgressForLanguageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Language,
+			&i.BookID,
+			&i.BookTitle,
 			&i.CreatedAt,
 			&i.Total,
 			&i.InStudy,

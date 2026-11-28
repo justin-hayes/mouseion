@@ -47,7 +47,9 @@ type Boost struct {
 // BoostProgress is an active Boost with how many of its items are in study.
 type BoostProgress struct {
 	ID, Language, BookID string
-	CreatedAt            time.Time
+	// BookTitle is the Book's title. Only the language-wide list fills it.
+	BookTitle string
+	CreatedAt time.Time
 	// InStudy is how many items have a Study progress row, withdrawn or not.
 	InStudy int
 	// Total is the number of items the Boost lists.

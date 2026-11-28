@@ -147,6 +147,38 @@ func (s *PostgresStore) GetStudyBoostBook(ctx context.Context, owner string, ite
 	return bookID, nil
 }
 
+// ListStudyBoosts returns the language's active Boosts, most recent first, each
+// with its Book's title and how many of its items are in study.
+func (s *PostgresStore) ListStudyBoosts(ctx context.Context, owner, language string) ([]domain.BoostProgress, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyBoostProgressForLanguage(ctx, sqlcgen.ListStudyBoostProgressForLanguageParams{Owner: owner, Language: language})
+	if err != nil {
+		return nil, fmt.Errorf("list language Boosts: %w", err)
+	}
+	boosts := make([]domain.BoostProgress, len(rows))
+	for i, row := range rows {
+		boosts[i] = domain.BoostProgress{ID: row.ID, Language: row.Language, BookID: row.BookID, BookTitle: row.BookTitle, CreatedAt: row.CreatedAt, InStudy: row.InStudy, Total: row.Total}
+	}
+	return boosts, nil
+}
+
+// EndStudyBoost ends the language's active Boost as removed (ADR 0141 §4). Its
+// words already in study stay there; the rest return to the usual order. A Boost
+// that is not active, of another language or of another learner, or whose ID is
+// not an ID, is domain.ErrNotFound.
+func (s *PostgresStore) EndStudyBoost(ctx context.Context, owner, language, boostID string, now time.Time) error {
+	if !validUUID(boostID) {
+		return domain.ErrNotFound
+	}
+	ended, err := sqlcgen.New(s.pool).EndStudyBoost(ctx, sqlcgen.EndStudyBoostParams{Owner: owner, Boost: boostID, Language: language, EndedAt: pgTimeArgPtr(&now), EndReason: string(domain.BoostEndRemoved)})
+	if err != nil {
+		return fmt.Errorf("end Boost: %w", err)
+	}
+	if ended == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
 // listActiveStudyBoosts returns the language's active Boosts, the most recent
 // first, each as its remaining items in rank order: the items not in study and
 // not held by a report.
