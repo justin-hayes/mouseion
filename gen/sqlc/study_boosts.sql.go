@@ -14,8 +14,10 @@ const getStudyBoostBook = `-- name: GetStudyBoostBook :one
 SELECT b.book_id::text AS book_id
   FROM study_boost b
   JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
- WHERE b.owner_id = $1 AND b.ended_at IS NULL
-   AND i.language = $2::text AND i.item_kind = $3::text
+  JOIN books bk ON bk.owner_id = b.owner_id AND bk.id = b.book_id
+   AND bk.language_state = 'chosen' AND bk.language_tag = $1::text
+ WHERE b.owner_id = $2 AND b.ended_at IS NULL
+   AND i.language = $1::text AND i.item_kind = $3::text
    AND i.canonical_lemma = $4::text AND i.upos = $5::text
    AND i.lexical_discriminator = $6::text
  ORDER BY b.created_at DESC, b.id DESC
@@ -23,8 +25,8 @@ SELECT b.book_id::text AS book_id
 `
 
 type GetStudyBoostBookParams struct {
-	Owner                string
 	Language             string
+	Owner                string
 	ItemKind             string
 	CanonicalLemma       string
 	Upos                 string
@@ -32,11 +34,11 @@ type GetStudyBoostBookParams struct {
 }
 
 // The Book of the most recent active Boost that lists the item: the Book its
-// material is introduced in. No row when no active Boost lists it.
+// material is introduced in, when the Book is still in the item's language. No row when no active Boost lists it.
 func (q *Queries) GetStudyBoostBook(ctx context.Context, arg GetStudyBoostBookParams) (string, error) {
 	row := q.db.QueryRow(ctx, getStudyBoostBook,
-		arg.Owner,
 		arg.Language,
+		arg.Owner,
 		arg.ItemKind,
 		arg.CanonicalLemma,
 		arg.Upos,
