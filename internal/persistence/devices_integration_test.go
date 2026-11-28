@@ -90,3 +90,28 @@ func TestDeviceByUsernameAndLastSeenThrottle(t *testing.T) {
 		assert.True(t, record.Device.LastSeenAt.Equal(step.want), "at %v last seen = %v, want %v", step.at, record.Device.LastSeenAt, step.want)
 	}
 }
+
+func TestDevicesStoreReportsDatabaseFailuresAsErrors(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "store", store.Close)
+
+	_, err = store.CreateDevice(ctx, "00000000-0000-0000-0000-000000000000", "Palma", "palma-k3f9", "keyhash")
+	require.Error(t, err, "a Device for an unknown owner is refused")
+	require.NotErrorIs(t, err, auth.ErrDeviceUsernameTaken)
+
+	_, err = store.ListDevices(ctx, "not-a-uuid")
+	require.Error(t, err)
+
+	canceled, stop := context.WithCancel(ctx)
+	stop()
+	_, err = store.DeviceByUsername(canceled, "palma-k3f9")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, auth.ErrDeviceNotFound, "an outage is not an unknown Device")
+	err = store.RevokeDevice(canceled, "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-000000000000", time.Now())
+	require.Error(t, err)
+	require.NotErrorIs(t, err, auth.ErrDeviceNotFound, "an outage is not an unknown Device")
+}
