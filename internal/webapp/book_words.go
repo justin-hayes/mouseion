@@ -220,11 +220,16 @@ func bookDetailURL(bookID string) string {
 // there; any other form returns to Reading, so return_to is never an open
 // redirect.
 func bookActionRedirect(w http.ResponseWriter, r *http.Request, bookID, key, text string) {
-	location := readingPagePath(r.Context())
+	redirect(w, r, bookActionPath(r, bookID)+"?"+key+"="+url.QueryEscape(text))
+}
+
+// bookActionPath is where a Book action returns: the Book's detail page when
+// the form came from it, otherwise Reading.
+func bookActionPath(r *http.Request, bookID string) string {
 	if r.FormValue("return_to") == bookDetailURL(bookID) {
-		location = bookDetailURL(bookID)
+		return bookDetailURL(bookID)
 	}
-	redirect(w, r, location+"?"+key+"="+url.QueryEscape(text))
+	return readingPagePath(r.Context())
 }
 
 // bookWordsURL is the Book detail page at one page and prefix of its word list.

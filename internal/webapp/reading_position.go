@@ -21,7 +21,7 @@ var readingPositionRefusalCopy = map[domain.PositionRefusalError]string{
 	domain.ErrPositionPageCountTooLarge:   "That page count is too large. Enter the number of pages in the Book.",
 }
 
-// Query keys that carry a refused entry back to Book detail. They are prefixed
+// Query keys that carry a refused entry back to the page it came from. They are prefixed
 // because the word list already owns the "page" key.
 const (
 	positionPageKey      = "position_page"
@@ -78,7 +78,7 @@ func (h *Handler) withdrawReadingPosition(w http.ResponseWriter, r *http.Request
 
 // recordReadingPosition records the learner's page and page count, or
 // percentage, as a manual Position report for a Book in their Reading. A refusal
-// returns to the Book detail with its reason and the entered values, so the form
+// returns to the page the form came from (Book detail or Reading) with its reason and the entered values, so the form
 // is refilled.
 func (h *Handler) recordReadingPosition(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
@@ -97,7 +97,7 @@ func (h *Handler) recordReadingPosition(w http.ResponseWriter, r *http.Request) 
 			"error": {readingPositionRefusalCopy[refusal]}, positionPageKey: {input.Page},
 			positionPageCountKey: {input.PageCount}, positionPercentKey: {input.Percent},
 		}
-		redirect(w, r, bookDetailURL(bookID)+"?"+query.Encode())
+		redirect(w, r, bookActionPath(r, bookID)+"?"+query.Encode())
 		return
 	}
 	err = h.services.Store.Positions.RecordManualPosition(r.Context(), owner, bookID, entry, h.now())

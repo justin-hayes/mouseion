@@ -92,6 +92,12 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   digits, a page below 0 or
   past the page count, a percentage that is not a number or outside 0 to 100)
   redirects with its reason and keeps the input in the form.
+- **Current reading.** The Current reading hero at the top of Reading shows the
+  full position (or **No position yet**) and the same compact form, with the
+  same fields and prefilled page count. It posts to the same route without a
+  return target, so a success message or a refusal reason, with the input kept,
+  comes back on Reading. Entering a position there changes neither the role
+  nor the disposition.
 - **Remembered page count.** The form offers the page count of the Book's latest
   manual report that has one, which is not necessarily the latest report, so
   after a percentage entry the earlier count is still offered. The learner can

@@ -306,3 +306,72 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsAPosition(t *testing.T)
 	read := getAs(t, s.h, "/de/reading?history=read", s.cookies).Body.String()
 	assert.Contains(t, read, `data-reading-position="35"`)
 }
+
+func (s *studyHarness) recordFromReading(bookID string, form url.Values) *httptest.ResponseRecorder {
+	s.t.Helper()
+	form.Set("csrf_token", s.cookies[0].Value)
+	return perform(s.t, s.h, http.MethodPost, readingPositionURL(bookID), form, s.cookies)
+}
+
+func TestTheCurrentReadingTakesAPositionFromReadingAndReturnsThere(t *testing.T) {
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	_, err := s.store.StartCurrentReading(s.ctx, s.owner.ID, "de", bookID)
+	require.NoError(t, err)
+	before, err := s.store.GetBookDetail(s.ctx, s.owner.ID, bookID)
+	require.NoError(t, err)
+
+	reading := getAs(t, s.h, "/de/reading", s.cookies)
+	require.Equal(t, http.StatusOK, reading.Code)
+	assert.Contains(t, reading.Body.String(), "No position yet")
+	assert.Contains(t, reading.Body.String(), `action="`+readingPositionURL(bookID)+`"`)
+
+	response := s.recordFromReading(bookID, url.Values{"page": {"120"}, "page_count": {"340"}})
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location := response.Header().Get("Location")
+	parsed, err := url.Parse(location)
+	require.NoError(t, err)
+	assert.Equal(t, "/de/reading", parsed.Path)
+	assert.Equal(t, "Reading position recorded.", parsed.Query().Get("message"))
+
+	page := getAs(t, s.h, location, s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, "Reading position recorded.")
+	assert.Contains(t, body, "<strong>35%</strong>")
+	assert.Contains(t, body, "page 120 of 340")
+	assert.Contains(t, body, "entered by you")
+	assert.NotContains(t, body, "No position yet")
+	assert.Contains(t, body, `name="page_count" type="text" inputmode="numeric" autocomplete="off" value="340"`, "the remembered count is prefilled")
+
+	after, err := s.store.GetBookDetail(s.ctx, s.owner.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, before.Disposition, after.Disposition)
+	current, err := s.store.GetCurrentReading(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.True(t, current.IsActive())
+	assert.Equal(t, bookID, current.BookID)
+}
+
+func TestARefusedEntryOnTheCurrentReadingReturnsToReadingWithTheInput(t *testing.T) {
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	_, err := s.store.StartCurrentReading(s.ctx, s.owner.ID, "de", bookID)
+	require.NoError(t, err)
+
+	response := s.recordFromReading(bookID, url.Values{"page": {"400"}, "page_count": {"340"}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location := response.Header().Get("Location")
+	parsed, err := url.Parse(location)
+	require.NoError(t, err)
+	assert.Equal(t, "/de/reading", parsed.Path)
+	assert.Contains(t, parsed.Query().Get("error"), "The page must be from 0 to the page count")
+
+	page := getAs(t, s.h, location, s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, "The page must be from 0 to the page count")
+	assert.Contains(t, body, `id="current-reading-position-page" name="page" type="text" inputmode="numeric" autocomplete="off" value="400"`)
+	assert.Contains(t, body, `name="page_count" type="text" inputmode="numeric" autocomplete="off" value="340"`)
+	assert.Contains(t, body, "No position yet", "a refusal records nothing")
+}
