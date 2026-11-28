@@ -164,6 +164,20 @@ func (c StudyCandidate) frequency() int64 {
 type StudyStream struct {
 	Candidates []StudyCandidate
 	Coverage   StudyReadingCoverage
+	// Boosts is each active Boost's remaining items in rank order, the most
+	// recent Boost first. An item in study or held by a report is already left
+	// out, so it takes no Boost's turn.
+	Boosts [][]StudyItem
+}
+
+// BoostedItems returns every item on the stream's Boosts, so a reader that
+// reads only some candidates can include them.
+func (s StudyStream) BoostedItems() []StudyItem {
+	var items []StudyItem
+	for _, boost := range s.Boosts {
+		items = append(items, boost...)
+	}
+	return items
 }
 
 // Ordered returns the stream's candidates, with the given Idiom candidates
@@ -171,20 +185,62 @@ type StudyStream struct {
 func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 	all := make([]StudyCandidate, 0, len(s.Candidates)+len(idioms))
 	all = append(append(all, s.Candidates...), idioms...)
-	return OrderStudyStream(all, s.Coverage.BoostsCurrentReading())
+	return OrderStudyStream(all, s.Coverage.BoostsCurrentReading(), s.Boosts)
 }
 
-// OrderStudyStream returns the candidates in stream order. While boost is set
-// (the Current reading is below Target coverage) its words come first, by their
-// occurrences within it; every other candidate follows by frequency across the
-// To Read Books (an Idiom's count is its candidate count in the Corpus), then
-// by kind (words before Idioms) and key, so the order is deterministic. Without
-// the boost every candidate is ranked by frequency. Words and Idioms share the
-// one stream, with no tier for a part of speech (ADR 0137 §4). The input is not
-// modified.
-func OrderStudyStream(candidates []StudyCandidate, boost bool) []StudyCandidate {
-	ordered := append([]StudyCandidate{}, candidates...)
-	sort.SliceStable(ordered, func(i, j int) bool { return studyStreamBefore(ordered[i], ordered[j], boost) })
+// OrderStudyStream returns the candidates in stream order. The active boosts
+// come first (ADR 0141): each is a ranked item list, the most recent first, and
+// they interleave round-robin, each taking its next remaining item in rank order
+// in turn. An item on several boosts appears once, at its earliest position, and
+// an item that is not a candidate is passed over. Every other candidate follows.
+// While boost is set (the Current reading is below Target coverage) its words
+// come first among them, by their occurrences within it; then every candidate
+// follows by frequency across the To Read Books (an Idiom's count is its
+// candidate count in the Corpus), then by kind (words before Idioms) and key, so
+// the order is deterministic. Words and Idioms share the one stream, with no
+// tier for a part of speech (ADR 0137 §4). The input is not modified.
+func OrderStudyStream(candidates []StudyCandidate, boost bool, boosts [][]StudyItem) []StudyCandidate {
+	rest := append([]StudyCandidate{}, candidates...)
+	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j], boost) })
+	if len(boosts) == 0 {
+		return rest
+	}
+	ordered := boostedFirst(rest, boosts)
+	placed := make(map[StudyItem]bool, len(ordered))
+	for _, candidate := range ordered {
+		placed[candidate.StudyItem] = true
+	}
+	for _, candidate := range rest {
+		if !placed[candidate.StudyItem] {
+			ordered = append(ordered, candidate)
+		}
+	}
+	return ordered
+}
+
+// boostedFirst returns the candidates the boosts place, interleaved round-robin:
+// each boost in turn takes its next item that is a candidate and not yet placed.
+func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) []StudyCandidate {
+	byItem := make(map[StudyItem]StudyCandidate, len(candidates))
+	for _, candidate := range candidates {
+		byItem[candidate.StudyItem] = candidate
+	}
+	var ordered []StudyCandidate
+	placed := make(map[StudyItem]bool)
+	next := make([]int, len(boosts))
+	for took := true; took; {
+		took = false
+		for i, items := range boosts {
+			for next[i] < len(items) {
+				item := items[next[i]]
+				next[i]++
+				if candidate, ok := byItem[item]; ok && !placed[item] {
+					ordered, placed[item], took = append(ordered, candidate), true, true
+					break
+				}
+			}
+		}
+	}
 	return ordered
 }
 

@@ -316,6 +316,10 @@ type Querier interface {
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
+	// The remaining items of the language's active Boosts in stream order: the most
+	// recent Boost first, each in rank order. An item in study (a withdrawn
+	// progress row counts) or held by an open Wrong-word report is not remaining.
+	ListActiveStudyBoostItems(ctx context.Context, arg ListActiveStudyBoostItemsParams) ([]ListActiveStudyBoostItemsRow, error)
 	// The occurrences of one word's agreeing contexts, to count those a retired
 	// sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)

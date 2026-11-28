@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -83,21 +84,39 @@ func (s *PostgresStore) GetStudyStream(ctx context.Context, owner, language stri
 // GetStudyStreamAmong is GetStudyStream for the given identities only: it reads
 // just their candidates, so its cost follows the identities asked for.
 func (s *PostgresStore) GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error) {
-	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, identities)
-	return s.studyStream(ctx, owner, language, candidates, err)
+	language = canonicalization.NormalizeLanguage(language)
+	boosts, err := s.listActiveStudyBoosts(ctx, owner, language)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	// A Boosted word that is not ready keeps its turn in the order, so its
+	// candidate is read too; the batch passes over a word with no material.
+	stream := domain.StudyStream{Boosts: boosts}
+	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, append(slices.Clone(identities), stream.BoostedItems()...))
+	return s.withStudyCoverage(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
 }
 
-// studyStream pairs the candidates just read with the Current reading's
-// coverage, the one place a stream's ordering input is assembled.
+// studyStream pairs the candidates just read with the active Boosts and the
+// Current reading's coverage, the one place a stream's ordering input is
+// assembled.
 func (s *PostgresStore) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	coverage, err := s.GetStudyReadingCoverage(ctx, owner, language)
+	boosts, err := s.listActiveStudyBoosts(ctx, owner, canonicalization.NormalizeLanguage(language))
+	return s.withStudyCoverage(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
+}
+
+// withStudyCoverage adds the Current reading's coverage to the stream.
+func (s *PostgresStore) withStudyCoverage(ctx context.Context, owner, language string, stream domain.StudyStream, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	return domain.StudyStream{Candidates: candidates, Coverage: coverage}, nil
+	stream.Coverage, err = s.GetStudyReadingCoverage(ctx, owner, language)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	return stream, nil
 }
 
 // GetStudyReadingCoverage is how far the Current reading is toward Target

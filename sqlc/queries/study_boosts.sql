@@ -95,3 +95,24 @@ SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_i
  WHERE b.owner_id = sqlc.arg('owner') AND b.book_id = sqlc.arg('book') AND b.ended_at IS NULL
  GROUP BY b.id, b.language, b.book_id, b.created_at
  ORDER BY b.created_at DESC, b.id DESC;
+
+
+-- name: ListActiveStudyBoostItems :many
+-- The remaining items of the language's active Boosts in stream order: the most
+-- recent Boost first, each in rank order. An item in study (a withdrawn
+-- progress row counts) or held by an open Wrong-word report is not remaining.
+SELECT b.id::text AS boost_id, i.item_kind::text AS item_kind, i.canonical_lemma::text AS canonical_lemma,
+       i.upos::text AS upos, i.lexical_discriminator::text AS lexical_discriminator
+  FROM study_boost b
+  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
+ WHERE b.owner_id = sqlc.arg('owner') AND b.language = sqlc.arg('language')::text AND b.ended_at IS NULL
+   AND NOT EXISTS (
+     SELECT 1 FROM study_progress p
+      WHERE p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
+        AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator)
+   AND NOT EXISTS (
+     SELECT 1 FROM study_report r
+      WHERE r.owner_id = i.owner_id AND r.language = i.language AND r.item_kind = i.item_kind
+        AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
+        AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+ ORDER BY b.created_at DESC, b.id DESC, i.rank;

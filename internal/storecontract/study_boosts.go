@@ -18,6 +18,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a Boost skips words in study, held words and words on the Book's other Boosts, but not another Book's", Run: boostExclusionScenario},
 		{Name: "a Boost ranks the effective words, applying confirmed corrections", Run: boostEffectiveWordsScenario},
 		{Name: "a refused Boost says why and records nothing", Run: boostRefusalScenario},
+		{Name: "the study stream puts active Boosts first, round-robin from the most recent, and drops items in study", Run: boostStreamScenario},
 		{Name: "a Book's Boosts list most recent first with how many items are in study", Run: boostProgressScenario},
 	}
 }
@@ -178,4 +179,48 @@ func boostProgressScenario(t *testing.T, h Harness) {
 	none, err := h.StudyBoosts().ListStudyBoostsForBook(h.Seeds().OtherOwner(), book)
 	require.NoError(t, err)
 	assert.Empty(t, none, "another learner sees none")
+}
+
+func boostStreamLemmas(ordered []domain.StudyCandidate) []string {
+	lemmas := make([]string, len(ordered))
+	for i, candidate := range ordered {
+		lemmas[i] = candidate.CanonicalLemma
+	}
+	return lemmas
+}
+
+func boostStreamScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	older := boostBook(t, h, 2) // haus, hund, w01, w02
+	newer := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "Zeta", Lemma: "zeta", UPOS: "NOUN"}, {Surface: "Zeta", Lemma: "zeta", UPOS: "NOUN"}, {Surface: "Zeta", Lemma: "zeta", UPOS: "NOUN"},
+		{Surface: "Yak", Lemma: "yak", UPOS: "NOUN"}, {Surface: "Yak", Lemma: "yak", UPOS: "NOUN"},
+	}})
+	stream, err := h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, stream.Boosts, "no Boost, no Boosted items")
+
+	_, err = h.StudyBoosts().StartStudyBoost(owner, older, "", studyBoostDay)
+	require.NoError(t, err)
+	_, err = h.StudyBoosts().StartStudyBoost(owner, newer, "", studyBoostDay.Add(time.Minute))
+	require.NoError(t, err)
+	stream, err = h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"zeta", "haus", "yak", "hund", "w01", "w02"}, boostStreamLemmas(stream.Ordered(nil)),
+		"the most recent Boost leads, and the Boosts take turns in rank order")
+
+	// A word in study leaves its Boost, and takes no turn.
+	introducedStudyWord(t, h, owner, studyNoun("haus"))
+	stream, err = h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"zeta", "hund", "yak", "w01", "w02"}, boostStreamLemmas(stream.Ordered(nil))[:5])
+
+	// The bounded read keeps the Boosted words in the stream, asked for or not.
+	among, err := h.Study().GetStudyStreamAmong(owner, Language, []domain.StudyItem{studyNoun("w02")})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"zeta", "hund", "yak", "w01", "w02"}, boostStreamLemmas(among.Ordered(nil)))
+	other, err := h.Study().GetStudyStream(h.Seeds().OtherOwner(), Language)
+	require.NoError(t, err)
+	assert.Empty(t, other.Boosts, "another learner's Boosts are not read")
 }
