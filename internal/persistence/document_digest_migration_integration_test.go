@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math/rand/v2"
 	"path/filepath"
 	"testing"
 
@@ -46,11 +45,10 @@ func migrateApplicationTo(databaseURL string, version uint) (err error) {
 
 // zipMagicPadded returns n bytes that start with the ZIP magic, so a revision
 // of it is an EPUB for the backfill and large enough to span many samples.
-func zipMagicPadded(seed uint64, n int) []byte {
-	rng := rand.New(rand.NewPCG(seed, seed))
+func zipMagicPadded(seed, n int) []byte {
 	data := make([]byte, n)
 	for i := range data {
-		data[i] = byte(rng.UintN(256))
+		data[i] = byte((i*131 + seed*17 + i/251) & 0xff)
 	}
 	copy(data, []byte{0x50, 0x4b, 0x03, 0x04})
 	return data
