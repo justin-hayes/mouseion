@@ -377,6 +377,14 @@ func (h *postgresHarness) StartStudyBoost(owner, bookID, idiomIndexVersion strin
 	return h.store.StartStudyBoost(h.ctx, owner, bookID, idiomIndexVersion, now)
 }
 
+func (h *postgresHarness) ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error) {
+	return h.store.ListStudyBoosts(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) EndStudyBoost(owner, language, boostID string, now time.Time) error {
+	return h.store.EndStudyBoost(h.ctx, owner, language, boostID, now)
+}
+
 func (h *postgresHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
 	return h.store.ListStudyBoostsForBook(h.ctx, owner, bookID)
 }

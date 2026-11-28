@@ -170,7 +170,7 @@ type StudyStore interface {
 }
 
 // StudyBoostStore is the Boost surface under test: starting a Book's Boost
-// and listing its active ones.
+// listing its active ones and removing one.
 type StudyBoostStore interface {
 	// StartStudyBoost records a Boost of up to domain.BoostSize of the Book's
 	// most frequent items that are not in study, held or on the Book's other
@@ -180,6 +180,13 @@ type StudyBoostStore interface {
 	// ListStudyBoostsForBook returns the Book's active Boosts, most recent
 	// first, with how many of their items are in study.
 	ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error)
+	// ListStudyBoosts returns the language's active Boosts, most recent first,
+	// each with its Book's title and how many of its items are in study.
+	ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error)
+	// EndStudyBoost ends the language's active Boost as removed. Study progress
+	// is untouched. A Boost that is not active, of another language or of
+	// another learner is domain.ErrNotFound.
+	EndStudyBoost(owner, language, boostID string, now time.Time) error
 }
 
 // StudyProgressStore is the Study progress, batch and review-log surface under

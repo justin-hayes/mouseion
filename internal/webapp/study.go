@@ -63,8 +63,12 @@ type studyPageView struct {
 	// vocabulary wait for their first Study material.
 	FirstMaterial int
 	// Held is how many words are held by an open Wrong-word report.
-	Held      int
-	Withdrawn []string
+	Held int
+	// Boosts are the language's active Boosts, most recent first. BoostRemoved
+	// is true on the page a Remove returns to.
+	Boosts       []domain.BoostProgress
+	BoostRemoved bool
+	Withdrawn    []string
 	// NoSuitableContext names the words withdrawn because every context was
 	// reported as unsuitable or fails the sentence-quality gate (ADR 0135 §3).
 	// Their progress is kept, and they return when a new Book provides a context.
@@ -353,6 +357,10 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	if view.Held, err = h.studyHeldCount(ctx, owner, view.Language); err != nil {
 		return err
 	}
+	if view.Boosts, err = store.ListStudyBoosts(ctx, owner, view.Language); err != nil {
+		return err
+	}
+	view.BoostRemoved = r.URL.Query().Get("boost") == "removed"
 	if err := h.noteCorrections(ctx, owner, view, progress, now); err != nil {
 		return err
 	}

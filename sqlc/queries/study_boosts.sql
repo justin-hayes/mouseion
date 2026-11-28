@@ -95,3 +95,24 @@ SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_i
  WHERE b.owner_id = sqlc.arg('owner') AND b.book_id = sqlc.arg('book') AND b.ended_at IS NULL
  GROUP BY b.id, b.language, b.book_id, b.created_at
  ORDER BY b.created_at DESC, b.id DESC;
+
+-- name: ListStudyBoostProgressForLanguage :many
+-- The language's active Boosts, most recent first, with their Book's title and
+-- how many of each one's items are in study.
+SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
+       count(*)::int AS total, count(p.id)::int AS in_study
+  FROM study_boost b
+  JOIN books k ON k.owner_id = b.owner_id AND k.id = b.book_id
+  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
+  LEFT JOIN study_progress p ON p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
+   AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
+ WHERE b.owner_id = sqlc.arg('owner') AND b.language = sqlc.arg('language')::text AND b.ended_at IS NULL
+ GROUP BY b.id, b.language, b.book_id, k.title, b.created_at
+ ORDER BY b.created_at DESC, b.id DESC;
+
+-- name: EndStudyBoost :execrows
+-- Ends the learner's active Boost of the language as removed; nothing else changes.
+UPDATE study_boost
+   SET ended_at = sqlc.arg('ended_at'), end_reason = 'removed'
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('boost')::uuid
+   AND language = sqlc.arg('language')::text AND ended_at IS NULL;

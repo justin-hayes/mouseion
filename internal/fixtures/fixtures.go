@@ -117,6 +117,8 @@ type Store struct {
 	studySuperseded map[string]bool
 	// studyBoosts is every Boost of a Book, in order of creation.
 	studyBoosts []domain.Boost
+	// endedStudyBoosts names the Boosts that ended, by ID, and why.
+	endedStudyBoosts map[string]domain.BoostEnd
 	// studyFluencyContexts are the Fluency contexts of mature words and
 	// studyFluencyResponses the append-only answers to them.
 	studyFluencyContexts  []domain.FluencyContext
