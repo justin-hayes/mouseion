@@ -30,8 +30,7 @@ func (s *PostgresStore) ListStudyCandidates(ctx context.Context, owner, language
 	for _, row := range rows {
 		candidates = append(candidates, domain.StudyCandidate{
 			Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
-			InCurrentReading:    row.InCurrentReading,
-			PersonalOccurrences: row.PersonalOccurrences, CurrentReadingOccurrences: row.CurrentReadingOccurrences, ToReadOccurrences: row.ToReadOccurrences,
+			PersonalOccurrences: row.PersonalOccurrences, ToReadOccurrences: row.ToReadOccurrences,
 		})
 	}
 	return candidates, nil
@@ -66,8 +65,7 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 		identity := domain.StudyItem{Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator}
 		if wanted[identity] {
 			candidates = append(candidates, domain.StudyCandidate{
-				StudyItem: identity, InCurrentReading: row.InCurrentReading, PersonalOccurrences: row.PersonalOccurrences,
-				CurrentReadingOccurrences: row.CurrentReadingOccurrences, ToReadOccurrences: row.ToReadOccurrences,
+				StudyItem: identity, PersonalOccurrences: row.PersonalOccurrences, ToReadOccurrences: row.ToReadOccurrences,
 			})
 		}
 	}
@@ -75,7 +73,7 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 }
 
 // GetStudyStream is what orders the Study stream for the language: every
-// candidate and the Current reading's coverage.
+// candidate and the active Boosts.
 func (s *PostgresStore) GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error) {
 	candidates, err := s.ListStudyCandidates(ctx, owner, language)
 	return s.studyStream(ctx, owner, language, candidates, err)
@@ -93,57 +91,24 @@ func (s *PostgresStore) GetStudyStreamAmong(ctx context.Context, owner, language
 	// candidate is read too; the batch passes over a word with no material.
 	stream := domain.StudyStream{Boosts: boosts}
 	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, append(slices.Clone(identities), stream.BoostedItems()...))
-	return s.withStudyCoverage(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	stream.Candidates = candidates
+	return stream, nil
 }
 
-// studyStream pairs the candidates just read with the active Boosts and the
-// Current reading's coverage, the one place a stream's ordering input is
-// assembled.
+// studyStream pairs the candidates just read with the active Boosts, the one
+// place a stream's ordering input is assembled.
 func (s *PostgresStore) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
 	boosts, err := s.listActiveStudyBoosts(ctx, owner, canonicalization.NormalizeLanguage(language))
-	return s.withStudyCoverage(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
-}
-
-// withStudyCoverage adds the Current reading's coverage to the stream.
-func (s *PostgresStore) withStudyCoverage(ctx context.Context, owner, language string, stream domain.StudyStream, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	stream.Coverage, err = s.GetStudyReadingCoverage(ctx, owner, language)
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
-	return stream, nil
-}
-
-// GetStudyReadingCoverage is how far the Current reading is toward Target
-// coverage: its in-study-or-Mature tokens over its analyzable tokens, from the
-// same projection and Study progress the Book's coverage uses. With no Current
-// reading, or counts not ready, it is inactive and nothing is boosted.
-func (s *PostgresStore) GetStudyReadingCoverage(ctx context.Context, owner, language string) (domain.StudyReadingCoverage, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	corpusID, err := sqlcgen.New(s.pool).GetStudyCurrentReadingCorpus(ctx, sqlcgen.GetStudyCurrentReadingCorpusParams{Owner: owner, Language: language})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.StudyReadingCoverage{}, nil
-	}
-	if err != nil {
-		return domain.StudyReadingCoverage{}, fmt.Errorf("get current reading corpus: %w", err)
-	}
-	vocabulary, err := s.GetProjectedCorpusVocabulary(ctx, owner, corpusID)
-	if errors.Is(err, ErrNotFound) {
-		return domain.StudyReadingCoverage{}, nil
-	}
-	if err != nil {
-		return domain.StudyReadingCoverage{}, fmt.Errorf("get current reading vocabulary: %w", err)
-	}
-	progress, err := s.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return domain.StudyReadingCoverage{}, err
-	}
-	return domain.NewStudyReadingCoverage(vocabulary, progress), nil
+	return domain.StudyStream{Candidates: candidates, Boosts: boosts}, nil
 }
 
 // ListCurrentStudyMaterial returns every word's current Study material in the

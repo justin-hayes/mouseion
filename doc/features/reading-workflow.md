@@ -2,7 +2,7 @@
 
 Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-11-28. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
 
-The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading only puts its words first in [Study](study.md) until it reaches Target coverage.
+The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
 
 ## Goal
 
@@ -21,8 +21,7 @@ language) and shows the others in neutral title order.
    Book to To Read. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
-   at the top with its progress toward Target coverage (Mature coverage,
-   in-study coverage and roughly how many words are left to introduce), then
+   at the top with its coverage (Mature coverage and in-study coverage), then
    **To Read**, then **Read**. The Current reading is also listed under To Read,
    labelled Currently reading. To Read is in title order. The optional **most
    readable** sort orders it by Mature coverage; the choice is kept in the

@@ -126,7 +126,7 @@ func TestStudyPreparesNoIdiomWhileTheSwitchIsOff(t *testing.T) {
 	assert.Empty(t, s.provider.idiomRequests())
 }
 
-func TestStudyIdiomOfTheCurrentReadingIsInTheBoostedGroup(t *testing.T) {
+func TestStudyIdiomsFollowFrequencyWhateverTheCurrentReading(t *testing.T) {
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
@@ -139,8 +139,8 @@ func TestStudyIdiomOfTheCurrentReadingIsInTheBoostedGroup(t *testing.T) {
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
-	assert.Equal(t, []string{"haus", "mit dem haus", "buch", "baum"}, s.lemmasByReservation(),
-		"below Target coverage the Current reading's words and Idioms lead the stream, by their count within it")
+	assert.Equal(t, []string{"buch", "baum", "haus", "mit dem haus"}, s.lemmasByReservation(),
+		"the Current reading orders nothing: words and Idioms follow their frequency")
 }
 
 func TestStudyIdiomMaterialIgnoresExcludedOccurrences(t *testing.T) {

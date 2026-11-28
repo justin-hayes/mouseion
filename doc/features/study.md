@@ -101,13 +101,10 @@ finish line and are never part of it.
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words stay excluded.
-- While there is a Current reading whose coverage, counting Mature and in-study
-  words, is below Target coverage (98%), its words come first, ordered by
-  occurrences in that Book. Otherwise words are ordered by Personal
-  analyzed-Book occurrences summed over the To Read Books, most frequent first,
-  with a deterministic tie-break. The Book gets the boost again if its coverage
-  falls below the target. Frequency comes only from the learner's own Books
-  (ADR 0018).
+- Words of any active Boost come first (ADR 0141). The rest are ordered by
+  Personal analyzed-Book occurrences summed over the To Read Books, most
+  frequent first, with a deterministic tie-break. The Current reading orders
+  nothing. Frequency comes only from the learner's own Books (ADR 0018).
 - The order is computed from current evidence, not a frozen snapshot. Study
   works with no Current reading.
 - Nothing else excludes a word: there is no Known or Reserved vocabulary. A
@@ -242,7 +239,7 @@ Fluency gives variety once a word is familiar, without grading it.
   days. A word that lapses below 21 days leaves Fluency until it is mature
   again.
 - **Fluency contexts.** For each mature word, Fluency shows other sentences
-  from the analysed library, the Current reading first, that pass the
+  from the analysed library that pass the
   sentence-quality gate. It prefers sentences where the word appears in a
   different form: another tense, person, case or number, or a separable verb
   split from its prefix. Different sentences of the same form come after. Up
@@ -365,9 +362,8 @@ and introduced Idioms as items with their own Study progress
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Fluency contexts from all of it, Read Books included.
-  The Current reading's words come first until the Book reaches **Target
-  coverage** (98%, counting Mature and in-study words). After that, frequency
-  across the To Read Books decides. Removing a Book never costs Study progress.
+  The words of any active Boost come first; after them, frequency across the To
+  Read Books decides, and the Current reading has no effect. Removing a Book never costs Study progress.
 - A Book's coverage counts Mature words, with in-study coverage shown as a
   second figure. The same Mature coverage drives the Vocabulary coverage band,
   Analysis Insights and Reading.
