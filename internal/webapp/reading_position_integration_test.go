@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -172,3 +173,37 @@ func TestUndoRefusesMissingCSRFAndABookNotInReading(t *testing.T) {
 // The refusal for a latest report that is not manual cannot be reached through
 // a handler yet: manual is the only source. The store contract holds the rule
 // for adapters, and no other source exists to exercise it.
+
+func TestReadingListEntriesShowTheWholePercentWhenThereIsAPosition(t *testing.T) {
+	s := newStudyHarness(t)
+	positioned := s.seedBook("positioned", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	bare := s.seedBook("bare", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+
+	before := getAs(t, s.h, "/de/reading", s.cookies).Body.String()
+	require.Contains(t, before, positioned.ID)
+	assert.NotContains(t, before, "data-reading-position", "no position shows nothing")
+	assert.NotContains(t, before, "0% read")
+
+	require.Equal(t, http.StatusSeeOther, s.recordPosition(positioned.ID, "35.7", nil).Code)
+	body := getAs(t, s.h, "/de/reading", s.cookies).Body.String()
+	assert.Equal(t, 1, strings.Count(body, "data-reading-position"), "only the Book with a position shows one")
+	assert.Contains(t, body, `data-reading-position="35"`)
+	assert.Contains(t, body, "<strong>35%</strong> read", "rounded down")
+	assert.Contains(t, body, bare.ID)
+
+	removed := perform(t, s.h, http.MethodPost, "/library/books/"+positioned.ID+"/remove", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies)
+	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
+	assert.NotContains(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String(), "data-reading-position")
+
+	// Adding the Book back restores its membership; the store contract covers
+	// the catalogue Add route, so this test restores the row directly.
+	restored, err := s.store.Pool().Exec(s.ctx, `UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.owner.ID, positioned.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, restored.RowsAffected())
+	assert.Contains(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String(), `data-reading-position="35"`, "the position returns with the Book")
+
+	// A Read entry shows it too.
+	require.NoError(t, s.store.MarkBookPreviouslyRead(s.ctx, s.owner.ID, positioned.ID))
+	read := getAs(t, s.h, "/de/reading?history=read", s.cookies).Body.String()
+	assert.Contains(t, read, `data-reading-position="35"`)
+}
