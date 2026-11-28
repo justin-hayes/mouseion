@@ -109,5 +109,11 @@ func (h *Handler) loadBookBoosts(r *http.Request, owner, bookID string) ([]domai
 	if h.services.Store.Study == nil {
 		return nil, nil
 	}
-	return h.services.Store.Study.ListStudyBoostsForBook(r.Context(), owner, bookID)
+	return h.services.Store.Study.ListStudyBoostsForBook(r.Context(), owner, bookID, h.idiomsActive)
+}
+
+// idiomsActive reports whether the language's Idiom switch is on. A Boost's
+// Idioms count as done while it is off, as the stream cannot offer them.
+func (h *Handler) idiomsActive(language string) bool {
+	return h.services.Study != nil && h.services.Study.IdiomsActive(language)
 }

@@ -119,7 +119,7 @@ func studyItemOf(language, kind, lemma, upos, discriminator string) domain.Study
 
 // ListStudyBoostsForBook returns the Book's active Boosts, most recent first,
 // each with how many of its items are done. A complete Boost is not listed.
-func (s *PostgresStore) ListStudyBoostsForBook(ctx context.Context, owner, bookID string) ([]domain.BoostProgress, error) {
+func (s *PostgresStore) ListStudyBoostsForBook(ctx context.Context, owner, bookID string, idiomsActive func(string) bool) ([]domain.BoostProgress, error) {
 	if !validUUID(bookID) {
 		return nil, nil
 	}
@@ -127,7 +127,7 @@ func (s *PostgresStore) ListStudyBoostsForBook(ctx context.Context, owner, bookI
 	if err != nil {
 		return nil, err
 	}
-	boosts := domain.ActiveBoostProgress(statuses)
+	boosts := domain.ActiveBoostProgress(domain.WithIdiomSwitch(statuses, idiomsActive))
 	for i := range boosts {
 		boosts[i].BookTitle = ""
 	}
@@ -154,12 +154,12 @@ func (s *PostgresStore) GetStudyBoostBook(ctx context.Context, owner string, ite
 // ListStudyBoosts returns the language's active Boosts, most recent first, each
 // with its Book's title and how many of its items are done. A complete Boost is
 // not listed.
-func (s *PostgresStore) ListStudyBoosts(ctx context.Context, owner, language string) ([]domain.BoostProgress, error) {
+func (s *PostgresStore) ListStudyBoosts(ctx context.Context, owner, language string, idiomsActive func(string) bool) ([]domain.BoostProgress, error) {
 	statuses, err := s.listStudyBoostStatuses(ctx, sqlcgen.ListStudyBoostItemStatusesParams{Owner: owner, Language: pgtype.Text{String: language, Valid: true}})
 	if err != nil {
 		return nil, err
 	}
-	return domain.ActiveBoostProgress(statuses), nil
+	return domain.ActiveBoostProgress(domain.WithIdiomSwitch(statuses, idiomsActive)), nil
 }
 
 // EndStudyBoost ends the language's active Boost as removed (ADR 0141 §4). Its

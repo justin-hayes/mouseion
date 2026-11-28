@@ -21,7 +21,7 @@ func (s *studyHarness) boostBook(book domain.Book) (location string, status int)
 
 func (s *studyHarness) boosts(book domain.Book) []domain.BoostProgress {
 	s.t.Helper()
-	boosts, err := s.store.ListStudyBoostsForBook(s.ctx, s.owner.ID, book.ID)
+	boosts, err := s.store.ListStudyBoostsForBook(s.ctx, s.owner.ID, book.ID, nil)
 	require.NoError(s.t, err)
 	return boosts
 }

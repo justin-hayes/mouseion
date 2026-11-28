@@ -28,11 +28,14 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// is empty when the Boost lists words only.
 	StartStudyBoost(ctx context.Context, owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error)
 	// ListStudyBoostsForBook is the Book's active Boosts, most recent first,
-	// with how many of each one's items are in study.
-	ListStudyBoostsForBook(ctx context.Context, owner, bookID string) ([]domain.BoostProgress, error)
+	// with how many of each one's items are done. idiomsActive says whether a
+	// language's Idiom switch is on: while it is off, the Boost's Idioms cannot
+	// be offered and count as done. A nil idiomsActive leaves every item as is.
+	ListStudyBoostsForBook(ctx context.Context, owner, bookID string, idiomsActive func(language string) bool) ([]domain.BoostProgress, error)
 	// ListStudyBoosts is the language's active Boosts, most recent first, with
-	// their Book's title and how many of each one's items are in study.
-	ListStudyBoosts(ctx context.Context, owner, language string) ([]domain.BoostProgress, error)
+	// their Book's title and how many of each one's items are done, as for
+	// ListStudyBoostsForBook.
+	ListStudyBoosts(ctx context.Context, owner, language string, idiomsActive func(language string) bool) ([]domain.BoostProgress, error)
 	// EndStudyBoost ends the language's active Boost as removed and leaves Study
 	// progress alone. A Boost that is not active is domain.ErrNotFound.
 	EndStudyBoost(ctx context.Context, owner, language, boostID string, now time.Time) error

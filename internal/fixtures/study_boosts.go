@@ -94,7 +94,7 @@ func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domai
 
 // ListStudyBoostsForBook returns the Book's active Boosts, most recent first,
 // each with how many of its items are done. A complete Boost is not listed.
-func (s *Store) ListStudyBoostsForBook(ctx context.Context, owner, bookID string) ([]domain.BoostProgress, error) {
+func (s *Store) ListStudyBoostsForBook(ctx context.Context, owner, bookID string, idiomsActive func(string) bool) ([]domain.BoostProgress, error) {
 	s.mu.Lock()
 	bookID = s.fixtureBookID(owner, bookID)
 	s.mu.Unlock()
@@ -102,7 +102,7 @@ func (s *Store) ListStudyBoostsForBook(ctx context.Context, owner, bookID string
 	if err != nil {
 		return nil, err
 	}
-	boosts := domain.ActiveBoostProgress(statuses)
+	boosts := domain.ActiveBoostProgress(domain.WithIdiomSwitch(statuses, idiomsActive))
 	for i := range boosts {
 		boosts[i].BookTitle = ""
 	}
@@ -147,12 +147,12 @@ func (s *Store) endBookBoostsLocked(owner, bookID string, at time.Time) {
 // ListStudyBoosts returns the language's active Boosts, most recent first, each
 // with its Book's title and how many of its items are done. A complete Boost is
 // not listed.
-func (s *Store) ListStudyBoosts(ctx context.Context, owner, language string) ([]domain.BoostProgress, error) {
+func (s *Store) ListStudyBoosts(ctx context.Context, owner, language string, idiomsActive func(string) bool) ([]domain.BoostProgress, error) {
 	statuses, err := s.studyBoostStatuses(ctx, owner, func(boost domain.Boost) bool { return boost.Language == language })
 	if err != nil {
 		return nil, err
 	}
-	return domain.ActiveBoostProgress(statuses), nil
+	return domain.ActiveBoostProgress(domain.WithIdiomSwitch(statuses, idiomsActive)), nil
 }
 
 // GetStudyBoostBook is the Book of the most recent active Boost that lists the

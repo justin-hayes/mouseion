@@ -88,3 +88,27 @@ func TestAnItemOnTwoBoostsCountsInBoth(t *testing.T) {
 	assert.Equal(t, 1, second.Progress().Done)
 	assert.True(t, second.Complete())
 }
+
+func idiomStatusOf(headword string) BoostItemStatus {
+	return BoostItemStatus{StudyItem: IdiomItem("de", headword)}
+}
+
+// An Idiom the stream can no longer offer because its language's switch is off
+// counts as done; it is derived, so turning the switch on makes it remaining.
+func TestBoostIdiomIsDoneWhileTheLanguagesIdiomSwitchIsOff(t *testing.T) {
+	boost := BoostStatus{ID: "b", Language: "de", Items: []BoostItemStatus{statusOf("a", func(s *BoostItemStatus) { s.InStudy = true }), idiomStatusOf("auf dem Zug")}}
+	off := func(string) bool { return false }
+	on := func(string) bool { return true }
+
+	assert.False(t, boost.Complete(), "with no switch given nothing changes")
+	assert.True(t, boost.WithIdiomSwitch(off).Complete(), "the word is in study and the Idiom can no longer be offered")
+	assert.False(t, boost.WithIdiomSwitch(on).Complete(), "switched on again, the Idiom is remaining")
+	assert.Equal(t, BoostProgress{ID: "b", Language: "de", Done: 2, Total: 2}, boost.WithIdiomSwitch(off).Progress())
+	assert.Equal(t, 1, boost.WithIdiomSwitch(on).Progress().Done)
+	assert.False(t, boost.Items[1].Unoffered, "the input is not modified")
+}
+
+func TestBoostWordIsNotAffectedByTheIdiomSwitch(t *testing.T) {
+	boost := BoostStatus{Language: "de", Items: []BoostItemStatus{statusOf("a", nil)}}
+	assert.False(t, boost.WithIdiomSwitch(func(string) bool { return false }).Complete())
+}
