@@ -326,7 +326,7 @@ func BookDetailActions(book domain.MyBook, csrf string) templ.Component {
 // BookBoosts is the Book's Boost action and its active Boosts with their
 // progress (ADR 0141). Boosting takes no confirmation: the Book's most frequent
 // words not yet in study are listed at once, and the page returns with how many.
-// A Book with no chosen language, or no Study store, offers no Boost.
+// A Book with no chosen language offers no Boost.
 func BookBoosts(view bookDetailView, csrf string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

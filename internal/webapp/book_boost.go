@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -42,6 +43,9 @@ func (h *Handler) boostBook(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
+	case errors.Is(err, domain.ErrBoostNotInReading):
+		// The Book's detail page no longer exists, so the reason is shown on Reading.
+		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape(boostRefusalMessage(err)))
 	case isBoostRefusal(err):
 		bookActionRedirect(w, r, bookID, "error", boostRefusalMessage(err))
 	case err != nil:

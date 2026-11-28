@@ -73,7 +73,8 @@ func TestBoostBookIsRefusedWhenTheBookIsNotInReading(t *testing.T) {
 
 	location, status := s.boostBook(book)
 	assert.Equal(t, http.StatusSeeOther, status)
-	assert.Equal(t, "/books/"+book.ID+"?error=This+Book+is+not+in+Reading.", location)
+	assert.Equal(t, "/reading?error=This+Book+is+not+in+Reading.", location, "the Book's page is gone, so Reading shows the reason")
+	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "This Book is not in Reading.")
 	assert.Empty(t, s.boosts(book))
 }
 
