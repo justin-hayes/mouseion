@@ -26,6 +26,9 @@ func studyBoostScenarios() []Scenario {
 		{Name: "removing a Book from Reading ends its Boosts and leaves Study progress alone", Run: boostRemovedWithBookScenario},
 		{Name: "a refused Remove of the Current reading leaves its Boosts active", Run: boostRefusedRemoveEndsNothingScenario},
 		{Name: "finishing or ending the Current reading leaves its Boosts active", Run: boostSurvivesFinishAndEndScenario},
+		{Name: "a Boost counts items in study and unpreparable items as done, and a Boost with nothing remaining leaves the lists and the stream", Run: boostCompletesScenario},
+		{Name: "a correction or exclusion that leaves an item with no occurrence in the Book drops it from the Boost", Run: boostDropsItemsScenario},
+		{Name: "an item in two Boosts counts as done in both", Run: boostDoneInBothScenario},
 	}
 }
 
@@ -173,8 +176,8 @@ func boostProgressScenario(t *testing.T, h Harness) {
 	boosts, err := h.StudyBoosts().ListStudyBoostsForBook(owner, book)
 	require.NoError(t, err)
 	require.Len(t, boosts, 2)
-	assert.Equal(t, domain.BoostProgress{ID: newer.ID, Language: Language, BookID: book, CreatedAt: boosts[0].CreatedAt, InStudy: 1, Total: 2}, boosts[0], "the most recent Boost is first")
-	assert.Equal(t, domain.BoostProgress{ID: older.ID, Language: Language, BookID: book, CreatedAt: boosts[1].CreatedAt, InStudy: 1, Total: domain.BoostSize}, boosts[1])
+	assert.Equal(t, domain.BoostProgress{ID: newer.ID, Language: Language, BookID: book, CreatedAt: boosts[0].CreatedAt, Done: 1, Total: 2}, boosts[0], "the most recent Boost is first")
+	assert.Equal(t, domain.BoostProgress{ID: older.ID, Language: Language, BookID: book, CreatedAt: boosts[1].CreatedAt, Done: 1, Total: domain.BoostSize}, boosts[1])
 	assert.True(t, studyBoostDay.Equal(boosts[1].CreatedAt))
 
 	other := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Zug", Lemma: "zug", UPOS: "NOUN"}}})
@@ -246,7 +249,7 @@ func boostRemoveScenario(t *testing.T, h Harness) {
 	assert.Equal(t, []string{newer.ID, older.ID}, []string{boosts[0].ID, boosts[1].ID}, "every active Boost of the language, most recent first")
 	assert.Equal(t, second, boosts[0].BookID)
 	assert.NotEmpty(t, boosts[0].BookTitle)
-	assert.Equal(t, 1, boosts[1].InStudy)
+	assert.Equal(t, 1, boosts[1].Done)
 	assert.Equal(t, 5, boosts[1].Total)
 	elsewhere, err := h.StudyBoosts().ListStudyBoosts(owner, "it")
 	require.NoError(t, err)
@@ -388,4 +391,117 @@ func boostSurvivesFinishAndEndScenario(t *testing.T, h Harness) {
 		require.NoError(t, err)
 		assert.Len(t, boosts, 1, "a Boost keeps running after the Current reading finishes or ends (finish=%v)", finish)
 	}
+}
+
+// requireBoostDone checks the Book's single listed Boost has done of total items
+// done, as the Book and its language list it.
+func requireBoostDone(t *testing.T, h Harness, book string, done, total int) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	forBook, err := h.StudyBoosts().ListStudyBoostsForBook(owner, book)
+	require.NoError(t, err)
+	require.Len(t, forBook, 1)
+	assert.Equal(t, done, forBook[0].Done)
+	assert.Equal(t, total, forBook[0].Total)
+	forLanguage, err := h.StudyBoosts().ListStudyBoosts(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, forLanguage, 1)
+	assert.Equal(t, done, forLanguage[0].Done)
+	assert.Equal(t, total, forLanguage[0].Total)
+}
+
+// requireNoActiveBoosts checks that no Boost is listed on the Book or the
+// language and that the stream takes no Boosted item.
+func requireNoActiveBoosts(t *testing.T, h Harness, book string) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	forBook, err := h.StudyBoosts().ListStudyBoostsForBook(owner, book)
+	require.NoError(t, err)
+	assert.Empty(t, forBook, "a complete Boost leaves the Book's list")
+	forLanguage, err := h.StudyBoosts().ListStudyBoosts(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, forLanguage, "a complete Boost leaves the language's list")
+	stream, err := h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, stream.Boosts, "a complete Boost contributes nothing to the stream")
+}
+
+func boostCompletesScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	book := boostBook(t, h, 2) // haus, hund, w01, w02
+	boost, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
+	require.NoError(t, err)
+	require.Len(t, boost.Items, 4)
+	requireBoostDone(t, h, book, 0, 4)
+
+	// Unpreparable material is done: it is never offered and takes no turn.
+	id, created, err := h.Study().ReserveStudyMaterial(owner, studyNoun("hund"))
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialUnpreparable(owner, id, domain.StudyOmissionSentenceQuality))
+	requireBoostDone(t, h, book, 1, 4)
+	stream, err := h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, [][]domain.StudyItem{{studyNoun("haus"), studyNoun("w01"), studyNoun("w02")}}, stream.Boosts)
+
+	// A word in study is done.
+	introducedStudyWord(t, h, owner, studyNoun("haus"))
+	requireBoostDone(t, h, book, 2, 4)
+
+	introducedStudyWord(t, h, owner, studyNoun("w01"))
+	requireBoostDone(t, h, book, 3, 4)
+	stream, err = h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, [][]domain.StudyItem{{studyNoun("w02")}}, stream.Boosts)
+
+	introducedStudyWord(t, h, owner, studyNoun("w02"))
+	requireNoActiveBoosts(t, h, book)
+
+	other, err := h.StudyBoosts().ListStudyBoosts(h.Seeds().OtherOwner(), Language)
+	require.NoError(t, err)
+	assert.Empty(t, other)
+}
+
+func boostDropsItemsScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+
+	// An exclusion leaves the word's other occurrence, then none.
+	excluded := seedReviewBook(t, h) // two occurrences of "weg"
+	_, err := h.StudyBoosts().StartStudyBoost(owner, excluded, "", studyBoostDay)
+	require.NoError(t, err)
+	first := reviewProposal(h, excluded, "exclude", "", reviewOccurrence(t, h, excluded, 0))
+	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(first, previewProposal(t, h, first)))
+	requireBoostDone(t, h, excluded, 0, 1)
+	second := reviewProposal(h, excluded, "exclude", "", reviewOccurrence(t, h, excluded, 1))
+	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(second, previewProposal(t, h, second)))
+	requireNoActiveBoosts(t, h, excluded)
+
+	// A correction of every occurrence leaves the listed word with none.
+	corrected := seedReviewBook(t, h)
+	_, err = h.StudyBoosts().StartStudyBoost(owner, corrected, "", studyBoostDay.Add(time.Minute))
+	require.NoError(t, err)
+	both := reviewProposal(h, corrected, "correct", "pfad", reviewOccurrence(t, h, corrected, 0), reviewOccurrence(t, h, corrected, 1))
+	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(both, previewProposal(t, h, both)))
+	requireNoActiveBoosts(t, h, corrected)
+}
+
+func boostDoneInBothScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	first := boostBook(t, h, 1) // haus, hund, w01
+	second := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}}})
+	_, err := h.StudyBoosts().StartStudyBoost(owner, first, "", studyBoostDay)
+	require.NoError(t, err)
+	_, err = h.StudyBoosts().StartStudyBoost(owner, second, "", studyBoostDay.Add(time.Minute))
+	require.NoError(t, err)
+
+	introducedStudyWord(t, h, owner, studyNoun("haus"))
+	boosts, err := h.StudyBoosts().ListStudyBoosts(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, boosts, 1, "the Boost whose only item is in study is complete")
+	assert.Equal(t, first, boosts[0].BookID)
+	assert.Equal(t, 1, boosts[0].Done, "the word counts in the other Boost too")
+	assert.Equal(t, 3, boosts[0].Total)
 }

@@ -75,9 +75,9 @@ func boostedMessage(count int) string {
 	return fmt.Sprintf("Boosted %d words.", count)
 }
 
-// boostProgressText is a Boost's progress: how many of its items are in study.
+// boostProgressText is a Boost's progress: how many of its items are done (in study, dropped or unpreparable).
 func boostProgressText(boost domain.BoostProgress) string {
-	return fmt.Sprintf("%d of %d in study", boost.InStudy, boost.Total)
+	return fmt.Sprintf("%d of %d in study", boost.Done, boost.Total)
 }
 
 // loadBookBoosts reads the Book's active Boosts for its detail page. A store

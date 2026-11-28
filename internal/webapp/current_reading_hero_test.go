@@ -251,7 +251,7 @@ func TestCurrentReadingHeroOffersBoostAndListsActiveBoostProgress(t *testing.T) 
 	assert.NotContains(t, html, `name="return_to"`, "the hero returns to Reading, the default")
 	assert.NotContains(t, html, "data-current-reading-boost", "no active Boost, no progress line")
 
-	item.Boosts = []domain.BoostProgress{{InStudy: 3, Total: 30}, {InStudy: 30, Total: 30}}
+	item.Boosts = []domain.BoostProgress{{Done: 3, Total: 30}, {Done: 30, Total: 30}}
 	html = renderHero(t, item)
 	assert.Equal(t, 2, strings.Count(html, "data-current-reading-boost"))
 	assert.Contains(t, html, "3 of 30 in study")

@@ -46,7 +46,7 @@ func TestBoostBookRecordsItsWordsAndListsThemOnBookDetail(t *testing.T) {
 	assert.Equal(t, "/books/"+book.ID+"?message=Boosted+3+words.", location)
 	boosts := s.boosts(book)
 	require.Len(t, boosts, 1)
-	assert.Equal(t, domain.BoostProgress{ID: boosts[0].ID, Language: "de", BookID: book.ID, CreatedAt: boosts[0].CreatedAt, InStudy: 0, Total: 3}, boosts[0])
+	assert.Equal(t, domain.BoostProgress{ID: boosts[0].ID, Language: "de", BookID: book.ID, CreatedAt: boosts[0].CreatedAt, Done: 0, Total: 3}, boosts[0])
 
 	page := getAs(t, s.h, location, s.cookies).Body.String()
 	assert.Contains(t, page, "Boosted 3 words.")

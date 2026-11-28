@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -117,15 +118,18 @@ func studyItemOf(language, kind, lemma, upos, discriminator string) domain.Study
 }
 
 // ListStudyBoostsForBook returns the Book's active Boosts, most recent first,
-// each with how many of its items are in study.
+// each with how many of its items are done. A complete Boost is not listed.
 func (s *PostgresStore) ListStudyBoostsForBook(ctx context.Context, owner, bookID string) ([]domain.BoostProgress, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyBoostProgressForBook(ctx, sqlcgen.ListStudyBoostProgressForBookParams{Owner: owner, Book: bookID})
-	if err != nil {
-		return nil, fmt.Errorf("list Book Boosts: %w", err)
+	if !validUUID(bookID) {
+		return nil, nil
 	}
-	boosts := make([]domain.BoostProgress, len(rows))
-	for i, row := range rows {
-		boosts[i] = domain.BoostProgress{ID: row.ID, Language: row.Language, BookID: row.BookID, CreatedAt: row.CreatedAt, InStudy: row.InStudy, Total: row.Total}
+	statuses, err := s.listStudyBoostStatuses(ctx, sqlcgen.ListStudyBoostItemStatusesParams{Owner: owner, Book: uuidArg(bookID)})
+	if err != nil {
+		return nil, err
+	}
+	boosts := domain.ActiveBoostProgress(statuses)
+	for i := range boosts {
+		boosts[i].BookTitle = ""
 	}
 	return boosts, nil
 }
@@ -148,17 +152,14 @@ func (s *PostgresStore) GetStudyBoostBook(ctx context.Context, owner string, ite
 }
 
 // ListStudyBoosts returns the language's active Boosts, most recent first, each
-// with its Book's title and how many of its items are in study.
+// with its Book's title and how many of its items are done. A complete Boost is
+// not listed.
 func (s *PostgresStore) ListStudyBoosts(ctx context.Context, owner, language string) ([]domain.BoostProgress, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyBoostProgressForLanguage(ctx, sqlcgen.ListStudyBoostProgressForLanguageParams{Owner: owner, Language: language})
+	statuses, err := s.listStudyBoostStatuses(ctx, sqlcgen.ListStudyBoostItemStatusesParams{Owner: owner, Language: pgtype.Text{String: language, Valid: true}})
 	if err != nil {
-		return nil, fmt.Errorf("list language Boosts: %w", err)
+		return nil, err
 	}
-	boosts := make([]domain.BoostProgress, len(rows))
-	for i, row := range rows {
-		boosts[i] = domain.BoostProgress{ID: row.ID, Language: row.Language, BookID: row.BookID, BookTitle: row.BookTitle, CreatedAt: row.CreatedAt, InStudy: row.InStudy, Total: row.Total}
-	}
-	return boosts, nil
+	return domain.ActiveBoostProgress(statuses), nil
 }
 
 // EndStudyBoost ends the language's active Boost as removed (ADR 0141 §4). Its
@@ -179,21 +180,35 @@ func (s *PostgresStore) EndStudyBoost(ctx context.Context, owner, language, boos
 	return nil
 }
 
-// listActiveStudyBoosts returns the language's active Boosts, the most recent
-// first, each as its remaining items in rank order: the items not in study and
-// not held by a report.
+// listActiveStudyBoosts returns the language's Boosts as the stream takes them,
+// the most recent first, each as its remaining items in rank order. A complete
+// Boost contributes nothing.
 func (s *PostgresStore) listActiveStudyBoosts(ctx context.Context, owner, language string) ([][]domain.StudyItem, error) {
-	rows, err := sqlcgen.New(s.pool).ListActiveStudyBoostItems(ctx, sqlcgen.ListActiveStudyBoostItemsParams{Owner: owner, Language: language})
+	statuses, err := s.listStudyBoostStatuses(ctx, sqlcgen.ListStudyBoostItemStatusesParams{Owner: owner, Language: pgtype.Text{String: language, Valid: true}})
 	if err != nil {
-		return nil, fmt.Errorf("list active Boost items: %w", err)
+		return nil, err
 	}
-	var boosts [][]domain.StudyItem
-	var current string
+	return domain.RemainingBoostItems(statuses), nil
+}
+
+// listStudyBoostStatuses reads the items of the learner's active Boosts, the
+// most recent Boost first, with what decides whether each is done. It is the one
+// read every Boost list and the stream derive completion from.
+func (s *PostgresStore) listStudyBoostStatuses(ctx context.Context, params sqlcgen.ListStudyBoostItemStatusesParams) ([]domain.BoostStatus, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyBoostItemStatuses(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("list Boost items: %w", err)
+	}
+	var boosts []domain.BoostStatus
 	for _, row := range rows {
-		if len(boosts) == 0 || row.BoostID != current {
-			boosts, current = append(boosts, nil), row.BoostID
+		if len(boosts) == 0 || boosts[len(boosts)-1].ID != row.BoostID {
+			boosts = append(boosts, domain.BoostStatus{ID: row.BoostID, Language: row.Language, BookID: row.BookID, BookTitle: row.BookTitle, CreatedAt: row.CreatedAt})
 		}
-		boosts[len(boosts)-1] = append(boosts[len(boosts)-1], studyItemOf(language, row.ItemKind, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator))
+		boost := &boosts[len(boosts)-1]
+		boost.Items = append(boost.Items, domain.BoostItemStatus{
+			StudyItem: studyItemOf(row.Language, row.ItemKind, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
+			InStudy:   row.InStudy, Dropped: row.Dropped, Unpreparable: row.Unpreparable, Held: row.Held,
+		})
 	}
 	return boosts, nil
 }
