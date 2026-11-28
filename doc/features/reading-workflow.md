@@ -104,10 +104,11 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   entered by hand, can be withdrawn; the button shows only then, and a refused
   undo says why. No other report is ever removed.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
-  every report is kept.
+  every report is kept except the latest manual one, which Undo last entry can
+  withdraw.
 
-Page entry with a remembered page count, undo, the Reading list percentage and
-the Current reading hero follow in the same spec.
+Page entry with a remembered page count, the Reading list percentage and the
+Current reading hero follow in the same spec.
 
 ## Interaction and recovery contract
 
