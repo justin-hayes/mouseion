@@ -83,7 +83,7 @@ func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domai
 		}
 	}
 	for _, boost := range s.studyBoosts {
-		if boost.OwnerID == owner && boost.BookID == bookID {
+		if boost.OwnerID == owner && boost.BookID == bookID && !s.boostEndedLocked(boost.ID) {
 			for _, item := range boost.Items {
 				unavailable[item] = true
 			}
@@ -106,15 +106,79 @@ func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) 
 	}
 	var boosts []domain.BoostProgress
 	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
-		if boost.OwnerID != owner || boost.BookID != bookID {
+		if boost.OwnerID != owner || boost.BookID != bookID || s.boostEndedLocked(boost.ID) {
 			continue
 		}
-		progress := domain.BoostProgress{ID: boost.ID, Language: boost.Language, BookID: boost.BookID, CreatedAt: boost.CreatedAt, Total: len(boost.Items)}
-		for _, item := range boost.Items {
-			if inStudy[item] {
-				progress.InStudy++
-			}
+		boosts = append(boosts, boostProgressOf(boost, inStudy))
+	}
+	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
+	return boosts, nil
+}
+
+// boostProgressOf is the Boost with how many of its items are in study.
+func boostProgressOf(boost domain.Boost, inStudy map[domain.StudyItem]bool) domain.BoostProgress {
+	progress := domain.BoostProgress{ID: boost.ID, Language: boost.Language, BookID: boost.BookID, CreatedAt: boost.CreatedAt, Total: len(boost.Items)}
+	for _, item := range boost.Items {
+		if inStudy[item] {
+			progress.InStudy++
 		}
+	}
+	return progress
+}
+
+// boostEndedLocked reports whether the Boost has ended. The caller holds s.mu.
+func (s *Store) boostEndedLocked(id string) bool {
+	_, ended := s.endedStudyBoosts[id]
+	return ended
+}
+
+// studyBoostEnd is when a Boost ended and why (ADR 0141 §4).
+type studyBoostEnd struct {
+	At     time.Time
+	Reason domain.BoostEnd
+}
+
+// endStudyBoostLocked records that the Boost ended, once. It is the one place
+// either ending (the learner removed it, or its Book left Reading) is written,
+// as ended_at and end_reason are together in PostgreSQL. The caller holds s.mu.
+func (s *Store) endStudyBoostLocked(id string, at time.Time, reason domain.BoostEnd) {
+	if s.boostEndedLocked(id) {
+		return
+	}
+	if s.endedStudyBoosts == nil {
+		s.endedStudyBoosts = map[string]studyBoostEnd{}
+	}
+	s.endedStudyBoosts[id] = studyBoostEnd{At: at, Reason: reason}
+}
+
+// endBookBoostsLocked ends every active Boost of the Book that left Reading.
+// The caller holds s.mu.
+func (s *Store) endBookBoostsLocked(owner, bookID string, at time.Time) {
+	for _, boost := range s.studyBoosts {
+		if boost.OwnerID == owner && boost.BookID == bookID {
+			s.endStudyBoostLocked(boost.ID, at, domain.BoostEndBookRemoved)
+		}
+	}
+}
+
+// ListStudyBoosts returns the language's active Boosts, most recent first, each
+// with its Book's title and how many of its items are in study.
+func (s *Store) ListStudyBoosts(_ context.Context, owner, language string) ([]domain.BoostProgress, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inStudy := map[domain.StudyItem]bool{}
+	for _, progress := range s.studyProgress {
+		if progress.OwnerID == owner {
+			inStudy[progress.StudyItem] = true
+		}
+	}
+	var boosts []domain.BoostProgress
+	for _, boost := range slices.Backward(s.studyBoosts) {
+		if boost.OwnerID != owner || boost.Language != language || s.boostEndedLocked(boost.ID) {
+			continue
+		}
+		progress := boostProgressOf(boost, inStudy)
+		progress.BookTitle = s.boostBookTitleLocked(owner, boost.BookID)
 		boosts = append(boosts, progress)
 	}
 	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
@@ -122,16 +186,49 @@ func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) 
 }
 
 // GetStudyBoostBook is the Book of the most recent active Boost that lists the
-// item, "" when none does. Ending a Boost removes it from the fixture.
+// item, "" when none does.
 func (s *Store) GetStudyBoostBook(_ context.Context, owner string, item domain.StudyItem) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, boost := range slices.Backward(s.studyBoosts) {
-		if boost.OwnerID == owner && slices.Contains(boost.Items, item) {
+		if boost.OwnerID == owner && !s.boostEndedLocked(boost.ID) && slices.Contains(boost.Items, item) {
 			return boost.BookID, nil
 		}
 	}
 	return "", nil
+}
+
+// boostBookTitleLocked is the Book's title. The caller holds s.mu.
+func (s *Store) boostBookTitleLocked(owner, bookID string) string {
+	for _, source := range s.books {
+		if source.Source.OwnerID == owner && source.BookID == bookID {
+			if source.BookTitle != "" {
+				return source.BookTitle
+			}
+			return source.Source.Title
+		}
+	}
+	for _, book := range s.myBooks {
+		if book.Book.OwnerID == owner && book.Book.ID == bookID {
+			return book.Book.Title
+		}
+	}
+	return ""
+}
+
+// EndStudyBoost ends the language's active Boost as removed. Study progress is
+// untouched. A Boost that is not active, of another language or of another
+// learner is domain.ErrNotFound.
+func (s *Store) EndStudyBoost(_ context.Context, owner, language, boostID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, boost := range s.studyBoosts {
+		if boost.ID == boostID && boost.OwnerID == owner && boost.Language == language && !s.boostEndedLocked(boost.ID) {
+			s.endStudyBoostLocked(boost.ID, now, domain.BoostEndRemoved)
+			return nil
+		}
+	}
+	return domain.ErrNotFound
 }
 
 // activeStudyBoosts returns the language's active Boosts, the most recent
@@ -146,7 +243,7 @@ func (s *Store) activeStudyBoosts(ctx context.Context, owner, language string) (
 	defer s.mu.Unlock()
 	var boosts []domain.Boost
 	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
-		if boost.OwnerID == owner && boost.Language == language {
+		if boost.OwnerID == owner && boost.Language == language && !s.boostEndedLocked(boost.ID) {
 			boosts = append(boosts, boost)
 		}
 	}

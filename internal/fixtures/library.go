@@ -7,9 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -547,11 +547,8 @@ func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) e
 		return domain.ErrBookIsCurrentReading
 	}
 	s.removedBooks[fixtureDispositionKey(owner, bookID)] = struct{}{}
-	// Leaving Reading ends the Book's Boosts; an ended Boost is not observable
-	// in the fixture, so it is dropped.
-	s.studyBoosts = slices.DeleteFunc(s.studyBoosts, func(boost domain.Boost) bool {
-		return boost.OwnerID == owner && boost.BookID == bookID
-	})
+	// Leaving Reading ends the Book's Boosts, as it does in PostgreSQL.
+	s.endBookBoostsLocked(owner, bookID, time.Now().UTC())
 	return nil
 }
 

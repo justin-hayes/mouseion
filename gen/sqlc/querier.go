@@ -116,6 +116,8 @@ type Querier interface {
 	// Explicit absence (ADR 0077): the entry is in the index but advertises no
 	// image, so every Book that selected it gives the selection up.
 	DemoteBookCoversForAbsentEntries(ctx context.Context, arg DemoteBookCoversForAbsentEntriesParams) ([]string, error)
+	// Ends the learner's active Boost of the language as removed; nothing else changes.
+	EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error)
 	// Ends every active Boost of a Book that left Reading. A later Add leaves them
 	// ended. Study progress is not touched.
 	EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error
@@ -460,6 +462,9 @@ type Querier interface {
 	// The Book's active Boosts, most recent first, with how many of each one's
 	// items are in study: have a Study progress row, withdrawn or not.
 	ListStudyBoostProgressForBook(ctx context.Context, arg ListStudyBoostProgressForBookParams) ([]ListStudyBoostProgressForBookRow, error)
+	// The language's active Boosts, most recent first, with their Book's title and
+	// how many of each one's items are in study.
+	ListStudyBoostProgressForLanguage(ctx context.Context, arg ListStudyBoostProgressForLanguageParams) ([]ListStudyBoostProgressForLanguageRow, error)
 	// The items a new Boost of the Book cannot list: those in study (a withdrawn
 	// progress row still counts), those held by an open Wrong-word report, and
 	// those on the Book's other active Boosts. An item on another Book's Boost is
