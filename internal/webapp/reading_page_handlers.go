@@ -27,6 +27,12 @@ type readingBookView struct {
 	CountsUpdating          bool
 	// LanguageMissing is true when the Book has no chosen Book language.
 	LanguageMissing bool
+	// CanBoost is true when the server would accept a Boost of this Book: Study
+	// is available, the Book has a chosen language and its analysis and word
+	// counts are ready.
+	CanBoost bool
+	// Boosts are the Book's active Boosts with their progress, most recent first.
+	Boosts []domain.BoostProgress
 }
 
 func readingBookAnchorID(bookID string) string {
@@ -187,6 +193,9 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 		if err := h.addReadingEvidence(ctx, owner, &book); err != nil {
 			return readingPageView{}, err
 		}
+		if err := h.addReadingBoosts(ctx, owner, &book); err != nil {
+			return readingPageView{}, err
+		}
 		view.CurrentReading = &book
 	}
 	return view, nil
@@ -230,5 +239,22 @@ func (h *Handler) addReadingEvidence(ctx context.Context, owner string, book *re
 		return err
 	}
 	book.Coverage = &coverage
+	return nil
+}
+
+// addReadingBoosts offers the Current reading's Boost where the server would
+// accept it (no chosen language or no ready analysis is refused, ADR 0141) and
+// loads the Boost's progress for the hero.
+func (h *Handler) addReadingBoosts(ctx context.Context, owner string, book *readingBookView) error {
+	if h.services.Store.Study == nil || book.LanguageMissing {
+		return nil
+	}
+	// The Boost ranks the Book's words from its Browse counts, so it needs them ready.
+	book.CanBoost = book.Book.EvidenceState() == domain.BookAnalyzed && !book.CountsUpdating
+	boosts, err := h.services.Store.Study.ListStudyBoostsForBook(ctx, owner, readingBookID(*book))
+	if err != nil {
+		return err
+	}
+	book.Boosts = boosts
 	return nil
 }
