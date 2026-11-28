@@ -7,6 +7,7 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,21 +72,37 @@ func (s *Store) GetStudyStream(ctx context.Context, owner, language string) (dom
 
 // GetStudyStreamAmong is GetStudyStream for the given identities only.
 func (s *Store) GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error) {
-	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, identities)
-	return s.studyStream(ctx, owner, language, candidates, err)
+	boosts, err := s.activeStudyBoosts(ctx, owner, language)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	// A Boosted word that is not ready keeps its turn in the order, so its
+	// candidate is read too, as the Postgres store does.
+	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, append(slices.Clone(identities), domain.StudyStream{Boosts: boosts}.BoostedItems()...))
+	return s.studyStreamWith(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
 }
 
-// studyStream pairs the candidates just read with the Current reading's
-// coverage, the one place a stream's ordering input is assembled.
+// studyStream pairs the candidates just read with the active Boosts and the
+// Current reading's coverage, the one place a stream's ordering input is
+// assembled.
 func (s *Store) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	coverage, err := s.GetStudyReadingCoverage(ctx, owner, language)
+	boosts, err := s.activeStudyBoosts(ctx, owner, language)
+	return s.studyStreamWith(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
+}
+
+// studyStreamWith adds the Current reading's coverage to the stream.
+func (s *Store) studyStreamWith(ctx context.Context, owner, language string, stream domain.StudyStream, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	return domain.StudyStream{Candidates: candidates, Coverage: coverage}, nil
+	stream.Coverage, err = s.GetStudyReadingCoverage(ctx, owner, language)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	return stream, nil
 }
 
 // GetStudyReadingCoverage is how far the Current reading is toward Target

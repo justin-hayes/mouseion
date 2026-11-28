@@ -539,7 +539,7 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	if err != nil {
 		return nil, err
 	}
-	idioms, err := h.readyIdiomCandidates(r, owner, language, lookup)
+	idioms, err := h.readyIdiomCandidates(r, owner, language, append(lookup, stream.BoostedItems()...))
 	if err != nil {
 		return nil, err
 	}

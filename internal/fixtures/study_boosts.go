@@ -120,3 +120,51 @@ func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) 
 	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
 	return boosts, nil
 }
+
+// activeStudyBoosts returns the language's active Boosts, the most recent
+// first, each as its remaining items in rank order: the items not in study and
+// not held by a report.
+func (s *Store) activeStudyBoosts(ctx context.Context, owner, language string) ([][]domain.StudyItem, error) {
+	unavailable, err := s.studiedOrHeldItems(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var boosts []domain.Boost
+	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
+		if boost.OwnerID == owner && boost.Language == language {
+			boosts = append(boosts, boost)
+		}
+	}
+	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
+	var active [][]domain.StudyItem
+	for _, boost := range boosts {
+		remaining := slices.DeleteFunc(slices.Clone(boost.Items), func(item domain.StudyItem) bool { return unavailable[item] })
+		if len(remaining) > 0 {
+			active = append(active, remaining)
+		}
+	}
+	return active, nil
+}
+
+// studiedOrHeldItems is the language's items in study or held by an open
+// Wrong-word report. It takes the store's lock itself, so call it unlocked.
+func (s *Store) studiedOrHeldItems(ctx context.Context, owner, language string) (map[domain.StudyItem]bool, error) {
+	progress, err := s.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	unavailable := map[domain.StudyItem]bool{}
+	for _, item := range progress {
+		unavailable[item.StudyItem] = true
+	}
+	for _, item := range domain.StudyHeldIdentities(reports) {
+		unavailable[item] = true
+	}
+	return unavailable, nil
+}
