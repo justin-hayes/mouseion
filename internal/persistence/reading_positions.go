@@ -15,13 +15,17 @@ import (
 // time, with insertion order breaking ties. A Book outside the owner's Reading,
 // or another owner's, is ErrNotFound. Recording changes no disposition and no
 // Current reading.
-func (s *PostgresStore) RecordManualPosition(ctx context.Context, owner, bookID string, fraction float64, recordedAt time.Time) error {
+func (s *PostgresStore) RecordManualPosition(ctx context.Context, owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
 	if owner == "" || bookID == "" {
 		return errors.New("persistence: reading position identity is incomplete")
 	}
-	inserted, err := s.queries().InsertManualPositionReport(ctx, sqlcgen.InsertManualPositionReportParams{
-		Fraction: fraction, RecordedAt: recordedAt, Owner: owner, Book: bookID,
-	})
+	params := sqlcgen.InsertManualPositionReportParams{
+		Fraction: entry.Fraction, RecordedAt: recordedAt, Owner: owner, Book: bookID,
+	}
+	if entry.Place != nil {
+		params.Page, params.PageCount = int4Arg(entry.Place.Page), int4Arg(entry.Place.Count)
+	}
+	inserted, err := s.queries().InsertManualPositionReport(ctx, params)
 	if err != nil {
 		return err
 	}
@@ -41,15 +45,33 @@ func (s *PostgresStore) readingPosition(ctx context.Context, owner, bookID strin
 	if err != nil {
 		return domain.ReadingPosition{}, false, err
 	}
-	return domain.ReadingPosition{Fraction: row.Fraction, Source: domain.PositionSource(row.Source), RecordedAt: row.RecordedAt}, true, nil
+	position = domain.ReadingPosition{Fraction: row.Fraction, Source: domain.PositionSource(row.Source), RecordedAt: row.RecordedAt}
+	if row.Page.Valid && row.PageCount.Valid {
+		position.Place = &domain.PagePlace{Page: int(row.Page.Int32), Count: int(row.PageCount.Int32)}
+	}
+	return position, true, nil
 }
 
-// attachReadingPosition sets the Book's Reading position when it has one.
+// rememberedPageCount is the page count of the Book's latest manual report that
+// has one, or zero when none does.
+func (s *PostgresStore) rememberedPageCount(ctx context.Context, owner, bookID string) (int, error) {
+	count, err := s.queries().GetRememberedPageCount(ctx, sqlcgen.GetRememberedPageCountParams{Owner: owner, Book: bookID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return count, err
+}
+
+// attachReadingPosition sets the Book's Reading position when it has one, and
+// the page count remembered for the next entry.
 func (s *PostgresStore) attachReadingPosition(ctx context.Context, owner string, book *domain.MyBook) error {
 	position, ok, err := s.readingPosition(ctx, owner, book.Book.ID)
-	if err != nil || !ok {
+	if err != nil {
 		return err
 	}
-	book.ReadingPosition = &position
-	return nil
+	if ok {
+		book.ReadingPosition = &position
+	}
+	book.RememberedPageCount, err = s.rememberedPageCount(ctx, owner, book.Book.ID)
+	return err
 }

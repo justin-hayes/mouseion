@@ -79,16 +79,28 @@ the Reading position is the latest report by recorded time, with insertion order
 breaking a tie. A Book with no report shows **No position yet**, which is not
 0%. Terms are defined in [`CONTEXT.md`](../../CONTEXT.md).
 
-- **Entry.** On Book detail, any Book in Reading can take a position by
-  percentage, whatever its disposition, analysis or Book language. The
-  percentage is from 0 to 100 with at most one decimal place. Entry is a
-  CSRF-protected `POST /library/books/{id}/position` that redirects back to Book
-  detail with a message. A refusal (nothing entered, not a number, outside 0 to
-  100) redirects with its reason and keeps the input in the form. A Book not in
+- **Entry.** On Book detail, any Book in Reading can take a position by page
+  and page count ("page 120 of 340") or by percentage, whatever its
+  disposition, analysis or Book language. The page count is at least 1 and the
+  page is from 0 to the page count; the fraction is `page / count`, cut off
+  (not rounded) at six decimals so it never rounds up a whole percent. The
+  percentage is from 0 to 100 with at most one decimal place. When both a page
+  and a percentage are given, the page wins. Entry is a CSRF-protected
+  `POST /library/books/{id}/position` that redirects back to Book detail with a
+  message. A refusal (nothing entered, a page without a page count, a page or
+  page count that is not a whole number, a page count below 1, a page below 0 or
+  past the page count, a percentage that is not a number or outside 0 to 100)
+  redirects with its reason and keeps the input in the form.
+- **Remembered page count.** The form offers the page count of the Book's latest
+  manual report that has one, which is not necessarily the latest report, so
+  after a percentage entry the earlier count is still offered. The learner can
+  change it, and the changed count is what is remembered next. A Book not in
   Reading, or another learner's, is not found. The time recorded is when the
   learner entered it; there is no backdating.
 - **Display.** The percentage is whole and rounded down, so 99.6% never reads as
-  100%. The section shows the date entered (a `<time>` element, the same date
+  100%. A report entered by page reads "35% · page 120 of 340 · entered
+  November 28, 2026 · entered by you"; a percentage entry shows no page. The
+  section shows the date entered (a `<time>` element, the same date
   format as "Reading since") and "entered by you". A lower entry than before is
   allowed and becomes the position.
 - **A signal only.** Recording a position never finishes, starts or ends a

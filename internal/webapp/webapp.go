@@ -65,7 +65,7 @@ type ReadingPositionStore interface {
 	// RecordManualPosition records a manual Position report for a Book in the
 	// owner's Reading at the given time. A Book outside the owner's Reading is
 	// domain.ErrNotFound.
-	RecordManualPosition(ctx context.Context, owner, bookID string, fraction float64, recordedAt time.Time) error
+	RecordManualPosition(ctx context.Context, owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error
 }
 
 // ReadingStore provides the Reading (/reading/**) surface: the owner-scoped

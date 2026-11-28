@@ -138,7 +138,7 @@ type PositionStore interface {
 	// RecordManualPosition records the learner's own Position report at the
 	// given time. A Book outside the owner's Reading, or another owner's, is
 	// refused with the adapter's not-found error.
-	RecordManualPosition(owner, bookID string, fraction float64, recordedAt time.Time) error
+	RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error
 }
 
 // ClassicalStore is the built-in Classical catalog membership surface under

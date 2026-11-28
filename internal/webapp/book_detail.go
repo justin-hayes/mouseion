@@ -16,8 +16,9 @@ type bookDetailView struct {
 	LanguageLabel string
 	// Words is nil when the Book has no chosen language, so no word list exists.
 	Words *bookWordsView
-	// PercentInput refills the Reading position form after a refusal.
-	PercentInput string
+	// PositionInput fills the Reading position form: what the learner typed
+	// before a refusal, or the remembered page count.
+	PositionInput readingPositionInput
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
@@ -38,7 +39,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, PercentInput: r.URL.Query().Get("percent")}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount)}
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

@@ -9,22 +9,26 @@ import (
 // ReadingPositionSection is the Reading position on Book detail: the Book's
 // latest known place in it, and a form to record a new one. A Book with no
 // position shows none, which is not the same as 0%.
-templ ReadingPositionSection(book domain.MyBook, csrf, percentInput string) {
+templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPositionInput) {
 	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
 		<h2 id="reading-position-heading">Reading position</h2>
 		@ReadingPositionSummary(book.ReadingPosition)
-		@ReadingPositionForm(book.Book.ID, csrf, percentInput)
+		@ReadingPositionForm(book.Book.ID, csrf, input)
 	</section>
 }
 
 // ReadingPositionSummary shows the position as a whole percentage rounded down,
-// the date it was entered and who entered it.
+// the page and page count when the learner entered them, the date it was
+// entered and who entered it.
 templ ReadingPositionSummary(position *domain.ReadingPosition) {
 	if position == nil {
 		<p class="reading-position__summary" data-reading-position="none">No position yet</p>
 	} else {
 		<p class="reading-position__summary" data-reading-position={ fmt.Sprintf("%d", position.Percent()) }>
 			<strong>{ fmt.Sprintf("%d%%", position.Percent()) }</strong>
+			if position.Place != nil {
+				· page { fmt.Sprintf("%d of %d", position.Place.Page, position.Place.Count) }
+			}
 			· entered <time datetime={ position.RecordedAt.Format("2006-01-02") }>{ position.RecordedAt.Format("January 2, 2006") }</time>
 			if position.Source == domain.PositionSourceManual {
 				· entered by you
@@ -33,14 +37,20 @@ templ ReadingPositionSummary(position *domain.ReadingPosition) {
 	}
 }
 
-// ReadingPositionForm records a percentage. The route and field names are shared
-// by every surface that records a position.
-templ ReadingPositionForm(bookID, csrf, percentInput string) {
+// ReadingPositionForm records a page of a page count, or a percentage. A page
+// wins when both are given. The route and field names are shared by every
+// surface that records a position.
+templ ReadingPositionForm(bookID, csrf string, input readingPositionInput) {
 	<form class="reading-position__form" method="post" action={ templ.SafeURL(readingPositionURL(bookID)) }>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="return_to" value={ bookDetailURL(bookID) }/>
+		<p class="reading-position__hint">Enter a page and the page count, or a percentage. A page wins when you enter both.</p>
+		<label for="reading-position-page">Page</label>
+		<input class="input" id="reading-position-page" name="page" type="text" inputmode="numeric" autocomplete="off" value={ input.Page }/>
+		<label for="reading-position-page-count">Page count</label>
+		<input class="input" id="reading-position-page-count" name="page_count" type="text" inputmode="numeric" autocomplete="off" value={ input.PageCount }/>
 		<label for="reading-position-percent">Percentage read</label>
-		<input class="input" id="reading-position-percent" name="percent" type="text" inputmode="decimal" autocomplete="off" value={ percentInput }/>
+		<input class="input" id="reading-position-percent" name="percent" type="text" inputmode="decimal" autocomplete="off" value={ input.Percent }/>
 		<button class="btn btn-primary" type="submit">Record Reading position</button>
 	</form>
 }
