@@ -4,6 +4,7 @@ package fixtures
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -22,18 +23,47 @@ type fixturePositionReport struct {
 func (s *Store) RecordManualPosition(_ context.Context, owner, bookID string, fraction float64, recordedAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	found := false
-	for _, book := range s.myBooksForOwner(owner) {
-		if book.Book.ID == bookID {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if !s.inReadingLocked(owner, bookID) {
 		return domain.ErrNotFound
 	}
 	s.positionReports = append(s.positionReports, fixturePositionReport{owner: owner, bookID: bookID, fraction: fraction, recordedAt: recordedAt})
 	return nil
+}
+
+// WithdrawManualPosition deletes the Book's latest report when it is manual.
+func (s *Store) WithdrawManualPosition(_ context.Context, owner, bookID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.inReadingLocked(owner, bookID) {
+		return domain.ErrNotFound
+	}
+	latest := -1
+	for i := range s.positionReports {
+		report := s.positionReports[i]
+		if report.owner != owner || report.bookID != bookID {
+			continue
+		}
+		if latest < 0 || !report.recordedAt.Before(s.positionReports[latest].recordedAt) {
+			latest = i
+		}
+	}
+	if latest < 0 {
+		return domain.ErrNothingToUndo
+	}
+	// Every fixture report is manual today; a device source would refuse here.
+	s.positionReports = slices.Delete(s.positionReports, latest, latest+1)
+	return nil
+}
+
+// inReadingLocked reports whether the Book is in the owner's Reading. Callers
+// hold s.mu.
+func (s *Store) inReadingLocked(owner, bookID string) bool {
+	for _, book := range s.myBooksForOwner(owner) {
+		if book.Book.ID == bookID {
+			return true
+		}
+	}
+	return false
 }
 
 // readingPositionLocked is the Book's latest report by recorded time, the later

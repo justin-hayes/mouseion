@@ -33,6 +33,7 @@ type Querier interface {
 	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
+	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
 	// Remove refuses the Book a reading is on. A Book can be current in more than
 	// one study language, so this deliberately ignores the language.
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
@@ -101,6 +102,9 @@ type Querier interface {
 	DeleteConstructionOccurrences(ctx context.Context, arg DeleteConstructionOccurrencesParams) error
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
+	// Withdraws the Book's latest Position report when it is manual, in one
+	// statement so a concurrent entry cannot make it delete an older report.
+	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
 	DeleteOccurrenceLemmaCorrection(ctx context.Context, arg DeleteOccurrenceLemmaCorrectionParams) (int64, error)
 	DeleteOpdsConnection(ctx context.Context, arg DeleteOpdsConnectionParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error

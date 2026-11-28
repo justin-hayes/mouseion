@@ -100,10 +100,18 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   not finish a Book. Finish, End, Read next, Read again and Remove leave the
   reports unchanged; reports belong to the Book, so they return if it is added
   back.
+- **Undo last entry.** A learner who mistyped withdraws the latest report with
+  **Undo last entry** on Book detail, a CSRF-protected
+  `POST /library/books/{id}/position/withdraw` with no confirmation. It deletes
+  that report, so the previous one becomes the Reading position again, or **No
+  position yet** if there was none. Only the latest report, and only when it was
+  entered by hand, can be withdrawn; the button shows only then, and a refused
+  undo says why. No other report is ever removed.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
-  every report is kept.
+  every report is kept except the latest manual one, which Undo last entry can
+  withdraw.
 
-Page entry with a remembered page count, undo and the Current reading hero follow in the same spec.
+Page entry with a remembered page count and the Current reading hero follow in the same spec.
 
 ## Interaction and recovery contract
 

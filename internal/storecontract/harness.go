@@ -139,6 +139,12 @@ type PositionStore interface {
 	// given time. A Book outside the owner's Reading, or another owner's, is
 	// refused with the adapter's not-found error.
 	RecordManualPosition(owner, bookID string, fraction float64, recordedAt time.Time) error
+	// WithdrawManualPosition deletes the Book's latest Position report when it
+	// is manual, so the previous report becomes the Reading position again. No
+	// report is domain.ErrNothingToUndo; a latest report that is not manual is
+	// domain.ErrLatestPositionNotManual; a Book outside the owner's Reading, or
+	// another owner's, is the adapter's not-found error.
+	WithdrawManualPosition(owner, bookID string) error
 }
 
 // ClassicalStore is the built-in Classical catalog membership surface under

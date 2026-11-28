@@ -1,8 +1,10 @@
 import { expect, Page, test } from '../support/test';
 
 // A Book no other spec reads, so the position entered here (the fixture store
-// is shared across the server run and Undo is a later feature) leaks nowhere.
+// is shared across the server run) leaks nowhere; each test undoes its entries.
 const detail = '/books/fixture-route-tie-a';
+// The undo test uses its own Book and leaves it with no position.
+const undoDetail = '/books/fixture-route-tie-b';
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -57,5 +59,29 @@ test('the learner enters a percentage on Book detail and sees it as the Reading 
   const box = await entry.boundingBox();
   const marker = await entry.locator('[data-reading-position]').boundingBox();
   expect(box && marker && marker.x + marker.width <= box.x + box.width + 1).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('the learner undoes the last manual entry', async ({ page }) => {
+  await signIn(page);
+  await page.goto(undoDetail);
+  const section = () => page.locator('#reading-position');
+  await expect(section()).toContainText('No position yet');
+  await expect(section().getByRole('button', { name: 'Undo last entry' })).toHaveCount(0);
+
+  for (const value of ['20', '55']) {
+    await section().getByLabel('Percentage read').fill(value);
+    await section().getByRole('button', { name: 'Record Reading position' }).click();
+    await expect(section()).toContainText(`${value}%`);
+  }
+
+  await section().getByRole('button', { name: 'Undo last entry' }).click();
+  await expect(page).toHaveURL(/\/books\/fixture-route-tie-b\?message=/);
+  await expect(page.locator('.feedback--success')).toContainText('Last entry undone.');
+  await expect(section()).toContainText('20%');
+
+  await section().getByRole('button', { name: 'Undo last entry' }).click();
+  await expect(section()).toContainText('No position yet');
+  await expect(section().getByRole('button', { name: 'Undo last entry' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

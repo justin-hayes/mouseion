@@ -170,6 +170,10 @@ func (h *contractHarness) RecordManualPosition(owner, bookID string, fraction fl
 	return h.store.RecordManualPosition(context.Background(), owner, bookID, fraction, recordedAt)
 }
 
+func (h *contractHarness) WithdrawManualPosition(owner, bookID string) error {
+	return h.store.WithdrawManualPosition(context.Background(), owner, bookID)
+}
+
 func (h *contractHarness) ResolveOrCreateBookForAcquisition(owner, sourceIdentifier, language, title string) (string, error) {
 	return h.store.ResolveOrCreateBookForAcquisition(context.Background(), owner, sourceIdentifier, language, title)
 }

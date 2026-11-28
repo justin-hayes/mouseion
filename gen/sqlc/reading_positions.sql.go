@@ -10,6 +10,52 @@ import (
 	"time"
 )
 
+const bookInOwnersReading = `-- name: BookInOwnersReading :one
+SELECT EXISTS (
+    SELECT 1
+    FROM book_dispositions d
+    JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
+    WHERE d.owner_id = $1::uuid AND d.book_id = $2::uuid
+)
+`
+
+type BookInOwnersReadingParams struct {
+	Owner string
+	Book  string
+}
+
+func (q *Queries) BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, bookInOwnersReading, arg.Owner, arg.Book)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const deleteLatestManualPositionReport = `-- name: DeleteLatestManualPositionReport :execrows
+DELETE FROM reading_position_reports
+WHERE id = (
+    SELECT l.id FROM reading_position_reports l
+    WHERE l.owner_id = $1::uuid AND l.book_id = $2::uuid
+    ORDER BY l.recorded_at DESC, l.id DESC
+    LIMIT 1
+) AND source = 'manual'
+`
+
+type DeleteLatestManualPositionReportParams struct {
+	Owner string
+	Book  string
+}
+
+// Withdraws the Book's latest Position report when it is manual, in one
+// statement so a concurrent entry cannot make it delete an older report.
+func (q *Queries) DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLatestManualPositionReport, arg.Owner, arg.Book)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getLatestPositionReport = `-- name: GetLatestPositionReport :one
 SELECT fraction, source, recorded_at
 FROM reading_position_reports
