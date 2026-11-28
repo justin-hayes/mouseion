@@ -242,15 +242,21 @@ func (h *Handler) addReadingEvidence(ctx context.Context, owner string, book *re
 	return nil
 }
 
+// canBoostReading reports whether the server would accept a Boost of the
+// Current reading (ADR 0141): the Book has a chosen language and its coverage
+// loaded, which it does only for a ready analysis whose word counts are ready.
+func canBoostReading(book readingBookView) bool {
+	return !book.LanguageMissing && book.Book.EvidenceState() == domain.BookAnalyzed &&
+		book.Coverage != nil && !book.CountsUpdating && !book.StatisticsUnavailable
+}
+
 // addReadingBoosts offers the Current reading's Boost where the server would
-// accept it (no chosen language or no ready analysis is refused, ADR 0141) and
-// loads the Boost's progress for the hero.
+// accept it and loads the Boosts' progress for the hero.
 func (h *Handler) addReadingBoosts(ctx context.Context, owner string, book *readingBookView) error {
-	if h.services.Store.Study == nil || book.LanguageMissing {
+	if h.services.Store.Study == nil {
 		return nil
 	}
-	// The Boost ranks the Book's words from its Browse counts, so it needs them ready.
-	book.CanBoost = book.Book.EvidenceState() == domain.BookAnalyzed && !book.CountsUpdating
+	book.CanBoost = canBoostReading(*book)
 	boosts, err := h.services.Store.Study.ListStudyBoostsForBook(ctx, owner, readingBookID(*book))
 	if err != nil {
 		return err
