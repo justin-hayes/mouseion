@@ -44,7 +44,8 @@ func (s *Store) StartStudyBoost(_ context.Context, owner, bookID, _ string, now 
 	if len(items) == 0 {
 		return domain.Boost{}, domain.ErrBoostNothingLeft
 	}
-	boost := domain.Boost{ID: fmt.Sprintf("fixture-study-boost-%d", len(s.studyBoosts)+1), OwnerID: owner, Language: language, BookID: bookID, CreatedAt: now, Items: items}
+	s.studyBoostSeq++
+	boost := domain.Boost{ID: fmt.Sprintf("fixture-study-boost-%d", s.studyBoostSeq), OwnerID: owner, Language: language, BookID: bookID, CreatedAt: now, Items: items}
 	s.studyBoosts = append(s.studyBoosts, boost)
 	return boost, nil
 }
@@ -131,6 +132,35 @@ func (s *Store) boostEndedLocked(id string) bool {
 	return ended
 }
 
+// studyBoostEnd is when a Boost ended and why (ADR 0141 §4).
+type studyBoostEnd struct {
+	At     time.Time
+	Reason domain.BoostEnd
+}
+
+// endStudyBoostLocked records that the Boost ended, once. It is the one place
+// either ending (the learner removed it, or its Book left Reading) is written,
+// as ended_at and end_reason are together in PostgreSQL. The caller holds s.mu.
+func (s *Store) endStudyBoostLocked(id string, at time.Time, reason domain.BoostEnd) {
+	if s.boostEndedLocked(id) {
+		return
+	}
+	if s.endedStudyBoosts == nil {
+		s.endedStudyBoosts = map[string]studyBoostEnd{}
+	}
+	s.endedStudyBoosts[id] = studyBoostEnd{At: at, Reason: reason}
+}
+
+// endBookBoostsLocked ends every active Boost of the Book that left Reading.
+// The caller holds s.mu.
+func (s *Store) endBookBoostsLocked(owner, bookID string, at time.Time) {
+	for _, boost := range s.studyBoosts {
+		if boost.OwnerID == owner && boost.BookID == bookID {
+			s.endStudyBoostLocked(boost.ID, at, domain.BoostEndBookRemoved)
+		}
+	}
+}
+
 // ListStudyBoosts returns the language's active Boosts, most recent first, each
 // with its Book's title and how many of its items are in study.
 func (s *Store) ListStudyBoosts(_ context.Context, owner, language string) ([]domain.BoostProgress, error) {
@@ -176,15 +206,12 @@ func (s *Store) boostBookTitleLocked(owner, bookID string) string {
 // EndStudyBoost ends the language's active Boost as removed. Study progress is
 // untouched. A Boost that is not active, of another language or of another
 // learner is domain.ErrNotFound.
-func (s *Store) EndStudyBoost(_ context.Context, owner, language, boostID string, _ time.Time) error {
+func (s *Store) EndStudyBoost(_ context.Context, owner, language, boostID string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, boost := range s.studyBoosts {
 		if boost.ID == boostID && boost.OwnerID == owner && boost.Language == language && !s.boostEndedLocked(boost.ID) {
-			if s.endedStudyBoosts == nil {
-				s.endedStudyBoosts = map[string]domain.BoostEnd{}
-			}
-			s.endedStudyBoosts[boost.ID] = domain.BoostEndRemoved
+			s.endStudyBoostLocked(boost.ID, now, domain.BoostEndRemoved)
 			return nil
 		}
 	}

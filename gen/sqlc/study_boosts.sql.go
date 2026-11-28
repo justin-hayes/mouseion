@@ -14,22 +14,24 @@ import (
 
 const endStudyBoost = `-- name: EndStudyBoost :execrows
 UPDATE study_boost
-   SET ended_at = $1, end_reason = 'removed'
- WHERE owner_id = $2 AND id = $3::uuid
-   AND language = $4::text AND ended_at IS NULL
+   SET ended_at = $1, end_reason = $2::text
+ WHERE owner_id = $3 AND id = $4::uuid
+   AND language = $5::text AND ended_at IS NULL
 `
 
 type EndStudyBoostParams struct {
-	EndedAt  pgtype.Timestamptz
-	Owner    string
-	Boost    string
-	Language string
+	EndedAt   pgtype.Timestamptz
+	EndReason string
+	Owner     string
+	Boost     string
+	Language  string
 }
 
 // Ends the learner's active Boost of the language as removed; nothing else changes.
 func (q *Queries) EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error) {
 	result, err := q.db.Exec(ctx, endStudyBoost,
 		arg.EndedAt,
+		arg.EndReason,
 		arg.Owner,
 		arg.Boost,
 		arg.Language,
@@ -38,6 +40,24 @@ func (q *Queries) EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endStudyBoostsOfBook = `-- name: EndStudyBoostsOfBook :exec
+UPDATE study_boost
+   SET ended_at = now(), end_reason = 'book_removed'
+ WHERE owner_id = $1 AND book_id = $2 AND ended_at IS NULL
+`
+
+type EndStudyBoostsOfBookParams struct {
+	Owner string
+	Book  string
+}
+
+// Ends every active Boost of a Book that left Reading. A later Add leaves them
+// ended. Study progress is not touched.
+func (q *Queries) EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error {
+	_, err := q.db.Exec(ctx, endStudyBoostsOfBook, arg.Owner, arg.Book)
+	return err
 }
 
 const getStudyBoostBookFacts = `-- name: GetStudyBoostBookFacts :one

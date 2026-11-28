@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -546,6 +547,8 @@ func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) e
 		return domain.ErrBookIsCurrentReading
 	}
 	s.removedBooks[fixtureDispositionKey(owner, bookID)] = struct{}{}
+	// Leaving Reading ends the Book's Boosts, as it does in PostgreSQL.
+	s.endBookBoostsLocked(owner, bookID, time.Now().UTC())
 	return nil
 }
 

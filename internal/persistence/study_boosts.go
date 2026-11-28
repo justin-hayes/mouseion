@@ -151,7 +151,7 @@ func (s *PostgresStore) EndStudyBoost(ctx context.Context, owner, language, boos
 	if !validUUID(boostID) {
 		return domain.ErrNotFound
 	}
-	ended, err := sqlcgen.New(s.pool).EndStudyBoost(ctx, sqlcgen.EndStudyBoostParams{Owner: owner, Boost: boostID, Language: language, EndedAt: pgTimeArgPtr(&now)})
+	ended, err := sqlcgen.New(s.pool).EndStudyBoost(ctx, sqlcgen.EndStudyBoostParams{Owner: owner, Boost: boostID, Language: language, EndedAt: pgTimeArgPtr(&now), EndReason: string(domain.BoostEndRemoved)})
 	if err != nil {
 		return fmt.Errorf("end Boost: %w", err)
 	}
