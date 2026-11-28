@@ -39,7 +39,7 @@ are defined by [ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md),
 [ADR 0137](doc/adr/0137-idioms-are-study-items.md), as amended by ADR 0136.
 [ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
 made Study the only vocabulary workflow at one cutover. It defines **Corpus**,
-**Already known**, **Target coverage**, **Read next** and **Book detail** below.
+**Already known**, **Read next** and **Book detail** below.
 The cutover retired **Known vocabulary**, **Prepared deck** and every term that
 served them, marked retired below the way **Inbox** is: **Recurring
 vocabulary**, **Book vocabulary candidates**, **Reserved vocabulary**,
@@ -672,8 +672,8 @@ _Avoid_: Book disposition, shelf.
 
 **Reading**:
 The learner's chosen Books, on one page per study language at
-`/{language}/reading`: the Current reading hero at the top with its progress
-toward Target coverage, then To Read, then Read. It owns Read next, Finish, End,
+`/{language}/reading`: the Current reading hero at the top with its coverage,
+then To Read, then Read. It owns Read next, Finish, End,
 To Read, Read again, Mark as previously read and Remove from Reading, but not
 finding texts (Catalog). A Book that needs action shows a status line, and a
 filter shows only those Books. To Read is in title order unless the learner
@@ -707,8 +707,9 @@ _Avoid_: current disposition, archived, rejected, abandoned.
 
 **Current reading**:
 The analyzed To Read Book the learner has committed to reading in a study
-language, at most one per language. It puts its words first among new words in
-Study until it reaches Target coverage. A Book is eligible to become the Current
+language, at most one per language: the Book the learner is focused on, shown
+as the hero of Reading. It has no effect on Study; its words come first only
+if the learner boosts it. A Book is eligible to become the Current
 reading only when it is To Read, has a chosen Book language, and its Analysis
 evidence is analyzed; an ineligible Book has one reason: not To Read, no chosen
 language, missing current content, analysis in progress, failed or cancelled
@@ -834,9 +835,9 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's due reviews, then New-word batches, then Fluency. It is one
 continuous stream per study language, drawn from the Corpus, and it is the only
-way the learner studies vocabulary. The Current reading and the To Read Books
-only set which new words come first: starting, switching, ending or finishing a
-Book changes nothing else in Study. It is separate from Sentence study, which
+way the learner studies vocabulary. New words come from Boosts first, then by
+frequency across the To Read Books; the Current reading has no effect, so
+starting, switching, ending or finishing a Book changes nothing in Study. It is separate from Sentence study, which
 studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
@@ -845,7 +846,8 @@ for browsing upcoming words).
 The analysed Books in Reading in one study language. Study draws Study
 material and Fluency contexts from all of it, Read Books included, and
 Concordance searches it. Adding a Book from the Catalog is how a learner
-includes it; only its To Read Books set the priority of new words.
+includes it. New words come from Boosts first, then by frequency across
+its To Read Books; Read Books set no priority.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
 as a whole; it currently holds Concordance.
 _Avoid_: library, analysed library, collection.
@@ -860,11 +862,11 @@ offered. Removing it, or removing the Book from Reading, ends it without
 costing Study progress.
 _Avoid_: focus, priority, pre-read list, Current reading boost.
 
-**Target coverage**:
-The coverage, counting Mature and in-study words, up to which the Current
-reading's words come first among new words. It is one fixed value for every
-language, 98%. Once the Book reaches it, frequency across the To Read Books
-decides, until the Book falls below it again.
+**Target coverage** (retired by
+[ADR 0141](doc/adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md)):
+The fixed 98% coverage up to which the Current reading's words used to come
+first among new words. It no longer orders anything and no screen shows it;
+Boosts order new words instead.
 _Avoid_: readiness, goal, threshold (alone).
 
 **Already known**:

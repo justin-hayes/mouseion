@@ -811,7 +811,7 @@ those two figures may be large; the exception exists for that surface only.
   `--mouseion-font-size-stat` and no oversized metrics.
 - Exactly two figures: Mature in `--mouseion-color-success`, With words in study
   in `--mouseion-color-accent`. Each has a caption beneath it. The other
-  counts, the occurrences line and the Target coverage line, stay body-sized
+  counts, and the occurrences line, stay body-sized
   below the Coverage bar.
 - A figure never reads zero or a dash for coverage it does not have: "Updating"
   while the counts are updating, "Unavailable" otherwise, in the muted colour

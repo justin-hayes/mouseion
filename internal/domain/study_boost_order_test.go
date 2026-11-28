@@ -45,15 +45,9 @@ func TestOrderStudyStreamBoosts(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.want, boostOrderLemmas(OrderStudyStream(boostOrderInput(), false, test.boosts)))
+			assert.Equal(t, test.want, boostOrderLemmas(OrderStudyStream(boostOrderInput(), test.boosts)))
 		})
 	}
-}
-
-func TestOrderStudyStreamBoostsSitBeforeTheCurrentReading(t *testing.T) {
-	candidates := append(boostOrderInput(), StudyCandidate{StudyItem: studyID("cr"), InCurrentReading: true, CurrentReadingOccurrences: 9})
-	ordered := OrderStudyStream(candidates, true, [][]StudyItem{ids("g")})
-	assert.Equal(t, []string{"g", "cr", "a"}, boostOrderLemmas(ordered)[:3])
 }
 
 func TestStudyStreamBoostedItems(t *testing.T) {

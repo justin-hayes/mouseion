@@ -324,8 +324,8 @@ func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "every word to settle", func() (bool, string) {
 		return s.settled()
 	})
-	assert.Equal(t, []string{"haus", "buch", "hund", "schule", "kind", "tisch"}, s.lemmasByReservation(),
-		"Current-reading words come first, then the library by Personal analyzed-Book occurrences")
+	assert.Equal(t, []string{"hund", "haus", "schule", "kind", "buch", "tisch"}, s.lemmasByReservation(),
+		"the Current reading orders nothing: words follow their occurrences across the To Read Books")
 
 	assert.Equal(t, domain.StudyMaterialCounts{Ready: 4, Unpreparable: 2}, s.counts(),
 		"the Known word, the Current reading's words and the retried word are ready; the other two are skipped")
