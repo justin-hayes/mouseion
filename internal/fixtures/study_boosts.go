@@ -44,7 +44,8 @@ func (s *Store) StartStudyBoost(_ context.Context, owner, bookID, _ string, now 
 	if len(items) == 0 {
 		return domain.Boost{}, domain.ErrBoostNothingLeft
 	}
-	boost := domain.Boost{ID: fmt.Sprintf("fixture-study-boost-%d", len(s.studyBoosts)+1), OwnerID: owner, Language: language, BookID: bookID, CreatedAt: now, Items: items}
+	s.studyBoostSeq++
+	boost := domain.Boost{ID: fmt.Sprintf("fixture-study-boost-%d", s.studyBoostSeq), OwnerID: owner, Language: language, BookID: bookID, CreatedAt: now, Items: items}
 	s.studyBoosts = append(s.studyBoosts, boost)
 	return boost, nil
 }

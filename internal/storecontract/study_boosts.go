@@ -20,6 +20,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a refused Boost says why and records nothing", Run: boostRefusalScenario},
 		{Name: "a Book's Boosts list most recent first with how many items are in study", Run: boostProgressScenario},
 		{Name: "removing a Book from Reading ends its Boosts and leaves Study progress alone", Run: boostRemovedWithBookScenario},
+		{Name: "a refused Remove of the Current reading leaves its Boosts active", Run: boostRefusedRemoveEndsNothingScenario},
 		{Name: "finishing or ending the Current reading leaves its Boosts active", Run: boostSurvivesFinishAndEndScenario},
 	}
 }
@@ -203,6 +204,22 @@ func boostRemovedWithBookScenario(t *testing.T, h Harness) {
 	after, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "Study progress is unchanged")
+
+	require.NoError(t, h.BookState().SetBookDisposition(owner, book, domain.BookDispositionToRead))
+	requireNoBoosts(t, h, book) // adding it back does not revive them
+}
+
+func boostRefusedRemoveEndsNothingScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	book := boostBook(t, h, 3)
+	h.Seeds().SeedCurrentReading(t, owner, Language, book)
+	_, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
+	require.NoError(t, err)
+	require.ErrorIs(t, h.BookState().RemoveBookFromMyBooks(owner, book), domain.ErrBookIsCurrentReading)
+	boosts, err := h.StudyBoosts().ListStudyBoostsForBook(owner, book)
+	require.NoError(t, err)
+	assert.Len(t, boosts, 1, "a refused Remove ends nothing")
 }
 
 func boostSurvivesFinishAndEndScenario(t *testing.T, h Harness) {
