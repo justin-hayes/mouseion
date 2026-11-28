@@ -49,9 +49,10 @@ func readingPositionInputFrom(query url.Values, rememberedPageCount int) reading
 	return readingPositionInput{}
 }
 
-// recordReadingPosition records the learner's page and page count, or percentage, as a manual Position
-// report for a Book in their Reading. A refusal returns to the Book detail with
-// its reason and the entered percentage, so the form is refilled.
+// recordReadingPosition records the learner's page and page count, or
+// percentage, as a manual Position report for a Book in their Reading. A refusal
+// returns to the Book detail with its reason and the entered values, so the form
+// is refilled.
 func (h *Handler) recordReadingPosition(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return

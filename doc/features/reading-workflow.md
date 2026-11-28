@@ -88,7 +88,8 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   and a percentage are given, the page wins. Entry is a CSRF-protected
   `POST /library/books/{id}/position` that redirects back to Book detail with a
   message. A refusal (nothing entered, a page without a page count, a page or
-  page count that is not a whole number, a page count below 1, a page below 0 or
+  page count that is not a whole number, a page count below 1 or beyond nine
+  digits, a page below 0 or
   past the page count, a percentage that is not a number or outside 0 to 100)
   redirects with its reason and keeps the input in the form.
 - **Remembered page count.** The form offers the page count of the Book's latest

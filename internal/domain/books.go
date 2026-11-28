@@ -194,7 +194,8 @@ type MyBook struct {
 	ReadingPosition *ReadingPosition
 	// RememberedPageCount is the page count of the Book's latest manual
 	// Position report that had one, not necessarily its latest report. Zero
-	// when none was entered. Book detail reads it to prefill the form.
+	// when none was entered. Only the Book detail read carries it (the browse
+	// list does not), and Book detail uses it to prefill the form.
 	RememberedPageCount int
 }
 
