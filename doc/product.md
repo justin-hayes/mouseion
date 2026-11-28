@@ -24,7 +24,7 @@ and EPUB content is acquired when a Book is moved to To Read. The upstream catal
 browser is retired. `/` redirects to Reading.
 
 Reading (formerly My Books) is one page per study language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)):
-the Current reading pinned at the top with its progress toward Target coverage,
+the Current reading pinned at the top with its coverage,
 then To Read, then Read. **Read next**, **Finish** and **End** are single actions
 with no confirmation, and finishing records an independent Read-history record
 and changes no vocabulary. A status line and a needs-action filter show
@@ -69,8 +69,8 @@ general comprehension of a language. At one cutover it made
 - A Book's coverage counts Mature words, with in-study coverage as a second
   figure.
 - The Corpus is the analysed Books in Reading. Its To Read Books set the
-  priority of new words, and the Current reading comes first until it reaches
-  Target coverage (98%).
+  priority of new words, after the words of any active Boost; the Current reading
+  orders nothing (ADR 0141).
 - The separate Reading page merged into My Books (since renamed Reading), and finishing a Book records history only.
 - Fixes to analysis start only from a Wrong-word Study report, on its
   remediation screen. Lemma review flags, suggestions and the Book-scoped queue
@@ -85,7 +85,7 @@ general comprehension of a language. At one cutover it made
 - [Catalog Sync](features/catalog-sync.md) — metadata-first, ready-language reconciliation from learner-owned catalogs with lazy content acquisition.
 - [Reading Collection Browsing](features/collection-browsing.md) — paging and text search scoped to the active study language.
 - [Book Covers](features/book-covers.md) — implemented cover-led Reading grid, retained catalog-supplied images, and supporting thumbnails.
-- [Study](features/study.md) — the only vocabulary workflow: Today's graded reviews, New-word batches with an Already known answer, Fluency, Study reports and their remediation screen, and the Corpus and Target coverage that order new words.
+- [Study](features/study.md) — the only vocabulary workflow: Today's graded reviews, New-word batches with an Already known answer, Fluency, Study reports and their remediation screen, and the Boosts and Corpus that order new words.
 - [Language Mode](features/language-mode.md) — the active study language scopes the shell, Reading, Study, and Corpus.
 - [Reading workflow](features/reading-workflow.md) — Reading with the pinned Current reading, Read next, Finish and End, To Read selection, completion history, rereading, status lines and the Book detail page.
 - [Recognition-card sentence presentation](archive/features/recognition-card-sentence-presentation.md) — **retired at the Study cutover (ADR 0136)**: the Anki card presentation of a complete bolded source sentence.
@@ -114,7 +114,7 @@ Retired feature records are preserved under [`doc/archive/features/`](archive/fe
 3. **Analysis and evidence** — observe asynchronous analysis producing an immutable completed corpus, then inspect current evidence from Reading and the Book's detail page. Read next, End and Finish change current-reading state explicitly and freeze nothing. Prior runs remain operational history.
 4. **Candidate persistence** — aggregate every eligible content-word lemma in the analyzed EPUB, including lemmas occurring once, while excluding proper names, punctuation, and function words.
 5. **Coverage** — a Book's coverage is the share of its analyzable tokens whose effective vocabulary identity is Mature in Study, with in-study coverage as a lighter second figure. Confirmed Lemma corrections apply and excluded occurrences stay in the total. The Vocabulary coverage band, Analysis Insights and Reading all read it.
-6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the Current reading's words first until it reaches Target coverage, then frequency across the To Read Books. Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews, New-word batches (each word can be answered **Already known**) and ungraded Fluency. A wrong word is reported there and fixed on the report's remediation screen.
+6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the words of any active Boost first, then frequency across the To Read Books. Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews, New-word batches (each word can be answered **Already known**) and ungraded Fluency. A wrong word is reported there and fixed on the report's remediation screen.
 
 There is no frozen snapshot, no Reserved vocabulary, no Prepared deck and no Anki export. Retired Known, snapshot, reservation and deck data is to be dropped by a separate, later migration, after the Known-to-Study backfill has run and been checked.
 

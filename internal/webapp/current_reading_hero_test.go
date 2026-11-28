@@ -26,7 +26,7 @@ func heroTestBook() readingBookView {
 	item.Book.CorpusID = "corpus"
 	item.Cover = domain.BookCover{State: domain.BookCoverAvailable, Width: 200, Height: 300}
 	item.ReadingSince = time.Date(2026, time.January, 3, 12, 0, 0, 0, time.UTC)
-	item.Coverage = &domain.AnalysisCoverage{AnalyzableTokenCount: 1000, MatureTokenCount: 925, InStudyTokenCount: 950, ToTarget: domain.CoverageThreshold{TargetPercent: 98, LemmaCount: 12, Reachable: true}}
+	item.Coverage = &domain.AnalysisCoverage{AnalyzableTokenCount: 1000, MatureTokenCount: 925, InStudyTokenCount: 950}
 	return item
 }
 
@@ -208,12 +208,13 @@ func TestCurrentReadingHeroShowsReadyCoverageAsFiguresAndABar(t *testing.T) {
 		`style="width:92.500%;"`,
 		`style="width:2.500%;"`,
 		`925 of 1,000 word occurrences are Mature.`,
-		`About 12 more words to reach Target coverage (98%).`,
 		`current-hero__actions`,
 	)
 	assert.Contains(t, html, `<span class="coverage-bar__mature" aria-hidden="true"`)
 	assert.NotContains(t, html, "Coverage returns when the counts are ready.")
 	assert.NotContains(t, html, "Mature coverage:")
+	assert.NotContains(t, html, "Target coverage")
+	assert.NotContains(t, html, "more words to reach")
 }
 
 func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing.T) {

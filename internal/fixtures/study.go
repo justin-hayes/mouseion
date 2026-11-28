@@ -22,13 +22,12 @@ import (
 func (s *Store) ListStudyCandidates(_ context.Context, owner, language string) ([]domain.StudyCandidate, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	current := s.currentReadings[fixtureGoalKey(owner, language)]
 	tallies := map[domain.StudyItem]*domain.StudyCandidate{}
 	for _, book := range s.books {
 		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" || !s.fixtureBookActiveLocked(owner, book.BookID) {
 			continue // the Corpus is the analysed Books still in My Books (ADR 0136 §2)
 		}
-		s.tallyStudyBookLocked(tallies, owner, language, book.BookID, current.IsActive() && current.BookID == book.BookID)
+		s.tallyStudyBookLocked(tallies, owner, language, book.BookID)
 	}
 	candidates := make([]domain.StudyCandidate, 0, len(tallies)+len(s.studyCandidates))
 	for _, entry := range tallies {
@@ -38,9 +37,8 @@ func (s *Store) ListStudyCandidates(_ context.Context, owner, language string) (
 }
 
 // tallyStudyBookLocked adds one Book's effective occurrences to the candidates'
-// counts: every Book to the Corpus count, a To Read Book to the To Read count
-// and the Current reading to its own.
-func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyCandidate, owner, language, bookID string, inReading bool) {
+// counts: every Book to the Corpus count and a To Read Book to the To Read count.
+func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyCandidate, owner, language, bookID string) {
 	toRead := s.bookDispositionLocked(owner, bookID) == domain.BookDispositionToRead
 	for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] {
 		identity, counts := s.effectiveStudyIdentityLocked(owner, bookID, language, occurrence)
@@ -56,15 +54,11 @@ func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyC
 		if toRead {
 			entry.ToReadOccurrences++
 		}
-		if inReading {
-			entry.CurrentReadingOccurrences++
-			entry.InCurrentReading = true
-		}
 	}
 }
 
 // GetStudyStream is what orders the Study stream for the language: every
-// candidate and the Current reading's coverage.
+// candidate and the active Boosts.
 func (s *Store) GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error) {
 	candidates, err := s.ListStudyCandidates(ctx, owner, language)
 	return s.studyStream(ctx, owner, language, candidates, err)
@@ -79,59 +73,23 @@ func (s *Store) GetStudyStreamAmong(ctx context.Context, owner, language string,
 	// A Boosted word that is not ready keeps its turn in the order, so its
 	// candidate is read too, as the Postgres store does.
 	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, append(slices.Clone(identities), domain.StudyStream{Boosts: boosts}.BoostedItems()...))
-	return s.studyStreamWith(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	return domain.StudyStream{Candidates: candidates, Boosts: boosts}, nil
 }
 
-// studyStream pairs the candidates just read with the active Boosts and the
-// Current reading's coverage, the one place a stream's ordering input is
-// assembled.
+// studyStream pairs the candidates just read with the active Boosts, the one
+// place a stream's ordering input is assembled.
 func (s *Store) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
 	boosts, err := s.activeStudyBoosts(ctx, owner, language)
-	return s.studyStreamWith(ctx, owner, language, domain.StudyStream{Candidates: candidates, Boosts: boosts}, err)
-}
-
-// studyStreamWith adds the Current reading's coverage to the stream.
-func (s *Store) studyStreamWith(ctx context.Context, owner, language string, stream domain.StudyStream, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	stream.Coverage, err = s.GetStudyReadingCoverage(ctx, owner, language)
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
-	return stream, nil
-}
-
-// GetStudyReadingCoverage is how far the Current reading is toward Target
-// coverage. The fixture Book's analyzable tokens are its seeded occurrences, and
-// an excluded occurrence stays among them, as the persisted statistics do.
-func (s *Store) GetStudyReadingCoverage(ctx context.Context, owner, language string) (domain.StudyReadingCoverage, error) {
-	progress, err := s.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return domain.StudyReadingCoverage{}, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	current := s.currentReadings[fixtureGoalKey(owner, language)]
-	if !current.IsActive() || !s.fixtureBookActiveLocked(owner, current.BookID) {
-		return domain.StudyReadingCoverage{}, nil
-	}
-	tallies := map[domain.StudyItem]int64{}
-	var analyzable int64
-	for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, current.BookID)] {
-		analyzable++
-		if identity, counts := s.effectiveStudyIdentityLocked(owner, current.BookID, language, occurrence); counts {
-			tallies[identity]++
-		}
-	}
-	vocabulary := domain.ProjectedCorpusVocabulary{Ready: true, Statistics: &domain.AnalysisStatistics{AnalyzableTokenCount: analyzable}}
-	for identity, count := range tallies {
-		vocabulary.Lemmas = append(vocabulary.Lemmas, domain.LemmaOccurrence{Language: language, CanonicalLemma: identity.CanonicalLemma, UPOS: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator, OccurrenceCount: count})
-	}
-	return domain.NewStudyReadingCoverage(vocabulary, progress), nil
+	return domain.StudyStream{Candidates: candidates, Boosts: boosts}, nil
 }
 
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities only.

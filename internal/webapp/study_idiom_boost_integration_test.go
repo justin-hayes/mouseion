@@ -45,9 +45,9 @@ func TestStudyAlreadyKnownOnAnIdiomEntersItMatureUntilALapse(t *testing.T) {
 	assert.False(t, domain.IsStudyMature(s.progressByID(idiom.ID)))
 }
 
-// While the Current reading is below Target coverage its Idioms come first
-// with its words, ahead of the library's more frequent words.
-func TestStudyBoostsTheCurrentReadingsIdiomWithItsWords(t *testing.T) {
+// The Current reading's Idiom takes no priority with its words: frequent
+// library words fill the first batch ahead of them (ADR 0141).
+func TestStudyDoesNotBoostTheCurrentReadingsIdiom(t *testing.T) {
 	s, _ := idiomTodayHarness(t)
 	library := make([]testutil.CorpusWord, 0, 20)
 	for i := range 20 {
@@ -62,10 +62,10 @@ func TestStudyBoostsTheCurrentReadingsIdiomWithItsWords(t *testing.T) {
 	s.preparedIdiom()
 	s.take()
 
-	idiom, ok := s.progressOfIdiom()
-	require.True(t, ok, "the Current reading's Idiom is in the first batch")
-	assert.Equal(t, "mit dem haus", idiom.CanonicalLemma)
+	_, ok := s.progressOfIdiom()
+	assert.False(t, ok, "the Current reading's Idiom is not in the first batch")
 	lemmas := s.introducedLemmas()
-	assert.Contains(t, lemmas, "haus")
-	assert.Contains(t, lemmas, "buch")
+	assert.NotContains(t, lemmas, "haus")
+	assert.NotContains(t, lemmas, "buch")
+	assert.Len(t, lemmas, 10, "the library's words fill the batch")
 }

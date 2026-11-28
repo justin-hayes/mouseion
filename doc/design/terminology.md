@@ -22,7 +22,7 @@ language without a product reason.
 | **Reading** | Every Book the learner has chosen, on one page per study language: the Current reading hero at the top, then To Read, then Read. It is a collection, not a task list or readiness ranking. A Book that needs action shows a status line. | My Books, My Library, Dashboard |
 | **To Read** | The persisted disposition expressing that a chosen Book is a possible future reading, ensuring acquisition and analysis when needed. Current reading and Read are derived visible buckets; each Book appears in exactly one bucket. It is in title order unless the learner chooses the optional **most readable** sort by Mature coverage. | Inbox (retired), Reading status, Journey position, Set Aside (retired), Hidden (retired) |
 | **Reading** (earlier page) | A separate Reading page that held the Current reading was retired by ADR 0136; Reading (formerly My Books) holds what it held, and `/reading?reading={bookID}` opens that Book's detail page. "Current reading" remains the role a Book has. | Reading Journey, learning queue, plan, roadmap |
-| **Current reading** | The one Book currently being read in a study language, when one exists. It puts its words first among new words in Study until it reaches Target coverage. Finishing records history and changes no vocabulary. | Primary Goal, current project |
+| **Current reading** | The one Book currently being read in a study language, when one exists; the Book the learner is focused on, shown as the hero of Reading. It has no effect on Study. Finishing records history and changes no vocabulary. | Primary Goal, current project |
 | **Read next** | The single action on a To Read Book that makes it the Current reading, replacing any other, with no confirmation. It is refused only when the Book is not analysed or has no Book language. | Start, Switch, Choose what to read next, Where next? |
 | **Read / Read again** | Read is the visible bucket for a Book with reading history, not a persisted disposition. Read again returns it to To Read without deleting prior completions. | Read as a disposition; reread replaces history |
 
@@ -133,7 +133,7 @@ Never use coverage as a warning, readiness judgment, or literary evaluation.
 | **Not yet introduced** | A word in a Book that Study has not introduced. | Unknown, new |
 | **Already known** | The answer a learner can give when Study introduces a word. It enters study Mature, and from then on is ordinary. An answer, not a status. | Known, skip, mark as known |
 | **Corpus** | The analysed Books in Reading in one study language. Study and Concordance draw on all of it. | Library, collection |
-| **Target coverage** | The 98% coverage, counting Mature and in-study words, up to which the Current reading's words come first among new words. | Goal, readiness |
+| **Target coverage** | Retired by ADR 0141: the fixed 98% coverage up to which the Current reading's words used to come first among new words. It orders nothing and no screen shows it. | Goal, readiness |
 
 Known, Reserved, Unknown and Generated vocabulary, the reading vocabulary
 snapshot, Graduated vocabulary, Recurring vocabulary and Book vocabulary
@@ -176,11 +176,11 @@ Goal-specific behavior in ADR 0072 is historical.
 
 Always state whether a number is current, token-weighted, scoped, stale, or
 unavailable. Coverage bands are evidence labels, not a literary judgment or a
-claim that the learner can or cannot read a book. Study orders new words by Target coverage; selection makes no other coverage claim.
+claim that the learner can or cannot read a book. Study orders new words by Boosts, then frequency; selection makes no coverage claim.
 
 Reading may annotate a Book with current analysis state, current token-weighted
 Mature coverage and the gap to the next coverage band, or the latest completion
-date for a Read Book. Absent coverage is neutral, never `0%`. The Current reading hero also shows its in-study coverage and roughly how many words are left to introduce before Target coverage. These notes report evidence;
+date for a Read Book. Absent coverage is neutral, never `0%`. The Current reading hero also shows its in-study coverage. These notes report evidence;
 they do not imply readiness, recommendation, or vocabulary mastery.
 
 **Language view** and **language corpus view** were the names used for the panel

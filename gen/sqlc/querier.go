@@ -253,10 +253,6 @@ type Querier interface {
 	// change (a deleted decision leaves no row of its own) and every completed
 	// analysis; the Unix epoch means none.
 	GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpusChangedAtParams) (time.Time, error)
-	// The corpus of the Current reading's current analysis: the evidence its
-	// coverage toward Target coverage is read from. No row when there is no Current
-	// reading or the Book has no current analysis.
-	GetStudyCurrentReadingCorpus(ctx context.Context, arg GetStudyCurrentReadingCorpusParams) (string, error)
 	GetStudyMaterial(ctx context.Context, arg GetStudyMaterialParams) (GetStudyMaterialRow, error)
 	// Where an analyzed token sits in its Book's extracted unit: the locator an
 	// Analysis update carries decisions across runs by.
@@ -378,9 +374,7 @@ type Querier interface {
 	// Books in a language, with the number of Books containing it. A Book counts
 	// only while it is in My Books (removing a Book leaves its rows but not the
 	// sum; adding it back restores them) and its readiness row names its current analysis and the builder
-	// version; a Book that was removed has no rows left. in_current_reading says
-	// whether the Current reading contains the headword and current_reading_candidates
-	// its candidate count within it.
+	// version; a Book that was removed has no rows left.
 	ListCorpusIdiomCandidateCounts(ctx context.Context, arg ListCorpusIdiomCandidateCountsParams) ([]ListCorpusIdiomCandidateCountsRow, error)
 	// The same occurrences across every Book in the learner's My Books of one
 	// language, for one observed form and its analyzer lemma (ADR 0136 §6).
@@ -480,8 +474,8 @@ type Querier interface {
 	// Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in
-	// My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and whether
-	// the Current reading contributes them. The counts are the Browse count
+	// My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and their
+	// To Read occurrences. The counts are the Browse count
 	// projection, which already applies confirmed Lemma corrections and Occurrence
 	// exclusions. A Book whose projection is not ready contributes nothing yet.
 	// Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
