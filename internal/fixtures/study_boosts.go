@@ -131,7 +131,7 @@ func (s *Store) activeStudyBoosts(ctx context.Context, owner, language string) (
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var boosts []domain.Boost
-	for _, boost := range s.studyBoosts {
+	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
 		if boost.OwnerID == owner && boost.Language == language {
 			boosts = append(boosts, boost)
 		}

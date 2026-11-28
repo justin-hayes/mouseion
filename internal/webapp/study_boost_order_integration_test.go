@@ -70,3 +70,35 @@ func TestNewWordBatchesTakeBoostedWordsInTurnThenTheExistingOrder(t *testing.T) 
 	slices.Sort(libraryTaken)
 	assert.Equal(t, []string{"lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, libraryTaken, "then the library words by frequency and key")
 }
+
+// A Boosted word still being prepared is passed over: the batch takes the next
+// ready words, and Today counts it as being prepared like any other word.
+func TestNewWordBatchFallsBackWhileABoostedWordIsBeingPrepared(t *testing.T) {
+	s := newStudyHarness(t)
+	var boosted, library []testutil.CorpusWord
+	for i := 1; i <= 10; i++ {
+		boosted = append(boosted, testutil.CorpusWord{Lemma: fmt.Sprintf("alpha%02d", i), UPOS: "NOUN", Occurrences: 20 - i})
+	}
+	for i := range 12 {
+		library = append(library, testutil.CorpusWord{Lemma: fmt.Sprintf("lib%02d", i), UPOS: "NOUN", Occurrences: 100})
+	}
+	book := s.seedBook("boosted", boosted...)
+	s.seedBook("library", library...)
+	s.provider.failures["alpha01"] = 1 << 20 // its material never becomes ready
+	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, book.ID, "", time.Now())
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
+	testutil.Eventually(t, 60*time.Second, "the other words to be ready", func() (bool, string) {
+		return s.counts().Ready >= 21, "material still preparing"
+	})
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+
+	assert.Equal(t, 1, s.counts().Preparing, "the Boosted word counts as being prepared")
+	assert.Contains(t, s.page(), `id="study-preparing"`)
+	s.take()
+	want := []string{"alpha02", "alpha03", "alpha04", "alpha05", "alpha06", "alpha07", "alpha08", "alpha09", "alpha10", "lib00"}
+	assert.Equal(t, want, s.introducedLemmas(), "the batch takes the ready Boosted words, then the existing order")
+}
