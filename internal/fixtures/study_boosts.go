@@ -121,6 +121,19 @@ func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) 
 	return boosts, nil
 }
 
+// GetStudyBoostBook is the Book of the most recent active Boost that lists the
+// item, "" when none does. Ending a Boost removes it from the fixture.
+func (s *Store) GetStudyBoostBook(_ context.Context, owner string, item domain.StudyItem) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, boost := range slices.Backward(s.studyBoosts) {
+		if boost.OwnerID == owner && slices.Contains(boost.Items, item) {
+			return boost.BookID, nil
+		}
+	}
+	return "", nil
+}
+
 // activeStudyBoosts returns the language's active Boosts, the most recent
 // first, each as its remaining items in rank order: the items not in study and
 // not held by a report.

@@ -1,6 +1,7 @@
 package study
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,14 +28,16 @@ const (
 )
 
 // idiomChoicesOf returns the Idiom's usable sentences, best first, from any
-// store of Idiom sentences. A choice
-// that skip accepts is left out before it counts towards the bound, so Fluency
+// store of Idiom sentences. Sentences of boostBook, the Book of the Idiom's
+// most recent active Boost ("" for none), are read and ranked first (ADR 0141).
+// A choice that skip accepts is left out before it counts towards the bound, so Fluency
 // can set aside the sentences it has no use for.
-func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, skip func(idiomChoice) bool) ([]idiomChoice, error) {
+func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, boostBook string, skip func(idiomChoice) bool) ([]idiomChoice, error) {
 	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
 	if err != nil {
 		return nil, err
 	}
+	boostFirst(refs, boostBook)
 	var choices []idiomChoice
 	for start := 0; start < len(refs) && len(choices) < maxIdiomChoices; start += idiomBatch {
 		batch, err := store.LoadStudyIdiomSentences(ctx, owner, refs[start:min(start+idiomBatch, len(refs))])
@@ -51,14 +54,39 @@ func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string,
 			}
 		}
 	}
-	sort.SliceStable(choices, func(i, j int) bool {
-		return betterIdiomChoice(choices[i], choices[j])
-	})
+	sort.SliceStable(choices, func(i, j int) bool { return betterBoostedChoice(choices[i], choices[j], boostBook) })
 	return choices, nil
 }
 
+// betterBoostedChoice puts a sentence of the Boost Book ahead of any other,
+// then orders as betterIdiomChoice does.
+func betterBoostedChoice(a, b idiomChoice, boostBook string) bool {
+	if inA, inB := a.sentenceRef.BookID == boostBook, b.sentenceRef.BookID == boostBook; boostBook != "" && inA != inB {
+		return inA
+	}
+	return betterIdiomChoice(a, b)
+}
+
+// boostFirst moves the Boost Book's sentences ahead of the rest, so the bound
+// on the sentences read cannot leave them out.
+func boostFirst(refs []persistence.StudyIdiomSentenceRef, boostBook string) {
+	if boostBook == "" {
+		return
+	}
+	slices.SortStableFunc(refs, func(a, b persistence.StudyIdiomSentenceRef) int {
+		return cmp.Compare(boolRank(a.BookID != boostBook), boolRank(b.BookID != boostBook))
+	})
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // workIdiom prepares one Idiom's Study material (ADR 0137 "Idiom Study
-// material"): the best candidate sentence, never a retired one, goes to up to maxIdiomAttempts idiom-card requests, one per sentence,, and the confirmed Gloss,
+// material"): the best candidate sentence, the Boost Book's first and never a retired one, goes to up to maxIdiomAttempts idiom-card requests, one per sentence,, and the confirmed Gloss,
 // the sentence translation and the matched words are stored. An Idiom with no
 // usable sentence, or whose sentence uses its words literally or has no
 // defensible sense, is unpreparable with its reason. A missing provider or a
@@ -85,7 +113,11 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 	if err != nil {
 		return err
 	}
-	choices, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, nil)
+	boostBook, err := w.Store.GetStudyBoostBook(ctx, owner, material.StudyItem)
+	if err != nil {
+		return err
+	}
+	choices, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, boostBook, nil)
 	if err != nil {
 		return err
 	}

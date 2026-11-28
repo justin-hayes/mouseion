@@ -46,6 +46,12 @@ type fakeStore struct {
 	idiomSentences []persistence.StudyIdiomSentence
 	// batches are the sizes of the sentence batches an Idiom's search loaded.
 	batches []int
+	// boostBook is the Book of the item's most recent active Boost; "" for none.
+	boostBook string
+}
+
+func (s *fakeStore) GetStudyBoostBook(context.Context, string, domain.StudyItem) (string, error) {
+	return s.boostBook, nil
 }
 
 func (s *fakeStore) ListStudyIdiomSentenceRefs(context.Context, string, string, string, []string) ([]persistence.StudyIdiomSentenceRef, error) {
@@ -205,6 +211,29 @@ func TestWorkChoosesFromTheWholeCorpusWithNoBookPreferred(t *testing.T) {
 	assert.Equal(t, "Haus", enricher.requests[0].TargetWord)
 }
 
+func TestWorkPrefersTheBoostBooksSentence(t *testing.T) {
+	store := &fakeStore{
+		boostBook:   readingBook,
+		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, otherText, 1), occurrence(otherBook, goodText, 2)},
+	}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, readingBook, store.ready.BookID, "the boosted word is introduced in its Boost's Book")
+	assert.Equal(t, otherText, store.ready.Sentence)
+	assert.Equal(t, []string{readingBook, readingBook}, store.priorities, "the concordance is read with the Boost's Book first")
+}
+
+func TestWorkFallsBackToTheCorpusWhenTheBoostBookHasNoPassingSentence(t *testing.T) {
+	store := &fakeStore{
+		boostBook:   readingBook,
+		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, "Haus.", 1), occurrence(otherBook, goodText, 2)},
+	}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, otherBook, store.ready.BookID, "the Corpus's best, when the Boost's Book has no sentence that passes")
+	assert.Equal(t, goodText, store.ready.Sentence)
+}
+
 func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing.T) {
 	store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, "Haus.", 1)}}
 	enricher := &fakeEnricher{meaning: resolved()}
@@ -245,6 +274,15 @@ func TestWorkIgnoresSettledMaterial(t *testing.T) {
 	require.NoError(t, work(worker))
 	assert.Nil(t, store.ready)
 	assert.Empty(t, store.unpreparable)
+}
+
+func TestWorkLeavesPreparedMaterialUnchangedWhenABoostIsTaken(t *testing.T) {
+	store := &fakeStore{boostBook: readingBook, occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, otherText, 1)}}
+	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
+	store.material.State = domain.StudyMaterialReady
+	require.NoError(t, work(worker))
+	assert.Nil(t, store.ready, "ready material is not prepared again because a Boost was taken")
+	assert.Empty(t, store.priorities)
 }
 
 func TestWorkSearchesPastTheFirstPagesForAQualifyingSentence(t *testing.T) {

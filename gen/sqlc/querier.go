@@ -233,6 +233,9 @@ type Querier interface {
 	GetSourceStructureCheck(ctx context.Context, arg GetSourceStructureCheckParams) (GetSourceStructureCheckRow, error)
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
 	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
+	// The Book of the most recent active Boost that lists the item: the Book its
+	// material is introduced in, when the Book is still in the item's language. No row when no active Boost lists it.
+	GetStudyBoostBook(ctx context.Context, arg GetStudyBoostBookParams) (string, error)
 	// Study Boosts (ADR 0141, spec #2842): the fixed, ranked lists of a Book's
 	// Study items the learner asked to come first.
 	// What a Boost of the Book is checked against: its language, whether it is in
