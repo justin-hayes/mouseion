@@ -31,7 +31,7 @@ templ CurrentReadingHero(item readingBookView, csrf string) {
 				@CurrentReadingCoverage(item)
 			</div>
 			if len(item.Boosts) > 0 {
-				<ul class="current-hero__boosts" aria-label="Boosts of this Book">
+				<ul class="current-hero__boosts" role="list" aria-label="Boosts of this Book">
 					for _, boost := range item.Boosts {
 						<li data-current-reading-boost>Boost: { boostProgressText(boost) }</li>
 					}

@@ -239,7 +239,7 @@ func CurrentReadingHero(item readingBookView, csrf string) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(item.Boosts) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<ul class=\"current-hero__boosts\" aria-label=\"Boosts of this Book\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<ul class=\"current-hero__boosts\" role=\"list\" aria-label=\"Boosts of this Book\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

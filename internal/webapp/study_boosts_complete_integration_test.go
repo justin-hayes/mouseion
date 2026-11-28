@@ -26,8 +26,8 @@ func TestStudyBoostCompletesThroughStudyAndLeavesToday(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, status)
 	page := s.page()
 	assert.Contains(t, page, `id="study-boosts"`)
-	assert.Contains(t, page, "0 of 2 in study")
-	assert.Contains(t, s.bookPage(book), "0 of 2 in study")
+	assert.Contains(t, page, "0 of 2")
+	assert.Contains(t, s.bookPage(book), "0 of 2")
 
 	s.take()
 	var lemmas []string

@@ -90,7 +90,7 @@ test.describe('the Current reading hero', () => {
     await expect(page).toHaveURL(/\/de\/reading\?message=/);
     await expect(page.getByText(/Boosted \d+ words?\./)).toBeVisible();
     await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(1);
-    await expect(hero.locator('[data-current-reading-boost]')).toHaveText(/^Boost: 0 of \d+ in study$/);
+    await expect(hero.locator('[data-current-reading-boost]')).toHaveText(/^Boost: 0 of \d+$/);
 
     for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(viewport);

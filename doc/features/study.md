@@ -125,7 +125,7 @@ Read, the Current reading or Read.
   study, ranked by occurrences in that Book with the usual deterministic
   tie-break, and returns with a message saying how many words were boosted.
   The list is fixed at that moment: it does not change when the Book is
-  re-analysed, so its progress ("14 of 50 in study") stays meaningful.
+  re-analysed, so its progress ("14 of 50") stays meaningful.
 - **What it lists.** The candidates are the Book's effective items, with
   confirmed Lemma corrections and Occurrence exclusions applied. Held words,
   words already in study and words already on one of this Book's other active
@@ -139,6 +139,17 @@ Read, the Current reading or Read.
   current completed analysis is refused with that reason, and so is a Book with
   nothing left ("Every word of this Book is already in study"). A refusal records
   nothing.
+- **Completion.** A Boost is complete when none of its items remains. An item
+  is done when it is in study (by any route, Already known included), when a
+  confirmed correction or exclusion left it no eligible occurrence in the Book,
+  when its Study material is unpreparable (omitted), or when the stream can no
+  longer offer it (an Idiom whose language's switch is off; turning the switch
+  on again makes it remaining). An item held by an open Wrong-word report waits
+  and is not done. Completion is derived, never stored: a reopened omission is
+  remaining again. A complete Boost leaves Today and Book detail. Progress reads
+  "14 of 50": how many items are done of how many it lists.
+- **Today** lists the language's active Boosts, each with its Book's title as a
+  link, its progress and a Remove control.
 - **Book detail** lists the Book's active Boosts with their progress.
 
 ## Study material
@@ -153,9 +164,9 @@ word.
 - Mouseion prepares the material automatically, one word at a time, shortly
   before Today needs it. The learner never downloads or imports a deck. No page
   request calls a provider; durable background jobs do.
-- The sentence is chosen by the existing sentence-quality rules, from the
-  Current reading's occurrences when the word occurs there, otherwise from the
-  library's.
+- The sentence is chosen by the existing sentence-quality rules, from the Book
+  of the word's most recent active Boost when that Book has a passing sentence
+  for it, otherwise the best in the Corpus.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,

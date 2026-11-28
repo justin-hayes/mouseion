@@ -23,7 +23,7 @@ test('Today lists a Boost with its progress and Remove ends it', async ({ page }
   const boosts = page.locator('#study-boosts');
   await expect(boosts.getByRole('heading', { name: 'Boosts', exact: true })).toBeVisible();
   const row = boosts.locator('[data-study-boost]').first();
-  await expect(row.locator('[data-study-boost-progress]')).toHaveText(/^\d+ of \d+ in study$/);
+  await expect(row.locator('[data-study-boost-progress]')).toHaveText(/^\d+ of \d+$/);
   await row.getByRole('link').click();
   await expect(page).toHaveURL(/\/books\/fixture-book$/);
 

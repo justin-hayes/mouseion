@@ -50,7 +50,7 @@ func TestBoostBookRecordsItsWordsAndListsThemOnBookDetail(t *testing.T) {
 
 	page := getAs(t, s.h, location, s.cookies).Body.String()
 	assert.Contains(t, page, "Boosted 3 words.")
-	assert.Contains(t, page, "0 of 3 in study")
+	assert.Contains(t, page, "0 of 3")
 }
 
 func TestBoostBookIsRefusedWhenNothingIsLeftAndRecordsNothing(t *testing.T) {
@@ -132,7 +132,7 @@ func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
 	assert.Equal(t, "/de/reading?message=Boosted+2+words.", location)
 	page = getAs(t, s.h, location, s.cookies).Body.String()
 	assert.Contains(t, page, "Boosted 2 words.")
-	assert.Contains(t, page, "Boost: 0 of 2 in study")
+	assert.Contains(t, page, "Boost: 0 of 2")
 
 	refused := s.post("/books/"+book.ID+"/boost", url.Values{})
 	require.Equal(t, http.StatusSeeOther, refused.Code)
@@ -140,4 +140,34 @@ func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
 	assert.Equal(t, "/de/reading?error=Every+word+of+this+Book+is+already+in+study.", location)
 	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "Every word of this Book is already in study.")
 	assert.Len(t, s.boosts(book), 1, "a refusal records nothing")
+}
+
+// A Book in Reading offers Boost whatever its state, so the refusal for a Book
+// with no Book language or no current analysis is shown with its reason.
+func TestBoostBookShowsTheReasonForABookWithoutALanguage(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	_, err := s.store.Pool().Exec(s.ctx, `UPDATE books SET language_state='unknown', language_tag=NULL WHERE owner_id=$1 AND id=$2`, s.owner.ID, book.ID)
+	require.NoError(t, err)
+	assert.Contains(t, s.bookPage(book), "data-boost-book", "the action is offered for every Book in Reading")
+
+	location, status := s.boostBook(book)
+	assert.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/books/"+book.ID+"?error=This+Book+has+no+language+yet.", location)
+	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "This Book has no language yet.")
+	assert.Empty(t, s.boosts(book))
+}
+
+func TestBoostBookShowsTheReasonForABookWithoutACurrentAnalysis(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	_, err := s.store.Pool().Exec(s.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, book.ID)
+	require.NoError(t, err)
+	assert.Contains(t, s.bookPage(book), "data-boost-book", "the action is offered for every Book in Reading")
+
+	location, status := s.boostBook(book)
+	assert.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/books/"+book.ID+"?error=This+Book+has+no+completed+analysis+yet.", location)
+	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "This Book has no completed analysis yet.")
+	assert.Empty(t, s.boosts(book))
 }

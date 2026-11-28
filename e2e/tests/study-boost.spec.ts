@@ -22,7 +22,7 @@ test('boosts a Book from Book detail, lists its progress and refuses when nothin
   await expect(page).toHaveURL(/\/books\/fixture-book\?message=/);
   await expect(page.getByText(/Boosted \d+ words?\./)).toBeVisible();
   await expect(boost.locator('[data-book-boost]')).toHaveCount(1);
-  await expect(boost.locator('[data-book-boost]')).toHaveText(/^0 of \d+ in study$/);
+  await expect(boost.locator('[data-book-boost]')).toHaveText(/^0 of \d+$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal overflow').toBe(true);
 
   // The Book's words are all on that Boost, so boosting again is refused.

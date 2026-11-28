@@ -42,7 +42,7 @@ func TestStudyTodayListsTheLanguagesActiveBoosts(t *testing.T) {
 	assert.Contains(t, page, `href="/books/`+first.ID+`">Study first</a>`)
 	assert.Contains(t, page, `href="/books/`+second.ID+`">Study second</a>`)
 	assert.NotContains(t, page, "Study italian", "another language's Boost is not listed")
-	assert.Contains(t, page, "0 of 2 in study")
+	assert.Contains(t, page, "0 of 2")
 	assert.Less(t, indexOf(t, page, "Study second"), indexOf(t, page, "Study first"), "most recent first")
 }
 
