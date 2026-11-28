@@ -97,12 +97,14 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 	history(directShort, map[string]any{})
 	unslimmedContent := zipMagicPadded(3, 300_000)
 	unslimmed := seed("unslimmed", epubType, unslimmedContent)
+	history(seed("cut-short", epubType, zipMagicPadded(9, 263_000)), map[string]any{})
+	history(seed("on-offset", epubType, zipMagicPadded(10, 4096)), map[string]any{})
 	history(unslimmed, map[string]any{"catalog_digest": domain.EPUBContentDigest(unslimmedContent), "removed_items": []any{}})
 
 	slimmedContent := zipMagicPadded(4, 200_000)
 	history(seed("slimmed", epubType, slimmedContent), map[string]any{"catalog_digest": domain.EPUBContentDigest(zipMagicPadded(5, 900_000)), "removed_items": []any{map[string]any{"path": "OPS/images/cover.jpg"}}})
 
-	seed("classical", "text/plain", []byte("Unit text, not a ZIP."))
+	seed("classical", domain.ImportedSourceMediaType, []byte("Unit text, not a ZIP."))
 	ambiguous := seed("ambiguous", epubType, zipMagicPadded(6, 5000))
 	history(ambiguous, map[string]any{})
 	sibling := zipMagicPadded(7, 6000)
@@ -117,7 +119,7 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 			SELECT s.source_identifier, r.document_digest
 			FROM source_content_revisions r
 			JOIN source_materials s ON s.owner_id = r.owner_id AND s.id = r.source_material_id
-			WHERE r.owner_id = $1 AND r.content <> $2`, owner.ID, sibling)
+			WHERE r.owner_id = $1 `, owner.ID)
 		require.NoError(t, err)
 		defer rows.Close()
 		out := map[string]*string{}
@@ -138,10 +140,14 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 	got := digests()
 	for identifier, content := range map[string][]byte{
 		"pre-0109-large": large, "direct-short": short, "unslimmed": unslimmedContent,
+		"cut-short": zipMagicPadded(9, 263_000), "on-offset": zipMagicPadded(10, 4096),
 	} {
 		require.NotNil(t, got[identifier], identifier)
 		assert.Equal(t, download.PartialMD5Of(content), *got[identifier], "the SQL digest of %s differs from the Go writer's", identifier)
 	}
+	var siblingDigest *string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT document_digest FROM source_content_revisions WHERE owner_id = $1 AND content = $2`, owner.ID, sibling).Scan(&siblingDigest))
+	assert.Nil(t, siblingDigest, "a source with two ZIP revisions is ambiguous")
 	for _, identifier := range []string{"slimmed", "classical", "ambiguous", "no-history"} {
 		assert.Nil(t, got[identifier], "%s must stay without a digest", identifier)
 	}
@@ -153,7 +159,7 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, got, digests())
 
-	// A recorded digest is never overwritten by the backfill.
+	// A recorded digest cannot be changed afterwards (the 000084 trigger).
 	_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET document_digest = $2 WHERE owner_id = $1 AND content = $3`, owner.ID, "00000000000000000000000000000000", short)
 	require.Error(t, err, "the trigger forbids changing a recorded digest")
 }

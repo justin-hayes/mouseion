@@ -39,10 +39,14 @@
 -- first replaces public.reject_source_content_revision_change() to allow it
 -- (a recorded digest is otherwise never cleared), then restore the function.
 --
--- Completion signal: this returns 0 when every revision the rule selects has a
--- digest (it is the selection, so it also returns 0 after any re-run).
---   SELECT count(*) FROM public.source_content_revisions r
---   WHERE r.document_digest IS NULL AND <the WHERE clause below>;
+-- Completion signal: filled versus left empty among EPUB revisions; the empty
+-- ones are the slimmed, ambiguous and unmatched revisions described above.
+--   SELECT count(*) FILTER (WHERE r.document_digest IS NOT NULL) AS filled,
+--          count(*) FILTER (WHERE r.document_digest IS NULL) AS empty
+--   FROM public.source_content_revisions r
+--   JOIN public.source_materials s ON s.owner_id = r.owner_id AND s.id = r.source_material_id
+--   WHERE s.media_type = 'application/epub+zip'
+--     AND substring(r.content FROM 1 FOR 4) = '\x504b0304'::bytea;
 UPDATE public.source_content_revisions r
 SET document_digest = (
     SELECT md5(COALESCE(string_agg(substring(r.content FROM o.off + 1 FOR 1024), ''::bytea ORDER BY o.off), ''::bytea))
@@ -75,5 +79,5 @@ WHERE s.owner_id = r.owner_id
         AND NOT EXISTS (
             SELECT 1 FROM public.source_content_revisions o
             WHERE o.owner_id = r.owner_id AND o.source_material_id = r.source_material_id
-              AND o.revision_id <> r.revision_id
+              AND o.revision_id <> r.revision_id AND o.content IS DISTINCT FROM r.content
               AND substring(o.content FROM 1 FOR 4) = '\x504b0304'::bytea)));
