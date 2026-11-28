@@ -46,7 +46,16 @@ func TestTheCurrentReadingOrdersNoNewWords(t *testing.T) {
 		library = append(library, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 5})
 	}
 	readingBook := s.seedBook("reading", reading...)
-	otherBook := s.seedBook("library", library...)
+	s.seedBook("library", library...)
+	// The Book the learner later switches to: rare words, none in study.
+	var switchWords []string
+	switchTo := make([]testutil.CorpusWord, 0, 12)
+	for i := range 12 {
+		lemma := fmt.Sprintf("zz%02d", i)
+		switchWords = append(switchWords, lemma)
+		switchTo = append(switchTo, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
+	}
+	switchBook := s.seedBook("second", switchTo...)
 	// A Read Book is in the Corpus but adds no priority, however frequent.
 	readBook := s.seedBook("finished", testutil.CorpusWord{Lemma: "mauer", UPOS: "NOUN", Occurrences: 500})
 	require.NoError(t, s.store.MarkBookPreviouslyRead(s.ctx, s.owner.ID, readBook.ID))
@@ -67,9 +76,9 @@ func TestTheCurrentReadingOrdersNoNewWords(t *testing.T) {
 	s.gradeAll()
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
-	// Switching the Current reading to the library changes nothing: the next
+	// Switching the Current reading to the rare Book changes nothing: the next
 	// batch is the next ten by frequency.
-	_, err = s.store.Pool().Exec(s.ctx, `UPDATE primary_goals SET book_id=$2 WHERE owner_id=$1 AND language='de'`, s.owner.ID, otherBook.ID)
+	_, err = s.store.Pool().Exec(s.ctx, `UPDATE primary_goals SET book_id=$2 WHERE owner_id=$1 AND language='de'`, s.owner.ID, switchBook.ID)
 	require.NoError(t, err)
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	s.gradeAll()
@@ -80,6 +89,9 @@ func TestTheCurrentReadingOrdersNoNewWords(t *testing.T) {
 	assert.Len(t, got, 20)
 	for _, lemma := range readingWords {
 		assert.NotContains(t, got, lemma)
+	}
+	for _, lemma := range switchWords {
+		assert.NotContains(t, got, lemma, "the new Current reading's words do not lead")
 	}
 	assert.NotContains(t, got, "mauer")
 }

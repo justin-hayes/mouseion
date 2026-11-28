@@ -846,7 +846,8 @@ for browsing upcoming words).
 The analysed Books in Reading in one study language. Study draws Study
 material and Fluency contexts from all of it, Read Books included, and
 Concordance searches it. Adding a Book from the Catalog is how a learner
-includes it; only its To Read Books set the priority of new words.
+includes it. New words come from Boosts first, then by frequency across
+its To Read Books; Read Books set no priority.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
 as a whole; it currently holds Concordance.
 _Avoid_: library, analysed library, collection.
