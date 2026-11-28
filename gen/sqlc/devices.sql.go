@@ -12,6 +12,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getDeviceByUsername = `-- name: GetDeviceByUsername :one
+SELECT id::text AS id, owner_id::text AS owner_id, name, username, key_hash, created_at, last_seen_at, revoked_at
+  FROM devices
+ WHERE username = $1
+`
+
+type GetDeviceByUsernameRow struct {
+	ID         string
+	OwnerID    string
+	Name       string
+	Username   string
+	KeyHash    string
+	CreatedAt  time.Time
+	LastSeenAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+// Any Device with the username, revoked ones included; the auth service decides.
+func (q *Queries) GetDeviceByUsername(ctx context.Context, username string) (GetDeviceByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getDeviceByUsername, username)
+	var i GetDeviceByUsernameRow
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Username,
+		&i.KeyHash,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const insertDevice = `-- name: InsertDevice :one
 
 INSERT INTO devices (owner_id, name, username, key_hash)
@@ -60,7 +94,7 @@ func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) (Ins
 const listDevices = `-- name: ListDevices :many
 SELECT id::text AS id, name, username, created_at, last_seen_at, revoked_at
   FROM devices
- WHERE owner_id = $1 AND revoked_at IS NULL
+ WHERE owner_id = $1
  ORDER BY created_at, id
 `
 
@@ -73,7 +107,7 @@ type ListDevicesRow struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
-// The owner's Devices that are not revoked, oldest first.
+// The owner's Devices, revoked ones included, oldest first.
 func (q *Queries) ListDevices(ctx context.Context, owner string) ([]ListDevicesRow, error) {
 	rows, err := q.db.Query(ctx, listDevices, owner)
 	if err != nil {
@@ -99,4 +133,22 @@ func (q *Queries) ListDevices(ctx context.Context, owner string) ([]ListDevicesR
 		return nil, err
 	}
 	return items, nil
+}
+
+const touchDeviceLastSeen = `-- name: TouchDeviceLastSeen :exec
+UPDATE devices
+   SET last_seen_at = $1
+ WHERE id = $2
+   AND (last_seen_at IS NULL OR last_seen_at <= $1::timestamptz - interval '1 minute')
+`
+
+type TouchDeviceLastSeenParams struct {
+	SeenAt pgtype.Timestamptz
+	ID     string
+}
+
+// Records last seen at most once a minute: a newer write inside the minute is a no-op.
+func (q *Queries) TouchDeviceLastSeen(ctx context.Context, arg TouchDeviceLastSeenParams) error {
+	_, err := q.db.Exec(ctx, touchDeviceLastSeen, arg.SeenAt, arg.ID)
+	return err
 }

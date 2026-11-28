@@ -5,10 +5,12 @@ import (
 	"crypto/md5" //nolint:gosec // KOReader's kosync wire key is the MD5 hex of the password; it is not a security boundary here.
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -31,7 +33,29 @@ var (
 	ErrInvalidDeviceName = errors.New("auth: device name must be 1 to 60 characters")
 	// ErrDeviceUsernameTaken is returned by a DeviceStore when the username exists.
 	ErrDeviceUsernameTaken = errors.New("auth: device username already exists")
+	// ErrDeviceNotFound is returned by a DeviceStore when no Device has the username.
+	ErrDeviceNotFound = errors.New("auth: device not found")
+	// ErrInvalidDeviceCredential is the one refusal for an unknown, revoked or
+	// wrong Device credential, so a caller cannot tell the cases apart.
+	ErrInvalidDeviceCredential = errors.New("auth: invalid device credential")
 )
+
+// DeviceLastSeenInterval is the shortest time between two last-seen writes for
+// one Device.
+const DeviceLastSeenInterval = time.Minute
+
+// DeviceRecord is a stored Device with its owner and key hash, for verification.
+type DeviceRecord struct {
+	Device  domain.Device
+	OwnerID string
+	KeyHash string
+}
+
+// DeviceIdentity is the owner and the Device a verified credential belongs to.
+type DeviceIdentity struct {
+	OwnerID string
+	Device  domain.Device
+}
 
 // DeviceStore persists Devices. It is separate from Store so the session
 // store implementations stay unchanged.
@@ -41,15 +65,23 @@ type DeviceStore interface {
 	CreateDevice(ctx context.Context, ownerID, name, username, keyHash string) (domain.Device, error)
 	// ListDevices returns the owner's Devices, revoked ones included, oldest first.
 	ListDevices(ctx context.Context, ownerID string) ([]domain.Device, error)
+	// DeviceByUsername returns the Device, revoked or not, or ErrDeviceNotFound.
+	DeviceByUsername(ctx context.Context, username string) (DeviceRecord, error)
+	// TouchDevice sets last-seen to seenAt unless it was set within
+	// DeviceLastSeenInterval before seenAt.
+	TouchDevice(ctx context.Context, deviceID string, seenAt time.Time) error
 }
 
 // DeviceService issues and lists Device credentials.
 type DeviceService struct {
 	store DeviceStore
+	now   func() time.Time
 }
 
 // NewDeviceService returns a DeviceService over store.
-func NewDeviceService(store DeviceStore) *DeviceService { return &DeviceService{store: store} }
+func NewDeviceService(store DeviceStore) *DeviceService {
+	return &DeviceService{store: store, now: time.Now}
+}
 
 // DeviceCredential is a newly issued Device with the password shown once.
 type DeviceCredential struct {
@@ -100,6 +132,38 @@ func (s *DeviceService) IssueDevice(ctx context.Context, ownerID, name string) (
 // ListDevices returns the owner's Devices.
 func (s *DeviceService) ListDevices(ctx context.Context, ownerID string) ([]domain.Device, error) {
 	return s.store.ListDevices(ctx, ownerID)
+}
+
+// unknownDeviceKeyHash is compared against when no Device has the username, so
+// an unknown username costs what a wrong key costs.
+var unknownDeviceKeyHash = DeviceKeyHash("")
+
+// AuthenticateDevice verifies a Device's username and key (KOReader's x-auth-user
+// and x-auth-key) and returns its owner and the Device. An unknown username, a
+// revoked Device and a wrong key all return ErrInvalidDeviceCredential. A
+// success records last-seen at most once per DeviceLastSeenInterval.
+func (s *DeviceService) AuthenticateDevice(ctx context.Context, username, key string) (DeviceIdentity, error) {
+	record, err := s.store.DeviceByUsername(ctx, username)
+	known := err == nil
+	if err != nil && !errors.Is(err, ErrDeviceNotFound) {
+		return DeviceIdentity{}, err
+	}
+	stored := unknownDeviceKeyHash
+	if known {
+		stored = record.KeyHash
+	}
+	match := subtle.ConstantTimeCompare([]byte(DeviceKeyHash(key)), []byte(stored)) == 1
+	if !known || !match || record.Device.RevokedAt != nil {
+		return DeviceIdentity{}, ErrInvalidDeviceCredential
+	}
+	now := s.now()
+	if last := record.Device.LastSeenAt; last == nil || now.Sub(*last) >= DeviceLastSeenInterval {
+		if err := s.store.TouchDevice(ctx, record.Device.ID, now); err != nil {
+			return DeviceIdentity{}, err
+		}
+		record.Device.LastSeenAt = &now
+	}
+	return DeviceIdentity{OwnerID: record.OwnerID, Device: record.Device}, nil
 }
 
 // DeviceKey is the lower-case MD5 hex of the password, which KOReader sends as

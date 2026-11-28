@@ -49,3 +49,12 @@ func (s *DeviceStore) ListDevices(_ context.Context, ownerID string) ([]domain.D
 	}
 	return out, nil
 }
+
+// DeviceByUsername is not used by the fixture server, which serves no device
+// protocol; it reports every Device as unknown.
+func (*DeviceStore) DeviceByUsername(context.Context, string) (auth.DeviceRecord, error) {
+	return auth.DeviceRecord{}, auth.ErrDeviceNotFound
+}
+
+// TouchDevice does nothing; the fixture server serves no device protocol.
+func (*DeviceStore) TouchDevice(context.Context, string, time.Time) error { return nil }

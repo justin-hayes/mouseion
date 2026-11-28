@@ -161,6 +161,9 @@ func run() (err error) {
 	defer stopRiverClient(deps.riverClient, &err)
 	mux := newServerMux()
 	mux.Handle("/static/", webapp.StaticHandler())
+	// Device protocols sit outside the session-authenticated web handler: they
+	// take a Device credential in headers and never the session cookie.
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store)))
 	handler, err := buildWebHandler(ctx, cfg, store, dictionaryIndex, hasDictionaryIndex, deps)
 	if err != nil {
 		return err

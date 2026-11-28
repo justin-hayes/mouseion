@@ -1,6 +1,6 @@
 # Devices
 
-Status: **Implemented (adding and listing)** · Date: 2026-11-28
+Status: **Implemented (adding, listing and KOReader login)** · Date: 2026-11-28
 
 ## Motivation
 
@@ -16,7 +16,8 @@ accept instead (ADR 0143, spec #2868).
   once, right after adding it. The password is never shown again; a lost one
   means adding another Device.
 - List the learner's Devices with name, username, when each was added and when
-  it was last seen (Never until it first syncs). A learner sees only their own.
+  it was last seen (Never until it first logs in). A learner sees only their own.
+- Log in from KOReader with the Device's credential, and refuse anything else.
 
 ## Behaviour
 
@@ -34,7 +35,36 @@ accept instead (ADR 0143, spec #2868).
   sync server, Login.
 - The page and the add response are served with `Cache-Control: no-store`.
 
+## KOReader login
+
+In KOReader open **Progress sync**, choose **Custom sync server** and enter
+`http://<host>/kosync`, then choose **Login**. Enter the Device's username and
+password exactly as shown when it was added, and press Login. KOReader sends
+the username and the MD5 hex of the password in `x-auth-user` and `x-auth-key`
+on every request.
+
+- `GET /kosync/users/auth` answers `200 {"authorized":"OK"}` for a valid
+  credential. An unknown username, a revoked Device and a wrong password all
+  answer the same `401 {"code":2001,"message":"Unauthorized"}`.
+- KOReader's **Register** (`POST /kosync/users/create`) is always refused with
+  `402`; Devices are added only on the Devices page.
+- `/kosync` takes only a Device credential. The account password and the
+  browser session never open it, and a Device credential opens no web page.
+- A successful login records last seen, at most once a minute per Device, and
+  the Devices page shows it.
+- `Accept: application/vnd.koreader.v1+json` is accepted; a missing or
+  different `Accept` is served rather than refused. Request bodies are capped
+  at 1 MiB.
+
+### Tailscale notes
+
+Mouseion is reached over the tailnet, so the e-reader must stay connected:
+
+- On Android, keep **Private DNS** on Automatic or Off; a fixed Private DNS
+  host stops tailnet names from resolving.
+- Exempt Tailscale from battery optimisation so Android does not stop it in
+  the background.
+
 ## Not in this feature yet
 
-Signing in from KOReader and revoking a Device are
-later tickets of #2868.
+Revoking a Device is a later ticket of #2868.

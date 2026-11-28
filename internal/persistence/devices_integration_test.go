@@ -51,3 +51,42 @@ func TestDevicesStoreEnforcesUniqueUsernameOwnerScopeAndCascade(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM devices`).Scan(&count))
 	assert.Zero(t, count, "deleting the account removes its Devices")
 }
+
+func TestDeviceByUsernameAndLastSeenThrottle(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "store", store.Close)
+	hash, err := auth.HashPassword("password-123")
+	require.NoError(t, err)
+	alice, err := store.CreateUserWithPassword(ctx, "alice", hash, false)
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, alice.ID, "Palma", "palma-k3f9", "keyhash")
+	require.NoError(t, err)
+
+	_, err = store.DeviceByUsername(ctx, "nobody-abcd")
+	require.ErrorIs(t, err, auth.ErrDeviceNotFound)
+	record, err := store.DeviceByUsername(ctx, "palma-k3f9")
+	require.NoError(t, err)
+	assert.Equal(t, alice.ID, record.OwnerID)
+	assert.Equal(t, "keyhash", record.KeyHash)
+	assert.Nil(t, record.Device.LastSeenAt)
+
+	first := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	for _, step := range []struct {
+		at   time.Time
+		want time.Time
+	}{
+		{first, first},
+		{first.Add(30 * time.Second), first},
+		{first.Add(time.Minute), first.Add(time.Minute)},
+	} {
+		require.NoError(t, store.TouchDevice(ctx, device.ID, step.at))
+		record, err = store.DeviceByUsername(ctx, "palma-k3f9")
+		require.NoError(t, err)
+		require.NotNil(t, record.Device.LastSeenAt)
+		assert.True(t, record.Device.LastSeenAt.Equal(step.want), "at %v last seen = %v, want %v", step.at, record.Device.LastSeenAt, step.want)
+	}
+}

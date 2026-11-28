@@ -3,6 +3,10 @@ package persistence
 import (
 	"context"
 	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
@@ -35,4 +39,26 @@ func (s *PostgresStore) ListDevices(ctx context.Context, ownerID string) ([]doma
 		devices = append(devices, domain.Device{ID: row.ID, Name: row.Name, Username: row.Username, CreatedAt: row.CreatedAt, LastSeenAt: pgTimePtr(row.LastSeenAt), RevokedAt: pgTimePtr(row.RevokedAt)})
 	}
 	return devices, nil
+}
+
+// DeviceByUsername returns the Device with its owner and key hash, revoked or
+// not, or auth.ErrDeviceNotFound.
+func (s *PostgresStore) DeviceByUsername(ctx context.Context, username string) (auth.DeviceRecord, error) {
+	row, err := s.queries().GetDeviceByUsername(ctx, username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.DeviceRecord{}, auth.ErrDeviceNotFound
+	}
+	if err != nil {
+		return auth.DeviceRecord{}, err
+	}
+	return auth.DeviceRecord{
+		Device:  domain.Device{ID: row.ID, Name: row.Name, Username: row.Username, CreatedAt: row.CreatedAt, LastSeenAt: pgTimePtr(row.LastSeenAt), RevokedAt: pgTimePtr(row.RevokedAt)},
+		OwnerID: row.OwnerID,
+		KeyHash: row.KeyHash,
+	}, nil
+}
+
+// TouchDevice records last seen unless it was recorded within the last minute.
+func (s *PostgresStore) TouchDevice(ctx context.Context, deviceID string, seenAt time.Time) error {
+	return s.queries().TouchDeviceLastSeen(ctx, sqlcgen.TouchDeviceLastSeenParams{ID: deviceID, SeenAt: pgtype.Timestamptz{Time: seenAt, Valid: true}})
 }
