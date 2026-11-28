@@ -87,6 +87,10 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   100) redirects with its reason and keeps the input in the form. A Book not in
   Reading, or another learner's, is not found. The time recorded is when the
   learner entered it; there is no backdating.
+- **List entries.** Reading shows the position on each To Read and Read entry
+  as a whole percentage ("35% read"), loaded in the same query as the Book.
+  A Book with no position shows nothing, never 0%. Removing a Book from Reading
+  keeps its reports, so the percentage returns when it is added back.
 - **Display.** The percentage is whole and rounded down, so 99.6% never reads as
   100%. The section shows the date entered (a `<time>` element, the same date
   format as "Reading since") and "entered by you". A lower entry than before is
