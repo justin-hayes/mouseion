@@ -116,6 +116,34 @@ finish line and are never part of it.
 - A word with no usable sentence, or for which no meaning can be defended, is
   skipped and the next word is offered.
 
+### Boosts
+
+A **Boost** is how the learner asks for a Book's most frequent words to come
+first (ADR 0141). It is offered on a Book's detail page for any Book in Reading
+that has a Book language and a current completed analysis, whether it is To
+Read, the Current reading or Read.
+
+- **Taking a Boost.** Boosting takes no confirmation. It records a fixed list of
+  up to 50 of the Book's most frequent words and Idioms that are not yet in
+  study, ranked by occurrences in that Book with the usual deterministic
+  tie-break, and returns with a message saying how many words were boosted.
+  The list is fixed at that moment: it does not change when the Book is
+  re-analysed, so its progress ("14 of 50 in study") stays meaningful.
+- **What it lists.** The candidates are the Book's effective items, with
+  confirmed Lemma corrections and Occurrence exclusions applied. Held words,
+  words already in study and words already on one of this Book's other active
+  Boosts are skipped; a word on another Book's Boost may be listed again. It
+  lists fewer than 50 when fewer remain. Idioms are included only while the
+  language's idiom switch is on and the Book's Idiom counts are ready; otherwise
+  the Boost lists words only.
+- **Boosting again.** Boosting the same Book again takes its next words. There is
+  no limit on active Boosts.
+- **Refusals.** A Book that is not in Reading, has no Book language, or has no
+  current completed analysis is refused with that reason, and so is a Book with
+  nothing left ("Every word of this Book is already in study"). A refusal records
+  nothing.
+- **Book detail** lists the Book's active Boosts with their progress.
+
 ## Study material
 
 Each word has one **Study material** record: one complete study context, its

@@ -1,0 +1,121 @@
+package fixtures
+
+// Contract status: contractual. Boost taking and listing must match
+// internal/storecontract scenarios shared with PostgreSQL (ADR 0088).
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StartStudyBoost boosts a Book: it records a Boost of up to domain.BoostSize
+// of the Book's most frequent words that are not in study, held by a report or
+// already on the Book's other active Boosts. The fixture models no Idioms, so
+// the Idiom index version is ignored. A refusal records nothing.
+func (s *Store) StartStudyBoost(_ context.Context, owner, bookID, _ string, now time.Time) (domain.Boost, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	bookID = s.fixtureBookID(owner, bookID)
+	if bookID == "" {
+		return domain.Boost{}, domain.ErrNotFound
+	}
+	language, chosen, analysed := s.boostBookFactsLocked(owner, bookID)
+	switch {
+	case !s.fixtureBookActiveLocked(owner, bookID):
+		return domain.Boost{}, domain.ErrBoostNotInReading
+	case !chosen:
+		return domain.Boost{}, domain.ErrBoostNoLanguage
+	case !analysed:
+		return domain.Boost{}, domain.ErrBoostNoAnalysis
+	}
+	tallies := map[domain.StudyItem]*domain.StudyCandidate{}
+	s.tallyStudyBookLocked(tallies, owner, language, bookID, false)
+	candidates := make([]domain.BoostCandidate, 0, len(tallies))
+	for identity, tally := range tallies {
+		candidates = append(candidates, domain.BoostCandidate{StudyItem: identity, Occurrences: tally.PersonalOccurrences})
+	}
+	items := domain.SelectBoostItems(candidates, s.boostUnavailableLocked(owner, language, bookID))
+	if len(items) == 0 {
+		return domain.Boost{}, domain.ErrBoostNothingLeft
+	}
+	boost := domain.Boost{ID: fmt.Sprintf("fixture-study-boost-%d", len(s.studyBoosts)+1), OwnerID: owner, Language: language, BookID: bookID, CreatedAt: now, Items: items}
+	s.studyBoosts = append(s.studyBoosts, boost)
+	return boost, nil
+}
+
+// boostBookFactsLocked is the Book's study language, whether it has a chosen
+// one, and whether it has a current analysis. The caller holds s.mu.
+func (s *Store) boostBookFactsLocked(owner, bookID string) (language string, chosen, analysed bool) {
+	for _, source := range s.books {
+		if source.Source.OwnerID == owner && source.BookID == bookID {
+			language = normalizeFixtureLanguage(source.Source.Language)
+			return language, strings.TrimSpace(language) != "", true
+		}
+	}
+	for _, book := range s.myBooks {
+		if book.Book.OwnerID == owner && book.Book.ID == bookID {
+			return normalizeFixtureLanguage(book.Book.LanguageTag), book.Book.LanguageState == domain.LanguageChosen && strings.TrimSpace(book.Book.LanguageTag) != "", false
+		}
+	}
+	return "", false, false
+}
+
+// boostUnavailableLocked is the items a new Boost of the Book cannot list: in
+// study (withdrawn included), held by an open Wrong-word report, or on the
+// Book's other active Boosts. The caller holds s.mu.
+func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domain.StudyItem]bool {
+	unavailable := map[domain.StudyItem]bool{}
+	for _, progress := range s.studyProgress {
+		if progress.OwnerID == owner && progress.Language == language {
+			unavailable[progress.StudyItem] = true
+		}
+	}
+	for _, report := range s.studyReports {
+		if report.OwnerID == owner && report.Language == language && report.Held() {
+			unavailable[report.StudyItem] = true
+		}
+	}
+	for _, boost := range s.studyBoosts {
+		if boost.OwnerID == owner && boost.BookID == bookID {
+			for _, item := range boost.Items {
+				unavailable[item] = true
+			}
+		}
+	}
+	return unavailable
+}
+
+// ListStudyBoostsForBook returns the Book's active Boosts, most recent first,
+// each with how many of its items are in study.
+func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) ([]domain.BoostProgress, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	bookID = s.fixtureBookID(owner, bookID)
+	inStudy := map[domain.StudyItem]bool{}
+	for _, progress := range s.studyProgress {
+		if progress.OwnerID == owner {
+			inStudy[progress.StudyItem] = true
+		}
+	}
+	var boosts []domain.BoostProgress
+	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
+		if boost.OwnerID != owner || boost.BookID != bookID {
+			continue
+		}
+		progress := domain.BoostProgress{ID: boost.ID, Language: boost.Language, BookID: boost.BookID, CreatedAt: boost.CreatedAt, Total: len(boost.Items)}
+		for _, item := range boost.Items {
+			if inStudy[item] {
+				progress.InStudy++
+			}
+		}
+		boosts = append(boosts, progress)
+	}
+	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
+	return boosts, nil
+}

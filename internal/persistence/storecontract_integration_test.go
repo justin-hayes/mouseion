@@ -92,6 +92,7 @@ func (h *postgresHarness) Classical() storecontract.ClassicalStore         { ret
 func (h *postgresHarness) Catalogue() storecontract.CatalogueStore         { return h }
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
 
@@ -370,6 +371,14 @@ func (h *postgresHarness) ListStudyCandidatesAmong(owner, language string, ident
 
 func (h *postgresHarness) ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidates(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error) {
+	return h.store.StartStudyBoost(h.ctx, owner, bookID, idiomIndexVersion, now)
+}
+
+func (h *postgresHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
+	return h.store.ListStudyBoostsForBook(h.ctx, owner, bookID)
 }
 
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

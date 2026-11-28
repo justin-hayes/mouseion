@@ -178,6 +178,16 @@ func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) e
 // IdiomsActive reports whether the language's idiom switch is on.
 func (s *Service) IdiomsActive(language string) bool { return s.idioms.active(language) }
 
+// IdiomIndexVersion is the Idiom index version a Boost of a Book in the
+// language reads the Book's Idiom counts at: empty while the language's idiom
+// switch is off, so the Boost lists words only (ADR 0141 §4).
+func (s *Service) IdiomIndexVersion(language string) string {
+	if !s.idioms.active(language) {
+		return ""
+	}
+	return s.idioms.IndexVersion
+}
+
 // IdiomCandidates returns the language's Idioms as Study candidates, with their
 // Corpus candidate counts, for the stream a New-word batch is chosen from. It is
 // empty while the language's idiom switch is off, so no new Idiom is offered

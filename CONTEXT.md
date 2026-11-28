@@ -850,6 +850,16 @@ The **Corpus page**, at `/{language}/corpus`, is the destination for the languag
 as a whole; it currently holds Concordance.
 _Avoid_: library, analysed library, collection.
 
+**Boost**:
+A fixed list of up to 50 of a Book's most frequent words and Idioms not yet in
+study, taken when the learner boosts the Book. Its words come first among new
+words in that language's Study, taking turns with other active Boosts, most
+recent first, and are introduced in that Book's sentences when it has a good
+one. A Boost is complete when every listed word is in study or can no longer be
+offered. Removing it, or removing the Book from Reading, ends it without
+costing Study progress.
+_Avoid_: focus, priority, pre-read list, Current reading boost.
+
 **Target coverage**:
 The coverage, counting Mature and in-study words, up to which the Current
 reading's words come first among new words. It is one fixed value for every

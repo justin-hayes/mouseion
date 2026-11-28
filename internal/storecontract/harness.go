@@ -89,6 +89,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Catalogue() CatalogueStore
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
+	StudyBoosts() StudyBoostStore
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
 	StudyFluency() StudyFluencyStore
@@ -166,6 +167,19 @@ type StudyStore interface {
 	// domain.ErrNotFound.
 	RecordStudyMaterialReady(owner, id string, content domain.StudyMaterialReadyContent) error
 	RecordStudyMaterialUnpreparable(owner, id, reason string) error
+}
+
+// StudyBoostStore is the Boost surface under test: starting a Book's Boost
+// and listing its active ones.
+type StudyBoostStore interface {
+	// StartStudyBoost records a Boost of up to domain.BoostSize of the Book's
+	// most frequent items that are not in study, held or on the Book's other
+	// active Boosts, and returns it. A refusal is a domain.ErrBoost* error and
+	// records nothing. idiomIndexVersion is empty when the Boost lists words only.
+	StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error)
+	// ListStudyBoostsForBook returns the Book's active Boosts, most recent
+	// first, with how many of their items are in study.
+	ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error)
 }
 
 // StudyProgressStore is the Study progress, batch and review-log surface under
@@ -315,6 +329,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, classicalPreparationFailureScenarios()...)
 	scenarios = append(scenarios, catalogueScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
+	scenarios = append(scenarios, studyBoostScenarios()...)
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyFluencyScenarios()...)
