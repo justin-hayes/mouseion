@@ -1,6 +1,6 @@
 # ADR 0109: Retain a text-only EPUB from catalog acquisition
 
-Status: **Accepted (implemented)** · Date: 2026-10-25 · Author: Justin + OpenCode
+Status: **Accepted (implemented)**; amended by [ADR 0142](0142-record-the-catalog-file-document-digest.md) · Date: 2026-10-25 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Implemented by
 [#2283](https://github.com/justin-hayes/mouseion/pull/2283) (stream the Catalog
@@ -19,13 +19,6 @@ Amended by
 EPUB acquisition now runs as the durable `epub_acquisition` River job rather
 than synchronously inside the request. This ADR's streaming, Retained EPUB and
 size decisions still hold.
-
-Amended by
-[ADR 0142](0142-record-the-catalog-file-document-digest.md): acquisition also
-records the Catalog file's Document digest (KOReader's partial MD5) on the
-content revision, reversing this ADR's rejected "Store the Catalog file's digest
-in a new column". This ADR's streaming, Retained EPUB and size decisions still
-hold.
 
 ## Context
 

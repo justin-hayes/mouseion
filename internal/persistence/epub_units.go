@@ -248,7 +248,7 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 	if errors.Is(err, pgx.ErrNoRows) {
 		revisionID, err = q.InsertSourceContentRevision(ctx, sqlcgen.InsertSourceContentRevisionParams{OwnerID: source.OwnerID, SourceMaterialID: source.ID, DigestVersion: revision.digestVersion, ContentDigest: revision.digest, Content: revision.content, FullText: revision.fullText, DocumentDigest: nullableTextArg(revision.documentDigest)})
 	} else if err == nil && revision.documentDigest != "" {
-		_, err = q.FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: source.OwnerID, RevisionID: revisionID, DocumentDigest: revision.documentDigest})
+		err = q.FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: source.OwnerID, RevisionID: revisionID, DocumentDigest: revision.documentDigest})
 	}
 	if err != nil {
 		return "", false, err

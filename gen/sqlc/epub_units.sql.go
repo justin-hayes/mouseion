@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const fillSourceContentRevisionDocumentDigest = `-- name: FillSourceContentRevisionDocumentDigest :execrows
+const fillSourceContentRevisionDocumentDigest = `-- name: FillSourceContentRevisionDocumentDigest :exec
 UPDATE source_content_revisions
 SET document_digest = $3::text
 WHERE owner_id = $1 AND revision_id = $2 AND document_digest IS NULL
@@ -24,12 +24,9 @@ type FillSourceContentRevisionDocumentDigestParams struct {
 	DocumentDigest string
 }
 
-func (q *Queries) FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) (int64, error) {
-	result, err := q.db.Exec(ctx, fillSourceContentRevisionDocumentDigest, arg.OwnerID, arg.RevisionID, arg.DocumentDigest)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error {
+	_, err := q.db.Exec(ctx, fillSourceContentRevisionDocumentDigest, arg.OwnerID, arg.RevisionID, arg.DocumentDigest)
+	return err
 }
 
 const getCurrentContentRevisionForUpdate = `-- name: GetCurrentContentRevisionForUpdate :one

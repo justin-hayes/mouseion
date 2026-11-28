@@ -71,11 +71,13 @@ func TestAcquireStoresTheRetainedEPUBEndToEnd(t *testing.T) {
 		require.Equal(t, direct.Book.FullText, source.FullText)
 		require.Equal(t, direct.Book.ExtractedUnits, units)
 	})
-	t.Run("records the Catalog file's Document digest, not the Retained EPUB's", func(t *testing.T) {
-		want := download.PartialMD5Of(catalog)
-		require.NotEqual(t, want, download.PartialMD5Of(retained.Content), "the fixture's slimming left the digest unchanged")
-		require.Equal(t, want, revisionDocumentDigest(t, ctx, store, owner.ID, result.Source.ID))
-		require.Equal(t, want, acquisitionHistoryFor(t, ctx, store, owner.ID, source.ID).DocumentDigest)
+	wantDigest := download.PartialMD5Of(catalog)
+	require.NotEqual(t, wantDigest, download.PartialMD5Of(retained.Content), "the fixture's slimming left the digest unchanged")
+	t.Run("records the Catalog file's Document digest on the revision, not the Retained EPUB's", func(t *testing.T) {
+		require.Equal(t, wantDigest, revisionDocumentDigest(t, ctx, store, owner.ID, result.Source.ID))
+	})
+	t.Run("records the Catalog file's Document digest in the import history", func(t *testing.T) {
+		require.Equal(t, wantDigest, acquisitionHistoryFor(t, ctx, store, owner.ID, source.ID).DocumentDigest)
 	})
 	t.Run("records Catalog and slimming provenance", func(t *testing.T) {
 		details := acquisitionHistoryFor(t, ctx, store, owner.ID, source.ID)
@@ -109,9 +111,11 @@ func TestAcquireStoresACleanCatalogFileByteIdentical(t *testing.T) {
 		require.Equal(t, catalog, source.Content)
 		require.Equal(t, domain.EPUBContentDigest(catalog), source.ContentHash)
 	})
-	t.Run("records the Catalog file's Document digest", func(t *testing.T) {
-		want := download.PartialMD5Of(catalog)
+	want := download.PartialMD5Of(catalog)
+	t.Run("records the Catalog file's Document digest on the revision", func(t *testing.T) {
 		require.Equal(t, want, revisionDocumentDigest(t, ctx, store, owner.ID, result.Source.ID))
+	})
+	t.Run("records the Catalog file's Document digest in the import history", func(t *testing.T) {
 		require.Equal(t, want, acquisitionHistoryFor(t, ctx, store, owner.ID, source.ID).DocumentDigest)
 	})
 	t.Run("records the no-op slimming report", func(t *testing.T) {
@@ -215,6 +219,34 @@ func TestReacquiringFillsAMissingDocumentDigestWithoutANewRevision(t *testing.T)
 		require.Equal(t, download.PartialMD5Of(catalog), revisionDocumentDigest(t, ctx, store, owner.ID, legacy.Source.ID))
 		_, err := store.Pool().Exec(ctx, `UPDATE source_content_revisions SET document_digest=$1 WHERE revision_id=$2`, other, legacy.Source.ContentRevisionID)
 		require.ErrorContains(t, err, "immutable")
+	})
+}
+
+func TestReacquiringAnEarlierRevisionLeavesTheCurrentRevisionWithoutADigest(t *testing.T) {
+	ctx := t.Context()
+	store := openAcquisitionStore(t, ctx)
+	owner := newAcquisitionOwner(t, ctx, store)
+	first := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-edge-cases"))
+	replacement := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-reimport"))
+	server := newCatalogServer(t, first)
+	service := newAcquisitionService(t, store, server)
+	connection := newAcquisitionConnection(t, ctx, store, owner.ID, server.URL)
+
+	acquired, err := service.Acquire(ctx, owner.ID, connection.ID, "de", catalogEntry(server.URL))
+	require.NoError(t, err)
+	changed, err := epub.NewService(store).Import(ctx, owner.ID, "de", replacement)
+	require.NoError(t, err)
+	require.Equal(t, acquired.Source.ID, changed.Source.ID, "the fixtures no longer share a source identity")
+	require.NotEqual(t, acquired.Source.ContentRevisionID, changed.Source.ContentRevisionID)
+	clearDocumentDigest(t, ctx, store, changed.Source.ContentRevisionID)
+
+	// The source's stale content_hash still names the first file, so the
+	// lookup matches although the current revision holds other bytes.
+	again, err := service.Acquire(ctx, owner.ID, connection.ID, "de", catalogEntry(server.URL))
+	require.NoError(t, err)
+	require.True(t, again.AlreadyPresent)
+	t.Run("leaves the current revision without a digest", func(t *testing.T) {
+		require.Empty(t, revisionDocumentDigest(t, ctx, store, owner.ID, acquired.Source.ID))
 	})
 }
 

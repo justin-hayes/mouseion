@@ -5,18 +5,15 @@ package persistence
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
-	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,24 +21,6 @@ const (
 	documentDigestStructuralMigration = 84
 	documentDigestBackfillMigration   = 85
 )
-
-// migrateApplicationTo builds a database at the structural migration, before
-// the backfill under test.
-func migrateApplicationTo(databaseURL string, version uint) (err error) {
-	source, err := iofs.New(migrations.FS, ".")
-	if err != nil {
-		return err
-	}
-	m, err := migrate.NewWithSourceInstance("iofs", source, databaseURL)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		sourceErr, databaseErr := m.Close()
-		err = errors.Join(err, sourceErr, databaseErr)
-	}()
-	return m.Migrate(version)
-}
 
 // zipMagicPadded returns n bytes that start with the ZIP magic, so a revision
 // of it is an EPUB for the backfill and large enough to span many samples.
@@ -114,12 +93,21 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 	require.NoError(t, err)
 	seed("no-history", epubType, zipMagicPadded(8, 4000))
 
+	// A source acquired before ADR 0109 and then re-acquired after it, once the
+	// Catalog file had changed: the first revision's history names no
+	// catalog_digest, the second's is slimmed. History names a source, not a
+	// revision, so neither can be matched with certainty.
+	reacquiredFirst := zipMagicPadded(11, 8000)
+	reacquiredSecond := zipMagicPadded(12, 7000)
+	history(seed("reacquired", epubType, reacquiredFirst), map[string]any{})
+	history(seed("reacquired", epubType, reacquiredSecond), map[string]any{"catalog_digest": domain.EPUBContentDigest(zipMagicPadded(13, 9000)), "removed_items": []any{map[string]any{"path": "OPS/images/cover.jpg"}}})
+
 	digests := func() map[string]*string {
 		rows, err := pool.Query(ctx, `
 			SELECT s.source_identifier, r.document_digest
 			FROM source_content_revisions r
 			JOIN source_materials s ON s.owner_id = r.owner_id AND s.id = r.source_material_id
-			WHERE r.owner_id = $1 `, owner.ID)
+			WHERE r.owner_id = $1 AND s.source_identifier <> 'reacquired' AND s.source_identifier <> 'ambiguous'`, owner.ID)
 		require.NoError(t, err)
 		defer rows.Close()
 		out := map[string]*string{}
@@ -132,9 +120,16 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 		require.NoError(t, rows.Err())
 		return out
 	}
-	for identifier, digest := range digests() {
-		require.Nil(t, digest, identifier)
+	digestOfContent := func(content []byte) *string {
+		var digest *string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT document_digest FROM source_content_revisions WHERE owner_id = $1 AND content = $2`, owner.ID, content).Scan(&digest))
+		return digest
 	}
+	t.Run("starts with no digest anywhere", func(t *testing.T) {
+		for identifier, digest := range digests() {
+			require.Nil(t, digest, identifier)
+		}
+	})
 
 	moveApplicationMigrationsTo(t, databaseURL, documentDigestBackfillMigration)
 	got := digests()
@@ -142,24 +137,59 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 		"pre-0109-large": large, "direct-short": short, "unslimmed": unslimmedContent,
 		"cut-short": zipMagicPadded(9, 263_000), "on-offset": zipMagicPadded(10, 4096),
 	} {
-		require.NotNil(t, got[identifier], identifier)
-		assert.Equal(t, download.PartialMD5Of(content), *got[identifier], "the SQL digest of %s differs from the Go writer's", identifier)
+		t.Run("fills "+identifier+" with the Go writer's digest", func(t *testing.T) {
+			require.NotNil(t, got[identifier])
+			require.Equal(t, download.PartialMD5Of(content), *got[identifier], "the SQL digest differs from the Go writer's")
+		})
 	}
-	var siblingDigest *string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT document_digest FROM source_content_revisions WHERE owner_id = $1 AND content = $2`, owner.ID, sibling).Scan(&siblingDigest))
-	assert.Nil(t, siblingDigest, "a source with two ZIP revisions is ambiguous")
-	for _, identifier := range []string{"slimmed", "classical", "ambiguous", "no-history"} {
-		assert.Nil(t, got[identifier], "%s must stay without a digest", identifier)
+	for _, identifier := range []string{"slimmed", "classical", "no-history"} {
+		t.Run("leaves "+identifier+" without a digest", func(t *testing.T) {
+			require.Nil(t, got[identifier])
+		})
 	}
+	t.Run("leaves every revision of a source with two ZIP revisions without a digest", func(t *testing.T) {
+		require.Nil(t, digestOfContent(zipMagicPadded(6, 5000)))
+		require.Nil(t, digestOfContent(sibling))
+	})
+	t.Run("leaves a source acquired before ADR 0109 and re-acquired after it without a digest", func(t *testing.T) {
+		require.Nil(t, digestOfContent(reacquiredFirst))
+		require.Nil(t, digestOfContent(reacquiredSecond))
+	})
+	t.Run("is idempotent", func(t *testing.T) {
+		statement, err := migrations.FS.ReadFile("000085_content_revision_document_digest_backfill.up.sql")
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, string(statement))
+		require.NoError(t, err)
+		require.Equal(t, got, digests())
+	})
+	t.Run("leaves nothing the rule allows still empty", func(t *testing.T) {
+		var remaining int
+		require.NoError(t, pool.QueryRow(ctx, completionCheck(t)).Scan(&remaining))
+		require.Zero(t, remaining)
+	})
+	t.Run("cannot change a recorded digest afterwards", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `UPDATE source_content_revisions SET document_digest = $2 WHERE owner_id = $1 AND content = $3`, owner.ID, "00000000000000000000000000000000", short)
+		require.Error(t, err, "the trigger forbids changing a recorded digest")
+	})
+}
 
-	// The backfill is idempotent: running its statement again changes nothing.
-	statement, err := migrations.FS.ReadFile("000085_content_revision_document_digest_backfill.up.sql")
+// completionCheck extracts the migration header's completion query, so the
+// documented check is the one that runs.
+func completionCheck(t *testing.T) string {
+	t.Helper()
+	file, err := migrations.FS.ReadFile("000085_content_revision_document_digest_backfill.up.sql")
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, string(statement))
-	require.NoError(t, err)
-	assert.Equal(t, got, digests())
-
-	// A recorded digest cannot be changed afterwards (the 000084 trigger).
-	_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET document_digest = $2 WHERE owner_id = $1 AND content = $3`, owner.ID, "00000000000000000000000000000000", short)
-	require.Error(t, err, "the trigger forbids changing a recorded digest")
+	var query []string
+	capture := false
+	for line := range strings.SplitSeq(string(file), "\n") {
+		if strings.HasPrefix(line, "-- Completion check") {
+			capture = true
+			continue
+		}
+		if capture && strings.HasPrefix(line, "--   ") {
+			query = append(query, strings.TrimPrefix(line, "--   "))
+		}
+	}
+	require.NotEmpty(t, query, "the header has no completion check")
+	return strings.Join(query, "\n")
 }

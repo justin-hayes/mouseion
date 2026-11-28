@@ -557,7 +557,7 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 // on a content revision that has none. A revision that already has a digest is
 // left as it is, whatever it holds.
 func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string) error {
-	_, err := s.queries().FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest})
+	err := s.queries().FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest})
 	return err
 }
 

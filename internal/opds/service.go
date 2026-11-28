@@ -26,10 +26,10 @@ var (
 type ConnectionStore interface {
 	GetOpdsConnection(context.Context, string, string) (domain.OpdsConnection, error)
 }
+
+// Importer imports an acquisition. There is no plain-bytes path: a slimmed
+// Retained EPUB must never be recorded as if it were the Catalog file.
 type Importer interface {
-	Import(context.Context, string, string, []byte) (epub.ImportResult, error)
-}
-type AcquisitionImporter interface {
 	ImportForAcquisition(context.Context, string, string, epub.AcquisitionContent) (epub.ImportResult, error)
 }
 type AcquisitionImporterForBook interface {
@@ -224,10 +224,8 @@ func (s *Service) acquire(ctx context.Context, ownerID, connectionID, language, 
 			return epub.ImportResult{}, errors.New("opds: selected acquisition book cannot be promoted")
 		}
 		result, err = acquisitionImporter.ImportForAcquisitionForBook(ctx, ownerID, language, bookID, acquisition)
-	} else if acquisitionImporter, ok := s.importer.(AcquisitionImporter); ok {
-		result, err = acquisitionImporter.ImportForAcquisition(ctx, ownerID, language, acquisition)
 	} else {
-		result, err = s.importer.Import(ctx, ownerID, language, retained.Content)
+		result, err = s.importer.ImportForAcquisition(ctx, ownerID, language, acquisition)
 	}
 	if err != nil {
 		return epub.ImportResult{}, fmt.Errorf("opds: ingest downloaded EPUB: %w", importFailureError{err})

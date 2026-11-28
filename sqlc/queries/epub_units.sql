@@ -33,7 +33,7 @@ INSERT INTO source_content_revisions(owner_id, source_material_id, digest_versio
 VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg('document_digest')::text)
 RETURNING revision_id::text;
 
--- name: FillSourceContentRevisionDocumentDigest :execrows
+-- name: FillSourceContentRevisionDocumentDigest :exec
 UPDATE source_content_revisions
 SET document_digest = sqlc.arg('document_digest')::text
 WHERE owner_id = $1 AND revision_id = $2 AND document_digest IS NULL;
