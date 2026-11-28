@@ -44,4 +44,18 @@ test('the learner enters a percentage on Book detail and sees it as the Reading 
   // The form fits every layout, compact included.
   await expect(recorded.getByRole('button', { name: 'Record Reading position' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // Reading shows the position on the Book's entry as a whole percentage, and
+  // nothing on an entry with no position, in every layout.
+  await page.goto('/de/reading');
+  const entry = page.locator('#book-row-fixture-route-tie-a');
+  await expect(entry.locator('[data-reading-position]')).toHaveText('35% read');
+  await expect(entry.locator('[data-reading-position]')).toBeVisible();
+  const others = page.locator('.library-book:not(#book-row-fixture-route-tie-a)');
+  expect(await others.count()).toBeGreaterThan(0);
+  await expect(page.locator('.library-book [data-reading-position]')).toHaveCount(1);
+  const box = await entry.boundingBox();
+  const marker = await entry.locator('[data-reading-position]').boundingBox();
+  expect(box && marker && marker.x + marker.width <= box.x + box.width + 1).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
