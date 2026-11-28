@@ -257,7 +257,7 @@ func (h *Handler) addReadingBoosts(ctx context.Context, owner string, book *read
 		return nil
 	}
 	book.CanBoost = canBoostReading(*book)
-	boosts, err := h.services.Store.Study.ListStudyBoostsForBook(ctx, owner, readingBookID(*book))
+	boosts, err := h.services.Store.Study.ListStudyBoostsForBook(ctx, owner, readingBookID(*book), h.idiomsActive)
 	if err != nil {
 		return err
 	}

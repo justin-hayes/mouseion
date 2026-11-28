@@ -339,7 +339,7 @@ func (h *contractHarness) StartStudyBoost(owner, bookID, idiomIndexVersion strin
 }
 
 func (h *contractHarness) ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error) {
-	return h.store.ListStudyBoosts(context.Background(), owner, language)
+	return h.store.ListStudyBoosts(context.Background(), owner, language, nil)
 }
 
 func (h *contractHarness) EndStudyBoost(owner, language, boostID string, now time.Time) error {
@@ -347,7 +347,7 @@ func (h *contractHarness) EndStudyBoost(owner, language, boostID string, now tim
 }
 
 func (h *contractHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
-	return h.store.ListStudyBoostsForBook(context.Background(), owner, bookID)
+	return h.store.ListStudyBoostsForBook(context.Background(), owner, bookID, nil)
 }
 
 func (h *contractHarness) GetStudyBoostBook(owner string, item domain.StudyItem) (string, error) {

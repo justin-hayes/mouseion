@@ -146,11 +146,7 @@ func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem) []Study
 	if len(boosts) == 0 {
 		return rest
 	}
-	ordered := boostedFirst(rest, boosts)
-	placed := make(map[StudyItem]bool, len(ordered))
-	for _, candidate := range ordered {
-		placed[candidate.StudyItem] = true
-	}
+	ordered, placed := boostedFirst(rest, boosts)
 	for _, candidate := range rest {
 		if !placed[candidate.StudyItem] {
 			ordered = append(ordered, candidate)
@@ -161,7 +157,8 @@ func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem) []Study
 
 // boostedFirst returns the candidates the boosts place, interleaved round-robin:
 // each boost in turn takes its next item that is a candidate and not yet placed.
-func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) []StudyCandidate {
+// It also returns the set of items placed.
+func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) ([]StudyCandidate, map[StudyItem]bool) {
 	byItem := make(map[StudyItem]StudyCandidate, len(candidates))
 	for _, candidate := range candidates {
 		byItem[candidate.StudyItem] = candidate
@@ -182,7 +179,7 @@ func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) []StudyCand
 			}
 		}
 	}
-	return ordered
+	return ordered, placed
 }
 
 // studyStreamBefore reports whether a comes before b in stream order.

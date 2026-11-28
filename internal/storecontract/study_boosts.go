@@ -29,6 +29,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a Boost counts items in study and unpreparable items as done, and a Boost with nothing remaining leaves the lists and the stream", Run: boostCompletesScenario},
 		{Name: "a correction or exclusion that leaves an item with no occurrence in the Book drops it from the Boost", Run: boostDropsItemsScenario},
 		{Name: "an item in two Boosts counts as done in both", Run: boostDoneInBothScenario},
+		{Name: "a reopened no-dictionary-entry omission is remaining again, with its place in the stream", Run: boostReopenedOmissionScenario},
 	}
 }
 
@@ -504,4 +505,26 @@ func boostDoneInBothScenario(t *testing.T, h Harness) {
 	assert.Equal(t, first, boosts[0].BookID)
 	assert.Equal(t, 1, boosts[0].Done, "the word counts in the other Boost too")
 	assert.Equal(t, 3, boosts[0].Total)
+}
+
+func boostReopenedOmissionScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, corrections := h.Seeds().Owner(), h.StudyCorrections()
+	book := boostBook(t, h, 1) // haus, hund, w01
+	_, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
+	require.NoError(t, err)
+
+	// An omission for want of a dictionary entry is unpreparable, so done.
+	id, created, err := h.Study().ReserveStudyMaterial(owner, studyNoun("hund"))
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, corrections.RecordStudyMaterialNoDictionaryEntry(owner, id, "pin-1"))
+	requireBoostDone(t, h, book, 1, 3)
+
+	// Reopened against another dictionary it is pending again: remaining.
+	require.NoError(t, corrections.ReopenStudyMaterialNoDictionaryEntry(owner, id, "pin-2"))
+	requireBoostDone(t, h, book, 0, 3)
+	stream, err := h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, [][]domain.StudyItem{{studyNoun("haus"), studyNoun("hund"), studyNoun("w01")}}, stream.Boosts)
 }

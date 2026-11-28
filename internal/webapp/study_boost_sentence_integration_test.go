@@ -107,3 +107,51 @@ func TestBoostedIdiomIsIntroducedInItsBoostsBook(t *testing.T) {
 		})
 	}
 }
+
+// An Idiom on two Boosts is introduced in the most recently boosted Book.
+func TestIdiomOnTwoBoostsUsesTheMostRecentBoostsBook(t *testing.T) {
+	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
+	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	second := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	s.buildIdiomCounts(first, lookup)
+	s.buildIdiomCounts(second, lookup)
+	_, status := s.boostBook(first)
+	require.Equal(t, http.StatusSeeOther, status)
+	s.clock.Advance(time.Hour)
+	_, status = s.boostBook(second)
+	require.Equal(t, http.StatusSeeOther, status)
+
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "material to settle", s.idiomSettled)
+	material, ok := s.idiomMaterial()
+	require.True(t, ok)
+	assert.Equal(t, second.ID, material.BookID)
+}
+
+// Idiom material prepared before a Boost is taken keeps its sentence.
+func TestBoostingDoesNotPrepareReadyIdiomMaterialAgain(t *testing.T) {
+	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
+	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	second := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	s.buildIdiomCounts(first, lookup)
+	s.buildIdiomCounts(second, lookup)
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "material to settle", s.idiomSettled)
+	ready, ok := s.idiomMaterial()
+	require.True(t, ok)
+
+	other := first
+	if ready.BookID == first.ID {
+		other = second
+	}
+	_, status := s.boostBook(other)
+	require.Equal(t, http.StatusSeeOther, status)
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	testutil.Eventually(t, 60*time.Second, "planning to settle", s.idiomSettled)
+	after, ok := s.idiomMaterial()
+	require.True(t, ok)
+	assert.Equal(t, ready.ID, after.ID, "the material is not prepared again")
+	assert.Equal(t, ready.BookID, after.BookID, "its sentence is not chosen again for the new Boost")
+}

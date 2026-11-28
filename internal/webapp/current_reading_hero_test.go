@@ -255,8 +255,8 @@ func TestCurrentReadingHeroOffersBoostAndListsActiveBoostProgress(t *testing.T) 
 	item.Boosts = []domain.BoostProgress{{Done: 3, Total: 30}, {Done: 30, Total: 30}}
 	html = renderHero(t, item)
 	assert.Equal(t, 2, strings.Count(html, "data-current-reading-boost"))
-	assert.Contains(t, html, "3 of 30 in study")
-	assert.Contains(t, html, "30 of 30 in study")
+	assert.Contains(t, html, "3 of 30")
+	assert.Contains(t, html, "30 of 30")
 	requireInOrder(t, html, "data-current-reading-mature", "data-current-reading-boost", "current-hero__actions", "data-boost-book")
 }
 

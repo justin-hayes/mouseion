@@ -378,7 +378,7 @@ func (h *postgresHarness) StartStudyBoost(owner, bookID, idiomIndexVersion strin
 }
 
 func (h *postgresHarness) ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error) {
-	return h.store.ListStudyBoosts(h.ctx, owner, language)
+	return h.store.ListStudyBoosts(h.ctx, owner, language, nil)
 }
 
 func (h *postgresHarness) EndStudyBoost(owner, language, boostID string, now time.Time) error {
@@ -386,7 +386,7 @@ func (h *postgresHarness) EndStudyBoost(owner, language, boostID string, now tim
 }
 
 func (h *postgresHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
-	return h.store.ListStudyBoostsForBook(h.ctx, owner, bookID)
+	return h.store.ListStudyBoostsForBook(h.ctx, owner, bookID, nil)
 }
 
 func (h *postgresHarness) GetStudyBoostBook(owner string, item domain.StudyItem) (string, error) {

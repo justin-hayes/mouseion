@@ -104,13 +104,18 @@ type BoostItemStatus struct {
 	// Unpreparable is true while the item's current Study material is omitted,
 	// so a reopened omission is remaining again.
 	Unpreparable bool
+	// Unoffered is true when the stream can no longer offer the item: an Idiom
+	// while its language's Idiom switch is off. It is derived from the switch
+	// when read, never stored, so turning the switch on makes the item
+	// remaining again.
+	Unoffered bool
 	// Held is true when an open Wrong-word report holds the item. A held item
 	// is not done, but the stream does not offer it.
 	Held bool
 }
 
 // Done reports whether the item no longer counts as remaining.
-func (s BoostItemStatus) Done() bool { return s.InStudy || s.Dropped || s.Unpreparable }
+func (s BoostItemStatus) Done() bool { return s.InStudy || s.Dropped || s.Unpreparable || s.Unoffered }
 
 // BoostStatus is an active Boost with the status of every item, in rank order.
 // Completion is derived from it, never stored.
@@ -118,6 +123,34 @@ type BoostStatus struct {
 	ID, Language, BookID, BookTitle string
 	CreatedAt                       time.Time
 	Items                           []BoostItemStatus
+}
+
+// WithIdiomSwitch is the Boost with each Idiom the stream can no longer offer
+// marked Unoffered: those of a language whose Idiom switch is off. A nil switch
+// leaves every item as it is. The Boost is not modified.
+func (b BoostStatus) WithIdiomSwitch(on func(language string) bool) BoostStatus {
+	if on == nil || on(b.Language) {
+		return b
+	}
+	items := make([]BoostItemStatus, len(b.Items))
+	for i, item := range b.Items {
+		item.Unoffered = item.IsIdiom()
+		items[i] = item
+	}
+	b.Items = items
+	return b
+}
+
+// WithIdiomSwitch applies BoostStatus.WithIdiomSwitch to each Boost.
+func WithIdiomSwitch(boosts []BoostStatus, on func(language string) bool) []BoostStatus {
+	if on == nil {
+		return boosts
+	}
+	switched := make([]BoostStatus, len(boosts))
+	for i, boost := range boosts {
+		switched[i] = boost.WithIdiomSwitch(on)
+	}
+	return switched
 }
 
 // Progress is the Boost with how many of its items are done and how many it

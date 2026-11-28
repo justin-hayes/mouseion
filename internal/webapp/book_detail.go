@@ -19,6 +19,9 @@ type bookDetailView struct {
 	// Boosts are the Book's active Boosts with their progress, most recent
 	// first.
 	Boosts []domain.BoostProgress
+	// CanBoost offers the Boost action. Every Book in Reading offers it, so a
+	// refusal (no Book language, no current analysis) shows its reason.
+	CanBoost bool
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
@@ -44,7 +47,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil}
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

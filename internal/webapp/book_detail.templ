@@ -73,9 +73,10 @@ templ BookDetailActions(book domain.MyBook, csrf string) {
 // BookBoosts is the Book's Boost action and its active Boosts with their
 // progress (ADR 0141). Boosting takes no confirmation: the Book's most frequent
 // words not yet in study are listed at once, and the page returns with how many.
-// A Book with no chosen language offers no Boost.
+// Every Book in Reading offers it: a Book that cannot be boosted is refused
+// with its reason.
 templ BookBoosts(view bookDetailView, csrf string) {
-	if view.Words != nil {
+	if view.CanBoost {
 		<section id="book-detail-boost" class="reading-note" aria-labelledby="book-detail-boost-heading">
 			<h2 id="book-detail-boost-heading">Boost</h2>
 			<p>Study this Book's most frequent words that are not in study yet first.</p>

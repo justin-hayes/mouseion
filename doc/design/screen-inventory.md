@@ -141,7 +141,7 @@ reading. Catalog sync remains metadata-only and follows metadata changes onto li
 
 | Screen | Current/target route | Learner goal | Primary exit | Required states |
 |---|---|---|---|---|
-| Current reading hero | The top of `GET /{language}/reading`: not a separate screen (ADR 0136) | Open the Current reading's Book, see its coverage, or End or Finish it. The hero is a raised card: cover, "Currently reading" label, title, original title (Classical), author, Reading since, a status line only when the Book needs action, coverage, then Open Book, Finish and End. | Reading, the Book's detail page, or the finish receipt | No Current reading, coverage unavailable or stale, queued/running/failed analysis, stale form, each consequential confirmation |
+| Current reading hero | The top of `GET /{language}/reading`: not a separate screen (ADR 0136) | Open the Current reading's Book, see its coverage, Boost it and see its active Boosts' progress ("N of M"), or End or Finish it. The hero is a raised card: cover, "Currently reading" label, title, original title (Classical), author, Reading since, a status line only when the Book needs action, coverage, a list of its active Boosts with progress ("Boost: N of M"), then Open Book, Boost, Finish and End. | Reading, the Book's detail page, or the finish receipt | No Current reading, coverage unavailable or stale, queued/running/failed analysis, stale form, each consequential confirmation |
 | Current Book vocabulary Browse | The Words section of the Book detail page; `GET /{language}/reading` has no working desk | Find a Book's effective lemma + POS identities, most frequent first, and open one in Concordance. | Concordance for the identity, or the Book detail page | Prefix search, 25-result pages, include-all, no current analysis, empty inventory, prefix zero, counts unavailable, malformed or out-of-range `?page` with an explanation and First page link (400/404) |
 | Read next | Action on the To Read list of `GET /{language}/reading`; `GET /{language}/reading/switch` redirects there | Choose among active-language To Read Books in title order, or by the optional most-readable sort, one ordinary entry per Book, without recommendations. | Reading | Empty To Read collection, one ordinary entry per Book with its own margin band, the ordinary per-Book Analysis update notice, analysis in progress, failed/stale/unavailable analysis, mixed and all-pending candidates |
 | Reading completion receipt | `POST /goal/finish` full-page outcome or Reading fragment | Confirm the completed Book and exact newly-Known/already-Known counts without choosing a next Book. | Choose what to read next (`/{language}/reading`) | Non-empty and empty snapshots, zero counts, retry/idempotent completion, next-choice link |
@@ -226,6 +226,16 @@ ships one Templ-rendered result list, native grouped disclosures, no custom
 row-key shortcuts, and pinned app-wide HTMX 4.0.0 for existing enhanced flows.
 The handwritten Concordance lookup/history enhancement remains temporarily in
 this intermediate slice; a follow-up moves it to HTMX.
+
+## Boosts
+
+Owned by [ADR 0141](../adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md) and the Boosts section
+of [`study.md`](../features/study.md).
+
+| Screen | Current/target route | Learner goal | Primary exit | Required states |
+|---|---|---|---|---|
+| Today's Boosts section | The Boosts section of `GET /{language}/study`; `POST /study/boosts/{id}/remove` | See which Books' words are coming first and how far each has got, and take a Boost off. | The Boost's Book detail page (the title link), or Today | Absent when no Boost is active; one row per Boost: the Book's title as a link, its progress ("N of M") and **Remove**, whose accessible name tells two Boosts of one Book apart; a "Boost removed" notice after Remove; a complete Boost is not listed |
+| Book detail Boost | The Boost section of `GET /books/{id}`; `POST /books/{id}/boost` | Boost the Book's most frequent words that are not in study yet and see the Book's active Boosts. | Book detail, with a message saying how many words were boosted or the reason for a refusal | **Boost this Book** offered for every Book in Reading; the Book's active Boosts with progress ("N of M"); refusal reasons (no Book language, no current analysis, nothing left); no confirmation |
 
 ## Study reports
 

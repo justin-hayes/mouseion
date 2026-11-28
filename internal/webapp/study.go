@@ -915,7 +915,7 @@ func (h *Handler) fluencyUnlocked(r *http.Request, owner, language string, progr
 // loadStudyBoosts reads the language's active Boosts for Today, each with its
 // Book's title.
 func (h *Handler) loadStudyBoosts(ctx context.Context, owner string, view *studyPageView) error {
-	boosts, err := h.services.Store.Study.ListStudyBoosts(ctx, owner, view.Language)
+	boosts, err := h.services.Store.Study.ListStudyBoosts(ctx, owner, view.Language, h.idiomsActive)
 	if err != nil {
 		return err
 	}

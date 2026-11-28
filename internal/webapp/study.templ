@@ -649,14 +649,14 @@ templ StudyBoosts(csrf string, view studyPageView) {
 		<section id="study-boosts" class="study-boosts" aria-labelledby="study-boosts-heading">
 			<h2 id="study-boosts-heading">Boosts</h2>
 			<ul>
-				for _, boost := range view.Boosts {
+				for i, boost := range view.Boosts {
 					<li data-study-boost>
 						<a href={ templ.SafeURL(bookDetailURL(boost.BookID)) }>{ boost.BookTitle }</a>
 						<span data-study-boost-progress>{ boostProgressText(boost) }</span>
 						<form method="post" action={ templ.SafeURL(studyBoostRemoveURL(boost.ID)) }>
 							<input type="hidden" name="csrf_token" value={ csrf }/>
 							<input type="hidden" name="language" value={ view.Language }/>
-							<button class="btn btn-outline" type="submit" data-study-boost-remove>Remove<span class="sr-only"> the Boost of { boost.BookTitle }</span></button>
+							<button class="btn btn-outline" type="submit" data-study-boost-remove>Remove<span class="sr-only"> { boostRemoveLabel(view.Boosts, i) }</span></button>
 						</form>
 					</li>
 				}
