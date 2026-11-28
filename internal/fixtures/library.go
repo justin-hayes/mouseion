@@ -82,6 +82,7 @@ func (s *Store) myBooksForOwner(owner string) []domain.MyBook {
 	s.applyFixtureBookEvidence(out)
 	for i := range out {
 		out[i].ReadingPosition = s.readingPositionLocked(out[i].Book.OwnerID, out[i].Book.ID)
+		out[i].RememberedPageCount = s.rememberedPageCountLocked(out[i].Book.OwnerID, out[i].Book.ID)
 	}
 	return out
 }

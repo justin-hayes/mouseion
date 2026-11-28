@@ -1,6 +1,7 @@
 package storecontract
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -21,6 +22,19 @@ func requirePosition(t *testing.T, h Harness, bookID string, fraction float64) *
 	return detail.ReadingPosition
 }
 
+// fractionEntry is a percentage entry: a fraction with no page.
+func fractionEntry(fraction float64) domain.PositionEntry {
+	return domain.PositionEntry{Fraction: fraction}
+}
+
+// pageEntry is a page entry, with the fraction the domain computes for it.
+func pageEntry(t *testing.T, page, count int) domain.PositionEntry {
+	t.Helper()
+	entry, err := domain.PositionFromEntry(strconv.Itoa(page), strconv.Itoa(count), "")
+	require.NoError(t, err)
+	return entry
+}
+
 // readingPositionScenarios pin the Reading position: the latest Position report
 // by recorded time, insertion order breaking ties, and a signal only.
 func readingPositionScenarios() []Scenario {
@@ -35,13 +49,13 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.5, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), positionEpoch))
 			position := requirePosition(t, h, bookID, 0.5)
 			assert.True(t, position.RecordedAt.Equal(positionEpoch))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.25, positionEpoch.Add(time.Hour)))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.25), positionEpoch.Add(time.Hour)))
 			requirePosition(t, h, bookID, 0.25)
 			// A report recorded at an earlier time never overtakes a later one.
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.9, positionEpoch.Add(-time.Hour)))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.9), positionEpoch.Add(-time.Hour)))
 			requirePosition(t, h, bookID, 0.25)
 		},
 	}, {
@@ -49,9 +63,9 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.1, positionEpoch))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.7, positionEpoch))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.3, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.1), positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.7), positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.3), positionEpoch))
 			requirePosition(t, h, bookID, 0.3)
 		},
 	}, {
@@ -59,9 +73,9 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			require.ErrorIs(t, h.Positions().RecordManualPosition(h.Seeds().OtherOwner(), bookID, 0.5, positionEpoch), domain.ErrNotFound)
+			require.ErrorIs(t, h.Positions().RecordManualPosition(h.Seeds().OtherOwner(), bookID, fractionEntry(0.5), positionEpoch), domain.ErrNotFound)
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			require.ErrorIs(t, h.Positions().RecordManualPosition(owner, bookID, 0.5, positionEpoch), domain.ErrNotFound)
+			require.ErrorIs(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), positionEpoch), domain.ErrNotFound)
 		},
 	}, {
 		Name: "recording a position changes no disposition and starts no reading",
@@ -69,7 +83,7 @@ func readingPositionScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{Vocabulary: defaultVocabulary})
 			before := requireDetail(t, h, owner, bookID)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 1, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(1), positionEpoch))
 			after := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, before.Disposition, after.Disposition)
 			assert.Equal(t, before.DispositionRevision, after.DispositionRevision)
@@ -80,7 +94,7 @@ func readingPositionScenarios() []Scenario {
 			assert.Empty(t, started.BookID, "no Current reading was started")
 
 			current, _ := startReading(t, h, defaultVocabulary)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.4, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.4), positionEpoch))
 			requireCurrent(t, h, current)
 		},
 	}, {
@@ -88,7 +102,7 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, _ := startReading(t, h, defaultVocabulary)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.6, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.6), positionEpoch))
 			requirePosition(t, h, bookID, 0.6) // Read next came first
 
 			require.NoError(t, h.Store().EndCurrentReading(owner, Language))
@@ -112,7 +126,7 @@ func readingPositionScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
 			book := requireDetail(t, h, owner, bookID).Book
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.45, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.45), positionEpoch))
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
 			connectionID := h.Seeds().SeedCatalogueConnection(t, owner, "Position catalog")
 			h.Seeds().SeedCatalogueEntries(t, owner, connectionID, []CatalogueEntrySeed{{
@@ -128,9 +142,9 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.3, positionEpoch))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.6, positionEpoch.Add(time.Hour)))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.9, positionEpoch.Add(-time.Hour)))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.3}, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.6}, positionEpoch.Add(time.Hour)))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.9}, positionEpoch.Add(-time.Hour)))
 
 			// The latest by recorded time goes, not the last inserted.
 			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
@@ -146,8 +160,8 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.1, positionEpoch))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.7, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.1}, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.7}, positionEpoch))
 			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
 			requirePosition(t, h, bookID, 0.1)
 		},
@@ -164,7 +178,7 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.5, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.5}, positionEpoch))
 			require.ErrorIs(t, h.Positions().WithdrawManualPosition(h.Seeds().OtherOwner(), bookID), domain.ErrNotFound)
 			requirePosition(t, h, bookID, 0.5)
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
@@ -176,7 +190,7 @@ func readingPositionScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			bookID, _ := startReading(t, h, defaultVocabulary)
 			before := requireDetail(t, h, owner, bookID)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, 0.5, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.5}, positionEpoch))
 			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
 			after := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, before.Disposition, after.Disposition)
@@ -188,14 +202,54 @@ func readingPositionScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bare := seedBook(t, h, BookSeed{MetadataOnly: true, LanguageUnknown: true})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bare, 0.2, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bare, fractionEntry(0.2), positionEpoch))
 			requirePosition(t, h, bare, 0.2)
 
 			read := seedBook(t, h, BookSeed{Vocabulary: defaultVocabulary})
 			_, err := h.BookState().ImportPreviouslyRead(owner, read)
 			require.NoError(t, err)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, read, 0.8, positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, read, fractionEntry(0.8), positionEpoch))
 			requirePosition(t, h, read, 0.8)
+		},
+	}, {
+		Name: "a page entry keeps its page and the page count for the next entry",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID := seedBook(t, h, BookSeed{})
+			assert.Zero(t, requireDetail(t, h, owner, bookID).RememberedPageCount, "nothing is remembered before a page entry")
+
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, pageEntry(t, 120, 340), positionEpoch))
+			position := requirePosition(t, h, bookID, 0.352941) // 120/340 truncated to millionths
+			assert.Equal(t, &domain.PagePlace{Page: 120, Count: 340}, position.Place)
+			assert.Equal(t, 340, requireDetail(t, h, owner, bookID).RememberedPageCount)
+		},
+	}, {
+		Name: "the remembered page count is the latest manual report that has one, not the latest report",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID := seedBook(t, h, BookSeed{})
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, pageEntry(t, 10, 300), positionEpoch))
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, pageEntry(t, 20, 320), positionEpoch.Add(time.Hour)))
+			assert.Equal(t, 320, requireDetail(t, h, owner, bookID).RememberedPageCount, "a changed count replaces the old one")
+
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), positionEpoch.Add(2*time.Hour)))
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 320, detail.RememberedPageCount, "a later percentage report does not forget it")
+			assert.InDelta(t, 0.5, detail.ReadingPosition.Fraction, 1e-9)
+			assert.Nil(t, detail.ReadingPosition.Place, "a percentage entry has no page form")
+
+			// A report recorded earlier than the latest page report never overtakes it.
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, pageEntry(t, 1, 99), positionEpoch.Add(-time.Hour)))
+			assert.Equal(t, 320, requireDetail(t, h, owner, bookID).RememberedPageCount)
+		},
+	}, {
+		Name: "a remembered page count belongs to its Book and owner",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			first := seedBook(t, h, BookSeed{})
+			second := seedBook(t, h, BookSeed{})
+			require.NoError(t, h.Positions().RecordManualPosition(owner, first, pageEntry(t, 5, 50), positionEpoch))
+			assert.Zero(t, requireDetail(t, h, owner, second).RememberedPageCount)
 		},
 	}}
 }

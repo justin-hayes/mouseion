@@ -83,5 +83,30 @@ test('the learner undoes the last manual entry', async ({ page }) => {
   await section().getByRole('button', { name: 'Undo last entry' }).click();
   await expect(section()).toContainText('No position yet');
   await expect(section().getByRole('button', { name: 'Undo last entry' })).toHaveCount(0);
+});
+
+test('the learner enters a page and the page count is remembered', async ({ page }) => {
+  await signIn(page);
+  await page.goto(detail);
+
+  const form = () => page.locator('#reading-position');
+  await expect(form().getByLabel('Page', { exact: true })).toHaveAttribute('inputmode', 'numeric');
+  await expect(form().getByLabel('Page count')).toHaveAttribute('inputmode', 'numeric');
+
+  await form().getByLabel('Page', { exact: true }).fill('900');
+  await form().getByLabel('Page count').fill('340');
+  await form().getByRole('button', { name: 'Record Reading position' }).click();
+  await expect(page.getByRole('alert')).toContainText('page must be from 0 to the page count');
+  await expect(form().getByLabel('Page', { exact: true })).toHaveValue('900');
+  await expect(form().getByLabel('Page count')).toHaveValue('340');
+
+  await form().getByLabel('Page', { exact: true }).fill('120');
+  await form().getByRole('button', { name: 'Record Reading position' }).click();
+  await expect(page).toHaveURL(/\/books\/fixture-route-tie-a\?message=/);
+  await expect(form()).toContainText('35%');
+  await expect(form()).toContainText('page 120 of 340');
+  await expect(form()).toContainText('entered by you');
+  await expect(form().getByLabel('Page count')).toHaveValue('340');
+  await expect(form().getByLabel('Page', { exact: true })).toHaveValue('');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

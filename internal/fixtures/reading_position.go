@@ -14,19 +14,19 @@ import (
 // insertion order, which breaks a tie between equal recorded times.
 type fixturePositionReport struct {
 	owner, bookID string
-	fraction      float64
+	entry         domain.PositionEntry
 	recordedAt    time.Time
 }
 
 // RecordManualPosition records the learner's own Position report for a Book in
 // their Reading, as the Postgres store does.
-func (s *Store) RecordManualPosition(_ context.Context, owner, bookID string, fraction float64, recordedAt time.Time) error {
+func (s *Store) RecordManualPosition(_ context.Context, owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.inReadingLocked(owner, bookID) {
 		return domain.ErrNotFound
 	}
-	s.positionReports = append(s.positionReports, fixturePositionReport{owner: owner, bookID: bookID, fraction: fraction, recordedAt: recordedAt})
+	s.positionReports = append(s.positionReports, fixturePositionReport{owner: owner, bookID: bookID, entry: entry, recordedAt: recordedAt})
 	return nil
 }
 
@@ -82,5 +82,29 @@ func (s *Store) readingPositionLocked(owner, bookID string) *domain.ReadingPosit
 	if latest == nil {
 		return nil
 	}
-	return &domain.ReadingPosition{Fraction: latest.fraction, Source: domain.PositionSourceManual, RecordedAt: latest.recordedAt}
+	position := &domain.ReadingPosition{Fraction: latest.entry.Fraction, Source: domain.PositionSourceManual, RecordedAt: latest.recordedAt}
+	if latest.entry.Place != nil {
+		place := *latest.entry.Place
+		position.Place = &place
+	}
+	return position
+}
+
+// rememberedPageCountLocked is the page count of the Book's latest manual
+// report that has one, or zero. Callers hold s.mu.
+func (s *Store) rememberedPageCountLocked(owner, bookID string) int {
+	var latest *fixturePositionReport
+	for i := range s.positionReports {
+		report := &s.positionReports[i]
+		if report.owner != owner || report.bookID != bookID || report.entry.Place == nil {
+			continue
+		}
+		if latest == nil || !report.recordedAt.Before(latest.recordedAt) {
+			latest = report
+		}
+	}
+	if latest == nil {
+		return 0
+	}
+	return latest.entry.Place.Count
 }

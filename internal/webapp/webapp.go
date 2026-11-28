@@ -65,7 +65,7 @@ type ReadingPositionStore interface {
 	// RecordManualPosition records a manual Position report for a Book in the
 	// owner's Reading at the given time. A Book outside the owner's Reading is
 	// domain.ErrNotFound.
-	RecordManualPosition(ctx context.Context, owner, bookID string, fraction float64, recordedAt time.Time) error
+	RecordManualPosition(ctx context.Context, owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error
 	// WithdrawManualPosition deletes the Book's latest Position report when it
 	// is manual. domain.ErrNothingToUndo and domain.ErrLatestPositionNotManual
 	// refuse it; a Book outside the owner's Reading is domain.ErrNotFound.

@@ -214,6 +214,9 @@ type Querier interface {
 	GetOpenStudyReportOfMaterial(ctx context.Context, arg GetOpenStudyReportOfMaterialParams) (StudyReport, error)
 	GetPreviouslyReadImport(ctx context.Context, arg GetPreviouslyReadImportParams) (GetPreviouslyReadImportRow, error)
 	GetRegisteredBookID(ctx context.Context, arg GetRegisteredBookIDParams) (string, error)
+	// The page count to offer the learner: that of the Book's latest manual report
+	// that has one, not necessarily its latest report.
+	GetRememberedPageCount(ctx context.Context, arg GetRememberedPageCountParams) (int, error)
 	// One sentence's Construction occurrences, read only when the run's marker
 	// carries the current detector version. No marker, or an older one, returns no
 	// rows.
