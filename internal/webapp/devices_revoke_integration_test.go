@@ -74,7 +74,7 @@ func TestDevicesRevokeAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("a signed-out request is not served", func(t *testing.T) {
-		assert.NotEqual(t, http.StatusSeeOther, revoke(id, aliceCSRF, nil))
+		assert.Equal(t, http.StatusUnauthorized, revoke(id, aliceCSRF, nil))
 		assert.Equal(t, http.StatusOK, kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", username, key, "").Code)
 	})
 
