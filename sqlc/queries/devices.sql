@@ -26,3 +26,11 @@ UPDATE devices
    SET last_seen_at = sqlc.arg('seen_at')
  WHERE id = sqlc.arg('id')
    AND (last_seen_at IS NULL OR last_seen_at <= sqlc.arg('seen_at')::timestamptz - interval '1 minute');
+
+-- name: RevokeDevice :execrows
+-- Revokes the owner's active Device; a foreign, unknown or already revoked id matches no row.
+UPDATE devices
+   SET revoked_at = sqlc.arg('revoked_at')
+ WHERE owner_id = sqlc.arg('owner')
+   AND id = sqlc.arg('id')
+   AND revoked_at IS NULL;

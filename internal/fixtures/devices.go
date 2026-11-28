@@ -50,6 +50,20 @@ func (s *DeviceStore) ListDevices(_ context.Context, ownerID string) ([]domain.D
 	return out, nil
 }
 
+// RevokeDevice marks the owner's active Device revoked.
+func (s *DeviceStore) RevokeDevice(_ context.Context, ownerID, deviceID string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.devices {
+		d := &s.devices[i]
+		if d.owner == ownerID && d.device.ID == deviceID && d.device.RevokedAt == nil {
+			d.device.RevokedAt = &at
+			return nil
+		}
+	}
+	return auth.ErrDeviceNotFound
+}
+
 // DeviceByUsername is not used by the fixture server, which serves no device
 // protocol; it reports every Device as unknown.
 func (*DeviceStore) DeviceByUsername(context.Context, string) (auth.DeviceRecord, error) {

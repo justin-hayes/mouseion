@@ -13,6 +13,7 @@ type DevicesView struct {
 	KosyncAddress string
 	ErrorMessage  string
 	Name          string
+	Notice        string
 }
 
 // DevicesPage lists the learner's Devices and adds new ones. It is linked from
@@ -22,6 +23,9 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		@PageHeader("Devices", "Give each device that syncs with Mouseion, such as a KOReader e-reader, its own credential. A Device never holds your account password.", nil)
 		if view.ErrorMessage != "" {
 			@Feedback(FeedbackError, "", view.ErrorMessage)
+		}
+		if view.Notice != "" {
+			@Feedback(FeedbackSuccess, "", view.Notice)
 		}
 		if view.Issued != nil {
 			<article class="device-credential" id="device-credential" aria-labelledby="device-credential-title">
@@ -46,6 +50,8 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 					<article class="catalog-record" id={ "device-" + device.ID } aria-labelledby={ "device-name-" + device.ID }><header><h3 id={ "device-name-" + device.ID }>{ device.Name }</h3></header><div class="catalog-record__details"><p>Username: <code>{ device.Username }</code></p><p>Added: { completedAtLabel(&device.CreatedAt) }</p><p>Last seen: { deviceLastSeen(device) }</p>
 					if device.RevokedAt != nil {
 						<p>Revoked</p>
+					} else {
+						<form method="post" action={ templ.SafeURL("/devices/" + device.ID + "/revoke") }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--outline" type="submit">Revoke<span class="sr-only"> { device.Name }</span></button></form>
 					}
 					</div></article>
 				}

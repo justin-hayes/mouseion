@@ -132,6 +132,7 @@ type CatalogueReadStore interface {
 type DevicesStore interface {
 	IssueDevice(context.Context, string, string) (auth.DeviceCredential, error)
 	ListDevices(context.Context, string) ([]domain.Device, error)
+	RevokeDevice(context.Context, string, string) error
 }
 
 // JobsStore provides the one Book preparation list the jobs surface shows.
@@ -349,6 +350,7 @@ func NewWithError(s Services) (*Handler, error) {
 	})))
 	h.mux.Handle("GET /devices", h.user(http.HandlerFunc(h.devices)))
 	h.mux.Handle("POST /devices", h.user(http.HandlerFunc(h.addDevice)))
+	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
 	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))
 	h.mux.Handle("POST /catalogs/sources", h.user(http.HandlerFunc(h.createConnection)))

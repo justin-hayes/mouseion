@@ -65,6 +65,16 @@ func (s *memoryDeviceStore) TouchDevice(_ context.Context, _ string, seenAt time
 	return nil
 }
 
+func (s *memoryDeviceStore) RevokeDevice(_ context.Context, ownerID, deviceID string, at time.Time) error {
+	for i := range s.devices {
+		if s.devices[i].ID == deviceID && s.owners[deviceID] == ownerID && s.devices[i].RevokedAt == nil {
+			s.devices[i].RevokedAt = &at
+			return nil
+		}
+	}
+	return ErrDeviceNotFound
+}
+
 func (s *memoryDeviceStore) ListDevices(context.Context, string) ([]domain.Device, error) {
 	return s.devices, nil
 }
@@ -263,4 +273,37 @@ type failingDeviceLookup struct{ memoryDeviceStore }
 
 func (*failingDeviceLookup) DeviceByUsername(context.Context, string) (DeviceRecord, error) {
 	return DeviceRecord{}, errors.New("boom")
+}
+
+func TestRevokeDeviceRefusesTheCredentialAtOnceAndIsOwnerScoped(t *testing.T) {
+	ctx := context.Background()
+	store := &memoryDeviceStore{}
+	svc, cred := issuedDevice(t, store)
+	key := DeviceKey(cred.Password)
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+	if _, err := svc.AuthenticateDevice(ctx, cred.Device.Username, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RevokeDevice(ctx, "someone-else", cred.Device.ID); !errors.Is(err, ErrDeviceNotFound) {
+		t.Fatalf("foreign revoke = %v, want ErrDeviceNotFound", err)
+	}
+	if err := svc.RevokeDevice(ctx, "owner-1", "unknown"); !errors.Is(err, ErrDeviceNotFound) {
+		t.Fatalf("unknown revoke = %v, want ErrDeviceNotFound", err)
+	}
+	if _, err := svc.AuthenticateDevice(ctx, cred.Device.Username, key); err != nil {
+		t.Fatalf("refused revokes must leave the Device active: %v", err)
+	}
+	if err := svc.RevokeDevice(ctx, "owner-1", cred.Device.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.devices[0].RevokedAt; got == nil || !got.Equal(now) {
+		t.Fatalf("RevokedAt = %v, want %v", got, now)
+	}
+	if _, err := svc.AuthenticateDevice(ctx, cred.Device.Username, key); !errors.Is(err, ErrInvalidDeviceCredential) {
+		t.Fatalf("revoked auth = %v, want ErrInvalidDeviceCredential", err)
+	}
+	if err := svc.RevokeDevice(ctx, "owner-1", cred.Device.ID); !errors.Is(err, ErrDeviceNotFound) {
+		t.Fatalf("second revoke = %v, want ErrDeviceNotFound", err)
+	}
 }

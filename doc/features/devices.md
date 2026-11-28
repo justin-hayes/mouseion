@@ -1,6 +1,6 @@
 # Devices
 
-Status: **Implemented (adding, listing and KOReader login)** · Date: 2026-11-28
+Status: **Implemented (adding, listing, KOReader login and revoking)** · Date: 2026-11-28
 
 ## Motivation
 
@@ -18,6 +18,7 @@ accept instead (ADR 0143, spec #2868).
 - List the learner's Devices with name, username, when each was added and when
   it was last seen (Never until it first logs in). A learner sees only their own.
 - Log in from KOReader with the Device's credential, and refuse anything else.
+- Revoke a lost or retired Device so its credential stops working at once.
 
 ## Behaviour
 
@@ -31,6 +32,7 @@ accept instead (ADR 0143, spec #2868).
 - The server address is `http://<host>/kosync`, from the host the learner is
   using. Mouseion is meant for the tailnet over plain HTTP (ADR 0009).
 - A revoked Device stays listed and is marked Revoked.
+- **Revoke** on an active Device is a CSRF-protected POST with no confirmation. It sets the revocation time and returns to the list with a message.
 - The credential is shown with brief KOReader steps: Progress sync, Custom
   sync server, Login.
 - The page and the add response are served with `Cache-Control: no-store`.
@@ -65,6 +67,14 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
 - Exempt Tailscale from battery optimisation so Android does not stop it in
   the background.
 
-## Not in this feature yet
+## Revoking a Device
 
-Revoking a Device is a later ticket of #2868.
+Press **Revoke** beside an active Device on the Devices page. Its credential
+stops working on the next request: KOReader's Login answers the same `401` as
+for a wrong password. The Device is never deleted. It stays in the list marked
+Revoked, without a Revoke button, and nothing it sent is removed.
+
+Revoking is final; a revoked credential cannot be restored. To recover, for
+example after losing an e-reader, add a new Device and log in with its new
+username and password. A Device that is unknown, belongs to another learner or
+is already revoked answers not found.
