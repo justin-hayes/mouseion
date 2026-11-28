@@ -97,7 +97,7 @@ func (h *Handler) recordReadingPosition(w http.ResponseWriter, r *http.Request) 
 			"error": {readingPositionRefusalCopy[refusal]}, positionPageKey: {input.Page},
 			positionPageCountKey: {input.PageCount}, positionPercentKey: {input.Percent},
 		}
-		redirect(w, r, bookDetailURL(bookID)+"?"+query.Encode())
+		redirect(w, r, bookActionPath(r, bookID)+"?"+query.Encode())
 		return
 	}
 	err = h.services.Store.Positions.RecordManualPosition(r.Context(), owner, bookID, entry, h.now())

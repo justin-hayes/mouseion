@@ -25,6 +25,12 @@ type readingBookView struct {
 	Coverage                *domain.AnalysisCoverage
 	StatisticsUnavailable   bool
 	CountsUpdating          bool
+	// Position is the Book's Reading position, nil when it has none;
+	// RememberedPageCount (zero when none) is the page count its form offers,
+	// and PositionInput what that form shows in its fields.
+	Position            *domain.ReadingPosition
+	RememberedPageCount int
+	PositionInput       readingPositionInput
 	// LanguageMissing is true when the Book has no chosen Book language.
 	LanguageMissing bool
 }
@@ -184,12 +190,28 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 		book.Cover = coverByBookID[currentReading.BookID]
 		book.LanguageMissing = languageMissingByID[currentReading.BookID]
 		book.ReadingSince = currentReading.CreatedAt
+		if err := h.addReadingPosition(ctx, owner, &book); err != nil {
+			return readingPageView{}, err
+		}
 		if err := h.addReadingEvidence(ctx, owner, &book); err != nil {
 			return readingPageView{}, err
 		}
 		view.CurrentReading = &book
 	}
 	return view, nil
+}
+
+// addReadingPosition loads the Current reading's Reading position and the page
+// count its form offers: one read for the one Book.
+func (h *Handler) addReadingPosition(ctx context.Context, owner string, book *readingBookView) error {
+	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, readingBookID(*book))
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	book.Position = detail.ReadingPosition
+	book.RememberedPageCount = detail.RememberedPageCount
+	book.PositionInput = readingPositionInputFrom(nil, detail.RememberedPageCount)
+	return nil
 }
 
 func (h *Handler) readingBook(ctx context.Context, owner, bookID string, bookByID map[string]domain.SourceMaterialSummary) (readingBookView, error) {
