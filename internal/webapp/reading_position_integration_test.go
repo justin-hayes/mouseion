@@ -59,7 +59,7 @@ func TestEnteringAPercentageShowsTheReadingPositionOnBookDetail(t *testing.T) {
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, body, "Reading position recorded.")
-	assert.Contains(t, body, "<strong>35%</strong>", "the percentage is whole and rounded down")
+	assert.Contains(t, body, "<strong>35%</strong>", "the percentage is whole and floored")
 	assert.Contains(t, body, `<time datetime="2026-11-25">November 25, 2026</time>`)
 	assert.Contains(t, body, "entered by you")
 	assert.NotContains(t, body, "No position yet")
@@ -78,28 +78,30 @@ func TestTheLatestEntryIsTheReadingPositionEvenWhenLower(t *testing.T) {
 func TestARefusedPositionKeepsTheInput(t *testing.T) {
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	for input, want := range map[string]string{
-		"":      "Enter a page and the page count, or a percentage",
-		"abc":   "as a number",
-		"12.34": "as a number",
-		"101":   "must be from 0 to 100",
-		"-1":    "must be from 0 to 100",
+	for _, tc := range []struct{ name, input, want string }{
+		{"empty", "", "Enter a page and the page count, or a percentage"},
+		{"letters", "abc", "as a number"},
+		{"two decimals", "12.34", "as a number"},
+		{"over 100", "101", "must be from 0 to 100"},
+		{"negative", "-1", "must be from 0 to 100"},
 	} {
-		response := s.recordPosition(bookID, input, nil)
-		require.Equal(t, http.StatusSeeOther, response.Code, input)
-		location := response.Header().Get("Location")
-		parsed, err := url.Parse(location)
-		require.NoError(t, err)
-		assert.Equal(t, bookDetailURL(bookID), parsed.Path)
-		assert.Equal(t, input, parsed.Query().Get("percent"), "the entered value rides the redirect")
+		t.Run(tc.name, func(t *testing.T) {
+			response := s.recordPosition(bookID, tc.input, nil)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			location := response.Header().Get("Location")
+			parsed, err := url.Parse(location)
+			require.NoError(t, err)
+			assert.Equal(t, bookDetailURL(bookID), parsed.Path)
+			assert.Equal(t, tc.input, parsed.Query().Get("percent"), "the entered value rides the redirect")
 
-		page := getAs(t, s.h, location, s.cookies)
-		require.Equal(t, http.StatusOK, page.Code)
-		assert.Contains(t, page.Body.String(), want)
-		assert.Contains(t, page.Body.String(), "No position yet", "a refusal records nothing")
-		if input != "" {
-			assert.Contains(t, page.Body.String(), `value="`+input+`"`, "the form is refilled")
-		}
+			page := getAs(t, s.h, location, s.cookies)
+			require.Equal(t, http.StatusOK, page.Code)
+			assert.Contains(t, page.Body.String(), tc.want)
+			assert.Contains(t, page.Body.String(), "No position yet", "a refusal records nothing")
+			if tc.input != "" {
+				assert.Contains(t, page.Body.String(), `value="`+tc.input+`"`, "the form is refilled")
+			}
+		})
 	}
 }
 
@@ -228,31 +230,33 @@ func TestThePageCountComesFromTheLatestEntryThatHadOne(t *testing.T) {
 func TestARefusedPageEntryKeepsTheInput(t *testing.T) {
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	for _, tc := range []struct{ page, count, percent, want string }{
-		{"341", "340", "", "page must be from 0 to the page count"},
-		{"-1", "340", "", "page must be from 0 to the page count"},
-		{"1.5", "340", "", "page as a whole number"},
-		{"abc", "340", "", "page as a whole number"},
-		{"10", "", "", "page count as a whole number"},
-		{"10", "x", "", "page count as a whole number"},
-		{"0", "0", "", "page count must be at least 1"},
-		{"5", "-3", "", "page count must be at least 1"},
-		{"500", "340", "10", "page must be from 0 to the page count"},
+	for _, tc := range []struct{ name, page, count, percent, want string }{
+		{"page over count", "341", "340", "", "page must be from 0 to the page count"},
+		{"negative page", "-1", "340", "", "page must be from 0 to the page count"},
+		{"fractional page", "1.5", "340", "", "page as a whole number"},
+		{"letters for page", "abc", "340", "", "page as a whole number"},
+		{"missing count", "10", "", "", "page count as a whole number"},
+		{"letters for count", "10", "x", "", "page count as a whole number"},
+		{"zero count", "0", "0", "", "page count must be at least 1"},
+		{"negative count", "5", "-3", "", "page count must be at least 1"},
+		{"page over count with percent", "500", "340", "10", "page must be from 0 to the page count"},
 	} {
-		response := s.recordPage(bookID, tc.page, tc.count, tc.percent)
-		require.Equal(t, http.StatusSeeOther, response.Code, tc.page+"/"+tc.count)
-		location := response.Header().Get("Location")
-		parsed, err := url.Parse(location)
-		require.NoError(t, err)
-		assert.Equal(t, bookDetailURL(bookID), parsed.Path)
-		assert.Equal(t, tc.page, parsed.Query().Get("position_page"))
-		assert.Equal(t, tc.count, parsed.Query().Get("position_page_count"))
+		t.Run(tc.name, func(t *testing.T) {
+			response := s.recordPage(bookID, tc.page, tc.count, tc.percent)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			location := response.Header().Get("Location")
+			parsed, err := url.Parse(location)
+			require.NoError(t, err)
+			assert.Equal(t, bookDetailURL(bookID), parsed.Path)
+			assert.Equal(t, tc.page, parsed.Query().Get("position_page"))
+			assert.Equal(t, tc.count, parsed.Query().Get("position_page_count"))
 
-		body := getAs(t, s.h, location, s.cookies).Body.String()
-		assert.Contains(t, body, tc.want)
-		assert.Contains(t, body, "No position yet", "a refusal records nothing")
-		assert.Contains(t, body, `name="page" type="text" inputmode="numeric" autocomplete="off" value="`+tc.page+`"`, "the page is refilled")
-		assert.Contains(t, body, `name="page_count" type="text" inputmode="numeric" autocomplete="off" value="`+tc.count+`"`, "the page count is refilled")
+			body := getAs(t, s.h, location, s.cookies).Body.String()
+			assert.Contains(t, body, tc.want)
+			assert.Contains(t, body, "No position yet", "a refusal records nothing")
+			assert.Contains(t, body, `name="page" type="text" inputmode="numeric" autocomplete="off" value="`+tc.page+`"`, "the page is refilled")
+			assert.Contains(t, body, `name="page_count" type="text" inputmode="numeric" autocomplete="off" value="`+tc.count+`"`, "the page count is refilled")
+		})
 	}
 }
 
@@ -287,7 +291,7 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsAPosition(t *testing.T)
 	body := getAs(t, s.h, "/de/reading", s.cookies).Body.String()
 	assert.Equal(t, 1, strings.Count(body, "data-reading-position"), "only the Book with a position shows one")
 	assert.Contains(t, body, `data-reading-position="35"`)
-	assert.Contains(t, body, "<strong>35%</strong> read", "rounded down")
+	assert.Contains(t, body, "<strong>35%</strong> read", "floored")
 	assert.Contains(t, body, bare.ID)
 
 	removed := perform(t, s.h, http.MethodPost, "/library/books/"+positioned.ID+"/remove", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies)
@@ -374,4 +378,31 @@ func TestARefusedEntryOnTheCurrentReadingReturnsToReadingWithTheInput(t *testing
 	assert.Contains(t, body, `id="current-reading-position-page" name="page" type="text" inputmode="numeric" autocomplete="off" value="400"`)
 	assert.Contains(t, body, `name="page_count" type="text" inputmode="numeric" autocomplete="off" value="340"`)
 	assert.Contains(t, body, "No position yet", "a refusal records nothing")
+}
+
+// secondLearner signs another learner in and returns their cookies.
+func (s *studyHarness) secondLearner() []*http.Cookie {
+	s.t.Helper()
+	createAccount(s.t, s.ctx, s.store, "other-learner", "other-password")
+	cookies, _ := loginCookies(s.t, s.h, "other-learner", "other-password")
+	return cookies
+}
+
+func TestAnotherLearnersBookIsRefusedAsNotFoundForRecordAndUndo(t *testing.T) {
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "40", nil).Code)
+	other := s.secondLearner()
+
+	t.Run("record", func(t *testing.T) {
+		form := url.Values{"csrf_token": {other[0].Value}, "percent": {"90"}}
+		assert.Equal(t, http.StatusNotFound, perform(t, s.h, http.MethodPost, readingPositionURL(bookID), form, other).Code)
+	})
+	t.Run("undo", func(t *testing.T) {
+		form := url.Values{"csrf_token": {other[0].Value}}
+		assert.Equal(t, http.StatusNotFound, perform(t, s.h, http.MethodPost, withdrawReadingPositionURL(bookID), form, other).Code)
+	})
+	t.Run("the owner's position is unchanged", func(t *testing.T) {
+		assert.Contains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "<strong>40%</strong>")
+	})
 }

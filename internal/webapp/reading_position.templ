@@ -20,7 +20,7 @@ templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPosit
 	</section>
 }
 
-// ReadingPositionSummary shows the position as a whole percentage rounded down,
+// ReadingPositionSummary shows the position as a whole percentage floored,
 // the page and page count when the learner entered them, the date it was
 // entered and who entered it.
 templ ReadingPositionSummary(position *domain.ReadingPosition) {
@@ -66,7 +66,7 @@ templ ReadingPositionForm(bookID, csrf string, input readingPositionInput, idPre
 templ ReadingPositionUndoForm(bookID, csrf string) {
 	<form class="reading-position__undo" method="post" action={ templ.SafeURL(withdrawReadingPositionURL(bookID)) }>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<button class="btn btn-secondary" type="submit">Undo last entry</button>
+		<button class="btn btn-outline" type="submit">Undo last entry</button>
 	</form>
 }
 

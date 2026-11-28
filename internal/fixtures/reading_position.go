@@ -37,16 +37,7 @@ func (s *Store) WithdrawManualPosition(_ context.Context, owner, bookID string) 
 	if !s.inReadingLocked(owner, bookID) {
 		return domain.ErrNotFound
 	}
-	latest := -1
-	for i := range s.positionReports {
-		report := s.positionReports[i]
-		if report.owner != owner || report.bookID != bookID {
-			continue
-		}
-		if latest < 0 || !report.recordedAt.Before(s.positionReports[latest].recordedAt) {
-			latest = i
-		}
-	}
+	latest := s.latestPositionReportLocked(owner, bookID, func(fixturePositionReport) bool { return true })
 	if latest < 0 {
 		return domain.ErrNothingToUndo
 	}
@@ -66,22 +57,29 @@ func (s *Store) inReadingLocked(owner, bookID string) bool {
 	return false
 }
 
-// readingPositionLocked is the Book's latest report by recorded time, the later
-// insertion winning a tie. Callers hold s.mu.
-func (s *Store) readingPositionLocked(owner, bookID string) *domain.ReadingPosition {
-	var latest *fixturePositionReport
-	for i := range s.positionReports {
-		report := &s.positionReports[i]
-		if report.owner != owner || report.bookID != bookID {
+// latestPositionReportLocked is the index of the Book's latest report that
+// keep accepts, by recorded time with the later insertion winning a tie, or -1.
+// Callers hold s.mu.
+func (s *Store) latestPositionReportLocked(owner, bookID string, keep func(fixturePositionReport) bool) int {
+	latest := -1
+	for i, report := range s.positionReports {
+		if report.owner != owner || report.bookID != bookID || !keep(report) {
 			continue
 		}
-		if latest == nil || !report.recordedAt.Before(latest.recordedAt) {
-			latest = report
+		if latest < 0 || !report.recordedAt.Before(s.positionReports[latest].recordedAt) {
+			latest = i
 		}
 	}
-	if latest == nil {
+	return latest
+}
+
+// readingPositionLocked is the Book's latest report. Callers hold s.mu.
+func (s *Store) readingPositionLocked(owner, bookID string) *domain.ReadingPosition {
+	i := s.latestPositionReportLocked(owner, bookID, func(fixturePositionReport) bool { return true })
+	if i < 0 {
 		return nil
 	}
+	latest := s.positionReports[i]
 	position := &domain.ReadingPosition{Fraction: latest.entry.Fraction, Source: domain.PositionSourceManual, RecordedAt: latest.recordedAt}
 	if latest.entry.Place != nil {
 		place := *latest.entry.Place
@@ -90,21 +88,12 @@ func (s *Store) readingPositionLocked(owner, bookID string) *domain.ReadingPosit
 	return position
 }
 
-// rememberedPageCountLocked is the page count of the Book's latest manual
-// report that has one, or zero. Callers hold s.mu.
+// rememberedPageCountLocked is the page count of the Book's latest report that
+// has one, or zero. Callers hold s.mu.
 func (s *Store) rememberedPageCountLocked(owner, bookID string) int {
-	var latest *fixturePositionReport
-	for i := range s.positionReports {
-		report := &s.positionReports[i]
-		if report.owner != owner || report.bookID != bookID || report.entry.Place == nil {
-			continue
-		}
-		if latest == nil || !report.recordedAt.Before(latest.recordedAt) {
-			latest = report
-		}
-	}
-	if latest == nil {
+	i := s.latestPositionReportLocked(owner, bookID, func(r fixturePositionReport) bool { return r.entry.Place != nil })
+	if i < 0 {
 		return 0
 	}
-	return latest.entry.Place.Count
+	return s.positionReports[i].entry.Place.Count
 }

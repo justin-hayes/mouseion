@@ -38,7 +38,8 @@ sql:
             go_type: "int64"
           # Position report fractions are numeric(7,6): six decimals are exact
           # in a float64 once rounded to millionths (ReadingPosition.Percent).
-          - db_type: "pg_catalog.numeric"
+          # Queries that compute one cast it to float8 instead.
+          - column: "reading_position_reports.fraction"
             go_type: "float64"
           # my_books_evidence columns derived through a window-function source
           # projection cannot be statically typed by sqlc; pin the concrete

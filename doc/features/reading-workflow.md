@@ -130,8 +130,6 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   every report is kept except the latest manual one, which Undo last entry can
   withdraw.
 
-Page entry with a remembered page count and the Current reading hero follow in the same spec.
-
 ## Interaction and recovery contract
 
 - Reading has no learner-authored sequence, ranking, forecast, or suggested

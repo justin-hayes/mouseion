@@ -64,7 +64,7 @@ func ReadingPositionSection(book domain.MyBook, csrf string, input readingPositi
 	})
 }
 
-// ReadingPositionSummary shows the position as a whole percentage rounded down,
+// ReadingPositionSummary shows the position as a whole percentage floored,
 // the page and page count when the learner entered them, the date it was
 // entered and who entered it.
 func ReadingPositionSummary(position *domain.ReadingPosition) templ.Component {
@@ -436,7 +436,7 @@ func ReadingPositionUndoForm(bookID, csrf string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\"> <button class=\"btn btn-secondary\" type=\"submit\">Undo last entry</button></form>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\"> <button class=\"btn btn-outline\" type=\"submit\">Undo last entry</button></form>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

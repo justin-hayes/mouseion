@@ -246,17 +246,29 @@ func TestCurrentReadingHeroShowsNoPositionYetAndTheEntryForm(t *testing.T) {
 	item.PositionInput = readingPositionInput{PageCount: "340"}
 	html := renderHero(t, item)
 
-	assert.Contains(t, html, `data-reading-position="none"`)
-	assert.Contains(t, html, "No position yet")
-	assert.Contains(t, html, `action="/library/books/`+readingBookID(item)+`/position"`)
-	assert.NotContains(t, html, `name="return_to"`, "recording returns to Reading")
-	assert.Contains(t, html, `<label for="current-reading-position-page">Page</label>`)
-	assert.Contains(t, html, `<label for="current-reading-position-page-count">Page count</label>`)
-	assert.Contains(t, html, `<label for="current-reading-position-percent">Percentage read</label>`)
-	assert.Contains(t, html, `id="current-reading-position-page" name="page" type="text" inputmode="numeric"`)
-	assert.Contains(t, html, `id="current-reading-position-percent" name="percent" type="text" inputmode="decimal"`)
-	assert.Contains(t, html, `id="current-reading-position-page-count" name="page_count" type="text" inputmode="numeric" autocomplete="off" value="340"`, "the remembered count is offered")
-	requireInOrder(t, html, `current-hero__actions`, `Reading position`, `current-reading-position-page"`)
+	t.Run("says there is no position", func(t *testing.T) {
+		assert.Contains(t, html, `data-reading-position="none"`)
+		assert.Contains(t, html, "No position yet")
+	})
+	t.Run("posts to the position route and returns to Reading", func(t *testing.T) {
+		assert.Contains(t, html, `action="/library/books/`+readingBookID(item)+`/position"`)
+		assert.NotContains(t, html, `name="return_to"`, "recording returns to Reading")
+	})
+	t.Run("labels the three inputs", func(t *testing.T) {
+		assert.Contains(t, html, `<label for="current-reading-position-page">Page</label>`)
+		assert.Contains(t, html, `<label for="current-reading-position-page-count">Page count</label>`)
+		assert.Contains(t, html, `<label for="current-reading-position-percent">Percentage read</label>`)
+	})
+	t.Run("uses the right keyboards", func(t *testing.T) {
+		assert.Contains(t, html, `id="current-reading-position-page" name="page" type="text" inputmode="numeric"`)
+		assert.Contains(t, html, `id="current-reading-position-percent" name="percent" type="text" inputmode="decimal"`)
+	})
+	t.Run("offers the remembered page count", func(t *testing.T) {
+		assert.Contains(t, html, `id="current-reading-position-page-count" name="page_count" type="text" inputmode="numeric" autocomplete="off" value="340"`)
+	})
+	t.Run("sits below the hero actions", func(t *testing.T) {
+		requireInOrder(t, html, `current-hero__actions`, `Reading position`, `current-reading-position-page"`)
+	})
 }
 
 func TestCurrentReadingHeroShowsTheFullPosition(t *testing.T) {

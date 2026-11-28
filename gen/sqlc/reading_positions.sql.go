@@ -94,32 +94,9 @@ func (q *Queries) GetLatestPositionReport(ctx context.Context, arg GetLatestPosi
 	return i, err
 }
 
-const getRememberedPageCount = `-- name: GetRememberedPageCount :one
-SELECT page_count::integer AS page_count
-FROM reading_position_reports
-WHERE owner_id = $1::uuid AND book_id = $2::uuid
-  AND source = 'manual' AND page_count IS NOT NULL
-ORDER BY recorded_at DESC, id DESC
-LIMIT 1
-`
-
-type GetRememberedPageCountParams struct {
-	Owner string
-	Book  string
-}
-
-// The page count to offer the learner: that of the Book's latest manual report
-// that has one, not necessarily its latest report.
-func (q *Queries) GetRememberedPageCount(ctx context.Context, arg GetRememberedPageCountParams) (int, error) {
-	row := q.db.QueryRow(ctx, getRememberedPageCount, arg.Owner, arg.Book)
-	var page_count int
-	err := row.Scan(&page_count)
-	return page_count, err
-}
-
 const insertManualPositionReport = `-- name: InsertManualPositionReport :execrows
 INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, page, page_count, recorded_at)
-SELECT d.owner_id, d.book_id, 'manual', $1::numeric(7,6), $2::integer, $3::integer, $4::timestamptz
+SELECT d.owner_id, d.book_id, 'manual', $1::float8, $2::integer, $3::integer, $4::timestamptz
 FROM book_dispositions d
 JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
 WHERE d.owner_id = $5::uuid AND d.book_id = $6::uuid
