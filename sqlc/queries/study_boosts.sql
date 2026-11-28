@@ -83,19 +83,6 @@ RETURNING id::text AS id, created_at;
 INSERT INTO study_boost_item (owner_id, boost_id, rank, item_kind, language, canonical_lemma, upos, lexical_discriminator)
 VALUES (sqlc.arg('owner'), sqlc.arg('boost'), sqlc.arg('rank')::int, sqlc.arg('item_kind'), sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'), sqlc.arg('lexical_discriminator'));
 
--- name: ListStudyBoostProgressForBook :many
--- The Book's active Boosts, most recent first, with how many of each one's
--- items are in study: have a Study progress row, withdrawn or not.
-SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_id, b.created_at,
-       count(*)::int AS total, count(p.id)::int AS in_study
-  FROM study_boost b
-  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
-  LEFT JOIN study_progress p ON p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
-   AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
- WHERE b.owner_id = sqlc.arg('owner') AND b.book_id = sqlc.arg('book') AND b.ended_at IS NULL
- GROUP BY b.id, b.language, b.book_id, b.created_at
- ORDER BY b.created_at DESC, b.id DESC;
-
 -- name: GetStudyBoostBook :one
 -- The Book of the most recent active Boost that lists the item: the Book its
 -- material is introduced in, when the Book is still in the item's language. No row when no active Boost lists it.
@@ -111,20 +98,6 @@ SELECT b.book_id::text AS book_id
  ORDER BY b.created_at DESC, b.id DESC
  LIMIT 1;
 
--- name: ListStudyBoostProgressForLanguage :many
--- The language's active Boosts, most recent first, with their Book's title and
--- how many of each one's items are in study.
-SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
-       count(*)::int AS total, count(p.id)::int AS in_study
-  FROM study_boost b
-  JOIN books k ON k.owner_id = b.owner_id AND k.id = b.book_id
-  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
-  LEFT JOIN study_progress p ON p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
-   AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
- WHERE b.owner_id = sqlc.arg('owner') AND b.language = sqlc.arg('language')::text AND b.ended_at IS NULL
- GROUP BY b.id, b.language, b.book_id, k.title, b.created_at
- ORDER BY b.created_at DESC, b.id DESC;
-
 -- name: EndStudyBoost :execrows
 -- Ends the learner's active Boost of the language as removed; nothing else changes.
 UPDATE study_boost
@@ -133,29 +106,59 @@ UPDATE study_boost
    AND language = sqlc.arg('language')::text AND ended_at IS NULL;
 
 
--- name: ListActiveStudyBoostItems :many
--- The remaining items of the language's active Boosts in stream order: the most
--- recent Boost first, each in rank order. An item in study (a withdrawn
--- progress row counts) or held by an open Wrong-word report is not remaining.
-SELECT b.id::text AS boost_id, i.item_kind::text AS item_kind, i.canonical_lemma::text AS canonical_lemma,
-       i.upos::text AS upos, i.lexical_discriminator::text AS lexical_discriminator
-  FROM study_boost b
-  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
- WHERE b.owner_id = sqlc.arg('owner') AND b.language = sqlc.arg('language')::text AND b.ended_at IS NULL
-   AND NOT EXISTS (
-     SELECT 1 FROM study_progress p
-      WHERE p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
-        AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator)
-   AND NOT EXISTS (
-     SELECT 1 FROM study_report r
-      WHERE r.owner_id = i.owner_id AND r.language = i.language AND r.item_kind = i.item_kind
-        AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
-        AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
- ORDER BY b.created_at DESC, b.id DESC, i.rank;
-
 -- name: EndStudyBoostsOfBook :exec
 -- Ends every active Boost of a Book that left Reading. A later Add leaves them
 -- ended. Study progress is not touched.
 UPDATE study_boost
    SET ended_at = now(), end_reason = 'book_removed'
  WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND ended_at IS NULL;
+
+-- name: ListStudyBoostItemStatuses :many
+-- The items of the learner's active Boosts, the most recent Boost first, each in
+-- rank order, with what decides whether each is done (ADR 0141): in study (a
+-- withdrawn progress row counts), dropped (a word whose Book has ready counts
+-- but no effective occurrence of it, after corrections and exclusions), or
+-- unpreparable (its current Study material is omitted). held says an open
+-- Wrong-word report holds it. language and book narrow the Boosts when given.
+SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
+       i.item_kind::text AS item_kind, i.canonical_lemma::text AS canonical_lemma,
+       i.upos::text AS upos, i.lexical_discriminator::text AS lexical_discriminator,
+       EXISTS (
+         SELECT 1 FROM study_progress p
+          WHERE p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
+            AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
+       )::boolean AS in_study,
+       EXISTS (
+         SELECT 1 FROM study_report r
+          WHERE r.owner_id = i.owner_id AND r.language = i.language AND r.item_kind = i.item_kind
+            AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
+            AND r.kind = 'wrong_word' AND r.ended_at IS NULL
+       )::boolean AS held,
+       EXISTS (
+         SELECT 1 FROM study_material m
+          WHERE m.owner_id = i.owner_id AND m.language = i.language AND m.item_kind = i.item_kind
+            AND m.canonical_lemma = i.canonical_lemma AND m.upos = i.upos AND m.lexical_discriminator = i.lexical_discriminator
+            AND m.superseded_at IS NULL AND m.state = 'unpreparable'
+       )::boolean AS unpreparable,
+       (i.item_kind = 'word'
+        AND EXISTS (
+          SELECT 1 FROM current_analysis_identity cai
+            JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+             AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+             AND r.language = i.language AND r.builder_version = 5
+           WHERE cai.owner_id = b.owner_id AND cai.book_id = b.book_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM current_analysis_identity cai
+            JOIN vocabulary_browse_counts c ON c.owner_id = cai.owner_id AND c.book_id = cai.book_id
+             AND c.analysis_run_id = cai.analysis_run_id AND c.corpus_id = cai.corpus_id
+           WHERE cai.owner_id = b.owner_id AND cai.book_id = b.book_id AND c.language = i.language
+             AND c.canonical_lemma = i.canonical_lemma AND c.upos = i.upos AND c.lexical_discriminator = i.lexical_discriminator
+             AND c.occurrence_count > 0)
+       )::boolean AS dropped
+  FROM study_boost b
+  JOIN books k ON k.owner_id = b.owner_id AND k.id = b.book_id
+  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
+ WHERE b.owner_id = sqlc.arg('owner') AND b.ended_at IS NULL
+   AND (sqlc.narg('language')::text IS NULL OR b.language = sqlc.narg('language')::text)
+   AND (sqlc.narg('book')::uuid IS NULL OR b.book_id = sqlc.narg('book')::uuid)
+ ORDER BY b.created_at DESC, b.id DESC, i.rank;

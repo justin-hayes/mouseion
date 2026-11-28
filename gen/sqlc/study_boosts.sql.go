@@ -208,66 +208,6 @@ func (q *Queries) InsertStudyBoostItem(ctx context.Context, arg InsertStudyBoost
 	return err
 }
 
-const listActiveStudyBoostItems = `-- name: ListActiveStudyBoostItems :many
-SELECT b.id::text AS boost_id, i.item_kind::text AS item_kind, i.canonical_lemma::text AS canonical_lemma,
-       i.upos::text AS upos, i.lexical_discriminator::text AS lexical_discriminator
-  FROM study_boost b
-  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
- WHERE b.owner_id = $1 AND b.language = $2::text AND b.ended_at IS NULL
-   AND NOT EXISTS (
-     SELECT 1 FROM study_progress p
-      WHERE p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
-        AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator)
-   AND NOT EXISTS (
-     SELECT 1 FROM study_report r
-      WHERE r.owner_id = i.owner_id AND r.language = i.language AND r.item_kind = i.item_kind
-        AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
-        AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
- ORDER BY b.created_at DESC, b.id DESC, i.rank
-`
-
-type ListActiveStudyBoostItemsParams struct {
-	Owner    string
-	Language string
-}
-
-type ListActiveStudyBoostItemsRow struct {
-	BoostID              string
-	ItemKind             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-}
-
-// The remaining items of the language's active Boosts in stream order: the most
-// recent Boost first, each in rank order. An item in study (a withdrawn
-// progress row counts) or held by an open Wrong-word report is not remaining.
-func (q *Queries) ListActiveStudyBoostItems(ctx context.Context, arg ListActiveStudyBoostItemsParams) ([]ListActiveStudyBoostItemsRow, error) {
-	rows, err := q.db.Query(ctx, listActiveStudyBoostItems, arg.Owner, arg.Language)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListActiveStudyBoostItemsRow{}
-	for rows.Next() {
-		var i ListActiveStudyBoostItemsRow
-		if err := rows.Scan(
-			&i.BoostID,
-			&i.ItemKind,
-			&i.CanonicalLemma,
-			&i.Upos,
-			&i.LexicalDiscriminator,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listStudyBoostIdiomCounts = `-- name: ListStudyBoostIdiomCounts :many
 SELECT c.headword::text AS headword, sum(c.candidate_count)::bigint AS occurrences
   FROM current_analysis_identity cai
@@ -323,108 +263,102 @@ func (q *Queries) ListStudyBoostIdiomCounts(ctx context.Context, arg ListStudyBo
 	return items, nil
 }
 
-const listStudyBoostProgressForBook = `-- name: ListStudyBoostProgressForBook :many
-SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_id, b.created_at,
-       count(*)::int AS total, count(p.id)::int AS in_study
-  FROM study_boost b
-  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
-  LEFT JOIN study_progress p ON p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
-   AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
- WHERE b.owner_id = $1 AND b.book_id = $2 AND b.ended_at IS NULL
- GROUP BY b.id, b.language, b.book_id, b.created_at
- ORDER BY b.created_at DESC, b.id DESC
-`
-
-type ListStudyBoostProgressForBookParams struct {
-	Owner string
-	Book  string
-}
-
-type ListStudyBoostProgressForBookRow struct {
-	ID        string
-	Language  string
-	BookID    string
-	CreatedAt time.Time
-	Total     int
-	InStudy   int
-}
-
-// The Book's active Boosts, most recent first, with how many of each one's
-// items are in study: have a Study progress row, withdrawn or not.
-func (q *Queries) ListStudyBoostProgressForBook(ctx context.Context, arg ListStudyBoostProgressForBookParams) ([]ListStudyBoostProgressForBookRow, error) {
-	rows, err := q.db.Query(ctx, listStudyBoostProgressForBook, arg.Owner, arg.Book)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStudyBoostProgressForBookRow{}
-	for rows.Next() {
-		var i ListStudyBoostProgressForBookRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Language,
-			&i.BookID,
-			&i.CreatedAt,
-			&i.Total,
-			&i.InStudy,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listStudyBoostProgressForLanguage = `-- name: ListStudyBoostProgressForLanguage :many
-SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
-       count(*)::int AS total, count(p.id)::int AS in_study
+const listStudyBoostItemStatuses = `-- name: ListStudyBoostItemStatuses :many
+SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
+       i.item_kind::text AS item_kind, i.canonical_lemma::text AS canonical_lemma,
+       i.upos::text AS upos, i.lexical_discriminator::text AS lexical_discriminator,
+       EXISTS (
+         SELECT 1 FROM study_progress p
+          WHERE p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
+            AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
+       )::boolean AS in_study,
+       EXISTS (
+         SELECT 1 FROM study_report r
+          WHERE r.owner_id = i.owner_id AND r.language = i.language AND r.item_kind = i.item_kind
+            AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
+            AND r.kind = 'wrong_word' AND r.ended_at IS NULL
+       )::boolean AS held,
+       EXISTS (
+         SELECT 1 FROM study_material m
+          WHERE m.owner_id = i.owner_id AND m.language = i.language AND m.item_kind = i.item_kind
+            AND m.canonical_lemma = i.canonical_lemma AND m.upos = i.upos AND m.lexical_discriminator = i.lexical_discriminator
+            AND m.superseded_at IS NULL AND m.state = 'unpreparable'
+       )::boolean AS unpreparable,
+       (i.item_kind = 'word'
+        AND EXISTS (
+          SELECT 1 FROM current_analysis_identity cai
+            JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+             AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+             AND r.language = i.language AND r.builder_version = 5
+           WHERE cai.owner_id = b.owner_id AND cai.book_id = b.book_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM current_analysis_identity cai
+            JOIN vocabulary_browse_counts c ON c.owner_id = cai.owner_id AND c.book_id = cai.book_id
+             AND c.analysis_run_id = cai.analysis_run_id AND c.corpus_id = cai.corpus_id
+           WHERE cai.owner_id = b.owner_id AND cai.book_id = b.book_id AND c.language = i.language
+             AND c.canonical_lemma = i.canonical_lemma AND c.upos = i.upos AND c.lexical_discriminator = i.lexical_discriminator
+             AND c.occurrence_count > 0)
+       )::boolean AS dropped
   FROM study_boost b
   JOIN books k ON k.owner_id = b.owner_id AND k.id = b.book_id
   JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
-  LEFT JOIN study_progress p ON p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
-   AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator
- WHERE b.owner_id = $1 AND b.language = $2::text AND b.ended_at IS NULL
- GROUP BY b.id, b.language, b.book_id, k.title, b.created_at
- ORDER BY b.created_at DESC, b.id DESC
+ WHERE b.owner_id = $1 AND b.ended_at IS NULL
+   AND ($2::text IS NULL OR b.language = $2::text)
+   AND ($3::uuid IS NULL OR b.book_id = $3::uuid)
+ ORDER BY b.created_at DESC, b.id DESC, i.rank
 `
 
-type ListStudyBoostProgressForLanguageParams struct {
+type ListStudyBoostItemStatusesParams struct {
 	Owner    string
-	Language string
+	Language pgtype.Text
+	Book     pgtype.UUID
 }
 
-type ListStudyBoostProgressForLanguageRow struct {
-	ID        string
-	Language  string
-	BookID    string
-	BookTitle string
-	CreatedAt time.Time
-	Total     int
-	InStudy   int
+type ListStudyBoostItemStatusesRow struct {
+	BoostID              string
+	Language             string
+	BookID               string
+	BookTitle            string
+	CreatedAt            time.Time
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	InStudy              bool
+	Held                 bool
+	Unpreparable         bool
+	Dropped              bool
 }
 
-// The language's active Boosts, most recent first, with their Book's title and
-// how many of each one's items are in study.
-func (q *Queries) ListStudyBoostProgressForLanguage(ctx context.Context, arg ListStudyBoostProgressForLanguageParams) ([]ListStudyBoostProgressForLanguageRow, error) {
-	rows, err := q.db.Query(ctx, listStudyBoostProgressForLanguage, arg.Owner, arg.Language)
+// The items of the learner's active Boosts, the most recent Boost first, each in
+// rank order, with what decides whether each is done (ADR 0141): in study (a
+// withdrawn progress row counts), dropped (a word whose Book has ready counts
+// but no effective occurrence of it, after corrections and exclusions), or
+// unpreparable (its current Study material is omitted). held says an open
+// Wrong-word report holds it. language and book narrow the Boosts when given.
+func (q *Queries) ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyBoostItemStatusesParams) ([]ListStudyBoostItemStatusesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyBoostItemStatuses, arg.Owner, arg.Language, arg.Book)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListStudyBoostProgressForLanguageRow{}
+	items := []ListStudyBoostItemStatusesRow{}
 	for rows.Next() {
-		var i ListStudyBoostProgressForLanguageRow
+		var i ListStudyBoostItemStatusesRow
 		if err := rows.Scan(
-			&i.ID,
+			&i.BoostID,
 			&i.Language,
 			&i.BookID,
 			&i.BookTitle,
 			&i.CreatedAt,
-			&i.Total,
+			&i.ItemKind,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
 			&i.InStudy,
+			&i.Held,
+			&i.Unpreparable,
+			&i.Dropped,
 		); err != nil {
 			return nil, err
 		}

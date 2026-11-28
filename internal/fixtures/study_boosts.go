@@ -93,37 +93,20 @@ func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domai
 }
 
 // ListStudyBoostsForBook returns the Book's active Boosts, most recent first,
-// each with how many of its items are in study.
-func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) ([]domain.BoostProgress, error) {
+// each with how many of its items are done. A complete Boost is not listed.
+func (s *Store) ListStudyBoostsForBook(ctx context.Context, owner, bookID string) ([]domain.BoostProgress, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	bookID = s.fixtureBookID(owner, bookID)
-	inStudy := map[domain.StudyItem]bool{}
-	for _, progress := range s.studyProgress {
-		if progress.OwnerID == owner {
-			inStudy[progress.StudyItem] = true
-		}
+	s.mu.Unlock()
+	statuses, err := s.studyBoostStatuses(ctx, owner, func(boost domain.Boost) bool { return boost.BookID == bookID })
+	if err != nil {
+		return nil, err
 	}
-	var boosts []domain.BoostProgress
-	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
-		if boost.OwnerID != owner || boost.BookID != bookID || s.boostEndedLocked(boost.ID) {
-			continue
-		}
-		boosts = append(boosts, boostProgressOf(boost, inStudy))
+	boosts := domain.ActiveBoostProgress(statuses)
+	for i := range boosts {
+		boosts[i].BookTitle = ""
 	}
-	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
 	return boosts, nil
-}
-
-// boostProgressOf is the Boost with how many of its items are in study.
-func boostProgressOf(boost domain.Boost, inStudy map[domain.StudyItem]bool) domain.BoostProgress {
-	progress := domain.BoostProgress{ID: boost.ID, Language: boost.Language, BookID: boost.BookID, CreatedAt: boost.CreatedAt, Total: len(boost.Items)}
-	for _, item := range boost.Items {
-		if inStudy[item] {
-			progress.InStudy++
-		}
-	}
-	return progress
 }
 
 // boostEndedLocked reports whether the Boost has ended. The caller holds s.mu.
@@ -162,27 +145,14 @@ func (s *Store) endBookBoostsLocked(owner, bookID string, at time.Time) {
 }
 
 // ListStudyBoosts returns the language's active Boosts, most recent first, each
-// with its Book's title and how many of its items are in study.
-func (s *Store) ListStudyBoosts(_ context.Context, owner, language string) ([]domain.BoostProgress, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	inStudy := map[domain.StudyItem]bool{}
-	for _, progress := range s.studyProgress {
-		if progress.OwnerID == owner {
-			inStudy[progress.StudyItem] = true
-		}
+// with its Book's title and how many of its items are done. A complete Boost is
+// not listed.
+func (s *Store) ListStudyBoosts(ctx context.Context, owner, language string) ([]domain.BoostProgress, error) {
+	statuses, err := s.studyBoostStatuses(ctx, owner, func(boost domain.Boost) bool { return boost.Language == language })
+	if err != nil {
+		return nil, err
 	}
-	var boosts []domain.BoostProgress
-	for _, boost := range slices.Backward(s.studyBoosts) {
-		if boost.OwnerID != owner || boost.Language != language || s.boostEndedLocked(boost.ID) {
-			continue
-		}
-		progress := boostProgressOf(boost, inStudy)
-		progress.BookTitle = s.boostBookTitleLocked(owner, boost.BookID)
-		boosts = append(boosts, progress)
-	}
-	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
-	return boosts, nil
+	return domain.ActiveBoostProgress(statuses), nil
 }
 
 // GetStudyBoostBook is the Book of the most recent active Boost that lists the
@@ -231,50 +201,102 @@ func (s *Store) EndStudyBoost(_ context.Context, owner, language, boostID string
 	return domain.ErrNotFound
 }
 
-// activeStudyBoosts returns the language's active Boosts, the most recent
-// first, each as its remaining items in rank order: the items not in study and
-// not held by a report.
+// activeStudyBoosts returns the language's Boosts as the stream takes them, the
+// most recent first, each as its remaining items in rank order. A complete Boost
+// contributes nothing.
 func (s *Store) activeStudyBoosts(ctx context.Context, owner, language string) ([][]domain.StudyItem, error) {
-	unavailable, err := s.studiedOrHeldItems(ctx, owner, language)
+	statuses, err := s.studyBoostStatuses(ctx, owner, func(boost domain.Boost) bool { return boost.Language == language })
+	if err != nil {
+		return nil, err
+	}
+	return domain.RemainingBoostItems(statuses), nil
+}
+
+// studyBoostStatuses is the learner's active Boosts that match, most recent
+// first, each item with what decides whether it is done: in study, dropped by a
+// correction or exclusion, unpreparable, or held by a report. It takes the
+// store's lock itself, so call it unlocked.
+func (s *Store) studyBoostStatuses(ctx context.Context, owner string, match func(domain.Boost) bool) ([]domain.BoostStatus, error) {
+	s.mu.Lock()
+	var matched []domain.Boost
+	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
+		if boost.OwnerID == owner && !s.boostEndedLocked(boost.ID) && match(boost) {
+			matched = append(matched, boost)
+		}
+	}
+	s.mu.Unlock()
+	sort.SliceStable(matched, func(i, j int) bool { return matched[i].CreatedAt.After(matched[j].CreatedAt) })
+	facts, err := s.boostItemFacts(ctx, owner, matched)
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var boosts []domain.Boost
-	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
-		if boost.OwnerID == owner && boost.Language == language && !s.boostEndedLocked(boost.ID) {
-			boosts = append(boosts, boost)
+	statuses := make([]domain.BoostStatus, len(matched))
+	for i, boost := range matched {
+		// The Book's effective words: a word the Book no longer holds an
+		// eligible occurrence of is dropped.
+		tallies := map[domain.StudyItem]*domain.StudyCandidate{}
+		s.tallyStudyBookLocked(tallies, owner, boost.Language, boost.BookID)
+		status := domain.BoostStatus{ID: boost.ID, Language: boost.Language, BookID: boost.BookID, BookTitle: s.boostBookTitleLocked(owner, boost.BookID), CreatedAt: boost.CreatedAt}
+		for _, item := range boost.Items {
+			fact := facts[item]
+			fact.Dropped = item.ItemKind == domain.StudyItemWord && tallies[item] == nil
+			fact.StudyItem = item
+			status.Items = append(status.Items, fact)
 		}
+		statuses[i] = status
 	}
-	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
-	var active [][]domain.StudyItem
-	for _, boost := range boosts {
-		remaining := slices.DeleteFunc(slices.Clone(boost.Items), func(item domain.StudyItem) bool { return unavailable[item] })
-		if len(remaining) > 0 {
-			active = append(active, remaining)
-		}
-	}
-	return active, nil
+	return statuses, nil
 }
 
-// studiedOrHeldItems is the language's items in study or held by an open
-// Wrong-word report. It takes the store's lock itself, so call it unlocked.
-func (s *Store) studiedOrHeldItems(ctx context.Context, owner, language string) (map[domain.StudyItem]bool, error) {
+// boostItemFacts is, for the items of the Boosts, whether each is in study, held
+// by a report or unpreparable. It takes the store's lock itself, so call it
+// unlocked.
+func (s *Store) boostItemFacts(ctx context.Context, owner string, boosts []domain.Boost) (map[domain.StudyItem]domain.BoostItemStatus, error) {
+	facts := map[domain.StudyItem]domain.BoostItemStatus{}
+	languages := map[string]bool{}
+	for _, boost := range boosts {
+		if !languages[boost.Language] {
+			languages[boost.Language] = true
+			if err := s.addBoostLanguageFacts(ctx, owner, boost.Language, facts); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return facts, nil
+}
+
+// addBoostLanguageFacts records, in facts, the language's items in study, held
+// by an open Wrong-word report and with unpreparable material.
+func (s *Store) addBoostLanguageFacts(ctx context.Context, owner, language string, facts map[domain.StudyItem]domain.BoostItemStatus) error {
 	progress, err := s.ListStudyProgress(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	unavailable := map[domain.StudyItem]bool{}
+	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	mark := func(item domain.StudyItem, set func(*domain.BoostItemStatus)) {
+		fact := facts[item]
+		set(&fact)
+		facts[item] = fact
+	}
 	for _, item := range progress {
-		unavailable[item.StudyItem] = true
+		mark(item.StudyItem, func(f *domain.BoostItemStatus) { f.InStudy = true })
 	}
 	for _, item := range domain.StudyHeldIdentities(reports) {
-		unavailable[item] = true
+		mark(item, func(f *domain.BoostItemStatus) { f.Held = true })
 	}
-	return unavailable, nil
+	for _, record := range material {
+		if record.State == domain.StudyMaterialUnpreparable {
+			mark(record.StudyItem, func(f *domain.BoostItemStatus) { f.Unpreparable = true })
+		}
+	}
+	return nil
 }

@@ -44,14 +44,14 @@ type Boost struct {
 	Items []StudyItem
 }
 
-// BoostProgress is an active Boost with how many of its items are in study.
+// BoostProgress is an active Boost with how many of its items are done.
 type BoostProgress struct {
 	ID, Language, BookID string
 	// BookTitle is the Book's title. Only the language-wide list fills it.
 	BookTitle string
 	CreatedAt time.Time
-	// InStudy is how many items have a Study progress row, withdrawn or not.
-	InStudy int
+	// Done is how many items no longer count as remaining (BoostItemStatus.Done).
+	Done int
 	// Total is the number of items the Boost lists.
 	Total int
 }
@@ -89,4 +89,92 @@ func SelectBoostItems(candidates []BoostCandidate, unavailable map[StudyItem]boo
 		items[i] = candidate.StudyItem
 	}
 	return items
+}
+
+// BoostItemStatus is one listed item with what decides whether it is done
+// (ADR 0141 §5).
+type BoostItemStatus struct {
+	StudyItem
+	// InStudy is true when the item has a Study progress row, withdrawn or
+	// not, whatever route introduced it (Already known included).
+	InStudy bool
+	// Dropped is true when a confirmed correction or exclusion left the item
+	// with no eligible occurrence in the Boost's Book.
+	Dropped bool
+	// Unpreparable is true while the item's current Study material is omitted,
+	// so a reopened omission is remaining again.
+	Unpreparable bool
+	// Held is true when an open Wrong-word report holds the item. A held item
+	// is not done, but the stream does not offer it.
+	Held bool
+}
+
+// Done reports whether the item no longer counts as remaining.
+func (s BoostItemStatus) Done() bool { return s.InStudy || s.Dropped || s.Unpreparable }
+
+// BoostStatus is an active Boost with the status of every item, in rank order.
+// Completion is derived from it, never stored.
+type BoostStatus struct {
+	ID, Language, BookID, BookTitle string
+	CreatedAt                       time.Time
+	Items                           []BoostItemStatus
+}
+
+// Progress is the Boost with how many of its items are done and how many it
+// lists. The same item on two Boosts counts in both.
+func (b BoostStatus) Progress() BoostProgress {
+	progress := BoostProgress{ID: b.ID, Language: b.Language, BookID: b.BookID, BookTitle: b.BookTitle, CreatedAt: b.CreatedAt, Total: len(b.Items)}
+	for _, item := range b.Items {
+		if item.Done() {
+			progress.Done++
+		}
+	}
+	return progress
+}
+
+// Complete reports whether no item remains.
+func (b BoostStatus) Complete() bool {
+	for _, item := range b.Items {
+		if !item.Done() {
+			return false
+		}
+	}
+	return true
+}
+
+// Remaining returns the items still to come, in rank order, leaving out those
+// the stream cannot offer: an item in study, dropped or unpreparable is done,
+// and one held by a report waits. A complete Boost has none.
+func (b BoostStatus) Remaining() []StudyItem {
+	var remaining []StudyItem
+	for _, item := range b.Items {
+		if !item.Done() && !item.Held {
+			remaining = append(remaining, item.StudyItem)
+		}
+	}
+	return remaining
+}
+
+// ActiveBoostProgress returns the progress of each Boost that is not complete,
+// in the order given.
+func ActiveBoostProgress(boosts []BoostStatus) []BoostProgress {
+	var active []BoostProgress
+	for _, boost := range boosts {
+		if !boost.Complete() {
+			active = append(active, boost.Progress())
+		}
+	}
+	return active
+}
+
+// RemainingBoostItems returns each Boost's remaining items in the order given,
+// leaving out a Boost with none, as the stream takes them.
+func RemainingBoostItems(boosts []BoostStatus) [][]StudyItem {
+	var remaining [][]StudyItem
+	for _, boost := range boosts {
+		if items := boost.Remaining(); len(items) > 0 {
+			remaining = append(remaining, items)
+		}
+	}
+	return remaining
 }

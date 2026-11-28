@@ -320,10 +320,6 @@ type Querier interface {
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
-	// The remaining items of the language's active Boosts in stream order: the most
-	// recent Boost first, each in rank order. An item in study (a withdrawn
-	// progress row counts) or held by an open Wrong-word report is not remaining.
-	ListActiveStudyBoostItems(ctx context.Context, arg ListActiveStudyBoostItemsParams) ([]ListActiveStudyBoostItemsRow, error)
 	// The occurrences of one word's agreeing contexts, to count those a retired
 	// sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
@@ -459,12 +455,13 @@ type Querier interface {
 	// the Book's Idiom counts are not ready for its current analysis, the builder
 	// and the Idiom index version.
 	ListStudyBoostIdiomCounts(ctx context.Context, arg ListStudyBoostIdiomCountsParams) ([]ListStudyBoostIdiomCountsRow, error)
-	// The Book's active Boosts, most recent first, with how many of each one's
-	// items are in study: have a Study progress row, withdrawn or not.
-	ListStudyBoostProgressForBook(ctx context.Context, arg ListStudyBoostProgressForBookParams) ([]ListStudyBoostProgressForBookRow, error)
-	// The language's active Boosts, most recent first, with their Book's title and
-	// how many of each one's items are in study.
-	ListStudyBoostProgressForLanguage(ctx context.Context, arg ListStudyBoostProgressForLanguageParams) ([]ListStudyBoostProgressForLanguageRow, error)
+	// The items of the learner's active Boosts, the most recent Boost first, each in
+	// rank order, with what decides whether each is done (ADR 0141): in study (a
+	// withdrawn progress row counts), dropped (a word whose Book has ready counts
+	// but no effective occurrence of it, after corrections and exclusions), or
+	// unpreparable (its current Study material is omitted). held says an open
+	// Wrong-word report holds it. language and book narrow the Boosts when given.
+	ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyBoostItemStatusesParams) ([]ListStudyBoostItemStatusesRow, error)
 	// The items a new Boost of the Book cannot list: those in study (a withdrawn
 	// progress row still counts), those held by an open Wrong-word report, and
 	// those on the Book's other active Boosts. An item on another Book's Boost is
