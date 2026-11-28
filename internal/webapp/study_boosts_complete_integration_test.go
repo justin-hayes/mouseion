@@ -30,7 +30,11 @@ func TestStudyBoostCompletesThroughStudyAndLeavesToday(t *testing.T) {
 	assert.Contains(t, s.bookPage(book), "0 of 2 in study")
 
 	s.take()
-	require.NotEmpty(t, s.progress(), "the Boost's words are in study")
+	var lemmas []string
+	for _, progress := range s.progress() {
+		lemmas = append(lemmas, progress.CanonicalLemma)
+	}
+	require.ElementsMatch(t, []string{"haus", "buch"}, lemmas, "the Boost's words are in study")
 
 	assert.NotContains(t, s.page(), `id="study-boosts"`, "a complete Boost leaves Today")
 	assert.NotContains(t, s.bookPage(book), "of 2 in study", "and its Book's detail")
