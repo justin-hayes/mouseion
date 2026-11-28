@@ -458,7 +458,8 @@ type Querier interface {
 	// The items of the learner's active Boosts, the most recent Boost first, each in
 	// rank order, with what decides whether each is done (ADR 0141): in study (a
 	// withdrawn progress row counts), dropped (a word whose Book has ready counts
-	// but no effective occurrence of it, after corrections and exclusions), or
+	// but no effective occurrence of it, after corrections and exclusions; an Idiom
+	// whose Book has ready Idiom counts but no candidate of its headword), or
 	// unpreparable (its current Study material is omitted). held says an open
 	// Wrong-word report holds it. language and book narrow the Boosts when given.
 	ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyBoostItemStatusesParams) ([]ListStudyBoostItemStatusesRow, error)

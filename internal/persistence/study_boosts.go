@@ -195,6 +195,7 @@ func (s *PostgresStore) listActiveStudyBoosts(ctx context.Context, owner, langua
 // most recent Boost first, with what decides whether each is done. It is the one
 // read every Boost list and the stream derive completion from.
 func (s *PostgresStore) listStudyBoostStatuses(ctx context.Context, params sqlcgen.ListStudyBoostItemStatusesParams) ([]domain.BoostStatus, error) {
+	params.IdiomBuilderVersion = IdiomCountBuilderVersion
 	rows, err := sqlcgen.New(s.pool).ListStudyBoostItemStatuses(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("list Boost items: %w", err)

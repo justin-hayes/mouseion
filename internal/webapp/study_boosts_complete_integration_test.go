@@ -66,3 +66,25 @@ func TestStudyBoostCompletesWhileItsIdiomIsSwitchedOffAndReturnsWhenSwitchedOn(t
 	assert.Contains(t, page, `id="study-boosts"`, "switched on again, the Idiom is remaining")
 	assert.Contains(t, page, "2 of 3")
 }
+
+// An Idiom whose Book's confirmed decisions leave it no candidate is dropped,
+// as a word is, once the Book's Idiom counts are rebuilt. Until then the counts
+// are not ready and the Idiom is not counted dropped.
+func TestStudyBoostDropsAnIdiomTheBooksDecisionsLeaveNoCandidateOf(t *testing.T) {
+	s, _ := idiomTodayHarness(t)
+	var book domain.Book
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text, owner_id::text, title FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&book.ID, &book.OwnerID, &book.Title))
+	_, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	require.Equal(t, 3, s.boosts(book)[0].Total, "two words and the Idiom")
+
+	// Every occurrence of "haus" is excluded: the word is dropped at once; the
+	// Idiom's counts wait for their rebuild.
+	for sentence := range int64(3) {
+		s.decide(book.ID, "haus", sentence, "exclude", "")
+	}
+	assert.Equal(t, 1, s.boosts(book)[0].Done, "the word is dropped; the Idiom's counts are not ready")
+
+	s.buildIdiomCounts(book, newFakeIdiomLookup(germanIdiom("mit dem haus")))
+	assert.Equal(t, 2, s.boosts(book)[0].Done, "the rebuilt counts hold no candidate of the Idiom")
+}

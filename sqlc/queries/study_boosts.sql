@@ -117,7 +117,8 @@ UPDATE study_boost
 -- The items of the learner's active Boosts, the most recent Boost first, each in
 -- rank order, with what decides whether each is done (ADR 0141): in study (a
 -- withdrawn progress row counts), dropped (a word whose Book has ready counts
--- but no effective occurrence of it, after corrections and exclusions), or
+-- but no effective occurrence of it, after corrections and exclusions; an Idiom
+-- whose Book has ready Idiom counts but no candidate of its headword), or
 -- unpreparable (its current Study material is omitted). held says an open
 -- Wrong-word report holds it. language and book narrow the Boosts when given.
 SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
@@ -140,7 +141,7 @@ SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS 
             AND m.canonical_lemma = i.canonical_lemma AND m.upos = i.upos AND m.lexical_discriminator = i.lexical_discriminator
             AND m.superseded_at IS NULL AND m.state = 'unpreparable'
        )::boolean AS unpreparable,
-       (i.item_kind = 'word'
+       ((i.item_kind = 'word'
         AND EXISTS (
           SELECT 1 FROM current_analysis_identity cai
             JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
@@ -153,7 +154,20 @@ SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS 
              AND c.analysis_run_id = cai.analysis_run_id AND c.corpus_id = cai.corpus_id
            WHERE cai.owner_id = b.owner_id AND cai.book_id = b.book_id AND c.language = i.language
              AND c.canonical_lemma = i.canonical_lemma AND c.upos = i.upos AND c.lexical_discriminator = i.lexical_discriminator
-             AND c.occurrence_count > 0)
+             AND c.occurrence_count > 0))
+        OR (i.item_kind = 'idiom'
+        AND EXISTS (
+          SELECT 1 FROM current_analysis_identity cai
+            JOIN idiom_candidate_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+             AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+             AND r.builder_version = sqlc.arg('idiom_builder_version')::int
+           WHERE cai.owner_id = b.owner_id AND cai.book_id = b.book_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM current_analysis_identity cai
+            JOIN idiom_candidate_counts c ON c.owner_id = cai.owner_id AND c.book_id = cai.book_id
+             AND c.analysis_run_id = cai.analysis_run_id AND c.corpus_id = cai.corpus_id
+           WHERE cai.owner_id = b.owner_id AND cai.book_id = b.book_id AND c.language = i.language
+             AND c.headword = i.canonical_lemma AND c.candidate_count > 0))
        )::boolean AS dropped
   FROM study_boost b
   JOIN books k ON k.owner_id = b.owner_id AND k.id = b.book_id
