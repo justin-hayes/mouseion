@@ -13,3 +13,16 @@ SELECT id::text AS id, name, username, created_at, last_seen_at, revoked_at
   FROM devices
  WHERE owner_id = sqlc.arg('owner')
  ORDER BY created_at, id;
+
+-- name: GetDeviceByUsername :one
+-- Any Device with the username, revoked ones included; the auth service decides.
+SELECT id::text AS id, owner_id::text AS owner_id, name, username, key_hash, created_at, last_seen_at, revoked_at
+  FROM devices
+ WHERE username = sqlc.arg('username');
+
+-- name: TouchDeviceLastSeen :exec
+-- Records last seen at most once a minute: a newer write inside the minute is a no-op.
+UPDATE devices
+   SET last_seen_at = sqlc.arg('seen_at')
+ WHERE id = sqlc.arg('id')
+   AND (last_seen_at IS NULL OR last_seen_at <= sqlc.arg('seen_at')::timestamptz - interval '1 minute');
