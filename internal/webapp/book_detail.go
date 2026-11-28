@@ -16,6 +16,9 @@ type bookDetailView struct {
 	LanguageLabel string
 	// Words is nil when the Book has no chosen language, so no word list exists.
 	Words *bookWordsView
+	// Boosts are the Book's active Boosts with their progress, most recent
+	// first.
+	Boosts []domain.BoostProgress
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
@@ -36,7 +39,12 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel}
+	boosts, err := h.loadBookBoosts(r, owner.ID, detail.Book.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts}
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

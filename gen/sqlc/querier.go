@@ -230,6 +230,12 @@ type Querier interface {
 	GetSourceStructureCheck(ctx context.Context, arg GetSourceStructureCheckParams) (GetSourceStructureCheckRow, error)
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
 	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
+	// Study Boosts (ADR 0141, spec #2842): the fixed, ranked lists of a Book's
+	// Study items the learner asked to come first.
+	// What a Boost of the Book is checked against: its language, whether it is in
+	// My Books, and whether it has a current completed analysis whose word counts
+	// are ready (the counts a Boost is ranked from).
+	GetStudyBoostBookFacts(ctx context.Context, arg GetStudyBoostBookFactsParams) (GetStudyBoostBookFactsRow, error)
 	// The newest change to the Corpus of the study language: a Book of the
 	// language added to or removed from My Books, or an analysis run of one of its
 	// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
@@ -296,6 +302,9 @@ type Querier interface {
 	// item identity is copied from the word's progress, so the event is keyed like
 	// Study progress.
 	InsertStudyAlreadyKnownEvent(ctx context.Context, arg InsertStudyAlreadyKnownEventParams) error
+	InsertStudyBoost(ctx context.Context, arg InsertStudyBoostParams) (InsertStudyBoostRow, error)
+	// One item of a Boost at its rank; rank 1 is the most frequent in the Book.
+	InsertStudyBoostItem(ctx context.Context, arg InsertStudyBoostItemParams) error
 	// Stores one assessed occurrence of a word. An agreeing context beyond the
 	// word's limit, and an occurrence already assessed, return no row.
 	InsertStudyFluencyContext(ctx context.Context, arg InsertStudyFluencyContextParams) (string, error)
@@ -440,6 +449,22 @@ type Querier interface {
 	// check yet. Imported classical sources and unlinked sources are excluded.
 	ListSourceStructureCheckCandidates(ctx context.Context, arg ListSourceStructureCheckCandidatesParams) ([]ListSourceStructureCheckCandidatesRow, error)
 	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
+	// The Book's Idiom headwords with their candidate counts in it. Nothing while
+	// the Book's Idiom counts are not ready for its current analysis, the builder
+	// and the Idiom index version.
+	ListStudyBoostIdiomCounts(ctx context.Context, arg ListStudyBoostIdiomCountsParams) ([]ListStudyBoostIdiomCountsRow, error)
+	// The Book's active Boosts, most recent first, with how many of each one's
+	// items are in study: have a Study progress row, withdrawn or not.
+	ListStudyBoostProgressForBook(ctx context.Context, arg ListStudyBoostProgressForBookParams) ([]ListStudyBoostProgressForBookRow, error)
+	// The items a new Boost of the Book cannot list: those in study (a withdrawn
+	// progress row still counts), those held by an open Wrong-word report, and
+	// those on the Book's other active Boosts. An item on another Book's Boost is
+	// not listed here.
+	ListStudyBoostUnavailableItems(ctx context.Context, arg ListStudyBoostUnavailableItemsParams) ([]ListStudyBoostUnavailableItemsRow, error)
+	// The Book's effective words with their occurrences in it: the Browse count
+	// projection of its current analysis, which already applies confirmed Lemma
+	// corrections and Occurrence exclusions. Nothing while its counts are not ready.
+	ListStudyBoostWordCounts(ctx context.Context, arg ListStudyBoostWordCountsParams) ([]ListStudyBoostWordCountsRow, error)
 	// Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in

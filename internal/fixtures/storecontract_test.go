@@ -325,6 +325,14 @@ func (h *contractHarness) ListStudyCandidates(owner, language string) ([]domain.
 	return h.store.ListStudyCandidates(context.Background(), owner, language)
 }
 
+func (h *contractHarness) StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error) {
+	return h.store.StartStudyBoost(context.Background(), owner, bookID, idiomIndexVersion, now)
+}
+
+func (h *contractHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
+	return h.store.ListStudyBoostsForBook(context.Background(), owner, bookID)
+}
+
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(context.Background(), owner, language)
 }
