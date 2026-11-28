@@ -212,6 +212,9 @@ func boostStreamScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"zeta", "haus", "yak", "hund", "w01", "w02"}, boostStreamLemmas(stream.Ordered(nil)),
 		"the most recent Boost leads, and the Boosts take turns in rank order")
+	targets := domain.StudyPreparationTargets(stream.Ordered(nil), map[domain.StudyItem]domain.StudyMaterialState{studyNoun("yak"): domain.StudyMaterialUnpreparable})
+	assert.Equal(t, []string{"zeta", "haus", "hund", "w01", "w02"}, boostStreamLemmas(targets),
+		"Study preparation targets follow the Boost order, skipping an unpreparable word")
 
 	// A word in study leaves its Boost, and takes no turn.
 	introducedStudyWord(t, h, owner, studyNoun("haus"))
