@@ -98,6 +98,10 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   change it, and the changed count is what is remembered next. A Book not in
   Reading, or another learner's, is not found. The time recorded is when the
   learner entered it; there is no backdating.
+- **List entries.** Reading shows the position on each To Read and Read entry
+  as a whole percentage ("35% read"), loaded in the same query as the Book.
+  A Book with no position shows nothing, never 0%. Removing a Book from Reading
+  keeps its reports, so the percentage returns when it is added back.
 - **Display.** The percentage is whole and rounded down, so 99.6% never reads as
   100%. A report entered by page reads "35% · page 120 of 340 · entered
   November 28, 2026 · entered by you"; a percentage entry shows no page. The
@@ -112,8 +116,7 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept.
 
-Page entry with a remembered page count, undo, the Reading list percentage and
-the Current reading hero follow in the same spec.
+Page entry with a remembered page count, undo and the Current reading hero follow in the same spec.
 
 ## Interaction and recovery contract
 

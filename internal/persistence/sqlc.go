@@ -310,6 +310,13 @@ func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) domain.MyBook {
 	book.CompletionCount = int(row.CompletionCount)
 	book.LatestCompletionAt = completionTime(row.LatestCompletedAt)
 	book.LatestCompletionSource = domain.ReadingCompletionSource(row.LatestCompletionSource)
+	if row.HasReadingPosition {
+		book.ReadingPosition = &domain.ReadingPosition{
+			Fraction:   row.PositionFraction,
+			Source:     domain.PositionSource(row.PositionSource),
+			RecordedAt: row.PositionRecordedAt,
+		}
+	}
 	return book
 }
 

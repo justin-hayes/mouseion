@@ -94,6 +94,10 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
        ))::boolean AS ever_current_reading
      , COALESCE(ru.definition_key, '')::text AS reading_unit_key
      , COALESCE(w.definition_key, '')::text AS work_key
+     , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
+     , COALESCE(pos.fraction, 0)::numeric(7,6) AS position_fraction
+     , COALESCE(pos.source, '')::text AS position_source
+     , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
      , COALESCE(w.title, '')::text AS work_title
      , COALESCE(w.author, '')::text AS work_author
      , COALESCE(w.greek_title, '')::text AS greek_title
@@ -116,6 +120,13 @@ LEFT JOIN LATERAL (
     FROM reading_history h
     WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id
  ) history ON true
+LEFT JOIN LATERAL (
+    SELECT r.fraction, r.source, r.recorded_at
+    FROM reading_position_reports r
+    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
+    ORDER BY r.recorded_at DESC, r.id DESC
+    LIMIT 1
+ ) pos ON true
 WHERE e.book_owner_id = $1
   AND (
     $2::text = ''
@@ -185,6 +196,10 @@ type BrowseMyBooksEvidenceRow struct {
 	EverCurrentReading      bool
 	ReadingUnitKey          string
 	WorkKey                 string
+	HasReadingPosition      bool
+	PositionFraction        float64
+	PositionSource          string
+	PositionRecordedAt      time.Time
 	WorkTitle               string
 	WorkAuthor              string
 	GreekTitle              string
@@ -254,6 +269,10 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 			&i.EverCurrentReading,
 			&i.ReadingUnitKey,
 			&i.WorkKey,
+			&i.HasReadingPosition,
+			&i.PositionFraction,
+			&i.PositionSource,
+			&i.PositionRecordedAt,
 			&i.WorkTitle,
 			&i.WorkAuthor,
 			&i.GreekTitle,
