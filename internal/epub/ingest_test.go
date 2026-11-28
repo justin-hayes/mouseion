@@ -160,7 +160,7 @@ func TestImportForAcquisitionMatchesEitherTheRetainedOrCatalogDigest(t *testing.
 func TestImportForAcquisitionFillsTheDocumentDigestOnAMatchedRevision(t *testing.T) {
 	content := fixture(t)
 	store := &catalogDigestStore{
-		existing:  domain.SourceMaterial{ID: "existing-source", OwnerID: "owner-id", ContentRevisionID: "revision-1", SourceIdentifier: "existing-source", Title: "Existing"},
+		existing:  domain.SourceMaterial{ID: "existing-source", OwnerID: "owner-id", ContentRevisionID: "revision-1", ContentDigest: domain.EPUBContentDigest(content), SourceIdentifier: "existing-source", Title: "Existing"},
 		foundHash: domain.EPUBContentDigest(content),
 	}
 	t.Run("records the digest on the matched revision", func(t *testing.T) {
@@ -174,6 +174,15 @@ func TestImportForAcquisitionFillsTheDocumentDigestOnAMatchedRevision(t *testing
 		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content})
 		require.NoError(t, err)
 		assert.Empty(t, store.fills)
+	})
+	t.Run("leaves a revision holding other bytes alone", func(t *testing.T) {
+		store.fills = nil
+		other := *store
+		other.existing.ContentDigest = domain.EPUBContentDigest([]byte("another revision"))
+		other.fillErr = nil
+		_, err := NewService(&other).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3"})
+		require.NoError(t, err)
+		assert.Empty(t, other.fills)
 	})
 	t.Run("reports a failed fill", func(t *testing.T) {
 		store.fillErr = errors.New("fill failed")

@@ -133,8 +133,13 @@ func (s *Service) importForAcquisition(ctx context.Context, ownerID, language, b
 		return ImportResult{}, err
 	}
 	if found {
-		if err := s.fillDocumentDigest(ctx, ownerID, existing.ContentRevisionID, acquisition.DocumentDigest); err != nil {
-			return ImportResult{}, err
+		// The match can come through the source's stale content_hash while its
+		// current revision holds other bytes; only a revision whose bytes are
+		// the Retained EPUB or the Catalog file may take this file's digest.
+		if existing.ContentDigest == contentHash || (acquisition.CatalogDigest != "" && existing.ContentDigest == acquisition.CatalogDigest) {
+			if err := s.fillDocumentDigest(ctx, ownerID, existing.ContentRevisionID, acquisition.DocumentDigest); err != nil {
+				return ImportResult{}, err
+			}
 		}
 		if err := s.linkAcquiredSourceForBook(ctx, ownerID, language, bookID, existing, book.Title); err != nil {
 			return ImportResult{}, err

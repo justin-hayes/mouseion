@@ -38,7 +38,8 @@ very file from the same OPDS catalog.
   shift). It stops at the first offset at or past the end of the file; a sample
   cut short by the end contributes the bytes that exist. The result is 32
   lower-case hex digits. A streaming writer computes it while the download
-  streams, beside the SHA-256 hasher, at no extra memory or time, and is checked
+  streams, beside the SHA-256 hasher, in the same pass with no extra buffering or
+  reads, and is checked
   against KOReader's own test vectors.
 - **It is stored as a nullable `document_digest` column on
   `source_content_revisions`**, checked to 32 lower-case hex digits when present

@@ -34,19 +34,79 @@
 -- The 000084 trigger permits exactly NULL -> value on document_digest, so the
 -- trigger is not disabled here.
 --
--- Recovery: forward fix. Rows left NULL are filled when the Catalog file is
--- acquired again. To undo, clear the column in a hand-run transaction that
--- first replaces public.reject_source_content_revision_change() to allow it
--- (a recorded digest is otherwise never cleared), then restore the function.
+-- Recovery from a dirty migration: the file is one statement, so a failure
+-- rolls it back and changes no row. Fix the cause, run `migrate force 84` to
+-- clear the dirty flag at the last good version, and run Up again.
 --
--- Completion signal: filled versus left empty among EPUB revisions; the empty
--- ones are the slimmed, ambiguous and unmatched revisions described above.
---   SELECT count(*) FILTER (WHERE r.document_digest IS NOT NULL) AS filled,
---          count(*) FILTER (WHERE r.document_digest IS NULL) AS empty
+-- Recovery after it completed: forward fix. Rows left NULL are filled when the
+-- Catalog file is acquired again. To undo, clear the column in a hand-run
+-- transaction; a recorded digest is otherwise never cleared (000084's trigger),
+-- so the transaction first replaces public.reject_source_content_revision_change()
+-- with a function that allows the UPDATE, then restores 000084's body:
+--   BEGIN;
+--   CREATE OR REPLACE FUNCTION public.reject_source_content_revision_change() RETURNS trigger
+--       LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+--   UPDATE public.source_content_revisions SET document_digest = NULL;  -- or a narrower WHERE
+--   -- Then restore the function body from 000084_*.up.sql before COMMIT.
+--   COMMIT;
+-- Backfilled and acquisition-written digests cannot be told apart: both are the
+-- same partial MD5 of the same bytes, and nothing records which wrote it. So
+-- clearing removes both, and the acquisition-written ones return when their
+-- Catalog file is acquired again; no learner-visible state depends on them.
+--
+-- Completion check: this counts the revisions the rule above still lets this
+-- migration fill and that are NULL. It returns 0 once the backfill has run (and
+-- again after any later acquisition fills); revisions the rule leaves NULL (slimmed,
+-- ambiguous, unmatched) are not counted.
+--   WITH imports AS (
+--       -- The epub.import history, defined once: one row per import, naming its
+--       -- source (not its revision), whether it recorded a catalog_digest, and how
+--       -- many removed items it listed.
+--       SELECT h.owner_id,
+--              h.details->>'source_material_id' AS source_material_id,
+--              h.details->>'catalog_digest' AS catalog_digest,
+--              h.details ? 'catalog_digest' AS has_catalog_digest,
+--              CASE WHEN jsonb_typeof(h.details->'removed_items') = 'array'
+--                   THEN jsonb_array_length(h.details->'removed_items') ELSE 0 END AS removed_count
+--       FROM public.processing_history h
+--       WHERE h.operation = 'epub.import')
+--   SELECT count(*)
 --   FROM public.source_content_revisions r
 --   JOIN public.source_materials s ON s.owner_id = r.owner_id AND s.id = r.source_material_id
---   WHERE s.media_type = 'application/epub+zip'
---     AND substring(r.content FROM 1 FOR 4) = '\x504b0304'::bytea;
+--   WHERE r.document_digest IS NULL
+--     AND s.media_type = 'application/epub+zip'
+--     AND substring(r.content FROM 1 FOR 4) = '\x504b0304'::bytea
+--     AND (
+--       EXISTS (
+--           SELECT 1 FROM imports i
+--           WHERE i.owner_id = r.owner_id AND i.source_material_id = r.source_material_id::text
+--             AND i.catalog_digest = r.content_digest)
+--       OR (
+--           EXISTS (
+--               SELECT 1 FROM imports i
+--               WHERE i.owner_id = r.owner_id AND i.source_material_id = r.source_material_id::text)
+--           AND NOT EXISTS (
+--               SELECT 1 FROM imports i
+--               WHERE i.owner_id = r.owner_id AND i.source_material_id = r.source_material_id::text
+--                 AND (i.has_catalog_digest OR i.removed_count > 0))
+--           AND NOT EXISTS (
+--               SELECT 1 FROM public.source_content_revisions o
+--               WHERE o.owner_id = r.owner_id AND o.source_material_id = r.source_material_id
+--                 AND o.revision_id <> r.revision_id AND o.content IS DISTINCT FROM r.content
+--                 AND substring(o.content FROM 1 FOR 4) = '\x504b0304'::bytea)));
+--
+WITH imports AS (
+    -- The epub.import history, defined once: one row per import, naming its
+    -- source (not its revision), whether it recorded a catalog_digest, and how
+    -- many removed items it listed.
+    SELECT h.owner_id,
+           h.details->>'source_material_id' AS source_material_id,
+           h.details->>'catalog_digest' AS catalog_digest,
+           h.details ? 'catalog_digest' AS has_catalog_digest,
+           CASE WHEN jsonb_typeof(h.details->'removed_items') = 'array'
+                THEN jsonb_array_length(h.details->'removed_items') ELSE 0 END AS removed_count
+    FROM public.processing_history h
+    WHERE h.operation = 'epub.import')
 UPDATE public.source_content_revisions r
 SET document_digest = (
     SELECT md5(COALESCE(string_agg(substring(r.content FROM o.off + 1 FOR 1024), ''::bytea ORDER BY o.off), ''::bytea))
@@ -61,21 +121,17 @@ WHERE s.owner_id = r.owner_id
   AND substring(r.content FROM 1 FOR 4) = '\x504b0304'::bytea
   AND (
     EXISTS (
-        SELECT 1 FROM public.processing_history h
-        WHERE h.owner_id = r.owner_id AND h.operation = 'epub.import'
-          AND h.details->>'source_material_id' = r.source_material_id::text
-          AND h.details->>'catalog_digest' = r.content_digest)
+        SELECT 1 FROM imports i
+        WHERE i.owner_id = r.owner_id AND i.source_material_id = r.source_material_id::text
+          AND i.catalog_digest = r.content_digest)
     OR (
         EXISTS (
-            SELECT 1 FROM public.processing_history h
-            WHERE h.owner_id = r.owner_id AND h.operation = 'epub.import'
-              AND h.details->>'source_material_id' = r.source_material_id::text)
+            SELECT 1 FROM imports i
+            WHERE i.owner_id = r.owner_id AND i.source_material_id = r.source_material_id::text)
         AND NOT EXISTS (
-            SELECT 1 FROM public.processing_history h
-            WHERE h.owner_id = r.owner_id AND h.operation = 'epub.import'
-              AND h.details->>'source_material_id' = r.source_material_id::text
-              AND (h.details ? 'catalog_digest'
-                   OR COALESCE(jsonb_array_length(h.details->'removed_items'), 0) > 0))
+            SELECT 1 FROM imports i
+            WHERE i.owner_id = r.owner_id AND i.source_material_id = r.source_material_id::text
+              AND (i.has_catalog_digest OR i.removed_count > 0))
         AND NOT EXISTS (
             SELECT 1 FROM public.source_content_revisions o
             WHERE o.owner_id = r.owner_id AND o.source_material_id = r.source_material_id
