@@ -116,3 +116,10 @@ SELECT b.id::text AS boost_id, i.item_kind::text AS item_kind, i.canonical_lemma
         AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
         AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
  ORDER BY b.created_at DESC, b.id DESC, i.rank;
+
+-- name: EndStudyBoostsOfBook :exec
+-- Ends every active Boost of a Book that left Reading. A later Add leaves them
+-- ended. Study progress is not touched.
+UPDATE study_boost
+   SET ended_at = now(), end_reason = 'book_removed'
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND ended_at IS NULL;
