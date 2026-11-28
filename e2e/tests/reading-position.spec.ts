@@ -63,7 +63,7 @@ test('the learner undoes the last manual entry', async ({ page }) => {
 
   await section().getByRole('button', { name: 'Undo last entry' }).click();
   await expect(page).toHaveURL(/\/books\/fixture-route-tie-b\?message=/);
-  await expect(page.getByRole('status')).toContainText('Last entry undone.');
+  await expect(page.locator('.feedback--success')).toContainText('Last entry undone.');
   await expect(section()).toContainText('20%');
 
   await section().getByRole('button', { name: 'Undo last entry' }).click();
