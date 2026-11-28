@@ -357,7 +357,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	if view.Held, err = h.studyHeldCount(ctx, owner, view.Language); err != nil {
 		return err
 	}
-	if view.Boosts, err = store.ListStudyBoosts(ctx, owner, view.Language); err != nil {
+	if err := h.loadStudyBoosts(ctx, owner, view); err != nil {
 		return err
 	}
 	view.BoostRemoved = r.URL.Query().Get("boost") == "removed"
@@ -547,7 +547,7 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	if err != nil {
 		return nil, err
 	}
-	idioms, err := h.readyIdiomCandidates(r, owner, language, lookup)
+	idioms, err := h.readyIdiomCandidates(r, owner, language, append(lookup, stream.BoostedItems()...))
 	if err != nil {
 		return nil, err
 	}
@@ -910,4 +910,31 @@ func (h *Handler) fluencyUnlocked(r *http.Request, owner, language string, progr
 		return false, err
 	}
 	return domain.FluencyUnlocked(today, offer.Ledger, len(offer.Batch) > 0), nil
+}
+
+// loadStudyBoosts reads the language's active Boosts for Today, each with its
+// Book's title.
+func (h *Handler) loadStudyBoosts(ctx context.Context, owner string, view *studyPageView) error {
+	boosts, err := h.services.Store.Study.ListStudyBoosts(ctx, owner, view.Language)
+	if err != nil {
+		return err
+	}
+	view.Boosts = boosts
+	return h.titleBoosts(ctx, owner, boosts)
+}
+
+// titleBoosts gives each Boost its Book's title as Book detail shows it, which
+// names a constituent Book by its place in its Work.
+func (h *Handler) titleBoosts(ctx context.Context, owner string, boosts []domain.BoostProgress) error {
+	for i := range boosts {
+		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, boosts[i].BookID)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		boosts[i].BookTitle = myBookDisplayTitle(detail)
+	}
+	return nil
 }

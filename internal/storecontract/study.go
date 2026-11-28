@@ -39,7 +39,7 @@ func studyScenarios() []Scenario {
 
 			candidates, err := h.Study().ListStudyCandidates(owner, Language)
 			require.NoError(t, err)
-			ordered := domain.OrderStudyStream(candidates, true)
+			ordered := domain.OrderStudyStream(candidates, true, nil)
 			require.Len(t, ordered, 2)
 			assert.Equal(t, studyNoun("haus"), ordered[0].StudyItem, "current-reading words come first")
 			assert.True(t, ordered[0].InCurrentReading)
@@ -499,7 +499,7 @@ func studyStreamScenario() Scenario {
 		require.NoError(t, err)
 		require.ElementsMatch(t, all, stream.Candidates)
 		require.True(t, stream.Coverage.Active, "the Current reading's coverage is part of the read")
-		require.Equal(t, domain.OrderStudyStream(all, stream.Coverage.BoostsCurrentReading()), stream.Ordered(nil),
+		require.Equal(t, domain.OrderStudyStream(all, stream.Coverage.BoostsCurrentReading(), stream.Boosts), stream.Ordered(nil),
 			"the stream orders its candidates by its own coverage")
 
 		wanted := []domain.StudyItem{studyNoun("haus"), studyNoun("katze"), studyNoun("nope")}
@@ -673,11 +673,11 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 		assert.Equal(t, counts{candidate.PersonalOccurrences, candidate.CurrentReadingOccurrences, candidate.ToReadOccurrences}, got[candidate.CanonicalLemma], candidate.CanonicalLemma)
 	}
 
-	ordered := domain.OrderStudyStream(candidates, true)
+	ordered := domain.OrderStudyStream(candidates, true, nil)
 	require.Len(t, ordered, 3)
 	assert.Equal(t, []string{"haus", "hund", "katze"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
 		"below target the Current reading's words come first by their own count")
-	ordered = domain.OrderStudyStream(candidates, false)
+	ordered = domain.OrderStudyStream(candidates, false, nil)
 	assert.Equal(t, []string{"hund", "haus", "katze"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
 		"at target the To Read frequency decides, and a Read Book's 11 adds nothing")
 }

@@ -64,11 +64,17 @@ func indexOf(t *testing.T, page, needle string) int {
 func TestStudyTodayRemoveEndsTheBoostAndKeepsProgress(t *testing.T) {
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
+	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	_, status := s.boostBook(book)
 	require.Equal(t, http.StatusSeeOther, status)
 	boosts := s.boosts(book)
 	require.Len(t, boosts, 1)
+	s.take()
 	progressBefore := s.progress()
+	require.NotEmpty(t, progressBefore, "words are in study before the Remove")
 
 	location, status := s.removeBoost(boosts[0].ID)
 	assert.Equal(t, http.StatusSeeOther, status)

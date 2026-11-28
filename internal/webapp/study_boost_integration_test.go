@@ -110,3 +110,34 @@ func TestBoostBookListsIdiomsOnlyWhileTheIdiomSwitchIsOn(t *testing.T) {
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_boost_item WHERE owner_id=$1 AND item_kind='idiom' AND canonical_lemma='mit dem haus'`, s.owner.ID).Scan(&idioms))
 	assert.Equal(t, 1, idioms)
 }
+
+// Boosting from the hero takes no confirmation and returns to Reading with the
+// same message and refusal as Book detail; the hero then lists the Boost's
+// progress.
+func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("hero",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+book.ID+"/start", url.Values{}).Code)
+
+	page := getAs(t, s.h, "/de/reading", s.cookies).Body.String()
+	assert.Contains(t, page, `action="/books/`+book.ID+`/boost"`, "the hero offers Boost")
+	assert.NotContains(t, page, "data-current-reading-boost", "no active Boost, no progress line")
+
+	// The hero's form carries no return_to, so the action returns to Reading.
+	boosted := s.post("/books/"+book.ID+"/boost", url.Values{})
+	require.Equal(t, http.StatusSeeOther, boosted.Code)
+	location := boosted.Header().Get("Location")
+	assert.Equal(t, "/de/reading?message=Boosted+2+words.", location)
+	page = getAs(t, s.h, location, s.cookies).Body.String()
+	assert.Contains(t, page, "Boosted 2 words.")
+	assert.Contains(t, page, "Boost: 0 of 2 in study")
+
+	refused := s.post("/books/"+book.ID+"/boost", url.Values{})
+	require.Equal(t, http.StatusSeeOther, refused.Code)
+	location = refused.Header().Get("Location")
+	assert.Equal(t, "/de/reading?error=Every+word+of+this+Book+is+already+in+study.", location)
+	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "Every word of this Book is already in study.")
+	assert.Len(t, s.boosts(book), 1, "a refusal records nothing")
+}

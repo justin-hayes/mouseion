@@ -240,3 +240,44 @@ func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing
 		})
 	}
 }
+
+func TestCurrentReadingHeroOffersBoostAndListsActiveBoostProgress(t *testing.T) {
+	item := heroTestBook()
+	item.CanBoost = true
+	html := renderHero(t, item)
+	assert.Contains(t, html, `action="/books/goal/boost"`)
+	assert.Contains(t, html, `name="csrf_token" value="csrf-token"`)
+	assert.Contains(t, html, `data-boost-book`)
+	assert.NotContains(t, html, `name="return_to"`, "the hero returns to Reading, the default")
+	assert.NotContains(t, html, "data-current-reading-boost", "no active Boost, no progress line")
+
+	item.Boosts = []domain.BoostProgress{{InStudy: 3, Total: 30}, {InStudy: 30, Total: 30}}
+	html = renderHero(t, item)
+	assert.Equal(t, 2, strings.Count(html, "data-current-reading-boost"))
+	assert.Contains(t, html, "3 of 30 in study")
+	assert.Contains(t, html, "30 of 30 in study")
+	requireInOrder(t, html, "data-current-reading-mature", "data-current-reading-boost", "current-hero__actions", "data-boost-book")
+}
+
+func TestCurrentReadingBoostIsOfferedOnlyWhereTheServerWouldAcceptIt(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*readingBookView)
+		want   bool
+	}{
+		{"ready", func(*readingBookView) {}, true},
+		{"missing Book language", func(item *readingBookView) { item.LanguageMissing = true }, false},
+		{"counts updating", func(item *readingBookView) { item.Coverage = nil; item.CountsUpdating = true }, false},
+		{"statistics unavailable", func(item *readingBookView) { item.Coverage = nil; item.StatisticsUnavailable = true }, false},
+		{"no coverage loaded", func(item *readingBookView) { item.Coverage = nil }, false},
+		{"stale analysis", func(item *readingBookView) { *item = testReadingBook("stale", "Stale", testStale) }, false},
+		{"failed analysis", func(item *readingBookView) { *item = testReadingBook("failed", "Failed", testFailed) }, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			item := heroTestBook()
+			test.change(&item)
+			assert.Equal(t, test.want, canBoostReading(item))
+		})
+	}
+	assert.NotContains(t, renderHero(t, heroTestBook()), "data-boost-book", "a view that cannot boost offers no button")
+}
