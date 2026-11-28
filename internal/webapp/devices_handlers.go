@@ -8,11 +8,35 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+const deviceRevokedNotice = "Device revoked. Its credential no longer works; add a new Device to sync again."
+
 const deviceNameError = "Enter a Device name of 1 to 60 characters."
 
 // devices lists the learner's Devices with the form to add one.
 func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
-	h.renderDevices(w, r, http.StatusOK, DevicesView{})
+	view := DevicesView{}
+	if r.URL.Query().Get("notice") == "revoked" {
+		view.Notice = deviceRevokedNotice
+	}
+	h.renderDevices(w, r, http.StatusOK, view)
+}
+
+// revokeDevice revokes the learner's Device and redirects back to the list. An
+// unknown, foreign or already revoked Device is not found.
+func (h *Handler) revokeDevice(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	err := h.services.Store.Devices.RevokeDevice(r.Context(), user(r).ID, r.PathValue("id"))
+	if errors.Is(err, auth.ErrDeviceNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	redirect(w, r, "/devices?notice=revoked")
 }
 
 // addDevice issues a Device credential and renders it in the response itself:

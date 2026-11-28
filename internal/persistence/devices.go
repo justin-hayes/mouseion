@@ -62,3 +62,20 @@ func (s *PostgresStore) DeviceByUsername(ctx context.Context, username string) (
 func (s *PostgresStore) TouchDevice(ctx context.Context, deviceID string, seenAt time.Time) error {
 	return s.queries().TouchDeviceLastSeen(ctx, sqlcgen.TouchDeviceLastSeenParams{ID: deviceID, SeenAt: pgtype.Timestamptz{Time: seenAt, Valid: true}})
 }
+
+// RevokeDevice sets the revocation time of the owner's active Device, or
+// returns auth.ErrDeviceNotFound when no row matches.
+func (s *PostgresStore) RevokeDevice(ctx context.Context, ownerID, deviceID string, at time.Time) error {
+	affected, err := s.queries().RevokeDevice(ctx, sqlcgen.RevokeDeviceParams{RevokedAt: pgtype.Timestamptz{Time: at, Valid: true}, Owner: ownerID, ID: deviceID})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "22P02" { // invalid_text_representation: not a uuid, so no such Device
+		return auth.ErrDeviceNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return auth.ErrDeviceNotFound
+	}
+	return nil
+}

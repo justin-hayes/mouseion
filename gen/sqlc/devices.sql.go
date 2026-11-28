@@ -135,6 +135,29 @@ func (q *Queries) ListDevices(ctx context.Context, owner string) ([]ListDevicesR
 	return items, nil
 }
 
+const revokeDevice = `-- name: RevokeDevice :execrows
+UPDATE devices
+   SET revoked_at = $1
+ WHERE owner_id = $2
+   AND id = $3
+   AND revoked_at IS NULL
+`
+
+type RevokeDeviceParams struct {
+	RevokedAt pgtype.Timestamptz
+	Owner     string
+	ID        string
+}
+
+// Revokes the owner's active Device; a foreign, unknown or already revoked id matches no row.
+func (q *Queries) RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeDevice, arg.RevokedAt, arg.Owner, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const touchDeviceLastSeen = `-- name: TouchDeviceLastSeen :exec
 UPDATE devices
    SET last_seen_at = $1

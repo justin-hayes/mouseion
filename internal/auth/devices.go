@@ -70,6 +70,9 @@ type DeviceStore interface {
 	// TouchDevice sets last-seen to seenAt unless it was set within
 	// DeviceLastSeenInterval before seenAt.
 	TouchDevice(ctx context.Context, deviceID string, seenAt time.Time) error
+	// RevokeDevice sets the revocation time of the owner's active Device and
+	// returns ErrDeviceNotFound when the owner has no such active Device.
+	RevokeDevice(ctx context.Context, ownerID, deviceID string, at time.Time) error
 }
 
 // DeviceService issues and lists Device credentials.
@@ -132,6 +135,13 @@ func (s *DeviceService) IssueDevice(ctx context.Context, ownerID, name string) (
 // ListDevices returns the owner's Devices.
 func (s *DeviceService) ListDevices(ctx context.Context, ownerID string) ([]domain.Device, error) {
 	return s.store.ListDevices(ctx, ownerID)
+}
+
+// RevokeDevice revokes the owner's Device so its credential stops working at
+// once; the Device stays listed. It returns ErrDeviceNotFound for an unknown,
+// another owner's or already revoked Device.
+func (s *DeviceService) RevokeDevice(ctx context.Context, ownerID, deviceID string) error {
+	return s.store.RevokeDevice(ctx, ownerID, deviceID, s.now())
 }
 
 // unknownDeviceKeyHash is compared against when no Device has the username, so
