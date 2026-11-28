@@ -142,4 +142,9 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsAPosition(t *testing.T)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, restored.RowsAffected())
 	assert.Contains(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String(), `data-reading-position="35"`, "the position returns with the Book")
+
+	// A Read entry shows it too.
+	require.NoError(t, s.store.MarkBookPreviouslyRead(s.ctx, s.owner.ID, positioned.ID))
+	read := getAs(t, s.h, "/de/reading?history=read", s.cookies).Body.String()
+	assert.Contains(t, read, `data-reading-position="35"`)
 }

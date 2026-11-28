@@ -103,8 +103,7 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept.
 
-Page entry with a remembered page count, undo, the Reading list percentage and
-the Current reading hero follow in the same spec.
+Page entry with a remembered page count, undo and the Current reading hero follow in the same spec.
 
 ## Interaction and recovery contract
 
