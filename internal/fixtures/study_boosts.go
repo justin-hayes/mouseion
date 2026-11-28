@@ -237,7 +237,7 @@ func (s *Store) studyBoostStatuses(ctx context.Context, owner string, match func
 		// The Book's effective words: a word the Book no longer holds an
 		// eligible occurrence of is dropped.
 		tallies := map[domain.StudyItem]*domain.StudyCandidate{}
-		s.tallyStudyBookLocked(tallies, owner, boost.Language, boost.BookID, false)
+		s.tallyStudyBookLocked(tallies, owner, boost.Language, boost.BookID)
 		status := domain.BoostStatus{ID: boost.ID, Language: boost.Language, BookID: boost.BookID, BookTitle: s.boostBookTitleLocked(owner, boost.BookID), CreatedAt: boost.CreatedAt}
 		for _, item := range boost.Items {
 			fact := facts[item]
