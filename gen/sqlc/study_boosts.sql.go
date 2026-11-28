@@ -10,6 +10,24 @@ import (
 	"time"
 )
 
+const endStudyBoostsOfBook = `-- name: EndStudyBoostsOfBook :exec
+UPDATE study_boost
+   SET ended_at = now(), end_reason = 'book_removed'
+ WHERE owner_id = $1 AND book_id = $2 AND ended_at IS NULL
+`
+
+type EndStudyBoostsOfBookParams struct {
+	Owner string
+	Book  string
+}
+
+// Ends every active Boost of a Book that left Reading. A later Add leaves them
+// ended. Study progress is not touched.
+func (q *Queries) EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error {
+	_, err := q.db.Exec(ctx, endStudyBoostsOfBook, arg.Owner, arg.Book)
+	return err
+}
+
 const getStudyBoostBook = `-- name: GetStudyBoostBook :one
 SELECT b.book_id::text AS book_id
   FROM study_boost b
@@ -156,6 +174,66 @@ func (q *Queries) InsertStudyBoostItem(ctx context.Context, arg InsertStudyBoost
 		arg.LexicalDiscriminator,
 	)
 	return err
+}
+
+const listActiveStudyBoostItems = `-- name: ListActiveStudyBoostItems :many
+SELECT b.id::text AS boost_id, i.item_kind::text AS item_kind, i.canonical_lemma::text AS canonical_lemma,
+       i.upos::text AS upos, i.lexical_discriminator::text AS lexical_discriminator
+  FROM study_boost b
+  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
+ WHERE b.owner_id = $1 AND b.language = $2::text AND b.ended_at IS NULL
+   AND NOT EXISTS (
+     SELECT 1 FROM study_progress p
+      WHERE p.owner_id = i.owner_id AND p.language = i.language AND p.item_kind = i.item_kind
+        AND p.canonical_lemma = i.canonical_lemma AND p.upos = i.upos AND p.lexical_discriminator = i.lexical_discriminator)
+   AND NOT EXISTS (
+     SELECT 1 FROM study_report r
+      WHERE r.owner_id = i.owner_id AND r.language = i.language AND r.item_kind = i.item_kind
+        AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
+        AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+ ORDER BY b.created_at DESC, b.id DESC, i.rank
+`
+
+type ListActiveStudyBoostItemsParams struct {
+	Owner    string
+	Language string
+}
+
+type ListActiveStudyBoostItemsRow struct {
+	BoostID              string
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The remaining items of the language's active Boosts in stream order: the most
+// recent Boost first, each in rank order. An item in study (a withdrawn
+// progress row counts) or held by an open Wrong-word report is not remaining.
+func (q *Queries) ListActiveStudyBoostItems(ctx context.Context, arg ListActiveStudyBoostItemsParams) ([]ListActiveStudyBoostItemsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveStudyBoostItems, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveStudyBoostItemsRow{}
+	for rows.Next() {
+		var i ListActiveStudyBoostItemsRow
+		if err := rows.Scan(
+			&i.BoostID,
+			&i.ItemKind,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listStudyBoostIdiomCounts = `-- name: ListStudyBoostIdiomCounts :many

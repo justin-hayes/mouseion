@@ -44,7 +44,8 @@ func (s *Store) StartStudyBoost(_ context.Context, owner, bookID, _ string, now 
 	if len(items) == 0 {
 		return domain.Boost{}, domain.ErrBoostNothingLeft
 	}
-	boost := domain.Boost{ID: fmt.Sprintf("fixture-study-boost-%d", len(s.studyBoosts)+1), OwnerID: owner, Language: language, BookID: bookID, CreatedAt: now, Items: items}
+	s.studyBoostSeq++
+	boost := domain.Boost{ID: fmt.Sprintf("fixture-study-boost-%d", s.studyBoostSeq), OwnerID: owner, Language: language, BookID: bookID, CreatedAt: now, Items: items}
 	s.studyBoosts = append(s.studyBoosts, boost)
 	return boost, nil
 }
@@ -120,8 +121,8 @@ func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) 
 	return boosts, nil
 }
 
-// GetStudyBoostBook is the Book of the most recent Boost that lists the item,
-// "" when none does. The fixture ends no Boost.
+// GetStudyBoostBook is the Book of the most recent active Boost that lists the
+// item, "" when none does. Ending a Boost removes it from the fixture.
 func (s *Store) GetStudyBoostBook(_ context.Context, owner string, item domain.StudyItem) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -131,4 +132,52 @@ func (s *Store) GetStudyBoostBook(_ context.Context, owner string, item domain.S
 		}
 	}
 	return "", nil
+}
+
+// activeStudyBoosts returns the language's active Boosts, the most recent
+// first, each as its remaining items in rank order: the items not in study and
+// not held by a report.
+func (s *Store) activeStudyBoosts(ctx context.Context, owner, language string) ([][]domain.StudyItem, error) {
+	unavailable, err := s.studiedOrHeldItems(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var boosts []domain.Boost
+	for _, boost := range slices.Backward(s.studyBoosts) { // newest first, so equal times keep that order
+		if boost.OwnerID == owner && boost.Language == language {
+			boosts = append(boosts, boost)
+		}
+	}
+	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
+	var active [][]domain.StudyItem
+	for _, boost := range boosts {
+		remaining := slices.DeleteFunc(slices.Clone(boost.Items), func(item domain.StudyItem) bool { return unavailable[item] })
+		if len(remaining) > 0 {
+			active = append(active, remaining)
+		}
+	}
+	return active, nil
+}
+
+// studiedOrHeldItems is the language's items in study or held by an open
+// Wrong-word report. It takes the store's lock itself, so call it unlocked.
+func (s *Store) studiedOrHeldItems(ctx context.Context, owner, language string) (map[domain.StudyItem]bool, error) {
+	progress, err := s.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	unavailable := map[domain.StudyItem]bool{}
+	for _, item := range progress {
+		unavailable[item.StudyItem] = true
+	}
+	for _, item := range domain.StudyHeldIdentities(reports) {
+		unavailable[item] = true
+	}
+	return unavailable, nil
 }

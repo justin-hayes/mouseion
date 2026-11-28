@@ -116,6 +116,9 @@ type Querier interface {
 	// Explicit absence (ADR 0077): the entry is in the index but advertises no
 	// image, so every Book that selected it gives the selection up.
 	DemoteBookCoversForAbsentEntries(ctx context.Context, arg DemoteBookCoversForAbsentEntriesParams) ([]string, error)
+	// Ends every active Boost of a Book that left Reading. A later Add leaves them
+	// ended. Study progress is not touched.
+	EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error
 	// Ends an open report. A report already ended is left as it is.
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
 	FindSourceMaterialForAcquisition(ctx context.Context, arg FindSourceMaterialForAcquisitionParams) (FindSourceMaterialForAcquisitionRow, error)
@@ -319,6 +322,10 @@ type Querier interface {
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
+	// The remaining items of the language's active Boosts in stream order: the most
+	// recent Boost first, each in rank order. An item in study (a withdrawn
+	// progress row counts) or held by an open Wrong-word report is not remaining.
+	ListActiveStudyBoostItems(ctx context.Context, arg ListActiveStudyBoostItemsParams) ([]ListActiveStudyBoostItemsRow, error)
 	// The occurrences of one word's agreeing contexts, to count those a retired
 	// sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)

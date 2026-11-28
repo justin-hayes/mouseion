@@ -62,7 +62,7 @@ func TestOrderStudyStream(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			input := append([]StudyCandidate(nil), test.input...)
-			ordered := OrderStudyStream(input, test.boost)
+			ordered := OrderStudyStream(input, test.boost, nil)
 			got := make([]string, 0, len(ordered))
 			for _, candidate := range ordered {
 				got = append(got, candidate.CanonicalLemma+"/"+candidate.UPOS+"/"+candidate.LexicalDiscriminator)
@@ -224,7 +224,7 @@ func TestOrderStudyStreamRanksWordsAndIdiomsTogether(t *testing.T) {
 		idiom("reading idiom", true, 1),
 		word("reading word", true, 2),
 	}
-	ordered := OrderStudyStream(candidates, false)
+	ordered := OrderStudyStream(candidates, false, nil)
 	got := make([]string, 0, len(ordered))
 	for _, candidate := range ordered {
 		got = append(got, candidate.ItemKind.String()+":"+candidate.CanonicalLemma)
@@ -235,7 +235,7 @@ func TestOrderStudyStreamRanksWordsAndIdiomsTogether(t *testing.T) {
 		"word:reading word", "idiom:reading idiom", // the Current reading adds nothing without the boost
 	}, got)
 
-	boosted := OrderStudyStream(candidates, true)
+	boosted := OrderStudyStream(candidates, true, nil)
 	assert.Equal(t, []string{"reading word", "reading idiom"}, []string{boosted[0].CanonicalLemma, boosted[1].CanonicalLemma},
 		"below target the Current reading's word and Idiom are first, by their count within it")
 	assert.Equal(t, []string{"many", "high"}, []string{boosted[2].CanonicalLemma, boosted[3].CanonicalLemma},

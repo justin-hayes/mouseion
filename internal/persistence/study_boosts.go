@@ -146,3 +146,22 @@ func (s *PostgresStore) GetStudyBoostBook(ctx context.Context, owner string, ite
 	}
 	return bookID, nil
 }
+
+// listActiveStudyBoosts returns the language's active Boosts, the most recent
+// first, each as its remaining items in rank order: the items not in study and
+// not held by a report.
+func (s *PostgresStore) listActiveStudyBoosts(ctx context.Context, owner, language string) ([][]domain.StudyItem, error) {
+	rows, err := sqlcgen.New(s.pool).ListActiveStudyBoostItems(ctx, sqlcgen.ListActiveStudyBoostItemsParams{Owner: owner, Language: language})
+	if err != nil {
+		return nil, fmt.Errorf("list active Boost items: %w", err)
+	}
+	var boosts [][]domain.StudyItem
+	var current string
+	for _, row := range rows {
+		if len(boosts) == 0 || row.BoostID != current {
+			boosts, current = append(boosts, nil), row.BoostID
+		}
+		boosts[len(boosts)-1] = append(boosts[len(boosts)-1], studyItemOf(language, row.ItemKind, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator))
+	}
+	return boosts, nil
+}
