@@ -15,3 +15,22 @@ FROM reading_position_reports
 WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid
 ORDER BY recorded_at DESC, id DESC
 LIMIT 1;
+
+-- name: DeleteLatestManualPositionReport :execrows
+-- Withdraws the Book's latest Position report when it is manual, in one
+-- statement so a concurrent entry cannot make it delete an older report.
+DELETE FROM reading_position_reports
+WHERE id = (
+    SELECT l.id FROM reading_position_reports l
+    WHERE l.owner_id = sqlc.arg('owner')::uuid AND l.book_id = sqlc.arg('book')::uuid
+    ORDER BY l.recorded_at DESC, l.id DESC
+    LIMIT 1
+) AND source = 'manual';
+
+-- name: BookInOwnersReading :one
+SELECT EXISTS (
+    SELECT 1
+    FROM book_dispositions d
+    JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
+    WHERE d.owner_id = sqlc.arg('owner')::uuid AND d.book_id = sqlc.arg('book')::uuid
+);

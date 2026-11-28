@@ -53,3 +53,33 @@ func (s *PostgresStore) attachReadingPosition(ctx context.Context, owner string,
 	book.ReadingPosition = &position
 	return nil
 }
+
+// WithdrawManualPosition deletes the Book's latest Position report when it is
+// manual, so the previous report becomes the Reading position again. A Book
+// outside the owner's Reading, or another owner's, is ErrNotFound; no report is
+// domain.ErrNothingToUndo; a latest report that is not manual is
+// domain.ErrLatestPositionNotManual. No other report is ever deleted.
+func (s *PostgresStore) WithdrawManualPosition(ctx context.Context, owner, bookID string) error {
+	if owner == "" || bookID == "" {
+		return errors.New("persistence: reading position identity is incomplete")
+	}
+	inReading, err := s.queries().BookInOwnersReading(ctx, sqlcgen.BookInOwnersReadingParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return err
+	}
+	if !inReading {
+		return ErrNotFound
+	}
+	deleted, err := s.queries().DeleteLatestManualPositionReport(ctx, sqlcgen.DeleteLatestManualPositionReportParams{Owner: owner, Book: bookID})
+	if err != nil || deleted > 0 {
+		return err
+	}
+	_, ok, err := s.readingPosition(ctx, owner, bookID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrNothingToUndo
+	}
+	return domain.ErrLatestPositionNotManual
+}

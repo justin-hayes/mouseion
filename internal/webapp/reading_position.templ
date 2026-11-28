@@ -14,6 +14,9 @@ templ ReadingPositionSection(book domain.MyBook, csrf, percentInput string) {
 		<h2 id="reading-position-heading">Reading position</h2>
 		@ReadingPositionSummary(book.ReadingPosition)
 		@ReadingPositionForm(book.Book.ID, csrf, percentInput)
+		if book.ReadingPosition != nil && book.ReadingPosition.Source == domain.PositionSourceManual {
+			@ReadingPositionUndoForm(book.Book.ID, csrf)
+		}
 	</section>
 }
 
@@ -42,5 +45,14 @@ templ ReadingPositionForm(bookID, csrf, percentInput string) {
 		<label for="reading-position-percent">Percentage read</label>
 		<input class="input" id="reading-position-percent" name="percent" type="text" inputmode="decimal" autocomplete="off" value={ percentInput }/>
 		<button class="btn btn-primary" type="submit">Record Reading position</button>
+	</form>
+}
+
+// ReadingPositionUndoForm withdraws the latest entry. It appears only when that
+// entry was typed in by the learner, and it asks for no confirmation.
+templ ReadingPositionUndoForm(bookID, csrf string) {
+	<form class="reading-position__undo" method="post" action={ templ.SafeURL(withdrawReadingPositionURL(bookID)) }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<button class="btn btn-secondary" type="submit">Undo last entry</button>
 	</form>
 }
