@@ -95,3 +95,10 @@ SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_i
  WHERE b.owner_id = sqlc.arg('owner') AND b.book_id = sqlc.arg('book') AND b.ended_at IS NULL
  GROUP BY b.id, b.language, b.book_id, b.created_at
  ORDER BY b.created_at DESC, b.id DESC;
+
+-- name: EndStudyBoostsOfBook :exec
+-- Ends every active Boost of a Book that left Reading. A later Add leaves them
+-- ended. Study progress is not touched.
+UPDATE study_boost
+   SET ended_at = now(), end_reason = 'book_removed'
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND ended_at IS NULL;
