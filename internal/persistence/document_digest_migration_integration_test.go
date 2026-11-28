@@ -181,7 +181,7 @@ func completionCheck(t *testing.T) string {
 	require.NoError(t, err)
 	var query []string
 	capture := false
-	for _, line := range strings.SplitSeq(string(file), "\n") {
+	for line := range strings.SplitSeq(string(file), "\n") {
 		if strings.HasPrefix(line, "-- Completion check") {
 			capture = true
 			continue
