@@ -36,45 +36,19 @@ func (s *PostgresStore) RecordManualPosition(ctx context.Context, owner, bookID 
 	return nil
 }
 
-// readingPosition is the Book's latest Position report; ok is false when it
-// has none.
-func (s *PostgresStore) readingPosition(ctx context.Context, owner, bookID string) (position domain.ReadingPosition, ok bool, err error) {
-	row, err := s.queries().GetLatestPositionReport(ctx, sqlcgen.GetLatestPositionReportParams{Owner: owner, Book: bookID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ReadingPosition{}, false, nil
+// attachReadingPosition sets the Book's Reading position when the detail row
+// has one, with its page place, and the page count remembered for the next
+// entry. Both arrive in the detail query itself.
+func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) {
+	book.RememberedPageCount = row.RememberedPageCount
+	if !row.HasReadingPosition {
+		return
 	}
-	if err != nil {
-		return domain.ReadingPosition{}, false, err
+	position := domain.ReadingPosition{Fraction: row.PositionFraction, Source: domain.PositionSource(row.PositionSource), RecordedAt: row.PositionRecordedAt}
+	if row.PositionPage.Valid && row.PositionPageCount.Valid {
+		position.Place = &domain.PagePlace{Page: int(row.PositionPage.Int32), Count: int(row.PositionPageCount.Int32)}
 	}
-	position = domain.ReadingPosition{Fraction: row.Fraction, Source: domain.PositionSource(row.Source), RecordedAt: row.RecordedAt}
-	if row.Page.Valid && row.PageCount.Valid {
-		position.Place = &domain.PagePlace{Page: int(row.Page.Int32), Count: int(row.PageCount.Int32)}
-	}
-	return position, true, nil
-}
-
-// rememberedPageCount is the page count of the Book's latest manual report that
-// has one, or zero when none does.
-func (s *PostgresStore) rememberedPageCount(ctx context.Context, owner, bookID string) (int, error) {
-	count, err := s.queries().GetRememberedPageCount(ctx, sqlcgen.GetRememberedPageCountParams{Owner: owner, Book: bookID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
-	}
-	return count, err
-}
-
-// attachReadingPosition sets the Book's Reading position when it has one, and
-// the page count remembered for the next entry.
-func (s *PostgresStore) attachReadingPosition(ctx context.Context, owner string, book *domain.MyBook) error {
-	position, ok, err := s.readingPosition(ctx, owner, book.Book.ID)
-	if err != nil {
-		return err
-	}
-	if ok {
-		book.ReadingPosition = &position
-	}
-	book.RememberedPageCount, err = s.rememberedPageCount(ctx, owner, book.Book.ID)
-	return err
+	book.ReadingPosition = &position
 }
 
 // WithdrawManualPosition deletes the Book's latest Position report when it is
