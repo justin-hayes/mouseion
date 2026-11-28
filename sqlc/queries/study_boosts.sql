@@ -95,3 +95,16 @@ SELECT b.id::text AS id, b.language::text AS language, b.book_id::text AS book_i
  WHERE b.owner_id = sqlc.arg('owner') AND b.book_id = sqlc.arg('book') AND b.ended_at IS NULL
  GROUP BY b.id, b.language, b.book_id, b.created_at
  ORDER BY b.created_at DESC, b.id DESC;
+
+-- name: GetStudyBoostBook :one
+-- The Book of the most recent active Boost that lists the item: the Book its
+-- material is introduced in. No row when no active Boost lists it.
+SELECT b.book_id::text AS book_id
+  FROM study_boost b
+  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
+ WHERE b.owner_id = sqlc.arg('owner') AND b.ended_at IS NULL
+   AND i.language = sqlc.arg('language')::text AND i.item_kind = sqlc.arg('item_kind')::text
+   AND i.canonical_lemma = sqlc.arg('canonical_lemma')::text AND i.upos = sqlc.arg('upos')::text
+   AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+ ORDER BY b.created_at DESC, b.id DESC
+ LIMIT 1;

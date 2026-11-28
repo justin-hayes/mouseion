@@ -18,6 +18,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a Boost skips words in study, held words and words on the Book's other Boosts, but not another Book's", Run: boostExclusionScenario},
 		{Name: "a Boost ranks the effective words, applying confirmed corrections", Run: boostEffectiveWordsScenario},
 		{Name: "a refused Boost says why and records nothing", Run: boostRefusalScenario},
+		{Name: "an item's Boost Book is its most recent active Boost's", Run: boostBookOfItemScenario},
 		{Name: "a Book's Boosts list most recent first with how many items are in study", Run: boostProgressScenario},
 	}
 }
@@ -178,4 +179,35 @@ func boostProgressScenario(t *testing.T, h Harness) {
 	none, err := h.StudyBoosts().ListStudyBoostsForBook(h.Seeds().OtherOwner(), book)
 	require.NoError(t, err)
 	assert.Empty(t, none, "another learner sees none")
+}
+
+func boostBookOfItemScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	older := boostBook(t, h, 1) // haus, hund, w01
+	newer := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}}})
+	_, err := h.StudyBoosts().StartStudyBoost(owner, older, "", studyBoostDay)
+	require.NoError(t, err)
+
+	book, err := h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("haus"))
+	require.NoError(t, err)
+	assert.Equal(t, older, book, "a boosted item's Book is its Boost's")
+
+	_, err = h.StudyBoosts().StartStudyBoost(owner, newer, "", studyBoostDay.Add(time.Hour))
+	require.NoError(t, err)
+	book, err = h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("haus"))
+	require.NoError(t, err)
+	assert.Equal(t, newer, book, "an item on two Boosts uses the most recently boosted Book")
+	book, err = h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("hund"))
+	require.NoError(t, err)
+	assert.Equal(t, older, book, "an item on one Boost keeps its Book")
+
+	for name, item := range map[string]domain.StudyItem{"an unboosted word": studyNoun("zug"), "an Idiom": domain.IdiomItem(Language, "auf dem Zug")} {
+		book, err = h.StudyBoosts().GetStudyBoostBook(owner, item)
+		require.NoError(t, err)
+		assert.Empty(t, book, name+" has no Boost Book")
+	}
+	book, err = h.StudyBoosts().GetStudyBoostBook(h.Seeds().OtherOwner(), studyNoun("haus"))
+	require.NoError(t, err)
+	assert.Empty(t, book, "another learner's Boosts do not count")
 }

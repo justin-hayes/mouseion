@@ -10,6 +10,43 @@ import (
 	"time"
 )
 
+const getStudyBoostBook = `-- name: GetStudyBoostBook :one
+SELECT b.book_id::text AS book_id
+  FROM study_boost b
+  JOIN study_boost_item i ON i.owner_id = b.owner_id AND i.boost_id = b.id
+ WHERE b.owner_id = $1 AND b.ended_at IS NULL
+   AND i.language = $2::text AND i.item_kind = $3::text
+   AND i.canonical_lemma = $4::text AND i.upos = $5::text
+   AND i.lexical_discriminator = $6::text
+ ORDER BY b.created_at DESC, b.id DESC
+ LIMIT 1
+`
+
+type GetStudyBoostBookParams struct {
+	Owner                string
+	Language             string
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The Book of the most recent active Boost that lists the item: the Book its
+// material is introduced in. No row when no active Boost lists it.
+func (q *Queries) GetStudyBoostBook(ctx context.Context, arg GetStudyBoostBookParams) (string, error) {
+	row := q.db.QueryRow(ctx, getStudyBoostBook,
+		arg.Owner,
+		arg.Language,
+		arg.ItemKind,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var book_id string
+	err := row.Scan(&book_id)
+	return book_id, err
+}
+
 const getStudyBoostBookFacts = `-- name: GetStudyBoostBookFacts :one
 
 SELECT b.language_state::text AS language_state,

@@ -342,6 +342,10 @@ func (h *contractHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain
 	return h.store.ListStudyBoostsForBook(context.Background(), owner, bookID)
 }
 
+func (h *contractHarness) GetStudyBoostBook(owner string, item domain.StudyItem) (string, error) {
+	return h.store.GetStudyBoostBook(context.Background(), owner, item)
+}
+
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(context.Background(), owner, language)
 }

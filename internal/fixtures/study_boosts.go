@@ -119,3 +119,16 @@ func (s *Store) ListStudyBoostsForBook(_ context.Context, owner, bookID string) 
 	sort.SliceStable(boosts, func(i, j int) bool { return boosts[i].CreatedAt.After(boosts[j].CreatedAt) })
 	return boosts, nil
 }
+
+// GetStudyBoostBook is the Book of the most recent Boost that lists the item,
+// "" when none does. The fixture ends no Boost.
+func (s *Store) GetStudyBoostBook(_ context.Context, owner string, item domain.StudyItem) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, boost := range slices.Backward(s.studyBoosts) {
+		if boost.OwnerID == owner && slices.Contains(boost.Items, item) {
+			return boost.BookID, nil
+		}
+	}
+	return "", nil
+}

@@ -180,6 +180,9 @@ type StudyBoostStore interface {
 	// ListStudyBoostsForBook returns the Book's active Boosts, most recent
 	// first, with how many of their items are in study.
 	ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error)
+	// GetStudyBoostBook is the Book of the most recent active Boost that lists
+	// the item, or "" when none does.
+	GetStudyBoostBook(owner string, item domain.StudyItem) (string, error)
 }
 
 // StudyProgressStore is the Study progress, batch and review-log surface under
