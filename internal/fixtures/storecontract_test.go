@@ -185,6 +185,7 @@ func (h *contractHarness) Classical() storecontract.ClassicalStore         { ret
 func (h *contractHarness) Catalogue() storecontract.CatalogueStore         { return h }
 func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *contractHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {

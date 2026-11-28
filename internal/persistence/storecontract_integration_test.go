@@ -92,6 +92,7 @@ func (h *postgresHarness) Classical() storecontract.ClassicalStore         { ret
 func (h *postgresHarness) Catalogue() storecontract.CatalogueStore         { return h }
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
 

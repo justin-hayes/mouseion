@@ -47,7 +47,7 @@ func boostLemmas(boost domain.Boost) []string {
 
 func requireNoBoosts(t *testing.T, h Harness, book string) {
 	t.Helper()
-	boosts, err := h.Study().ListStudyBoostsForBook(h.Seeds().Owner(), book)
+	boosts, err := h.StudyBoosts().ListStudyBoostsForBook(h.Seeds().Owner(), book)
 	require.NoError(t, err)
 	assert.Empty(t, boosts, "a refusal records nothing")
 }
@@ -56,7 +56,7 @@ func boostRankingScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	book := boostBook(t, h, domain.BoostSize) // 52 distinct words
-	first, err := h.Study().StartStudyBoost(owner, book, "", studyBoostDay)
+	first, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
 	require.NoError(t, err)
 	assert.Equal(t, book, first.BookID)
 	assert.Equal(t, Language, first.Language)
@@ -66,13 +66,13 @@ func boostRankingScenario(t *testing.T, h Harness) {
 	assert.Equal(t, "w48", lemmas[domain.BoostSize-1])
 	assert.Equal(t, studyNoun("haus"), first.Items[0], "items are words of the Book's language")
 
-	second, err := h.Study().StartStudyBoost(owner, book, "", studyBoostDay.Add(time.Minute))
+	second, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay.Add(time.Minute))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"w49", "w50"}, boostLemmas(second), "boosting again takes the next ones, fewer than 50 when fewer remain")
 
-	_, err = h.Study().StartStudyBoost(owner, book, "", studyBoostDay.Add(2*time.Minute))
+	_, err = h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay.Add(2*time.Minute))
 	require.ErrorIs(t, err, domain.ErrBoostNothingLeft)
-	boosts, err := h.Study().ListStudyBoostsForBook(owner, book)
+	boosts, err := h.StudyBoosts().ListStudyBoostsForBook(owner, book)
 	require.NoError(t, err)
 	assert.Len(t, boosts, 2, "there is no limit on active Boosts, and a refusal adds none")
 }
@@ -89,15 +89,15 @@ func boostExclusionScenario(t *testing.T, h Harness) {
 	_, err := h.StudyReports().CreateStudyReport(owner, reportRecord(held, domain.StudyReportWrongWord, "wrong"))
 	require.NoError(t, err)
 	// hund is held and in study; a word on another Book's Boost may still be listed.
-	otherBoost, err := h.Study().StartStudyBoost(owner, other, "", studyBoostDay)
+	otherBoost, err := h.StudyBoosts().StartStudyBoost(owner, other, "", studyBoostDay)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"w01"}, boostLemmas(otherBoost))
 
-	boost, err := h.Study().StartStudyBoost(owner, book, "", studyBoostDay.Add(time.Minute))
+	boost, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay.Add(time.Minute))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"w01", "w02", "w03"}, boostLemmas(boost), "words in study or held are skipped; another Book's Boost does not exclude")
 
-	_, err = h.Study().StartStudyBoost(owner, book, "", studyBoostDay.Add(2*time.Minute))
+	_, err = h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay.Add(2*time.Minute))
 	require.ErrorIs(t, err, domain.ErrBoostNothingLeft, "the Book's own active Boost excludes its items")
 }
 
@@ -105,7 +105,7 @@ func boostEffectiveWordsScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	book := seedReviewBook(t, h) // two occurrences of "weg"
-	before, err := h.Study().StartStudyBoost(owner, book, "", studyBoostDay)
+	before, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"weg"}, boostLemmas(before))
 
@@ -115,7 +115,7 @@ func boostEffectiveWordsScenario(t *testing.T, h Harness) {
 	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(corrected, previewProposal(t, h, corrected)))
 	excluded := reviewProposal(h, other, "exclude", "", reviewOccurrence(t, h, other, 1))
 	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(excluded, previewProposal(t, h, excluded)))
-	after, err := h.Study().StartStudyBoost(owner, other, "", studyBoostDay)
+	after, err := h.StudyBoosts().StartStudyBoost(owner, other, "", studyBoostDay)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"pfad"}, boostLemmas(after), "the corrected word replaces the original and the excluded occurrence counts for nothing")
 }
@@ -127,28 +127,28 @@ func boostRefusalScenario(t *testing.T, h Harness) {
 
 	removed := boostBook(t, h, 1)
 	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, removed))
-	_, err := h.Study().StartStudyBoost(owner, removed, "", studyBoostDay)
+	_, err := h.StudyBoosts().StartStudyBoost(owner, removed, "", studyBoostDay)
 	require.ErrorIs(t, err, domain.ErrBoostNotInReading, "a Book not in Reading cannot be boosted")
 	requireNoBoosts(t, h, removed)
 
 	noLanguage := seeds.SeedBook(t, owner, BookSeed{MetadataOnly: true, LanguageUnknown: true})
-	_, err = h.Study().StartStudyBoost(owner, noLanguage, "", studyBoostDay)
+	_, err = h.StudyBoosts().StartStudyBoost(owner, noLanguage, "", studyBoostDay)
 	require.ErrorIs(t, err, domain.ErrBoostNoLanguage)
 	requireNoBoosts(t, h, noLanguage)
 
 	unanalysed := seeds.SeedBook(t, owner, BookSeed{MetadataOnly: true})
-	_, err = h.Study().StartStudyBoost(owner, unanalysed, "", studyBoostDay)
+	_, err = h.StudyBoosts().StartStudyBoost(owner, unanalysed, "", studyBoostDay)
 	require.ErrorIs(t, err, domain.ErrBoostNoAnalysis)
 	requireNoBoosts(t, h, unanalysed)
 
 	known := seeds.SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Katze", Lemma: "katze", UPOS: "NOUN"}}})
 	introducedStudyWord(t, h, owner, studyNoun("katze"))
-	_, err = h.Study().StartStudyBoost(owner, known, "", studyBoostDay)
+	_, err = h.StudyBoosts().StartStudyBoost(owner, known, "", studyBoostDay)
 	require.ErrorIs(t, err, domain.ErrBoostNothingLeft)
 	require.EqualError(t, err, "every word of this Book is already in study")
 	requireNoBoosts(t, h, known)
 
-	_, err = h.Study().StartStudyBoost(h.Seeds().OtherOwner(), known, "", studyBoostDay)
+	_, err = h.StudyBoosts().StartStudyBoost(h.Seeds().OtherOwner(), known, "", studyBoostDay)
 	require.ErrorIs(t, err, domain.ErrNotFound, "another learner's Book is not found")
 }
 
@@ -156,14 +156,14 @@ func boostProgressScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	book := boostBook(t, h, domain.BoostSize) // haus, hund, w01..w50: two Boosts
-	older, err := h.Study().StartStudyBoost(owner, book, "", studyBoostDay)
+	older, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
 	require.NoError(t, err)
-	newer, err := h.Study().StartStudyBoost(owner, book, "", studyBoostDay.Add(time.Hour))
+	newer, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay.Add(time.Hour))
 	require.NoError(t, err)
 	introducedStudyWord(t, h, owner, studyNoun("haus"))
 	introducedStudyWord(t, h, owner, studyNoun("w49"))
 
-	boosts, err := h.Study().ListStudyBoostsForBook(owner, book)
+	boosts, err := h.StudyBoosts().ListStudyBoostsForBook(owner, book)
 	require.NoError(t, err)
 	require.Len(t, boosts, 2)
 	assert.Equal(t, domain.BoostProgress{ID: newer.ID, Language: Language, BookID: book, CreatedAt: boosts[0].CreatedAt, InStudy: 1, Total: 2}, boosts[0], "the most recent Boost is first")
@@ -171,11 +171,11 @@ func boostProgressScenario(t *testing.T, h Harness) {
 	assert.True(t, studyBoostDay.Equal(boosts[1].CreatedAt))
 
 	other := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Zug", Lemma: "zug", UPOS: "NOUN"}}})
-	elsewhere, err := h.Study().ListStudyBoostsForBook(owner, other)
+	elsewhere, err := h.StudyBoosts().ListStudyBoostsForBook(owner, other)
 	require.NoError(t, err)
 	assert.Empty(t, elsewhere, "a Book lists only its own Boosts")
 
-	none, err := h.Study().ListStudyBoostsForBook(h.Seeds().OtherOwner(), book)
+	none, err := h.StudyBoosts().ListStudyBoostsForBook(h.Seeds().OtherOwner(), book)
 	require.NoError(t, err)
 	assert.Empty(t, none, "another learner sees none")
 }
