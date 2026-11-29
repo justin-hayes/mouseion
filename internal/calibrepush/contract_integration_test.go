@@ -68,6 +68,7 @@ func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
 			require.NoError(t, json.Unmarshal(raw, &fixture))
 			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 			var bookID string
+			before := -1
 			for _, step := range fixture.Setup {
 				switch {
 				case step.Remove:
@@ -84,12 +85,21 @@ func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
 				f.service.MaxEPUBBytes = int64(len(f.epub)) - 1
 			}
 
+			if books, err := f.store.ListMyBooks(t.Context(), f.alice.ID); err == nil {
+				before = len(books)
+			}
+
 			response := f.push(t, f.aliceShelf, f.contractRequest(t, fixture.Request))
 
 			require.Equal(t, fixture.Status, response.Code, response.Body.String())
 			answer := decode(t, response)
 			assert.Equal(t, fixture.Answer.Result, answer.Result)
 			assert.Equal(t, fixture.Answer.Reason, answer.Reason)
+			if fixture.Answer.Reason != "" {
+				books, err := f.store.ListMyBooks(t.Context(), f.alice.ID)
+				require.NoError(t, err)
+				assert.Len(t, books, before, "a refused push creates no Book")
+			}
 			if fixture.Answer.Result != "" {
 				assert.NotEmpty(t, answer.BookID)
 			}

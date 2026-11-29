@@ -172,9 +172,15 @@ def _line(outcome: Outcome) -> str:
 def summarize(outcomes) -> str:
     counts = {kind: sum(1 for o in outcomes if o.kind == kind) for kind in RESULTS}
     parts = [f"{counts[kind]} {label}" for kind, label in RESULTS.items() if counts[kind]]
-    not_sent = len(outcomes) - sum(counts.values())
-    if not_sent:
-        parts.append(f"{not_sent} not sent")
+    for label, kinds in (
+        ("refused", REFUSALS),
+        ("no EPUB", (NO_EPUB,)),
+        ("failed", (ERROR, UNAUTHORIZED)),
+        ("not sent", (CANCELLED,)),
+    ):
+        count = sum(1 for o in outcomes if o.kind in kinds)
+        if count:
+            parts.append(f"{count} {label}")
     noun = "book" if len(outcomes) == 1 else "books"
     head = f"{len(outcomes)} {noun}: " + ", ".join(parts)
     return "\n".join([head, "", *(_line(o) for o in outcomes)])

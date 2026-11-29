@@ -1,4 +1,5 @@
 import email
+import hashlib
 import io
 import json
 import urllib.error
@@ -8,7 +9,9 @@ import pytest
 
 from mouseion_push.push import (
     NO_EPUB,
+    REFUSALS,
     BookToSend,
+    Outcome,
     build_metadata,
     encode_multipart,
     interpret,
@@ -121,7 +124,14 @@ def test_the_credential_key_is_the_md5_of_the_password(tmp_path):
 
     send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
 
-    assert seen[0].get_header("X-auth-key") == SETTINGS.key
+    expected = hashlib.md5(b"secret", usedforsecurity=False).hexdigest()
+    assert seen[0].get_header("X-auth-key") == expected
+    assert expected != "secret"
+
+
+@pytest.mark.parametrize("reason", sorted(REFUSALS))
+def test_every_refusal_reason_has_its_own_summary_line(reason):
+    assert summarize([Outcome("T", reason)]).splitlines()[-1] == f"T: refused ({REFUSALS[reason]})"
 
 
 def test_a_network_error_is_retried_with_a_growing_backoff_then_succeeds(tmp_path):
@@ -221,8 +231,6 @@ def test_rejected_credentials_stop_the_remaining_books(tmp_path):
 
 
 def test_the_summary_lists_every_result_and_refusal_with_its_reason(tmp_path):
-    from mouseion_push.push import Outcome
-
     outcomes = [
         Outcome("A", "added"),
         Outcome("B", "restored"),
@@ -237,7 +245,10 @@ def test_the_summary_lists_every_result_and_refusal_with_its_reason(tmp_path):
 
     text = summarize(outcomes)
 
-    assert text.splitlines()[0] == "9 books: 1 added, 1 restored, 1 updated, 1 new file, 1 unchanged, 4 not sent"
+    assert (
+        text.splitlines()[0]
+        == "9 books: 1 added, 1 restored, 1 updated, 1 new file, 1 unchanged, 2 refused, 1 no EPUB, 1 failed"
+    )
     for line in ["A: added", "B: restored", "C: updated", "D: new file", "E: unchanged", "H: no EPUB format"]:
         assert line in text
     assert "F: refused (" in text
