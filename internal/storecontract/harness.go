@@ -153,6 +153,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Unlinked() UnlinkedDocumentStore
 	Unlinks() DocumentUnlinkStore
 	Lookups() LookupStore
+	PageVisits() PageVisitStore
 	Seeds() Seeder
 }
 
@@ -458,8 +459,11 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, documentUnlinkScenarios()...)
 	scenarios = append(scenarios, unlinkedDismissScenarios()...)
 	scenarios = append(scenarios, ambiguousDocumentScenarios()...)
+	scenarios = append(scenarios, titleAmbiguityScenarios()...)
 	scenarios = append(scenarios, lookupScenarios()...)
+	scenarios = append(scenarios, pageVisitScenarios()...)
 	scenarios = append(scenarios, pluginDocumentScenarios()...)
+	scenarios = append(scenarios, statisticsDocumentScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

@@ -88,6 +88,10 @@ type Store struct {
 	documentLinks []fixtureDocumentLink
 	// lookups is the Lookup log in order of arrival.
 	lookups []fixtureLookup
+	// pageVisits are the Page visits in order of arrival; statisticsDocuments
+	// what statistics know of each document.
+	pageVisits          []fixturePageVisit
+	statisticsDocuments []fixtureStatisticsDocument
 	// reanalyses counts, per owner and Book, the analyses published after the first.
 	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest

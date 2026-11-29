@@ -1,0 +1,28 @@
+{
+  "setup": [],
+  "request": {
+    "documents": [
+      {
+        "digest": "fedcba9876543210fedcba9876543210",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe",
+        "language": "de",
+        "pages": 300
+      }
+    ],
+    "visits": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "page": 12,
+        "total_pages": 300,
+        "start": 1790000000,
+        "duration": 45
+      }
+    ]
+  },
+  "status": 400,
+  "answer": {
+    "code": 2003,
+    "message": "Invalid page visit batch."
+  }
+}

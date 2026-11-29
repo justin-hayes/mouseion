@@ -139,6 +139,7 @@ func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore { retur
 func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                   { return h }
 func (h *postgresHarness) Lookups() storecontract.LookupStore            { return h }
+func (h *postgresHarness) PageVisits() storecontract.PageVisitStore      { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(h.ctx, owner, connectionID, query)
@@ -717,6 +718,18 @@ func (h *postgresHarness) RecordLookups(owner, deviceID string, batch domain.Loo
 
 func (h *postgresHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	return h.store.BookLookups(h.ctx, owner, bookID, offset, limit)
+}
+
+func (h *postgresHarness) RecordPageVisits(owner, deviceID string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
+	return h.store.RecordPageVisits(h.ctx, owner, deviceID, batch, at)
+}
+
+func (h *postgresHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {
+	return h.store.BookReadingTime(h.ctx, owner, bookID)
+}
+
+func (h *postgresHarness) BookReadingDays(owner, bookID string, offset, limit int) (domain.BookReadingDays, error) {
+	return h.store.BookReadingDays(h.ctx, owner, bookID, offset, limit)
 }
 
 func (h *postgresHarness) ResolveBookLookups(owner, bookID string) error {

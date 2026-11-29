@@ -1,6 +1,6 @@
 # Devices
 
-Status: **Implemented (adding, listing, KOReader login, revoking, progress sync, the KOReader plugin and Lookups)** · Date: 2026-11-28
+Status: **Implemented (adding, listing, KOReader login, revoking, progress sync, the KOReader plugin, Lookups and reading statistics)** · Date: 2026-11-28
 
 ## Motivation
 
@@ -97,7 +97,8 @@ connection** and, otherwise, when a book opens and a day has passed since the
 last ask. When it is older, KOReader shows **Mouseion plugin update available**,
 at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
-an older plugin keeps capturing and sending Lookups.
+an older plugin keeps capturing and sending Lookups, but only a plugin of version
+0.2.0 or later sends reading statistics.
 
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
@@ -194,6 +195,79 @@ schema is newer than the plugin knows (it tries again on a later connection). It
 the daily version check does, so it may wait up to a day after an upgrade. A
 word also sent live with the same time is stored once.
 
+## Reading statistics
+
+The plugin also sends the reading statistics KOReader already keeps, so Mouseion
+knows how long the learner reads a Book. It reads `statistics.sqlite3` (schema
+`20221111`) in KOReader's settings directory, read-only through KOReader's
+SQLite binding: it never writes to the database, never calls the statistics
+plugin, and Mouseion never parses an uploaded SQLite file. It joins
+`page_stat_data` to `book` and sends each **Page visit** (the page, the page
+count of the layout at the time, the start time in Unix seconds and how many
+seconds the reader stayed) with its document's title, authors, language and page
+count.
+
+- **Cursor.** KOReader keeps visits in memory and writes them every 50 page
+  turns, on close and on suspend, so a row can arrive with a start time older
+  than rows already sent. The plugin therefore reads past the SQLite rowid of the
+  last row Mouseion settled, kept per server and username, and moves it only once
+  the server accepts a batch.
+- **Backfill.** On the first connection for a server and username the cursor
+  starts at rowid 0, so the learner's whole statistics history is sent, in
+  batches of 500 under the same queue and network rules as live visits. Later
+  connections continue from the cursor. An interrupted backfill resumes from the
+  last accepted batch, and a batch sent twice records each visit once, so years
+  of earlier reading reach Mouseion without duplicates. The backfill waits for a
+  readable statistics database and tries again on a later connection otherwise.
+- **Reset on the device.** Before each send the plugin checks that the row at its
+  cursor (rowid, digest, page and start) is still there. If the learner reset or
+  deleted statistics in KOReader and the row is gone or another row reuses its
+  rowid, the plugin starts again from rowid 0 and sends everything it finds; the
+  server records each visit once, so nothing is counted twice. Resetting
+  statistics on the device keeps what Mouseion already has: deletions are never
+  mirrored.
+- **When.** On resume, on network connected, on **Send now**, and a few seconds
+  after a document closes and after the device suspends, so KOReader has written
+  its rows first. It never reads during a page turn and never turns Wi-Fi on.
+  Batches of 500 visits go out while the network is up; after a network failure
+  the automatic triggers wait out the same backoff as Lookups.
+- **Which rows.** Rows whose book has no md5 are skipped, and so are documents
+  that KOReader's reading history shows are not EPUBs. A digest absent from
+  reading history is sent, since many earlier books are no longer on the device.
+  Rows Mouseion would refuse (a page outside 1 to the page count, a duration
+  outside 1 to 86,400 seconds, an unreadable digest) are skipped and counted in
+  KOReader's log, so one bad row never gets a batch refused.
+
+`POST /koreader/v1/page-visits` takes the Device credential and the JSON body
+`{documents: [{digest, title, authors, language, pages}], visits: [{digest, page,
+total_pages, start, duration}]}`, of at most 1,000 visits, 200 documents and
+1 MiB. It answers `200 {"accepted": n, "duplicates": n}`, `400` for a malformed
+batch (413 for a body over the cap) and `401` without a valid credential. A
+visit with the same learner, digest, page and start as a stored one is a
+duplicate, so a resend after a dropped connection records it once. The batch's
+documents are registered as for Lookups, so a document seen only through
+statistics (a **statistics-only document**, for example a Previously read Book
+the learner read on the device) appears in Unlinked documents with "No position
+yet" and links automatically when its digest matches a Book. It is listed under
+the title and authors that kosync or the plugin's Lookups sent; for what they
+sent none of, the statistics document seen most recently under the digest
+supplies them, and the Book suggestion by title uses them. Linking it brings its
+Reading time onto the Book. Visits for a dismissed document are not stored and
+count as accepted; ones sent before the dismissal stay stored but count towards
+no Book.
+
+Page visits and the statistics documents (title, authors, language and page
+count, one per digest, title and authors) are kept under the Document digest,
+not a Book, so a Book's statistics are those of its linked digests: linking
+brings them onto the Book, unlinking takes them off without moving data, and a
+revoked Device's visits stay, as do a Book's when it is removed from
+Reading. Book detail shows the Book's **Reading time**: the
+sum of its Page visits' durations over all its linked digests, as hours and
+minutes, for Previously read Books too, and nothing when it has none. It is not
+KOReader's per-book total, which caps each distinct page at 120 seconds.
+Statistics are a signal only: they never change Study, disposition, the Current
+reading or Reading history.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes
@@ -267,8 +341,9 @@ newest push first, after the Devices. The section is absent when there are none.
   records no Reading position, since nothing was pushed, and puts its Lookups on
   the Book.
 - A document that more than one of the learner's Books carries (in any content
-  revision, current or superseded) is ambiguous and is not listed here; see
-  "Ambiguous documents" below. A dismissed document is not listed either.
+  revision, current or superseded), or that KOReader's statistics record under
+  several titles, is ambiguous and is not listed here; see "Ambiguous
+  documents" below. A dismissed document is not listed either.
 - Each row has a picker over the learner's Books in Reading, Previously read
   Books included, and a **Link** button (a CSRF-protected POST to
   `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
@@ -304,18 +379,39 @@ newest push first, after the Devices. The section is absent when there are none.
 
 ### Ambiguous documents
 
+A document is ambiguous in one of two ways. Either more than one of the
+learner's Books carries its digest, or KOReader's statistics record the digest
+under several titles, as when a stale sidecar cache gave three books one digest.
 An ambiguous document stays unlinked, and its pushes create no Position reports,
-until the learner chooses a Book. Nothing links it automatically. The Devices
-page lists it under **Ambiguous documents** with the same details as an Unlinked
-document. Each row says "This document matches several of your Books", lists the
-matching Books and gives the remedy: reset this book's settings in KOReader
-(Book information → Reset settings) and open it again. It also offers a picker
-over the matching Books only, and a **Link** button (a CSRF-protected POST to
-`/devices/documents/<digest>/resolve`). Resolving makes a confirmed Document
+until the learner chooses a Book. Nothing links it automatically and it gets no
+title suggestion. The Devices page lists it under **Ambiguous documents** with
+the same details as an Unlinked document. Each row says "This document matches
+several of your Books" and gives the remedy: reset this book's settings in
+KOReader (Book information → Reset settings) and open it again.
+
+- **Several Books carry the digest.** The row lists the matching Books and
+  offers a picker over those Books only.
+- **Statistics record several titles.** Statistics documents under one digest
+  are ambiguous when their titles differ once normalised as for suggestions
+  (case, accents, a trailing "(… Edition)", a subtitle after `:` or `·` and
+  spacing do not count; a statistics document with no title counts for
+  nothing). The row lists the titles KOReader recorded and offers a picker over
+  every Book in the learner's Reading, Previously read Books included, since
+  none of them need carry the digest. A digest that is both is shown the first
+  way.
+- **Linked digests stay linked.** A digest that is already linked is never
+  ambiguous: a statistics document with another title arriving later changes
+  nothing, in either direction.
+
+The **Link** button is a CSRF-protected POST to
+`/devices/documents/<digest>/resolve`. Resolving makes a confirmed Document
 link and records the stored push as the Book's Reading position, in one
-transaction that also checks the chosen Book still carries the digest. A Book
-that does not carry the digest, another learner's Book, and a digest that is not
-ambiguous answer not found; a linked digest is refused and keeps its link.
+transaction that also checks the chosen Book is a valid choice. A Book that is
+not (for a digest several Books carry, one that does not carry it; for a digest
+under several titles, one outside the learner's Reading), another learner's
+Book, and a digest that is not ambiguous answer not found; a linked digest is
+refused and keeps its link. The Unlinked **Link** refuses an ambiguous digest
+the same way.
 
 ## Unlinking a document
 

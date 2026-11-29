@@ -55,7 +55,10 @@ language) and shows the others in neutral title order.
 7. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
    update), shows its Book language, holds its **Reading position** section
-   (below), and lists the Book's words in a read-only list of the Book's words by Study state
+   (below), shows its **Reading time** when the KOReader plugin has sent Page
+   visits for its linked documents (the sum of their durations as hours and
+   minutes, also for a Previously read Book, nothing when there are none; see
+   [Devices](devices.md)) with the Book's **Reading days** (below), and lists the Book's words in a read-only list of the Book's words by Study state
    ([Vocabulary Browse and Concordance](vocabulary-browse-and-concordance.md)).
    `/reading?reading={bookID}`, an address of the retired working desk, goes to
    that Book's detail page, and the former `/library` address redirects to Reading.
@@ -69,6 +72,18 @@ The current product and architecture decisions are [ADR
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md).
 ADR 0072 records the superseded Goal/ordered-Journey model as historical
 context.
+
+## Reading days
+
+A **Reading day** is a day the learner read a Book on KOReader. It starts at
+05:00 Europe/Berlin, the Study day's boundary, computed from the Berlin calendar
+date as the Study day is, and a Page visit counts for the day it started, even
+when it runs past the next day's start. Book detail's Reading time section shows
+how many Reading days the Book has, the last one as a date, and a paged list of
+the days, newest first, each with the time read that day (ten days a page,
+`?reading_days=` names the page). The days sum the Page visits of the Book's
+linked documents, so they follow the Document link as the Reading time does.
+Like the Reading time, they are a signal only: nothing here changes Study.
 
 ## Reading position
 

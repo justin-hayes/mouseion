@@ -55,6 +55,7 @@ func main() {
 	}
 	seedUnlinkedDocuments(store)
 	seedBookLookups(store)
+	seedBookReadingTime(store)
 	seedChapterPosition(store)
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
@@ -65,7 +66,7 @@ func main() {
 	}
 	books := fixtureBooksStore{Store: store}
 	catalogueSync := fixtures.NewCatalogueSync(store)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, ReadingTime: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -305,4 +306,22 @@ func seedNeedsTextPosition(store *fixtures.Store) {
 	}
 	store.SeedBookLookups(fixtures.OwnerID, "fixture-read-history", needsTextDocument, "Palma", []domain.Lookup{lookup})
 	store.SeedLookupResolution(fixtures.OwnerID, needsTextDocument, lookup.Word, lookup.LookedUpAt, domain.LookupResolution{Tried: true, Reason: domain.LookupNoText})
+}
+
+// seedBookReadingTime gives a fixture Book Page visits from a linked Document,
+// so Book detail shows its Reading time as hours and minutes. It is the Book
+// that has the Lookups, so the sections are seen together.
+func seedBookReadingTime(store *fixtures.Store) {
+	// Fixed days, so the Reading days list reads the same on every run: 1 March
+	// before 05:00 Berlin time counts for 28 February.
+	starts := []time.Time{
+		time.Date(2026, time.March, 1, 3, 30, 0, 0, time.UTC),
+		time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
+		time.Date(2026, time.March, 2, 18, 0, 0, 0, time.UTC),
+	}
+	visits := make([]domain.PageVisit, 0, len(starts))
+	for i, seconds := range []int{3000, 1800, 900} {
+		visits = append(visits, domain.PageVisit{Page: i + 1, TotalPages: 300, Start: starts[i], Duration: seconds})
+	}
+	store.SeedBookPageVisits(fixtures.OwnerID, fixtures.LemmaFlagBookID, "22222222222222222222222222222222", "Fixture Boox", visits)
 }

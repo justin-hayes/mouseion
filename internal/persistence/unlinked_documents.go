@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,12 +15,26 @@ import (
 )
 
 // ListUnlinkedDocuments lists the owner's undismissed pushed Documents that no
-// Document link joins to a Book and that at most one of the owner's Books
-// carries, newest push first.
+// Document link joins to a Book, that at most one of the owner's Books carries
+// and that statistics do not report under several titles, newest push first.
 func (s *PostgresStore) ListUnlinkedDocuments(ctx context.Context, owner string) ([]domain.UnlinkedDocument, error) {
-	rows, err := s.queries().ListUnlinkedDocuments(ctx, owner)
+	documents, ambiguous, err := unlinkedDocumentsAndTitles(ctx, s.queries(), owner)
 	if err != nil {
 		return nil, err
+	}
+	return slices.DeleteFunc(documents, func(document domain.UnlinkedDocument) bool {
+		_, titleAmbiguous := ambiguous[document.Digest]
+		return titleAmbiguous
+	}), nil
+}
+
+// unlinkedDocumentsAndTitles reads the Unlinked document rows, including those
+// statistics report under several titles, with the map titleAmbiguousDigests
+// builds so the caller can split them.
+func unlinkedDocumentsAndTitles(ctx context.Context, q *sqlcgen.Queries, owner string) ([]domain.UnlinkedDocument, map[string][]string, error) {
+	rows, err := q.ListUnlinkedDocuments(ctx, owner)
+	if err != nil {
+		return nil, nil, err
 	}
 	documents := make([]domain.UnlinkedDocument, len(rows))
 	for i, row := range rows {
@@ -29,7 +44,11 @@ func (s *PostgresStore) ListUnlinkedDocuments(ctx context.Context, owner string)
 			LastPushedAt: row.PushedAt.Time, HasPosition: row.HasPosition, CarryingBooks: row.CarryingBooks,
 		}
 	}
-	return documents, nil
+	titles, err := titleAmbiguousDigests(ctx, q, owner)
+	if err != nil {
+		return nil, nil, err
+	}
+	return documents, titles, nil
 }
 
 // LinkUnlinkedDocument links the owner's pushed Document to a Book in their
@@ -64,12 +83,18 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	// A digest several Books carry is ambiguous and is resolved, not linked.
+	// A digest several Books carry, or statistics report under several titles,
+	// is ambiguous and is resolved, not linked.
 	carrying, err := q.CountDigestCarryingBooks(ctx, sqlcgen.CountDigestCarryingBooksParams{Owner: owner, Document: digest, Book: bookID})
 	if err != nil {
 		return err
 	}
 	if carrying.CarryingBooks >= 2 {
+		return ErrNotFound
+	}
+	if titleAmbiguous, err := digestTitleAmbiguous(ctx, q, owner, digest); err != nil {
+		return err
+	} else if titleAmbiguous {
 		return ErrNotFound
 	}
 	if err := linkDocument(ctx, q, owner, digest, bookID, domain.LinkConfirmed); err != nil {

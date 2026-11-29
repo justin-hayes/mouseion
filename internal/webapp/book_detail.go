@@ -31,6 +31,8 @@ type bookDetailView struct {
 	Pushed *domain.BookPushProvenance
 	// Lookups is one page of the Book's Lookups; empty when it has none.
 	Lookups bookLookupsView
+	// ReadingTime is the Book's Reading time; empty when it has no Page visits.
+	ReadingTime bookReadingTimeView
 	// Now is the time a device position's age counts from.
 	Now time.Time
 }
@@ -70,6 +72,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view.Lookups = h.loadBookLookups(r, owner.ID, detail.Book.ID)
+	view.ReadingTime = h.loadBookReadingTime(r, owner.ID, detail.Book.ID)
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

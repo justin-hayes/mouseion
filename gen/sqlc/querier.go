@@ -41,6 +41,14 @@ type Querier interface {
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
 	// Whether the Book is the learner's Current reading in a language other than the given one.
 	BookIsCurrentReadingInOtherLanguage(ctx context.Context, arg BookIsCurrentReadingInOtherLanguageParams) (bool, error)
+	// How many Reading days the Book has and the latest. A Reading day is the
+	// Berlin calendar date of the visit's start, shifted back by the Study day's
+	// start hour, so a visit before that hour counts for the day before. Wall-clock
+	// arithmetic on the local time keeps it right across daylight-saving changes.
+	BookReadingDaySummary(ctx context.Context, arg BookReadingDaySummaryParams) (BookReadingDaySummaryRow, error)
+	// The Book's Reading time in seconds: the durations of the Page visits of its
+	// linked digests, and how many visits there are.
+	BookReadingSeconds(ctx context.Context, arg BookReadingSecondsParams) (BookReadingSecondsRow, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
 	CatalogueIndexBackfillBlocked(ctx context.Context) (bool, error)
 	// Replaces the Book of the language's current reading.
@@ -396,6 +404,11 @@ type Querier interface {
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
+	// Page visits (ADR 0143, spec #2908): the statistics the KOReader plugin sends,
+	// keyed by Document digest. Every query is scoped to the owner.
+	// Stores one Page visit. The same owner, digest, page and start is a duplicate
+	// and stores nothing, so zero rows affected means a duplicate.
+	InsertPageVisit(ctx context.Context, arg InsertPageVisitParams) (int64, error)
 	InsertPendingLibraryFile(ctx context.Context, arg InsertPendingLibraryFileParams) (string, error)
 	InsertPreviouslyReadImport(ctx context.Context, arg InsertPreviouslyReadImportParams) (InsertPreviouslyReadImportRow, error)
 	InsertProcessingHistory(ctx context.Context, arg InsertProcessingHistoryParams) error
@@ -440,10 +453,11 @@ type Querier interface {
 	// sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
 	ListAllOpdsConnectionIDs(ctx context.Context) ([]ListAllOpdsConnectionIDsRow, error)
-	// Ambiguous documents (ADR 0143, spec #2873): a pushed Document digest that
-	// two or more of the owner's Books carry in a content revision, current or
-	// superseded. Ambiguity is computed here, never stored. Every query is scoped
-	// to the owner.
+	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
+	// digest that two or more of the owner's Books carry in a content revision,
+	// current or superseded, or that statistics report under several titles. The
+	// first kind is computed here, the second in Go from the titles below. Ambiguity
+	// is never stored. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
 	// source_content_revisions on the digest, book_id not null) is written out in
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
@@ -469,6 +483,8 @@ type Querier interface {
 	// The Book's Lookups that are pending (the lookups_to_resolve view): none yet,
 	// stale, or waiting for a link, the text or an analysis that may have arrived.
 	ListBookLookupsToResolve(ctx context.Context, arg ListBookLookupsToResolveParams) ([]ListBookLookupsToResolveRow, error)
+	// One page of the Book's Reading days, newest first, with each day's seconds.
+	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The occurrence each of the Book's Lookups resolved to against the Book's
 	// current analysis, with the analyzer's facts and any learner decision on it, so
@@ -571,6 +587,10 @@ type Querier interface {
 	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
+	// The titles of the owner's statistics documents under every digest that more
+	// than one statistics document reports, one row per document. Whether the
+	// titles differ is decided in Go, with the title normaliser SQL cannot call.
+	ListMultiDocumentStatisticsTitles(ctx context.Context, owner string) ([]ListMultiDocumentStatisticsTitlesRow, error)
 	// Coverage comes from the durable Vocabulary Browse inventory counts joined to
 	// the learner's Study progress (ADR 0136 §3): mature_tokens counts occurrences
 	// of words that are Mature (in review with a scheduled interval of at least
@@ -624,6 +644,8 @@ type Querier interface {
 	// (revision, snapshot, target contract, convention set) key has no successful
 	// check yet. Imported classical sources and unlinked sources are excluded.
 	ListSourceStructureCheckCandidates(ctx context.Context, arg ListSourceStructureCheckCandidatesParams) ([]ListSourceStructureCheckCandidatesRow, error)
+	// The titles of the owner's statistics documents under one digest.
+	ListStatisticsDocumentTitles(ctx context.Context, arg ListStatisticsDocumentTitlesParams) ([]string, error)
 	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
 	// The Book's Idiom headwords with their candidate counts in it. Nothing while
 	// the Book's Idiom counts are not ready for its current analysis, the builder
@@ -738,7 +760,9 @@ type Querier interface {
 	// with the metadata the push sent, the Device that pushed and how many of the
 	// owner's Books carry the digest in any content revision. A digest that two or
 	// more Books carry is ambiguous and is left out here; the ambiguity ticket
-	// reads the same count.
+	// reads the same count. A document's title and authors that kosync and the
+	// plugin's Lookups sent none of come from the statistics document seen most
+	// recently under the digest.
 	ListUnlinkedDocuments(ctx context.Context, owner string) ([]ListUnlinkedDocumentsRow, error)
 	// One page of the concordance_occurrences model, read selectively (#2595).
 	// Filtering the view's output joins and sorts the whole corpus before the
@@ -933,6 +957,9 @@ type Querier interface {
 	UpsertReferenceTranslation(ctx context.Context, arg UpsertReferenceTranslationParams) error
 	// Immutable source revisions and extracted EPUB-unit snapshots.
 	UpsertSourceMaterialForExtractedUnits(ctx context.Context, arg UpsertSourceMaterialForExtractedUnitsParams) (UpsertSourceMaterialForExtractedUnitsRow, error)
+	// Records what statistics know of a document: the same title and authors again
+	// refreshes the language, page count and last-seen time.
+	UpsertStatisticsDocument(ctx context.Context, arg UpsertStatisticsDocumentParams) error
 	// Records that a scan of the word found no unassessed candidate. A later scan
 	// replaces the time; a word that is not the owner's records nothing.
 	UpsertStudyFluencyScan(ctx context.Context, arg UpsertStudyFluencyScanParams) error

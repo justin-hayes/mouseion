@@ -1,8 +1,11 @@
 package persistence
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,10 +15,12 @@ import (
 )
 
 // ListAmbiguousDocuments lists the owner's undismissed pushed Documents with no
-// link that several of the owner's Books carry, each with those Books, newest
-// push first.
+// link that are ambiguous, newest push first. Several of the owner's Books
+// carry one kind, listed with those Books; statistics report the other kind
+// under several titles.
 func (s *PostgresStore) ListAmbiguousDocuments(ctx context.Context, owner string) ([]domain.AmbiguousDocument, error) {
-	rows, err := s.queries().ListAmbiguousDocumentCandidates(ctx, owner)
+	q := s.queries()
+	rows, err := q.ListAmbiguousDocumentCandidates(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -37,13 +42,58 @@ func (s *PostgresStore) ListAmbiguousDocuments(ctx context.Context, owner string
 	for i := range documents {
 		documents[i].CarryingBooks = len(documents[i].Candidates)
 	}
+	unlinked, titles, err := unlinkedDocumentsAndTitles(ctx, q, owner)
+	if err != nil {
+		return nil, err
+	}
+	for _, document := range unlinked {
+		if distinct, ambiguous := titles[document.Digest]; ambiguous {
+			documents = append(documents, domain.AmbiguousDocument{UnlinkedDocument: document, TitleAmbiguous: true, Titles: distinct})
+		}
+	}
+	slices.SortStableFunc(documents, func(a, b domain.AmbiguousDocument) int {
+		return cmp.Or(b.LastPushedAt.Compare(a.LastPushedAt), strings.Compare(a.Digest, b.Digest))
+	})
 	return documents, nil
+}
+
+// titleAmbiguousDigests maps each of the owner's digests that statistics report
+// under several titles to those titles, distinct and in byte order. A digest
+// whose titles differ only in case, accents or an edition suffix is left out.
+func titleAmbiguousDigests(ctx context.Context, q *sqlcgen.Queries, owner string) (map[string][]string, error) {
+	rows, err := q.ListMultiDocumentStatisticsTitles(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	byDigest := map[string][]string{}
+	for _, row := range rows {
+		byDigest[row.DocumentDigest] = append(byDigest[row.DocumentDigest], row.Title)
+	}
+	ambiguous := map[string][]string{}
+	for digest, titles := range byDigest {
+		if domain.TitlesAmbiguous(titles) {
+			ambiguous[digest] = domain.DistinctTitles(titles)
+		}
+	}
+	return ambiguous, nil
+}
+
+// digestTitleAmbiguous reports whether statistics report the owner's digest
+// under several titles.
+func digestTitleAmbiguous(ctx context.Context, q *sqlcgen.Queries, owner, digest string) (bool, error) {
+	titles, err := q.ListStatisticsDocumentTitles(ctx, sqlcgen.ListStatisticsDocumentTitlesParams{Owner: owner, Document: digest})
+	if err != nil {
+		return false, err
+	}
+	return domain.TitlesAmbiguous(titles), nil
 }
 
 // ResolveAmbiguousDocument links the owner's ambiguous digest to the Book they
 // chose as a confirmed link and records the stored push as the Book's report.
-// A digest nothing was pushed for or that was dismissed, one that fewer than two
-// Books carry, and a Book that does not carry it are ErrNotFound; a linked
+// For a digest several Books carry the Book must be one of them. For a digest
+// statistics report under several titles it is any Book in the owner's Reading.
+// A digest nothing was pushed for or that was dismissed, one that is ambiguous
+// neither way, and a Book that is not a valid choice are ErrNotFound; a linked
 // digest is domain.ErrDocumentAlreadyLinked and keeps its link.
 func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, digest, bookID string) (err error) {
 	if !validUUID(bookID) {
@@ -69,8 +119,13 @@ func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, dig
 	if err != nil {
 		return err
 	}
-	if carrying.CarryingBooks < 2 || !carrying.ChosenCarries {
-		return ErrNotFound
+	if carrying.CarryingBooks >= 2 {
+		// Several Books carry it: the learner chooses one of them.
+		if !carrying.ChosenCarries {
+			return ErrNotFound
+		}
+	} else if err := requireTitleAmbiguousChoice(ctx, q, owner, digest, bookID); err != nil {
+		return err
 	}
 	if err := linkDocument(ctx, q, owner, digest, bookID, domain.LinkConfirmed); err != nil {
 		return err
@@ -79,4 +134,25 @@ func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, dig
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// requireTitleAmbiguousChoice accepts the Book as the choice for a digest
+// fewer than two Books carry: the digest must be reported under several titles
+// and the Book must be in the owner's Reading. Anything else is ErrNotFound.
+func requireTitleAmbiguousChoice(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string) error {
+	ambiguous, err := digestTitleAmbiguous(ctx, q, owner, digest)
+	if err != nil {
+		return err
+	}
+	if !ambiguous {
+		return ErrNotFound
+	}
+	inReading, err := q.BookInOwnersReading(ctx, sqlcgen.BookInOwnersReadingParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return err
+	}
+	if !inReading {
+		return ErrNotFound
+	}
+	return nil
 }

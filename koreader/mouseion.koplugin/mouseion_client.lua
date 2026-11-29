@@ -73,18 +73,18 @@ local function isEnvelope(text)
     return type(decoded) == "table" and type(decoded.code) == "number" and type(decoded.message) == "string"
 end
 
---- Sends a batch of Lookups. Returns OK once Mouseion accepted it (every Lookup
---- in it stored or already stored), UNAUTHORIZED for a refused credential,
---- REJECTED when Mouseion refuses the batch itself (a 4xx other than 401, 408 or
---- 429 that carries Mouseion's error envelope, or a batch that cannot be encoded:
---- a resend cannot fix it), and UNREACHABLE for anything else, which keeps the
---- batch queued.
-function Client:sendLookups(batch)
+--- Sends a batch to path under /koreader/v1. Returns OK once Mouseion accepted
+--- it (everything in it stored or already stored), UNAUTHORIZED for a refused
+--- credential, REJECTED when Mouseion refuses the batch itself (a 4xx other than
+--- 401, 408 or 429 that carries Mouseion's error envelope, or a batch that cannot
+--- be encoded: a resend cannot fix it), and UNREACHABLE for anything else, which
+--- keeps the batch queued.
+local function sendBatch(self, path, batch)
     local body = Codec.encode(batch)
     if not body then
         return Client.REJECTED
     end
-    local ok, code, answer = pcall(request, self.settings:serverUrl() .. "/koreader/v1/lookups", self.settings:authHeaders(), body, SEND_TIMEOUT, SEND_MAX_TIME)
+    local ok, code, answer = pcall(request, self.settings:serverUrl() .. "/koreader/v1/" .. path, self.settings:authHeaders(), body, SEND_TIMEOUT, SEND_MAX_TIME)
     socketutil:reset_timeout() -- also when the request raised
     if not ok or type(code) ~= "number" then
         return Client.UNREACHABLE
@@ -107,6 +107,16 @@ function Client:sendLookups(batch)
         return Client.REJECTED
     end
     return Client.UNREACHABLE
+end
+
+--- Sends a batch of Lookups: see sendBatch for the outcomes.
+function Client:sendLookups(batch)
+    return sendBatch(self, "lookups", batch)
+end
+
+--- Sends a batch of Page visits: see sendBatch for the outcomes.
+function Client:sendPageVisits(batch)
+    return sendBatch(self, "page-visits", batch)
 end
 
 return Client
