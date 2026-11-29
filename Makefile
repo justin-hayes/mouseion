@@ -163,7 +163,7 @@ lint-go: go-tmp
 # same target when plugin files change.
 CALIBRE_PLUGIN_RUFF := 0.17.5
 CALIBRE_PLUGIN_PYTEST := 9.2.0
-CALIBRE_PLUGIN_UV := uv run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
+CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
 calibre-plugin-check:
 	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .

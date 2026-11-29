@@ -44,6 +44,3 @@ __pycache__/
 .ruff_cache/
 .venv/
 .tmp/
-__pycache__/
-.ruff_cache/
-.pytest_cache/
