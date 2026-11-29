@@ -161,6 +161,17 @@ type BookVisibility struct {
 	UpdatedAt time.Time
 }
 
+type CalibreLibrary struct {
+	ID         string
+	OwnerID    string
+	Name       string
+	Username   string
+	KeyHash    string
+	CreatedAt  time.Time
+	LastPushAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
 type Card struct {
 	ID             string
 	OwnerID        string

@@ -189,9 +189,12 @@ func DeviceKeyHash(key string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// deviceSlug lower-cases name to ASCII letters and digits joined by single
-// hyphens, at most deviceSlugLength characters, falling back to "device".
-func deviceSlug(name string) string {
+// deviceSlug is credentialSlug with the fallback "device".
+func deviceSlug(name string) string { return credentialSlug(name, "device") }
+
+// credentialSlug lower-cases name to ASCII letters and digits joined by single
+// hyphens, at most deviceSlugLength characters, falling back to fallback.
+func credentialSlug(name, fallback string) string {
 	var b strings.Builder
 	pendingHyphen := false
 	for _, r := range strings.ToLower(name) {
@@ -210,7 +213,7 @@ func deviceSlug(name string) string {
 		slug = strings.TrimRight(slug[:deviceSlugLength], "-")
 	}
 	if slug == "" {
-		return "device"
+		return fallback
 	}
 	return slug
 }

@@ -152,6 +152,8 @@ type Querier interface {
 	// translations from, empty when it has none. Study reads it to freeze a
 	// representative sentence's passage with the word's material (ADR 0138).
 	GetBookTranslationPin(ctx context.Context, arg GetBookTranslationPinParams) (string, error)
+	// Any Calibre library with the username, revoked ones included; the auth service decides.
+	GetCalibreLibraryByUsername(ctx context.Context, username string) (GetCalibreLibraryByUsernameRow, error)
 	GetCatalogEntryCoverForRetrieval(ctx context.Context, arg GetCatalogEntryCoverForRetrievalParams) (GetCatalogEntryCoverForRetrievalRow, error)
 	GetCatalogEntryCoverResource(ctx context.Context, arg GetCatalogEntryCoverResourceParams) (GetCatalogEntryCoverResourceRow, error)
 	GetCatalogueAliasBookForUpdate(ctx context.Context, arg GetCatalogueAliasBookForUpdateParams) (string, error)
@@ -295,6 +297,10 @@ type Querier interface {
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookMembership(ctx context.Context, arg InsertBookMembershipParams) error
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
+	// Calibre libraries and their credentials (ADR 0144, spec #2934). Every list
+	// query is scoped to the owner; the key hash never leaves the database in a list.
+	// Stores a new Calibre library. A taken username violates calibre_libraries_username_key.
+	InsertCalibreLibrary(ctx context.Context, arg InsertCalibreLibraryParams) (InsertCalibreLibraryRow, error)
 	InsertCatalogueEntryAlias(ctx context.Context, arg InsertCatalogueEntryAliasParams) error
 	InsertConstructionOccurrence(ctx context.Context, arg InsertConstructionOccurrenceParams) error
 	// Read next never freezes a vocabulary snapshot (ADR 0136 §4), so the row names
@@ -346,6 +352,8 @@ type Querier interface {
 	ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error)
 	ListBookDispositions(ctx context.Context, ownerID string) ([]ListBookDispositionsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
+	// The owner's Calibre libraries, revoked ones included, oldest first.
+	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)
 	ListCatalogueEntries(ctx context.Context, arg ListCatalogueEntriesParams) ([]ListCatalogueEntriesRow, error)
 	// The learner's active Books linked by catalog-entry alias, keyed by the entry

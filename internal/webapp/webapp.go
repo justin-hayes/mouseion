@@ -148,6 +148,13 @@ type DevicesStore interface {
 	RevokeDevice(context.Context, string, string) error
 }
 
+// CalibreLibrariesStore issues and lists the learner's Calibre libraries;
+// *auth.CalibreService satisfies it.
+type CalibreLibrariesStore interface {
+	IssueCalibreLibrary(context.Context, string, string) (auth.CalibreCredential, error)
+	ListCalibreLibraries(context.Context, string) ([]domain.CalibreLibrary, error)
+}
+
 // JobsStore provides the one Book preparation list the jobs surface shows.
 type JobsStore interface {
 	ListBookPreparationJobs(context.Context, string) ([]domain.BookPreparationJob, error)
@@ -157,18 +164,19 @@ type JobsStore interface {
 // application, one interface per learner surface. Production supplies one
 // persistence store to every field; overlapping method sets are intentional.
 type StoreDependencies struct {
-	Shell         ShellStore
-	MyBooks       MyBooksStore
-	Positions     ReadingPositionStore
-	Reading       ReadingStore
-	Vocabulary    VocabularyStore
-	Catalogs      CatalogsStore
-	CatalogCovers CatalogEntryCoverStore
-	CatalogueAdd  CatalogueAddStore
-	CatalogueRead CatalogueReadStore
-	Jobs          JobsStore
-	Study         StudyStore
-	Devices       DevicesStore
+	Shell            ShellStore
+	MyBooks          MyBooksStore
+	Positions        ReadingPositionStore
+	Reading          ReadingStore
+	Vocabulary       VocabularyStore
+	Catalogs         CatalogsStore
+	CatalogCovers    CatalogEntryCoverStore
+	CatalogueAdd     CatalogueAddStore
+	CatalogueRead    CatalogueReadStore
+	Jobs             JobsStore
+	Study            StudyStore
+	Devices          DevicesStore
+	CalibreLibraries CalibreLibrariesStore
 }
 
 type csrfFailureContextKey struct{}
@@ -369,6 +377,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /devices", h.user(http.HandlerFunc(h.devices)))
 	h.mux.Handle("POST /devices", h.user(http.HandlerFunc(h.addDevice)))
 	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
+	h.mux.Handle("POST /devices/calibre-libraries", h.user(http.HandlerFunc(h.addCalibreLibrary)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
 	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))
 	h.mux.Handle("POST /catalogs/sources", h.user(http.HandlerFunc(h.createConnection)))

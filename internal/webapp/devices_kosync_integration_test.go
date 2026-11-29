@@ -62,6 +62,7 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 	bob := createAccount(t, ctx, store, "kosync-bob", "bob-password")
 	deps := storeDependencies(store)
 	deps.Devices = devices
+	deps.CalibreLibraries = auth.NewCalibreService(store)
 	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
 	// The outer mux of cmd/server: /kosync/ beside the session-authenticated web app.
 	h := http.NewServeMux()

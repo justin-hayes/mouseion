@@ -53,6 +53,7 @@ func devicesFixtureSession(t *testing.T, store auth.DeviceStore) (http.Handler, 
 	t.Helper()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
 		s.Store.Devices = auth.NewDeviceService(store)
+		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore())
 	})
 	return h, cookies, csrf
 }
