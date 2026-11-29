@@ -463,6 +463,11 @@ type Querier interface {
 	// may have arrived since.
 	ListBookLookupsToResolve(ctx context.Context, arg ListBookLookupsToResolveParams) ([]ListBookLookupsToResolveRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
+	// The occurrence each of the Book's Lookups resolved to against the Book's
+	// current analysis, with the analyzer's facts and any learner decision on it, so
+	// the caller counts the Lookups by effective vocabulary identity. A Lookup with
+	// no resolution, an unresolved one or a stale one is not listed.
+	ListBookResolvedLookupOccurrences(ctx context.Context, arg ListBookResolvedLookupOccurrencesParams) ([]ListBookResolvedLookupOccurrencesRow, error)
 	// Up to two distinct Books of the owner with a content revision, current or
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.

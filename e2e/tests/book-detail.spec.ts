@@ -55,6 +55,9 @@ test('Book detail hosts the analysis actions and lists the Book words by Study s
   await expect(table.getByRole('columnheader', { name: 'Study state' })).toBeVisible();
   await expect(table.locator('[data-study-state]')).toHaveText(['Not yet introduced', 'Mature', 'In study']);
   await expect(words).not.toContainText(/\b(Known|Reserved|Unknown)\b/);
+  // A word the learner looked up while reading is marked with how often; the others are not.
+  await expect(table.locator('[data-looked-up]')).toHaveText(['looked up 3×']);
+  await expect(table.getByRole('row').filter({ hasText: 'lesen' }).locator('[data-looked-up]')).toBeVisible();
   // The list edits nothing: its only form is the GET prefix search.
   await expect(words.locator('form')).toHaveCount(1);
   await expect(words.locator('form[method="post"]')).toHaveCount(0);
