@@ -463,6 +463,13 @@ function Mouseion:flushStatistics(force)
         return not force and self.now() - started >= FLUSH_BUDGET
     end
     local ok = pcall(function()
+        local start = self.settings:readTable(self:statisticsKey())
+        if start.rowid > 0 and Statistics.cursorIntact(statisticsPath(), start) == false then
+            -- The learner reset the statistics: the row at the cursor is gone or
+            -- another row reuses its rowid. Send it all again; the server counts
+            -- each visit once. What Mouseion already holds stays.
+            self.settings:saveTable(self:statisticsKey(), { rowid = 0 })
+        end
         while true do
             local cursor = self.settings:readTable(self:statisticsKey())
             local chunk = Statistics.read(statisticsPath(), cursor.rowid, STATISTICS_BATCH_SIZE, history)
