@@ -134,8 +134,9 @@ Lookup.
 The queue file survives closing or restarting KOReader, so Lookups made offline
 are sent later. The plugin also sends when the device resumes and when Wi-Fi
 connects, each once the reader is idle, and never asks to turn Wi-Fi on. A send
-waits at most 3 seconds to connect and 6 in all, so an unreachable Mouseion
-cannot hold up reading. After a network failure the automatic sends back off,
+request waits at most 3 seconds per network step and 6 in all, and an
+automatic send stops after about 10 seconds and goes on when the reader is
+idle again, so an unreachable or slow Mouseion cannot hold up reading. After a network failure the automatic sends back off,
 from 1 minute doubling to 15, until a send succeeds or Wi-Fi reconnects. What
 happens to a queued Lookup depends on the answer:
 
@@ -143,8 +144,9 @@ happens to a queued Lookup depends on the answer:
 - Network failure, `5xx`, `408` or `429`: kept for the next send.
 - `401`: kept, and the menu reports that Mouseion refused the username or
   password.
-- Any other `4xx`: Mouseion will never accept it, so a refused batch is split,
-  and a Lookup refused on its own is dropped and written to KOReader's log.
+- `400`, `413` or `422`: Mouseion will never accept it, so a refused batch is
+  split, and a Lookup refused on its own is dropped and written to KOReader's
+  log. Any other `4xx` keeps the Lookups.
 
 **Tools > Mouseion** shows how many Lookups are waiting. **Send now** sends them
 at once, ignoring the backoff, and says whether Mouseion accepted them, refused

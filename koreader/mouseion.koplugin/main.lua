@@ -81,6 +81,7 @@ function Mouseion:addToMainMenu(menu_items)
 end
 
 function Mouseion:showSettings()
+    self.auth_refused = false -- the learner is about to change the credential
     local dialog
     dialog = MultiInputDialog:new{
         title = _("Mouseion"),
@@ -251,6 +252,7 @@ local function deliver(self, events)
     end
     if outcome == Client.REJECTED then
         require("logger").warn("Mouseion: dropped a lookup the server refused:", tostring(events[1].word))
+        self.dropped = (self.dropped or 0) + 1
     end
     if outcome == Client.OK or outcome == Client.REJECTED then
         self.queue:remove(#events)
@@ -262,6 +264,9 @@ end
 --- doubling from the first to the last, so repeated triggers do not keep
 --- blocking the reader while Mouseion is unreachable.
 local BACKOFF_FIRST, BACKOFF_LAST = 60, 15 * 60
+--- An automatic send stops after this many seconds and goes on when the reader
+--- is next idle, so a long queue or a slow server cannot hold the reader.
+local FLUSH_BUDGET = 10
 
 --- Sends the queued Lookups in batches while the network is up. An event leaves
 --- the queue only once Mouseion settled its batch; a network failure or a
@@ -276,12 +281,18 @@ function Mouseion:flush(force)
         return nil
     end
     self.flushing = true
+    self.dropped = 0
+    local started = self.now()
     local outcome = Client.OK
     local ok = pcall(function()
         while self.queue:count() > 0 do
             outcome = deliver(self, self.queue:peek(BATCH_SIZE))
             if outcome ~= Client.OK and outcome ~= Client.REJECTED then
                 return
+            end
+            if not force and self.queue:count() > 0 and self.now() - started >= FLUSH_BUDGET then
+                self:scheduleFlush()
+                break
             end
         end
         outcome = Client.OK
@@ -327,7 +338,9 @@ function Mouseion:sendNow()
     end
     local outcome = self:flush(true)
     local text
-    if outcome == Client.OK or outcome == Client.REJECTED then
+    if (outcome == Client.OK or outcome == Client.REJECTED) and (self.dropped or 0) > 0 then
+        text = _("Lookups sent to Mouseion. Some were refused and dropped; see KOReader's log.")
+    elseif outcome == Client.OK or outcome == Client.REJECTED then
         text = _("Lookups sent to Mouseion.")
     elseif outcome == Client.UNAUTHORIZED then
         text = _("Mouseion refused the username or password. The lookups stay queued.")

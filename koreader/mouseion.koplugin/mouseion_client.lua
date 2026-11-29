@@ -64,8 +64,8 @@ end
 
 --- Sends a batch of Lookups. Returns OK once Mouseion accepted it (every Lookup
 --- in it stored or already stored), UNAUTHORIZED for a refused credential,
---- REJECTED when Mouseion refuses the batch itself (a 4xx that a resend cannot
---- fix), and UNREACHABLE for anything else, which keeps the batch queued.
+--- REJECTED when Mouseion refuses the batch itself (400, 413 or 422: a resend cannot
+--- fix it), and UNREACHABLE for anything else, which keeps the batch queued.
 function Client:sendLookups(batch)
     local body = Codec.encode(batch)
     if not body then
@@ -82,8 +82,10 @@ function Client:sendLookups(batch)
     if code == 200 then
         return Client.OK
     end
-    -- 408 and 429 ask for a retry; any other 4xx will never be accepted.
-    if code >= 400 and code < 500 and code ~= 408 and code ~= 429 then
+    -- Only the refusals of a batch's content drop it. Other statuses (a 404 from
+    -- a wrong address or an older server, a proxy's 403) say nothing about the
+    -- Lookups, so they stay queued.
+    if code == 400 or code == 413 or code == 422 then
         return Client.REJECTED
     end
     return Client.UNREACHABLE

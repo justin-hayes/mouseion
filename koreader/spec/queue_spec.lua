@@ -172,7 +172,50 @@ describe("the offline queue", function()
         assert.equals(0, #stubs.warnings)
     end)
 
+    it("keeps the events when the server does not know the route", function()
+        enqueue(2)
+        stubs.response = { code = 404, body = "" }
+        plugin:flush()
+        assert.equals(2, plugin.queue:count())
+        assert.equals(1, #stubs.requests)
+    end)
+
+    it("says when Send now dropped refused Lookups", function()
+        enqueue(1)
+        stubs.response = { code = 400, body = "{}" }
+        sendNow()
+        assert.matches("refused and dropped", stubs.shown[1].text)
+    end)
+
+    it("replays the multibatch fixture's batches as the queue builds them", function()
+        local file = assert(io.open("contract/lookups_multibatch.json", "r"))
+        local fixture = assert(json.decode(file:read("*a")))
+        file:close()
+        local Batch = require("mouseion_batch")
+        local events = {}
+        for _, batch in ipairs(fixture.setup) do
+            for _, lookup in ipairs(batch.lookups) do
+                table.insert(events, { digest = lookup.digest, word = lookup.word, selection = lookup.selection,
+                    context_before = lookup.context_before, context_after = lookup.context_after,
+                    looked_up_at = lookup.looked_up_at, title = "Faust", authors = "Johann Wolfgang von Goethe" })
+            end
+        end
+        assert.same(fixture.setup[1], Batch.build({ events[1], events[2] }))
+        assert.same(fixture.setup[2], Batch.build({ events[3], events[4] }))
+    end)
+
     describe("not blocking the reader", function()
+        it("stops an automatic send after its time budget and goes on when idle", function()
+            enqueue(120)
+            plugin.now = function() clock = clock + 6 return clock end
+            plugin:flush()
+            assert.equals(2, #stubs.requests)
+            assert.equals(20, plugin.queue:count())
+            assert.equals(1, #stubs.scheduled)
+            plugin:flush(true)
+            assert.equals(0, plugin.queue:count())
+        end)
+
         it("gives up on a send within seconds", function()
             enqueue(1)
             plugin:flush()
