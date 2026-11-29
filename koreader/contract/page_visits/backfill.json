@@ -1,0 +1,49 @@
+{
+  "setup": [],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe",
+        "language": "de",
+        "pages": 300
+      },
+      {
+        "digest": "fedcba9876543210fedcba9876543210",
+        "title": "Romeo und Julia",
+        "authors": "Shakespeare",
+        "language": "de",
+        "pages": 120
+      }
+    ],
+    "visits": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "page": 1,
+        "total_pages": 300,
+        "start": 1700000000,
+        "duration": 60
+      },
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "page": 2,
+        "total_pages": 300,
+        "start": 1700000060,
+        "duration": 40
+      },
+      {
+        "digest": "fedcba9876543210fedcba9876543210",
+        "page": 7,
+        "total_pages": 120,
+        "start": 1710000000,
+        "duration": 25
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "accepted": 3,
+    "duplicates": 0
+  }
+}

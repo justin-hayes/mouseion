@@ -204,8 +204,14 @@ count.
   turns, on close and on suspend, so a row can arrive with a start time older
   than rows already sent. The plugin therefore reads past the SQLite rowid of the
   last row Mouseion settled, kept per server and username, and moves it only once
-  the server accepts a batch. On the first connection for a server and username
-  it starts at the highest rowid, so only visits written from then on are sent.
+  the server accepts a batch.
+- **Backfill.** On the first connection for a server and username the cursor
+  starts at rowid 0, so the learner's whole statistics history is sent, in
+  batches of 500 under the same queue and network rules as live visits. Later
+  connections continue from the cursor. An interrupted backfill resumes from the
+  last accepted batch, and a batch sent twice records each visit once, so years
+  of earlier reading reach Mouseion without duplicates. The backfill waits for a
+  readable statistics database and tries again on a later connection otherwise.
 - **When.** On resume, on network connected, on **Send now**, and a few seconds
   after a document closes and after the device suspends, so KOReader has written
   its rows first. It never reads during a page turn and never turns Wi-Fi on.
