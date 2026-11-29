@@ -246,3 +246,24 @@ func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
 
 	assert.Contains(t, s.aliceDetail(t, ""), "2 h")
 }
+
+func TestReadingDaysAreListedAndPagedOnBookDetail(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.carryAndPush(t)
+	visits := make([]string, 0, 12)
+	for day := range 12 {
+		visits = append(visits, visit(lookupsDigest, day+1, 1790000000+day*86400, 600))
+	}
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visits...))
+	require.Equal(t, http.StatusOK, status, body)
+
+	first := s.aliceDetail(t, "")
+	assert.Contains(t, first, `<strong data-reading-days-count>12</strong>`)
+	assert.Equal(t, bookReadingDaysPageSize, strings.Count(first, "data-reading-day>"))
+	assert.Contains(t, first, "Next")
+
+	second := s.aliceDetail(t, "?reading_days=2")
+	assert.Equal(t, 2, strings.Count(second, "data-reading-day>"))
+	assert.Contains(t, second, "Previous")
+	assert.NotContains(t, second, ">Next<")
+}

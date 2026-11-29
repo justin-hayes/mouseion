@@ -20,6 +20,9 @@ templ BookReadingTime(view bookReadingTimeView) {
 				<strong><time data-reading-time-total datetime={ readingDurationISO(view.Time.Total) }>{ readingDuration(view.Time.Total) }</time></strong>
 				on KOReader.
 			</p>
+			if view.DaysFailed {
+				<p role="alert">The Reading days could not be loaded. Reload the page to try again.</p>
+			}
 			if view.Days.Count > 0 {
 				<p>
 					You read it on <strong data-reading-days-count>{ strconv.Itoa(view.Days.Count) }</strong>

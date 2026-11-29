@@ -64,6 +64,9 @@ type bookReadingTimeView struct {
 	// Failed is set when the Reading time could not be read, so the section says
 	// so instead of the whole Book page failing.
 	Failed bool
+	// DaysFailed is set when only the Reading days could not be read: the Reading
+	// time still shows, and the list says it could not be loaded.
+	DaysFailed bool
 }
 
 // loadBookReadingTime reads the Book's Reading time and the page of its
@@ -87,7 +90,7 @@ func (h *Handler) loadBookReadingTime(r *http.Request, owner, bookID string) boo
 	days, err := h.services.Store.ReadingTime.BookReadingDays(r.Context(), owner, bookID, (number-1)*bookReadingDaysPageSize, bookReadingDaysPageSize)
 	if err != nil {
 		log.Printf("mouseion: read Reading days of Book %s: %v", bookID, err)
-		return bookReadingTimeView{Failed: true}
+		return bookReadingTimeView{Time: readingTime, DaysFailed: true}
 	}
 	return bookReadingTimeView{Time: readingTime, Days: days, Number: number, BookID: bookID}
 }

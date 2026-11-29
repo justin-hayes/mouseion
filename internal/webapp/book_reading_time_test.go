@@ -129,5 +129,7 @@ func TestBookDetailKeepsServingWhenTheReadingDaysCannotBeRead(t *testing.T) {
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
 
 	require.Equal(t, http.StatusOK, response.Code)
-	assert.Contains(t, response.Body.String(), "The Reading time could not be loaded")
+	body := response.Body.String()
+	assert.Contains(t, body, "The Reading days could not be loaded")
+	assert.Contains(t, body, "1 h", "the Reading time still shows")
 }
