@@ -86,7 +86,7 @@ DELETE FROM document_links
    AND document_digest = sqlc.arg('document')
    AND how = 'confirmed';
 
--- name: DeleteProgressSyncReportsForDocument :execrows
+-- name: DeleteDevicePositionReportsForDocument :execrows
 -- Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
 -- no digest and other digests' reports differ, so neither matches.
 DELETE FROM reading_position_reports

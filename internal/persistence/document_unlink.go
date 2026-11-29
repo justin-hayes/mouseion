@@ -53,7 +53,7 @@ func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, diges
 	if deleted == 0 {
 		return ErrNotFound
 	}
-	if _, err := q.DeleteProgressSyncReportsForDocument(ctx, sqlcgen.DeleteProgressSyncReportsForDocumentParams{Owner: owner, Book: bookID, Document: digest}); err != nil {
+	if _, err := q.DeleteDevicePositionReportsForDocument(ctx, sqlcgen.DeleteDevicePositionReportsForDocumentParams{Owner: owner, Book: bookID, Document: digest}); err != nil {
 		return err
 	}
 	// The Lookups stay under the digest, but no longer resolve against this

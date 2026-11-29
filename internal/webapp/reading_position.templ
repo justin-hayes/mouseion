@@ -44,9 +44,9 @@ templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 				· in <span data-reading-chapter>{ position.Chapter.Label() }</span>
 			}
 			if position.Source == domain.PositionSourceProgressSync {
-				· from { devicePositionName(position) }, <time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
+				· from { devicePositionName(position) }, @devicePositionAge(position, now)
 			} else if position.Source == domain.PositionSourceStatistics {
-				· from { devicePositionName(position) } statistics, <time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
+				· from { devicePositionName(position) } statistics, @devicePositionAge(position, now)
 			} else {
 				· entered <time datetime={ position.RecordedAt.Format("2006-01-02") }>{ position.RecordedAt.Format("January 2, 2006") }</time>
 				if position.Source == domain.PositionSourceManual {
@@ -55,6 +55,11 @@ templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 			}
 		</p>
 	}
+}
+
+// devicePositionAge is how long ago a device or statistics report was recorded.
+templ devicePositionAge(position *domain.ReadingPosition, now time.Time) {
+	<time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
 }
 
 // ReadingPositionForm records a page of a page count, or a percentage. A page

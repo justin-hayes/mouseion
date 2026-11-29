@@ -131,6 +131,9 @@ type Querier interface {
 	// about to replace. The content revision it names is not touched.
 	DeleteCurrentLibraryFile(ctx context.Context, arg DeleteCurrentLibraryFileParams) (string, error)
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
+	// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
+	// no digest and other digests' reports differ, so neither matches.
+	DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error)
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
 	// Withdraws the Book's latest Position report when it is manual, in one
 	// statement so a concurrent entry cannot make it delete an older report.
@@ -142,9 +145,6 @@ type Querier interface {
 	// Deletes one progress_sync report of the owner's Book, the replaced latest
 	// report of a thinned push. A manual report is never deleted here.
 	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
-	// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
-	// no digest and other digests' reports differ, so neither matches.
-	DeleteProgressSyncReportsForDocument(ctx context.Context, arg DeleteProgressSyncReportsForDocumentParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
 	// Deletes the Book's statistics report of the digest for the Reading day, the
