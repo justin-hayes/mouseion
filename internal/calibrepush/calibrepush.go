@@ -34,12 +34,13 @@ const (
 	MaxEPUBBytes = int64(512 << 20)
 	// maxMetadataBytes bounds the JSON metadata part on its own.
 	maxMetadataBytes = int64(1 << 20)
-	// maxCoverBytes bounds the cover part before normalization (ADR 0077); a
-	// larger cover is dropped.
-	maxCoverBytes = int64(10 << 20)
-	// maxBodyMargin is added to the EPUB limit to bound the whole body, for the
-	// other parts.
-	maxBodyMargin = int64(8 << 20)
+	// maxCoverBytes is the most a cover image may be before normalization, as
+	// for a Catalog cover (ADR 0077: 8 MiB); a larger cover is dropped.
+	maxCoverBytes = int64(8 << 20)
+	// maxBodyMargin is added to the EPUB limit to bound the whole body: room
+	// for the metadata and a cover at their limits, so a cover within its
+	// limit never trips the body bound.
+	maxBodyMargin = maxMetadataBytes + maxCoverBytes + 1<<20
 	epubMimetype  = "application/epub+zip"
 
 	// authorSeparator joins Calibre's authors into the Book's author display value.

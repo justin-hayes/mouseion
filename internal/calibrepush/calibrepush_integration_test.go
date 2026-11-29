@@ -529,8 +529,14 @@ func TestPushStoresTheCoverNormalizedAndKeepsItWhenALaterPushHasNone(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, detail.Cover)
 
-	// The same Book arrives through a second push path: the handler only saves
-	// a cover it received, so a push without one leaves this one.
+	// A repeat push of the same Calibre book without a cover leaves it.
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+	require.Equal(t, http.StatusConflict, again.Code)
+	kept, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, stored.ContentHash, kept.ContentHash)
+
+	// A later cover replaces it.
 	require.NoError(t, f.store.SaveBookPushedCover(ctx, f.alice.ID, bookID, domain.PushedCover{MediaType: "image/png", ContentHash: "replacement", Bytes: []byte("x"), Width: 1, Height: 1}))
 	replaced, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
@@ -538,7 +544,7 @@ func TestPushStoresTheCoverNormalizedAndKeepsItWhenALaterPushHasNone(t *testing.
 }
 
 func TestAnUnusableCoverIsDroppedAndThePushStillSucceeds(t *testing.T) {
-	large := make([]byte, 10<<20+1)
+	large := make([]byte, 8<<20+1)
 	for name, cover := range map[string][]byte{
 		"undecodable": []byte("definitely not an image"),
 		"oversize":    large,
