@@ -54,6 +54,27 @@ function Mouseion:addToMainMenu(menu_items)
                 end,
             },
             {
+                text_func = function()
+                    local waiting = string.format(_("Lookups waiting: %d"), self.queue:count())
+                    if self.auth_refused then
+                        return waiting .. _(" (username or password refused)")
+                    end
+                    return waiting
+                end,
+                keep_menu_open = true,
+                enabled_func = function() return false end,
+            },
+            {
+                text = _("Send now"),
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    self:sendNow()
+                    if touchmenu_instance then
+                        touchmenu_instance:updateItems()
+                    end
+                end,
+            },
+            {
                 text = _("Plugin version: ") .. Version,
                 enabled = false,
             },
@@ -62,6 +83,7 @@ function Mouseion:addToMainMenu(menu_items)
 end
 
 function Mouseion:showSettings()
+    self.auth_refused = false -- the learner is about to change the credential
     local dialog
     dialog = MultiInputDialog:new{
         title = _("Mouseion"),
@@ -253,24 +275,119 @@ function Mouseion:scheduleFlush()
     UIManager:scheduleIn(IDLE_SECONDS, self.flush_callback)
 end
 
+--- Sends the batch and removes what Mouseion settled. A refused batch is
+--- split so one bad Lookup does not take the good ones with it; a Lookup it
+--- refuses on its own is dropped and logged. Returns OK, REJECTED (a single
+--- Lookup was dropped), UNAUTHORIZED or UNREACHABLE.
+local function deliver(self, events)
+    local outcome = self.client:sendLookups(Batch.build(events))
+    if outcome == Client.REJECTED and #events > 1 then
+        for _, event in ipairs(events) do
+            local single = deliver(self, { event })
+            if single ~= Client.OK and single ~= Client.REJECTED then
+                return single
+            end
+        end
+        return Client.OK
+    end
+    if outcome == Client.REJECTED then
+        require("logger").warn("Mouseion: dropped a lookup the server refused:", tostring(events[1].word))
+        self.dropped = (self.dropped or 0) + 1
+    end
+    if outcome == Client.OK or outcome == Client.REJECTED then
+        self.queue:remove(#events)
+    end
+    return outcome
+end
+
+--- Seconds to wait before the next automatic send after a network failure:
+--- doubling from the first to the last, so repeated triggers do not keep
+--- blocking the reader while Mouseion is unreachable.
+local BACKOFF_FIRST, BACKOFF_LAST = 60, 15 * 60
+--- An automatic send stops after this many seconds and goes on when the reader
+--- is next idle, so a long queue or a slow server cannot hold the reader.
+local FLUSH_BUDGET = 10
+
 --- Sends the queued Lookups in batches while the network is up. An event leaves
---- the queue only once Mouseion accepted its batch; anything else keeps it. It
---- never asks to turn Wi-Fi on.
-function Mouseion:flush()
-    if self.flushing or not self.settings:isConfigured() or not NetworkMgr:isConnected() then
-        return
+--- the queue only once Mouseion settled its batch; a network failure or a
+--- refused credential keeps it. It never asks to turn Wi-Fi on. After a network
+--- failure the automatic triggers wait out a backoff; force (Send now) does not.
+--- Returns the outcome, or nil when nothing was attempted.
+function Mouseion:flush(force)
+    if self.flushing or self.queue:count() == 0 or not self.settings:isConfigured() or not NetworkMgr:isConnected() then
+        return nil
+    end
+    if not force and self.retry_at and self.now() < self.retry_at then
+        return nil
     end
     self.flushing = true
-    pcall(function()
+    self.dropped = 0
+    local started = self.now()
+    local outcome = Client.OK
+    local ok = pcall(function()
         while self.queue:count() > 0 do
-            local events = self.queue:peek(BATCH_SIZE)
-            if self.client:sendLookups(Batch.build(events)) ~= Client.OK then
+            outcome = deliver(self, self.queue:peek(BATCH_SIZE))
+            if outcome ~= Client.OK and outcome ~= Client.REJECTED then
                 return
             end
-            self.queue:remove(#events)
+            if not force and self.queue:count() > 0 and self.now() - started >= FLUSH_BUDGET then
+                self:scheduleFlush()
+                break
+            end
         end
+        outcome = Client.OK
     end)
     self.flushing = false
+    if not ok then
+        outcome = Client.UNREACHABLE
+    end
+    self.auth_refused = outcome == Client.UNAUTHORIZED
+    if outcome == Client.UNREACHABLE then
+        self.backoff = math.min((self.backoff or BACKOFF_FIRST / 2) * 2, BACKOFF_LAST)
+        self.retry_at = self.now() + self.backoff
+    else
+        self.backoff, self.retry_at = nil, nil
+    end
+    return outcome
+end
+
+--- Wi-Fi came up: a fresh chance, so the backoff is forgotten.
+function Mouseion:onNetworkConnected()
+    self.backoff, self.retry_at = nil, nil
+    self:scheduleFlush()
+end
+
+--- The device woke up: send what is waiting once the reader is idle.
+function Mouseion:onResume()
+    self:scheduleFlush()
+end
+
+--- The menu's Send now: tries even during a backoff and says what happened.
+function Mouseion:sendNow()
+    if not self.settings:isConfigured() then
+        UIManager:show(InfoMessage:new{ text = _("Enter the server address, username and password in Settings first.") })
+        return
+    end
+    if self.queue:count() == 0 then
+        UIManager:show(InfoMessage:new{ text = _("No lookups are waiting.") })
+        return
+    end
+    if not NetworkMgr:isConnected() then
+        UIManager:show(InfoMessage:new{ text = _("Wi-Fi is off. The lookups stay queued until it is on.") })
+        return
+    end
+    local outcome = self:flush(true)
+    local text
+    if (outcome == Client.OK or outcome == Client.REJECTED) and (self.dropped or 0) > 0 then
+        text = _("Lookups sent to Mouseion. Some were refused and dropped; see KOReader's log.")
+    elseif outcome == Client.OK or outcome == Client.REJECTED then
+        text = _("Lookups sent to Mouseion.")
+    elseif outcome == Client.UNAUTHORIZED then
+        text = _("Mouseion refused the username or password. The lookups stay queued.")
+    else
+        text = _("Could not reach Mouseion. The lookups stay queued.")
+    end
+    UIManager:show(InfoMessage:new{ text = text })
 end
 
 function Mouseion:onReaderReady()
