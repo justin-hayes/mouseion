@@ -1,0 +1,42 @@
+{
+  "setup": [],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe",
+        "language": "de",
+        "pages": 300
+      }
+    ],
+    "visits": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "page": 12,
+        "total_pages": 300,
+        "start": 1790000000,
+        "duration": 45
+      },
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "page": 13,
+        "total_pages": 300,
+        "start": 1790000045,
+        "duration": 30
+      },
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "page": 12,
+        "total_pages": 300,
+        "start": 1790000100,
+        "duration": 20
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "accepted": 3,
+    "duplicates": 0
+  }
+}

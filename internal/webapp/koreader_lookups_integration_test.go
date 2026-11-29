@@ -74,7 +74,7 @@ func newLookupsSetup(t *testing.T) *lookupsSetup {
 	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
 	mux := http.NewServeMux()
 	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
-	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store))
+	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store, store))
 	mux.Handle("/", web)
 	s.h = mux
 	s.aliceCookies, _ = loginCookies(t, s.h, "lookups-alice", "alice-password")

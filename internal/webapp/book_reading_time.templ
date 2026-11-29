@@ -1,0 +1,23 @@
+package webapp
+
+// BookReadingTime shows the Book's Reading time: the time KOReader's Page
+// visits add up to over the Book's linked documents, as hours and minutes. It
+// shows nothing when the Book has no Page visits. Reading time is a signal
+// only: nothing here changes Study. A failed read says so in place of the time.
+templ BookReadingTime(view bookReadingTimeView) {
+	if view.Failed {
+		<section id="book-detail-reading-time" class="reading-note book-reading-time" aria-labelledby="book-detail-reading-time-heading">
+			<h2 id="book-detail-reading-time-heading">Reading time</h2>
+			<p role="alert">The Reading time could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
+		</section>
+	} else if view.Time.Visits > 0 {
+		<section id="book-detail-reading-time" class="reading-note book-reading-time" aria-labelledby="book-detail-reading-time-heading">
+			<h2 id="book-detail-reading-time-heading">Reading time</h2>
+			<p>
+				You have read this Book for
+				<strong><time data-reading-time-total datetime={ readingDurationISO(view.Time.Total) }>{ readingDuration(view.Time.Total) }</time></strong>
+				on KOReader.
+			</p>
+		</section>
+	}
+}

@@ -22,4 +22,26 @@ function Batch.build(events)
     return { documents = documents, lookups = lookups }
 end
 
+--- The batch POST /koreader/v1/page-visits takes from statistics visits: the
+--- visits, and each document they name once per title and authors, as KOReader's
+--- statistics keep them. A visit carries its document's fields.
+function Batch.buildPageVisits(visits)
+    local documents, sent, seen = {}, {}, {}
+    for _, visit in ipairs(visits) do
+        local key = visit.digest .. "\0" .. visit.title .. "\0" .. visit.authors
+        if not seen[key] then
+            seen[key] = true
+            table.insert(documents, {
+                digest = visit.digest, title = visit.title, authors = visit.authors,
+                language = visit.language, pages = visit.pages,
+            })
+        end
+        table.insert(sent, {
+            digest = visit.digest, page = visit.page, total_pages = visit.total_pages,
+            start = visit.start, duration = visit.duration,
+        })
+    end
+    return { documents = documents, visits = sent }
+end
+
 return Batch

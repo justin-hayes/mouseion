@@ -1,0 +1,89 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
+)
+
+// RecordPageVisits stores the batch's Page visits under the owner's Document
+// digests on behalf of the Device, in one transaction. A visit with the same
+// digest, page and start as one already stored is a duplicate and stores
+// nothing. The batch's documents are registered first, as for Lookups, so a
+// document seen only through statistics is listed as Unlinked, and each
+// document's statistics are kept. A visit of a digest the owner dismissed is
+// dropped and counted as accepted, so the plugin does not resend it. Visits
+// need no Document link: they follow the digest, so unlinking moves no data.
+func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID string, batch domain.PageVisitBatch, at time.Time) (receipt domain.PageVisitReceipt, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return domain.PageVisitReceipt{}, err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
+		return domain.PageVisitReceipt{}, err
+	}
+	if err := upsertStatisticsDocuments(ctx, q, ownerID, batch.Documents, at); err != nil {
+		return domain.PageVisitReceipt{}, err
+	}
+	dismissed := map[string]bool{}
+	for _, v := range batch.Visits {
+		drop, err := digestDismissed(ctx, q, dismissed, ownerID, v.Digest)
+		if err != nil {
+			return domain.PageVisitReceipt{}, err
+		}
+		if drop {
+			receipt.Accepted++
+			continue
+		}
+		stored, err := q.InsertPageVisit(ctx, sqlcgen.InsertPageVisitParams{
+			Owner: ownerID, Document: v.Digest, Device: deviceID, Page: v.Page, TotalPages: v.TotalPages,
+			StartedAt: v.Start, DurationSeconds: v.Duration, ReceivedAt: at,
+		})
+		if err != nil {
+			return domain.PageVisitReceipt{}, err
+		}
+		if stored == 0 {
+			receipt.Duplicates++
+		} else {
+			receipt.Accepted++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.PageVisitReceipt{}, err
+	}
+	return receipt, nil
+}
+
+// BookReadingTime is the owner's Book's Reading time over its linked digests,
+// and how many Page visits it sums.
+func (s *PostgresStore) BookReadingTime(ctx context.Context, ownerID, bookID string) (domain.BookReadingTime, error) {
+	row, err := s.queries().BookReadingSeconds(ctx, sqlcgen.BookReadingSecondsParams{Owner: ownerID, Book: bookID})
+	if err != nil {
+		return domain.BookReadingTime{}, err
+	}
+	return domain.BookReadingTime{Total: time.Duration(row.Seconds) * time.Second, Visits: int(row.Visits)}, nil
+}
+
+// upsertStatisticsDocuments keeps what statistics know of each document, in
+// digest order so two batches that overlap lock rows alike.
+func upsertStatisticsDocuments(ctx context.Context, q *sqlcgen.Queries, owner string, documents []domain.PageVisitDocument, at time.Time) error {
+	sorted := slices.SortedFunc(slices.Values(documents), func(a, b domain.PageVisitDocument) int {
+		return strings.Compare(a.Digest, b.Digest)
+	})
+	for _, d := range sorted {
+		if err := q.UpsertStatisticsDocument(ctx, sqlcgen.UpsertStatisticsDocumentParams{
+			Owner: owner, Document: d.Digest, Title: d.Title, Authors: d.Authors, Language: d.Language, Pages: d.Pages, SeenAt: at,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

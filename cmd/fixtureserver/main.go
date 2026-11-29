@@ -55,6 +55,7 @@ func main() {
 	}
 	seedUnlinkedDocuments(store)
 	seedBookLookups(store)
+	seedBookReadingTime(store)
 	seedChapterPosition(store)
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
@@ -65,7 +66,7 @@ func main() {
 	}
 	books := fixtureBooksStore{Store: store}
 	catalogueSync := fixtures.NewCatalogueSync(store)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, ReadingTime: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -280,4 +281,16 @@ func seedNeedsTextPosition(store *fixtures.Store) {
 	if err := store.LinkUnlinkedDocument(context.Background(), fixtures.OwnerID, needsTextDocument, "fixture-read-history"); err != nil {
 		log.Fatalf("link the needs-text document: %v", err)
 	}
+}
+
+// seedBookReadingTime gives a fixture Book Page visits from a linked Document,
+// so Book detail shows its Reading time as hours and minutes. It is the Book
+// that has the Lookups, so the sections are seen together.
+func seedBookReadingTime(store *fixtures.Store) {
+	now := time.Now().UTC().Truncate(time.Second)
+	visits := make([]domain.PageVisit, 0, 3)
+	for i, seconds := range []int{3000, 1800, 900} {
+		visits = append(visits, domain.PageVisit{Page: i + 1, TotalPages: 300, Start: now.Add(-time.Duration(i+1) * time.Hour), Duration: seconds})
+	}
+	store.SeedBookPageVisits(fixtures.OwnerID, fixtures.LemmaFlagBookID, "22222222222222222222222222222222", "Fixture Boox", visits)
 }

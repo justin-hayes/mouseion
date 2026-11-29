@@ -44,6 +44,17 @@ function Settings:saveNumber(key, value)
     self.store:flush()
 end
 
+--- A table kept under key (nil when never saved).
+function Settings:readTable(key)
+    return self.store:readSetting(key)
+end
+
+--- Saves a table under key and writes the file.
+function Settings:saveTable(key, value)
+    self.store:saveSetting(key, value)
+    self.store:flush()
+end
+
 --- True when the address and the credential are all filled in.
 function Settings:isConfigured()
     return self:serverUrl() ~= "" and self:username() ~= "" and self:password() ~= ""

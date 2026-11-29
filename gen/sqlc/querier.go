@@ -39,6 +39,9 @@ type Querier interface {
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
 	// Whether the Book is the learner's Current reading in a language other than the given one.
 	BookIsCurrentReadingInOtherLanguage(ctx context.Context, arg BookIsCurrentReadingInOtherLanguageParams) (bool, error)
+	// The Book's Reading time in seconds: the durations of the Page visits of its
+	// linked digests, and how many visits there are.
+	BookReadingSeconds(ctx context.Context, arg BookReadingSecondsParams) (BookReadingSecondsRow, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
 	CatalogueIndexBackfillBlocked(ctx context.Context) (bool, error)
 	// Replaces the Book of the language's current reading.
@@ -381,6 +384,11 @@ type Querier interface {
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
+	// Page visits (ADR 0143, spec #2908): the statistics the KOReader plugin sends,
+	// keyed by Document digest. Every query is scoped to the owner.
+	// Stores one Page visit. The same owner, digest, page and start is a duplicate
+	// and stores nothing, so zero rows affected means a duplicate.
+	InsertPageVisit(ctx context.Context, arg InsertPageVisitParams) (int64, error)
 	InsertPendingLibraryFile(ctx context.Context, arg InsertPendingLibraryFileParams) (string, error)
 	InsertPreviouslyReadImport(ctx context.Context, arg InsertPreviouslyReadImportParams) (InsertPreviouslyReadImportRow, error)
 	InsertProcessingHistory(ctx context.Context, arg InsertProcessingHistoryParams) error
@@ -893,6 +901,9 @@ type Querier interface {
 	UpsertReferenceTranslation(ctx context.Context, arg UpsertReferenceTranslationParams) error
 	// Immutable source revisions and extracted EPUB-unit snapshots.
 	UpsertSourceMaterialForExtractedUnits(ctx context.Context, arg UpsertSourceMaterialForExtractedUnitsParams) (UpsertSourceMaterialForExtractedUnitsRow, error)
+	// Records what statistics know of a document: the same title and authors again
+	// refreshes the language, page count and last-seen time.
+	UpsertStatisticsDocument(ctx context.Context, arg UpsertStatisticsDocumentParams) error
 	// Records that a scan of the word found no unassessed candidate. A later scan
 	// replaces the time; a word that is not the owner's records nothing.
 	UpsertStudyFluencyScan(ctx context.Context, arg UpsertStudyFluencyScanParams) error

@@ -2,6 +2,8 @@
 local Limits = {}
 
 Limits.WORD, Limits.SELECTION, Limits.CONTEXT = 256, 1024, 2048
+--- A document's title and authors, and its language, in a Page visit batch.
+Limits.TITLE, Limits.LANGUAGE = 1024, 64
 
 --- text cut to at most limit characters (UTF-8 aware), so a long selection is
 --- shortened instead of refused by the server's bounds.

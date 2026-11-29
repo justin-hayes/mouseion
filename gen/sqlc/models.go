@@ -956,6 +956,18 @@ type OpdsConnection struct {
 	OwnerID           pgtype.UUID
 }
 
+type PageVisit struct {
+	ID              string
+	OwnerID         string
+	DocumentDigest  string
+	DeviceID        string
+	Page            int
+	TotalPages      int
+	StartedAt       time.Time
+	DurationSeconds int
+	ReceivedAt      time.Time
+}
+
 type PrimaryGoal struct {
 	OwnerID    string
 	BookID     string
@@ -1223,6 +1235,17 @@ type SourceStructureCheck struct {
 	Outcome                string
 	ResultIdentity         string
 	CheckedAt              time.Time
+}
+
+type StatisticsDocument struct {
+	ID             string
+	OwnerID        string
+	DocumentDigest string
+	Title          string
+	Authors        string
+	Language       string
+	Pages          int
+	LastSeenAt     time.Time
 }
 
 type StudyAlreadyKnownEvent struct {

@@ -199,6 +199,9 @@ type StoreDependencies struct {
 	PushProvenance   BookPushProvenanceStore
 	// Lookups lists the Lookups of a Book's linked digests on Book detail.
 	Lookups BookLookupsStore
+	// ReadingTime reads a Book's Reading time from its linked digests' Page
+	// visits on Book detail.
+	ReadingTime BookReadingTimeStore
 }
 
 type csrfFailureContextKey struct{}
