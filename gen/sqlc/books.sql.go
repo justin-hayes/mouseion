@@ -8,6 +8,8 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const bookEverCurrentReading = `-- name: BookEverCurrentReading :one
@@ -94,6 +96,10 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
        ))::boolean AS ever_current_reading
      , COALESCE(ru.definition_key, '')::text AS reading_unit_key
      , COALESCE(w.definition_key, '')::text AS work_key
+     , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
+     , COALESCE(pos.fraction, 0)::float8 AS position_fraction
+     , COALESCE(pos.source, '')::text AS position_source
+     , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
      , COALESCE(w.title, '')::text AS work_title
      , COALESCE(w.author, '')::text AS work_author
      , COALESCE(w.greek_title, '')::text AS greek_title
@@ -116,6 +122,13 @@ LEFT JOIN LATERAL (
     FROM reading_history h
     WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id
  ) history ON true
+LEFT JOIN LATERAL (
+    SELECT r.fraction, r.source, r.recorded_at
+    FROM reading_position_reports r
+    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
+    ORDER BY r.recorded_at DESC, r.id DESC
+    LIMIT 1
+ ) pos ON true
 WHERE e.book_owner_id = $1
   AND (
     $2::text = ''
@@ -185,6 +198,10 @@ type BrowseMyBooksEvidenceRow struct {
 	EverCurrentReading      bool
 	ReadingUnitKey          string
 	WorkKey                 string
+	HasReadingPosition      bool
+	PositionFraction        float64
+	PositionSource          string
+	PositionRecordedAt      time.Time
 	WorkTitle               string
 	WorkAuthor              string
 	GreekTitle              string
@@ -254,6 +271,10 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 			&i.EverCurrentReading,
 			&i.ReadingUnitKey,
 			&i.WorkKey,
+			&i.HasReadingPosition,
+			&i.PositionFraction,
+			&i.PositionSource,
+			&i.PositionRecordedAt,
 			&i.WorkTitle,
 			&i.WorkAuthor,
 			&i.GreekTitle,
@@ -393,8 +414,30 @@ func (q *Queries) GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookC
 
 const getMyBookDetail = `-- name: GetMyBookDetail :one
 SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.book_language_state, e.book_language_tag, e.book_created_at, e.book_updated_at, e.source_id, e.source_owner_id, e.source_language, e.source_identifier, e.source_title, e.source_media_type, e.source_content_hash, e.source_content_digest, e.source_content_revision_id, e.source_content_snapshot_id, e.source_digest_version, e.source_created_at, e.acquired, e.analysis_status, e.analysis_state, e.analysis_run_id, e.corpus_id, e.analysis_job_id, e.book_author, e.book_cover_state, e.book_cover_width, e.book_cover_height
+     , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
+     , COALESCE(pos.fraction, 0)::float8 AS position_fraction
+     , COALESCE(pos.source, '')::text AS position_source
+     , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
+     , pos.page AS position_page
+     , pos.page_count AS position_page_count
+     , COALESCE(remembered.page_count, 0)::integer AS remembered_page_count
 FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
+LEFT JOIN LATERAL (
+    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count
+    FROM reading_position_reports r
+    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
+    ORDER BY r.recorded_at DESC, r.id DESC
+    LIMIT 1
+ ) pos ON true
+LEFT JOIN LATERAL (
+    SELECT r.page_count
+    FROM reading_position_reports r
+    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
+      AND r.source = 'manual' AND r.page_count IS NOT NULL
+    ORDER BY r.recorded_at DESC, r.id DESC
+    LIMIT 1
+ ) remembered ON true
 WHERE e.book_owner_id = $1 AND (e.book_id = $2 OR EXISTS (
   SELECT 1 FROM source_materials requested_source
   WHERE requested_source.owner_id::text = e.book_owner_id
@@ -410,40 +453,60 @@ type GetMyBookDetailParams struct {
 	ID    string
 }
 
-func (q *Queries) GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (MyBooksEvidence, error) {
+type GetMyBookDetailRow struct {
+	MyBooksEvidence     MyBooksEvidence
+	HasReadingPosition  bool
+	PositionFraction    float64
+	PositionSource      string
+	PositionRecordedAt  time.Time
+	PositionPage        pgtype.Int4
+	PositionPageCount   pgtype.Int4
+	RememberedPageCount int
+}
+
+// The Reading position and the remembered page count load here, in the same
+// query, so a Book costs no extra read for them.
+func (q *Queries) GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (GetMyBookDetailRow, error) {
 	row := q.db.QueryRow(ctx, getMyBookDetail, arg.Owner, arg.ID)
-	var i MyBooksEvidence
+	var i GetMyBookDetailRow
 	err := row.Scan(
-		&i.BookID,
-		&i.BookOwnerID,
-		&i.BookTitle,
-		&i.BookMetadataProvenance,
-		&i.BookLanguageState,
-		&i.BookLanguageTag,
-		&i.BookCreatedAt,
-		&i.BookUpdatedAt,
-		&i.SourceID,
-		&i.SourceOwnerID,
-		&i.SourceLanguage,
-		&i.SourceIdentifier,
-		&i.SourceTitle,
-		&i.SourceMediaType,
-		&i.SourceContentHash,
-		&i.SourceContentDigest,
-		&i.SourceContentRevisionID,
-		&i.SourceContentSnapshotID,
-		&i.SourceDigestVersion,
-		&i.SourceCreatedAt,
-		&i.Acquired,
-		&i.AnalysisStatus,
-		&i.AnalysisState,
-		&i.AnalysisRunID,
-		&i.CorpusID,
-		&i.AnalysisJobID,
-		&i.BookAuthor,
-		&i.BookCoverState,
-		&i.BookCoverWidth,
-		&i.BookCoverHeight,
+		&i.MyBooksEvidence.BookID,
+		&i.MyBooksEvidence.BookOwnerID,
+		&i.MyBooksEvidence.BookTitle,
+		&i.MyBooksEvidence.BookMetadataProvenance,
+		&i.MyBooksEvidence.BookLanguageState,
+		&i.MyBooksEvidence.BookLanguageTag,
+		&i.MyBooksEvidence.BookCreatedAt,
+		&i.MyBooksEvidence.BookUpdatedAt,
+		&i.MyBooksEvidence.SourceID,
+		&i.MyBooksEvidence.SourceOwnerID,
+		&i.MyBooksEvidence.SourceLanguage,
+		&i.MyBooksEvidence.SourceIdentifier,
+		&i.MyBooksEvidence.SourceTitle,
+		&i.MyBooksEvidence.SourceMediaType,
+		&i.MyBooksEvidence.SourceContentHash,
+		&i.MyBooksEvidence.SourceContentDigest,
+		&i.MyBooksEvidence.SourceContentRevisionID,
+		&i.MyBooksEvidence.SourceContentSnapshotID,
+		&i.MyBooksEvidence.SourceDigestVersion,
+		&i.MyBooksEvidence.SourceCreatedAt,
+		&i.MyBooksEvidence.Acquired,
+		&i.MyBooksEvidence.AnalysisStatus,
+		&i.MyBooksEvidence.AnalysisState,
+		&i.MyBooksEvidence.AnalysisRunID,
+		&i.MyBooksEvidence.CorpusID,
+		&i.MyBooksEvidence.AnalysisJobID,
+		&i.MyBooksEvidence.BookAuthor,
+		&i.MyBooksEvidence.BookCoverState,
+		&i.MyBooksEvidence.BookCoverWidth,
+		&i.MyBooksEvidence.BookCoverHeight,
+		&i.HasReadingPosition,
+		&i.PositionFraction,
+		&i.PositionSource,
+		&i.PositionRecordedAt,
+		&i.PositionPage,
+		&i.PositionPageCount,
+		&i.RememberedPageCount,
 	)
 	return i, err
 }

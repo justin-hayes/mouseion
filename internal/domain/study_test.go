@@ -14,28 +14,16 @@ func studyID(lemma string) StudyItem {
 func TestOrderStudyStream(t *testing.T) {
 	tests := []struct {
 		name  string
-		boost bool
 		input []StudyCandidate
 		want  []string
 	}{
 		{name: "empty", input: nil, want: []string{}},
 		{
-			name:  "below target the current reading comes first by its own count, then To Read frequency",
-			boost: true,
+			name: "To Read frequency decides, whatever the Current reading is",
 			input: []StudyCandidate{
 				{StudyItem: studyID("alpha"), ToReadOccurrences: 90},
-				{StudyItem: studyID("beta"), InCurrentReading: true, CurrentReadingOccurrences: 3, ToReadOccurrences: 100},
-				{StudyItem: studyID("gamma"), InCurrentReading: true, CurrentReadingOccurrences: 7, ToReadOccurrences: 8},
-				{StudyItem: studyID("delta"), ToReadOccurrences: 120},
-			},
-			want: []string{"gamma/NOUN/", "beta/NOUN/", "delta/NOUN/", "alpha/NOUN/"},
-		},
-		{
-			name: "at or above target, or with no current reading, To Read frequency decides",
-			input: []StudyCandidate{
-				{StudyItem: studyID("alpha"), ToReadOccurrences: 90},
-				{StudyItem: studyID("beta"), InCurrentReading: true, CurrentReadingOccurrences: 3, ToReadOccurrences: 100},
-				{StudyItem: studyID("gamma"), InCurrentReading: true, CurrentReadingOccurrences: 7, ToReadOccurrences: 8},
+				{StudyItem: studyID("beta"), ToReadOccurrences: 100},
+				{StudyItem: studyID("gamma"), ToReadOccurrences: 8},
 				{StudyItem: studyID("delta"), ToReadOccurrences: 120},
 			},
 			want: []string{"delta/NOUN/", "beta/NOUN/", "alpha/NOUN/", "gamma/NOUN/"},
@@ -62,7 +50,7 @@ func TestOrderStudyStream(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			input := append([]StudyCandidate(nil), test.input...)
-			ordered := OrderStudyStream(input, test.boost)
+			ordered := OrderStudyStream(input, nil)
 			got := make([]string, 0, len(ordered))
 			for _, candidate := range ordered {
 				got = append(got, candidate.CanonicalLemma+"/"+candidate.UPOS+"/"+candidate.LexicalDiscriminator)
@@ -71,57 +59,6 @@ func TestOrderStudyStream(t *testing.T) {
 			assert.Equal(t, test.input, input, "the input slice is not reordered")
 		})
 	}
-}
-
-func TestStudyReadingCoverageBoundaryAtTargetCoverage(t *testing.T) {
-	assert.InDelta(t, 0.98, StudyTargetCoverage, 0)
-	cases := []struct {
-		name                string
-		active              bool
-		inStudy, analyzable int64
-		boost               bool
-	}{
-		{"just below 98%", true, 97, 100, true},
-		{"just below 98% of a large Book", true, 9799, 10000, true},
-		{"exactly 98%", true, 98, 100, false},
-		{"exactly 98% of a large Book", true, 9800, 10000, false},
-		{"just above 98%", true, 99, 100, false},
-		{"fully covered", true, 100, 100, false},
-		{"nothing in study", true, 0, 100, true},
-		{"no current reading", false, 0, 0, false},
-		{"no analyzable tokens", true, 0, 0, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			coverage := StudyReadingCoverage{Active: c.active, InStudyTokens: c.inStudy, AnalyzableTokens: c.analyzable}
-			assert.Equal(t, c.boost, coverage.BoostsCurrentReading())
-		})
-	}
-}
-
-func TestNewStudyReadingCoverageCountsInStudyAndMatureWordsOfTheBook(t *testing.T) {
-	vocabulary := ProjectedCorpusVocabulary{
-		Ready:      true,
-		Statistics: &AnalysisStatistics{AnalyzableTokenCount: 100},
-		Lemmas: []LemmaOccurrence{
-			{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 60},
-			{Language: "de", CanonicalLemma: "hund", UPOS: "NOUN", OccurrenceCount: 30},
-			{Language: "de", CanonicalLemma: "katze", UPOS: "NOUN", OccurrenceCount: 10},
-		},
-	}
-	progress := []StudyProgress{
-		{StudyItem: studyID("haus")},
-		{StudyItem: studyID("hund"), Withdrawn: true},
-		{StudyItem: IdiomItem("de", "katze")},
-	}
-	coverage := NewStudyReadingCoverage(vocabulary, progress)
-	assert.Equal(t, StudyReadingCoverage{Active: true, InStudyTokens: 60, AnalyzableTokens: 100}, coverage, "a withdrawn word and an Idiom add nothing")
-	assert.True(t, coverage.BoostsCurrentReading())
-
-	vocabulary.Ready = false
-	assert.Equal(t, StudyReadingCoverage{}, NewStudyReadingCoverage(vocabulary, progress), "counts not ready: no coverage, no boost")
-	vocabulary.Ready, vocabulary.Statistics = true, nil
-	assert.Equal(t, StudyReadingCoverage{}, NewStudyReadingCoverage(vocabulary, progress))
 }
 
 func TestStudyPreparationTargets(t *testing.T) {
@@ -205,26 +142,20 @@ func TestStudyMaterialRetriesANoDictionaryEntryOmissionOnlyAgainstAnotherDiction
 }
 
 func TestOrderStudyStreamRanksWordsAndIdiomsTogether(t *testing.T) {
-	idiom := func(headword string, current bool, count int64) StudyCandidate {
-		candidate := StudyCandidate{StudyItem: IdiomItem("de", headword), InCurrentReading: current, PersonalOccurrences: count}
-		if current {
-			candidate.CurrentReadingOccurrences = count
-		}
-		return candidate
+	idiom := func(headword string, count int64) StudyCandidate {
+		return StudyCandidate{StudyItem: IdiomItem("de", headword), PersonalOccurrences: count}
 	}
-	word := func(lemma string, current bool, count int64) StudyCandidate {
-		return StudyCandidate{StudyItem: studyID(lemma), InCurrentReading: current, CurrentReadingOccurrences: count, ToReadOccurrences: count}
+	word := func(lemma string, count int64) StudyCandidate {
+		return StudyCandidate{StudyItem: studyID(lemma), ToReadOccurrences: count}
 	}
 	candidates := []StudyCandidate{
-		idiom("zz tie", false, 5),
-		word("zz tie", false, 5),
-		idiom("a tie", false, 5),
-		word("high", false, 50),
-		idiom("many", false, 80),
-		idiom("reading idiom", true, 1),
-		word("reading word", true, 2),
+		idiom("zz tie", 5),
+		word("zz tie", 5),
+		idiom("a tie", 5),
+		word("high", 50),
+		idiom("many", 80),
 	}
-	ordered := OrderStudyStream(candidates, false)
+	ordered := OrderStudyStream(candidates, nil)
 	got := make([]string, 0, len(ordered))
 	for _, candidate := range ordered {
 		got = append(got, candidate.ItemKind.String()+":"+candidate.CanonicalLemma)
@@ -232,23 +163,16 @@ func TestOrderStudyStreamRanksWordsAndIdiomsTogether(t *testing.T) {
 	assert.Equal(t, []string{
 		"idiom:many", "word:high", // by count, whatever the kind
 		"word:zz tie", "idiom:a tie", "idiom:zz tie", // a tie: kinds in a stable order, then keys
-		"word:reading word", "idiom:reading idiom", // the Current reading adds nothing without the boost
 	}, got)
-
-	boosted := OrderStudyStream(candidates, true)
-	assert.Equal(t, []string{"reading word", "reading idiom"}, []string{boosted[0].CanonicalLemma, boosted[1].CanonicalLemma},
-		"below target the Current reading's word and Idiom are first, by their count within it")
-	assert.Equal(t, []string{"many", "high"}, []string{boosted[2].CanonicalLemma, boosted[3].CanonicalLemma},
-		"everything else follows by Corpus count")
 }
 
 func TestIdiomStudyCandidatesCarryTheirCorpusCount(t *testing.T) {
 	candidates := IdiomStudyCandidates("de", []IdiomCandidateCount{
-		{Headword: "mit dem haus", Candidates: 4, Books: 2, InCurrentReading: true, CurrentReadingCandidates: 3},
+		{Headword: "mit dem haus", Candidates: 4, Books: 2},
 		{Headword: "gone", Candidates: 0},
 	})
 	require.Len(t, candidates, 1, "a headword with no candidates is not one")
-	assert.Equal(t, StudyCandidate{StudyItem: IdiomItem("de", "mit dem haus"), InCurrentReading: true, PersonalOccurrences: 4, CurrentReadingOccurrences: 3}, candidates[0])
+	assert.Equal(t, StudyCandidate{StudyItem: IdiomItem("de", "mit dem haus"), PersonalOccurrences: 4}, candidates[0])
 }
 
 func TestStudyPreparationTargetsCountIdiomsInTheWindow(t *testing.T) {

@@ -14,16 +14,31 @@ import (
 // (ADR 0088).
 type StudyStore interface { //nolint:interfacebloat // the Study page's store is one seam over progress, batches, grades, corrections, Fluency and reports
 	CountStudyMaterial(ctx context.Context, owner, language string) (domain.StudyMaterialCounts, error)
-	// ListStudyCandidates is the fact a batch is chosen from; the domain orders
+	// GetStudyStream is what orders the stream preparation and batches are chosen
+	// from: the candidates and the Current reading's coverage; the domain orders
 	// them. ListCurrentStudyMaterial, with it, is in StudyCorrectionsStore.
-	ListStudyCandidates(ctx context.Context, owner, language string) ([]domain.StudyCandidate, error)
-	// ListStudyCandidatesAmong is the same fact for the given identities only,
+	GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error)
+	// GetStudyStreamAmong is the same fact for the given identities only,
 	// without reading the library's other candidates.
-	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
-	// GetStudyReadingCoverage is the Current reading's coverage toward Target
-	// coverage, which decides whether its words come first in the stream.
-	GetStudyReadingCoverage(ctx context.Context, owner, language string) (domain.StudyReadingCoverage, error)
+	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	// StartStudyBoost records a Boost of the Book: up to domain.BoostSize of its
+	// most frequent items not in study, held or on its other active Boosts. A
+	// refusal is a domain.ErrBoost* error and records nothing. idiomIndexVersion
+	// is empty when the Boost lists words only.
+	StartStudyBoost(ctx context.Context, owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error)
+	// ListStudyBoostsForBook is the Book's active Boosts, most recent first,
+	// with how many of each one's items are done. idiomsActive says whether a
+	// language's Idiom switch is on: while it is off, the Boost's Idioms cannot
+	// be offered and count as done. A nil idiomsActive leaves every item as is.
+	ListStudyBoostsForBook(ctx context.Context, owner, bookID string, idiomsActive func(language string) bool) ([]domain.BoostProgress, error)
+	// ListStudyBoosts is the language's active Boosts, most recent first, with
+	// their Book's title and how many of each one's items are done, as for
+	// ListStudyBoostsForBook.
+	ListStudyBoosts(ctx context.Context, owner, language string, idiomsActive func(language string) bool) ([]domain.BoostProgress, error)
+	// EndStudyBoost ends the language's active Boost as removed and leaves Study
+	// progress alone. A Boost that is not active is domain.ErrNotFound.
+	EndStudyBoost(ctx context.Context, owner, language, boostID string, now time.Time) error
 	// CountStudyReviewsDue is how many reviews are still due on the Study day
 	// containing now: the count Today's finish line holds, read as one count.
 	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)
@@ -165,6 +180,9 @@ type Study interface {
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool
+	// IdiomIndexVersion is the Idiom index a Boost reads a Book's Idiom counts
+	// at, empty while the language's idiom switch is off.
+	IdiomIndexVersion(language string) string
 	IdiomCandidates(ctx context.Context, owner, language string) ([]domain.StudyCandidate, error)
 	// ReviewIdiom checks an Idiom in study against current evidence and applies
 	// what that requires; it reports whether the Idiom's progress or material

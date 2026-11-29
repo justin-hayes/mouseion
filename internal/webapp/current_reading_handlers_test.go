@@ -91,7 +91,6 @@ func TestMyBooksPinsTheCurrentReadingAboveItsBooks(t *testing.T) {
 	current.Book.Source.Language = "de"
 	current.Coverage = &domain.AnalysisCoverage{
 		AnalyzableTokenCount: 1000, MatureTokenCount: 925, InStudyTokenCount: 950,
-		ToTarget: domain.CoverageThreshold{TargetPercent: 98, LemmaCount: 1234, Reachable: true},
 	}
 	books := []domain.MyBook{{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}}}
 	var output bytes.Buffer
@@ -102,11 +101,11 @@ func TestMyBooksPinsTheCurrentReadingAboveItsBooks(t *testing.T) {
 	require.True(t, pinned >= 0 && other > pinned, "the Current reading is pinned above the Books: %s", html)
 	for _, want := range []string{
 		"data-current-reading-mature>92.5%</span>", "data-current-reading-in-study>95.0%</span>", "925 of 1,000 word occurrences are Mature.",
-		"About 1,234 more words to reach Target coverage (98%).",
 		`action="/reading/finish"`, `action="/reading/end"`,
 	} {
 		assert.Contains(t, html, want)
 	}
+	assert.NotContains(t, html, "Target coverage")
 	assert.NotContains(t, html, "/reading/switch", "Read next replaces Switch")
 }
 

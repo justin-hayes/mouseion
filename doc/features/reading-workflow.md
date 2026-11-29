@@ -2,7 +2,7 @@
 
 Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-11-28. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
 
-The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading only puts its words first in [Study](study.md) until it reaches Target coverage.
+The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
 
 ## Goal
 
@@ -21,8 +21,7 @@ language) and shows the others in neutral title order.
    Book to To Read. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
-   at the top with its progress toward Target coverage (Mature coverage,
-   in-study coverage and roughly how many words are left to introduce), then
+   at the top with its coverage (Mature coverage and in-study coverage), then
    **To Read**, then **Read**. The Current reading is also listed under To Read,
    labelled Currently reading. To Read is in title order. The optional **most
    readable** sort orders it by Mature coverage; the choice is kept in the
@@ -55,7 +54,8 @@ language) and shows the others in neutral title order.
    Book with nothing to do has no status line.
 7. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
-   update), shows its Book language, and lists the Book's words in a read-only list of the Book's words by Study state
+   update), shows its Book language, holds its **Reading position** section
+   (below), and lists the Book's words in a read-only list of the Book's words by Study state
    ([Vocabulary Browse and Concordance](vocabulary-browse-and-concordance.md)).
    `/reading?reading={bookID}`, an address of the retired working desk, goes to
    that Book's detail page, and the former `/library` address redirects to Reading.
@@ -69,6 +69,65 @@ The current product and architecture decisions are [ADR
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md).
 ADR 0072 records the superseded Goal/ordered-Journey model as historical
 context.
+
+## Reading position
+
+A Book in Reading has a **Reading position**: the learner's latest known place
+in it, a fraction of the whole Book. Each entry is a **Position report**, and
+the Reading position is the latest report by recorded time, with insertion order
+breaking a tie. A Book with no report shows **No position yet**, which is not
+0%. Terms are defined in [`CONTEXT.md`](../../CONTEXT.md).
+
+- **Entry.** On Book detail, any Book in Reading can take a position by page
+  and page count ("page 120 of 340") or by percentage, whatever its
+  disposition, analysis or Book language. The page count is at least 1 and the
+  page is from 0 to the page count; the fraction is `page / count`, cut off
+  (not rounded) at six decimals so it never rounds up a whole percent. The
+  percentage is from 0 to 100 with at most one decimal place. When both a page
+  and a percentage are given, the page wins. Entry is a CSRF-protected
+  `POST /library/books/{id}/position` that redirects back to Book detail with a
+  message. A refusal (nothing entered, a page without a page count, a page or
+  page count that is not a whole number, a page count below 1 or beyond nine
+  digits, a page below 0 or
+  past the page count, a percentage that is not a number or outside 0 to 100)
+  redirects with its reason and keeps the input in the form.
+- **Current reading.** The Current reading hero at the top of Reading shows the
+  full position (or **No position yet**) and the same compact form, with the
+  same fields and prefilled page count. It posts to the same route without a
+  return target, so a success message or a refusal reason, with the input kept,
+  comes back on Reading. Entering a position there changes neither the role
+  nor the disposition.
+- **Remembered page count.** The form offers the page count of the Book's latest
+  manual report that has one, which is not necessarily the latest report, so
+  after a percentage entry the earlier count is still offered. The learner can
+  change it, and the changed count is what is remembered next. A Book not in
+  Reading, or another learner's, is not found. The time recorded is when the
+  learner entered it; there is no backdating.
+- **List entries.** Reading shows the position on each To Read and Read entry
+  as a whole percentage ("35% read"), loaded in the same query as the Book.
+  A Book with no position shows nothing, never 0%. Removing a Book from Reading
+  keeps its reports, so the percentage returns when it is added back.
+- **Display.** The percentage is whole and rounded down, so 99.6% never reads as
+  100%. A report entered by page reads "35% · page 120 of 340 · entered
+  November 28, 2026 · entered by you"; a percentage entry shows no page. The
+  section shows the date entered (a `<time>` element, the same date
+  format as "Reading since") and "entered by you". A lower entry than before is
+  allowed and becomes the position.
+- **A signal only.** Recording a position never finishes, starts or ends a
+  reading and never changes a disposition or the Current reading, and 100% does
+  not finish a Book. Finish, End, Read next, Read again and Remove leave the
+  reports unchanged; reports belong to the Book, so they return if it is added
+  back.
+- **Undo last entry.** A learner who mistyped withdraws the latest report with
+  **Undo last entry** on Book detail, a CSRF-protected
+  `POST /library/books/{id}/position/withdraw` with no confirmation. It deletes
+  that report, so the previous one becomes the Reading position again, or **No
+  position yet** if there was none. Only the latest report, and only when it was
+  entered by hand, can be withdrawn; the button shows only then, and a refused
+  undo says why. No other report is ever removed.
+- **Stored per Book**, owner-scoped, never per language or per reading, and
+  every report is kept except the latest manual one, which Undo last entry can
+  withdraw.
 
 ## Interaction and recovery contract
 

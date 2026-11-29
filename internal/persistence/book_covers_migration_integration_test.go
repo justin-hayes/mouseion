@@ -4,11 +4,8 @@ package persistence
 
 import (
 	"context"
-	"errors"
 	"testing"
 
-	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
@@ -25,30 +22,12 @@ const (
 	bookCoverMigrationOwnerLabel = "cover-migration-owner"
 )
 
-// migrateThroughCatalogEntryCovers builds a database at the expand step, where
-// book_covers still holds per-Book image bytes.
-func migrateThroughCatalogEntryCovers(databaseURL string) (err error) {
-	source, err := iofs.New(migrations.FS, ".")
-	if err != nil {
-		return err
-	}
-	m, err := migrate.NewWithSourceInstance("iofs", source, databaseURL)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		sourceErr, databaseErr := m.Close()
-		err = errors.Join(err, sourceErr, databaseErr)
-	}()
-	return m.Migrate(catalogEntryCoversMigration)
-}
-
 // TestBookCoverBackfillCarriesExistingCoversThroughTheContract seeds per-Book
 // covers in every state, runs the backfill and the contract, and proves each
 // Book still resolves to what it showed before without any retrieval.
 func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) {
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, migrateThroughCatalogEntryCovers)
+	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
 	owner, err := store.CreateUser(ctx, bookCoverMigrationOwnerLabel, false)
 	require.NoError(t, err)
@@ -113,7 +92,7 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 // contract does not silently lose an available image that has nowhere to move.
 func TestBookCoverContractRefusesToDropImagesWithNoSelectedEntry(t *testing.T) {
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, migrateThroughCatalogEntryCovers)
+	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
 	owner, err := store.CreateUser(ctx, bookCoverMigrationOwnerLabel, false)
 	require.NoError(t, err)
@@ -125,15 +104,7 @@ func TestBookCoverContractRefusesToDropImagesWithNoSelectedEntry(t *testing.T) {
 	require.NoError(t, err)
 
 	moveApplicationMigrationsTo(t, databaseURL, catalogEntryCoverBackfill)
-	source, err := iofs.New(migrations.FS, ".")
-	require.NoError(t, err)
-	migrator, err := migrate.NewWithSourceInstance("iofs", source, databaseURL)
-	require.NoError(t, err)
-	err = migrator.Migrate(bookCoversContractMigration)
-	sourceErr, databaseErr := migrator.Close()
-	if closeErr := errors.Join(sourceErr, databaseErr); closeErr != nil {
-		t.Errorf("close migrator: %v", closeErr)
-	}
+	err = migrateApplicationTo(databaseURL, bookCoversContractMigration)
 	require.Error(t, err)
 	var remaining int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM book_covers WHERE state = 'available'`).Scan(&remaining))

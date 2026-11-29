@@ -124,8 +124,12 @@ type SourceMaterial struct {
 	ContentSnapshotID                                                                string
 	ContentDigest                                                                    string
 	ContentDigestVersion                                                             int
-	Content                                                                          []byte
-	CreatedAt                                                                        time.Time
+	// DocumentDigest is KOReader's partial MD5 of the Catalog file the content
+	// revision was acquired from (ADR 0142). It is input to a revision write
+	// and is empty when unknown.
+	DocumentDigest string
+	Content        []byte
+	CreatedAt      time.Time
 }
 
 // SourceMaterialSummary adds the learner-facing state and current-analysis
@@ -287,11 +291,7 @@ type AnalysisCoverage struct {
 	UnknownConcentration CoverageProjection
 	Projections          []CoverageProjection
 	Thresholds           []CoverageThreshold
-	// ToTarget is the fewest not-yet-in-study words, most frequent first, that
-	// bring the in-study share of the Book to Target coverage (ADR 0136 §2). It
-	// is Reachable only when study investment alone could get there.
-	ToTarget    CoverageThreshold
-	TextProfile *TextProfile
+	TextProfile          *TextProfile
 }
 
 // ConcordanceOccurrence is one exact-match token occurrence from a current

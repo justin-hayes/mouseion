@@ -16,6 +16,15 @@ type bookDetailView struct {
 	LanguageLabel string
 	// Words is nil when the Book has no chosen language, so no word list exists.
 	Words *bookWordsView
+	// Boosts are the Book's active Boosts with their progress, most recent
+	// first.
+	Boosts []domain.BoostProgress
+	// CanBoost offers the Boost action. Every Book in Reading offers it, so a
+	// refusal (no Book language, no current analysis) shows its reason.
+	CanBoost bool
+	// PositionInput fills the Reading position form: what the learner typed
+	// before a refusal, or the remembered page count.
+	PositionInput readingPositionInput
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
@@ -36,7 +45,12 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel}
+	boosts, err := h.loadBookBoosts(r, owner.ID, detail.Book.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount)}
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)
@@ -73,4 +87,14 @@ func redirectReadingToBookDetail(w http.ResponseWriter, r *http.Request) bool {
 	}
 	redirect(w, r, location)
 	return true
+}
+
+// withdrawReadingPositionURL is the route that undoes the last manual entry.
+func withdrawReadingPositionURL(bookID string) string {
+	return readingPositionURL(bookID) + "/withdraw"
+}
+
+// readingPositionURL is the route that records a Reading position for a Book.
+func readingPositionURL(bookID string) string {
+	return "/library/books/" + url.PathEscape(bookID) + "/position"
 }
