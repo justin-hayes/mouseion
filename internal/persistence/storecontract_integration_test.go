@@ -634,3 +634,7 @@ func (h *postgresHarness) RecordPageVisits(owner, deviceID string, batch domain.
 func (h *postgresHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {
 	return h.store.BookReadingTime(h.ctx, owner, bookID)
 }
+
+func (h *postgresHarness) BookReadingDays(owner, bookID string, offset, limit int) (domain.BookReadingDays, error) {
+	return h.store.BookReadingDays(h.ctx, owner, bookID, offset, limit)
+}

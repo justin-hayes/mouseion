@@ -8,7 +8,46 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const bookReadingDaySummary = `-- name: BookReadingDaySummary :one
+SELECT COUNT(DISTINCT d.day)::bigint AS days, MAX(d.day)::date AS last_day
+  FROM (SELECT ((p.started_at AT TIME ZONE $1::text) - make_interval(hours => $2::int))::date AS day
+          FROM page_visits p
+          JOIN document_links k ON k.owner_id = p.owner_id AND k.document_digest = p.document_digest
+         WHERE p.owner_id = $3::uuid
+           AND k.book_id = $4::uuid) d
+`
+
+type BookReadingDaySummaryParams struct {
+	Zone      string
+	StartHour int
+	Owner     string
+	Book      string
+}
+
+type BookReadingDaySummaryRow struct {
+	Days    int64
+	LastDay pgtype.Date
+}
+
+// How many Reading days the Book has and the latest. A Reading day is the
+// Berlin calendar date of the visit's start, shifted back by the Study day's
+// start hour, so a visit before that hour counts for the day before. Wall-clock
+// arithmetic on the local time keeps it right across daylight-saving changes.
+func (q *Queries) BookReadingDaySummary(ctx context.Context, arg BookReadingDaySummaryParams) (BookReadingDaySummaryRow, error) {
+	row := q.db.QueryRow(ctx, bookReadingDaySummary,
+		arg.Zone,
+		arg.StartHour,
+		arg.Owner,
+		arg.Book,
+	)
+	var i BookReadingDaySummaryRow
+	err := row.Scan(&i.Days, &i.LastDay)
+	return i, err
+}
 
 const bookReadingSeconds = `-- name: BookReadingSeconds :one
 SELECT COALESCE(SUM(p.duration_seconds), 0)::bigint AS seconds, COUNT(*)::bigint AS visits
@@ -75,6 +114,61 @@ func (q *Queries) InsertPageVisit(ctx context.Context, arg InsertPageVisitParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listBookReadingDays = `-- name: ListBookReadingDays :many
+SELECT d.day::date AS day, SUM(d.duration_seconds)::bigint AS seconds
+  FROM (SELECT ((p.started_at AT TIME ZONE $1::text) - make_interval(hours => $2::int))::date AS day,
+               p.duration_seconds
+          FROM page_visits p
+          JOIN document_links k ON k.owner_id = p.owner_id AND k.document_digest = p.document_digest
+         WHERE p.owner_id = $3::uuid
+           AND k.book_id = $4::uuid) d
+ GROUP BY d.day
+ ORDER BY d.day DESC
+ LIMIT $6::int OFFSET $5::int
+`
+
+type ListBookReadingDaysParams struct {
+	Zone      string
+	StartHour int
+	Owner     string
+	Book      string
+	RowOffset int
+	RowLimit  int
+}
+
+type ListBookReadingDaysRow struct {
+	Day     pgtype.Date
+	Seconds int64
+}
+
+// One page of the Book's Reading days, newest first, with each day's seconds.
+func (q *Queries) ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error) {
+	rows, err := q.db.Query(ctx, listBookReadingDays,
+		arg.Zone,
+		arg.StartHour,
+		arg.Owner,
+		arg.Book,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBookReadingDaysRow{}
+	for rows.Next() {
+		var i ListBookReadingDaysRow
+		if err := rows.Scan(&i.Day, &i.Seconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertStatisticsDocument = `-- name: UpsertStatisticsDocument :exec

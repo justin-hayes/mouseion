@@ -39,6 +39,11 @@ type Querier interface {
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
 	// Whether the Book is the learner's Current reading in a language other than the given one.
 	BookIsCurrentReadingInOtherLanguage(ctx context.Context, arg BookIsCurrentReadingInOtherLanguageParams) (bool, error)
+	// How many Reading days the Book has and the latest. A Reading day is the
+	// Berlin calendar date of the visit's start, shifted back by the Study day's
+	// start hour, so a visit before that hour counts for the day before. Wall-clock
+	// arithmetic on the local time keeps it right across daylight-saving changes.
+	BookReadingDaySummary(ctx context.Context, arg BookReadingDaySummaryParams) (BookReadingDaySummaryRow, error)
 	// The Book's Reading time in seconds: the durations of the Page visits of its
 	// linked digests, and how many visits there are.
 	BookReadingSeconds(ctx context.Context, arg BookReadingSecondsParams) (BookReadingSecondsRow, error)
@@ -454,6 +459,8 @@ type Querier interface {
 	// newest first. The caller asks for one row more than a page to know whether
 	// another page follows.
 	ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error)
+	// One page of the Book's Reading days, newest first, with each day's seconds.
+	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// Up to two distinct Books of the owner with a content revision, current or
 	// superseded, that carries the digest, in or out of Reading. Two are enough to

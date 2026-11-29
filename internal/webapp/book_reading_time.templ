@@ -1,5 +1,7 @@
 package webapp
 
+import "strconv"
+
 // BookReadingTime shows the Book's Reading time: the time KOReader's Page
 // visits add up to over the Book's linked documents, as hours and minutes. It
 // shows nothing when the Book has no Page visits. Reading time is a signal
@@ -18,6 +20,41 @@ templ BookReadingTime(view bookReadingTimeView) {
 				<strong><time data-reading-time-total datetime={ readingDurationISO(view.Time.Total) }>{ readingDuration(view.Time.Total) }</time></strong>
 				on KOReader.
 			</p>
+			if view.Days.Count > 0 {
+				<p>
+					You read it on <strong data-reading-days-count>{ strconv.Itoa(view.Days.Count) }</strong>
+					if view.Days.Count == 1 {
+						day,
+					} else {
+						days,
+					}
+					the last on <time data-reading-days-last datetime={ view.Days.Last }>{ readingDayDate(view.Days.Last) }</time>.
+					A day starts at 5:00 Berlin time.
+				</p>
+			}
+			if len(view.Days.Days) == 0 && view.Number > 1 {
+				<p>There are no Reading days on this page. <a href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, 1)) }>Back to the first page</a></p>
+			}
+			if len(view.Days.Days) > 0 {
+				<ol class="reading-position__links" data-reading-days>
+					for _, day := range view.Days.Days {
+						<li data-reading-day>
+							<time datetime={ day.Day }>{ readingDayDate(day.Day) }</time>
+							· <time data-reading-day-total datetime={ readingDurationISO(day.Total) }>{ readingDuration(day.Total) }</time>
+						</li>
+					}
+				</ol>
+			}
+			if view.Number > 1 || view.Days.More {
+				<nav aria-label="Reading day pages">
+					if view.Number > 1 {
+						<a class="btn btn-outline" href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, view.Number-1)) }>Previous</a>
+					}
+					if view.Days.More {
+						<a class="btn btn-outline" href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, view.Number+1)) }>Next</a>
+					}
+				</nav>
+			}
 		</section>
 	}
 }

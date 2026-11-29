@@ -72,6 +72,34 @@ func (s *PostgresStore) BookReadingTime(ctx context.Context, ownerID, bookID str
 	return domain.BookReadingTime{Total: time.Duration(row.Seconds) * time.Second, Visits: int(row.Visits)}, nil
 }
 
+// BookReadingDays is the owner's Book's Reading days over its linked digests:
+// limit days after skipping offset, newest first, with the day count and the
+// last day. The days are summed in SQL.
+func (s *PostgresStore) BookReadingDays(ctx context.Context, ownerID, bookID string, offset, limit int) (domain.BookReadingDays, error) {
+	q := s.queries()
+	summary, err := q.BookReadingDaySummary(ctx, sqlcgen.BookReadingDaySummaryParams{
+		Zone: domain.StudyTimeZone, StartHour: domain.StudyDayStartHour, Owner: ownerID, Book: bookID,
+	})
+	if err != nil {
+		return domain.BookReadingDays{}, err
+	}
+	days := domain.BookReadingDays{Count: int(summary.Days)}
+	if summary.LastDay.Valid {
+		days.Last = summary.LastDay.Time.Format(time.DateOnly)
+	}
+	rows, err := q.ListBookReadingDays(ctx, sqlcgen.ListBookReadingDaysParams{
+		Zone: domain.StudyTimeZone, StartHour: domain.StudyDayStartHour, Owner: ownerID, Book: bookID, RowLimit: limit + 1, RowOffset: offset,
+	})
+	if err != nil {
+		return domain.BookReadingDays{}, err
+	}
+	days.More = len(rows) > limit
+	for _, row := range rows[:min(len(rows), limit)] {
+		days.Days = append(days.Days, domain.ReadingDayTime{Day: row.Day.Time.Format(time.DateOnly), Total: time.Duration(row.Seconds) * time.Second})
+	}
+	return days, nil
+}
+
 // upsertStatisticsDocuments keeps what statistics know of each document, in
 // digest order so two batches that overlap lock rows alike.
 func upsertStatisticsDocuments(ctx context.Context, q *sqlcgen.Queries, owner string, documents []domain.PageVisitDocument, at time.Time) error {

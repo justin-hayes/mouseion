@@ -526,3 +526,7 @@ func (h *contractHarness) RecordPageVisits(owner, deviceID string, batch domain.
 func (h *contractHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {
 	return h.store.BookReadingTime(context.Background(), owner, bookID)
 }
+
+func (h *contractHarness) BookReadingDays(owner, bookID string, offset, limit int) (domain.BookReadingDays, error) {
+	return h.store.BookReadingDays(context.Background(), owner, bookID, offset, limit)
+}

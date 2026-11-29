@@ -25,3 +25,28 @@ SELECT COALESCE(SUM(p.duration_seconds), 0)::bigint AS seconds, COUNT(*)::bigint
   JOIN document_links k ON k.owner_id = p.owner_id AND k.document_digest = p.document_digest
  WHERE p.owner_id = sqlc.arg('owner')::uuid
    AND k.book_id = sqlc.arg('book')::uuid;
+
+-- name: BookReadingDaySummary :one
+-- How many Reading days the Book has and the latest. A Reading day is the
+-- Berlin calendar date of the visit's start, shifted back by the Study day's
+-- start hour, so a visit before that hour counts for the day before. Wall-clock
+-- arithmetic on the local time keeps it right across daylight-saving changes.
+SELECT COUNT(DISTINCT d.day)::bigint AS days, MAX(d.day)::date AS last_day
+  FROM (SELECT ((p.started_at AT TIME ZONE sqlc.arg('zone')::text) - make_interval(hours => sqlc.arg('start_hour')::int))::date AS day
+          FROM page_visits p
+          JOIN document_links k ON k.owner_id = p.owner_id AND k.document_digest = p.document_digest
+         WHERE p.owner_id = sqlc.arg('owner')::uuid
+           AND k.book_id = sqlc.arg('book')::uuid) d;
+
+-- name: ListBookReadingDays :many
+-- One page of the Book's Reading days, newest first, with each day's seconds.
+SELECT d.day::date AS day, SUM(d.duration_seconds)::bigint AS seconds
+  FROM (SELECT ((p.started_at AT TIME ZONE sqlc.arg('zone')::text) - make_interval(hours => sqlc.arg('start_hour')::int))::date AS day,
+               p.duration_seconds
+          FROM page_visits p
+          JOIN document_links k ON k.owner_id = p.owner_id AND k.document_digest = p.document_digest
+         WHERE p.owner_id = sqlc.arg('owner')::uuid
+           AND k.book_id = sqlc.arg('book')::uuid) d
+ GROUP BY d.day
+ ORDER BY d.day DESC
+ LIMIT sqlc.arg('row_limit')::int OFFSET sqlc.arg('row_offset')::int;
