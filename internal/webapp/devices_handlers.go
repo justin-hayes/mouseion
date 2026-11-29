@@ -2,11 +2,14 @@ package webapp
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 
+	calibreplugin "github.com/justin-hayes/mouseion/calibre-plugin"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
 const deviceRevokedNotice = "Device revoked. Its credential no longer works; add a new Device to sync again."
@@ -104,6 +107,21 @@ func (h *Handler) addCalibreLibrary(w http.ResponseWriter, r *http.Request) {
 	h.renderDevices(w, r, http.StatusOK, DevicesView{IssuedLibrary: &credential, MouseionAddress: mouseionAddress(r)})
 }
 
+// calibrePluginZip serves the Calibre plugin, packed from the files embedded in
+// the server so the download always matches the version it expects.
+func (h *Handler) calibrePluginZip(w http.ResponseWriter, _ *http.Request) {
+	data, err := calibreplugin.Zip()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+calibreplugin.Filename+`"`)
+	if _, err := w.Write(data); err != nil {
+		log.Printf("mouseion: write Calibre plugin zip: %v", err)
+	}
+}
+
 // mouseionAddress is this server's address as the Calibre plugin is given it:
 // the host, over the scheme the request arrived on.
 func mouseionAddress(r *http.Request) string {
@@ -138,6 +156,7 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 	}
 	view.Devices = devices
 	view.CalibreLibraries = libraries
+	view.PluginVersion = webauth.CalibrePluginVersion
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {
 		w.WriteHeader(status)

@@ -162,6 +162,12 @@ jobs:
           PYTHONPATH=nlp/src:gen/python
           .venv/bin/pytest -q nlp/tests
 
+      # The Calibre plugin has its own pinned ruff and pytest (make
+      # calibre-plugin-check), run by the uv set up above.
+      - name: Calibre plugin lint and test
+        if: needs.changes.outputs.python == 'true'
+        run: make calibre-plugin-check
+
       - name: Python lint
         if: needs.changes.outputs.python == 'true'
         run: |
