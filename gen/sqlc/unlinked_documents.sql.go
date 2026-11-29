@@ -52,7 +52,7 @@ SELECT k.document_digest, COALESCE(NULLIF(k.title, ''), st.title, '')::text AS t
        SELECT t.title, t.authors
          FROM statistics_documents t
         WHERE t.owner_id = k.owner_id AND t.document_digest = k.document_digest
-        ORDER BY t.last_seen_at DESC, t.title, t.authors
+        ORDER BY t.last_seen_at DESC, t.title COLLATE "C", t.authors COLLATE "C"
         LIMIT 1
        ) st ON true
  CROSS JOIN LATERAL (
