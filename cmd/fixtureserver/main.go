@@ -211,7 +211,8 @@ func seedUnlinkedDocuments(store *fixtures.Store) {
 
 // seedBookLookups gives the lemma-flag fixture Book 22 Lookups from a linked
 // Document, so Book detail shows a first page, a second page and the selection
-// emphasised in its context. No other fixture Book has any.
+// emphasised in its context. Only the Previously read Book without text has
+// Lookups too (seedNeedsTextPosition).
 func seedBookLookups(store *fixtures.Store) {
 	now := time.Now().UTC().Truncate(time.Second)
 	lookups := make([]domain.Lookup, 0, 22)
@@ -231,8 +232,9 @@ func seedBookLookups(store *fixtures.Store) {
 	lookups[1].ContextBefore = strings.Repeat("Donaudampfschifffahrt", 20)
 	const digest = "11111111111111111111111111111111"
 	store.SeedBookLookups(fixtures.OwnerID, fixtures.LemmaFlagBookID, digest, "Fixture Boox", lookups)
-	// Four of them were tried against the Book's text: one resolved to a word, one
-	// to an occurrence that is no word, and two that could not be found.
+	// Four of them were tried: one resolved to a word, one to an occurrence that
+	// is no word, one that could not be found, and one tried before the Book had
+	// text, which now reads as waiting for the Book's analysis.
 	resolutions := map[int]domain.LookupResolution{
 		2: {Tried: true, Resolved: true, Sentence: domain.LookupSentence{
 			Before:  "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch ",
@@ -287,7 +289,8 @@ const longChapterTitle = "Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfab
 const needsTextDocument = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 
 // seedNeedsTextPosition gives the Previously read fixture Book, which has no
-// text, a Device position, so Book detail says it needs its text.
+// text, a Device position and one Lookup tried against it, so Book detail says
+// in both places that it needs its text.
 func seedNeedsTextPosition(store *fixtures.Store) {
 	store.SeedUnlinkedDocument(fixtures.OwnerID, "Palma", domain.KosyncPush{
 		Document: needsTextDocument, Progress: "/body/DocFragment[2]/body/p[1]/text().0", Percentage: 0.64,
@@ -296,4 +299,10 @@ func seedNeedsTextPosition(store *fixtures.Store) {
 	if err := store.LinkUnlinkedDocument(context.Background(), fixtures.OwnerID, needsTextDocument, "fixture-read-history"); err != nil {
 		log.Fatalf("link the needs-text document: %v", err)
 	}
+	lookup := domain.Lookup{
+		Word: "Sommer", ContextBefore: "Es war ein langer", ContextAfter: "am See.",
+		LookedUpAt: time.Now().UTC().Truncate(time.Second).Add(-4 * time.Hour),
+	}
+	store.SeedBookLookups(fixtures.OwnerID, "fixture-read-history", needsTextDocument, "Palma", []domain.Lookup{lookup})
+	store.SeedLookupResolution(fixtures.OwnerID, needsTextDocument, lookup.Word, lookup.LookedUpAt, domain.LookupResolution{Tried: true, Reason: domain.LookupNoText})
 }

@@ -58,11 +58,23 @@ test('Book detail shows a resolved Lookup as its word and sentence, and an unres
   const notFound = items.nth(4);
   await expect(notFound.locator('strong')).toHaveText('Wörter04');
   await expect(notFound.locator('[data-lookup-unresolved]')).toHaveText("Not found in the Book's text");
-  await expect(items.nth(5).locator('[data-lookup-unresolved]')).toHaveText("Needs the Book's text: add it to To Read");
+  // Tried before the Book had text: it has text now, so it waits for the analysis.
+  await expect(items.nth(5).locator('[data-lookup-unresolved]')).toHaveText("Waiting for the Book's analysis");
 
   // A Lookup not tried yet shows only its raw strings.
   await expect(items.nth(6).locator('[data-lookup-unresolved]')).toHaveCount(0);
   await expectNoPageOverflow(page, 'resolved Lookups fit the viewport');
+});
+
+test('a Lookup of a Previously read Book without text says the Book needs its text', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/books/fixture-read-history');
+
+  const items = page.locator('#book-detail-lookups li[data-lookup]');
+  await expect(items).toHaveCount(1);
+  await expect(items.first().locator('strong')).toHaveText('Sommer');
+  await expect(items.first().locator('[data-lookup-unresolved]')).toHaveText("Needs the Book's text: add it to To Read");
+  await expectNoPageOverflow(page, 'the unresolved Lookup fits the viewport');
 });
 
 test('Book detail pages the Lookups', async ({ page }) => {
