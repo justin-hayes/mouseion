@@ -218,7 +218,7 @@ func TestDeviceCredentialsAuthenticateAndEverythingElseGetsAChallenge(t *testing
 	}
 }
 
-func TestRootLinksToRead(t *testing.T) {
+func TestRootServesAtBothPathsAsANavigationFeed(t *testing.T) {
 	f := newFixture(t)
 	for _, path := range []string{"/opds", "/opds/"} {
 		w := f.as(path)
@@ -228,7 +228,7 @@ func TestRootLinksToRead(t *testing.T) {
 		require.NoError(t, xml.Unmarshal(w.Body.Bytes(), &feed))
 		assert.Equal(t, "/opds", feed.link("self"))
 		assert.Equal(t, "/opds", feed.link("start"))
-		require.Len(t, feed.Entries, 1)
+		require.Len(t, feed.Entries, 2)
 		assert.Equal(t, "/opds/to-read", feed.Entries[0].Links[0].Href)
 	}
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/nowhere").Code)
@@ -345,4 +345,102 @@ func TestFileRouteAnswers404WhenTheFileIsMissingFromTheVolume(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code)
 	assert.Equal(t, []string{"Gone"}, f.feed("/opds/to-read").titles())
+}
+
+// finished records a Reading completion for the Book, as finishing it does.
+func (f *fixture) finished(owner, id, language string) {
+	f.t.Helper()
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO reading_history(owner_id, language, book_id, completed_at) VALUES ($1, $2, $3, now())`, owner, language, id)
+	require.NoError(f.t, err)
+}
+
+func TestRootLinksToToReadAndRead(t *testing.T) {
+	f := newFixture(t)
+	feed := f.feed("/opds")
+	require.Len(t, feed.Entries, 2)
+	assert.Equal(t, "/opds/to-read", feed.Entries[0].Links[0].Href)
+	assert.Equal(t, "Read", feed.Entries[1].Title)
+	assert.Equal(t, "/opds/read", feed.Entries[1].Links[0].Href)
+	assert.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", feed.Entries[1].Links[0].Type)
+}
+
+func TestReadListsReadBooksInTitleOrderAndExcludesTheRest(t *testing.T) {
+	f := newFixture(t)
+	other, err := f.store.CreateUser(f.ctx, "feed-bob", false)
+	require.NoError(t, err)
+	for _, title := range []string{"Zebra", "apple", "Mango"} {
+		id, _ := f.seed(f.owner, bookSpec{title: title, language: "de", disposition: "inbox", file: "current"})
+		f.finished(f.owner, id, "de")
+	}
+	hidden := map[string]string{}
+	f.seed(f.owner, bookSpec{title: "To read", language: "de", disposition: "to_read", file: "current"})
+	hidden["not finished"], _ = f.seed(f.owner, bookSpec{title: "Not finished", language: "de", disposition: "inbox", file: "current"})
+	current, _ := f.seed(f.owner, bookSpec{title: "Current", language: "de", disposition: "inbox", current: "de", file: "current"})
+	f.finished(f.owner, current, "de")
+	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de", disposition: "inbox"})
+	f.finished(f.owner, hidden["no file"], "de")
+	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending", language: "de", disposition: "inbox", file: "pending"})
+	f.finished(f.owner, hidden["pending only"], "de")
+	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", disposition: "inbox", file: "current", classical: true})
+	f.finished(f.owner, hidden["classical"], "grc")
+	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", disposition: "inbox", file: "current", removed: true})
+	f.finished(f.owner, hidden["removed"], "de")
+	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", disposition: "inbox", file: "current"})
+	f.finished(other.ID, hidden["another learner"], "de")
+
+	feed := f.feed("/opds/read")
+
+	assert.Equal(t, []string{"apple", "Mango", "Zebra"}, feed.titles())
+	assert.Equal(t, "/opds/read", feed.link("self"))
+	assert.Equal(t, "/opds", feed.link("up"))
+	assert.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", f.as("/opds/read").Header().Get("Content-Type"))
+	assert.NotContains(t, f.feed("/opds/to-read").titles(), "apple")
+	for name, id := range hidden {
+		assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code, name)
+	}
+}
+
+func TestReadBooksAreDownloadable(t *testing.T) {
+	f := newFixture(t)
+	id, content := f.seed(f.owner, bookSpec{title: "Done", language: "de", disposition: "inbox", file: "current"})
+	f.finished(f.owner, id, "de")
+
+	w := f.as("/opds/books/" + id + "/file")
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, content, w.Body.Bytes())
+}
+
+func TestFinishingABookMovesItFromToReadToRead(t *testing.T) {
+	f := newFixture(t)
+	id, _ := f.seed(f.owner, bookSpec{title: "Moving", language: "de", disposition: "to_read", current: "de", file: "current"})
+	require.Equal(t, []string{"Moving"}, f.feed("/opds/to-read").titles())
+	require.Empty(t, f.feed("/opds/read").titles())
+
+	_, err := f.store.FinishCurrentReading(f.ctx, f.owner, "de")
+	require.NoError(t, err)
+
+	assert.Empty(t, f.feed("/opds/to-read").titles())
+	assert.Equal(t, []string{"Moving"}, f.feed("/opds/read").titles())
+	assert.Equal(t, http.StatusOK, f.as("/opds/books/"+id+"/file").Code)
+}
+
+func TestReadPagesAcrossMoreThanFiftyBooks(t *testing.T) {
+	f := newFixture(t)
+	for i := range 60 {
+		id, _ := f.seed(f.owner, bookSpec{title: fmt.Sprintf("Book %02d", i), language: "de", disposition: "inbox", file: "current"})
+		f.finished(f.owner, id, "de")
+	}
+
+	first := f.feed("/opds/read")
+	require.Len(t, first.Entries, 50)
+	assert.Empty(t, first.link("previous"))
+	require.Equal(t, "/opds/read?page=2", first.link("next"))
+	second := f.feed(first.link("next"))
+
+	require.Len(t, second.Entries, 10)
+	assert.Equal(t, "Book 50", second.Entries[0].Title)
+	assert.Equal(t, "/opds/read", second.link("previous"))
+	assert.Empty(t, second.link("next"))
+	assert.Equal(t, http.StatusNotFound, f.as("/opds/read?page=3").Code)
 }

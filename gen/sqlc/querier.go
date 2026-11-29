@@ -225,8 +225,9 @@ type Querier interface {
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
-	// filename. Only a Book the feed lists has a row: a To Read Book (a Current
-	// reading or a To Read disposition) in Reading, not Classical.
+	// filename. Only a Book either feed lists has a row: a To Read Book (a Current
+	// reading or a To Read disposition) or a Read Book (finished at least once),
+	// in Reading, not Classical.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
 	GetCurrentReading(ctx context.Context, arg GetCurrentReadingParams) (GetCurrentReadingRow, error)
 	// Reading Journey and Primary Goal queries. Current analysis eligibility comes
@@ -543,6 +544,10 @@ type Querier interface {
 	// produces no row. A ready projection with no counts produces one row with an
 	// empty identity so the two cases stay distinguishable.
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
+	// Read Books with a current Library file in Reading's title order: not a
+	// Current reading, not To Read, finished at least once. Classical Books (those
+	// with a reading unit) are left out.
+	ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksParams) ([]ListReadFeedBooksRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
