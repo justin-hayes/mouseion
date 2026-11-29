@@ -81,6 +81,21 @@ func positionThinningScenarios() []Scenario {
 			requireDevicePosition(t, h, bookID, 0.2, later)
 		},
 	}, {
+		Name: "an automatically linking push also replaces the Device's recent report",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedBookWithDevice(t, h, owner)
+			const otherDigest = "fedcba9876543210fedcba9876543210"
+			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, otherDigest)
+			pushDocument(t, h, owner, device, "a", 0.1, positionEpoch)
+			other := kosyncPush("b", 0.2)
+			other.Document = otherDigest
+			later := positionEpoch.Add(time.Minute)
+			require.NoError(t, h.Kosync().RecordKosyncPush(owner, device, other, later))
+			assert.Equal(t, 1, h.Kosync().PositionReportCount(t, owner, bookID))
+			requireDevicePosition(t, h, bookID, 0.2, later)
+		},
+	}, {
 		Name: "thinning leaves the last push readable for KOReader",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

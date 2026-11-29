@@ -18,6 +18,15 @@ import (
 // report is locked, so concurrent pushes cannot replace the same one. Callers
 // run it in the push's transaction.
 func addThinnedPushReport(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID, deviceID string, at time.Time) error {
+	if err := thinLatestReport(ctx, q, owner, bookID, deviceID, at); err != nil {
+		return err
+	}
+	return addPushReport(ctx, q, owner, digest, bookID)
+}
+
+// thinLatestReport deletes the Book's latest report when a push from the
+// Device at the server time replaces it, and does nothing otherwise.
+func thinLatestReport(ctx context.Context, q *sqlcgen.Queries, owner, bookID, deviceID string, at time.Time) error {
 	latest, err := q.LockLatestPositionReport(ctx, sqlcgen.LockLatestPositionReportParams{Owner: owner, Book: bookID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -29,5 +38,5 @@ func addThinnedPushReport(ctx context.Context, q *sqlcgen.Queries, owner, digest
 			return err
 		}
 	}
-	return addPushReport(ctx, q, owner, digest, bookID)
+	return nil
 }

@@ -125,6 +125,9 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&reports))
 		assert.Equal(t, 1, links)
 		assert.Equal(t, 1, reports, "the push replaced the Device's report")
+		var progress string
+		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT progress FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&progress))
+		assert.Equal(t, "/body/DocFragment[7]/body/p.0", progress, "the push reached the removed Book")
 	})
 
 	t.Run("another learner's Book and links are untouched", func(t *testing.T) {

@@ -33,6 +33,11 @@ func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID
 	if err != nil || len(books) != 1 {
 		return err
 	}
+	// The digest is unlinked, and the stored push row stays locked by this
+	// transaction, so the link below is inserted and the replaced report goes.
+	if err := thinLatestReport(ctx, q, owner, books[0], deviceID, at); err != nil {
+		return err
+	}
 	return linkDocument(ctx, q, owner, digest, books[0], domain.LinkAutomatic)
 }
 

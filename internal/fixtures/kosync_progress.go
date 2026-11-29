@@ -53,6 +53,7 @@ func (s *Store) RecordKosyncPush(_ context.Context, owner, deviceID string, push
 		return nil
 	}
 	if books := s.booksCarryingDigestLocked(owner, push.Document); len(books) == 1 {
+		s.thinPushReportLocked(owner, books[0], deviceID, at)
 		s.linkDocumentLocked(owner, push.Document, books[0], domain.LinkAutomatic, at)
 	}
 	return nil
