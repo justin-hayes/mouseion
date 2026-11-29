@@ -21,6 +21,8 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 		view.Notice = deviceRevokedNotice
 	case documentLinkedNoticeKey:
 		view.Notice = documentLinkedNotice
+	case documentUnlinkedNoticeKey:
+		view.Notice = documentUnlinkedNotice
 	}
 	view.ErrorMessage = devicesRefusalCopy[r.URL.Query().Get("error")]
 	h.renderDevices(w, r, http.StatusOK, view)
@@ -82,6 +84,10 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 	}
 	view.Devices = devices
 	if view.Unlinked, err = h.loadUnlinkedDocuments(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.Confirmed, err = h.loadConfirmedLinks(r, u.ID); err != nil {
 		fail(w, err)
 		return
 	}

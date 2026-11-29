@@ -55,3 +55,34 @@ SELECT l.document_digest, l.how, l.created_at, k.pushed_at AS last_push_at, d.na
  WHERE l.owner_id = sqlc.arg('owner')::uuid
    AND l.book_id = sqlc.arg('book')::uuid
  ORDER BY l.created_at, l.document_digest;
+
+-- name: ListConfirmedDocumentLinks :many
+-- The owner's confirmed Document links with the Book's title and the Device of
+-- the digest's last push, oldest link first.
+SELECT l.document_digest, l.book_id::text AS book_id, b.title AS book_title,
+       d.name AS device_name, k.pushed_at AS last_push_at
+  FROM document_links l
+  JOIN books b ON b.owner_id = l.owner_id AND b.id = l.book_id
+  LEFT JOIN kosync_documents k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  LEFT JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
+ WHERE l.owner_id = sqlc.arg('owner')::uuid
+   AND l.how = 'confirmed'
+ ORDER BY l.created_at, l.document_digest;
+
+-- name: DeleteConfirmedDocumentLink :execrows
+-- Deletes the owner's confirmed link of the digest to the Book. An automatic
+-- link, a link of another Book and another owner's link match no row.
+DELETE FROM document_links
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND book_id = sqlc.arg('book')::uuid
+   AND document_digest = sqlc.arg('document')
+   AND how = 'confirmed';
+
+-- name: DeleteProgressSyncReportsForDocument :execrows
+-- Deletes the Book's progress_sync reports of the digest. Manual reports carry
+-- no digest and other digests' reports differ, so neither matches.
+DELETE FROM reading_position_reports
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND book_id = sqlc.arg('book')::uuid
+   AND source = 'progress_sync'
+   AND document_digest = sqlc.arg('document')::text;

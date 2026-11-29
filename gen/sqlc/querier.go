@@ -99,6 +99,9 @@ type Querier interface {
 	DeleteCatalogEntryCoversNotAdvertised(ctx context.Context, arg DeleteCatalogEntryCoversNotAdvertisedParams) (int64, error)
 	DeleteCatalogueEntriesNotSeen(ctx context.Context, arg DeleteCatalogueEntriesNotSeenParams) (int64, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
+	// Deletes the owner's confirmed link of the digest to the Book. An automatic
+	// link, a link of another Book and another owner's link match no row.
+	DeleteConfirmedDocumentLink(ctx context.Context, arg DeleteConfirmedDocumentLinkParams) (int64, error)
 	DeleteConstructionOccurrences(ctx context.Context, arg DeleteConstructionOccurrencesParams) error
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
@@ -110,6 +113,9 @@ type Querier interface {
 	// Deletes one progress_sync report of the owner's Book, the replaced latest
 	// report of a thinned push. A manual report is never deleted here.
 	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
+	// Deletes the Book's progress_sync reports of the digest. Manual reports carry
+	// no digest and other digests' reports differ, so neither matches.
+	DeleteProgressSyncReportsForDocument(ctx context.Context, arg DeleteProgressSyncReportsForDocumentParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
@@ -375,6 +381,9 @@ type Querier interface {
 	// identifier the index browses. A removed Book contributes no ownership.
 	ListCatalogueEntryBooksForConnection(ctx context.Context, arg ListCatalogueEntryBooksForConnectionParams) ([]ListCatalogueEntryBooksForConnectionRow, error)
 	ListCatalogueSyncStatuses(ctx context.Context, ownerID string) ([]ListCatalogueSyncStatusesRow, error)
+	// The owner's confirmed Document links with the Book's title and the Device of
+	// the digest's last push, oldest link first.
+	ListConfirmedDocumentLinks(ctx context.Context, owner string) ([]ListConfirmedDocumentLinksRow, error)
 	// One page of construction parallels (ADR 0125), read in fenced stages like
 	// ListVocabularyConcordance:
 	//   candidates  the owner's rows for one construction and optional subtype,

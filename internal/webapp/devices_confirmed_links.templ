@@ -1,0 +1,40 @@
+package webapp
+
+import "time"
+
+// ConfirmedLinksSection lists the Document links the learner confirmed, each
+// with an Unlink button. Nothing is shown when there are none.
+templ ConfirmedLinksSection(view ConfirmedLinksView, csrf string) {
+	if len(view.Rows) > 0 {
+		<section id="confirmed-links" aria-labelledby="confirmed-links-heading">
+			<h2 id="confirmed-links-heading">Linked documents</h2>
+			<p>Unlinking removes the positions that came through the link from the Book and lists the document under Unlinked documents again.</p>
+			<div class="catalog-list">
+				for _, row := range view.Rows {
+					<article class="catalog-record" data-confirmed-link={ row.Digest }>
+						<header><h3><a href={ templ.SafeURL(bookDetailURL(row.BookID)) }>{ confirmedLinkBookTitle(row) }</a></h3></header>
+						<div class="catalog-record__details">
+							<p>Document: <code>{ row.ShortDigest }</code></p>
+							if !row.LastPushAt.IsZero() {
+								<p>Last pushed from { row.DeviceName }, <time datetime={ row.LastPushAt.UTC().Format(time.RFC3339) } title={ row.LastPushAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
+							}
+							@UnlinkDocumentForm(row.BookID, row.Digest, "", csrf)
+						</div>
+					</article>
+				}
+			</div>
+		</section>
+	}
+}
+
+// UnlinkDocumentForm unlinks one confirmed Document link. A returnTo naming the
+// Book's detail page returns there; empty returns to Devices.
+templ UnlinkDocumentForm(bookID, digest, returnTo, csrf string) {
+	<form class="device-form" method="post" action={ templ.SafeURL(unlinkDocumentURL(bookID, digest)) }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		if returnTo != "" {
+			<input type="hidden" name="return_to" value={ returnTo }/>
+		}
+		<button class="button button--danger" type="submit">Unlink<span class="sr-only"> document { shortDigest(digest) }</span></button>
+	</form>
+}

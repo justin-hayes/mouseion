@@ -133,6 +133,23 @@ newest push first, after the Devices. The section is absent when there are none.
   with a message and keeps its link; a Book that is another learner's or is not
   in Reading, and a digest nothing was pushed for, answer not found.
 
+## Unlinking a document
+
+A confirmed Document link, one the learner made with **Link**, can be undone
+with **Unlink**. It shows beside the link in the Book detail's Document links
+list and in **Linked documents** on the Devices page, which lists each confirmed
+link with its Book and last push (a CSRF-protected POST to
+`/library/books/<id>/links/<digest>/unlink`; the form returns to the page it
+came from).
+
+- Unlinking deletes the link and the Book's device reports for that digest, and
+  nothing else: manual entries, the Book's other digests, dispositions and
+  reading history stay. The Book's Reading position falls back to its latest
+  remaining report.
+- The digest is listed under **Unlinked documents** again, with its stored push.
+- An automatic link has no Unlink button, and a request to unlink one answers
+  not found, as does another learner's link or a link of a different Book.
+
 ## Revoking a Device
 
 Press **Revoke** beside an active Device on the Devices page. Its credential
