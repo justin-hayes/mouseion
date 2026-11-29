@@ -17,10 +17,10 @@ func spanText(text string, span LookupSpan) string {
 func TestMatchLookup(t *testing.T) {
 	const german = "Er wollte nicht darauf eingehen. Eingehen auf Fragen war nicht sein Fall, und so bin ich klug als wie zuvor."
 	tests := []struct {
-		name                    string
-		text                    string
+		name                   string
+		text                   string
 		before, surface, after string
-		want                    string // the matched text, or "" for no match
+		want                   string // the matched text, or "" for no match
 	}{
 		{"exact match", german, "und so bin ich klug als", "wie", "zuvor.", "wie"},
 		{"context cut short by the clip, ending on word boundaries", german, "bin ich klug als", "wie", "zuvor.", "wie"},
