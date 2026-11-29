@@ -201,11 +201,22 @@ func (h *contractHarness) Catalogue() storecontract.CatalogueStore         { ret
 func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
 func (h *contractHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
-func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
-func (h *contractHarness) Positions() storecontract.PositionStore          { return h }
-func (h *contractHarness) Kosync() storecontract.KosyncProgressStore       { return h }
-func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
-func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore      { return h }
+func (h *contractHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
+	return h
+}
+
+func (h *contractHarness) StudyLanguageStatuses(owner string) (map[string]domain.StudyStatus, error) {
+	return h.store.StudyLanguageStatuses(context.Background(), owner)
+}
+
+func (h *contractHarness) SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error {
+	return h.store.SetStudyLanguageStatus(context.Background(), owner, language, status, now)
+}
+func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
+func (h *contractHarness) Positions() storecontract.PositionStore        { return h }
+func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { return h }
+func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
+func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)

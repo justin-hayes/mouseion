@@ -2,9 +2,12 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow) {
+templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, notice string) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and the reviews due in each today.", nil)
+		if notice != "" {
+			<p id="study-status-notice" class="study-status" role="status">{ notice }</p>
+		}
 		if len(rows) == 0 {
 			<div id="study-overview-empty">
 				@EmptyState("No study languages yet", "Add or sync a Book with a chosen language to start studying it.") {
@@ -21,6 +24,24 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow) 
 								<span class="study-overview__due">{ studyOverviewDue(row) }</span>
 								<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft) }</span>
 							</a>
+							<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ row.Label + " Study status: " + row.Status.Label() }>
+								<input type="hidden" name="csrf_token" value={ csrf }/>
+								<input type="hidden" name="language" value={ row.Language }/>
+								for _, status := range domain.StudyStatuses() {
+									<button
+										class={ "button", templ.KV("button--outline", status != row.Status) }
+										type="submit"
+										name="status"
+										value={ string(status) }
+										if status == row.Status {
+											aria-pressed="true"
+											disabled
+										} else {
+											aria-pressed="false"
+										}
+									>{ status.Label() }</button>
+								}
+							</form>
 						} else {
 							<span class="study-overview__language">{ row.Label }</span>
 							<span class="study-overview__due">Study not available yet</span>

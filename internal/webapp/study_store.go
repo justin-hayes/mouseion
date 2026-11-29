@@ -39,6 +39,11 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// EndStudyBoost ends the language's active Boost as removed and leaves Study
 	// progress alone. A Boost that is not active is domain.ErrNotFound.
 	EndStudyBoost(ctx context.Context, owner, language, boostID string, now time.Time) error
+	// StudyLanguageStatuses is the Study status the learner chose per language;
+	// a language with none is absent and is Acquiring. SetStudyLanguageStatus
+	// records one and changes nothing else (ADR 0145).
+	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
+	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 	// CountStudyReviewsDue is how many reviews are still due on the Study day
 	// containing now: the count Today's finish line holds, read as one count.
 	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)

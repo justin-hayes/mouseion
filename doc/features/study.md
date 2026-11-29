@@ -59,9 +59,8 @@ available yet". A served row also shows the New-word batches still on offer
 today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
 it, and before the reviews are finished it is the figure on offer after them.
-Until Study status and priority arrive, every language behaves as Acquiring and
-the order is by name; then the overview follows the order and status in the
-Study glossary entry. When the due counts cannot be read, the rows and links
+Each served row shows the language's Study status and a control to change it
+(see Study status below); the order is by name until Study priority arrives. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
@@ -74,6 +73,19 @@ The overview is only a list. Opening it prepares no Study material, reconciles
 nothing, records no batch offer and does not change the Last study language. It
 is not a shared Today: each language's reviews, batches and Fluency stay on its
 own page.
+
+### Study status
+
+Each study language Study serves has a **Study status**: Acquiring, Maintaining
+or Paused ([ADR 0145](../adr/0145-each-study-language-has-a-study-status-and-priority.md)).
+The learner chooses it from the language's row on the overview, and a message
+names the language and its new status. A language never chosen is Acquiring, so
+nothing changes until the learner chooses. A status is the learner's own and
+never adds a study language: the set stays derived from Books and Study progress,
+and a chosen status is kept when the language's last Book is removed and is there
+when a Book of that language returns. A language Study does not serve has no
+control and refuses a status. Choosing Acquiring queues planning for the language
+at once. Choosing a status changes nothing else.
 
 ## Today
 
