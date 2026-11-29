@@ -29,6 +29,8 @@ type studyOverviewRow struct {
 	// Status is the language's Study status (ADR 0145); Acquiring when none was
 	// chosen. A language Study does not serve has none and no control.
 	Status domain.StudyStatus
+	// Group is the part of the order the row is shown in.
+	Group domain.StudyPriorityGroup
 	// Position is the learner's Study priority position; zero is not placed.
 	Position int
 	// Place is the row's place among the served languages of its group (the
@@ -71,7 +73,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	rows := make([]studyOverviewRow, 0, len(ordered))
 	for _, entry := range ordered {
 		option := byLanguage[entry.Language]
-		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Position: entry.Position}
+		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Group: entry.Group(), Position: entry.Position}
 		if row.Available {
 			row.Due, row.DueUnavailable = due[option.Language], dueErr != nil
 			row.Status = entry.Status
@@ -109,7 +111,7 @@ func studyOverviewPlaces(rows []studyOverviewRow) {
 	sizes := map[domain.StudyPriorityGroup]int{}
 	for i := range rows {
 		if rows[i].Available {
-			sizes[studyOverviewGroup(rows[i])]++
+			sizes[rows[i].Group]++
 		}
 	}
 	seen := map[domain.StudyPriorityGroup]int{}
@@ -117,29 +119,17 @@ func studyOverviewPlaces(rows []studyOverviewRow) {
 		if !rows[i].Available {
 			continue
 		}
-		group := studyOverviewGroup(rows[i])
+		group := rows[i].Group
 		seen[group]++
 		rows[i].Place, rows[i].GroupSize = seen[group], sizes[group]
 		rows[i].CanMoveUp, rows[i].CanMoveDown = rows[i].Place > 1, rows[i].Place < rows[i].GroupSize
 	}
 }
 
-// studyOverviewGroup is the group of the overview a row is shown in.
-func studyOverviewGroup(row studyOverviewRow) domain.StudyPriorityGroup {
-	switch {
-	case !row.Available:
-		return domain.StudyPriorityUnserved
-	case row.Status == domain.StudyStatusPaused:
-		return domain.StudyPriorityPaused
-	default:
-		return domain.StudyPriorityActive
-	}
-}
-
 // studyOverviewGroups splits ordered rows into the groups the page shows.
 func studyOverviewGroups(rows []studyOverviewRow) (active, paused, unserved []studyOverviewRow) {
 	for _, row := range rows {
-		switch studyOverviewGroup(row) {
+		switch row.Group {
 		case domain.StudyPriorityActive:
 			active = append(active, row)
 		case domain.StudyPriorityPaused:

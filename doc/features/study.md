@@ -111,20 +111,24 @@ position break by name. Nothing is placed until the learner moves a row, so a
 new language, which has no place, comes after the placed ones, by name.
 
 A move swaps the language with its neighbour in its group (the Paused group, or
-the other served languages). When any language in that group was never placed,
-the move first records the group's displayed order, then swaps, so it does what
-the page showed and the others keep their relative order. A language at either
+the other served languages). When any language in that group was never placed, or two share a position,
+the move first records every served language, in both groups, as 1 to n in one
+order (placed ones by position, then unplaced ones by name, ties by name,
+whatever the group), then swaps the two neighbours' positions. Within either
+group that order is the displayed one, so the move does what the page showed and
+the others keep their relative order; across the groups each language keeps its
+place, so a language that is un-paused later lands where its position puts it
+among the others. A language at either
 end of its group has no control for that direction, and a move past an end,
 for a language Study does not serve or for one that is not a study language is
-refused with a message and changes nothing. A language Study does not serve has
+refused with a message that says nothing changed and leads back to Study. A language Study does not serve has
 no controls. After a move the page returns to the moved row with a message naming
 the language and its new place; if the row is in the Paused group, the group is
 open.
 
 Pausing and un-pausing never rewrite a position, so un-pausing returns a language
-to the place its position gives it. Positions are relative within a group; a
-later move that records another group may leave two languages with the same
-position, which then break by name. A position is kept, like a status, when the language's last Book is
+to the place its position gives it. Positions are relative, so gaps do not matter, and
+two languages that share one break by name. A position is kept, like a status, when the language's last Book is
 removed and is there when a Book returns; it never adds a study language.
 
 ## Today

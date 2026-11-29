@@ -59,7 +59,7 @@ func OrderStudyPriority(languages []StudyPriorityLanguage) []StudyPriorityLangua
 				return c
 			}
 		}
-		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.Language, b.Language))
+		return compareStudyPriorityNames(a, b)
 	})
 	return ordered
 }
@@ -105,8 +105,11 @@ type StudyMoveResult struct {
 
 // MoveStudyPriority swaps the language with its neighbour in its group.
 // ordered is OrderStudyPriority's result. When any language in the group is
-// unplaced or two share a position, the whole group is first placed in its
-// displayed order, so the move does what the page showed.
+// unplaced or two share a position, every served language, in both groups, is
+// first placed 1..n in one order (placed by position, then unplaced by name,
+// ties by name, group ignored). Restricted to either group that order is the
+// displayed one, and the languages keep their places across the groups, so a
+// language that later changes group lands where it was shown.
 func MoveStudyPriority(ordered []StudyPriorityLanguage, language string, move StudyMove) (StudyMoveResult, error) {
 	at := slices.IndexFunc(ordered, func(l StudyPriorityLanguage) bool { return l.Language == language })
 	if at < 0 {
@@ -126,20 +129,40 @@ func MoveStudyPriority(ordered []StudyPriorityLanguage, language string, move St
 		return StudyMoveResult{}, ErrStudyMoveAtEnd
 	}
 	changed := map[string]int{}
-	positions := make([]int, len(members))
-	for i, l := range members {
-		positions[i] = l.Position
+	positions := map[string]int{}
+	for _, l := range members {
+		positions[l.Language] = l.Position
 	}
-	if !studyPositionsDistinct(positions) {
-		for i, l := range members {
-			positions[i] = i + 1
+	if !studyPositionsDistinct(members) {
+		positions = map[string]int{}
+		for i, l := range studyPriorityGlobalOrder(ordered) {
+			positions[l.Language] = i + 1
 			changed[l.Language] = i + 1
 		}
 	}
-	positions[index], positions[neighbour] = positions[neighbour], positions[index]
-	changed[members[index].Language] = positions[index]
-	changed[members[neighbour].Language] = positions[neighbour]
+	a, b := members[index].Language, members[neighbour].Language
+	positions[a], positions[b] = positions[b], positions[a]
+	changed[a], changed[b] = positions[a], positions[b]
 	return StudyMoveResult{Positions: changed}, nil
+}
+
+// studyPriorityGlobalOrder is the served languages of every group in one
+// order: placed by position, then unplaced, ties by name.
+func studyPriorityGlobalOrder(ordered []StudyPriorityLanguage) []StudyPriorityLanguage {
+	var served []StudyPriorityLanguage
+	for _, l := range ordered {
+		if l.Group() != StudyPriorityUnserved {
+			served = append(served, l)
+		}
+	}
+	slices.SortFunc(served, func(a, b StudyPriorityLanguage) int {
+		return cmp.Or(cmp.Compare(unplacedLast(a.Position), unplacedLast(b.Position)), compareStudyPriorityNames(a, b))
+	})
+	return served
+}
+
+func compareStudyPriorityNames(a, b StudyPriorityLanguage) int {
+	return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.Language, b.Language))
 }
 
 // studyPriorityMembers is the languages of one group, in displayed order.
@@ -153,11 +176,11 @@ func studyPriorityMembers(ordered []StudyPriorityLanguage, group StudyPriorityGr
 	return members
 }
 
-// studyPositionsDistinct is whether every position, in displayed order, is
-// placed and differs from the one before it.
-func studyPositionsDistinct(positions []int) bool {
-	for i, position := range positions {
-		if position == 0 || (i > 0 && position == positions[i-1]) {
+// studyPositionsDistinct is whether every language, in displayed order, is
+// placed at a position that differs from the one before it.
+func studyPositionsDistinct(members []StudyPriorityLanguage) bool {
+	for i, l := range members {
+		if l.Position == 0 || (i > 0 && l.Position == members[i-1].Position) {
 			return false
 		}
 	}
