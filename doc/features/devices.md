@@ -204,8 +204,21 @@ count.
   turns, on close and on suspend, so a row can arrive with a start time older
   than rows already sent. The plugin therefore reads past the SQLite rowid of the
   last row Mouseion settled, kept per server and username, and moves it only once
-  the server accepts a batch. On the first connection for a server and username
-  it starts at the highest rowid, so only visits written from then on are sent.
+  the server accepts a batch.
+- **Backfill.** On the first connection for a server and username the cursor
+  starts at rowid 0, so the learner's whole statistics history is sent, in
+  batches of 500 under the same queue and network rules as live visits. Later
+  connections continue from the cursor. An interrupted backfill resumes from the
+  last accepted batch, and a batch sent twice records each visit once, so years
+  of earlier reading reach Mouseion without duplicates. The backfill waits for a
+  readable statistics database and tries again on a later connection otherwise.
+- **Reset on the device.** Before each send the plugin checks that the row at its
+  cursor (rowid, digest, page and start) is still there. If the learner reset or
+  deleted statistics in KOReader and the row is gone or another row reuses its
+  rowid, the plugin starts again from rowid 0 and sends everything it finds; the
+  server records each visit once, so nothing is counted twice. Resetting
+  statistics on the device keeps what Mouseion already has: deletions are never
+  mirrored.
 - **When.** On resume, on network connected, on **Send now**, and a few seconds
   after a document closes and after the device suspends, so KOReader has written
   its rows first. It never reads during a page turn and never turns Wi-Fi on.
@@ -228,13 +241,14 @@ duplicate, so a resend after a dropped connection records it once. The batch's
 documents are registered as for Lookups, so a document seen only through
 statistics appears in Unlinked documents and links automatically when its digest
 matches a Book. Visits for a dismissed document are not stored and count as
-accepted.
+accepted; ones sent before the dismissal stay stored but count towards no Book.
 
 Page visits and the statistics documents (title, authors, language and page
 count, one per digest, title and authors) are kept under the Document digest,
 not a Book, so a Book's statistics are those of its linked digests: linking
 brings them onto the Book, unlinking takes them off without moving data, and a
-revoked Device's visits stay. Book detail shows the Book's **Reading time**: the
+revoked Device's visits stay, as do a Book's when it is removed from
+Reading. Book detail shows the Book's **Reading time**: the
 sum of its Page visits' durations over all its linked digests, as hours and
 minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
