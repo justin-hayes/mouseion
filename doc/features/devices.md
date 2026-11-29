@@ -47,7 +47,8 @@ In KOReader open **Progress sync**, choose **Custom sync server** and enter
 `http://<host>/kosync`, then choose **Login**. Enter the Device's username and
 password exactly as shown when it was added, and press Login. KOReader sends
 the username and the MD5 hex of the password in `x-auth-user` and `x-auth-key`
-on every request.
+on every request. To let Mouseion suggest a Book for an unlinked document, also
+turn on **Progress sync** > **Send document metadata** (off by default).
 
 - `GET /kosync/users/auth` answers `200 {"authorized":"OK"}` for a valid
   credential. An unknown username, a revoked Device and a wrong password all
@@ -132,6 +133,27 @@ newest push first, after the Devices. The section is absent when there are none.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
   in Reading, and a digest nothing was pushed for, answer not found.
+- Each row also has a **Dismiss** button (a CSRF-protected POST to
+  `/devices/documents/<digest>/dismiss`) that removes the document from the list
+  with a notice. Dismissing marks the stored row; it deletes nothing. KOReader's
+  progress sync keeps working: later pushes still update the stored progress and
+  read back, but a dismissed document is never linked automatically, even if a
+  Book that carries the digest arrives later, and later pushes create no
+  Position reports. Dismissal is one-way; there is no way to undo it. A digest
+  nothing was pushed for, another learner's, a linked one and one already
+  dismissed answer not found.
+- When the push sent a title, the row suggests the one Book in Reading whose
+  title matches it, with its own **Link** button beside the picker. Titles
+  match after Unicode NFC normalisation, case folding (so the Greek final
+  sigma `ς` equals `σ`) and ignoring accents, with collapsed
+  whitespace, dropping a trailing parenthetical
+  that ends in "Edition" (for example "(German Edition)"), and dropping a
+  subtitle after the first `:` or `·`. A document with no title, no matching
+  Book or several matching Books gets no suggestion. A suggestion links
+  nothing: only pressing Link does.
+- KOReader sends a title only when **Progress sync** > **Send document
+  metadata** is on, and that is off by default. Turn it on to get titles,
+  authors and suggestions; without it a row shows only the digest.
 
 ### Ambiguous documents
 

@@ -32,7 +32,9 @@ templ UnlinkedDocumentRowView(row UnlinkedDocumentRow, books []UnlinkedBookOptio
 				<p>Document: <code>{ row.ShortDigest }</code></p>
 			}
 			<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
+			@UnlinkedDocumentSuggestion(row, csrf)
 			@UnlinkedDocumentLinkForm(row, books, csrf)
+			@UnlinkedDocumentDismissForm(row, csrf)
 		</div>
 	</article>
 }
@@ -53,6 +55,27 @@ templ UnlinkedDocumentLinkForm(row UnlinkedDocumentRow, books []UnlinkedBookOpti
 				}
 			</select>
 			<button class="button" type="submit">Link<span class="sr-only"> { row.Heading }</span></button>
+		</form>
+	}
+}
+
+// UnlinkedDocumentDismissForm hides the document from the list for good.
+templ UnlinkedDocumentDismissForm(row UnlinkedDocumentRow, csrf string) {
+	<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/dismiss") }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<button class="button" type="submit">Dismiss<span class="sr-only"> { row.Heading }</span></button>
+	</form>
+}
+
+// UnlinkedDocumentSuggestion offers the one Book in Reading whose title matches
+// the document's. It is only a button: nothing links until it is pressed.
+templ UnlinkedDocumentSuggestion(row UnlinkedDocumentRow, csrf string) {
+	if row.SuggestedBookID != "" {
+		<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/link") } data-suggestion>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="book_id" value={ row.SuggestedBookID }/>
+			<p>Looks like <strong>{ row.SuggestedBookTitle }</strong>.</p>
+			<button class="button" type="submit">Link<span class="sr-only"> { row.Heading } to suggested Book { row.SuggestedBookTitle }</span></button>
 		</form>
 	}
 }

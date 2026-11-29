@@ -4,6 +4,8 @@ import { expect, Page, test } from '../support/test';
 // with metadata that this spec links, and one without that stays.
 const titled = '#unlinked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const untitled = '#unlinked-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+// Its title matches the Book "Route differs: new German", which it suggests.
+const suggested = '#unlinked-cccccccccccccccccccccccccccccccc';
 // A Book no other spec reads a position from.
 const linkedBook = '/books/fixture-italian-route';
 
@@ -58,6 +60,25 @@ test.describe('Unlinked documents', () => {
     await page.goto(linkedBook);
     const position = page.locator('#reading-position');
     await expect(position).toContainText('42%');
+    await expect(position).toContainText('from Fixture Kobo');
+  });
+
+  test('suggests the Book with the same title and links it only when pressed', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/devices');
+    const row = page.locator(suggested);
+    await expect(row).toContainText('ROUTE DIFFERS (German Edition)');
+    await expect(row.locator('[data-suggestion]')).toContainText('Route differs: new German');
+    await expect(page.locator(titled).locator('[data-suggestion]')).toHaveCount(0);
+    await expect(page.locator(untitled).locator('[data-suggestion]')).toHaveCount(0);
+
+    await row.getByRole('button', { name: /to suggested Book/ }).click();
+    await expect(page).toHaveURL(/\/devices\?notice=linked$/);
+    await expect(page.locator(suggested)).toHaveCount(0);
+
+    await page.goto('/books/fixture-route-differs');
+    const position = page.locator('#reading-position');
+    await expect(position).toContainText('64%');
     await expect(position).toContainText('from Fixture Kobo');
   });
 });
