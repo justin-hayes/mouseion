@@ -230,9 +230,10 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 		assert.Nil(t, connection)
 	})
 
-	t.Run("a second push of the same Calibre book is refused, not duplicated", func(t *testing.T) {
+	t.Run("a second push of the same Calibre book and file is the same Book, not a duplicate", func(t *testing.T) {
 		again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
-		assert.Equal(t, http.StatusConflict, again.Code)
+		require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+		assert.Equal(t, answer.BookID, decode(t, again).BookID)
 		assert.Len(t, f.jobs.submitted, 1)
 		books, err := f.store.ListMyBooks(ctx, f.alice.ID)
 		require.NoError(t, err)
@@ -384,15 +385,15 @@ func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testi
 	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "a refused push keeps no file")
 }
 
-func TestARefusedPushKeepsAFileAnotherBookAlreadyReferences(t *testing.T) {
+func TestARepeatPushOfTheSameFileKeepsTheLibraryFileDirectoryUnchanged(t *testing.T) {
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub}).Code)
 	before := libraryFilesOnDisk(t, f.libraryDir)
 
 	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
 
-	require.Equal(t, http.StatusConflict, again.Code)
-	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "the shared file stays for the Book that references it")
+	require.Equal(t, http.StatusOK, again.Code)
+	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "the file stays for the Book that references it")
 }
 
 func libraryFilesOnDisk(t *testing.T, root string) []string {
@@ -405,4 +406,164 @@ func libraryFilesOnDisk(t *testing.T, root string) []string {
 		return err
 	}))
 	return files
+}
+
+func (f *pushFixture) pushOK(t *testing.T, credential auth.CalibreCredential, metadata map[string]any) pushAnswer {
+	t.Helper()
+	response := f.push(t, credential, pushRequest{metadata: metadata, epub: f.epub})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	return decode(t, response)
+}
+
+func (f *pushFixture) counts(t *testing.T) (revisions, files int) {
+	t.Helper()
+	ctx := context.Background()
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM source_content_revisions`).Scan(&revisions))
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM library_files`).Scan(&files))
+	return revisions, files
+}
+
+func TestARepeatPushUpdatesMetadataFromCalibreWithoutARevisionOrAJob(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	revisions, files := f.counts(t)
+
+	changed := goodMetadata(uuidOne)
+	changed["title"] = "Faust: Der Tragödie erster Teil"
+	changed["authors"] = []string{"J. W. Goethe"}
+	second := f.pushOK(t, f.aliceShelf, changed)
+
+	assert.Equal(t, "updated", second.Result)
+	assert.Equal(t, first.BookID, second.BookID)
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, "Faust: Der Tragödie erster Teil", book.Book.Title)
+	assert.Equal(t, "J. W. Goethe", book.Book.Author)
+	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Len(t, f.jobs.submitted, 1, "no new preparation job")
+	gotRevisions, gotFiles := f.counts(t)
+	assert.Equal(t, revisions, gotRevisions, "no content revision")
+	assert.Equal(t, files, gotFiles, "no new Library file")
+
+	t.Run("repeating exactly the same push answers unchanged and changes nothing", func(t *testing.T) {
+		var before, after time.Time
+		require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT updated_at FROM books WHERE id = $1`, first.BookID).Scan(&before))
+
+		third := f.pushOK(t, f.aliceShelf, changed)
+
+		assert.Equal(t, "unchanged", third.Result)
+		assert.Equal(t, first.BookID, third.BookID)
+		require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT updated_at FROM books WHERE id = $1`, first.BookID).Scan(&after))
+		assert.Equal(t, before, after)
+		assert.Len(t, f.jobs.submitted, 1)
+	})
+
+	t.Run("a language change updates the Book language", func(t *testing.T) {
+		italian := goodMetadata(uuidOne)
+		italian["languages"] = []string{"ita"}
+
+		answer := f.pushOK(t, f.aliceShelf, italian)
+
+		assert.Equal(t, "updated", answer.Result)
+		book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
+		require.NoError(t, err)
+		assert.Equal(t, "it", book.Book.LanguageTag)
+	})
+}
+
+func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
+	for name, markRead := range map[string]bool{"To Read": false, "Read": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+			ctx := context.Background()
+			first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+			if markRead {
+				require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, first.BookID))
+			}
+			before, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+			require.NoError(t, err)
+			changed := goodMetadata(uuidOne)
+			changed["title"] = "Faust, corrected"
+
+			second := f.pushOK(t, f.aliceShelf, changed)
+
+			assert.Equal(t, "updated", second.Result)
+			after, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
+			var completions int
+			require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE book_id = $1`, first.BookID).Scan(&completions))
+			assert.Equal(t, map[bool]int{false: 0, true: 1}[markRead], completions)
+		})
+	}
+
+	t.Run("the Current reading", func(t *testing.T) {
+		f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+		ctx := context.Background()
+		first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+		_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, first.BookID)
+		require.NoError(t, err)
+		changed := goodMetadata(uuidOne)
+		changed["title"] = "Faust, corrected"
+
+		second := f.pushOK(t, f.aliceShelf, changed)
+
+		assert.Equal(t, "updated", second.Result)
+		goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+		require.NoError(t, err)
+		assert.Equal(t, first.BookID, goal.BookID)
+	})
+}
+
+func TestARepeatPushRestoresARemovedBookAsToReadWithItsHistory(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, first.BookID))
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
+	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+
+	second := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, "restored", second.Result)
+	assert.Equal(t, first.BookID, second.BookID)
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+	require.NoError(t, err)
+	require.Len(t, books, 1)
+	assert.Equal(t, first.BookID, books[0].ID)
+	kept, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, pending.ID, kept.ID, "the Library file is untouched")
+	assert.Len(t, f.jobs.submitted, 1, "restoring submits no preparation")
+}
+
+func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	laptop, err := f.libraryAuth.IssueCalibreLibrary(ctx, f.alice.ID, "Laptop")
+	require.NoError(t, err)
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	second := f.pushOK(t, laptop, goodMetadata(uuidOne))
+
+	assert.Equal(t, "updated", second.Result, "the provenance changed")
+	assert.Equal(t, first.BookID, second.BookID)
+	var libraryID string
+	require.NoError(t, f.store.Pool().QueryRow(ctx,
+		`SELECT calibre_library_id::text FROM book_push_provenance WHERE owner_id = $1 AND book_id = $2`, f.alice.ID, first.BookID).Scan(&libraryID))
+	assert.Equal(t, laptop.Library.ID, libraryID)
+	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Len(t, books, 1)
+	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+	require.NoError(t, err)
+	for _, library := range libraries {
+		assert.NotNil(t, library.LastPushAt, library.Name)
+	}
+	assert.Len(t, f.jobs.submitted, 1)
 }

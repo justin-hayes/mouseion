@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
@@ -16,11 +17,15 @@ import (
 // alias.
 const calibrePushLockSalt = 471
 
-// PushCalibreBook creates the learner's To Read Book for a Calibre book
-// Mouseion has not seen, in one transaction: the Book with its membership, To
-// Read intent and Calibre-book alias, its pending Library file, its push
+// PushCalibreBook accepts a push in one transaction. A Calibre book
+// Mouseion has not seen gets the learner's To Read Book with its membership,
+// To Read intent and Calibre-book alias, its pending Library file, its push
 // provenance and the Calibre library's last-push time. A Calibre book that
-// already has a Book is domain.ErrCalibreBookKnown and writes nothing.
+// already has a Book, whichever Calibre library pushed it, keeps that Book:
+// when the file is the Book's current or pending Library file, the push
+// refreshes title, author, language and provenance and restores a removed Book
+// as To Read, leaving a Book in Reading where it is. Any other file is
+// domain.ErrCalibreBookKnown and writes nothing.
 func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.CalibrePushBook) (result domain.CalibrePushResult, err error) {
 	owner, uuid := strings.TrimSpace(push.OwnerID), strings.TrimSpace(push.CalibreUUID)
 	if owner == "" || uuid == "" || push.CalibreLibraryID == "" || push.Language == "" || push.File.SHA256 == "" {
@@ -35,13 +40,26 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`, owner+":"+uuid, calibrePushLockSalt); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	_, err = q.GetCalibreBookAliasForUpdate(ctx, sqlcgen.GetCalibreBookAliasForUpdateParams{Owner: owner, Uuid: uuid})
+	knownBook, err := q.GetCalibreBookAliasForUpdate(ctx, sqlcgen.GetCalibreBookAliasForUpdateParams{Owner: owner, Uuid: uuid})
 	switch {
 	case err == nil:
-		return domain.CalibrePushResult{}, domain.ErrCalibreBookKnown
+		result, err = repushCalibreBook(ctx, q, owner, knownBook, push)
+		if err != nil {
+			return domain.CalibrePushResult{}, err
+		}
+		return result, tx.Commit(ctx)
 	case !errors.Is(err, pgx.ErrNoRows):
 		return domain.CalibrePushResult{}, err
 	}
+	result, err = createCalibreBook(ctx, q, owner, uuid, push)
+	if err != nil {
+		return domain.CalibrePushResult{}, err
+	}
+	return result, tx.Commit(ctx)
+}
+
+// createCalibreBook writes the To Read Book a push of a new Calibre book makes.
+func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
 	if err := q.PutSupportedLanguageOrIgnore(ctx, push.Language); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
@@ -79,10 +97,99 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	if err := q.TouchCalibreLibraryPush(ctx, sqlcgen.TouchCalibreLibraryPushParams{Owner: owner, ID: push.CalibreLibraryID}); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	return domain.CalibrePushResult{BookID: book.ID, Outcome: domain.CalibrePushAdded}, nil
+}
+
+// repushCalibreBook applies a push of the Book's own file to the Book it
+// already names. Disposition and Current reading are written only for a
+// removed Book, which returns as To Read.
+func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
+	sameFile, err := q.BookHasLibraryFileSHA256(ctx, sqlcgen.BookHasLibraryFileSHA256Params{Owner: owner, Book: bookID, Sha256: push.File.SHA256})
+	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	return domain.CalibrePushResult{BookID: book.ID}, nil
+	if !sameFile {
+		return domain.CalibrePushResult{}, domain.ErrCalibreBookKnown
+	}
+	current, err := q.GetBookMetadata(ctx, sqlcgen.GetBookMetadataParams{OwnerID: owner, ID: bookID})
+	if err != nil {
+		return domain.CalibrePushResult{}, missing(err)
+	}
+	changed := current.Title != push.Title || current.Author != push.Author ||
+		current.LanguageState != domain.LanguageChosen || canonicalization.NormalizeLanguage(current.LanguageTag) != push.Language
+	if changed {
+		if err := updateCalibreBookMetadata(ctx, q, owner, bookID, push); err != nil {
+			return domain.CalibrePushResult{}, err
+		}
+	}
+	restored, err := restoreRemovedBook(ctx, q, owner, bookID)
+	if err != nil {
+		return domain.CalibrePushResult{}, err
+	}
+	moved, err := recordPushProvenance(ctx, q, owner, bookID, push.CalibreLibraryID)
+	if err != nil {
+		return domain.CalibrePushResult{}, err
+	}
+	changed = changed || moved
+	outcome := domain.CalibrePushUnchanged
+	switch {
+	case restored:
+		outcome = domain.CalibrePushRestored
+	case changed:
+		outcome = domain.CalibrePushUpdated
+	}
+	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome}, nil
+}
+
+// updateCalibreBookMetadata makes Calibre's title, author and language the Book's.
+func updateCalibreBookMetadata(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) error {
+	if err := q.PutSupportedLanguageOrIgnore(ctx, push.Language); err != nil {
+		return err
+	}
+	if err := removeIncompatibleBookGoals(ctx, q, owner, bookID, push.Language); err != nil {
+		return err
+	}
+	_, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
+		OwnerID: owner, ID: bookID, Title: push.Title, Author: push.Author,
+		LanguageState: domain.LanguageChosen, LanguageTag: textArg(push.Language),
+	})
+	return missing(err)
+}
+
+// recordPushProvenance records the pushing library and time on a known Book
+// and the library's last push, reporting whether another library pushed it last.
+func recordPushProvenance(ctx context.Context, q *sqlcgen.Queries, owner, bookID, libraryID string) (moved bool, err error) {
+	last, err := q.GetBookPushProvenanceLibrary(ctx, sqlcgen.GetBookPushProvenanceLibraryParams{Owner: owner, Book: bookID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	if err := q.UpsertBookPushProvenance(ctx, sqlcgen.UpsertBookPushProvenanceParams{Owner: owner, Book: bookID, CalibreLibrary: libraryID}); err != nil {
+		return false, err
+	}
+	if err := q.TouchCalibreLibraryPush(ctx, sqlcgen.TouchCalibreLibraryPushParams{Owner: owner, ID: libraryID}); err != nil {
+		return false, err
+	}
+	return last != libraryID, nil
+}
+
+// restoreRemovedBook makes a Book without an active membership reachable
+// again as To Read, reporting whether it did. A Book with an active membership
+// is in Reading, whatever its disposition, and is left alone.
+func restoreRemovedBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
+	membership, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
+	switch {
+	case err == nil && membership == "active":
+		return false, nil
+	case err != nil && !errors.Is(err, pgx.ErrNoRows):
+		return false, err
+	}
+	if err := upsertBookDisposition(ctx, q, owner, bookID, domain.BookDispositionToRead); err != nil {
+		return false, err
+	}
+	if err := q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // GetPendingLibraryFile returns the Book's pending Library file, or

@@ -152,15 +152,19 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, domain.ErrCalibreBookKnown):
-		respond(w, http.StatusConflict, answer{Error: "book already pushed"})
+		respond(w, http.StatusConflict, answer{Error: "book already pushed with a different file"})
 		return
 	case err != nil:
 		log.Printf("calibre push: create Book: %v", err)
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
 	}
-	s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID)
-	respond(w, http.StatusOK, answer{Result: "added", BookID: result.BookID})
+	// Only a new Book needs preparation: a repeat push of its own file creates
+	// no content revision and no job.
+	if result.Outcome == domain.CalibrePushAdded {
+		s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID)
+	}
+	respond(w, http.StatusOK, answer{Result: string(result.Outcome), BookID: result.BookID})
 }
 
 // discardUnreferenced removes a Library file this push placed when the push
