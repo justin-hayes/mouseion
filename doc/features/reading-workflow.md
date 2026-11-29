@@ -177,6 +177,77 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   every report is kept except the latest manual one, which Undo last entry can
   withdraw.
 
+## Lookups resolve to a word in the Book's text
+
+A **Lookup** (see [`devices.md`](devices.md)) is the raw strings KOReader sent:
+the word the dictionary was asked for, the selected text and 15 words of
+context either side. KOReader's word is not a lemma, so Mouseion ties each
+Lookup of a linked, analysed Book to the **Annotation occurrence** the learner
+selected, and shows that occurrence's effective vocabulary identity. This is
+display only: it never changes Study, Boost, an order or a disposition.
+
+- **The matching rule.** The surface is the selection, or the word when there
+  is none. Mouseion looks for the context before, the surface and the context
+  after, in that order, in the text of each extracted unit of the Book's
+  current completed analysis. Texts compare Unicode-normalised (NFC), with every
+  run of whitespace as one space, a typographic apostrophe as a straight one
+  and case kept, so `Haus` is not `haus` and a line break differs from a space
+  in nothing.
+  - **The context sits immediately around the surface.** The only tolerance is
+    one space at each join between a context and the surface, because KOReader
+    joins its words with spaces and the text may have none where punctuation or
+    an elision comes: `(` and `Das`, or the Italian `dell'` and `anima`. A join
+    with no space never splits a word, so the contexts `foo` and `baz` around
+    `bar` do not match inside `foobarbaz`; word boundaries are not required
+    otherwise.
+  - **Where a context may differ.** A context may end differently from the
+    unit only where the unit starts or ends: KOReader's context runs on into
+    the neighbouring chapter, or is empty because the surface is the unit's
+    first or last word. That cut needs no separator. Anywhere else an empty
+    context matches nothing, a context that starts or ends inside a word does
+    not match, and punctuation between the surface and its context that the
+    unit does not have does not match either.
+- **One match.** The matching function returns the surface's one span in a
+  unit, or no match: a context found twice in a unit is no span. Exactly one
+  unit with exactly one match resolves the Lookup. A context found twice (a
+  repeated phrase, in one unit or in two) is **ambiguous** and a context found
+  nowhere is **not found**; both stay unresolved rather than guess.
+  Other Books and the Corpus are never searched, so a common word is never
+  attributed to the wrong place.
+- **The occurrence.** The match's start offset (in code points of the unit's
+  text, the analyzer's own offsets) picks the analysed occurrence that covers
+  it, preferring one that covers the whole surface. A match inside text the
+  analysis dropped, such as a Distributor's front matter, has no occurrence and
+  is **not found**.
+- **Why a Lookup stays unresolved.** Each unresolved Lookup records a reason:
+  **no link** (its document is linked to no Book), **no text** (the Book has
+  no acquired text, as a Previously read Book added by its title alone),
+  **no analysis** (it has text but no current completed analysis), **not
+  found** or **ambiguous**. A Lookup that waited for text reads as waiting for
+  the analysis as soon as the Book has its text, without a new resolution.
+- **The word shown.** The occurrence's effective vocabulary identity is read
+  whenever the Lookups are listed, never stored, so a confirmed correction to
+  the lemma changes the word shown and an excluded occurrence shows **no
+  word**. A proper noun, a particle, a function word (ADR 0140) or a
+  speaker label of the snapshot's recorded structure is such an occurrence: it
+  is listed, resolved to its sentence, but is no word and is not counted. An
+  imported classical word shows its citation headword, as the word list does.
+- **When it runs.** A River job resolves one Book's Lookups, in its own queue
+  and never inside the plugin's request. The write that makes a Lookup
+  resolvable queues the job in its own transaction, so a crash cannot store the
+  Lookups and lose the job: storing Lookups for a linked digest, a push that
+  links a Book that carries the digest, the learner linking or resolving an
+  Unlinked or ambiguous document, and publishing an analysis. Starting the
+  server also queues any Book with Lookups still to resolve, which catches up
+  anything queued by no write. A Lookup is still to resolve when it has no
+  resolution against the Book's current analysis, or its resolution waited for a
+  link, the Book's text or its analysis (**no link**, **no text**, **no
+  analysis**), so linking a digest again, to the same or another Book, queues the
+  resolution whether or not that Book is analysed. The job is idempotent and safe
+  to retry: it stores nothing if the analysis changes while it runs. A
+  resolution records the analysis run it was made against, so a Lookup resolved
+  against an earlier analysis is not shown as resolved and is tried again.
+
 ## Interaction and recovery contract
 
 - Reading has no learner-authored sequence, ranking, forecast, or suggested

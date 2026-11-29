@@ -6,11 +6,14 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/classical"
@@ -29,6 +32,9 @@ type postgresHarness struct {
 	owner string
 	other string
 	books int
+	// wordBooks are the Books seeded with text: each unit's words are analysed
+	// tokens of every analysis the harness completes for them.
+	wordBooks map[string]bool
 }
 
 // newPostgresHarness gives each scenario its own cloned database and learners.
@@ -44,7 +50,7 @@ func newPostgresHarness(t *testing.T) storecontract.Harness {
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "contract-other-owner", false)
 	require.NoError(t, err)
-	return &postgresHarness{ctx: ctx, store: store, owner: owner.ID, other: other.ID}
+	return &postgresHarness{ctx: ctx, store: store, owner: owner.ID, other: other.ID, wordBooks: map[string]bool{}}
 }
 
 func TestStoreContracts(t *testing.T) {
@@ -265,6 +271,10 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		return book.ID
 	}
 	runID, corpusID := h.completeAnalysis(t, owner, book.ID, source.ID, identifier, language, seed.Imported)
+	if seed.Text != nil {
+		h.wordBooks[book.ID] = true
+		h.seedUnitWords(t, owner, source.ID, runID, corpusID, language)
+	}
 	if len(seed.Occurrences) > 0 {
 		h.seedLemmaOccurrences(t, owner, book.ID, source.ID, runID, corpusID, language, seed.Occurrences)
 	}
@@ -571,6 +581,81 @@ func (h *postgresHarness) SeedDismissedDocument(t *testing.T, owner, digest stri
 	require.EqualValues(t, 1, tag.RowsAffected(), "the digest was pushed before it was dismissed")
 }
 
+// SeedBookAnalysis completes an analysis for the Book's source and publishes it.
+// A Book that is analysed already gets another run, which replaces the current
+// analysis as a re-analysis does.
+func (h *postgresHarness) SeedBookAnalysis(t *testing.T, owner, bookID string) {
+	t.Helper()
+	h.books++
+	var sourceID, language string
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT s.id::text, s.language FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2`, owner, bookID).Scan(&sourceID, &language))
+	identifier := fmt.Sprintf("contract-reanalysis-%d", h.books)
+	var runID, corpusID string
+	var current string
+	err := h.store.Pool().QueryRow(h.ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id = $1 AND book_id = $2`, owner, bookID).Scan(&current)
+	if err == nil {
+		runID, corpusID = h.reanalyse(t, owner, bookID, sourceID, current, identifier, language)
+	} else {
+		require.ErrorIs(t, err, pgx.ErrNoRows)
+		runID, corpusID = h.completeAnalysis(t, owner, bookID, sourceID, identifier, language, false)
+	}
+	if h.wordBooks[bookID] {
+		h.seedUnitWords(t, owner, sourceID, runID, corpusID, language)
+	}
+}
+
+// reanalyse completes another run over the current run's content and snapshot
+// and publishes it in place of the current analysis.
+func (h *postgresHarness) reanalyse(t *testing.T, owner, bookID, sourceID, current, identifier, language string) (string, string) {
+	t.Helper()
+	var runID string
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at)
+SELECT owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,$3,'completed',now() FROM analysis_runs WHERE owner_id = $1 AND id = $2 RETURNING id::text`, owner, current, identifier).Scan(&runID))
+	artifactHash := "sha256:" + identifier
+	h.exec(t, `INSERT INTO normalized_corpus_artifacts(content_hash,language,schema_version,normalization_profile,normalization_version,analyzer_name,analyzer_version) VALUES($1,$2,'1','casefold','1','fake','1')`, artifactHash, language)
+	corpusID := uuid.NewString()
+	h.exec(t, `INSERT INTO corpora(id,owner_id,source_material_id,artifact_hash,analysis_run_id,status,analyzable_token_count,distinct_lemma_count,sentence_count,normalized_token_count,empty_sentence_count,median_sentence_token_count,p90_sentence_token_count,long_sentence_count) VALUES($1,$2,$3,$4,$5,'complete',0,0,1,1,0,1,1,0)`, corpusID, owner, sourceID, artifactHash, runID)
+	h.exec(t, `UPDATE analysis_runs SET corpus_id = $3 WHERE owner_id = $1 AND id = $2`, owner, runID, corpusID)
+	h.exec(t, `UPDATE book_current_analyses SET analysis_run_id = $3, promoted_at = now() WHERE owner_id = $1 AND book_id = $2`, owner, bookID, runID)
+	return runID, corpusID
+}
+
+// seedUnitWords analyses the text of the source's current snapshot as the
+// contract fixtures model it: each unit is one sentence and each of its
+// whitespace-separated words a noun whose lemma is the word in lower case.
+func (h *postgresHarness) seedUnitWords(t *testing.T, owner, sourceID, runID, corpusID, language string) {
+	t.Helper()
+	rows, err := h.store.Pool().Query(h.ctx, `SELECT u.unit_id, u.text FROM source_material_units u JOIN source_materials m ON m.owner_id = u.owner_id AND m.id = u.source_material_id AND m.current_snapshot_id = u.snapshot_id WHERE u.owner_id = $1 AND u.source_material_id = $2 ORDER BY u.unit_order`, owner, sourceID)
+	require.NoError(t, err)
+	type unit struct{ id, text string }
+	var units []unit
+	for rows.Next() {
+		var u unit
+		require.NoError(t, rows.Scan(&u.id, &u.text))
+		units = append(units, u)
+	}
+	rows.Close()
+	require.NoError(t, rows.Err())
+	for ordinal, u := range units {
+		h.exec(t, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset) VALUES($1,$2,$3,$4,$5,$6,0,$7)`, owner, runID, corpusID, u.id, ordinal, u.text, utf8.RuneCountInString(u.text))
+		runes, token := []rune(u.text), 0
+		for start := 0; start < len(runes); {
+			if unicode.IsSpace(runes[start]) {
+				start++
+				continue
+			}
+			end := start
+			for end < len(runes) && !unicode.IsSpace(runes[end]) {
+				end++
+			}
+			word := string(runes[start:end])
+			h.exec(t, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8,'NOUN','root',0,'{}',$9,$10)`, owner, language, runID, corpusID, ordinal, token, word, strings.ToLower(word), start, end)
+			token++
+			start = end
+		}
+	}
+}
+
 // SeedBookDocumentDigest adds a content revision carrying the digest to the
 // Book's source, as a superseded file would leave behind.
 func (h *postgresHarness) SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string) {
@@ -632,4 +717,8 @@ func (h *postgresHarness) RecordLookups(owner, deviceID string, batch domain.Loo
 
 func (h *postgresHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	return h.store.BookLookups(h.ctx, owner, bookID, offset, limit)
+}
+
+func (h *postgresHarness) ResolveBookLookups(owner, bookID string) error {
+	return h.store.ResolveBookLookups(h.ctx, owner, bookID)
 }

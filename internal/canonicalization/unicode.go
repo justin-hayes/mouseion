@@ -64,3 +64,8 @@ func SearchKey(value string) string {
 	}
 	return norm.NFC.String(builder.String())
 }
+
+// NFC returns value in Unicode Normalization Form C. It is the comparison form
+// of text from two sources that may compose a letter differently, such as an
+// extracted book and a reader's selection from it.
+func NFC(value string) string { return norm.NFC.String(value) }

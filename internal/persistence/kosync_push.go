@@ -42,6 +42,9 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 	if err := linkPushedDocument(ctx, q, ownerID, deviceID, push.Document, at); err != nil {
 		return err
 	}
+	if err := s.queueDigestLookupResolutions(ctx, tx, ownerID, push.Document); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

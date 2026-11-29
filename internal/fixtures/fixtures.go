@@ -87,7 +87,9 @@ type Store struct {
 	// deviceNames the Device names a report shows, keyed by Device ID.
 	documentLinks []fixtureDocumentLink
 	// lookups is the Lookup log in order of arrival.
-	lookups             []fixtureLookup
+	lookups []fixtureLookup
+	// reanalyses counts, per owner and Book, the analyses published after the first.
+	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest
 	// bookTexts are the Books' analysed texts, for the chapter a Device position
 	// points into.

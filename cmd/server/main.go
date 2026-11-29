@@ -339,7 +339,14 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.
 	if err := persistence.Migrate(databaseURL); err != nil {
 		return nil, err
 	}
-	return persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	// A Lookup stored or a digest linked queues the Book's resolution in the same
+	// transaction (ADR 0010), so the job is never lost to a crash.
+	store.SetLookupResolutionEnqueuer(analysis.EnqueueLookupResolutionTx)
+	return store, nil
 }
 
 // registerClassicalWorkers registers the Classical preparation and translation
@@ -574,6 +581,9 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	}
 	if err := analysisService.EnqueueMissingIdiomCountRebuilds(ctx, idiomVersion); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Idiom candidate counts: %w", err)
+	}
+	if err := analysisService.EnqueueMissingLookupResolutions(ctx); err != nil {
+		return nil, nil, fmt.Errorf("schedule missing Lookup resolutions: %w", err)
 	}
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)
