@@ -51,7 +51,7 @@ type text struct {
 type link struct {
 	Rel    string `xml:"rel,attr"`
 	Href   string `xml:"href,attr"`
-	Type   string `xml:"type,attr"`
+	Type   string `xml:"type,attr,omitempty"`
 	Length string `xml:"length,attr,omitempty"`
 }
 
@@ -74,6 +74,11 @@ func bookEntry(b domain.ReadingFeedBook) entry {
 	e := entry{
 		ID: "urn:uuid:" + b.ID, Title: b.Title, Updated: formatTime(b.UpdatedAt), Language: b.Language,
 		Links: []link{{Rel: "http://opds-spec.org/acquisition", Href: fileHref(b.ID), Type: epubType, Length: strconv.FormatInt(b.Size, 10)}},
+	}
+	if b.HasCover {
+		e.Links = append(e.Links,
+			link{Rel: "http://opds-spec.org/image", Href: coverHref(b.ID)},
+			link{Rel: "http://opds-spec.org/image/thumbnail", Href: coverHref(b.ID)})
 	}
 	if b.Author != "" {
 		e.Author = &author{Name: b.Author}
