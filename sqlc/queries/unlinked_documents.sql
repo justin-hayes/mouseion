@@ -13,12 +13,22 @@
 -- with the metadata the push sent, the Device that pushed and how many of the
 -- owner's Books carry the digest in any content revision. A digest that two or
 -- more Books carry is ambiguous and is left out here; the ambiguity ticket
--- reads the same count.
-SELECT k.document_digest, k.title, k.authors, k.filename,
+-- reads the same count. A document's title and authors that kosync and the
+-- plugin's Lookups sent none of come from the statistics document seen most
+-- recently under the digest.
+SELECT k.document_digest, COALESCE(NULLIF(k.title, ''), st.title, '')::text AS title,
+       COALESCE(NULLIF(k.authors, ''), st.authors, '')::text AS authors, k.filename,
        COALESCE(k.percentage, 0)::float8 AS percentage, COALESCE(k.device, '')::text AS device,
        d.name AS device_name, k.pushed_at, (k.pushed_at IS NOT NULL)::boolean AS has_position, c.carrying_books
   FROM kosync_documents k
   JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
+  LEFT JOIN LATERAL (
+       SELECT t.title, t.authors
+         FROM statistics_documents t
+        WHERE t.owner_id = k.owner_id AND t.document_digest = k.document_digest
+        ORDER BY t.last_seen_at DESC, t.title COLLATE "C", t.authors COLLATE "C"
+        LIMIT 1
+       ) st ON true
  CROSS JOIN LATERAL (
        SELECT count(DISTINCT s.book_id)::int AS carrying_books
          FROM source_materials s
