@@ -79,8 +79,21 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 // pushes still update the stored progress but never link it or report a
 // position. A digest nothing was pushed for, another owner's, a linked one and
 // one already dismissed are ErrNotFound.
-func (s *PostgresStore) DismissUnlinkedDocument(ctx context.Context, owner, digest string, at time.Time) error {
-	affected, err := s.queries().DismissKosyncDocument(ctx, sqlcgen.DismissKosyncDocumentParams{
+func (s *PostgresStore) DismissUnlinkedDocument(ctx context.Context, owner, digest string, at time.Time) (err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	// The Document row lock waits for a push or link in flight, so the link
+	// check and the update describe one state.
+	if _, err := q.LockUndismissedKosyncDocument(ctx, sqlcgen.LockUndismissedKosyncDocumentParams{Owner: owner, Document: digest}); errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	affected, err := q.DismissKosyncDocument(ctx, sqlcgen.DismissKosyncDocumentParams{
 		At: pgtype.Timestamptz{Time: at, Valid: true}, Owner: owner, Document: digest,
 	})
 	if err != nil {
@@ -89,5 +102,5 @@ func (s *PostgresStore) DismissUnlinkedDocument(ctx context.Context, owner, dige
 	if affected == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit(ctx)
 }
