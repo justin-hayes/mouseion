@@ -14,6 +14,14 @@ type DevicesView struct {
 	ErrorMessage  string
 	Name          string
 	Notice        string
+
+	// The Calibre libraries section. IssuedLibrary is set only on the response
+	// to adding one, the one time its password is displayed.
+	CalibreLibraries    []domain.CalibreLibrary
+	IssuedLibrary       *auth.CalibreCredential
+	MouseionAddress     string
+	CalibreErrorMessage string
+	CalibreName         string
 }
 
 // DevicesPage lists the learner's Devices and adds new ones. It is linked from
@@ -23,6 +31,9 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		@PageHeader("Devices", "Give each device that syncs with Mouseion, such as a KOReader e-reader, its own credential. A Device never holds your account password.", nil)
 		if view.ErrorMessage != "" {
 			@Feedback(FeedbackError, "", view.ErrorMessage)
+		}
+		if view.CalibreErrorMessage != "" {
+			@Feedback(FeedbackError, "", view.CalibreErrorMessage)
 		}
 		if view.Notice != "" {
 			@Feedback(FeedbackSuccess, "", view.Notice)
@@ -53,6 +64,36 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 					} else {
 						<p>Status: @StatusBadge("Active", StatusSuccess)</p>
 						<form method="post" action={ templ.SafeURL("/devices/" + device.ID + "/revoke") }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--danger" type="submit">Revoke<span class="sr-only"> { device.Name }</span></button></form>
+					}
+					</div></article>
+				}
+			</div>
+		}
+		<h2>Calibre libraries</h2>
+		<p>Give each Calibre library that pushes books to Mouseion its own credential. It is separate from a Device and never holds your account password.</p>
+		if view.IssuedLibrary != nil {
+			<article class="device-credential" id="calibre-credential" role="status" aria-labelledby="calibre-credential-title">
+				<h3 id="calibre-credential-title">{ view.IssuedLibrary.Library.Name } is ready</h3>
+				<p><strong>This password will not be shown again.</strong> Copy it into the Mouseion plugin in Calibre now.</p>
+				<dl>
+					<dt>Username</dt><dd><code id="calibre-username">{ view.IssuedLibrary.Library.Username }</code></dd>
+					<dt>Password</dt><dd><code id="calibre-password">{ view.IssuedLibrary.Password }</code></dd>
+					<dt>Mouseion address</dt><dd><code id="calibre-address">{ view.MouseionAddress }</code></dd>
+				</dl>
+			</article>
+		}
+		<article id="add-calibre-library"><h3>Add Calibre library</h3><form class="device-form" method="post" action="/devices/calibre-libraries"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Name<input class="input" name="name" value={ view.CalibreName } maxlength="60" required/></label></div><button class="button" type="submit">Add Calibre library</button></form></article>
+		if len(view.CalibreLibraries) == 0 {
+			@EmptyState("No Calibre libraries yet", "Add a Calibre library to get a username and password for the plugin.")
+		} else {
+			<h3>Your Calibre libraries</h3>
+			<div class="catalog-list">
+				for _, library := range view.CalibreLibraries {
+					<article class="catalog-record" id={ "calibre-library-" + library.ID } aria-labelledby={ "calibre-library-name-" + library.ID }><header><h4 id={ "calibre-library-name-" + library.ID }>{ library.Name }</h4></header><div class="catalog-record__details"><p>Username: <code>{ library.Username }</code></p><p>Added: { completedAtLabel(&library.CreatedAt) }</p><p>Last push: { calibreLibraryLastPush(library) }</p>
+					if library.RevokedAt != nil {
+						<p>Status: @StatusBadge("Revoked", StatusDanger)</p>
+					} else {
+						<p>Status: @StatusBadge("Active", StatusSuccess)</p>
 					}
 					</div></article>
 				}

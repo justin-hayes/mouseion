@@ -72,3 +72,47 @@ func (*DeviceStore) DeviceByUsername(context.Context, string) (auth.DeviceRecord
 
 // TouchDevice does nothing; the fixture server serves no device protocol.
 func (*DeviceStore) TouchDevice(context.Context, string, time.Time) error { return nil }
+
+// CalibreLibraryStore keeps Calibre libraries in memory for the fixture server.
+type CalibreLibraryStore struct {
+	mu        sync.Mutex
+	libraries []fixtureCalibreLibrary
+}
+
+type fixtureCalibreLibrary struct {
+	owner   string
+	library domain.CalibreLibrary
+}
+
+func NewCalibreLibraryStore() *CalibreLibraryStore { return &CalibreLibraryStore{} }
+
+func (s *CalibreLibraryStore) CreateCalibreLibrary(_ context.Context, ownerID, name, username, _ string) (domain.CalibreLibrary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, l := range s.libraries {
+		if l.library.Username == username {
+			return domain.CalibreLibrary{}, auth.ErrCalibreUsernameTaken
+		}
+	}
+	library := domain.CalibreLibrary{ID: username, Name: name, Username: username, CreatedAt: time.Now().UTC()}
+	s.libraries = append(s.libraries, fixtureCalibreLibrary{owner: ownerID, library: library})
+	return library, nil
+}
+
+func (s *CalibreLibraryStore) ListCalibreLibraries(_ context.Context, ownerID string) ([]domain.CalibreLibrary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []domain.CalibreLibrary
+	for _, l := range s.libraries {
+		if l.owner == ownerID {
+			out = append(out, l.library)
+		}
+	}
+	return out, nil
+}
+
+// CalibreLibraryByUsername is not used by the fixture server, which serves no
+// push surface; it reports every Calibre library as unknown.
+func (*CalibreLibraryStore) CalibreLibraryByUsername(context.Context, string) (auth.CalibreLibraryRecord, error) {
+	return auth.CalibreLibraryRecord{}, auth.ErrCalibreLibraryNotFound
+}

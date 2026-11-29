@@ -1,0 +1,114 @@
+package webapp
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+var errCalibreStoreDown = errors.New("calibre store unavailable")
+
+type failingCalibreStore struct {
+	*fixtures.CalibreLibraryStore
+	failCreate, failList bool
+}
+
+func (s *failingCalibreStore) CreateCalibreLibrary(ctx context.Context, ownerID, name, username, keyHash string) (domain.CalibreLibrary, error) {
+	if s.failCreate {
+		return domain.CalibreLibrary{}, errCalibreStoreDown
+	}
+	return s.CalibreLibraryStore.CreateCalibreLibrary(ctx, ownerID, name, username, keyHash)
+}
+
+func (s *failingCalibreStore) ListCalibreLibraries(ctx context.Context, ownerID string) ([]domain.CalibreLibrary, error) {
+	if s.failList {
+		return nil, errCalibreStoreDown
+	}
+	return s.CalibreLibraryStore.ListCalibreLibraries(ctx, ownerID)
+}
+
+func calibreFixtureSession(t *testing.T, store auth.CalibreLibraryStore) (http.Handler, []*http.Cookie, string) {
+	t.Helper()
+	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
+		s.Store.CalibreLibraries = auth.NewCalibreService(store)
+		s.Store.Devices = auth.NewDeviceService(fixtures.NewDeviceStore())
+	})
+	return h, cookies, csrf
+}
+
+func TestCalibreLibraryAddShowsTheCredentialOnceAndNeverRedirects(t *testing.T) {
+	h, cookies, csrf := calibreFixtureSession(t, fixtures.NewCalibreLibraryStore())
+	empty := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
+	assert.Contains(t, empty.Body.String(), "No Calibre libraries yet")
+
+	added := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {csrf}, "name": {"  Latin Shelf "}}, cookies)
+	require.Equal(t, http.StatusOK, added.Code)
+	assert.Equal(t, "no-store", added.Header().Get("Cache-Control"))
+	assert.Empty(t, added.Header().Get("Location"))
+	body := added.Body.String()
+	assert.Contains(t, body, "This password will not be shown again")
+	assert.Contains(t, body, `id="calibre-credential" role="status"`)
+	assert.Contains(t, body, `id="calibre-address">http://example.com<`)
+	username := regexp.MustCompile(`id="calibre-username">([^<]+)<`).FindStringSubmatch(body)[1]
+	password := regexp.MustCompile(`id="calibre-password">([^<]+)<`).FindStringSubmatch(body)[1]
+	assert.True(t, strings.HasPrefix(username, "latin-shelf-"), username)
+	assert.Regexp(t, `^[2-9a-hjkmnp-z]{4}(-[2-9a-hjkmnp-z]{4}){3}$`, password)
+
+	later := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
+	assert.Equal(t, "no-store", later.Header().Get("Cache-Control"))
+	assert.Contains(t, later.Body.String(), username)
+	assert.Contains(t, later.Body.String(), "Last push: Never")
+	assert.Contains(t, later.Body.String(), "Active")
+	assert.NotContains(t, later.Body.String(), password)
+	assert.NotContains(t, later.Body.String(), "will not be shown again")
+}
+
+func TestCalibreLibraryAddRefusesBadInput(t *testing.T) {
+	h, cookies, csrf := calibreFixtureSession(t, fixtures.NewCalibreLibraryStore())
+	for name, token := range map[string]string{"missing": "", "wrong": "wrong"} {
+		response := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {token}, "name": {"Refused"}}, cookies)
+		require.Equal(t, http.StatusForbidden, response.Code, name)
+	}
+	for label, name := range map[string]string{"blank": "   ", "too long": strings.Repeat("x", 61)} {
+		response := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {csrf}, "name": {name}}, cookies)
+		require.Equal(t, http.StatusUnprocessableEntity, response.Code, label)
+		assert.Contains(t, response.Body.String(), calibreLibraryNameError)
+		assert.NotContains(t, response.Body.String(), "will not be shown again")
+	}
+	assert.Contains(t, performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies).Body.String(), "No Calibre libraries yet")
+}
+
+func TestCalibreLibraryStoreFailuresAreServerErrors(t *testing.T) {
+	cases := map[string]struct {
+		store  *failingCalibreStore
+		method string
+		path   string
+		form   bool
+	}{
+		"listing fails": {store: &failingCalibreStore{failList: true}, method: http.MethodGet, path: "/devices"},
+		"adding fails":  {store: &failingCalibreStore{failCreate: true}, method: http.MethodPost, path: "/devices/calibre-libraries", form: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			tc.store.CalibreLibraryStore = fixtures.NewCalibreLibraryStore()
+			h, cookies, csrf := calibreFixtureSession(t, tc.store)
+			var form url.Values
+			if tc.form {
+				form = url.Values{"csrf_token": {csrf}, "name": {"Shelf"}}
+			}
+			response := performReadingRequest(t, h, tc.method, tc.path, form, cookies)
+			assert.Equal(t, http.StatusInternalServerError, response.Code)
+			assert.NotContains(t, response.Body.String(), "will not be shown again")
+		})
+	}
+}

@@ -231,7 +231,7 @@ replace the ADRs' detailed storage and compatibility decisions.
 ```text
 Authentication
     sign in or first-account onboarding
-    Devices (from the account panel): add a Device, see its credential once, revoke a Device
+    Devices (from the account panel): add a Device, see its credential once, revoke a Device; add a Calibre library and see its credential once
 
 Reading
     To Read and Read tabs
@@ -317,7 +317,7 @@ surface:
 /catalogs
 /connections (compatibility redirect to `/catalogs`)
 /settings (compatibility redirect to `/reading`)
-/devices (account panel: add a Device, see its credential once, list Devices, revoke)
+/devices (account panel: add a Device, see its credential once, list Devices, revoke; Calibre libraries section: add a Calibre library, see its credential once, list Calibre libraries)
 /corpus (Concordance)
 ```
 

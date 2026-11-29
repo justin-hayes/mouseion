@@ -1,0 +1,79 @@
+package webauth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeCalibre struct{ err error }
+
+func (f fakeCalibre) AuthenticateCalibreLibrary(_ context.Context, username, key string) (auth.CalibreIdentity, error) {
+	if f.err != nil {
+		return auth.CalibreIdentity{}, f.err
+	}
+	if username != "shelf-k3f9" || key != "good" {
+		return auth.CalibreIdentity{}, auth.ErrInvalidCalibreCredential
+	}
+	return auth.CalibreIdentity{OwnerID: "owner"}, nil
+}
+
+func calibreGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/calibre/v1/version", nil)
+	r.Header.Set("X-Auth-User", user)
+	r.Header.Set("X-Auth-Key", key)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestCalibreVersionAnswersTheExpectedPluginVersion(t *testing.T) {
+	w := calibreGet(NewCalibre(fakeCalibre{}), "shelf-k3f9", "good")
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"plugin_version":"`+CalibrePluginVersion+`"}`, w.Body.String())
+	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+}
+
+func TestCalibreRefusalsAreAlikeJSON401(t *testing.T) {
+	h := NewCalibre(fakeCalibre{})
+	for name, tc := range map[string]struct{ user, key string }{"wrong key": {"shelf-k3f9", "bad"}, "unknown": {"nobody", "good"}, "none": {"", ""}} {
+		w := calibreGet(h, tc.user, tc.key)
+		require.Equal(t, http.StatusUnauthorized, w.Code, name)
+		assert.JSONEq(t, `{"error":"unauthorized"}`, w.Body.String(), name)
+		assert.Equal(t, "application/json", w.Header().Get("Content-Type"), name)
+	}
+}
+
+func TestCalibreStoreFailureIsNot401(t *testing.T) {
+	w := calibreGet(NewCalibre(fakeCalibre{err: errors.New("db down")}), "u", "k")
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.JSONEq(t, `{"error":"server error"}`, w.Body.String())
+}
+
+func TestRequireCalibreExposesIdentityAndIgnoresTheSessionCookie(t *testing.T) {
+	var got auth.CalibreIdentity
+	h := RequireCalibre(fakeCalibre{}, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got, _ = CalibreFromContext(r.Context())
+	}))
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	r.AddCookie(NewCookie(CookieName, "anything", false, 60))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "a session cookie authenticates nothing here")
+	assert.Empty(t, w.Result().Cookies())
+
+	r = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	r.Header.Set("X-Auth-User", "shelf-k3f9")
+	r.Header.Set("X-Auth-Key", "good")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	assert.Equal(t, "owner", got.OwnerID)
+	_, ok := CalibreFromContext(context.Background())
+	assert.False(t, ok)
+}

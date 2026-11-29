@@ -11,6 +11,8 @@ import (
 
 const deviceRevokedNotice = "Device revoked. Its credential no longer works; add a new Device to sync again."
 
+const calibreLibraryNameError = "Enter a Calibre library name of 1 to 60 characters."
+
 const deviceNameError = "Enter a Device name of 1 to 60 characters."
 
 // devices lists the learner's Devices with the form to add one.
@@ -59,6 +61,36 @@ func (h *Handler) addDevice(w http.ResponseWriter, r *http.Request) {
 	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: kosyncAddress(r)})
 }
 
+// addCalibreLibrary issues a Calibre library credential and renders it in the
+// response itself, like addDevice: no redirect, so the password never reaches
+// a URL or a later load.
+func (h *Handler) addCalibreLibrary(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	name := r.FormValue("name")
+	credential, err := h.services.Store.CalibreLibraries.IssueCalibreLibrary(r.Context(), user(r).ID, name)
+	if errors.Is(err, auth.ErrInvalidCalibreLibraryName) {
+		h.renderDevices(w, r, http.StatusUnprocessableEntity, DevicesView{CalibreErrorMessage: calibreLibraryNameError, CalibreName: name})
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	h.renderDevices(w, r, http.StatusOK, DevicesView{IssuedLibrary: &credential, MouseionAddress: mouseionAddress(r)})
+}
+
+// mouseionAddress is this server's address as the Calibre plugin is given it:
+// the host, over the scheme the request arrived on.
+func mouseionAddress(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return (&url.URL{Scheme: scheme, Host: r.Host}).String()
+}
+
 // kosyncAddress is the kosync server address a learner enters in KOReader:
 // this server's host, over the scheme the request arrived on.
 func kosyncAddress(r *http.Request) string {
@@ -76,7 +108,13 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		fail(w, err)
 		return
 	}
+	libraries, err := h.services.Store.CalibreLibraries.ListCalibreLibraries(r.Context(), u.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	view.Devices = devices
+	view.CalibreLibraries = libraries
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {
 		w.WriteHeader(status)
@@ -89,4 +127,11 @@ func deviceLastSeen(device domain.Device) string {
 		return "Never"
 	}
 	return completedAtLabel(device.LastSeenAt)
+}
+
+func calibreLibraryLastPush(library domain.CalibreLibrary) string {
+	if library.LastPushAt == nil || library.LastPushAt.IsZero() {
+		return "Never"
+	}
+	return completedAtLabel(library.LastPushAt)
 }
