@@ -44,6 +44,11 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// records one and changes nothing else (ADR 0145).
 	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
 	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
+	// StudyLanguagePriorities is the position the learner gave each study
+	// language; a language not placed is absent. SetStudyLanguagePriorities
+	// records positions together and changes no status (ADR 0145).
+	StudyLanguagePriorities(ctx context.Context, owner string) (map[string]int, error)
+	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
 	// CountStudyReviewsDue is how many reviews are still due on the Study day
 	// containing now: the count Today's finish line holds, read as one count.
 	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)

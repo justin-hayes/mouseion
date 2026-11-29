@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var studyOverviewRowPattern = regexp.MustCompile(`(?s)<li class="study-overview__row" data-language="([^"]+)">(.*?)</li>`)
+var studyOverviewRowPattern = regexp.MustCompile(`(?s)<li class="study-overview__row" id="[^"]*" data-language="([^"]+)">(.*?)</li>`)
 
 // overviewRows is the languages the Study overview lists, in page order.
 func (s *studyHarness) overviewRows() (languages []string, rows map[string]string) {

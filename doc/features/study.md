@@ -62,7 +62,7 @@ it, and before the reviews are finished it is the figure on offer after them.
 A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
 words (Paused)" instead.
 Each served row shows the language's Study status and a control to change it
-(see Study status below); the order is by name until Study priority arrives, except that Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
+(see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
@@ -95,6 +95,41 @@ shows its own due count and status control. A Paused language's reviews still
 fall due, its Today still opens and serves them, and the Study tab's due chip
 leaves it out: the chip is the total over Acquiring and Maintaining languages,
 and is absent when only Paused languages have reviews due.
+
+### Study priority
+
+The learner orders their study languages with **Move up** and **Move down** on
+each Study overview row, after the row's status control. The overview keeps that
+order every day. Priority orders things only: it never shares out New words, the
+cap, the backlog brake or preparation between languages, and the due chip, Today,
+Boosts and the Last study language ignore it.
+
+The order is one rule: served languages that are not Paused first, placed ones by
+their position and then unplaced ones by language name; then the Paused group,
+ordered the same way; then languages Study does not serve, by name. Ties in
+position break by name. Nothing is placed until the learner moves a row, so a
+new language, which has no place, comes after the placed ones, by name.
+
+A move swaps the language with its neighbour in its group (the Paused group, or
+the other served languages). When any language in that group was never placed, or two share a position,
+the move first records every served language, in both groups, as 1 to n in one
+order (placed ones by position, then unplaced ones by name, ties by name,
+whatever the group), then swaps the two neighbours' positions. Within either
+group that order is the displayed one, so the move does what the page showed and
+the others keep their relative order; across the groups each language keeps its
+place, so a language that is un-paused later lands where its position puts it
+among the others. A language at either
+end of its group has no control for that direction, and a move past an end,
+for a language Study does not serve or for one that is not a study language is
+refused with a message that says nothing changed and leads back to Study. A language Study does not serve has
+no controls. After a move the page returns to the moved row with a message naming
+the language and its new place; if the row is in the Paused group, the group is
+open.
+
+Pausing and un-pausing never rewrite a position, so un-pausing returns a language
+to the place its position gives it. Positions are relative, so gaps do not matter, and
+two languages that share one break by name. A position is kept, like a status, when the language's last Book is
+removed and is there when a Book returns; it never adds a study language.
 
 ## Today
 
