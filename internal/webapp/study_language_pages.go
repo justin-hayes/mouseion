@@ -138,12 +138,19 @@ func (h *Handler) perLanguage(kind studyLanguagePageKind, handler http.HandlerFu
 // perLanguageWith serves the prefixed route with prefixed and the unprefixed
 // route as the page kind target, with unprefixed.
 func (h *Handler) perLanguageWith(kind, target studyLanguagePageKind, prefixed, unprefixed http.HandlerFunc) {
+	h.perLanguagePrefixedOnly(kind, prefixed)
+	page := studyLanguagePages[kind]
+	h.mux.Handle("GET /"+page.Path, h.user(h.unprefixedLanguagePage(target, unprefixed)))
+}
+
+// perLanguagePrefixedOnly registers a GET surface served only under
+// /{language}/<path>; its unprefixed route is registered by the caller.
+func (h *Handler) perLanguagePrefixedOnly(kind studyLanguagePageKind, handler http.HandlerFunc) {
 	page := studyLanguagePages[kind]
 	if h.languagePages == nil {
 		h.languagePages = map[string]languagePrefixed{}
 	}
-	h.languagePages[page.Path] = languagePrefixed{kind: kind, handler: prefixed}
-	h.mux.Handle("GET /"+page.Path, h.user(h.unprefixedLanguagePage(target, unprefixed)))
+	h.languagePages[page.Path] = languagePrefixed{kind: kind, handler: handler}
 }
 
 // isLanguageSegment reports whether a path segment has the shape of a language

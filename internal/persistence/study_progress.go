@@ -39,14 +39,28 @@ func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language s
 // CountStudyReviewsDue counts the reviews still due on the Study day containing
 // now, by the rule Today counts them (domain.StudyCountsToday).
 func (s *PostgresStore) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
-	count, err := sqlcgen.New(s.pool).CountStudyReviewsDue(ctx, sqlcgen.CountStudyReviewsDueParams{
-		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
-		DayStart: domain.StudyDayStart(now), NextDayStart: domain.NextStudyDayStart(now),
+	due, err := s.CountStudyReviewsDueByLanguage(ctx, owner, now)
+	if err != nil {
+		return 0, err
+	}
+	return due[canonicalization.NormalizeLanguage(language)], nil
+}
+
+// CountStudyReviewsDueByLanguage counts, in one read, the reviews still due on
+// the Study day containing now for every language with some. A language with
+// none is absent.
+func (s *PostgresStore) CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error) {
+	rows, err := sqlcgen.New(s.pool).CountStudyReviewsDueByLanguage(ctx, sqlcgen.CountStudyReviewsDueByLanguageParams{
+		Owner: owner, DayStart: domain.StudyDayStart(now), NextDayStart: domain.NextStudyDayStart(now),
 	})
 	if err != nil {
-		return 0, fmt.Errorf("count study reviews due: %w", err)
+		return nil, fmt.Errorf("count study reviews due by language: %w", err)
 	}
-	return int(count), nil
+	due := make(map[string]int, len(rows))
+	for _, row := range rows {
+		due[row.Language] = int(row.Due)
+	}
+	return due, nil
 }
 
 // StudyBatchLedger reports the New-word batches taken and declined on a Study

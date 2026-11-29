@@ -3,6 +3,7 @@ package webapp
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -172,5 +173,29 @@ func TestStudyTabDueChip(t *testing.T) {
 			assert.NotContains(t, navigation, "site-nav__count")
 			assert.NotContains(t, navigation, "aria-label=\"Study")
 		})
+	}
+}
+
+func TestStudyTabAlwaysOpensTheStudyOverview(t *testing.T) {
+	render := func(t *testing.T, navContext NavigationContext, view *shellView) string {
+		t.Helper()
+		ctx := context.WithValue(context.Background(), shellViewContextKey{}, view)
+		var output bytes.Buffer
+		require.NoError(t, ShellLayout("Shell test", &domain.User{Username: "learner"}, "csrf", navContext).Render(ctx, &output))
+		return renderedPrimaryNavigation(t, output.String())
+	}
+	for _, view := range []*shellView{{LastLanguage: "de"}, {LastLanguage: "it", StudyDue: 3}, {}} {
+		for _, navContext := range []NavigationContext{NavigationReading, NavigationCorpus, NavigationStudy, NavigationCatalogs} {
+			t.Run(fmt.Sprintf("%q on %s", view.LastLanguage, navContext), func(t *testing.T) {
+				navigation := render(t, navContext, view)
+				assert.Contains(t, navigation, `href="/study"`)
+				assert.NotContains(t, navigation, `href="/de/study"`)
+				assert.NotContains(t, navigation, `href="/it/study"`)
+				require.Equal(t, 1, strings.Count(navigation, `aria-current="page"`), "exactly one current destination")
+				if navContext == NavigationStudy {
+					assert.Contains(t, navigation, `href="/study" aria-current="page"`)
+				}
+			})
+		}
 	}
 }

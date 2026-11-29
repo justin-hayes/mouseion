@@ -1,0 +1,33 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow) {
+	@ShellLayout("Study", &user, csrf, NavigationStudy) {
+		@PageHeader("Study", "Your languages and the reviews due in each today.", nil)
+		if len(rows) == 0 {
+			<div id="study-overview-empty">
+				@EmptyState("No study languages yet", "Add or sync a Book with a chosen language to start studying it.") {
+					<a href="/catalogs">Connect a catalog</a>
+				}
+			</div>
+		} else {
+			<ul id="study-overview" class="study-overview" role="list">
+				for _, row := range rows {
+					<li class="study-overview__row" data-language={ row.Language }>
+						if row.Available {
+							<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
+								<span class="study-overview__language">{ row.Label }</span>
+								<span class="study-overview__due">{ studyOverviewDue(row) }</span>
+								<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft) }</span>
+							</a>
+						} else {
+							<span class="study-overview__language">{ row.Label }</span>
+							<span class="study-overview__due">Study not available yet</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	}
+}

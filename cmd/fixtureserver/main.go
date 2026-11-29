@@ -145,12 +145,15 @@ func seedFluencyWordIfRequested(store *fixtures.Store) {
 	}
 }
 
-// seedDueReviewsIfRequested seeds German reviews that are due today when the
-// browser spec asks for them (MOUSEION_FIXTURE_STUDY_DUE is their number), so
-// every other spec keeps its usual Study state and an empty due chip.
+// seedDueReviewsIfRequested seeds reviews that are due today when the browser
+// spec asks for them (MOUSEION_FIXTURE_STUDY_DUE German ones and
+// MOUSEION_FIXTURE_STUDY_DUE_IT Italian ones, each a number), so every other
+// spec keeps its usual Study state and an empty due chip.
 func seedDueReviewsIfRequested(store *fixtures.Store) {
-	if count, err := strconv.Atoi(os.Getenv("MOUSEION_FIXTURE_STUDY_DUE")); err == nil {
-		store.SeedDueStudyReviews(fixtures.OwnerID, count, time.Now())
+	for variable, language := range map[string]string{"MOUSEION_FIXTURE_STUDY_DUE": "de", "MOUSEION_FIXTURE_STUDY_DUE_IT": "it"} {
+		if count, err := strconv.Atoi(os.Getenv(variable)); err == nil {
+			store.SeedDueStudyReviewsIn(fixtures.OwnerID, language, count, time.Now())
+		}
 	}
 }
 

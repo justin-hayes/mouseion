@@ -331,7 +331,8 @@ func NewWithError(s Services) (*Handler, error) {
 	h.perLanguage(pageKindReading, h.library)
 	h.perLanguageRetired(pageKindLegacyLibrary)
 	h.perLanguage(pageKindReadingSwitch, h.switchReadingPage)
-	h.perLanguage(pageKindStudy, h.study)
+	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
+	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.takeStudyBatch)))
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.declineStudyBatch)))
@@ -421,7 +422,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 			return
 		}
 		if view != nil {
-			view.dueLoader = h.studyDueLoader(view, u.ID)
+			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

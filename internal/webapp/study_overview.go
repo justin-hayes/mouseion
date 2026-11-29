@@ -1,0 +1,122 @@
+package webapp
+
+import (
+	"cmp"
+	"log"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/study"
+)
+
+// studyOverviewRow is one language on the Study overview.
+type studyOverviewRow struct {
+	Language string
+	Label    string
+	// Available is whether Study serves the language. An unserved language has
+	// no count and does not link to Today.
+	Available bool
+	// Due is the reviews still due today; zero is Done.
+	Due int
+	// DueUnavailable is true when the due count could not be read: the row
+	// keeps its link and says so instead of a count.
+	DueUnavailable bool
+	// BatchesLeft is the New-word batches the cap and the backlog brake still
+	// allow in the language today, less those taken or declined; zero is "None
+	// today".
+	BatchesLeft int
+}
+
+// studyOverview serves /study: every study language with the reviews still due
+// today, in language-name order, languages Study does not serve last. It is a
+// pure read: it prepares nothing, reconciles nothing, records no batch offer
+// and leaves the Last study language alone (ADR 0131).
+func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
+	owner := user(r).ID
+	shell := shellViewFromContext(r.Context())
+	options := shell.Options
+	now := h.now()
+	due, err := shell.dueCounts(r.Context())
+	if err != nil {
+		// A degraded capability, not a failed page: the rows and links stay.
+		log.Printf("mouseion: count study reviews due: %v", err)
+	}
+	rows := make([]studyOverviewRow, 0, len(options))
+	for _, option := range options {
+		available := study.Available(option.Language)
+		row := studyOverviewRow{Language: option.Language, Label: studyOverviewLabel(option), Available: available}
+		if available {
+			row.Due, row.DueUnavailable = due[option.Language], err != nil
+			var batchesErr error
+			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, now); batchesErr != nil {
+				fail(w, batchesErr)
+				return
+			}
+		}
+		rows = append(rows, row)
+	}
+	slices.SortFunc(rows, func(a, b studyOverviewRow) int {
+		if a.Available != b.Available {
+			if a.Available {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), cmp.Compare(a.Language, b.Language))
+	})
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), rows))
+}
+
+// studyOverviewBatchesLeft reads the day's ledger and the language's progress,
+// never recording an offer, and applies the rule Today's offer reads.
+func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string, now time.Time) (int, error) {
+	ledger, err := h.services.Store.Study.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
+	if err != nil {
+		return 0, err
+	}
+	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		return 0, err
+	}
+	return domain.StudyBatchesLeft(ledger, domain.StudyForecast(progress, now)), nil
+}
+
+// studyOverviewBatches is the batches still on offer today.
+func studyOverviewBatches(left int) string {
+	switch left {
+	case 0:
+		return "None today"
+	case 1:
+		return "1 batch left"
+	default:
+		return strconv.Itoa(left) + " batches left"
+	}
+}
+
+// studyOverviewDue is a served language's status: its count, Done, or that the
+// count is unavailable.
+func studyOverviewDue(row studyOverviewRow) string {
+	if row.DueUnavailable {
+		return "Reviews due unavailable"
+	}
+	switch due := row.Due; due {
+	case 0:
+		return "Done"
+	case 1:
+		return "1 review due"
+	default:
+		return strconv.Itoa(due) + " reviews due"
+	}
+}
+
+// studyOverviewLabel is the language's name as the picker spells it, without
+// the picker's "(no books)" and "(new)" notes: the overview lists every language
+// the same way.
+func studyOverviewLabel(option activeStudyLanguageOption) string {
+	option.HasBooks, option.NewArrival = true, false
+	return activeStudyLanguageLabel(option)
+}

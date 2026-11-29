@@ -53,22 +53,43 @@ func StudyBatchesAllowed(forecast int) int {
 	return StudyBatchesPerDay
 }
 
+// studyBatchesLeftUnder is how many more batches the limit allows on a day
+// whose ledger is given: the limit less the batches taken or declined. Offering
+// alone uses none.
+func studyBatchesLeftUnder(ledger StudyBatchLedger, limit int) int {
+	return max(0, limit-ledger.Decided())
+}
+
 // StudyBatchTakeable reports whether a batch may be taken on a day whose
 // ledger is given under a limit on the batches offered (StudyBatchesAllowed).
 // The limit counts distinct batches offered, declined ones included, but a
 // batch the learner declined may still be taken: it is that same batch, so it
-// consumes no other. It is the one rule the page and both stores read.
+// consumes no other. A batch left under the limit is takeable; so is a declined
+// one while fewer than the limit are taken. It is the one rule the page and
+// both stores read.
 func StudyBatchTakeable(ledger StudyBatchLedger, limit int) bool {
-	return ledger.Decided() < limit || (ledger.Declined > 0 && ledger.Taken < limit)
+	return studyBatchesLeftUnder(ledger, limit) > 0 || (ledger.Declined > 0 && ledger.Taken < limit)
 }
 
 // StudyBatchOfferable reports whether a batch may be offered or taken on a day
 // whose ledger is given. Declining ends only Today's own offers (see
 // FluencyUnlocked): the learner may still take the declined batch, or a
 // remaining one, from inside Fluency while the cap and the backlog brake allow
-// it.
+// it. A batch left (StudyBatchesLeft) is always offerable.
 func StudyBatchOfferable(ledger StudyBatchLedger, forecast int) bool {
 	return StudyBatchTakeable(ledger, StudyBatchesAllowed(forecast))
+}
+
+// StudyBatchesLeft is how many New-word batches Today can still offer on a day
+// whose ledger is given: the batches StudyBatchesAllowed lets the forecast
+// allow, less those already taken or declined. Today's offer and the Study
+// overview read this one rule: Today offers a batch exactly when one is left
+// or a declined one is still takeable (StudyBatchOfferable). It ignores the
+// reviews still due, so before they are answered it is the figure that will be
+// on offer after them. It counts a declined batch as used, though
+// StudyBatchTakeable still lets the learner take it from Fluency.
+func StudyBatchesLeft(ledger StudyBatchLedger, forecast int) int {
+	return studyBatchesLeftUnder(ledger, StudyBatchesAllowed(forecast))
 }
 
 // studyCarriedOver reports whether the word was taken in an earlier Study
