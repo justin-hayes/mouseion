@@ -109,7 +109,7 @@ func (s *DeviceService) IssueDevice(ctx context.Context, ownerID, name string) (
 	if err != nil {
 		return DeviceCredential{}, err
 	}
-	password, err := generateDevicePassword()
+	password, err := generateCredentialSecret()
 	if err != nil {
 		return DeviceCredential{}, err
 	}
@@ -218,9 +218,9 @@ func credentialSlug(name, fallback string) string {
 	return slug
 }
 
-// generateDevicePassword returns four groups of four characters joined by
-// hyphens, for example "k3f9-m2xq-7bnd-hw4t".
-func generateDevicePassword() (string, error) {
+// generateCredentialSecret returns a Device or Calibre library password: four
+// groups of four characters joined by hyphens, for example "k3f9-m2xq-7bnd-hw4t".
+func generateCredentialSecret() (string, error) {
 	groups := make([]string, devicePasswordParts)
 	for i := range groups {
 		group, err := randomDeviceString(devicePasswordGroup)

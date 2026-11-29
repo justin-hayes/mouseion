@@ -141,3 +141,51 @@ func TestRemoveUnreferencedWaitsForAPushInFlight(t *testing.T) {
 	require.NoError(t, <-done)
 	assert.True(t, dir.Has(digest))
 }
+
+func TestAMalformedSHA256NamesNoFile(t *testing.T) {
+	dir := NewDir(t.TempDir())
+
+	assert.False(t, dir.Has("not-hex"))
+	require.Error(t, dir.Keep(filepath.Join(t.TempDir(), "pushed.epub"), "not-hex"))
+	require.Error(t, dir.RemoveUnreferenced(t.Context(), "not-hex", referenced(false)))
+}
+
+func TestKeepReportsFilesystemFailures(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "pushed.epub")
+	require.NoError(t, os.WriteFile(source, []byte("epub bytes"), 0o600))
+
+	t.Run("the shard cannot be created", func(t *testing.T) {
+		blocked := filepath.Join(t.TempDir(), "a-file")
+		require.NoError(t, os.WriteFile(blocked, nil, 0o600))
+
+		require.ErrorContains(t, NewDir(blocked).Keep(source, digest), "create shard")
+	})
+
+	t.Run("the pushed file is gone", func(t *testing.T) {
+		require.ErrorContains(t, NewDir(t.TempDir()).Keep(filepath.Join(t.TempDir(), "missing"), digest), "open pushed file")
+	})
+
+	t.Run("the shard is not writable", func(t *testing.T) {
+		root := t.TempDir()
+		shard := filepath.Join(root, digest[:shardLength])
+		require.NoError(t, os.MkdirAll(shard, 0o500))
+		t.Cleanup(func() { assert.NoError(t, os.Chmod(shard, 0o700)) }) //nolint:gosec // restores a test directory for cleanup.
+		if probe, err := os.CreateTemp(shard, "probe-*"); err == nil {
+			require.NoError(t, probe.Close())
+			t.Skip("the test runs with permission to write a read-only directory")
+		}
+
+		require.ErrorContains(t, NewDir(root).Keep(source, digest), "create temporary file")
+	})
+
+}
+
+func TestRemoveUnreferencedReportsAFileItCannotRemove(t *testing.T) {
+	root := t.TempDir()
+	dir := NewDir(root)
+	path, err := dir.Path(digest)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(path, "occupied"), 0o750))
+
+	require.ErrorContains(t, dir.RemoveUnreferenced(t.Context(), digest, referenced(false)), "remove file")
+}

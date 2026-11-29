@@ -1,6 +1,5 @@
 """Plugin settings: Mouseion address and username in preferences, the password apart."""
 
-import hashlib
 from dataclasses import dataclass
 
 ADDRESS_KEY = "address"
@@ -10,6 +9,8 @@ PASSWORD_KEY = "password"  # noqa: S105 - a preference key name, not a password
 
 @dataclass(frozen=True)
 class Settings:
+    """The connection settings; the plugin sends the password itself as X-Auth-Key."""
+
     address: str = ""
     username: str = ""
     password: str = ""
@@ -17,11 +18,6 @@ class Settings:
     @property
     def complete(self) -> bool:
         return bool(self.address and self.username and self.password)
-
-    @property
-    def key(self) -> str:
-        """The wire key: the MD5 hex of the password, as KOReader sends it (ADR 0143)."""
-        return hashlib.md5(self.password.encode(), usedforsecurity=False).hexdigest()  # noqa: S324 - the protocol's key
 
 
 class Preferences:

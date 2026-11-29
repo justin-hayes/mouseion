@@ -15,17 +15,18 @@ def preferences() -> Preferences:
     return Preferences(JSONConfig("plugins/mouseion_push"), JSONConfig("plugins/mouseion_push_credentials"))
 
 
+SEND_LABEL = "Send to Mouseion"
+
+
 class MouseionPushAction(InterfaceAction):
     name = "Mouseion"
-    action_spec = ("Send to Mouseion", None, "Send the selected books to Mouseion", None)
+    action_spec = (SEND_LABEL, None, "Send the selected books to Mouseion", None)
 
     def genesis(self):
         self.qaction.triggered.connect(lambda: self.send(as_read=False))
         menu = QMenu(self.gui)
         self.qaction.setMenu(menu)
-        self.create_menu_action(
-            menu, "send_to_mouseion", "Send to Mouseion", triggered=lambda: self.send(as_read=False)
-        )
+        self.create_menu_action(menu, "send_to_mouseion", SEND_LABEL, triggered=lambda: self.send(as_read=False))
         self.create_menu_action(
             menu, "send_as_read_to_mouseion", "Send as read", triggered=lambda: self.send(as_read=True)
         )
@@ -71,7 +72,7 @@ class MouseionPushAction(InterfaceAction):
     def _done(self, job):
         if job.failed:
             return self.gui.job_exception(job, dialog_title="Sending to Mouseion failed")
-        info_dialog(self.gui, "Send to Mouseion", summarize(job.result), show=True)
+        info_dialog(self.gui, SEND_LABEL, summarize(job.result), show=True)
 
 
 def _send_job(settings, books, as_read, notifications=None, abort=None, log=None):

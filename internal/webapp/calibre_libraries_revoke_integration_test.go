@@ -48,7 +48,7 @@ func TestCalibreLibraryRevokeAgainstPostgres(t *testing.T) {
 		username = regexp.MustCompile(`id="calibre-username">([^<]+)<`).FindStringSubmatch(body)[1]
 		password := regexp.MustCompile(`id="calibre-password">([^<]+)<`).FindStringSubmatch(body)[1]
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT id::text FROM calibre_libraries WHERE username = $1`, username).Scan(&id))
-		return id, username, auth.DeviceKey(password)
+		return id, username, password
 	}
 	revoke := func(id, token string, cookies []*http.Cookie) int {
 		return perform(t, h, http.MethodPost, "/devices/calibre-libraries/"+id+"/revoke", url.Values{"csrf_token": {token}}, cookies).Code

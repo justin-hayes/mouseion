@@ -155,7 +155,7 @@ func (f *pushFixture) push(t *testing.T, credential auth.CalibreCredential, requ
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webauth.CalibrePrefix+"/books", &body)
 	r.Header.Set("Content-Type", writer.FormDataContentType())
 	r.Header.Set("X-Auth-User", credential.Library.Username)
-	r.Header.Set("X-Auth-Key", auth.DeviceKey(credential.Password))
+	r.Header.Set("X-Auth-Key", credential.Password)
 	w := httptest.NewRecorder()
 	f.handler.ServeHTTP(w, r)
 	return w
