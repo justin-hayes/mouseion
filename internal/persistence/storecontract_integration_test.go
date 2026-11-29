@@ -221,6 +221,9 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))
+	if seed.SourceIdentifier != "" {
+		require.NoError(t, h.store.AddBookAlias(h.ctx, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, seed.SourceIdentifier))
+	}
 	runID, corpusID := h.completeAnalysis(t, owner, book.ID, source.ID, identifier, language, seed.Imported)
 	if len(seed.Occurrences) > 0 {
 		h.seedLemmaOccurrences(t, owner, book.ID, source.ID, runID, corpusID, language, seed.Occurrences)
@@ -491,6 +494,14 @@ func (h *postgresHarness) SeedDevice(t *testing.T, owner, name string) string {
 	device, err := h.store.CreateDevice(h.ctx, owner, name, fmt.Sprintf("contract-device-%d", h.books), "key-hash")
 	require.NoError(t, err)
 	return device.ID
+}
+
+// SeedDismissedDocument dismisses the owner's pushed Document digest.
+func (h *postgresHarness) SeedDismissedDocument(t *testing.T, owner, digest string) {
+	t.Helper()
+	tag, err := h.store.Pool().Exec(h.ctx, `UPDATE kosync_documents SET dismissed_at = now() WHERE owner_id = $1 AND document_digest = $2`, owner, digest)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected(), "the digest was pushed before it was dismissed")
 }
 
 // SeedBookDocumentDigest adds a content revision carrying the digest to the

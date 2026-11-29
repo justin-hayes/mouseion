@@ -19,6 +19,9 @@ type kosyncKey struct{ owner, document string }
 type fixtureKosyncDocument struct {
 	progress  domain.KosyncProgress
 	deviceRef string
+	// dismissed is set when the learner dismissed the Unlinked document; a push
+	// never links a dismissed digest.
+	dismissed bool
 }
 
 // RecordKosyncPush stores a push as the owner's last progress for its Document
@@ -32,7 +35,9 @@ func (s *Store) RecordKosyncPush(_ context.Context, owner, deviceID string, push
 		s.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{}
 	}
 	key := kosyncKey{owner, push.Document}
+	dismissed := s.kosyncProgress[key].dismissed
 	s.kosyncProgress[key] = fixtureKosyncDocument{
+		dismissed: dismissed,
 		progress: domain.KosyncProgress{
 			Document: push.Document, Progress: push.Progress, Percentage: push.Percentage,
 			Device: push.Device, DeviceID: push.DeviceID, PushedAt: at,
@@ -41,6 +46,9 @@ func (s *Store) RecordKosyncPush(_ context.Context, owner, deviceID string, push
 	}
 	if book, linked := s.linkedBookLocked(owner, push.Document); linked {
 		s.addPushReportLocked(owner, book, key)
+		return nil
+	}
+	if dismissed {
 		return nil
 	}
 	if books := s.booksCarryingDigestLocked(owner, push.Document); len(books) == 1 {
@@ -73,6 +81,7 @@ func (s *Store) addPushReportLocked(owner, bookID string, key kosyncKey) {
 	s.positionReports = append(s.positionReports, fixturePositionReport{
 		owner: owner, bookID: bookID, entry: domain.PositionEntry{Fraction: fraction},
 		recordedAt: doc.progress.PushedAt, source: domain.PositionSourceProgressSync, deviceRef: doc.deviceRef,
+		digest: key.document, progress: doc.progress.Progress,
 	})
 }
 

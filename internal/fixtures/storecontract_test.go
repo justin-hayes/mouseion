@@ -80,6 +80,12 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 		BookID:  bookID,
 		Signals: analyzedSignals, AnalysisRunID: bookID + "-run", CorpusID: bookID + "-corpus",
 	})
+	if seed.SourceIdentifier != "" {
+		h.store.aliases = append(h.store.aliases, domain.BookAlias{
+			ID: "contract-source-alias-" + bookID, OwnerID: owner, BookID: bookID,
+			AliasType: domain.AliasStrongBibliographic, Namespace: domain.NamespaceSourceIdentifier, Value: seed.SourceIdentifier,
+		})
+	}
 	if !seed.Inbox {
 		h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 	}
@@ -416,6 +422,15 @@ func (h *contractHarness) SeedDevice(_ *testing.T, _, name string) string {
 	}
 	h.store.deviceNames[id] = name
 	return id
+}
+
+func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	key := kosyncKey{owner, digest}
+	doc := h.store.kosyncProgress[key]
+	doc.dismissed = true
+	h.store.kosyncProgress[key] = doc
 }
 
 func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {

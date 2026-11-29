@@ -20,6 +20,9 @@ type fixturePositionReport struct {
 	// Device that did.
 	source    domain.PositionSource
 	deviceRef string
+	// digest and progress are the Document digest and KOReader progress string
+	// of a device report, empty for a manual one.
+	digest, progress string
 }
 
 // RecordManualPosition records the learner's own Position report for a Book in

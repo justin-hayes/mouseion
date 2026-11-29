@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"testing"
 	"time"
 
@@ -107,6 +108,9 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		page := getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String()
 		assert.Contains(t, page, "entered by you")
 		assert.Contains(t, page, "Undo last entry")
+		pulled := kosyncRequest(t, h, http.MethodGet, "/kosync/syncs/progress/"+kosyncDocument, username, key, "")
+		require.Equal(t, http.StatusOK, pulled.Code)
+		assert.JSONEq(t, `{"document":"`+kosyncDocument+`","percentage":0.6,"progress":"/body/DocFragment[5]/body/p.0","device":"PocketBook","device_id":"PB-1","timestamp":`+strconv.FormatInt(lastPushUnix(t, ctx, store, alice.ID), 10)+`}`, pulled.Body.String(), "GET returns the push, never the newer manual entry")
 		require.Equal(t, http.StatusSeeOther, perform(t, h, http.MethodPost, withdrawReadingPositionURL(book.ID), url.Values{"csrf_token": {aliceCSRF}}, aliceCookies).Code)
 		assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String(), "from Palma", "undoing the entry returns to the device report")
 		assert.Equal(t, 2, reports(), "undo deleted only the manual entry")
@@ -130,6 +134,13 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		assert.Zero(t, links)
 		assert.Zero(t, reports)
 	})
+}
+
+func lastPushUnix(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner string) int64 {
+	t.Helper()
+	var at time.Time
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT pushed_at FROM kosync_documents WHERE owner_id=$1 AND document_digest=$2`, owner, kosyncDocument).Scan(&at))
+	return at.Unix()
 }
 
 func TestPositionAgeReadsAsTimeSinceTheReport(t *testing.T) {
