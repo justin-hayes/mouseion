@@ -46,16 +46,24 @@ func (s *Store) RecordHighlights(_ context.Context, owner, deviceID string, batc
 			s.highlights = append(s.highlights, stored)
 		}
 	}
-	for _, d := range batch.Deletes {
+	receipt.Deleted = s.deleteHighlightsLocked(owner, batch.Deletes)
+	return receipt, nil
+}
+
+// deleteHighlightsLocked removes the owner's Highlights the deletes name and
+// returns how many it removed.
+func (s *Store) deleteHighlightsLocked(owner string, deletes []domain.HighlightDelete) int {
+	removed := 0
+	for _, d := range deletes {
 		for i, existing := range s.highlights {
 			if existing.owner == owner && existing.highlight.Digest == d.Digest && existing.highlight.Key == d.Key {
 				s.highlights = append(s.highlights[:i], s.highlights[i+1:]...)
-				receipt.Deleted++
+				removed++
 				break
 			}
 		}
 	}
-	return receipt, nil
+	return removed
 }
 
 // BookHighlights lists the Highlights of the owner's Book's linked digests in
