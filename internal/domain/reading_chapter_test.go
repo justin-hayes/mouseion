@@ -80,8 +80,8 @@ func TestAnchorChapter(t *testing.T) {
 		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
 		{"an analysis revision with no digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
 		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterOutsideText},
-		// Selection is a Study concern the anchor never sees: front and back
-		// matter units are in the list and anchor like any other.
+		// Selection is a Study concern the anchor never sees, so units carry none;
+		// the store contract proves an unselected unit reaches the anchor.
 		{"front matter anchors", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: chapterDigest, Units: []ExtractedUnit{{ID: "cover", SpineIndex: 0, Title: "Titelblatt", TitleSource: UnitTitleHeading}, {ID: "u1", Order: 1, SpineIndex: 1, Title: "Kapitel", TitleSource: UnitTitleHeading}}}, ChapterAnchor{UnitID: "cover", Title: "Titelblatt", Ordinal: 1, UnitCount: 2}, ""},
 	}
 	for _, tc := range cases {

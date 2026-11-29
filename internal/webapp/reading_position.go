@@ -39,6 +39,7 @@ func needsBookText(book domain.MyBook) bool {
 	position := book.ReadingPosition
 	return position != nil &&
 		book.WorkflowBucket() == domain.MyBookBucketRead &&
+		book.LatestCompletionSource == domain.ReadingCompletionPreviouslyRead &&
 		position.Source == domain.PositionSourceProgressSync &&
 		position.ChapterRefusal == domain.ErrChapterNoText
 }
