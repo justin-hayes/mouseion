@@ -5,6 +5,7 @@
 package readingfeed
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log"
@@ -35,6 +36,7 @@ const (
 type Store interface {
 	ListToReadFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
 	GetCurrentLibraryFile(ctx context.Context, owner, bookID string) (domain.ReadingFeedFile, error)
+	GetActiveBookCoverResource(ctx context.Context, owner, bookID string) (domain.BookCoverResource, error)
 }
 
 // Files locates a Library file on the volume by its SHA-256.
@@ -62,6 +64,7 @@ func newHandler(store Store, files Files, now func() time.Time) http.Handler {
 	mux.HandleFunc("GET "+rootPath+"/{$}", h.root)
 	mux.HandleFunc("GET "+toReadPath, h.toRead)
 	mux.HandleFunc("GET "+rootPath+"/books/{id}/file", h.file)
+	mux.HandleFunc("GET "+rootPath+"/books/{id}/cover", h.cover)
 	// Anything else, whatever its method, is outside the feed.
 	mux.Handle(rootPath+"/", http.NotFoundHandler())
 	return mux
@@ -161,6 +164,47 @@ func pageHref(page int) string {
 }
 
 func fileHref(bookID string) string { return rootPath + "/books/" + bookID + "/file" }
+
+func coverHref(bookID string) string { return rootPath + "/books/" + bookID + "/cover" }
+
+// cover serves the Book's cover for exactly the Books the file route serves:
+// the feed's membership check runs first, so a Book outside the feed is a 404
+// here whatever its cover. The cover read repeats the active-membership test
+// in its own query, so a removal cannot race it.
+func (h *Handler) cover(w http.ResponseWriter, r *http.Request) {
+	owner, ok := h.owner(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if _, err := h.store.GetCurrentLibraryFile(r.Context(), owner, id); err != nil {
+		h.notFoundOrFail(w, r, "get library file", err)
+		return
+	}
+	cover, err := h.store.GetActiveBookCoverResource(r.Context(), owner, id)
+	if err != nil {
+		h.notFoundOrFail(w, r, "get cover", err)
+		return
+	}
+	etag := `"` + strings.ReplaceAll(cover.ContentHash, `"`, "") + `"`
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Content-Type", cover.MediaType)
+	if strings.TrimSpace(r.Header.Get("If-None-Match")) == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	http.ServeContent(w, r, "cover", time.Time{}, bytes.NewReader(cover.Bytes))
+}
+
+func (h *Handler) notFoundOrFail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	if errors.Is(err, persistence.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	log.Printf("opds: %s: %v", what, err)
+	http.Error(w, "internal server error", http.StatusInternalServerError)
+}
 
 func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 	owner, ok := h.owner(w, r)
