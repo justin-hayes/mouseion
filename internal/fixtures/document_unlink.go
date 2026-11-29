@@ -48,5 +48,10 @@ func (s *Store) UnlinkDocument(_ context.Context, owner, bookID, digest string) 
 	s.positionReports = slices.DeleteFunc(s.positionReports, func(r fixturePositionReport) bool {
 		return r.owner == owner && r.bookID == bookID && r.source == domain.PositionSourceProgressSync && r.digest == digest
 	})
+	for i := range s.lookups {
+		if s.lookups[i].owner == owner && s.lookups[i].lookup.Digest == digest {
+			s.lookups[i].resolution = domain.LookupResolution{}
+		}
+	}
 	return nil
 }

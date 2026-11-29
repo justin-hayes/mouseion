@@ -88,3 +88,40 @@ func TestMissingLookupResolutionsAreQueuedAtStartup(t *testing.T) {
 	require.NoError(t, f.service.EnqueueMissingLookupResolutions(f.ctx))
 	require.Zero(t, f.lookupJobs(t), "nothing is missing once they are resolved")
 }
+
+func TestUnlinkingClearsLookupResolutionsAndRelinkingResolvesThemAgain(t *testing.T) {
+	f := newLookupFixture(t)
+	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)
+	require.NoError(t, err)
+	resolve := func(book string) {
+		require.NoError(t, (&LookupResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: book}}))
+	}
+	resolve(f.book)
+	var reason *string
+	var run *string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT reason, analysis_run_id::text FROM lookup_resolutions`).Scan(&reason, &run))
+	require.NotNil(t, run, "the Lookup was tried against the Book's analysis")
+
+	require.NoError(t, f.store.UnlinkDocument(f.ctx, f.owner, f.book, "abc123"))
+
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT reason, analysis_run_id::text FROM lookup_resolutions`).Scan(&reason, &run))
+	require.NotNil(t, reason)
+	require.Equal(t, "no_link", *reason, "unlinking leaves the Lookup unresolved for want of a link")
+	require.Nil(t, run)
+	var lookups int
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM lookups`).Scan(&lookups))
+	require.Equal(t, 1, lookups, "the Lookup itself is kept")
+
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO document_links(owner_id,document_digest,book_id,how) VALUES($1,'abc123',$2,'confirmed')`, f.owner, f.book)
+	require.NoError(t, err)
+	require.NoError(t, f.service.EnqueueLookupResolution(f.ctx, f.owner, []string{"abc123"}))
+	require.Equal(t, 1, f.lookupJobs(t), "linking the digest again queues the Book's resolution")
+
+	resolve(f.book)
+
+	var current string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT analysis_run_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book).Scan(&current))
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT analysis_run_id::text FROM lookup_resolutions`).Scan(&run))
+	require.NotNil(t, run)
+	require.Equal(t, current, *run, "it resolves against the Book's analysis again")
+}
