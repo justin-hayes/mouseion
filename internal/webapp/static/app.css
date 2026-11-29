@@ -1717,6 +1717,12 @@
   .study-overview__due, .study-overview__batches {
     color: var(--mouseion-color-text-muted);
   }
+  .study-overview__status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mouseion-space-2);
+    margin-top: var(--mouseion-space-2);
+  }
   .library-book__identity-link {
     grid-column: 1 / 3;
     grid-row: 1 / 3;

@@ -102,12 +102,23 @@ func (h *postgresHarness) Catalogue() storecontract.CatalogueStore         { ret
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
 func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
-func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
-func (h *postgresHarness) Positions() storecontract.PositionStore          { return h }
-func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore       { return h }
-func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
-func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore      { return h }
-func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
+func (h *postgresHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
+	return h
+}
+
+func (h *postgresHarness) StudyLanguageStatuses(owner string) (map[string]domain.StudyStatus, error) {
+	return h.store.StudyLanguageStatuses(h.ctx, owner)
+}
+
+func (h *postgresHarness) SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error {
+	return h.store.SetStudyLanguageStatus(h.ctx, owner, language, status, now)
+}
+func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
+func (h *postgresHarness) Positions() storecontract.PositionStore        { return h }
+func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore     { return h }
+func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
+func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
+func (h *postgresHarness) Seeds() storecontract.Seeder                   { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(h.ctx, owner, connectionID, query)

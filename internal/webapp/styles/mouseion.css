@@ -1391,6 +1391,12 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
 .study-overview__batches {
   color: var(--mouseion-color-text-muted);
 }
+.study-overview__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mouseion-space-2);
+  margin-top: var(--mouseion-space-2);
+}
 
 .library-book__identity-link {
   grid-column: 1 / 3;

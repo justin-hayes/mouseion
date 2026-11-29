@@ -91,6 +91,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
 	StudyBoosts() StudyBoostStore
+	StudyLanguageSettings() StudyLanguageSettingStore
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
 	StudyFluency() StudyFluencyStore
@@ -210,6 +211,14 @@ type StudyBoostStore interface {
 	// is untouched. A Boost that is not active, of another language or of
 	// another learner is domain.ErrNotFound.
 	EndStudyBoost(owner, language, boostID string, now time.Time) error
+}
+
+// StudyLanguageSettingStore is the Study status surface under test (ADR 0145).
+type StudyLanguageSettingStore interface {
+	// StudyLanguageStatuses is the status chosen per language; a language with
+	// none is absent. SetStudyLanguageStatus records one.
+	StudyLanguageStatuses(owner string) (map[string]domain.StudyStatus, error)
+	SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error
 }
 
 // StudyProgressStore is the Study progress, batch and review-log surface under
@@ -367,6 +376,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, catalogueScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
 	scenarios = append(scenarios, studyBoostScenarios()...)
+	scenarios = append(scenarios, studyLanguageSettingScenarios()...)
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyFluencyScenarios()...)

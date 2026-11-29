@@ -29,6 +29,9 @@ type studyOverviewRow struct {
 	// allow in the language today, less those taken or declined; zero is "None
 	// today".
 	BatchesLeft int
+	// Status is the language's Study status (ADR 0145); Acquiring when none was
+	// chosen. A language Study does not serve has none and no control.
+	Status domain.StudyStatus
 }
 
 // studyOverview serves /study: every study language with the reviews still due
@@ -40,17 +43,23 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	due, err := shell.dueCounts(r.Context())
-	if err != nil {
+	due, dueErr := shell.dueCounts(r.Context())
+	if dueErr != nil {
 		// A degraded capability, not a failed page: the rows and links stay.
-		log.Printf("mouseion: count study reviews due: %v", err)
+		log.Printf("mouseion: count study reviews due: %v", dueErr)
+	}
+	statuses, err := h.services.Store.Study.StudyLanguageStatuses(r.Context(), owner)
+	if err != nil {
+		fail(w, err)
+		return
 	}
 	rows := make([]studyOverviewRow, 0, len(options))
 	for _, option := range options {
 		available := study.Available(option.Language)
 		row := studyOverviewRow{Language: option.Language, Label: studyOverviewLabel(option), Available: available}
 		if available {
-			row.Due, row.DueUnavailable = due[option.Language], err != nil
+			row.Due, row.DueUnavailable = due[option.Language], dueErr != nil
+			row.Status = domain.StudyStatusOf(statuses, option.Language)
 			var batchesErr error
 			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, now); batchesErr != nil {
 				fail(w, batchesErr)
@@ -68,7 +77,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), cmp.Compare(a.Language, b.Language))
 	})
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), rows))
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), rows, studyStatusNotice(r.URL.Query(), rows)))
 }
 
 // studyOverviewBatchesLeft reads the day's ledger and the language's progress,
