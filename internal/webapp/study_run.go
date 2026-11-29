@@ -30,41 +30,80 @@ const (
 	// studyRunDonePath is the page a run that has nothing left ends on.
 	studyRunStartPath = "/study/run"
 	studyRunDonePath  = "/study/run/done"
+	// studyRunContinuePath is where the handoff's Continue goes. It takes the
+	// language the learner is leaving as studyRunFromParam, and works out the
+	// next language from the learner's state at that moment, not from the one
+	// the handoff was rendered with.
+	studyRunContinuePath = "/study/run/continue"
+	studyRunFromParam    = "from"
 )
 
-// studyRunRequested is whether a request asks for run mode. Any other value is
-// dropped, so a malformed parameter gives the ordinary Today.
-func studyRunRequested(values url.Values) bool {
-	return values.Get(studyRunParam) == studyRunOn
+// studyRun is where a request stands in a Study run: whether it is one, and
+// the languages passed over. It owns the pair and its query encoding, so no
+// caller repeats either.
+type studyRun struct {
+	On    bool
+	Skips []string
 }
 
-// studyRunSkips are the languages the address skips, in address order. A value
-// that is not a language the learner studies and Study serves is dropped, and
-// so is a repeat, so a stale or hand-made address cannot name a language the
-// run could not otherwise reach.
-func studyRunSkips(values url.Values, shell *shellView) []string {
-	var skips []string
+// studyRunOf reads a request's run. Any run value but studyRunOn gives no run,
+// so a malformed parameter gives the ordinary Today. A skip that is not a
+// language the learner studies and Study serves is dropped, and so is a repeat
+// and the language the request is about (the one being shown or left), so a
+// stale or hand-made address cannot name a language the run could not otherwise
+// reach. Skips are kept in address order.
+func studyRunOf(values url.Values, shell *shellView, language string) studyRun {
+	if values.Get(studyRunParam) != studyRunOn {
+		return studyRun{}
+	}
+	run := studyRun{On: true}
 	for _, value := range values[studyRunSkipParam] {
-		language := canonicalization.NormalizeLanguage(value)
-		if language == "" || !study.Available(language) || !shell.hasLanguage(language) || slices.Contains(skips, language) {
+		skip := canonicalization.NormalizeLanguage(value)
+		if skip == "" || skip == language || !study.Available(skip) || !shell.hasLanguage(skip) || slices.Contains(run.Skips, skip) {
 			continue
 		}
-		skips = append(skips, language)
+		run.Skips = append(run.Skips, skip)
 	}
-	return skips
+	return run
 }
 
-// studyRunQuery is the query that keeps the run and its skips, empty outside
-// one.
-func studyRunQuery(run bool, skips []string) string {
-	if !run {
+// Query is the query that keeps the run and its skips, empty outside one.
+func (r studyRun) Query() string {
+	if !r.On {
 		return ""
 	}
 	query := url.Values{studyRunParam: {studyRunOn}}
-	if len(skips) > 0 {
-		query[studyRunSkipParam] = skips
+	if len(r.Skips) > 0 {
+		query[studyRunSkipParam] = r.Skips
 	}
 	return query.Encode()
+}
+
+// Skipping is the run with one more language passed over.
+func (r studyRun) Skipping(language string) studyRun {
+	return studyRun{On: r.On, Skips: append(slices.Clone(r.Skips), language)}
+}
+
+// ContinueFrom is the address of Continue out of a language's turn.
+func (r studyRun) ContinueFrom(language string) string {
+	query := url.Values{studyRunFromParam: {language}}
+	if len(r.Skips) > 0 {
+		query[studyRunSkipParam] = r.Skips
+	}
+	return studyRunContinuePath + "?" + query.Encode()
+}
+
+// todayPath is the language's Today in this run.
+func (r studyRun) todayPath(language string) string {
+	return studyBackWith(studyLanguagePath(pageKindStudy, language), r.Query())
+}
+
+// donePath is where this run ends.
+func (r studyRun) donePath() string {
+	if len(r.Skips) == 0 {
+		return studyRunDonePath
+	}
+	return studyBackWith(studyRunDonePath, url.Values{studyRunSkipParam: r.Skips}.Encode())
 }
 
 // studyBackWith adds a query to the page a Study form returns to.
@@ -78,8 +117,8 @@ func studyBackWith(back, query string) string {
 	return back + "?" + query
 }
 
-// studyRunStop is a language the run can go to.
-type studyRunStop struct {
+// studyRunTurn is a language's turn the run can go to.
+type studyRunTurn struct {
 	Language, Label string
 	// Due is the reviews due in it today.
 	Due int
@@ -113,21 +152,21 @@ func (p studyRunPlan) label(language string) string {
 // next is the language the run goes to now, leaving the language the learner is
 // in out: its turn is over, or it is where the run is reading from. Languages in
 // skips are passed over.
-func (p studyRunPlan) next(excluding string, skips []string) (studyRunStop, bool) {
+func (p studyRunPlan) next(excluding string, skips []string) (studyRunTurn, bool) {
 	workLeft := make(map[string]bool, len(p.WorkLeft))
 	for language, left := range p.WorkLeft {
 		workLeft[language] = left && language != excluding
 	}
 	language, ok := domain.NextStudyRunLanguage(p.Ordered, workLeft, skips)
 	if !ok {
-		return studyRunStop{}, false
+		return studyRunTurn{}, false
 	}
 	for _, l := range p.Ordered {
 		if l.Language == language {
-			return studyRunStop{Language: language, Label: l.Name, Due: p.Due[language]}, true
+			return studyRunTurn{Language: language, Label: l.Name, Due: p.Due[language]}, true
 		}
 	}
-	return studyRunStop{}, false
+	return studyRunTurn{}, false
 }
 
 // studyRunSkipped is a language the run passed over.
@@ -135,19 +174,29 @@ type studyRunSkipped struct {
 	Language, Label string
 }
 
-// skipped names the languages skips passes over, in the order they were
-// skipped.
-func (p studyRunPlan) skipped(skips []string) []studyRunSkipped {
+// studyRunSkippedOf names the languages skips passes over, in the order they
+// were skipped. It reads only the learner's language options, so a failure
+// elsewhere cannot keep a run from ending.
+func studyRunSkippedOf(shell *shellView, skips []string) []studyRunSkipped {
 	var out []studyRunSkipped
 	for _, language := range skips {
-		out = append(out, studyRunSkipped{Language: language, Label: cmp.Or(p.label(language), language)})
+		label := language
+		if shell != nil {
+			for _, option := range shell.Options {
+				if option.Language == language {
+					label = studyOverviewLabel(option)
+				}
+			}
+		}
+		out = append(out, studyRunSkipped{Language: language, Label: label})
 	}
 	return out
 }
 
 // studyRunPlanFor reads the plan. A language has work left unless its turn is
 // over by the rule Fluency unlocks by (domain.FluencyUnlocked), read here on
-// the same grouped due count Today shows.
+// the same grouped due count Today shows. Without that count no language's
+// work left can be told, so the plan is degraded (DueErr) and has none.
 func (h *Handler) studyRunPlanFor(r *http.Request, owner string, now time.Time) (studyRunPlan, error) {
 	shell := shellViewFromContext(r.Context())
 	if shell == nil {
@@ -203,12 +252,18 @@ func (h *Handler) studyRunWorkLeft(r *http.Request, owner string, l domain.Study
 		return false, err
 	}
 	today := domain.StudyToday{Remaining: due, Finished: due == 0}
+	// Words taken earlier but not yet introduced are cards Today still shows,
+	// while the offer is withheld, so the turn is not over until they are done.
+	if len(domain.StudyUnintroduced(progress, now)) > 0 {
+		return true, nil
+	}
 	return !domain.FluencyUnlocked(today, offer.Ledger, len(offer.Batch) > 0), nil
 }
 
 // startStudyRun is Start all: it goes to the Today of the first language with
 // work left in run mode, or to "All done for today" when none is left. It
-// records no Last study language itself; the Today it redirects to does.
+// records no Last study language itself; the Today it redirects to does. When
+// the due counts cannot be read it goes back to the overview, which says so.
 func (h *Handler) startStudyRun(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return
@@ -218,25 +273,60 @@ func (h *Handler) startStudyRun(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	// Start all begins with no skips, whatever the request carries.
-	next, ok := plan.next("", nil)
-	if !ok {
-		redirect(w, r, studyRunDonePath)
+	if plan.DueErr != nil {
+		log.Printf("mouseion: count study reviews due: %v", plan.DueErr)
+		redirect(w, r, "/study")
 		return
 	}
-	redirect(w, r, studyBackWith(studyLanguagePath(pageKindStudy, next.Language), studyRunQuery(true, nil)))
+	// Start all begins with no skips, whatever the request carries.
+	run := studyRun{On: true}
+	next, ok := plan.next("", nil)
+	if !ok {
+		redirect(w, r, run.donePath())
+		return
+	}
+	redirect(w, r, run.todayPath(next.Language))
 }
 
-// studyRunDone serves "All done for today", where a run that has nothing left
-// ends.
-func (h *Handler) studyRunDone(w http.ResponseWriter, r *http.Request) {
+// continueStudyRun is the handoff's Continue: it leaves the language the
+// learner is in and goes to the next one with work left now, passing over the
+// run's skips. Statuses, priority and due counts may have changed since the
+// handoff rendered, so nothing it showed is trusted. Without a next language
+// the run is done, and when the due counts cannot be read the learner returns
+// to the handoff, which says so.
+func (h *Handler) continueStudyRun(w http.ResponseWriter, r *http.Request) {
+	shell := shellViewFromContext(r.Context())
+	from := canonicalization.NormalizeLanguage(r.URL.Query().Get(studyRunFromParam))
+	if from == "" || !study.Available(from) || !shell.hasLanguage(from) {
+		http.NotFound(w, r)
+		return
+	}
+	query := r.URL.Query()
+	query.Set(studyRunParam, studyRunOn)
+	run := studyRunOf(query, shell, from)
 	plan, err := h.studyRunPlanFor(r, user(r).ID, h.now())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	skipped := plan.skipped(studyRunSkips(r.URL.Query(), shellViewFromContext(r.Context())))
-	render(w, r, StudyRunDonePage(user(r), h.csrf(w, r), skipped))
+	switch next, ok := plan.next(from, run.Skips); {
+	case plan.DueErr != nil:
+		log.Printf("mouseion: count study reviews due: %v", plan.DueErr)
+		redirect(w, r, run.todayPath(from))
+	case ok:
+		redirect(w, r, run.todayPath(next.Language))
+	default:
+		redirect(w, r, run.donePath())
+	}
+}
+
+// studyRunDone serves "All done for today", where a run that has nothing left
+// ends.
+func (h *Handler) studyRunDone(w http.ResponseWriter, r *http.Request) {
+	shell := shellViewFromContext(r.Context())
+	query := r.URL.Query()
+	query.Set(studyRunParam, studyRunOn)
+	render(w, r, StudyRunDonePage(user(r), h.csrf(w, r), studyRunSkippedOf(shell, studyRunOf(query, shell, "").Skips)))
 }
 
 // loadStudyRun reads what run mode adds to Today: the language the run goes to
@@ -248,10 +338,11 @@ func (h *Handler) loadStudyRun(r *http.Request, owner string, view *studyPageVie
 	}
 	if plan.DueErr != nil {
 		log.Printf("mouseion: count study reviews due: %v", plan.DueErr)
+		view.RunDegraded = true
 	}
-	view.RunSkipped = plan.skipped(view.RunSkips)
+	view.RunSkipped = studyRunSkippedOf(shellViewFromContext(r.Context()), view.Run.Skips)
 	view.RunLabel = cmp.Or(plan.label(view.Language), view.LanguageLabel, view.Language)
-	if next, ok := plan.next(view.Language, view.RunSkips); ok {
+	if next, ok := plan.next(view.Language, view.Run.Skips); ok {
 		view.RunNext = &next
 	}
 	return nil

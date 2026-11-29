@@ -2,7 +2,7 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, startAll bool, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
+templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavailable bool, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and the reviews due in each today.", nil)
 		if notice != "" {
@@ -18,6 +18,9 @@ templ StudyOverviewPage(user domain.User, csrf string, startAll bool, rows []stu
 					<button class="button" type="submit">Start all</button>
 				}
 			</form>
+		}
+		if startAllUnavailable {
+			<p id="study-run-unavailable" class="study-status" role="status">Start all is unavailable because today's review counts could not be read. Reload to try again.</p>
 		}
 		if len(rows) == 0 {
 			<div id="study-overview-empty">
@@ -109,7 +112,7 @@ templ StudyPriorityRefusedPage(user domain.User, csrf, message string) {
 // StudyRunDonePage is where a Study run ends when no language has work left.
 templ StudyRunDonePage(user domain.User, csrf string, skipped []studyRunSkipped) {
 	@ShellLayout("All done for today", &user, csrf, NavigationStudy) {
-		@PageHeader("All done for today", "Every language's reviews and new words are done.", nil)
+		@PageHeader("All done for today", "Start all has no more turns today.", nil)
 		@StudyRunSkipped(skipped)
 		<p id="study-run-done"><a class="button" href="/study">Back to Study</a></p>
 	}
