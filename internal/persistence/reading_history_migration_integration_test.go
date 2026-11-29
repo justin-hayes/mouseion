@@ -4,6 +4,7 @@ package persistence
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -103,15 +104,25 @@ func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, o
 
 func moveApplicationMigrationsTo(t *testing.T, databaseURL string, version uint) {
 	t.Helper()
+	require.NoError(t, migrateApplicationTo(databaseURL, version))
+}
+
+// migrateApplicationTo builds a database at one migration version. It returns
+// an error so it can also be a testutil.Postgres setup function.
+func migrateApplicationTo(databaseURL string, version uint) (err error) {
 	source, err := iofs.New(migrations.FS, ".")
-	require.NoError(t, err)
+	if err != nil {
+		return err
+	}
 	migrator, err := migrate.NewWithSourceInstance("iofs", source, databaseURL)
-	require.NoError(t, err)
-	err = migrator.Migrate(version)
-	sourceErr, databaseErr := migrator.Close()
-	require.NoError(t, err)
-	require.NoError(t, sourceErr)
-	require.NoError(t, databaseErr)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		sourceErr, databaseErr := migrator.Close()
+		err = errors.Join(err, sourceErr, databaseErr)
+	}()
+	return migrator.Migrate(version)
 }
 
 func migrateApplicationMigrationsToLatest(t *testing.T, databaseURL string) {
