@@ -84,7 +84,7 @@ nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
 and a chosen status is kept when the language's last Book is removed and is there
 when a Book of that language returns. A language Study does not serve has no
-control and refuses a status. Choosing a status changes nothing else.
+control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once.
 
 ## Today
 

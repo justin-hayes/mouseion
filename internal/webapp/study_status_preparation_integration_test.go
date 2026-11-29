@@ -79,7 +79,7 @@ func TestPlanningStillPreparesReintroductionsUnderMaintainingAndPaused(t *testin
 	}
 }
 
-func TestOpeningTodayStillQueuesFluencyPreparationUnderMaintaining(t *testing.T) {
+func TestFluencyPreparationIsEnqueuedUnderMaintaining(t *testing.T) {
 	s := newStudyHarness(t)
 	s.matureHaus()
 	s.setStatus(domain.StudyStatusMaintaining)

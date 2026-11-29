@@ -12,7 +12,7 @@ import (
 )
 
 // setStudyStatus records the Study status the learner chose for a study
-// language on the Study overview (ADR 0145). It changes nothing else. A language Study does not
+// language on the Study overview (ADR 0145). It changes no progress or material, and choosing Acquiring queues planning. A language Study does not
 // serve, or that is not one of the learner's study languages, is refused: a
 // status never adds a study language.
 func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
