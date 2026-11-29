@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 
@@ -54,7 +55,20 @@ func (h *Handler) linkChosenBook(w http.ResponseWriter, r *http.Request, link fu
 	case err != nil:
 		fail(w, err)
 	default:
+		h.queueLookupResolution(r, user(r).ID, r.PathValue("digest"))
 		redirect(w, r, "/devices?"+url.Values{"notice": {documentLinkedNoticeKey}}.Encode())
+	}
+}
+
+// queueLookupResolution queues the resolution of the Lookups of a digest that was
+// just linked. A failure is logged: the link is made, and the next start queues
+// what is missing.
+func (h *Handler) queueLookupResolution(r *http.Request, owner, digest string) {
+	if h.services.LookupResolution == nil {
+		return
+	}
+	if err := h.services.LookupResolution.EnqueueLookupResolution(r.Context(), owner, []string{digest}); err != nil {
+		log.Printf("mouseion: queue Lookup resolution after linking a document: %v", err)
 	}
 }
 

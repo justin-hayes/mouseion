@@ -23,6 +23,15 @@ type LookupStore interface {
 	RecordLookups(ctx context.Context, ownerID, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, error)
 }
 
+// LookupResolver queues the resolution of Lookups once they are stored. Queueing
+// is a cheap insert: the resolution itself runs in a River job, never in the
+// plugin's request.
+type LookupResolver interface {
+	// EnqueueLookupResolution queues the resolution of the Books the owner's
+	// Document digests are linked to.
+	EnqueueLookupResolution(ctx context.Context, owner string, digests []string) error
+}
+
 // The refusal bodies for a bad batch use the kosync error envelope the rest of
 // the Device surface answers with.
 var (
@@ -31,8 +40,9 @@ var (
 )
 
 type koreaderLookups struct {
-	store LookupStore
-	now   func() time.Time
+	store    LookupStore
+	resolver LookupResolver
+	now      func() time.Time
 }
 
 // postLookups stores a batch of Lookups. A Lookup is a signal only: it is kept
@@ -86,8 +96,29 @@ func (k koreaderLookups) postLookups(w http.ResponseWriter, r *http.Request) {
 		writeDeviceJSON(w, http.StatusInternalServerError, errUnknown)
 		return
 	}
+	k.queueResolution(r.Context(), identity.OwnerID, batch)
 	writeDeviceJSON(w, http.StatusOK, struct {
 		Accepted   int `json:"accepted"`
 		Duplicates int `json:"duplicates"`
 	}{receipt.Accepted, receipt.Duplicates})
+}
+
+// queueResolution queues the resolution of the Books the batch's digests are
+// linked to. A failure is logged and does not fail the request: the Lookups are
+// stored, and the next start queues what is missing.
+func (k koreaderLookups) queueResolution(ctx context.Context, owner string, batch domain.LookupBatch) {
+	if k.resolver == nil || len(batch.Lookups) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	var digests []string
+	for _, l := range batch.Lookups {
+		if !seen[l.Digest] {
+			seen[l.Digest] = true
+			digests = append(digests, l.Digest)
+		}
+	}
+	if err := k.resolver.EnqueueLookupResolution(ctx, owner, digests); err != nil {
+		log.Printf("koreader: queue Lookup resolution: %v", err)
+	}
 }

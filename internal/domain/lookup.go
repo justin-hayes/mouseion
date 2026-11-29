@@ -55,11 +55,62 @@ type LookupReceipt struct {
 	Duplicates int
 }
 
+// LookupUnresolvedReason is why a Lookup could not be tied to an occurrence in
+// its Book's text.
+type LookupUnresolvedReason string
+
+// The reasons a Lookup stays unresolved.
+const (
+	// LookupNoLink: the Lookup's document is linked to no Book.
+	LookupNoLink LookupUnresolvedReason = "no_link"
+	// LookupNoText: the Book has no text, as a Previously read Book that was
+	// never acquired.
+	LookupNoText LookupUnresolvedReason = "no_text"
+	// LookupNoAnalysis: the Book has text but no current completed analysis.
+	LookupNoAnalysis LookupUnresolvedReason = "no_analysis"
+	// LookupNotFound: the Lookup's context is in none of the Book's units, or its
+	// match covers no analysed word.
+	LookupNotFound LookupUnresolvedReason = "not_found"
+	// LookupAmbiguous: the Lookup's context matches more than once.
+	LookupAmbiguous LookupUnresolvedReason = "ambiguous"
+)
+
+// LookupSentence is the sentence a resolved Lookup was made in, split around
+// the surface the learner selected.
+type LookupSentence struct {
+	Before, Surface, After string
+}
+
+// LookupIdentity is the vocabulary identity of the occurrence a Lookup resolved
+// to, as the Book's current decisions give it.
+type LookupIdentity struct {
+	Language, CanonicalLemma, UPOS, LexicalDiscriminator string
+}
+
+// LookupResolution is how a Book's Lookup reads against the Book's current
+// analysis. The zero value is a Lookup not tried yet.
+type LookupResolution struct {
+	// Tried is false when the Lookup has no resolution against the Book's current
+	// analysis: it is new, or the analysis changed since.
+	Tried bool
+	// Reason is why a tried Lookup is unresolved; it is empty for a resolved one.
+	Reason LookupUnresolvedReason
+	// Resolved is true when the Lookup was found at an occurrence.
+	Resolved bool
+	// Sentence is the sentence the surface sits in; it is set when Resolved.
+	Sentence LookupSentence
+	// Identity is the occurrence's effective vocabulary identity. It is nil for a
+	// resolved occurrence that counts as no word: a proper noun, a particle, an
+	// excluded occurrence.
+	Identity *LookupIdentity
+}
+
 // BookLookup is a Lookup of a Book's linked digest with the name of the Device
-// that sent it.
+// that sent it and its resolution.
 type BookLookup struct {
 	Lookup
 	DeviceName string
+	Resolution LookupResolution
 }
 
 // BookLookupsPage is one page of a Book's Lookups, newest first. More is true
