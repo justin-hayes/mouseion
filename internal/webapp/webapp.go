@@ -377,6 +377,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /devices", h.user(http.HandlerFunc(h.devices)))
 	h.mux.Handle("POST /devices", h.user(http.HandlerFunc(h.addDevice)))
 	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
+	h.mux.Handle("GET /devices/calibre-plugin.zip", h.user(http.HandlerFunc(h.calibrePluginZip)))
 	h.mux.Handle("POST /devices/calibre-libraries", h.user(http.HandlerFunc(h.addCalibreLibrary)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
 	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))

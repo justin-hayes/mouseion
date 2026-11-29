@@ -10,7 +10,7 @@
 #
 # Classes:
 #   go         Go build, Go test, Go lint, and integration tests
-#   python     NLP build, test, and lint
+#   python     NLP build, test, and lint; the Calibre plugin's lint and tests
 #   generated  regeneration of templ, protobuf, and sqlc, and the committed outputs
 #   frontend   stylesheet generation and template/static asset checks
 #   browser    the Playwright browser smoke suite and the fixture server it runs
@@ -52,6 +52,19 @@ classify() {
     nlp/*)
       mark python
       echo "nlp: $path" >&2 ;;
+
+    # The Calibre plugin: its own tests and settings only run its Python checks.
+    # Everything else under it is embedded into the server (calibre-plugin/embed.go)
+    # and served as the plugin download, so it also rebuilds the server.
+    calibre-plugin/tests/* | calibre-plugin/pyproject.toml)
+      mark python
+      echo "calibre plugin checks: $path" >&2 ;;
+    calibre-plugin/*_test.go)
+      mark go
+      echo "calibre plugin Go test: $path" >&2 ;;
+    calibre-plugin/*)
+      mark python go browser
+      echo "calibre plugin (embedded in the server): $path" >&2 ;;
 
     # Browser suite inputs. Shared npm configuration is browser-only; the
     # screenshot project's dependency on it is covered by the rule above.
