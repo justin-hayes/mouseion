@@ -68,7 +68,7 @@ func (k koreaderLookups) postLookups(w http.ResponseWriter, r *http.Request) {
 	}
 	var batch domain.LookupBatch
 	for _, d := range wire.Documents {
-		batch.Documents = append(batch.Documents, domain.LookupDocument{Digest: d.Digest, Title: d.Title, Authors: d.Authors})
+		batch.Documents = append(batch.Documents, domain.PluginDocument{Digest: d.Digest, Title: d.Title, Authors: d.Authors})
 	}
 	for _, l := range wire.Lookups {
 		batch.Lookups = append(batch.Lookups, domain.Lookup{

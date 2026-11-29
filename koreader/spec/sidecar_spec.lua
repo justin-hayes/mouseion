@@ -34,6 +34,23 @@ text]], [==[with ]] inside]==] },
         assert.equals("after", parsed.i)
     end)
 
+    it("reads the non-finite numbers KOReader's dump writes with tostring", function()
+        local parsed = assert(Sidecar.parse("return { a = nan, b = -nan, c = inf, d = -inf, e = { 1, inf }, text = \"kept\" }"))
+
+        assert.is_true(parsed.a ~= parsed.a)
+        assert.is_true(parsed.b ~= parsed.b)
+        assert.equals(math.huge, parsed.c)
+        assert.equals(-math.huge, parsed.d)
+        assert.equals(math.huge, parsed.e[2])
+        assert.equals("kept", parsed.text)
+    end)
+
+    it("rejects look-alikes of the non-finite numbers", function()
+        for _, literal in ipairs({ "nano", "infinity", "inf_x", "nan2", "- inf", "+inf", "NaN", "math.huge", "1/0" }) do
+            assert.is_nil(Sidecar.parse("return { a = " .. literal .. " }"), literal)
+        end
+    end)
+
     it("reads multi-byte text as written", function()
         local parsed = assert(Sidecar.parse('return { text = "Der berühmte Anfang", u = "\\u{FC}" }'))
 

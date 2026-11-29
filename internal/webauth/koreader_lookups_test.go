@@ -49,7 +49,7 @@ func TestKoreaderLookupsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	require.Len(t, store.batches, 1)
 	assert.Equal(t, "owner", store.owner)
 	assert.Equal(t, domain.Lookup{Digest: "abc123", Word: "Gelehrte", Selection: "Gelehrte", ContextBefore: "b", ContextAfter: "a", LookedUpAt: time.Unix(1790000000, 0).UTC()}, store.batches[0].Lookups[0])
-	assert.Equal(t, domain.LookupDocument{Digest: "abc123", Title: "Faust", Authors: "Goethe"}, store.batches[0].Documents[0])
+	assert.Equal(t, domain.PluginDocument{Digest: "abc123", Title: "Faust", Authors: "Goethe"}, store.batches[0].Documents[0])
 }
 
 func TestKoreaderLookupsRefuseWithoutAValidCredential(t *testing.T) {

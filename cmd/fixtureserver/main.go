@@ -213,9 +213,10 @@ func seedUnlinkedDocuments(store *fixtures.Store) {
 
 // seedBookHighlights gives the lemma-flag fixture Book 22 Highlights from a
 // linked Document, so Book detail shows a first page, a second page, a note, a
-// Highlight with no chapter, and an unbroken run of text that must wrap.
+// Highlight with no chapter, and an unbroken run of text that must wrap. The
+// times are fixed, so the canned state is deterministic (ADR 0033).
 func seedBookHighlights(store *fixtures.Store) {
-	now := time.Now().UTC().Truncate(time.Second)
+	now := time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC)
 	highlights := make([]domain.Highlight, 0, 22)
 	for i := range 22 {
 		at := now.Add(-time.Duration(i) * time.Hour)

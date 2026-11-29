@@ -53,7 +53,7 @@ type HighlightDelete struct {
 // HighlightBatch is what the plugin sends in one request. Upserts and deletes
 // apply in the order given, upserts first.
 type HighlightBatch struct {
-	Documents []LookupDocument
+	Documents []PluginDocument
 	Upserts   []Highlight
 	Deletes   []HighlightDelete
 }

@@ -35,6 +35,7 @@ describe("Highlights deleted on the device", function()
         } }, { __index = Mouseion })
         plugin:init()
         plugin.settings:save("http://mouseion", "palma-a1b2", "password")
+        plugin.highlights_loaded = true -- onReaderReady has run
     end
 
     local function snapshot()
@@ -159,5 +160,41 @@ describe("Highlights deleted on the device", function()
         assert.is_nil(batch.deletes, "the delete would undo the upsert, which replaces the Highlight anyway")
         assert.equals(1, #batch.upserts)
         assert.equals(sent.request.deletes[1].key, batch.upserts[1].key)
+    end)
+
+    describe("before the reader is ready", function()
+        it("queues no delete for an annotation list that is still empty", function()
+            installWithSent()
+            plugin.highlights_loaded = nil
+            annotations[1] = nil
+
+            plugin:onAnnotationsModified({})
+            plugin:onCloseDocument()
+
+            assert.equals(0, plugin.queue:count(), "an empty list during document load proves nothing")
+        end)
+
+        it("still queues the upserts of what is there", function()
+            install({})
+            plugin.highlights_loaded = nil
+            table.insert(annotations, annotationOf(fixture("delete").setup[1].upserts[1]))
+
+            plugin:onAnnotationsModified({})
+
+            assert.equals(1, plugin.queue:count())
+        end)
+
+        it("queues the delete once the reader is ready, even for the last Highlight", function()
+            installWithSent()
+            plugin.highlights_loaded = nil
+            annotations[1] = nil
+            plugin:onAnnotationsModified({})
+            assert.equals(0, plugin.queue:count())
+
+            plugin:onReaderReady()
+
+            assert.equals(1, plugin.queue:count())
+            assert.equals("highlight_delete", plugin.queue:peek(1)[1].kind)
+        end)
     end)
 end)

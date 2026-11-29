@@ -27,7 +27,7 @@ func TestHighlightBatchValidate(t *testing.T) {
 		{"no created time", func(b *HighlightBatch) { b.Upserts[0].CreatedAt = time.Time{} }, false},
 		{"a long text", func(b *HighlightBatch) { b.Upserts[0].Text = strings.Repeat("t", MaxHighlightText+1) }, false},
 		{"a NUL in the note", func(b *HighlightBatch) { b.Upserts[0].Note = "a\x00b" }, false},
-		{"a bad document digest", func(b *HighlightBatch) { b.Documents = []LookupDocument{{Digest: "x y"}} }, false},
+		{"a bad document digest", func(b *HighlightBatch) { b.Documents = []PluginDocument{{Digest: "x y"}} }, false},
 		{"a bad delete", func(b *HighlightBatch) { b.Deletes = []HighlightDelete{{Digest: "abc", Key: ""}} }, false},
 		{"too many changes", func(b *HighlightBatch) {
 			b.Upserts = slicesRepeat(validHighlight(), MaxHighlightChanges)

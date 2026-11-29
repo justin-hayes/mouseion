@@ -208,6 +208,15 @@ function Sidecar.parse(text)
                 fail("unexpected [")
             end
             return s
+        elseif text:match("^%-?nan%f[^%w_]", pos) or text:match("^%-?inf%f[^%w_]", pos) then
+            -- KOReader's dump.lua writes numbers with tostring, so a non-finite
+            -- one is nan, -nan, inf or -inf (bare words). Only those forms.
+            local sign, word = text:match("^(%-?)(%a+)", pos)
+            pos = pos + #sign + #word
+            if word == "nan" then
+                return 0 / 0
+            end
+            return sign == "-" and -math.huge or math.huge
         elseif c:match("[%d%.%-]") then
             return number()
         end

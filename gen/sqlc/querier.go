@@ -951,8 +951,8 @@ type Querier interface {
 	// Highlights (#2895, ADR 0143): the passages the KOReader plugin sends, keyed by
 	// Document digest. Every query is scoped to the owner.
 	// Stores one Highlight. The same owner, digest and key replaces the stored one,
-	// so a Highlight sent again is idempotent and an edit replaces it, keeping
-	// the created time and the Device that first sent it.
+	// so a Highlight sent again is idempotent and an edit replaces every field,
+	// including the sending Device (the last applied wins).
 	UpsertHighlight(ctx context.Context, arg UpsertHighlightParams) error
 	// Kosync progress (ADR 0143, spec #2873). One row per owner and Document
 	// digest; every query is scoped to the owner.

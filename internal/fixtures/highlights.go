@@ -16,7 +16,7 @@ type fixtureHighlight struct {
 }
 
 // RecordHighlights stores the batch's Highlights as the Postgres store does: one
-// Highlight per owner, digest and key, a later one replacing it but for the created time and the Device. The batch's
+// Highlight per owner, digest and key, a later one replacing it whole, including the created time and the sending Device. The batch's
 // documents are registered first. A dismissed digest's Highlights are dropped
 // and counted as accepted. Deletes follow the upserts and count only the
 // Highlights they remove.
@@ -36,8 +36,6 @@ func (s *Store) RecordHighlights(_ context.Context, owner, deviceID string, batc
 		replaced := false
 		for i, existing := range s.highlights {
 			if existing.owner == owner && existing.highlight.Digest == h.Digest && existing.highlight.Key == h.Key {
-				// An edit keeps the created time and the Device that first sent it.
-				stored.deviceID, stored.highlight.CreatedAt = existing.deviceID, existing.highlight.CreatedAt
 				s.highlights[i], replaced = stored, true
 				break
 			}
@@ -78,21 +76,4 @@ func (s *Store) BookHighlights(_ context.Context, owner, bookID string, offset, 
 		}
 	}
 	return domain.PageBookHighlights(all, offset, limit), nil
-}
-
-// SeedBookHighlights links the Document digest to the Book and stores the
-// Highlights as sent by a Device named deviceName, for browser scenarios.
-func (s *Store) SeedBookHighlights(owner, bookID, digest, deviceName string, highlights []domain.Highlight) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.deviceNames == nil {
-		s.deviceNames = map[string]string{}
-	}
-	deviceID := "seeded-device-" + deviceName
-	s.deviceNames[deviceID] = deviceName
-	s.linkDocumentLocked(owner, digest, bookID, domain.LinkAutomatic, time.Now())
-	for _, h := range highlights {
-		h.Digest = digest
-		s.highlights = append(s.highlights, fixtureHighlight{owner: owner, deviceID: deviceID, highlight: h})
-	}
 }

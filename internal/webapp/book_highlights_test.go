@@ -42,7 +42,7 @@ func TestBookHighlightsPageNumberClampsTheQuery(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, bookHighlightsPageNumber(tt.value))
+			require.Equal(t, tt.want, bookHighlightsPageNumber(tt.value))
 		})
 	}
 }
@@ -83,7 +83,7 @@ func TestBookHighlightsShowThePassageAsAQuotationWithItsNoteChapterDeviceAndDate
 
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
-	assert.Contains(t, body, `<blockquote data-highlight-text>Habe nun, ach!</blockquote>`)
+	assert.Contains(t, body, `<blockquote class="reading-text" data-highlight-text>Habe nun, ach!</blockquote>`)
 	assert.Contains(t, body, `Note: Der Anfang`)
 	assert.Contains(t, body, `data-highlight-chapter>Nacht<`)
 	assert.Contains(t, body, `<time datetime="2026-11-01">November 1, 2026</time>`)
