@@ -273,13 +273,20 @@ function Sidecar.read(path)
     if not file then
         return nil
     end
-    local handle = io.open(file, "rb")
-    if not handle then
-        return nil
+    -- KOReader keeps the previous write as .old and falls back to it when the
+    -- file was cut short, so this does too.
+    for _, candidate in ipairs({ file, file .. ".old" }) do
+        local handle = io.open(candidate, "rb")
+        if handle then
+            local text = handle:read(Sidecar.MAX_BYTES + 1)
+            handle:close()
+            local parsed = Sidecar.parse(text)
+            if parsed then
+                return parsed
+            end
+        end
     end
-    local text = handle:read(Sidecar.MAX_BYTES + 1)
-    handle:close()
-    return (Sidecar.parse(text))
+    return nil
 end
 
 return Sidecar

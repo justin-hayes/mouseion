@@ -27,7 +27,7 @@ describe("backfilling the Highlights already on the device", function()
         local hist = {
             { file = "/books/faust.epub" }, { file = "/books/Romeo und Julia.epub" }, { file = "/books/notes.pdf" },
         }
-        local sidecars = { ["/books/faust.epub"] = "faust.lua", ["/books/Romeo und Julia.epub"] = "romeo.lua", ["/books/notes.pdf"] = "faust.lua" }
+        local sidecars = { ["/books/faust.epub"] = "faust.lua", ["/books/Romeo und Julia.epub"] = "romeo.lua", ["/books/notes.pdf"] = "pdf.lua" }
         for path, name in pairs(extra or {}) do
             table.insert(hist, { file = path })
             sidecars[path] = name
@@ -92,7 +92,9 @@ describe("backfilling the Highlights already on the device", function()
         for _, event in ipairs(queued()) do
             assert.not_equals("2026-11-01 10:05:00", event.key, "a bookmark has no xpointers")
         end
-        assert.equals(2, #fixture("backfill").request.documents, "notes.pdf shares Faust's sidecar and adds nothing")
+        for _, event in ipairs(queued()) do
+            assert.not_equals("ffffffffffffffffffffffffffffffff", event.digest, "a PDF's Highlights are not sent")
+        end
         assert.equals(3, #queued())
     end)
 

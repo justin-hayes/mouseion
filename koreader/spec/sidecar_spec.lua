@@ -151,3 +151,25 @@ text]], [==[with ]] inside]==] },
         end)
     end)
 end)
+
+describe("a settings file cut short by a crash", function()
+    it("falls back to its .old backup, as KOReader does", function()
+        local Support2 = require("support")
+        Support2.install()
+        local Sidecar = require("mouseion_sidecar")
+        local base = os.tmpname()
+        local old = assert(io.open(base .. ".old", "w"))
+        old:write('return { partial_md5_checksum = "abc" }')
+        old:close()
+        local cut = assert(io.open(base, "w"))
+        cut:write("return { partial_md5_ch")
+        cut:close()
+        package.loaded["docsettings"] = { findSidecarFile = function() return base end }
+
+        local settings = Sidecar.read("/books/x.epub")
+
+        os.remove(base)
+        os.remove(base .. ".old")
+        assert.equals("abc", settings.partial_md5_checksum)
+    end)
+end)
