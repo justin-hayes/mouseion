@@ -1,0 +1,128 @@
+-- Highlights: the passages the learner marks in an EPUB. This module turns
+-- KOReader's annotations into queue events and keeps the snapshot of what
+-- Mouseion accepted, per Document digest: each Highlight's key and a hash of
+-- the fields sent. It never touches the network.
+local Limits = require("mouseion_limits")
+
+local Highlights = {}
+
+Highlights.UPSERT, Highlights.DELETE = "highlight_upsert", "highlight_delete"
+
+--- True for the queue events that go to /koreader/v1/highlights.
+function Highlights.isHighlightEvent(event)
+    return event.kind == Highlights.UPSERT or event.kind == Highlights.DELETE
+end
+
+--- The device's UTC offset at Unix time t as "+hhmm". Specs replace it.
+function Highlights.utcOffset(t)
+    return os.date("%z", t)
+end
+
+--- KOReader's "YYYY-MM-DD HH:MM:SS" (device local time) as RFC 3339 with the
+--- device's UTC offset, or nil when it is not that form.
+function Highlights.rfc3339(datetime)
+    if type(datetime) ~= "string" then
+        return nil
+    end
+    local y, mo, d, h, mi, s = datetime:match("^(%d%d%d%d)-(%d%d)-(%d%d) (%d%d):(%d%d):(%d%d)$")
+    if not y then
+        return nil
+    end
+    local t = os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = tonumber(s) })
+    local offset = t and Highlights.utcOffset(t)
+    local sign, oh, om = tostring(offset):match("^([+-])(%d%d)(%d%d)$")
+    if not sign then
+        return nil
+    end
+    return string.format("%s-%s-%sT%s:%s:%s%s%s:%s", y, mo, d, h, mi, s, sign, oh, om)
+end
+
+--- A stable hash of the fields an upsert sends, as hex: two polynomial hashes
+--- over the fields joined by NUL, so a changed field changes it.
+function Highlights.hash(event)
+    local text = table.concat({
+        event.key, event.created_at, event.updated_at, event.pos0, event.pos1, event.text,
+        tostring(event.text_edited == true), event.note, event.chapter, event.drawer, event.color,
+    }, "\0")
+    local a, b = 5381, 7
+    for i = 1, #text do
+        local byte = text:byte(i)
+        a = (a * 33 + byte) % 2147483629
+        b = (b * 131 + byte) % 2147483587
+    end
+    return string.format("%08x%08x", a, b)
+end
+
+local clip = Limits.clip
+
+--- The upsert event for an annotation, or nil when it is not a Highlight worth
+--- sending: a page bookmark (no pos0/pos1 xpointers) or one with no usable key
+--- or time.
+local function upsertEvent(annotation, document)
+    local key, pos0, pos1 = annotation.datetime, annotation.pos0, annotation.pos1
+    if type(key) ~= "string" or key == "" or #key > Limits.HL_KEY or type(pos0) ~= "string" or pos0 == "" or type(pos1) ~= "string" or pos1 == "" then
+        return nil
+    end
+    local created = Highlights.rfc3339(key)
+    local updated = Highlights.rfc3339(annotation.datetime_updated or key)
+    if not created or not updated then
+        return nil
+    end
+    local event = {
+        kind = Highlights.UPSERT,
+        digest = document.digest, title = document.title, authors = document.authors,
+        key = key, created_at = created, updated_at = updated,
+        pos0 = clip(pos0, Limits.HL_XPOINTER), pos1 = clip(pos1, Limits.HL_XPOINTER),
+        text = clip(type(annotation.text) == "string" and annotation.text or "", Limits.HL_TEXT),
+        text_edited = annotation.text_edited == true,
+        note = clip(type(annotation.note) == "string" and annotation.note or "", Limits.HL_NOTE),
+        chapter = clip(type(annotation.chapter) == "string" and annotation.chapter or "", Limits.HL_CHAPTER),
+        drawer = clip(type(annotation.drawer) == "string" and annotation.drawer or "", Limits.HL_STYLE),
+        color = clip(type(annotation.color) == "string" and annotation.color or "", Limits.HL_STYLE),
+    }
+    event.hash = Highlights.hash(event)
+    return event
+end
+
+--- The upsert events for the annotations that are new: Highlights whose key is
+--- in neither the snapshot of the document nor the events already queued.
+--- document is {digest, title, authors}; snapshot maps key -> hash for the
+--- digest; queued is a set of "digest\0key" for events still waiting.
+function Highlights.newEvents(annotations, document, snapshot, queued)
+    local events = {}
+    for _, annotation in ipairs(annotations or {}) do
+        local event = type(annotation) == "table" and upsertEvent(annotation, document)
+        if event and not (snapshot and snapshot[event.key]) and not queued[event.digest .. "\0" .. event.key] then
+            table.insert(events, event)
+        end
+    end
+    return events
+end
+
+--- The set of "digest\0key" for the Highlight events waiting in the queue.
+function Highlights.queuedKeys(events)
+    local set = {}
+    for _, event in ipairs(events) do
+        if Highlights.isHighlightEvent(event) then
+            set[event.digest .. "\0" .. event.key] = true
+        end
+    end
+    return set
+end
+
+--- The snapshot after the server accepted the events: an upsert records its
+--- key and hash, a delete forgets the key. snapshot maps digest -> key -> hash
+--- and is changed in place.
+function Highlights.accept(snapshot, events)
+    for _, event in ipairs(events) do
+        if event.kind == Highlights.UPSERT then
+            snapshot[event.digest] = snapshot[event.digest] or {}
+            snapshot[event.digest][event.key] = event.hash
+        elseif event.kind == Highlights.DELETE and snapshot[event.digest] then
+            snapshot[event.digest][event.key] = nil
+        end
+    end
+    return snapshot
+end
+
+return Highlights

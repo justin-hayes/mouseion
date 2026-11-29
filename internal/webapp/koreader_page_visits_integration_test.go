@@ -41,27 +41,7 @@ func visit(digest string, page, start, duration int) string {
 func itoa(n int) string { return strconv.Itoa(n) }
 
 func TestKoreaderPageVisitContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
-	paths, err := filepath.Glob(filepath.Join("..", "..", "koreader", "contract", "page_visits", "*.json"))
-	require.NoError(t, err)
-	require.NotEmpty(t, paths)
-	for _, path := range paths {
-		t.Run(strings.TrimSuffix(filepath.Base(path), ".json"), func(t *testing.T) {
-			raw, err := os.ReadFile(path) //nolint:gosec // a repository fixture.
-			require.NoError(t, err)
-			var fixture lookupContractCase
-			require.NoError(t, json.Unmarshal(raw, &fixture))
-			s := newLookupsSetup(t)
-			for _, earlier := range fixture.Setup {
-				status, body := s.visitsAsAlice(t, string(earlier))
-				require.Equal(t, http.StatusOK, status, body)
-			}
-
-			status, body := s.visitsAsAlice(t, string(fixture.Request))
-
-			assert.Equal(t, fixture.Status, status, body)
-			assert.JSONEq(t, string(fixture.Answer), body)
-		})
-	}
+	replayContractFixtures(t, "page_visits", (*lookupsSetup).visitsAsAlice)
 }
 
 func TestKoreaderBackfillFixtureReplayedTwiceCountsEachVisitOnce(t *testing.T) {

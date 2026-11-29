@@ -471,6 +471,9 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
+	// The Highlights of the Book's linked digests with the sending Device's name.
+	// The caller orders them by the fragment of pos0, which SQL does not parse.
+	ListBookHighlights(ctx context.Context, arg ListBookHighlightsParams) ([]ListBookHighlightsRow, error)
 	// The Lookups of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis, newest first. A
 	// resolution made against another analysis is stale and is not joined, so its
@@ -942,6 +945,11 @@ type Querier interface {
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)
 	UpsertEdition(ctx context.Context, arg UpsertEditionParams) (UpsertEditionRow, error)
 	UpsertEnrichmentCache(ctx context.Context, arg UpsertEnrichmentCacheParams) error
+	// Highlights (#2895, ADR 0143): the passages the KOReader plugin sends, keyed by
+	// Document digest. Every query is scoped to the owner.
+	// Stores one Highlight. The same owner, digest and key replaces the stored one,
+	// so a Highlight sent again is idempotent and an edit replaces it.
+	UpsertHighlight(ctx context.Context, arg UpsertHighlightParams) error
 	// Kosync progress (ADR 0143, spec #2873). One row per owner and Document
 	// digest; every query is scoped to the owner.
 	// Last write wins. The metadata columns change only when the push sent a

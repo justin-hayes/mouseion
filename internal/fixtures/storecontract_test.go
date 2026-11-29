@@ -244,6 +244,7 @@ func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore { retur
 func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
 func (h *contractHarness) Lookups() storecontract.LookupStore            { return h }
 func (h *contractHarness) PageVisits() storecontract.PageVisitStore      { return h }
+func (h *contractHarness) Highlights() storecontract.HighlightStore      { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)
@@ -535,6 +536,14 @@ func (h *contractHarness) ResolveAmbiguousDocument(owner, digest, bookID string)
 
 func (h *contractHarness) RecordLookups(owner, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, error) {
 	return h.store.RecordLookups(context.Background(), owner, deviceID, batch, at)
+}
+
+func (h *contractHarness) RecordHighlights(owner, deviceID string, batch domain.HighlightBatch, at time.Time) (domain.HighlightReceipt, error) {
+	return h.store.RecordHighlights(context.Background(), owner, deviceID, batch, at)
+}
+
+func (h *contractHarness) BookHighlights(owner, bookID string, offset, limit int) (domain.BookHighlightsPage, error) {
+	return h.store.BookHighlights(context.Background(), owner, bookID, offset, limit)
 }
 
 func (h *contractHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {

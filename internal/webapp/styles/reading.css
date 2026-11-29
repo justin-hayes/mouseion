@@ -1095,7 +1095,15 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 
 /* Lookups hold text the learner selected and its context; an unbroken run of
    it wraps instead of scrolling the page sideways. */
-.book-lookups {
+.book-lookups,
+.book-highlights {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A Highlight's text is a quotation, set off by a rule, not browser margins. */
+.book-highlights blockquote {
+  margin: 0 0 0.25rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--mouseion-color-border);
 }

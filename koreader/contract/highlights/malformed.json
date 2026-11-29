@@ -1,0 +1,33 @@
+{
+  "setup": [],
+  "request": {
+    "documents": [
+      {
+        "digest": "not a digest",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      }
+    ],
+    "upserts": [
+      {
+        "digest": "not a digest",
+        "key": "2026-11-01 10:00:00",
+        "created_at": "2026-11-01T10:00:00+01:00",
+        "updated_at": "2026-11-01T10:00:00+01:00",
+        "pos0": "/body/DocFragment[3]/body/div/p[2]/text().12",
+        "pos1": "/body/DocFragment[3]/body/div/p[2]/text().47",
+        "text": "Habe nun, ach!",
+        "text_edited": false,
+        "note": "",
+        "chapter": "Nacht",
+        "drawer": "lighten",
+        "color": "yellow"
+      }
+    ]
+  },
+  "status": 400,
+  "answer": {
+    "code": 2003,
+    "message": "Invalid highlight batch."
+  }
+}
