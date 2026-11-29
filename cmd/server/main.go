@@ -184,7 +184,7 @@ func run() (err error) {
 	// The Reading feed sits beside them: it takes Device Basic credentials and
 	// serves the paths whole, so the bare /opds is registered as well as its
 	// subtree and never redirects.
-	feed := webauth.NewOPDS(auth.NewDeviceService(store), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir)))
+	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir)))
 	mux.Handle(webauth.OPDSPrefix, feed)
 	mux.Handle(webauth.OPDSPrefix+"/", feed)
 	mux.Handle("/", handler)

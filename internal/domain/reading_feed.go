@@ -20,10 +20,7 @@ type ReadingFeedBook struct {
 // ReadingFeedFile is the current Library file the feed serves for a Book, with
 // the metadata its download filename comes from.
 type ReadingFeedFile struct {
-	SHA256         string
-	DocumentDigest string
-	Size           int64
-	ReceivedAt     time.Time
-	Title          string
-	Author         string
+	SHA256 string
+	Title  string
+	Author string
 }

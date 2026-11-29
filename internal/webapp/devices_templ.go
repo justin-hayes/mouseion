@@ -406,7 +406,7 @@ func DevicesPage(user domain.User, csrf string, view DevicesView) templ.Componen
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</code></dd></dl><ol><li>In KOReader, open the search menu, then OPDS catalog, and choose the plus button to add a catalog.</li><li>Enter a name, the feed address above, and the username and password of a Device.</li><li>Open the catalog and choose To Read to see the books that have a file, then tap one to download it.</li></ol></article><h2>Calibre libraries</h2><p>Give each Calibre library that pushes books to Mouseion its own credential. It is separate from a Device and never holds your account password.</p><article id=\"calibre-plugin\"><h3>Calibre plugin</h3><p><a class=\"button\" href=\"/devices/calibre-plugin.zip\" download>Download the Mouseion plugin</a> (version ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</code></dd></dl><ol><li>In KOReader, open the search menu, then OPDS catalog, and choose the plus button to add a catalog.</li><li>Enter a name, the feed address above, and the username and password of a Device.</li><li>Open the catalog and choose To Read or Read to see the books that have a file, then tap one to download it.</li></ol></article><h2>Calibre libraries</h2><p>Give each Calibre library that pushes books to Mouseion its own credential. It is separate from a Device and never holds your account password.</p><article id=\"calibre-plugin\"><h3>Calibre plugin</h3><p><a class=\"button\" href=\"/devices/calibre-plugin.zip\" download>Download the Mouseion plugin</a> (version ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

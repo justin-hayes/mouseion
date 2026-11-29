@@ -170,10 +170,10 @@ and both using a **Device** from the Devices page ([ADR 0143](adr/0143-device-cr
 - **Reading feed** (`/opds`): in KOReader open the search menu, OPDS catalog,
   and add a catalog with the feed address from the Devices page's **Reading
   feed** section and the same Device username and password (HTTP Basic). Open
-  **To Read** to browse the books that have a Library file, Current readings
-  first, and tap one to download it. The feed lists only To Read Books with a
-  current Library file pushed from Calibre; a Classical Book or a Book with no file is
-  never listed, and a wrong, revoked or Calibre library credential is refused
+  **To Read** or **Read** to browse the books that have a Library file (Current
+  readings first under To Read), and tap one to download it. The feed lists
+  only To Read and Read Books with a current Library file pushed from Calibre;
+  a Classical Book or a Book with no file is never listed, and a wrong, revoked or Calibre library credential is refused
   with `401`.
 
 A download streams the stored Library file unchanged and records nothing. If a
