@@ -24,6 +24,11 @@ function Support.install()
     local http = {}
     function http.request(req)
         table.insert(stubs.requests, req)
+        if req.source then
+            local chunks = {}
+            for chunk in req.source do table.insert(chunks, chunk) end
+            req.sent_body = table.concat(chunks)
+        end
         if stubs.response.fail then
             return nil, stubs.response.fail
         end
@@ -32,7 +37,16 @@ function Support.install()
     end
 
     stubs.connected = true
-    local UIManager = { nextTick = function(_, fn) fn() end, show = function(_, widget) table.insert(stubs.shown, widget) end, close = function() end }
+    -- scheduleIn records the callback instead of running it; specs run it when the
+    -- "idle" delay has passed.
+    stubs.scheduled = {}
+    local UIManager = { nextTick = function(_, fn) fn() end,
+        scheduleIn = function(_, seconds, fn) table.insert(stubs.scheduled, { seconds = seconds, fn = fn }) end,
+        unschedule = function(_, fn)
+            for i = #stubs.scheduled, 1, -1 do
+                if stubs.scheduled[i].fn == fn then table.remove(stubs.scheduled, i) end
+            end
+        end, show = function(_, widget) table.insert(stubs.shown, widget) end, close = function() end }
     local InfoMessage = { new = function(_, args) return args end }
 
     package.loaded["datastorage"] = { getSettingsDir = function() return "/settings" end }
@@ -42,7 +56,11 @@ function Support.install()
         assert(text == "password", "only the test password is stubbed, got " .. tostring(text))
         return "5f4dcc3b5aa765d61d8327deb882cf99"
     end }
-    package.loaded["ltn12"] = { sink = { table = function(t) return function(chunk) if chunk then table.insert(t, chunk) end return 1 end end } }
+    package.loaded["ltn12"] = {
+        sink = { table = function(t) return function(chunk) if chunk then table.insert(t, chunk) end return 1 end end },
+        source = { string = function(text) return function() local chunk = text text = nil return chunk end end },
+    }
+    package.loaded["logger"] = { warn = function() end }
     package.loaded["socket.http"] = http
     package.loaded["socketutil"] = { set_timeout = function() end, reset_timeout = function() end }
     package.loaded["json"] = json
@@ -59,7 +77,7 @@ function Support.install()
     end }
     package.loaded["ui/widget/container/widgetcontainer"] = { extend = function(_, t) return setmetatable(t, { __index = {} }) end }
 
-    for _, name in ipairs({ "mouseion_client", "mouseion_settings", "mouseion_codec", "mouseion_version", "mouseion_update_check", "main" }) do
+    for _, name in ipairs({ "mouseion_client", "mouseion_settings", "mouseion_codec", "mouseion_version", "mouseion_update_check", "mouseion_queue", "mouseion_batch", "main" }) do
         package.loaded[name] = nil
     end
     return stubs

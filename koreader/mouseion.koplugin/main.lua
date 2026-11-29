@@ -1,7 +1,9 @@
+local Batch = require("mouseion_batch")
 local Client = require("mouseion_client")
 local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
+local Queue = require("mouseion_queue")
 local Settings = require("mouseion_settings")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -14,9 +16,18 @@ local Mouseion = WidgetContainer:extend{
     is_doc_only = false,
 }
 
+--- Lookups go out in batches of this many events.
+local BATCH_SIZE = 50
+--- Seconds after the last lookup before the queue is sent: the reader is idle.
+local IDLE_SECONDS = 5
+
+--- The clock, in Unix seconds. Specs replace it.
+Mouseion.now = os.time
+
 function Mouseion:init()
     self.settings = Settings:new()
     self.client = Client:new(self.settings)
+    self.queue = Queue:new()
     self.update_check = UpdateCheck:new(self.settings, Version)
     self.ui.menu:registerToMainMenu(self)
 end
@@ -126,6 +137,83 @@ function Mouseion:checkForUpdate()
     if outcome == Client.OK then
         self:announceUpdate(expected)
     end
+end
+
+--- The event for the word the learner just looked up, or nil when it is not
+--- worth sending: not an EPUB, or no partial MD5 in the document settings.
+function Mouseion:captureLookup(word)
+    local document = self.ui.document
+    local file = document and document.file
+    if type(word) ~= "string" or word == "" or type(file) ~= "string" or not file:lower():match("%.epub$") then
+        return nil
+    end
+    local digest = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
+    if type(digest) ~= "string" or digest == "" then
+        return nil
+    end
+    local highlight = self.ui.highlight
+    local before, after
+    if highlight then
+        before, after = highlight:getSelectedWordContext(15)
+    end
+    local selected = highlight and highlight.selected_text
+    local props = self.ui.doc_props or {}
+    return {
+        digest = digest,
+        word = word,
+        selection = selected and selected.text or "",
+        context_before = before or "",
+        context_after = after or "",
+        looked_up_at = self.now(),
+        title = props.display_title or props.title or "",
+        authors = props.authors or "",
+    }
+end
+
+--- KOReader's dictionary lookup. It only appends to the persisted queue and
+--- schedules a send for when the reader is idle; it never touches the network
+--- and never raises, so a lookup is never slowed or interrupted. It does not
+--- consume the event.
+function Mouseion:onWordLookedUp(word)
+    local ok = pcall(function()
+        local event = self:captureLookup(word)
+        if event then
+            self.queue:push(event)
+            self:scheduleFlush()
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not queue a lookup")
+    end
+end
+
+--- Sends the queue once the reader has been idle for a few seconds.
+function Mouseion:scheduleFlush()
+    self.flush_callback = self.flush_callback or function()
+        self:flush()
+    end
+    UIManager:unschedule(self.flush_callback)
+    UIManager:scheduleIn(IDLE_SECONDS, self.flush_callback)
+end
+
+--- Sends the queued Lookups in batches while the network is up. An event leaves
+--- the queue only once Mouseion accepted its batch; anything else keeps it. It
+--- never asks to turn Wi-Fi on.
+function Mouseion:flush()
+    if self.flushing or not self.settings:isConfigured() or not NetworkMgr:isConnected() then
+        return
+    end
+    self.flushing = true
+    pcall(function()
+        while self.queue:count() > 0 do
+            local events = self.queue:peek(BATCH_SIZE)
+            if self.client:sendLookups(Batch.build(events)) ~= Client.OK then
+                return
+            end
+            self.queue:remove(#events)
+        end
+    end)
+    self.flushing = false
 end
 
 function Mouseion:onReaderReady()

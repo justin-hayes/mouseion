@@ -12,7 +12,7 @@ import templruntime "github.com/a-h/templ/runtime"
 // KOReader sent for one of the Book's linked documents, with the text looked up
 // emphasised in its context. It shows nothing when the Book has none. A Lookup
 // is a signal only: nothing here changes Study.
-func BookLookups(view *bookLookupsView) templ.Component {
+func BookLookups(view bookLookupsView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -33,7 +33,7 @@ func BookLookups(view *bookLookupsView) templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		if view != nil {
+		if len(view.Page.Lookups) > 0 {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section id=\"book-detail-lookups\" class=\"reading-note\" aria-labelledby=\"book-detail-lookups-heading\"><h2 id=\"book-detail-lookups-heading\">Lookups</h2><ol class=\"reading-position__links\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

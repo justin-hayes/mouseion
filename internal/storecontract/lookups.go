@@ -21,8 +21,8 @@ type LookupStore interface {
 	BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error)
 }
 
-func lookupAt(digest, word string, at time.Time) domain.Lookup {
-	return domain.Lookup{Digest: digest, Word: word, Selection: word, ContextBefore: "before", ContextAfter: "after", LookedUpAt: at}
+func lookupAt(word string, at time.Time) domain.Lookup {
+	return domain.Lookup{Digest: kosyncDigest, Word: word, Selection: word, ContextBefore: "before", ContextAfter: "after", LookedUpAt: at}
 }
 
 func lookupWords(page domain.BookLookupsPage) []string {
@@ -50,9 +50,9 @@ func lookupScenarios() []Scenario {
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
-			first := lookupAt(kosyncDigest, "alt", positionEpoch.Add(time.Minute))
+			first := lookupAt("alt", positionEpoch.Add(time.Minute))
 			first.Selection = "alten"
-			receipt := recordLookups(t, h, owner, device, first, lookupAt(kosyncDigest, "neu", positionEpoch.Add(time.Hour)))
+			receipt := recordLookups(t, h, owner, device, first, lookupAt("neu", positionEpoch.Add(time.Hour)))
 			assert.Equal(t, domain.LookupReceipt{Accepted: 2}, receipt)
 
 			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
@@ -75,12 +75,12 @@ func lookupScenarios() []Scenario {
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
-			lookup := lookupAt(kosyncDigest, "alt", positionEpoch)
+			lookup := lookupAt("alt", positionEpoch)
 			require.Equal(t, domain.LookupReceipt{Accepted: 1}, recordLookups(t, h, owner, device, lookup))
 
 			assert.Equal(t, domain.LookupReceipt{Duplicates: 1}, recordLookups(t, h, owner, device, lookup), "the same event again")
-			assert.Equal(t, domain.LookupReceipt{Accepted: 1}, recordLookups(t, h, owner, device, lookupAt(kosyncDigest, "alt", positionEpoch.Add(time.Minute))), "the same word later")
-			assert.Equal(t, domain.LookupReceipt{Accepted: 1, Duplicates: 1}, recordLookups(t, h, owner, device, lookup, lookupAt(kosyncDigest, "neu", positionEpoch)), "a mixed batch")
+			assert.Equal(t, domain.LookupReceipt{Accepted: 1}, recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch.Add(time.Minute))), "the same word later")
+			assert.Equal(t, domain.LookupReceipt{Accepted: 1, Duplicates: 1}, recordLookups(t, h, owner, device, lookup, lookupAt("neu", positionEpoch)), "a mixed batch")
 
 			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
 			require.NoError(t, err)
@@ -92,7 +92,7 @@ func lookupScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
-			recordLookups(t, h, owner, device, lookupAt(kosyncDigest, "alt", positionEpoch))
+			recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch))
 			before, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
 			require.NoError(t, err)
 			assert.Empty(t, before.Lookups, "an unlinked digest's Lookups belong to no Book")
@@ -122,8 +122,8 @@ func lookupScenarios() []Scenario {
 			otherBook := h.Seeds().SeedBook(t, other, BookSeed{})
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
 			confirmDocumentLink(t, h, other, otherDevice, otherBook, kosyncDigest, 0.5, positionEpoch)
-			recordLookups(t, h, owner, device, lookupAt(kosyncDigest, "mine", positionEpoch))
-			receipt := recordLookups(t, h, other, otherDevice, lookupAt(kosyncDigest, "mine", positionEpoch))
+			recordLookups(t, h, owner, device, lookupAt("mine", positionEpoch))
+			receipt := recordLookups(t, h, other, otherDevice, lookupAt("mine", positionEpoch))
 			assert.Equal(t, domain.LookupReceipt{Accepted: 1}, receipt, "another owner's identical Lookup is not a duplicate")
 
 			mine, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
@@ -141,9 +141,9 @@ func lookupScenarios() []Scenario {
 			bookID := seedBook(t, h, BookSeed{})
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
 			recordLookups(t, h, owner, device,
-				lookupAt(kosyncDigest, "a", positionEpoch.Add(time.Minute)),
-				lookupAt(kosyncDigest, "b", positionEpoch.Add(2*time.Minute)),
-				lookupAt(kosyncDigest, "c", positionEpoch.Add(3*time.Minute)))
+				lookupAt("a", positionEpoch.Add(time.Minute)),
+				lookupAt("b", positionEpoch.Add(2*time.Minute)),
+				lookupAt("c", positionEpoch.Add(3*time.Minute)))
 
 			first, err := h.Lookups().BookLookups(owner, bookID, 0, 2)
 			require.NoError(t, err)

@@ -59,8 +59,7 @@ func (k koreaderLookups) postLookups(w http.ResponseWriter, r *http.Request) {
 		} `json:"lookups"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLookupsBody)).Decode(&wire); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok && tooLarge != nil {
 			writeDeviceJSON(w, http.StatusRequestEntityTooLarge, errLookupsTooLarge)
 			return
 		}

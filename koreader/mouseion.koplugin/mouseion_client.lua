@@ -17,15 +17,21 @@ function Client:new(settings)
     return setmetatable({ settings = settings }, self)
 end
 
-local function request(url, headers)
+local function request(url, headers, body)
     local chunks = {}
     socketutil:set_timeout(TIMEOUT, MAX_TIME)
-    local result, code = http.request({
+    local req = {
         url = url,
-        method = "GET",
+        method = body and "POST" or "GET",
         headers = headers,
         sink = ltn12.sink.table(chunks),
-    })
+    }
+    if body then
+        headers["content-type"] = "application/json"
+        headers["content-length"] = tostring(#body)
+        req.source = ltn12.source.string(body)
+    end
+    local result, code = http.request(req)
     socketutil:reset_timeout()
     if not result then
         return nil
@@ -49,6 +55,28 @@ function Client:checkConnection()
     end
     local decoded = Codec.decode(body)
     return Client.OK, decoded and decoded.expected_version or nil
+end
+
+--- Sends a batch of Lookups. Returns OK once Mouseion accepted it (every Lookup
+--- in it stored or already stored), UNAUTHORIZED for a refused credential, and
+--- UNREACHABLE for anything else, which keeps the batch queued.
+function Client:sendLookups(batch)
+    local body = Codec.encode(batch)
+    if not body then
+        return Client.UNREACHABLE
+    end
+    local ok, code = pcall(request, self.settings:serverUrl() .. "/koreader/v1/lookups", self.settings:authHeaders(), body)
+    socketutil:reset_timeout() -- also when the request raised
+    if not ok or type(code) ~= "number" then
+        return Client.UNREACHABLE
+    end
+    if code == 401 then
+        return Client.UNAUTHORIZED
+    end
+    if code ~= 200 then
+        return Client.UNREACHABLE
+    end
+    return Client.OK
 end
 
 return Client

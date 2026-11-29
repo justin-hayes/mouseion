@@ -29,8 +29,8 @@ type bookDetailView struct {
 	// Pushed names the Calibre library that pushed the Book and when. It is nil
 	// for a Book that was never pushed.
 	Pushed *domain.BookPushProvenance
-	// Lookups is one page of the Book's Lookups; nil when it has none.
-	Lookups *bookLookupsView
+	// Lookups is one page of the Book's Lookups; empty when it has none.
+	Lookups bookLookupsView
 	// Now is the time a device position's age counts from.
 	Now time.Time
 }

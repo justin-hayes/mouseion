@@ -30,11 +30,11 @@ type bookLookupsView struct {
 }
 
 // loadBookLookups reads the page of the Book's Lookups the request names with
-// the lookups query parameter. It is nil when the store is absent or the Book
+// the lookups query parameter. It is empty when the store is absent or the Book
 // has no Lookups on that page, so the section shows nothing.
-func (h *Handler) loadBookLookups(r *http.Request, owner, bookID string) (*bookLookupsView, error) {
+func (h *Handler) loadBookLookups(r *http.Request, owner, bookID string) (bookLookupsView, error) {
 	if h.services.Store.Lookups == nil {
-		return nil, nil
+		return bookLookupsView{}, nil
 	}
 	number := 1
 	if n, err := strconv.Atoi(r.URL.Query().Get("lookups")); err == nil && n > 1 {
@@ -42,12 +42,9 @@ func (h *Handler) loadBookLookups(r *http.Request, owner, bookID string) (*bookL
 	}
 	page, err := h.services.Store.Lookups.BookLookups(r.Context(), owner, bookID, (number-1)*bookLookupsPageSize, bookLookupsPageSize)
 	if err != nil {
-		return nil, err
+		return bookLookupsView{}, err
 	}
-	if len(page.Lookups) == 0 && number == 1 {
-		return nil, nil
-	}
-	return &bookLookupsView{Page: page, Number: number, BookID: bookID}, nil
+	return bookLookupsView{Page: page, Number: number, BookID: bookID}, nil
 }
 
 // bookLookupsPageURL is the Book detail address that shows the Lookups page.

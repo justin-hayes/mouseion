@@ -55,10 +55,8 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 	}
 	for _, row := range rows {
 		page.Lookups = append(page.Lookups, domain.BookLookup{
-			Lookup: domain.Lookup{
-				Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
-				ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
-			},
+			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
+			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
 			DeviceName: row.DeviceName,
 		})
 	}

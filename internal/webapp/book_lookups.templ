@@ -4,8 +4,8 @@ package webapp
 // KOReader sent for one of the Book's linked documents, with the text looked up
 // emphasised in its context. It shows nothing when the Book has none. A Lookup
 // is a signal only: nothing here changes Study.
-templ BookLookups(view *bookLookupsView) {
-	if view != nil {
+templ BookLookups(view bookLookupsView) {
+	if len(view.Page.Lookups) > 0 {
 		<section id="book-detail-lookups" class="reading-note" aria-labelledby="book-detail-lookups-heading">
 			<h2 id="book-detail-lookups-heading">Lookups</h2>
 			<ol class="reading-position__links">

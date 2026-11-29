@@ -94,7 +94,7 @@ func (b LookupBatch) Validate() error {
 }
 
 // lookupText is true when s is valid UTF-8 without a NUL, which PostgreSQL text
-// cannot hold, and at most max characters.
-func lookupText(s string, max int) bool {
-	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && utf8.RuneCountInString(s) <= max
+// cannot hold, and at most limit characters.
+func lookupText(s string, limit int) bool {
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && utf8.RuneCountInString(s) <= limit
 }
