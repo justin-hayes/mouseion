@@ -377,6 +377,7 @@ stylesheet check.
 | NLP code (`nlp/**`) | Python | skipped | skipped |
 | NLP expectations read by Go tests (`nlp/tests/testdata/**`, `nlp/testdata/**`) | Go and Python | run | skipped |
 | Calibre plugin tests and settings (`calibre-plugin/tests/**`, `calibre-plugin/pyproject.toml`) | Python (includes the plugin's lint and tests) | skipped | skipped |
+| Calibre plugin contract fixtures (`calibre-plugin/contract/**`) | Go and Python | run | skipped |
 | Calibre plugin source and its embed package (`calibre-plugin/**`, embedded into the server) | Go and Python | run | run |
 | Calibre plugin Go test (`calibre-plugin/*_test.go`) | Go | run | skipped |
 | Shared npm dependencies and Playwright configuration (`e2e/package*.json`, `e2e/playwright.config.ts`, `e2e/support/**`) | skipped | skipped | run |

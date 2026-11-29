@@ -1,0 +1,256 @@
+import email
+import hashlib
+import io
+import json
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+from mouseion_push.push import (
+    NO_EPUB,
+    REFUSALS,
+    BookToSend,
+    Outcome,
+    build_metadata,
+    encode_multipart,
+    interpret,
+    run_push,
+    send_book,
+    summarize,
+)
+from mouseion_push.settings import Settings
+from mouseion_push.version import PLUGIN_VERSION
+
+SETTINGS = Settings("http://mouseion.example", "library", "secret")
+CONTRACT = sorted((Path(__file__).resolve().parents[1] / "contract").glob("*.json"))
+VERSION = ".".join(map(str, PLUGIN_VERSION))
+
+
+class _Response(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _book(tmp_path, metadata=None, cover=None, epub=True):
+    metadata = metadata or {"uuid": "u-1", "title": "Faust", "authors": ["Goethe"], "languages": ["deu"]}
+    path = None
+    if epub:
+        path = tmp_path / "book.epub"
+        path.write_bytes(b"PK-epub-bytes")
+    return BookToSend(metadata["uuid"], metadata["title"], metadata["authors"], metadata["languages"], path, cover)
+
+
+def _http_error(code, body=b"{}"):
+    return urllib.error.HTTPError("http://x", code, "err", {}, io.BytesIO(body))
+
+
+def _answering(*steps):
+    """A urlopen that plays each step: a response body, or an exception to raise."""
+    seen = []
+    queue = list(steps)
+
+    def urlopen(request, timeout):
+        seen.append(request)
+        step = queue.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return _Response(json.dumps(step).encode())
+
+    return urlopen, seen
+
+
+@pytest.mark.parametrize("path", CONTRACT, ids=lambda p: p.stem)
+def test_the_request_built_for_a_contract_case_is_the_fixtures_request(path, tmp_path):
+    case = json.loads(path.read_text())
+    metadata = case["request"]["metadata"]
+    book = _book(tmp_path, metadata)
+
+    built = build_metadata(book, metadata["as_read"])
+
+    assert built == {**metadata, "plugin_version": VERSION}
+
+
+@pytest.mark.parametrize("path", CONTRACT, ids=lambda p: p.stem)
+def test_the_answer_of_a_contract_case_is_interpreted_as_its_result_or_refusal(path):
+    case = json.loads(path.read_text())
+    answer = case["answer"]
+
+    outcome = interpret("Faust", case["status"], answer)
+
+    assert outcome.kind == answer.get("result", answer.get("reason"))
+    assert outcome.title == "Faust"
+
+
+def test_the_multipart_body_has_metadata_then_the_unchanged_epub_then_the_cover(tmp_path):
+    book = _book(tmp_path, cover=b"jpeg-bytes")
+
+    body, content_type = encode_multipart(build_metadata(book, True), book.epub_path, book.cover)
+
+    message = email.message_from_bytes(b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body)
+    parts = message.get_payload()
+    assert [part.get_param("name", header="content-disposition") for part in parts] == ["metadata", "epub", "cover"]
+    assert json.loads(parts[0].get_payload(decode=True))["as_read"] is True
+    assert parts[1].get_payload(decode=True) == b"PK-epub-bytes"
+    assert parts[2].get_payload(decode=True) == b"jpeg-bytes"
+
+
+def test_a_book_without_a_cover_sends_no_cover_part(tmp_path):
+    book = _book(tmp_path)
+
+    body, content_type = encode_multipart(build_metadata(book, False), book.epub_path, None)
+
+    message = email.message_from_bytes(b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body)
+    assert len(message.get_payload()) == 2
+
+
+def test_sending_posts_to_the_books_endpoint_with_the_credential_headers(tmp_path):
+    urlopen, seen = _answering({"result": "added", "book_id": "b1"})
+
+    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "added"
+    assert seen[0].full_url == "http://mouseion.example/calibre/v1/books"
+    assert seen[0].get_method() == "POST"
+    assert seen[0].get_header("X-auth-user") == "library"
+    assert seen[0].get_header("X-auth-key") == SETTINGS.key
+
+
+def test_the_credential_key_is_the_md5_of_the_password(tmp_path):
+    urlopen, seen = _answering({"result": "added"})
+
+    send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+
+    expected = hashlib.md5(b"secret", usedforsecurity=False).hexdigest()
+    assert seen[0].get_header("X-auth-key") == expected
+    assert expected != "secret"
+
+
+@pytest.mark.parametrize("reason", sorted(REFUSALS))
+def test_every_refusal_reason_has_its_own_summary_line(reason):
+    assert summarize([Outcome("T", reason)]).splitlines()[-1] == f"T: refused ({REFUSALS[reason]})"
+
+
+def test_a_network_error_is_retried_with_a_growing_backoff_then_succeeds(tmp_path):
+    urlopen, seen = _answering(urllib.error.URLError("down"), TimeoutError(), {"result": "added"})
+    delays = []
+
+    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=delays.append)
+
+    assert outcome.kind == "added"
+    assert len(seen) == 3
+    assert delays == [1, 2]
+
+
+def test_a_network_error_that_never_clears_is_reported_after_the_last_attempt(tmp_path):
+    urlopen, seen = _answering(*[urllib.error.URLError("down")] * 4)
+    delays = []
+
+    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=delays.append)
+
+    assert outcome.kind == "error"
+    assert "down" in outcome.detail
+    assert len(seen) == 4
+    assert delays == [1, 2, 4]
+
+
+def test_a_gateway_error_is_retried_but_other_server_errors_are_not(tmp_path):
+    urlopen, seen = _answering(_http_error(503), {"result": "unchanged"})
+    assert send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None).kind == "unchanged"
+    assert len(seen) == 2
+
+    urlopen, seen = _answering(_http_error(500))
+    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+    assert outcome.kind == "error"
+    assert len(seen) == 1
+
+
+def test_a_refusal_is_read_from_the_422_body_and_not_retried(tmp_path):
+    urlopen, seen = _answering(_http_error(422, b'{"reason": "language_english"}'))
+
+    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "language_english"
+    assert len(seen) == 1
+
+
+def test_rejected_credentials_are_an_error_without_retry(tmp_path):
+    urlopen, seen = _answering(_http_error(401))
+
+    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "unauthorized"
+    assert len(seen) == 1
+
+
+def test_a_book_with_no_epub_is_skipped_without_a_request(tmp_path):
+    urlopen, seen = _answering()
+
+    outcomes = run_push(SETTINGS, [_book(tmp_path, epub=False)], False, urlopen=urlopen, sleep=lambda _: None)
+
+    assert [o.kind for o in outcomes] == [NO_EPUB]
+    assert seen == []
+
+
+def test_the_job_sends_each_book_reports_progress_and_stops_on_abort(tmp_path):
+    urlopen, seen = _answering({"result": "added"}, {"result": "added"})
+    progress = []
+
+    class Notifications:
+        def put(self, item):
+            progress.append(item)
+
+    class Abort:
+        def __init__(self):
+            self.calls = 0
+
+        def is_set(self):
+            self.calls += 1
+            return self.calls > 1
+
+    books = [_book(tmp_path), _book(tmp_path), _book(tmp_path)]
+    outcomes = run_push(
+        SETTINGS, books, False, notifications=Notifications(), abort=Abort(), urlopen=urlopen, sleep=lambda _: None
+    )
+
+    assert [o.kind for o in outcomes] == ["added", "cancelled", "cancelled"]
+    assert len(seen) == 1
+    assert progress[0][0] == pytest.approx(1 / 3)
+
+
+def test_rejected_credentials_stop_the_remaining_books(tmp_path):
+    urlopen, seen = _answering(_http_error(401))
+
+    outcomes = run_push(SETTINGS, [_book(tmp_path), _book(tmp_path)], False, urlopen=urlopen, sleep=lambda _: None)
+
+    assert [o.kind for o in outcomes] == ["unauthorized", "cancelled"]
+    assert len(seen) == 1
+
+
+def test_the_summary_lists_every_result_and_refusal_with_its_reason(tmp_path):
+    outcomes = [
+        Outcome("A", "added"),
+        Outcome("B", "restored"),
+        Outcome("C", "updated"),
+        Outcome("D", "new_file"),
+        Outcome("E", "unchanged"),
+        Outcome("F", "language_english"),
+        Outcome("G", "ambiguous_book"),
+        Outcome("H", NO_EPUB),
+        Outcome("I", "error", "Could not reach Mouseion: down"),
+    ]
+
+    text = summarize(outcomes)
+
+    assert (
+        text.splitlines()[0]
+        == "9 books: 1 added, 1 restored, 1 updated, 1 new file, 1 unchanged, 2 refused, 1 no EPUB, 1 failed"
+    )
+    for line in ["A: added", "B: restored", "C: updated", "D: new file", "E: unchanged", "H: no EPUB format"]:
+        assert line in text
+    assert "F: refused (" in text
+    assert "G: refused (" in text
+    assert "I: Could not reach Mouseion: down" in text
