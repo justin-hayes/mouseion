@@ -43,7 +43,10 @@ type CalibrePushBook struct {
 	Author string
 	// Language is the canonical Book language.
 	Language string
-	File     LibraryFile
+	// AsRead sends the book as one the learner has already read: a Book made or
+	// restored by the push is Read, with a Previously read record.
+	AsRead bool
+	File   LibraryFile
 }
 
 // CalibrePushOutcome is what a push did, as the plugin is told.
