@@ -1,0 +1,55 @@
+{
+  "setup": [
+    {
+      "documents": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "title": "Faust",
+          "authors": "Johann Wolfgang von Goethe"
+        }
+      ],
+      "lookups": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "word": "Gelehrte",
+          "selection": "Gelehrte",
+          "context_before": "Habe nun, ach!",
+          "context_after": "und bin so klug",
+          "looked_up_at": 1790000000
+        }
+      ]
+    }
+  ],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      }
+    ],
+    "lookups": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "word": "Gelehrte",
+        "selection": "Gelehrten",
+        "context_before": "Habe nun, ach!",
+        "context_after": "und bin so klug",
+        "looked_up_at": 1790000000
+      },
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "word": "Bemühn",
+        "selection": "Bemühn",
+        "context_before": "mit heißem",
+        "context_after": "Da steh ich nun",
+        "looked_up_at": 1790000060
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "accepted": 1,
+    "duplicates": 1
+  }
+}
