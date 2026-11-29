@@ -193,3 +193,19 @@ func (s *studyHarness) nameGerman() {
 	_, err := s.store.PutSupportedLanguage(s.ctx, "de", "German")
 	require.NoError(s.t, err)
 }
+
+// The Current reading hero's Boost returns to Reading with the same waiting
+// message.
+func TestReadingHeroBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("hero", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+book.ID+"/start", url.Values{}).Code)
+	s.nameGerman()
+	s.setStatus(domain.StudyStatusPaused)
+
+	boosted := s.post("/books/"+book.ID+"/boost", url.Values{})
+	require.Equal(t, http.StatusSeeOther, boosted.Code)
+	location := boosted.Header().Get("Location")
+	assert.Equal(t, "/de/reading?message=Boosted+1+word.+Waiting%3A+German+is+Paused.", location)
+	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "Waiting: German is Paused.")
+}
