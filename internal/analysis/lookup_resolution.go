@@ -4,25 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/rivertype"
 )
 
 // LookupResolutionQueue is the River queue of Lookup resolutions. Resolution
 // reads a Book's whole text, so it never holds up analysis.
 const LookupResolutionQueue = "lookup_resolution"
-
-// waitingJobStates are the River states in which a job has not started. A
-// resolution queued while another runs is kept: the running one may already have
-// read the Lookups the new one is for.
-var waitingJobStates = []rivertype.JobState{
-	rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRetryable, rivertype.JobStateScheduled,
-}
 
 // LookupResolutionArgs queues the resolution of one Book's Lookups to the
 // occurrences the learner selected (#2883). The job reads the Book's current
@@ -30,14 +23,19 @@ var waitingJobStates = []rivertype.JobState{
 type LookupResolutionArgs struct {
 	OwnerID string `json:"owner_id" river:"unique"`
 	BookID  string `json:"book_id" river:"unique"`
+	// Revision is how many of the Book's Lookups were waiting and when the
+	// latest arrived. It only keys uniqueness: a Lookup that arrives while a job
+	// runs is a new key, so the running job, which may have read its Lookups
+	// already, never absorbs it.
+	Revision string `json:"revision" river:"unique"`
 }
 
 func (LookupResolutionArgs) Kind() string { return "resolve_book_lookups" }
 
-// InsertOpts makes a queued resolution unique per Book while it waits, so a
-// burst of Lookups or links is one job.
+// InsertOpts makes a resolution unique per Book and revision while it waits or
+// runs, so a burst of Lookups or links is one job.
 func (LookupResolutionArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: LookupResolutionQueue, MaxAttempts: 10, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: waitingJobStates}}
+	return river.InsertOpts{Queue: LookupResolutionQueue, MaxAttempts: 10, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveJobStates}}
 }
 
 // LookupResolutionWorker resolves a Book's Lookups. It is idempotent: a Lookup
@@ -77,8 +75,8 @@ func (s *Service) EnqueueLookupResolution(ctx context.Context, owner string, dig
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	for _, book := range books {
-		if _, err := s.client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: owner, BookID: book}, nil); err != nil {
-			return fmt.Errorf("enqueue Lookup resolution for Book %s: %w", book, err)
+		if _, err := s.client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: owner, BookID: book.BookID, Revision: lookupResolutionRevision(book.Pending, book.Latest)}, nil); err != nil {
+			return fmt.Errorf("enqueue Lookup resolution for Book %s: %w", book.BookID, err)
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -105,7 +103,7 @@ func (s *Service) EnqueueMissingLookupResolutions(ctx context.Context) (err erro
 		return fmt.Errorf("find Books with Lookups to resolve: %w", err)
 	}
 	for _, book := range books {
-		if _, err := s.client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: book.OwnerID, BookID: book.BookID}, nil); err != nil {
+		if _, err := s.client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: book.OwnerID, BookID: book.BookID, Revision: lookupResolutionRevision(book.Pending, book.Latest)}, nil); err != nil {
 			return fmt.Errorf("enqueue Lookup resolution for Book %s: %w", book.BookID, err)
 		}
 	}
@@ -113,4 +111,9 @@ func (s *Service) EnqueueMissingLookupResolutions(ctx context.Context) (err erro
 		return fmt.Errorf("commit Lookup resolution scheduling: %w", err)
 	}
 	return nil
+}
+
+// lookupResolutionRevision keys a queued resolution by what it was queued for.
+func lookupResolutionRevision(pending int64, latest time.Time) string {
+	return fmt.Sprintf("%d@%d", pending, latest.UnixNano())
 }

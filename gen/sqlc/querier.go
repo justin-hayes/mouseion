@@ -471,8 +471,10 @@ type Querier interface {
 	// current analysis: the work the resolve job has not done yet.
 	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
 	// The Books the owner's Document digests are linked to that have a linked
-	// Lookup with no resolution against the Book's current analysis.
-	ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]string, error)
+	// Lookup with no resolution against the Book's current analysis, with how many
+	// such Lookups there are and when the latest arrived: a revision that changes
+	// when another Lookup arrives.
+	ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]ListBooksWithLookupsToResolveOfDigestsRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)

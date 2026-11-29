@@ -124,23 +124,27 @@ ON CONFLICT (lookup_id) DO UPDATE
 
 -- name: ListBooksWithLookupsToResolveOfDigests :many
 -- The Books the owner's Document digests are linked to that have a linked
--- Lookup with no resolution against the Book's current analysis.
-SELECT DISTINCT k.book_id::text AS book_id
+-- Lookup with no resolution against the Book's current analysis, with how many
+-- such Lookups there are and when the latest arrived: a revision that changes
+-- when another Lookup arrives.
+SELECT k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE l.owner_id = sqlc.arg('owner')::uuid AND l.document_digest = ANY(sqlc.arg('digests')::text[])
    AND (r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id)
- ORDER BY 1;
+ GROUP BY k.book_id
+ ORDER BY k.book_id;
 
 -- name: ListBooksWithLookupsToResolve :many
 -- The Books with a linked Lookup that has no resolution against the Book's
 -- current analysis: the work the resolve job has not done yet.
-SELECT DISTINCT k.owner_id::text AS owner_id, k.book_id::text AS book_id
+SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id
- ORDER BY 1, 2;
+ GROUP BY k.owner_id, k.book_id
+ ORDER BY k.owner_id, k.book_id;

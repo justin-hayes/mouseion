@@ -339,18 +339,21 @@ func (q *Queries) ListBookLookupsToResolve(ctx context.Context, arg ListBookLook
 }
 
 const listBooksWithLookupsToResolve = `-- name: ListBooksWithLookupsToResolve :many
-SELECT DISTINCT k.owner_id::text AS owner_id, k.book_id::text AS book_id
+SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id
- ORDER BY 1, 2
+ GROUP BY k.owner_id, k.book_id
+ ORDER BY k.owner_id, k.book_id
 `
 
 type ListBooksWithLookupsToResolveRow struct {
 	OwnerID string
 	BookID  string
+	Pending int64
+	Latest  time.Time
 }
 
 // The Books with a linked Lookup that has no resolution against the Book's
@@ -364,7 +367,12 @@ func (q *Queries) ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBook
 	items := []ListBooksWithLookupsToResolveRow{}
 	for rows.Next() {
 		var i ListBooksWithLookupsToResolveRow
-		if err := rows.Scan(&i.OwnerID, &i.BookID); err != nil {
+		if err := rows.Scan(
+			&i.OwnerID,
+			&i.BookID,
+			&i.Pending,
+			&i.Latest,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -376,14 +384,15 @@ func (q *Queries) ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBook
 }
 
 const listBooksWithLookupsToResolveOfDigests = `-- name: ListBooksWithLookupsToResolveOfDigests :many
-SELECT DISTINCT k.book_id::text AS book_id
+SELECT k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE l.owner_id = $1::uuid AND l.document_digest = ANY($2::text[])
    AND (r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id)
- ORDER BY 1
+ GROUP BY k.book_id
+ ORDER BY k.book_id
 `
 
 type ListBooksWithLookupsToResolveOfDigestsParams struct {
@@ -391,21 +400,29 @@ type ListBooksWithLookupsToResolveOfDigestsParams struct {
 	Digests []string
 }
 
+type ListBooksWithLookupsToResolveOfDigestsRow struct {
+	BookID  string
+	Pending int64
+	Latest  time.Time
+}
+
 // The Books the owner's Document digests are linked to that have a linked
-// Lookup with no resolution against the Book's current analysis.
-func (q *Queries) ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]string, error) {
+// Lookup with no resolution against the Book's current analysis, with how many
+// such Lookups there are and when the latest arrived: a revision that changes
+// when another Lookup arrives.
+func (q *Queries) ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]ListBooksWithLookupsToResolveOfDigestsRow, error) {
 	rows, err := q.db.Query(ctx, listBooksWithLookupsToResolveOfDigests, arg.Owner, arg.Digests)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ListBooksWithLookupsToResolveOfDigestsRow{}
 	for rows.Next() {
-		var book_id string
-		if err := rows.Scan(&book_id); err != nil {
+		var i ListBooksWithLookupsToResolveOfDigestsRow
+		if err := rows.Scan(&i.BookID, &i.Pending, &i.Latest); err != nil {
 			return nil, err
 		}
-		items = append(items, book_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
