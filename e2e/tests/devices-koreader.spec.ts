@@ -1,13 +1,5 @@
 import { stat } from 'node:fs/promises';
-import { expect, Page, test } from '../support/test';
-
-async function signIn(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('Username').fill('fixture-learner');
-  await page.getByLabel('Password').fill('fixture-password');
-  await page.getByRole('button', { name: /sign in|log in/i }).press('Enter');
-  await expect(page).toHaveURL(/\/reading/);
-}
+import { expect, signIn, test } from '../support/test';
 
 test.describe('Devices: KOReader plugin', () => {
   test('downloads the plugin zip from the Devices page', async ({ page }) => {

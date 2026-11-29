@@ -86,9 +86,9 @@ func TestKoreaderLookupsRefuseAMalformedBatch(t *testing.T) {
 
 			w := postLookups(NewKoreader(fakeDevices{}, store), "good", body)
 
-			assert.Equal(t, http.StatusBadRequest, w.Code)
-			assert.JSONEq(t, `{"code":2003,"message":"Invalid lookup batch."}`, w.Body.String())
-			assert.Empty(t, store.batches)
+			require.Equal(t, http.StatusBadRequest, w.Code)
+			require.JSONEq(t, `{"code":2003,"message":"Invalid lookup batch."}`, w.Body.String())
+			require.Empty(t, store.batches)
 		})
 	}
 }

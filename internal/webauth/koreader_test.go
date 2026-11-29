@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func koreaderGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
@@ -32,8 +33,10 @@ func TestKoreaderPluginRefusesWithoutAValidCredential(t *testing.T) {
 		"wrong key":  koreaderGet(h, "palma-k3f9", "bad"),
 		"no headers": koreaderGet(h, "", ""),
 	} {
-		assert.Equal(t, http.StatusUnauthorized, w.Code, name)
-		assert.JSONEq(t, `{"code":2001,"message":"Unauthorized"}`, w.Body.String(), name)
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusUnauthorized, w.Code)
+			require.JSONEq(t, `{"code":2001,"message":"Unauthorized"}`, w.Body.String())
+		})
 	}
 }
 

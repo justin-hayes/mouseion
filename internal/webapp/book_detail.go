@@ -69,10 +69,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 			view.Pushed = &provenance
 		}
 	}
-	if view.Lookups, err = h.loadBookLookups(r, owner.ID, detail.Book.ID); err != nil {
-		fail(w, err)
-		return
-	}
+	view.Lookups = h.loadBookLookups(r, owner.ID, detail.Book.ID)
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)
