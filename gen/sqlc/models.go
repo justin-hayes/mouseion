@@ -1315,10 +1315,11 @@ type StudyFluencyScan struct {
 }
 
 type StudyLanguageSetting struct {
-	OwnerID   string
-	Language  string
-	Status    string
-	UpdatedAt time.Time
+	OwnerID          string
+	Language         string
+	Status           string
+	UpdatedAt        time.Time
+	PriorityPosition pgtype.Int4
 }
 
 type StudyMaterial struct {

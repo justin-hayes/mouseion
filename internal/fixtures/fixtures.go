@@ -134,7 +134,9 @@ type Store struct {
 	// studyBoostSeq numbers Boost IDs, which are never reused. endedStudyBoosts
 	// holds when each ended Boost ended and why, by ID.
 	// studyStatuses is the Study status chosen per owner and language.
-	studyStatuses    map[string]map[string]domain.StudyStatus
+	studyStatuses map[string]map[string]domain.StudyStatus
+	// studyPriorities is the Study priority position per owner and language.
+	studyPriorities  map[string]map[string]int
 	studyBoosts      []domain.Boost
 	studyBoostSeq    int
 	endedStudyBoosts map[string]studyBoostEnd

@@ -118,6 +118,14 @@ func (h *postgresHarness) StudyLanguageStatuses(owner string) (map[string]domain
 func (h *postgresHarness) SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error {
 	return h.store.SetStudyLanguageStatus(h.ctx, owner, language, status, now)
 }
+
+func (h *postgresHarness) StudyLanguagePriorities(owner string) (map[string]int, error) {
+	return h.store.StudyLanguagePriorities(h.ctx, owner)
+}
+
+func (h *postgresHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
+	return h.store.SetStudyLanguagePriorities(h.ctx, owner, positions, now)
+}
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
 func (h *postgresHarness) Positions() storecontract.PositionStore        { return h }
 func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore     { return h }
