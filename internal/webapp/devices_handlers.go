@@ -3,6 +3,7 @@ package webapp
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -55,7 +56,17 @@ func (h *Handler) addDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: "http://" + r.Host + "/kosync"})
+	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: kosyncAddress(r)})
+}
+
+// kosyncAddress is the kosync server address a learner enters in KOReader:
+// this server's host, over the scheme the request arrived on.
+func kosyncAddress(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return (&url.URL{Scheme: scheme, Host: r.Host, Path: "/kosync"}).String()
 }
 
 func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status int, view DevicesView) {

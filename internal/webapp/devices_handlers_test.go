@@ -1,0 +1,125 @@
+package webapp
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+var errDeviceStoreDown = errors.New("device store unavailable")
+
+// failingDeviceStore is the fixture Device store with chosen operations failing
+// as a database outage would.
+type failingDeviceStore struct {
+	*fixtures.DeviceStore
+	failCreate, failList, failRevoke bool
+}
+
+func (s *failingDeviceStore) CreateDevice(ctx context.Context, ownerID, name, username, keyHash string) (domain.Device, error) {
+	if s.failCreate {
+		return domain.Device{}, errDeviceStoreDown
+	}
+	return s.DeviceStore.CreateDevice(ctx, ownerID, name, username, keyHash)
+}
+
+func (s *failingDeviceStore) ListDevices(ctx context.Context, ownerID string) ([]domain.Device, error) {
+	if s.failList {
+		return nil, errDeviceStoreDown
+	}
+	return s.DeviceStore.ListDevices(ctx, ownerID)
+}
+
+func (s *failingDeviceStore) RevokeDevice(ctx context.Context, ownerID, deviceID string, at time.Time) error {
+	if s.failRevoke {
+		return errDeviceStoreDown
+	}
+	return s.DeviceStore.RevokeDevice(ctx, ownerID, deviceID, at)
+}
+
+func devicesFixtureSession(t *testing.T, store auth.DeviceStore) (http.Handler, []*http.Cookie, string) {
+	t.Helper()
+	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
+		s.Store.Devices = auth.NewDeviceService(store)
+	})
+	return h, cookies, csrf
+}
+
+func TestDevicesAddOverTLSShowsHTTPSKosyncAddress(t *testing.T) {
+	h, cookies, csrf := devicesFixtureSession(t, fixtures.NewDeviceStore())
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://mouseion.example/devices", strings.NewReader(url.Values{"csrf_token": {csrf}, "name": {"Palma"}}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.TLS = &tls.ConnectionState{}
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Contains(t, response.Body.String(), "https://mouseion.example/kosync")
+}
+
+func TestDevicesAddOverPlainHTTPShowsHTTPKosyncAddress(t *testing.T) {
+	h, cookies, csrf := devicesFixtureSession(t, fixtures.NewDeviceStore())
+	response := performReadingRequest(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {csrf}, "name": {"Palma"}}, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Contains(t, response.Body.String(), "http://example.com/kosync")
+}
+
+func TestDevicesRevokeRedirectsWithNoticeAndRefusesARepeat(t *testing.T) {
+	h, cookies, csrf := devicesFixtureSession(t, fixtures.NewDeviceStore())
+	added := performReadingRequest(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {csrf}, "name": {"Palma"}}, cookies)
+	require.Equal(t, http.StatusOK, added.Code)
+	username := regexp.MustCompile(`id="device-username">([^<]+)<`).FindStringSubmatch(added.Body.String())[1]
+
+	// The fixture Device's ID is its username.
+	revoked := performReadingRequest(t, h, http.MethodPost, "/devices/"+username+"/revoke", url.Values{"csrf_token": {csrf}}, cookies)
+	require.Equal(t, http.StatusSeeOther, revoked.Code)
+	assert.Equal(t, "/devices?notice=revoked", revoked.Header().Get("Location"))
+
+	page := performReadingRequest(t, h, http.MethodGet, "/devices?notice=revoked", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), deviceRevokedNotice)
+
+	again := performReadingRequest(t, h, http.MethodPost, "/devices/"+username+"/revoke", url.Values{"csrf_token": {csrf}}, cookies)
+	assert.Equal(t, http.StatusNotFound, again.Code)
+}
+
+func TestDevicesStoreFailuresAreServerErrors(t *testing.T) {
+	cases := map[string]struct {
+		store        *failingDeviceStore
+		method, path string
+		form         bool
+	}{
+		"listing fails":  {store: &failingDeviceStore{failList: true}, method: http.MethodGet, path: "/devices"},
+		"adding fails":   {store: &failingDeviceStore{failCreate: true}, method: http.MethodPost, path: "/devices", form: true},
+		"revoking fails": {store: &failingDeviceStore{failRevoke: true}, method: http.MethodPost, path: "/devices/any/revoke", form: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			tc.store.DeviceStore = fixtures.NewDeviceStore()
+			h, cookies, csrf := devicesFixtureSession(t, tc.store)
+			var form url.Values
+			if tc.form {
+				form = url.Values{"csrf_token": {csrf}, "name": {"Palma"}}
+			}
+			response := performReadingRequest(t, h, tc.method, tc.path, form, cookies)
+			assert.Equal(t, http.StatusInternalServerError, response.Code)
+			assert.NotContains(t, response.Body.String(), "will not be shown again")
+		})
+	}
+}

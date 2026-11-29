@@ -20,6 +20,8 @@ type memoryDeviceStore struct {
 	hashes  map[string]string
 	taken   int // usernames to refuse before accepting one
 	err     error
+	// touchErr fails TouchDevice, as a database outage would.
+	touchErr error
 }
 
 func (s *memoryDeviceStore) CreateDevice(_ context.Context, ownerID, name, username, keyHash string) (domain.Device, error) {
@@ -58,6 +60,9 @@ func (s *memoryDeviceStore) DeviceByUsername(_ context.Context, username string)
 }
 
 func (s *memoryDeviceStore) TouchDevice(_ context.Context, _ string, seenAt time.Time) error {
+	if s.touchErr != nil {
+		return s.touchErr
+	}
 	s.touches++
 	for i := range s.devices {
 		s.devices[i].LastSeenAt = &seenAt
@@ -266,6 +271,16 @@ func TestAuthenticateDeviceReportsStoreFailure(t *testing.T) {
 	_, err := svc.AuthenticateDevice(context.Background(), "u", "k")
 	if err == nil || errors.Is(err, ErrInvalidDeviceCredential) {
 		t.Fatalf("err = %v, want the store error", err)
+	}
+}
+
+func TestAuthenticateDeviceReportsLastSeenFailure(t *testing.T) {
+	store := &memoryDeviceStore{}
+	svc, cred := issuedDevice(t, store)
+	store.touchErr = errors.New("boom")
+	_, err := svc.AuthenticateDevice(context.Background(), cred.Device.Username, DeviceKey(cred.Password))
+	if !errors.Is(err, store.touchErr) {
+		t.Fatalf("err = %v, want the last-seen store error", err)
 	}
 }
 
