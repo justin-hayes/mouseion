@@ -218,3 +218,49 @@ func TestStudyHeldIdentitiesAreTheOpenWrongWordReports(t *testing.T) {
 	}
 	assert.Equal(t, []StudyItem{a}, StudyHeldIdentities(reports))
 }
+
+func TestStudyBatchesLeftCountsTakenAndDeclinedAgainstTheLimit(t *testing.T) {
+	cases := []struct {
+		name     string
+		ledger   StudyBatchLedger
+		forecast int
+		want     int
+	}{
+		{"full cap", StudyBatchLedger{}, 0, 3},
+		{"offered is not taken", StudyBatchLedger{Offered: 3}, 0, 3},
+		{"one taken", StudyBatchLedger{Taken: 1}, 0, 2},
+		{"one declined", StudyBatchLedger{Declined: 1}, 0, 2},
+		{"taken and declined", StudyBatchLedger{Taken: 1, Declined: 1}, 0, 1},
+		{"cap reached", StudyBatchLedger{Taken: 3}, 0, 0},
+		{"never negative", StudyBatchLedger{Taken: 2, Declined: 2}, 0, 0},
+		{"99 forecast keeps the cap", StudyBatchLedger{}, 99, 3},
+		{"100 forecast leaves one", StudyBatchLedger{}, 100, 1},
+		{"100 forecast, that one taken", StudyBatchLedger{Taken: 1}, 100, 0},
+		{"100 forecast, that one declined", StudyBatchLedger{Declined: 1}, 100, 0},
+		{"149 forecast leaves one", StudyBatchLedger{}, 149, 1},
+		{"150 forecast leaves none", StudyBatchLedger{}, 150, 0},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, StudyBatchesLeft(tc.ledger, tc.forecast), tc.name)
+	}
+}
+
+// A batch left is always offerable. The converse fails by design: a declined
+// batch is no longer left, yet it stays takeable from inside Fluency.
+func TestStudyBatchesLeftImpliesOfferableAndOnlyADeclinedBatchIsTakeableWithNoneLeft(t *testing.T) {
+	for _, forecast := range []int{0, 99, 100, 149, 150} {
+		for taken := range 4 {
+			for declined := range 4 {
+				ledger := StudyBatchLedger{Taken: taken, Declined: declined}
+				left := StudyBatchesLeft(ledger, forecast)
+				offerable := StudyBatchOfferable(ledger, forecast)
+				if left > 0 {
+					assert.True(t, offerable, "%+v at %d", ledger, forecast)
+				}
+				if offerable && left == 0 {
+					assert.Positive(t, declined, "%+v at %d", ledger, forecast)
+				}
+			}
+		}
+	}
+}

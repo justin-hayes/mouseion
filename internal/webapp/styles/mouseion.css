@@ -1387,7 +1387,8 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
 .study-overview__language {
   font-weight: 600;
 }
-.study-overview__due {
+.study-overview__due,
+.study-overview__batches {
   color: var(--mouseion-color-text-muted);
 }
 
