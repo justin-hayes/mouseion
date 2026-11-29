@@ -190,10 +190,6 @@ func (h *Handler) cover(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Content-Type", cover.MediaType)
-	if strings.TrimSpace(r.Header.Get("If-None-Match")) == etag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 	http.ServeContent(w, r, "cover", time.Time{}, bytes.NewReader(cover.Bytes))
 }
 
