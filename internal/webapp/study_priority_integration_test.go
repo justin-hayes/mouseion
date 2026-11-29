@@ -148,16 +148,21 @@ func TestStudyMovesWorkInsideThePausedGroupAndPausingKeepsThePlace(t *testing.T)
 
 func TestStudyPriorityIsKeptWhenTheLastBookLeavesAndComesBack(t *testing.T) {
 	s := threeLanguages(t)
-	book := s.seedBookIn("el", "σπίτι", testutil.CorpusWord{Lemma: "σπίτι", UPOS: "NOUN", Occurrences: 2})
-	_ = book
-	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
-	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
-	itBook := s.seedBookIn("it", "casa2", testutil.CorpusWord{Lemma: "casa2", UPOS: "NOUN", Occurrences: 2})
-	removed := s.post("/library/books/"+itBook.ID+"/remove", url.Values{})
+	book := s.seedBookIn("el", "haus", testutil.CorpusWord{Lemma: "σπίτι", UPOS: "NOUN", Occurrences: 2})
+	require.Equal(t, []string{"de", "fr", "it", "el"}, s.order())
+	for range 3 {
+		require.Equal(t, http.StatusSeeOther, s.move("el", "up").Code)
+	}
+	require.Equal(t, []string{"el", "de", "fr", "it"}, s.order())
+	require.Equal(t, 1, s.priorities()["el"])
+
+	removed := s.post("/library/books/"+book.ID+"/remove", url.Values{})
 	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
-	assert.Equal(t, 1, s.priorities()["it"], "the position outlives the derived set")
-	s.exec(`UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.owner.ID, itBook.ID)
-	assert.Equal(t, "it", s.order()[0])
+	assert.NotContains(t, s.order(), "el", "the language left the derived set")
+	assert.Equal(t, 1, s.priorities()["el"], "its position stayed")
+
+	s.exec(`UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.owner.ID, book.ID)
+	assert.Equal(t, []string{"el", "de", "fr", "it"}, s.order(), "it returns to its place")
 }
 
 func TestStudyPriorityNoticeFollowsTheSavedOrderAndNeverAddsALanguage(t *testing.T) {

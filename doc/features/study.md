@@ -62,7 +62,7 @@ it, and before the reviews are finished it is the figure on offer after them.
 A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
 words (Paused)" instead.
 Each served row shows the language's Study status and a control to change it
-(see Study status below); the order is by name until Study priority arrives, except that Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
+(see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
@@ -122,7 +122,9 @@ the language and its new place; if the row is in the Paused group, the group is
 open.
 
 Pausing and un-pausing never rewrite a position, so un-pausing returns a language
-to its place. A position is kept, like a status, when the language's last Book is
+to the place its position gives it. Positions are relative within a group; a
+later move that records another group may leave two languages with the same
+position, which then break by name. A position is kept, like a status, when the language's last Book is
 removed and is there when a Book returns; it never adds a study language.
 
 ## Today
