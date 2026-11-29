@@ -51,6 +51,10 @@ type UnlinkedDocumentRow struct {
 	// PushedAt is the last push; Age is how long before the page was served.
 	PushedAt time.Time
 	Age      string
+	// SuggestedBookID and SuggestedBookTitle name the one Book in Reading whose
+	// title matches the document's; both are empty when none does. Showing it
+	// links nothing: only the Link POST does.
+	SuggestedBookID, SuggestedBookTitle string
 }
 
 // UnlinkedBookOption is a Book in Reading offered in a Link picker.
@@ -63,12 +67,30 @@ func unlinkedDocumentsView(documents []domain.UnlinkedDocument, books []domain.M
 	for i, document := range documents {
 		view.Rows[i] = unlinkedDocumentRow(document, now)
 	}
-	if len(documents) > 0 {
-		for _, book := range books {
-			view.Books = append(view.Books, UnlinkedBookOption{ID: book.Book.ID, Title: myBookDisplayTitle(book)})
+	if len(documents) == 0 {
+		return view
+	}
+	titles := make([]domain.Book, len(books))
+	for i, book := range books {
+		titles[i] = book.Book
+		view.Books = append(view.Books, UnlinkedBookOption{ID: book.Book.ID, Title: myBookDisplayTitle(book)})
+	}
+	for i, document := range documents {
+		if id, ok := domain.SuggestBook(document.Title, titles); ok {
+			view.Rows[i].SuggestedBookID = id
+			view.Rows[i].SuggestedBookTitle = view.optionTitle(id)
 		}
 	}
 	return view
+}
+
+func (v UnlinkedDocumentsView) optionTitle(bookID string) string {
+	for _, book := range v.Books {
+		if book.ID == bookID {
+			return book.Title
+		}
+	}
+	return ""
 }
 
 func unlinkedDocumentRow(document domain.UnlinkedDocument, now time.Time) UnlinkedDocumentRow {

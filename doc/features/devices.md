@@ -132,6 +132,17 @@ newest push first, after the Devices. The section is absent when there are none.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
   in Reading, and a digest nothing was pushed for, answer not found.
+- When the push sent a title, the row suggests the one Book in Reading whose
+  title matches it, with its own **Link** button beside the picker. Titles
+  match after Unicode NFC normalisation, case folding (so the Greek final
+  sigma `ς` equals `σ`) and ignoring accents, with collapsed whitespace, dropping a trailing parenthetical
+  that ends in "Edition" (for example "(German Edition)"), and dropping a
+  subtitle after the first `:` or `·`. A document with no title, no matching
+  Book or several matching Books gets no suggestion. A suggestion links
+  nothing: only pressing Link does.
+- KOReader sends a title only when **Progress sync** > **Send document
+  metadata** is on, and that is off by default. Turn it on to get titles,
+  authors and suggestions; without it a row shows only the digest.
 
 ## Revoking a Device
 

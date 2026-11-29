@@ -179,9 +179,9 @@ func seedFluencyWord(store *fixtures.Store) {
 	}
 }
 
-// seedUnlinkedDocuments gives the Devices page two Unlinked documents: one a
-// browser journey links to a Book, and one that stays, with no metadata, so
-// the list is never empty.
+// seedUnlinkedDocuments gives the Devices page three Unlinked documents: one a
+// browser journey links to a Book, one with a title matching a Book, and one
+// that stays, with no metadata, so the list is never empty.
 func seedUnlinkedDocuments(store *fixtures.Store) {
 	pushedAt := time.Now().UTC().Add(-3 * time.Hour)
 	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
@@ -193,4 +193,11 @@ func seedUnlinkedDocuments(store *fixtures.Store) {
 		Document: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Progress: "/body/DocFragment[1]", Percentage: 0.07,
 		Device: "Kobo Libra", DeviceID: "kobo-1",
 	}, pushedAt.Add(-24*time.Hour))
+	// Its title matches the fixture Book "Route differs: new German", so the
+	// row suggests that Book.
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: "cccccccccccccccccccccccccccccccc", Progress: "/body/DocFragment[9]", Percentage: 0.64,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+		Metadata: domain.KosyncMetadata{Title: "ROUTE DIFFERS (German Edition)", Filename: "differs.epub"},
+	}, pushedAt.Add(-2*time.Hour))
 }
