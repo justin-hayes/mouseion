@@ -18,6 +18,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,6 +53,10 @@ func TestStoreContracts(t *testing.T) {
 
 func (h *postgresHarness) GetBookDetail(owner, bookID string) (domain.MyBook, error) {
 	return h.store.GetBookDetail(h.ctx, owner, bookID)
+}
+
+func (h *postgresHarness) GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error) {
+	return h.store.GetBookDetailWithChapter(h.ctx, owner, bookID)
 }
 
 func (h *postgresHarness) WithdrawManualPosition(owner, bookID string) error {
@@ -102,13 +107,24 @@ func (h *postgresHarness) Catalogue() storecontract.CatalogueStore         { ret
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
 func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
-func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
-func (h *postgresHarness) Positions() storecontract.PositionStore          { return h }
-func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore       { return h }
-func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
-func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore      { return h }
-func (h *postgresHarness) Lookups() storecontract.LookupStore              { return h }
-func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
+func (h *postgresHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
+	return h
+}
+
+func (h *postgresHarness) StudyLanguageStatuses(owner string) (map[string]domain.StudyStatus, error) {
+	return h.store.StudyLanguageStatuses(h.ctx, owner)
+}
+
+func (h *postgresHarness) SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error {
+	return h.store.SetStudyLanguageStatus(h.ctx, owner, language, status, now)
+}
+func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
+func (h *postgresHarness) Positions() storecontract.PositionStore        { return h }
+func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore     { return h }
+func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
+func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
+func (h *postgresHarness) Seeds() storecontract.Seeder                   { return h }
+func (h *postgresHarness) Lookups() storecontract.LookupStore            { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(h.ctx, owner, connectionID, query)
@@ -219,13 +235,26 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		}
 		return book.ID
 	}
-	source, err := h.store.PutSourceMaterialWithExtractedUnits(h.ctx, domain.SourceMaterial{OwnerID: owner, Language: language, SourceIdentifier: identifier, Title: "Contract Book", MediaType: "application/epub+zip", Content: []byte("text"), FullText: "text"}, domain.ExtractedUnits{SchemaVersion: 1, Units: []domain.ExtractedUnit{{ID: domain.EPUBUnitID(0, "unit"), Order: 0, SpineIndex: 0, ManifestID: "unit", Text: "text", EndOffset: 4}}})
+	material := domain.SourceMaterial{OwnerID: owner, Language: language, SourceIdentifier: identifier, Title: "Contract Book", MediaType: "application/epub+zip", Content: []byte("text"), FullText: "text"}
+	units := domain.ExtractedUnits{SchemaVersion: 1, Units: []domain.ExtractedUnit{{ID: domain.EPUBUnitID(0, "unit"), Order: 0, SpineIndex: 0, ManifestID: "unit", Text: "text", EndOffset: 4}}}
+	if seed.Text != nil {
+		material.FullText, units = seed.Text.Extracted()
+		material.DocumentDigest = seed.Text.DocumentDigest
+	}
+	source, err := h.store.PutSourceMaterialWithExtractedUnits(h.ctx, material, units)
 	require.NoError(t, err)
 	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))
 	if seed.SourceIdentifier != "" {
 		require.NoError(t, h.store.AddBookAlias(h.ctx, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, seed.SourceIdentifier))
+	}
+	if seed.Text != nil {
+		h.leaveUnitsOutOfStudy(t, owner, source.ID, seed.Text.Units)
+	}
+	if seed.Unanalysed {
+		h.seedDisposition(t, owner, book.ID, !seed.Inbox)
+		return book.ID
 	}
 	runID, corpusID := h.completeAnalysis(t, owner, book.ID, source.ID, identifier, language, seed.Imported)
 	if len(seed.Occurrences) > 0 {
@@ -248,6 +277,33 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		h.seedImportedVocabulary(t, owner, book.ID, source.ID, runID, corpusID, seed, imported)
 	}
 	return book.ID
+}
+
+// leaveUnitsOutOfStudy marks the seeded units flagged Unselected as not
+// selected, as front and back matter would be. Units are immutable once
+// written, so the seed lifts the guard for its own transaction only.
+func (h *postgresHarness) leaveUnitsOutOfStudy(t *testing.T, owner, sourceID string, units []storecontract.UnitSeed) {
+	t.Helper()
+	var spine []int64
+	for _, unit := range units {
+		if unit.Unselected {
+			spine = append(spine, int64(unit.SpineIndex))
+		}
+	}
+	if len(spine) == 0 {
+		return
+	}
+	tx, err := h.store.Pool().Begin(h.ctx)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "unit selection seed rollback", func() error { return txcleanup.Rollback(h.ctx, tx) })
+	_, err = tx.Exec(h.ctx, `ALTER TABLE source_material_units DISABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	tag, err := tx.Exec(h.ctx, `UPDATE source_material_units SET selected = false WHERE owner_id = $1 AND spine_index = ANY($3) AND snapshot_id = (SELECT current_snapshot_id FROM source_materials WHERE owner_id = $1 AND id = $2)`, owner, sourceID, spine)
+	require.NoError(t, err)
+	require.EqualValues(t, len(spine), tag.RowsAffected())
+	_, err = tx.Exec(h.ctx, `ALTER TABLE source_material_units ENABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(h.ctx))
 }
 
 // seedDisposition sets the Book's disposition. A Book that is not To Read is the

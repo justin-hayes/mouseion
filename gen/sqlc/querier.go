@@ -213,6 +213,10 @@ type Querier interface {
 	// The run's syntax state, its corpus and its language. A run with no corpus
 	// yet has nothing to build from.
 	GetConstructionRunSource(ctx context.Context, arg GetConstructionRunSourceParams) (GetConstructionRunSourceRow, error)
+	// The chapter a Device position points into is derived on the Book detail read
+	// only, from the Document digest of the content revision the Book's analysis was
+	// built from and that snapshot's units. Nothing here is stored.
+	GetContentRevisionDocumentDigest(ctx context.Context, arg GetContentRevisionDocumentDigestParams) (string, error)
 	GetCorpus(ctx context.Context, arg GetCorpusParams) (GetCorpusRow, error)
 	GetCurrentAnalysisOccurrenceEvidence(ctx context.Context, arg GetCurrentAnalysisOccurrenceEvidenceParams) (GetCurrentAnalysisOccurrenceEvidenceRow, error)
 	// The current, non-withdrawn Reading unit a catalog Add names, with the Work
@@ -458,6 +462,7 @@ type Querier interface {
 	// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
 	// connection, locked. A Book appears once per connection that names it.
 	ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error)
+	ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapterUnitsForSnapshotParams) ([]ListChapterUnitsForSnapshotRow, error)
 	// The owner's confirmed Document links with the Book's title and the Device of
 	// the digest's last push, oldest link first.
 	ListConfirmedDocumentLinks(ctx context.Context, owner string) ([]ListConfirmedDocumentLinksRow, error)
@@ -642,6 +647,9 @@ type Querier interface {
 	// cost follows the Books that hold the Idiom, not the Corpus. words are the distinct, lower-case component
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
+	// Study status per study language (ADR 0145, spec #2958).
+	// Every status the learner has chosen; a language with no row is Acquiring.
+	ListStudyLanguageStatuses(ctx context.Context, owner string) ([]ListStudyLanguageStatusesRow, error)
 	// Book, membership, and alias identity queries. Domain-level conflict and
 	// ownership decisions remain in the persistence methods.
 	ListStudyLanguages(ctx context.Context, ownerID string) ([]ListStudyLanguagesRow, error)
@@ -888,6 +896,7 @@ type Querier interface {
 	// Records that a scan of the word found no unassessed candidate. A later scan
 	// replaces the time; a word that is not the owner's records nothing.
 	UpsertStudyFluencyScan(ctx context.Context, arg UpsertStudyFluencyScanParams) error
+	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
 	// Classical reading units and their Book association. Definitions are shared
 	// reference data upserted from reviewed application values; the association is
 	// insert-only. Domain-level identity and refusal decisions remain in

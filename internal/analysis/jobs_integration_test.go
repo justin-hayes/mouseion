@@ -2444,6 +2444,28 @@ func TestAnalysisRetrySurfacesSnapshotArgsFailure(t *testing.T) {
 	})
 }
 
+// Planning, not the trigger, decides what a status prepares, so publishing in a
+// Maintaining language still queues it.
+func TestAnalysisPublicationQueuesStudyPlanningInAMaintainingLanguage(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "analysis store", store.Close)
+	owner, err := store.CreateUser(ctx, "maintaining-publication", false)
+	require.NoError(t, err)
+	book, source := makeCurrentAnalyzedBook(t, ctx, store, owner.ID)
+	var runID string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&runID))
+	_, err = pool.Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.SetStudyLanguageStatus(ctx, owner.ID, "de", domain.StudyStatusMaintaining, time.Now()))
+	worker := &Worker{Pool: pool}
+	require.NoError(t, worker.publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: runID, Language: "de"}, 0))
+	assert.Equal(t, 1, studyPlanJobs(t, ctx, pool, owner.ID, "de"))
+}
+
 // studyPlanJobs counts the waiting Study planning jobs for a learner's language.
 func studyPlanJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, language string) int {
 	t.Helper()

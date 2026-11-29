@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -27,11 +28,21 @@ func (h *Handler) bookCover(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) bookDetail(w http.ResponseWriter, r *http.Request, owner, id string) (domain.MyBook, bool) {
+	return h.loadBookDetail(w, r, owner, id, h.services.Store.MyBooks.GetBookDetail)
+}
+
+// bookDetailWithChapter is bookDetail for the Book detail page, whose Reading
+// position shows the chapter.
+func (h *Handler) bookDetailWithChapter(w http.ResponseWriter, r *http.Request, owner, id string) (domain.MyBook, bool) {
+	return h.loadBookDetail(w, r, owner, id, h.services.Store.MyBooks.GetBookDetailWithChapter)
+}
+
+func (h *Handler) loadBookDetail(w http.ResponseWriter, r *http.Request, owner, id string, get func(context.Context, string, string) (domain.MyBook, error)) (domain.MyBook, bool) {
 	if strings.TrimSpace(id) == "" {
 		http.NotFound(w, r)
 		return domain.MyBook{}, false
 	}
-	detail, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, id)
+	detail, err := get(r.Context(), owner, id)
 	if errors.Is(err, domain.ErrNotFound) {
 		http.NotFound(w, r)
 		return domain.MyBook{}, false

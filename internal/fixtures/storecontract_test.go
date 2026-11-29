@@ -78,7 +78,7 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 			MediaType: "application/epub+zip", ContentRevisionID: bookID + "-revision", ContentSnapshotID: bookID + "-snapshot",
 		},
 		BookID:  bookID,
-		Signals: analyzedSignals, AnalysisRunID: bookID + "-run", CorpusID: bookID + "-corpus",
+		Signals: contractSignals(seed), AnalysisRunID: bookID + "-run", CorpusID: bookID + "-corpus",
 	})
 	if seed.SourceIdentifier != "" {
 		h.store.aliases = append(h.store.aliases, domain.BookAlias{
@@ -90,7 +90,20 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 		h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 	}
 	h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] = contractReviewOccurrences(owner, bookID, seed.Occurrences)
+	if seed.Text != nil {
+		_, extracted := seed.Text.Extracted()
+		h.store.seedBookTextLocked(owner, bookID, seed.Text.DocumentDigest, extracted.Units)
+	}
 	return bookID
+}
+
+// contractSignals are the analysis signals of a seeded acquired Book: analysed,
+// or with its content only when the seed leaves it unanalysed.
+func contractSignals(seed storecontract.BookSeed) domain.AnalysisSignals {
+	if seed.Unanalysed {
+		return domain.AnalysisSignals{Content: domain.ContentCurrentEPUB}
+	}
+	return analyzedSignals
 }
 
 // contractReviewOccurrences lays the scenario's occurrences out in sentence order,
@@ -153,6 +166,10 @@ func (h *contractHarness) GetBookDetail(owner, bookID string) (domain.MyBook, er
 	return h.store.GetBookDetail(context.Background(), owner, bookID)
 }
 
+func (h *contractHarness) GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error) {
+	return h.store.GetBookDetailWithChapter(context.Background(), owner, bookID)
+}
+
 func (h *contractHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
 	return h.store.TransitionBookDisposition(context.Background(), owner, bookID, expectedRevision, disposition)
 }
@@ -201,12 +218,23 @@ func (h *contractHarness) Catalogue() storecontract.CatalogueStore         { ret
 func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
 func (h *contractHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
-func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
-func (h *contractHarness) Positions() storecontract.PositionStore          { return h }
-func (h *contractHarness) Kosync() storecontract.KosyncProgressStore       { return h }
-func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
-func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore      { return h }
-func (h *contractHarness) Lookups() storecontract.LookupStore              { return h }
+func (h *contractHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
+	return h
+}
+
+func (h *contractHarness) StudyLanguageStatuses(owner string) (map[string]domain.StudyStatus, error) {
+	return h.store.StudyLanguageStatuses(context.Background(), owner)
+}
+
+func (h *contractHarness) SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error {
+	return h.store.SetStudyLanguageStatus(context.Background(), owner, language, status, now)
+}
+func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
+func (h *contractHarness) Positions() storecontract.PositionStore        { return h }
+func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { return h }
+func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
+func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
+func (h *contractHarness) Lookups() storecontract.LookupStore            { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)

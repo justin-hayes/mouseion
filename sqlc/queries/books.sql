@@ -151,11 +151,14 @@ SELECT sqlc.embed(e)
      , pos.page AS position_page
      , pos.page_count AS position_page_count
      , COALESCE(pos.device_name, '')::text AS position_device_name
+     , COALESCE(pos.progress, '')::text AS position_progress
+     , COALESCE(pos.document_digest, '')::text AS position_document_digest
      , COALESCE(remembered.page_count, 0)::integer AS remembered_page_count
 FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
-    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count, dev.name AS device_name
+    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count, dev.name AS device_name,
+           r.progress, r.document_digest
     FROM reading_position_reports r
     LEFT JOIN devices dev ON dev.owner_id = r.owner_id AND dev.id = r.device_id
     WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid

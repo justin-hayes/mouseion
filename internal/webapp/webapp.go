@@ -49,6 +49,10 @@ type ShellStore interface {
 // membership-removal, reading-history, and metadata-refresh reads and writes.
 type MyBooksStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
+	// GetBookDetailWithChapter is GetBookDetail with the Reading position's
+	// chapter, or the reason there is none. Only Book detail and the Current
+	// reading ask for it.
+	GetBookDetailWithChapter(context.Context, string, string) (domain.MyBook, error)
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	ListMyBooksBrowse(context.Context, string, string, string, string, bool, int, int) (domain.MyBooksBrowseResult, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
@@ -360,6 +364,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
+	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(h.setStudyStatus)))
 	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.takeStudyBatch)))
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.declineStudyBatch)))
 	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(h.gradeStudyCard)))
@@ -457,6 +462,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 		}
 		if view != nil {
 			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
+			view.status = statusRead{load: h.studyStatusLoader(u.ID)}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

@@ -41,10 +41,14 @@ func StudyForecast(progress []StudyProgress, now time.Time) int {
 }
 
 // StudyBatchesAllowed is how many New-word batches may be offered on a Study
-// day given the forecast review load: the daily cap, lowered to one at
-// StudyBrakeOneBatchForecast reviews and to none at StudyBrakeNoBatchForecast.
-func StudyBatchesAllowed(forecast int) int {
+// day to a language with the given Study status and forecast review load. A
+// language that is not Acquiring takes none (ADR 0145). An Acquiring one gets
+// the daily cap, lowered to one at StudyBrakeOneBatchForecast reviews and to
+// none at StudyBrakeNoBatchForecast.
+func StudyBatchesAllowed(status StudyStatus, forecast int) int {
 	switch {
+	case status != StudyStatusAcquiring:
+		return 0
 	case forecast >= StudyBrakeNoBatchForecast:
 		return 0
 	case forecast >= StudyBrakeOneBatchForecast:
@@ -76,8 +80,8 @@ func StudyBatchTakeable(ledger StudyBatchLedger, limit int) bool {
 // FluencyUnlocked): the learner may still take the declined batch, or a
 // remaining one, from inside Fluency while the cap and the backlog brake allow
 // it. A batch left (StudyBatchesLeft) is always offerable.
-func StudyBatchOfferable(ledger StudyBatchLedger, forecast int) bool {
-	return StudyBatchTakeable(ledger, StudyBatchesAllowed(forecast))
+func StudyBatchOfferable(ledger StudyBatchLedger, status StudyStatus, forecast int) bool {
+	return StudyBatchTakeable(ledger, StudyBatchesAllowed(status, forecast))
 }
 
 // StudyBatchesLeft is how many New-word batches Today can still offer on a day
@@ -88,8 +92,8 @@ func StudyBatchOfferable(ledger StudyBatchLedger, forecast int) bool {
 // reviews still due, so before they are answered it is the figure that will be
 // on offer after them. It counts a declined batch as used, though
 // StudyBatchTakeable still lets the learner take it from Fluency.
-func StudyBatchesLeft(ledger StudyBatchLedger, forecast int) int {
-	return studyBatchesLeftUnder(ledger, StudyBatchesAllowed(forecast))
+func StudyBatchesLeft(ledger StudyBatchLedger, status StudyStatus, forecast int) int {
+	return studyBatchesLeftUnder(ledger, StudyBatchesAllowed(status, forecast))
 }
 
 // studyCarriedOver reports whether the word was taken in an earlier Study

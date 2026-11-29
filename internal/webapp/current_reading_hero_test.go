@@ -328,3 +328,20 @@ func TestCurrentReadingHeroShowsTheFullPosition(t *testing.T) {
 	assert.Contains(t, html, "entered by you")
 	assert.NotContains(t, html, "No position yet")
 }
+
+func TestCurrentReadingHeroShowsTheChapterOfADevicePositionOnlyWithAnAnchor(t *testing.T) {
+	recordedAt := time.Date(2026, time.March, 2, 9, 0, 0, 0, time.UTC)
+	item := heroTestBook()
+	item.Now = recordedAt.Add(2 * time.Hour)
+	item.Position = &domain.ReadingPosition{
+		Fraction: 0.43, Source: domain.PositionSourceProgressSync, DeviceName: "Palma", RecordedAt: recordedAt,
+		Chapter: &domain.ChapterAnchor{UnitID: "u", Title: "Zweites Kapitel", Ordinal: 2, UnitCount: 3},
+	}
+	t.Run("an anchor shows its chapter between the position and the Device", func(t *testing.T) {
+		require.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, renderHero(t, item))
+	})
+	t.Run("no anchor adds nothing", func(t *testing.T) {
+		item.Position.Chapter = nil
+		require.NotContains(t, renderHero(t, item), "data-reading-chapter")
+	})
+}

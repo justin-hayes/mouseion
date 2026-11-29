@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -30,6 +31,9 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 			if view.Held > 0 {
 				<p id="study-held" class="study-status">{ studyHeldText(view.Held) }</p>
 			}
+			if view.TakeRefused {
+				<p id="study-take-refused" class="study-status" role="status">No batch was taken.</p>
+			}
 			if view.Reported != nil {
 				@StudyReportedCard(csrf, view)
 			} else if view.Card != nil {
@@ -42,6 +46,7 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 			} else if view.Offer > 0 && !view.FluencyUnlocked {
 				@StudyBatchOffer(csrf, view)
 			} else {
+				@StudyStatusLine(view)
 				if view.Fluency != nil {
 					@FluencyCard(csrf, view)
 				}
@@ -59,7 +64,7 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 						<h2 id="study-today-heading">Today</h2>
 						<p id="study-repeating">{ studyRepeatingText(view.Repeating-view.RepeatingIdioms, view.RepeatingIdioms) }</p>
 					</section>
-				} else if view.Fluency == nil && view.Offer == 0 {
+				} else if view.Fluency == nil && view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
 					<section class="study-today" aria-labelledby="study-today-heading">
 						<h2 id="study-today-heading">Today</h2>
 						<p id="study-idle">Nothing to study right now.</p>
@@ -638,6 +643,16 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 	</section>
 }
 
+// StudyStatusLine says why Today offers no New-word batch when the language is
+// Maintaining or Paused, with a link to the overview to change it.
+templ StudyStatusLine(view studyPageView) {
+	if view.Status != domain.StudyStatusAcquiring {
+		<p id="study-status-line" class="study-status" role="status">
+			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
+		</p>
+	}
+}
+
 // StudyBoosts lists the language's active Boosts with their progress and a
 // Remove control (ADR 0141). It is absent when no Boost is active, except for
 // the notice a Remove returns with.
@@ -653,6 +668,9 @@ templ StudyBoosts(csrf string, view studyPageView) {
 					<li data-study-boost>
 						<a href={ templ.SafeURL(bookDetailURL(boost.BookID)) }>{ boost.BookTitle }</a>
 						<span data-study-boost-progress>{ boostProgressText(boost) }</span>
+						if view.Status != domain.StudyStatusAcquiring {
+							<span data-study-boost-waiting>{ boostWaitingText(cmp.Or(view.LanguageLabel, view.Language), view.Status) }</span>
+						}
 						<form method="post" action={ templ.SafeURL(studyBoostRemoveURL(boost.ID)) }>
 							<input type="hidden" name="csrf_token" value={ csrf }/>
 							<input type="hidden" name="language" value={ view.Language }/>

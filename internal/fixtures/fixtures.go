@@ -87,8 +87,11 @@ type Store struct {
 	// deviceNames the Device names a report shows, keyed by Device ID.
 	documentLinks []fixtureDocumentLink
 	// lookups is the Lookup log in order of arrival.
-	lookups              []fixtureLookup
-	bookDocumentDigests  []fixtureBookDigest
+	lookups             []fixtureLookup
+	bookDocumentDigests []fixtureBookDigest
+	// bookTexts are the Books' analysed texts, for the chapter a Device position
+	// points into.
+	bookTexts            []fixtureBookText
 	deviceNames          map[string]string
 	currentReadings      map[string]domain.CurrentReading
 	readingHistory       map[string]domain.ReadingCompletion
@@ -130,6 +133,8 @@ type Store struct {
 	// studyBoosts is every Boost of a Book, in order of creation, ended or not;
 	// studyBoostSeq numbers Boost IDs, which are never reused. endedStudyBoosts
 	// holds when each ended Boost ended and why, by ID.
+	// studyStatuses is the Study status chosen per owner and language.
+	studyStatuses    map[string]map[string]domain.StudyStatus
 	studyBoosts      []domain.Boost
 	studyBoostSeq    int
 	endedStudyBoosts map[string]studyBoostEnd

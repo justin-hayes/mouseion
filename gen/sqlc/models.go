@@ -1314,6 +1314,13 @@ type StudyFluencyScan struct {
 	ExhaustedAt time.Time
 }
 
+type StudyLanguageSetting struct {
+	OwnerID   string
+	Language  string
+	Status    string
+	UpdatedAt time.Time
+}
+
 type StudyMaterial struct {
 	ID                         string
 	OwnerID                    string

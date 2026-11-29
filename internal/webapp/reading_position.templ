@@ -14,6 +14,9 @@ templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPosit
 	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
 		<h2 id="reading-position-heading">Reading position</h2>
 		@ReadingPositionSummary(book.ReadingPosition, now)
+		if needsBookText(book) {
+			<p class="reading-position__hint" data-needs-book-text>Needs the Book's text: add it to To Read.</p>
+		}
 		@ReadingPositionForm(book.Book.ID, csrf, input, "reading-position", bookDetailURL(book.Book.ID))
 		if book.ReadingPosition != nil && book.ReadingPosition.Source == domain.PositionSourceManual {
 			@ReadingPositionUndoForm(book.Book.ID, csrf)
@@ -23,17 +26,21 @@ templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPosit
 }
 
 // ReadingPositionSummary shows the position as a whole percentage floored,
-// the page and page count when the learner entered them, and where it came
-// from: the date and "entered by you" for a manual entry, the Device and how
-// long ago it pushed for a device report.
+// the page and page count when the learner entered them, the chapter a Device
+// report points into when it can be told ("in Zweites Kapitel"), and where it
+// came from: the date and "entered by you" for a manual entry, the Device and
+// how long ago it pushed for a device report.
 templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 	if position == nil {
 		<p class="reading-position__summary" data-reading-position="none">No position yet</p>
 	} else {
-		<p class="reading-position__summary" data-reading-position={ fmt.Sprintf("%d", position.Percent()) }>
+		<p class="reading-position__summary break" data-reading-position={ fmt.Sprintf("%d", position.Percent()) }>
 			<strong>{ fmt.Sprintf("%d%%", position.Percent()) }</strong>
 			if position.Place != nil {
 				· page { fmt.Sprintf("%d of %d", position.Place.Page, position.Place.Count) }
+			}
+			if position.Chapter != nil {
+				· in <span data-reading-chapter>{ position.Chapter.Label() }</span>
 			}
 			if position.Source == domain.PositionSourceProgressSync {
 				· from { devicePositionName(position) }, <time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
