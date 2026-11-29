@@ -1,6 +1,6 @@
 # Devices
 
-Status: **Implemented (adding, listing, KOReader login, revoking and progress sync)** · Date: 2026-11-28
+Status: **Implemented (adding, listing, KOReader login, revoking, progress sync, the KOReader plugin and Lookups)** · Date: 2026-11-28
 
 ## Motivation
 
@@ -107,7 +107,8 @@ takes no session and no CSRF token, and a Device credential opens no web page.
 
 The Mouseion KOReader plugin sends every dictionary lookup the learner makes in
 an EPUB. In a document reader it handles KOReader's `WordLookedUp` event for
-EPUB documents only, and reads the document's partial MD5 from the document
+EPUB documents only (ignoring Vocabulary Builder's manual add, which fires it
+again for a word already looked up), and reads the document's partial MD5 from the document
 settings (a lookup in a document without one is skipped), the selected text and
 its 15-word context either side from the highlight module, and the document's
 title and authors. The handler only appends the event to a queue kept in the
@@ -116,7 +117,8 @@ a lookup is never slowed.
 
 A few seconds after the last lookup, when the network is up, the plugin sends
 the queue in batches of 50 (`POST /koreader/v1/lookups`, with the Device
-credential). Events leave the queue only once Mouseion accepts their batch.
+credential). Events leave the queue only once Mouseion settles their batch:
+accepts it, or refuses it for good (below).
 The plugin never turns Wi-Fi on. The body is JSON with `documents` (`digest`,
 `title`, `authors`) and
 `lookups` (`digest`, `word`, `selection`, `context_before`, `context_after`,
@@ -140,13 +142,18 @@ idle again, so an unreachable or slow Mouseion cannot hold up reading. After a n
 from 1 minute doubling to 15, until a send succeeds or Wi-Fi reconnects. What
 happens to a queued Lookup depends on the answer:
 
-- `200`: removed from the queue.
+- `200` with Mouseion's JSON answer (`accepted` and `duplicates`): removed from
+  the queue. A `200` with any other body, such as a captive portal's page, is
+  treated as unreachable and keeps the Lookups.
 - Network failure, `5xx`, `408` or `429`: kept for the next send.
 - `401`: kept, and the menu reports that Mouseion refused the username or
   password.
-- `400`, `413` or `422`: Mouseion will never accept it, so a refused batch is
-  split, and a Lookup refused on its own is dropped and written to KOReader's
-  log. Any other `4xx` keeps the Lookups.
+- Any other `4xx` that carries Mouseion's error envelope (`{"code", "message"}`,
+  such as `400`, `413` or `422`): Mouseion will never accept it, so a refused
+  batch is split, and a Lookup refused on its own is dropped and written to
+  KOReader's log. A Lookup that cannot be encoded is dropped the same way. A
+  `4xx` without the envelope (a proxy's `403`, a `404` from a wrong address)
+  says nothing about the Lookups and keeps them like an unreachable server.
 
 **Tools > Mouseion** shows how many Lookups are waiting. **Send now** sends them
 at once, ignoring the backoff, and says whether Mouseion accepted them, refused

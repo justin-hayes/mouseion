@@ -1,29 +1,14 @@
 -- Earlier words from Vocabulary Builder, turned into Lookup events so they reach
 -- Mouseion once. Signal only: the review fields (review_count, streak_count,
 -- review_time, due_time) are never read.
+local Limits = require("mouseion_limits")
+
 local Backfill = {}
 
 --- The Vocabulary Builder schema version this reads (plugins/vocabbuilder.koplugin/db.lua).
 Backfill.SCHEMA_VERSION = 20240905
 
---- Limits the server holds Lookups to; longer text is cut, as for a live Lookup.
-local WORD_LIMIT, SELECTION_LIMIT, CONTEXT_LIMIT = 256, 1024, 2048
-
---- text cut to at most limit characters, UTF-8 aware.
-local function clip(text, limit)
-    local count, pos = 0, 1
-    while pos <= #text do
-        if count == limit then
-            return text:sub(1, pos - 1)
-        end
-        pos = pos + 1
-        while text:byte(pos) and text:byte(pos) >= 128 and text:byte(pos) < 192 do
-            pos = pos + 1
-        end
-        count = count + 1
-    end
-    return text
-end
+local clip = Limits.clip
 
 --- The rows of Vocabulary Builder's database at path as { word, title, ... }
 --- tables, or nil when the file is missing, unreadable, or not a schema this
@@ -109,14 +94,14 @@ function Backfill.collect(path)
     for _, row in ipairs(words) do
         local book = books[row.title or ""]
         if book and row.word and row.word ~= "" and row.created then
-            local word = clip(row.word, WORD_LIMIT)
+            local word = clip(row.word, Limits.WORD)
             local highlight = row.highlight
             table.insert(events, {
                 digest = book.digest,
                 word = word,
-                selection = clip(type(highlight) == "string" and highlight ~= "" and highlight or word, SELECTION_LIMIT),
-                context_before = clip(row.before or "", CONTEXT_LIMIT),
-                context_after = clip(row.after or "", CONTEXT_LIMIT),
+                selection = clip(type(highlight) == "string" and highlight ~= "" and highlight or word, Limits.SELECTION),
+                context_before = clip(row.before or "", Limits.CONTEXT),
+                context_after = clip(row.after or "", Limits.CONTEXT),
                 looked_up_at = row.created,
                 title = book.title,
                 authors = book.authors,

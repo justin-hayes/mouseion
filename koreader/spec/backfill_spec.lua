@@ -101,6 +101,25 @@ describe("backfilling Vocabulary Builder words", function()
         assert.equals("Romeo und Julia", events[3].title)
     end)
 
+    it("writes the queue file once for all the words", function()
+        vocabularyBuilder()
+
+        connect()
+
+        assert.equals(3, #queued())
+        assert.equals(1, stubs.settings_files["/settings/mouseion_queue.lua"].flushed)
+    end)
+
+    it("waits for a real connection: a captive portal's 200 does not mark it done", function()
+        vocabularyBuilder()
+        stubs.response = { code = 200, body = "<html>Sign in</html>" }
+
+        plugin:testConnection()
+
+        assert.equals(0, #queued())
+        assert.is_nil(plugin.settings:readNumber(plugin:backfillKey()))
+    end)
+
     it("counts a word whose book is unknown and tells the learner", function()
         vocabularyBuilder()
 

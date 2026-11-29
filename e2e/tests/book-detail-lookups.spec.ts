@@ -1,16 +1,8 @@
-import { expect, Page, test } from '../support/test';
+import { expect, Page, signIn, test } from '../support/test';
 
 // The fixture server links one Document to the lemma-flag Book and gives it 22
 // Lookups from a Device named Fixture Boox, newest first, 20 to a page.
 const detail = '/books/fixture-lemma-flag-book';
-
-async function signIn(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('Username').fill('fixture-learner');
-  await page.getByLabel('Password').fill('fixture-password');
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await expect(page).toHaveURL(/\/reading/);
-}
 
 async function expectNoPageOverflow(page: Page, label: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), label).toBe(true);
@@ -38,6 +30,8 @@ test('Book detail lists the Book Lookups newest first with the text emphasised i
   await expect(second.locator('strong')).toHaveText('Wörter01');
   await expect(second.locator('[data-lookup-word]')).toHaveText('Word: Wort01');
 
+  // An unbroken run of context wraps inside the list instead of scrolling the page.
+  await expect(second).toContainText('Donaudampfschifffahrt'.repeat(20));
   await expectNoPageOverflow(page, 'Lookups fit the viewport');
 });
 

@@ -58,20 +58,33 @@ function Client:checkConnection()
     if code ~= 200 then
         return Client.UNREACHABLE
     end
+    -- A captive portal or a wrong address answers 200 with something else.
     local decoded = Codec.decode(body)
-    return Client.OK, decoded and decoded.expected_version or nil
+    if type(decoded) ~= "table" or type(decoded.expected_version) ~= "string" then
+        return Client.UNREACHABLE
+    end
+    return Client.OK, decoded.expected_version
+end
+
+--- Whether text is Mouseion's error envelope, {code, message}: only Mouseion
+--- answers with it, so a proxy's or a wrong address's 4xx does not match.
+local function isEnvelope(text)
+    local decoded = Codec.decode(text)
+    return type(decoded) == "table" and type(decoded.code) == "number" and type(decoded.message) == "string"
 end
 
 --- Sends a batch of Lookups. Returns OK once Mouseion accepted it (every Lookup
 --- in it stored or already stored), UNAUTHORIZED for a refused credential,
---- REJECTED when Mouseion refuses the batch itself (400, 413 or 422: a resend cannot
---- fix it), and UNREACHABLE for anything else, which keeps the batch queued.
+--- REJECTED when Mouseion refuses the batch itself (a 4xx other than 401, 408 or
+--- 429 that carries Mouseion's error envelope, or a batch that cannot be encoded:
+--- a resend cannot fix it), and UNREACHABLE for anything else, which keeps the
+--- batch queued.
 function Client:sendLookups(batch)
     local body = Codec.encode(batch)
     if not body then
-        return Client.UNREACHABLE
+        return Client.REJECTED
     end
-    local ok, code = pcall(request, self.settings:serverUrl() .. "/koreader/v1/lookups", self.settings:authHeaders(), body, SEND_TIMEOUT, SEND_MAX_TIME)
+    local ok, code, answer = pcall(request, self.settings:serverUrl() .. "/koreader/v1/lookups", self.settings:authHeaders(), body, SEND_TIMEOUT, SEND_MAX_TIME)
     socketutil:reset_timeout() -- also when the request raised
     if not ok or type(code) ~= "number" then
         return Client.UNREACHABLE
@@ -80,12 +93,17 @@ function Client:sendLookups(batch)
         return Client.UNAUTHORIZED
     end
     if code == 200 then
-        return Client.OK
+        -- A captive portal answers 200 too; only Mouseion's answer settles the batch.
+        local decoded = Codec.decode(answer)
+        if type(decoded) == "table" and type(decoded.accepted) == "number" and type(decoded.duplicates) == "number" then
+            return Client.OK
+        end
+        return Client.UNREACHABLE
     end
-    -- Only the refusals of a batch's content drop it. Other statuses (a 404 from
-    -- a wrong address or an older server, a proxy's 403) say nothing about the
-    -- Lookups, so they stay queued.
-    if code == 400 or code == 413 or code == 422 then
+    -- Only Mouseion's own refusal of a batch drops it. A 4xx without its error
+    -- envelope (a proxy's 403, a 404 from a wrong address) says nothing about the
+    -- Lookups, so they stay queued; so do 408 and 429, which a resend can fix.
+    if code >= 400 and code < 500 and code ~= 408 and code ~= 429 and isEnvelope(answer) then
         return Client.REJECTED
     end
     return Client.UNREACHABLE

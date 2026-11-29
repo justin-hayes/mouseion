@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -27,24 +28,41 @@ type bookLookupsView struct {
 	Number int
 	// BookID builds the previous and next links.
 	BookID string
+	// Failed is set when the Lookups could not be read, so the section says so
+	// instead of the whole Book page failing.
+	Failed bool
+}
+
+// maxBookLookupsPage bounds the page number so its offset cannot overflow.
+const maxBookLookupsPage = 1_000_000
+
+// bookLookupsPageNumber is the 1-based page the lookups query parameter names:
+// 1 for a missing, malformed or non-positive value, and no more than
+// maxBookLookupsPage.
+func bookLookupsPageNumber(value string) int {
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 {
+		return 1
+	}
+	return min(n, maxBookLookupsPage)
 }
 
 // loadBookLookups reads the page of the Book's Lookups the request names with
 // the lookups query parameter. It is empty when the store is absent or the Book
-// has no Lookups on that page, so the section shows nothing.
-func (h *Handler) loadBookLookups(r *http.Request, owner, bookID string) (bookLookupsView, error) {
+// has no Lookups, so the section shows nothing. A failed read is logged and
+// marks the view Failed: the Lookups are a signal, and the Book page still
+// serves.
+func (h *Handler) loadBookLookups(r *http.Request, owner, bookID string) bookLookupsView {
 	if h.services.Store.Lookups == nil {
-		return bookLookupsView{}, nil
+		return bookLookupsView{}
 	}
-	number := 1
-	if n, err := strconv.Atoi(r.URL.Query().Get("lookups")); err == nil && n > 1 {
-		number = n
-	}
+	number := bookLookupsPageNumber(r.URL.Query().Get("lookups"))
 	page, err := h.services.Store.Lookups.BookLookups(r.Context(), owner, bookID, (number-1)*bookLookupsPageSize, bookLookupsPageSize)
 	if err != nil {
-		return bookLookupsView{}, err
+		log.Printf("mouseion: list Lookups of Book %s: %v", bookID, err)
+		return bookLookupsView{BookID: bookID, Failed: true}
 	}
-	return bookLookupsView{Page: page, Number: number, BookID: bookID}, nil
+	return bookLookupsView{Page: page, Number: number, BookID: bookID}
 }
 
 // bookLookupsPageURL is the Book detail address that shows the Lookups page.

@@ -137,6 +137,10 @@ missing file on the volume is recorded as `library_file_missing`.
   username, password and Mouseion address once, and the list of libraries with
   their last push and a Revoke button. Revoking stops that library's pushes and
   changes nothing else.
+- The **Devices** page also has a **Reading feed** section with the address
+  (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
+  catalog with a Device's username and password. The feed lists To Read and
+  Read Books that have a current Library file and serves that file unchanged.
 - The **Book detail** page shows "Pushed from <Calibre library>, <date>" for a
   pushed Book.
 

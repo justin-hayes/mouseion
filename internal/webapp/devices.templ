@@ -11,6 +11,8 @@ type DevicesView struct {
 	Devices       []domain.Device
 	Issued        *auth.DeviceCredential
 	KosyncAddress string
+	// ReadingFeedAddress is the OPDS catalog address a learner adds in KOReader.
+	ReadingFeedAddress string
 	ErrorMessage  string
 	Name          string
 	Notice        string
@@ -89,6 +91,18 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 				<li>Restart KOReader.</li>
 				<li>Open Tools, then Mouseion, and enter the Mouseion address, and the username and password of a Device above.</li>
 				<li>Choose Test connection to see KOReader reach Mouseion.</li>
+			</ol>
+		</article>
+		<h2>Reading feed</h2>
+		<article class="reading-feed" id="reading-feed">
+			<p>Browse the books you want to read on a KOReader e-reader and download them straight from Mouseion. It uses a Device's username and password.</p>
+			<dl>
+				<dt>Feed address</dt><dd><code id="reading-feed-address">{ view.ReadingFeedAddress }</code></dd>
+			</dl>
+			<ol>
+				<li>In KOReader, open the search menu, then OPDS catalog, and choose the plus button to add a catalog.</li>
+				<li>Enter a name, the feed address above, and the username and password of a Device.</li>
+				<li>Open the catalog and choose To Read or Read to see the books that have a file, then tap one to download it.</li>
 			</ol>
 		</article>
 		<h2>Calibre libraries</h2>

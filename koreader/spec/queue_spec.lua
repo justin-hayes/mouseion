@@ -4,6 +4,8 @@ local json = require("dkjson")
 describe("the offline queue", function()
     local stubs, plugin, clock
     local DIGEST = "0123456789abcdef0123456789abcdef"
+    local ENVELOPE = '{"code":2003,"message":"Invalid lookup batch."}'
+    local ACCEPTED = '{"accepted":1,"duplicates":0}'
 
     local function install()
         stubs = Support.install()
@@ -140,15 +142,16 @@ describe("the offline queue", function()
 
     it("drops a rejected Lookup and logs it, keeping the good ones", function()
         enqueue(3)
-        stubs.respond = nil
         local real = package.loaded["socket.http"].request
         package.loaded["socket.http"].request = function(req)
-            local result, code = real(req)
-            local sent = json.decode(req.sent_body)
-            for _, lookup in ipairs(sent.lookups) do
-                if lookup.word == "w2" then return result, 400 end
+            local body = {}
+            for chunk in req.source do table.insert(body, chunk) end
+            local refused = false
+            for _, lookup in ipairs(json.decode(table.concat(body)).lookups) do
+                refused = refused or lookup.word == "w2"
             end
-            return result, code
+            stubs.response = refused and { code = 400, body = ENVELOPE } or { code = 200, body = ACCEPTED }
+            return real(req)
         end
         plugin:flush()
         assert.equals(0, plugin.queue:count())
@@ -158,7 +161,7 @@ describe("the offline queue", function()
 
     it("drops a rejected single Lookup", function()
         enqueue(1)
-        stubs.response = { code = 400, body = "{}" }
+        stubs.response = { code = 400, body = ENVELOPE }
         plugin:flush()
         assert.equals(0, plugin.queue:count())
         assert.equals(1, #stubs.warnings)
@@ -180,9 +183,81 @@ describe("the offline queue", function()
         assert.equals(1, #stubs.requests)
     end)
 
+    it("keeps the events on a 4xx that is not Mouseion's error envelope", function()
+        enqueue(2)
+        for _, answer in ipairs({ { 403, "<html>Forbidden</html>" }, { 404, "{}" }, { 400, "not json" }, { 422, '{"message":"x"}' } }) do
+            stubs.response = { code = answer[1], body = answer[2] }
+            plugin:flush()
+            clock = clock + 15 * 60
+            assert.equals(2, plugin.queue:count(), answer[1])
+        end
+        assert.equals(0, #stubs.warnings)
+    end)
+
+    it("drops a Lookup on any other 4xx that carries the error envelope", function()
+        for _, code in ipairs({ 400, 404, 413, 422 }) do
+            enqueue(1)
+            stubs.response = { code = code, body = ENVELOPE }
+            plugin:flush()
+            assert.equals(0, plugin.queue:count(), code)
+        end
+    end)
+
+    it("keeps the events on a 200 that is not Mouseion's answer", function()
+        enqueue(2)
+        for _, body in ipairs({ "<html>Sign in to the Wi-Fi</html>", "{}", '{"accepted":"2"}' }) do
+            stubs.response = { code = 200, body = body }
+            plugin:flush()
+            clock = clock + 15 * 60
+            assert.equals(2, plugin.queue:count(), body)
+        end
+    end)
+
+    it("splits and drops a Lookup that cannot be encoded instead of blocking the queue", function()
+        enqueue(2)
+        plugin.queue:push({ digest = DIGEST, word = 0/0, looked_up_at = 1 })
+        enqueue(1)
+        package.loaded["mouseion_codec"].encode = (function(real)
+            return function(value)
+                for _, lookup in ipairs(value.lookups) do
+                    if lookup.word ~= lookup.word then return nil end
+                end
+                return real(value)
+            end
+        end)(package.loaded["mouseion_codec"].encode)
+        plugin:flush()
+        assert.equals(0, plugin.queue:count())
+        assert.equals(1, #stubs.warnings)
+    end)
+
+    it("stops splitting a refused batch at the time budget and leaves the rest queued", function()
+        enqueue(5)
+        local Client = require("mouseion_client")
+        local sent = 0
+        plugin.client.sendLookups = function(_, batch)
+            if #batch.lookups > 1 then return Client.REJECTED end
+            sent = sent + 1
+            return Client.OK
+        end
+        plugin.now = function() clock = clock + 6 return clock end
+        plugin:flush()
+        assert.is_true(sent < 5)
+        assert.equals(5 - sent, plugin.queue:count())
+        assert.equals(1, #stubs.scheduled)
+        plugin:flush(true)
+        assert.equals(0, plugin.queue:count())
+    end)
+
+    it("ignores a manual add from Vocabulary Builder, which repeats a lookup", function()
+        local ui = { menu = plugin.ui.menu }
+        plugin.ui = ui
+        plugin:onWordLookedUp("Gelehrte", "Faust", true)
+        assert.equals(0, plugin.queue:count())
+    end)
+
     it("says when Send now dropped refused Lookups", function()
         enqueue(1)
-        stubs.response = { code = 400, body = "{}" }
+        stubs.response = { code = 400, body = ENVELOPE }
         sendNow()
         assert.matches("refused and dropped", stubs.shown[1].text)
     end)
@@ -269,7 +344,7 @@ describe("the offline queue", function()
             stubs.response = { fail = "timeout" }
             plugin:flush()
             clock = clock + 60
-            stubs.response = { code = 200, body = "{}" }
+            stubs.response = { code = 200, body = ACCEPTED }
             plugin:flush()
             enqueue(1)
             stubs.response = { fail = "timeout" }

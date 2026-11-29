@@ -25,20 +25,31 @@ func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: digest})
-	if err != nil || dismissed {
-		return err
-	}
-	books, err := q.ListBooksCarryingDocumentDigest(ctx, sqlcgen.ListBooksCarryingDocumentDigestParams{Owner: owner, Document: digest})
-	if err != nil || len(books) != 1 {
+	bookID, eligible, err := automaticLinkBook(ctx, q, owner, digest)
+	if err != nil || !eligible {
 		return err
 	}
 	// The digest is unlinked, and the stored push row stays locked by this
 	// transaction, so the link below is inserted and the replaced report goes.
-	if err := thinLatestReport(ctx, q, owner, books[0], deviceID, at); err != nil {
+	if err := thinLatestReport(ctx, q, owner, bookID, deviceID, at); err != nil {
 		return err
 	}
-	return linkDocument(ctx, q, owner, digest, books[0], domain.LinkAutomatic)
+	return linkDocument(ctx, q, owner, digest, bookID, domain.LinkAutomatic)
+}
+
+// automaticLinkBook is the Book an unlinked digest links to on its own: the
+// one Book of the owner that carries it, unless the owner dismissed the digest.
+// A dismissed digest, or one that none or several Books carry, is not eligible.
+func automaticLinkBook(ctx context.Context, q *sqlcgen.Queries, owner, digest string) (string, bool, error) {
+	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: digest})
+	if err != nil || dismissed {
+		return "", false, err
+	}
+	books, err := q.ListBooksCarryingDocumentDigest(ctx, sqlcgen.ListBooksCarryingDocumentDigestParams{Owner: owner, Document: digest})
+	if err != nil || len(books) != 1 {
+		return "", false, err
+	}
+	return books[0], true, nil
 }
 
 // registerPluginDocument registers a document the KOReader plugin saw, in the
@@ -58,15 +69,11 @@ func registerPluginDocument(ctx context.Context, q *sqlcgen.Queries, owner, devi
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: document.Digest})
-	if err != nil || dismissed {
+	bookID, eligible, err := automaticLinkBook(ctx, q, owner, document.Digest)
+	if err != nil || !eligible {
 		return err
 	}
-	books, err := q.ListBooksCarryingDocumentDigest(ctx, sqlcgen.ListBooksCarryingDocumentDigestParams{Owner: owner, Document: document.Digest})
-	if err != nil || len(books) != 1 {
-		return err
-	}
-	return linkDocument(ctx, q, owner, document.Digest, books[0], domain.LinkAutomatic)
+	return linkDocument(ctx, q, owner, document.Digest, bookID, domain.LinkAutomatic)
 }
 
 // lockDocumentAndBook takes the row locks every writer of a Document link

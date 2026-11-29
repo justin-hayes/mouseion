@@ -1092,3 +1092,10 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
     font-size: 0.8125rem;
   }
 }
+
+/* Lookups hold text the learner selected and its context; an unbroken run of
+   it wraps instead of scrolling the page sideways. */
+.book-lookups {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

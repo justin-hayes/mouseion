@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
@@ -224,5 +225,7 @@ func seedBookLookups(store *fixtures.Store) {
 	// One Lookup with no selection shows its word in the context.
 	lookups[0].Selection = ""
 	lookups[0].Word = "Gelehrte"
+	// One Lookup's context is a single unbroken run, which must wrap.
+	lookups[1].ContextBefore = strings.Repeat("Donaudampfschifffahrt", 20)
 	store.SeedBookLookups(fixtures.OwnerID, fixtures.LemmaFlagBookID, "dddddddddddddddddddddddddddddddd", "Fixture Boox", lookups)
 }

@@ -1,6 +1,7 @@
 local Backfill = require("mouseion_backfill")
 local Batch = require("mouseion_batch")
 local Client = require("mouseion_client")
+local Limits = require("mouseion_limits")
 local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
@@ -183,9 +184,7 @@ function Mouseion:backfillEarlierWords()
         if not events then
             return
         end
-        for _, event in ipairs(events) do
-            self.queue:push(event)
-        end
+        self.queue:pushAll(events)
         -- The words are in the persisted queue now; the server drops any it has.
         self.settings:saveNumber(key, 1)
         if #events > 0 then
@@ -201,22 +200,7 @@ function Mouseion:backfillEarlierWords()
     end
 end
 
---- text cut to at most limit characters (UTF-8 aware), so a long selection is
---- shortened instead of refused by the server's bounds.
-local function clip(text, limit)
-    local count, pos = 0, 1
-    while pos <= #text do
-        if count == limit then
-            return text:sub(1, pos - 1)
-        end
-        pos = pos + 1
-        while text:byte(pos) and text:byte(pos) >= 128 and text:byte(pos) < 192 do
-            pos = pos + 1
-        end
-        count = count + 1
-    end
-    return text
-end
+local clip = Limits.clip
 
 --- The event for the word the learner just looked up, or nil when it is not
 --- worth sending: not an EPUB, or no partial MD5 in the document settings.
@@ -239,10 +223,10 @@ function Mouseion:captureLookup(word)
     local props = self.ui.doc_props or {}
     return {
         digest = digest,
-        word = clip(word, 256),
-        selection = clip(selected and selected.text or "", 1024),
-        context_before = clip(before or "", 2048),
-        context_after = clip(after or "", 2048),
+        word = clip(word, Limits.WORD),
+        selection = clip(selected and selected.text or "", Limits.SELECTION),
+        context_before = clip(before or "", Limits.CONTEXT),
+        context_after = clip(after or "", Limits.CONTEXT),
         looked_up_at = self.now(),
         title = props.display_title or props.title or "",
         authors = props.authors or "",
@@ -252,8 +236,12 @@ end
 --- KOReader's dictionary lookup. It only appends to the persisted queue and
 --- schedules a send for when the reader is idle; it never touches the network
 --- and never raises, so a lookup is never slowed or interrupted. It does not
---- consume the event.
-function Mouseion:onWordLookedUp(word)
+--- consume the event. Vocabulary Builder's manual add (is_manual) fires it again
+--- for a word already looked up, so it is not recorded twice.
+function Mouseion:onWordLookedUp(word, _title, is_manual)
+    if is_manual then
+        return
+    end
     local ok = pcall(function()
         local event = self:captureLookup(word)
         if event then
@@ -278,14 +266,18 @@ end
 --- Sends the batch and removes what Mouseion settled. A refused batch is
 --- split so one bad Lookup does not take the good ones with it; a Lookup it
 --- refuses on its own is dropped and logged. Returns OK, REJECTED (a single
---- Lookup was dropped), UNAUTHORIZED or UNREACHABLE.
-local function deliver(self, events)
+--- Lookup was dropped), UNAUTHORIZED or UNREACHABLE. Splitting stops once
+--- over_budget() says so, leaving the rest of the events queued.
+local function deliver(self, events, over_budget)
     local outcome = self.client:sendLookups(Batch.build(events))
     if outcome == Client.REJECTED and #events > 1 then
-        for _, event in ipairs(events) do
-            local single = deliver(self, { event })
+        for i, event in ipairs(events) do
+            local single = deliver(self, { event }, over_budget)
             if single ~= Client.OK and single ~= Client.REJECTED then
                 return single
+            end
+            if i < #events and over_budget() then
+                break
             end
         end
         return Client.OK
@@ -309,8 +301,8 @@ local BACKOFF_FIRST, BACKOFF_LAST = 60, 15 * 60
 local FLUSH_BUDGET = 10
 
 --- Sends the queued Lookups in batches while the network is up. An event leaves
---- the queue only once Mouseion settled its batch; a network failure or a
---- refused credential keeps it. It never asks to turn Wi-Fi on. After a network
+--- the queue only once Mouseion settled its batch (accepted it, or refused
+--- it for good); a network failure or a refused credential keeps it. It never asks to turn Wi-Fi on. After a network
 --- failure the automatic triggers wait out a backoff; force (Send now) does not.
 --- Returns the outcome, or nil when nothing was attempted.
 function Mouseion:flush(force)
@@ -323,14 +315,17 @@ function Mouseion:flush(force)
     self.flushing = true
     self.dropped = 0
     local started = self.now()
+    local function over_budget()
+        return not force and self.now() - started >= FLUSH_BUDGET
+    end
     local outcome = Client.OK
     local ok = pcall(function()
         while self.queue:count() > 0 do
-            outcome = deliver(self, self.queue:peek(BATCH_SIZE))
+            outcome = deliver(self, self.queue:peek(BATCH_SIZE), over_budget)
             if outcome ~= Client.OK and outcome ~= Client.REJECTED then
                 return
             end
-            if not force and self.queue:count() > 0 and self.now() - started >= FLUSH_BUDGET then
+            if self.queue:count() > 0 and over_budget() then
                 self:scheduleFlush()
                 break
             end
