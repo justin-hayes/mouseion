@@ -148,3 +148,13 @@ SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id, count(*)::bigin
  WHERE r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id
  GROUP BY k.owner_id, k.book_id
  ORDER BY k.owner_id, k.book_id;
+
+-- name: ClearDocumentLookupResolutions :exec
+-- Returns the resolutions of the digest's Lookups to unresolved for want of a
+-- link, as the Document's link is removed. The Lookups stay: the owner scopes
+-- them, and linking the digest again resolves them against its Book.
+UPDATE lookup_resolutions r
+   SET analysis_run_id = NULL, reason = 'no_link', unit_id = NULL, span_start = NULL, span_end = NULL,
+       sentence_ordinal = NULL, token_ordinal = NULL, resolved_at = now()
+  FROM lookups l
+ WHERE l.id = r.lookup_id AND l.owner_id = sqlc.arg('owner')::uuid AND l.document_digest = sqlc.arg('document');

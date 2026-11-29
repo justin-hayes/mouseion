@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/require"
 )
@@ -87,4 +88,73 @@ func TestMissingLookupResolutionsAreQueuedAtStartup(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.service.EnqueueMissingLookupResolutions(f.ctx))
 	require.Zero(t, f.lookupJobs(t), "nothing is missing once they are resolved")
+}
+
+func TestUnlinkingClearsLookupResolutionsAndRelinkingToAnotherBookResolvesThemThere(t *testing.T) {
+	f := newLookupFixture(t)
+	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)
+	require.NoError(t, err)
+	resolve := func(book string) {
+		require.NoError(t, (&LookupResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: book}}))
+	}
+	resolve(f.book)
+	var reason *string
+	var run *string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT reason, analysis_run_id::text FROM lookup_resolutions`).Scan(&reason, &run))
+	require.NotNil(t, run, "the Lookup was tried against the Book's analysis")
+
+	require.NoError(t, f.store.UnlinkDocument(f.ctx, f.owner, f.book, "abc123"))
+
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT reason, analysis_run_id::text FROM lookup_resolutions`).Scan(&reason, &run))
+	require.NotNil(t, reason)
+	require.Equal(t, "no_link", *reason, "unlinking leaves the Lookup unresolved for want of a link")
+	require.Nil(t, run)
+	var lookups int
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM lookups`).Scan(&lookups))
+	require.Equal(t, 1, lookups, "the Lookup itself is kept")
+
+	other := f.secondAnalysedBook(t)
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO document_links(owner_id,document_digest,book_id,how) VALUES($1,'abc123',$2,'confirmed')`, f.owner, other)
+	require.NoError(t, err)
+	require.NoError(t, f.service.EnqueueLookupResolution(f.ctx, f.owner, []string{"abc123"}))
+	var queued int
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`, (LookupResolutionArgs{}).Kind(), other).Scan(&queued))
+	require.Equal(t, 1, queued, "linking the digest to another Book queues that Book's resolution")
+	require.Zero(t, f.lookupJobs(t), "and not the first Book's")
+
+	resolve(other)
+
+	var current string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT analysis_run_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, f.owner, other).Scan(&current))
+	require.NotEqual(t, f.run, current)
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT analysis_run_id::text FROM lookup_resolutions`).Scan(&run))
+	require.NotNil(t, run)
+	require.Equal(t, current, *run, "it resolves against the other Book's analysis")
+}
+
+// secondAnalysedBook makes another Book of the owner with a current completed
+// analysis and returns its ID.
+func (f *idiomCountFixture) secondAnalysedBook(t *testing.T) string {
+	t.Helper()
+	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Second", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	require.NoError(t, err)
+	source, err := putAnalysisSource(f.ctx, f.store, f.owner, "second-book", book.Title, "Guten Abend.", "sha256:second-book")
+	require.NoError(t, err)
+	require.NoError(t, f.store.LinkSourceToBook(f.ctx, f.owner, book.ID, source.ID))
+	require.NoError(t, f.store.PutArtifact(f.ctx, domain.NormalizedArtifact{
+		ContentHash: source.ContentHash, Language: source.Language, SchemaVersion: "1",
+		NormalizationProfile: source.Language, NormalizationVersion: "1", AnalyzerName: "test", AnalyzerVersion: "1",
+	}, nil))
+	var snapshotID, runID string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`, f.owner, source.ID).Scan(&snapshotID))
+	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at) VALUES($1,$2,$3,$4,'test','1',$5,'completed',now()) RETURNING id::text`, f.owner, source.ID, source.ContentRevisionID, snapshotID, source.ID).Scan(&runID))
+	corpus, err := f.store.PutCorpus(f.ctx, f.owner, source.ID, source.ContentHash)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(f.ctx, `UPDATE corpora SET analysis_run_id=$1,status='complete' WHERE owner_id=$2 AND id=$3`, runID, f.owner, corpus.ID)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(f.ctx, `UPDATE analysis_runs SET corpus_id=$1 WHERE owner_id=$2 AND id=$3`, corpus.ID, f.owner, runID)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) VALUES($1,$2,$3,$4)`, f.owner, book.ID, source.ID, runID)
+	require.NoError(t, err)
+	return book.ID
 }
