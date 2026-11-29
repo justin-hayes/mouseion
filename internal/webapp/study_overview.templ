@@ -15,6 +15,7 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow) 
 							<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
 								<span class="study-overview__language">{ row.Label }</span>
 								<span class="study-overview__due">{ studyOverviewDue(row.Due) }</span>
+								<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft) }</span>
 							</a>
 						} else {
 							<span class="study-overview__language">{ row.Label }</span>

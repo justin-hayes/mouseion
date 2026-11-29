@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/study"
 )
 
@@ -19,6 +21,10 @@ type studyOverviewRow struct {
 	Available bool
 	// Due is the reviews still due today; zero is Done.
 	Due int
+	// BatchesLeft is the New-word batches the cap and the backlog brake still
+	// allow in the language today, less those taken or declined; zero is "None
+	// today".
+	BatchesLeft int
 }
 
 // studyOverview serves /study: every study language with the reviews still due
@@ -26,8 +32,10 @@ type studyOverviewRow struct {
 // pure read: it prepares nothing, reconciles nothing, records no batch offer
 // and leaves the Last study language alone (ADR 0131).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
+	owner := user(r).ID
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
+	now := h.now()
 	due, err := shell.dueCounts(r.Context())
 	if err != nil {
 		fail(w, err)
@@ -39,6 +47,10 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		row := studyOverviewRow{Language: option.Language, Label: studyOverviewLabel(option), Available: available}
 		if available {
 			row.Due = due[option.Language]
+			if row.BatchesLeft, err = h.studyOverviewBatchesLeft(r, owner, option.Language, now); err != nil {
+				fail(w, err)
+				return
+			}
 		}
 		rows = append(rows, row)
 	}
@@ -52,6 +64,32 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), cmp.Compare(a.Language, b.Language))
 	})
 	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), rows))
+}
+
+// studyOverviewBatchesLeft reads the day's ledger and the language's progress,
+// never recording an offer, and applies the rule Today's offer reads.
+func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string, now time.Time) (int, error) {
+	ledger, err := h.services.Store.Study.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
+	if err != nil {
+		return 0, err
+	}
+	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		return 0, err
+	}
+	return domain.StudyBatchesLeft(ledger, domain.StudyForecast(progress, now)), nil
+}
+
+// studyOverviewBatches is the batches still on offer today.
+func studyOverviewBatches(left int) string {
+	switch left {
+	case 0:
+		return "None today"
+	case 1:
+		return "1 batch left"
+	default:
+		return strconv.Itoa(left) + " batches left"
+	}
 }
 
 // studyOverviewDue is a served language's status: its count, or Done.
