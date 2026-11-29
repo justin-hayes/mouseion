@@ -189,6 +189,14 @@ type MyBook struct {
 	CoverageMatureTokens   int64
 	CoverageInStudyTokens  int64
 	CoverageTotalTokens    int64
+	// ReadingPosition is the Book's latest Position report, nil when none was
+	// recorded.
+	ReadingPosition *ReadingPosition
+	// RememberedPageCount is the page count of the Book's latest manual
+	// Position report that had one, not necessarily its latest report. Zero
+	// when none was entered. Only the Book detail read carries it (the browse
+	// list does not), and Book detail uses it to prefill the form.
+	RememberedPageCount int
 }
 
 // WorkflowBucket derives the visible My Books role. A current reading keeps

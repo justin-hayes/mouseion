@@ -22,6 +22,9 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
 			</div>
 		<div class="library-book__notes">
 			<p class="library-book__membership">@StatusBadge(myBookWorkflowLabel(book), myBookWorkflowTone(book))</p>
+			if book.ReadingPosition != nil {
+				<p class="metadata library-book__reading-position" data-reading-position={ fmt.Sprint(book.ReadingPosition.Percent()) }><strong>{ fmt.Sprint(book.ReadingPosition.Percent()) }%</strong> read</p>
+			}
 			if status, needs := myBookNeedsAction(book); needs {
 				<p class="library-book__status" data-needs-action><strong>{ status }</strong></p>
 			}

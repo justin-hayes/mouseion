@@ -53,6 +53,10 @@ func (h *postgresHarness) GetBookDetail(owner, bookID string) (domain.MyBook, er
 	return h.store.GetBookDetail(h.ctx, owner, bookID)
 }
 
+func (h *postgresHarness) WithdrawManualPosition(owner, bookID string) error {
+	return h.store.WithdrawManualPosition(h.ctx, owner, bookID)
+}
+
 func (h *postgresHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
 	return h.store.TransitionBookDisposition(h.ctx, owner, bookID, expectedRevision, disposition)
 }
@@ -71,6 +75,10 @@ func (h *postgresHarness) ImportPreviouslyRead(owner, bookID string) (domain.Rea
 
 func (h *postgresHarness) MarkBookPreviouslyRead(owner, bookID string) error {
 	return h.store.MarkBookPreviouslyRead(h.ctx, owner, bookID)
+}
+
+func (h *postgresHarness) RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
+	return h.store.RecordManualPosition(h.ctx, owner, bookID, entry, recordedAt)
 }
 
 func (h *postgresHarness) ResolveOrCreateBookForAcquisition(owner, sourceIdentifier, language, title string) (string, error) {
@@ -94,6 +102,7 @@ func (h *postgresHarness) Study() storecontract.StudyStore                 { ret
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
 func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
+func (h *postgresHarness) Positions() storecontract.PositionStore          { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {

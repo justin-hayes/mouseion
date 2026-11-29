@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/testwrite"
@@ -35,21 +36,12 @@ func (s *connectionStoreStub) GetOpdsConnection(_ context.Context, owner, id str
 type importerStub struct {
 	owner, language string
 	content         []byte
+	acquisition     epub.AcquisitionContent
+	err             error
 }
 
-func (s *importerStub) Import(_ context.Context, owner, language string, content []byte) (epub.ImportResult, error) {
-	s.owner, s.language, s.content = owner, language, content
-	return epub.ImportResult{Source: domain.SourceMaterial{OwnerID: owner}}, nil
-}
-
-type acquisitionImporterStub struct {
-	importerStub
-	acquisition epub.AcquisitionContent
-	err         error
-}
-
-func (s *acquisitionImporterStub) ImportForAcquisition(_ context.Context, owner, language string, acquisition epub.AcquisitionContent) (epub.ImportResult, error) {
-	s.owner, s.language, s.acquisition = owner, language, acquisition
+func (s *importerStub) ImportForAcquisition(_ context.Context, owner, language string, acquisition epub.AcquisitionContent) (epub.ImportResult, error) {
+	s.owner, s.language, s.acquisition, s.content = owner, language, acquisition, acquisition.Content
 	if s.err != nil {
 		return epub.ImportResult{}, s.err
 	}
@@ -57,7 +49,7 @@ func (s *acquisitionImporterStub) ImportForAcquisition(_ context.Context, owner,
 }
 
 type bookAcquisitionImporterStub struct {
-	acquisitionImporterStub
+	importerStub
 	bookID string
 }
 
@@ -231,7 +223,7 @@ func TestAcquireStreamsTheCatalogFileThroughTheConfiguredDirectory(t *testing.T)
 	defer server.Close()
 
 	store := &connectionStoreStub{connection: domain.OpdsConnection{URL: server.URL}}
-	importer := &acquisitionImporterStub{}
+	importer := &importerStub{}
 	dir := t.TempDir()
 	service := NewService(store, importer, server.Client()).WithAcquisitionTempDir(dir)
 	_, err := service.Acquire(t.Context(), "owner", "connection", "de", Entry{Links: []Link{{Rel: AcquisitionRel, Type: EPUBMediaType, Href: server.URL}}})
@@ -242,6 +234,9 @@ func TestAcquireStreamsTheCatalogFileThroughTheConfiguredDirectory(t *testing.T)
 	t.Run("records the Catalog file digest and size", func(t *testing.T) {
 		require.Equal(t, domain.EPUBContentDigest(catalog), importer.acquisition.CatalogDigest)
 		require.Equal(t, int64(len(catalog)), importer.acquisition.CatalogSize)
+	})
+	t.Run("records the Catalog file's Document digest", func(t *testing.T) {
+		require.Equal(t, download.PartialMD5Of(catalog), importer.acquisition.DocumentDigest)
 	})
 	t.Run("records the slimming version", func(t *testing.T) {
 		require.Equal(t, epub.RetainedSlimmingVersion, importer.acquisition.SlimmingVersion)
@@ -260,7 +255,7 @@ func TestAcquireRemovesTheTemporaryFileAfterIngestFailure(t *testing.T) {
 	defer server.Close()
 
 	store := &connectionStoreStub{connection: domain.OpdsConnection{URL: server.URL}}
-	importer := &acquisitionImporterStub{err: errors.New("ingest failed")}
+	importer := &importerStub{err: errors.New("ingest failed")}
 	dir := t.TempDir()
 	service := NewService(store, importer, server.Client()).WithAcquisitionTempDir(dir)
 	_, err := service.Acquire(t.Context(), "owner", "connection", "de", Entry{Links: []Link{{Rel: AcquisitionRel, Type: EPUBMediaType, Href: server.URL}}})
@@ -281,7 +276,7 @@ func TestAcquireAcceptsACatalogFileOverTheRetainedLimitWhenSlimmingShrinksIt(t *
 	defer server.Close()
 
 	store := &connectionStoreStub{connection: domain.OpdsConnection{URL: server.URL}}
-	importer := &acquisitionImporterStub{}
+	importer := &importerStub{}
 	dir := t.TempDir()
 	service := NewService(store, importer, server.Client()).WithAcquisitionTempDir(dir)
 	service.retainedLimit = int64(len(catalog) - 1)
@@ -304,7 +299,7 @@ func TestAcquireRejectsARetainedEPUBOverTheLimit(t *testing.T) {
 	defer server.Close()
 
 	store := &connectionStoreStub{connection: domain.OpdsConnection{URL: server.URL}}
-	importer := &acquisitionImporterStub{}
+	importer := &importerStub{}
 	dir := t.TempDir()
 	service := NewService(store, importer, server.Client()).WithAcquisitionTempDir(dir)
 	service.retainedLimit = int64(len(catalog) - 1)
@@ -328,7 +323,7 @@ func TestAcquireRejectsAnInvalidEPUB(t *testing.T) {
 	defer server.Close()
 
 	store := &connectionStoreStub{connection: domain.OpdsConnection{URL: server.URL}}
-	importer := &acquisitionImporterStub{}
+	importer := &importerStub{}
 	dir := t.TempDir()
 	service := NewService(store, importer, server.Client()).WithAcquisitionTempDir(dir)
 	_, err := service.Acquire(t.Context(), "owner", "connection", "de", Entry{Links: []Link{{Rel: AcquisitionRel, Type: EPUBMediaType, Href: server.URL}}})
@@ -370,7 +365,7 @@ func TestAcquireStopsWhenItsContextIsCancelled(t *testing.T) {
 	defer server.Close()
 
 	store := &connectionStoreStub{connection: domain.OpdsConnection{URL: server.URL}}
-	importer := &acquisitionImporterStub{}
+	importer := &importerStub{}
 	service := NewService(store, importer, server.Client()).WithAcquisitionTempDir(t.TempDir())
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {

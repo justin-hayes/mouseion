@@ -93,6 +93,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
 	StudyFluency() StudyFluencyStore
+	Positions() PositionStore
 	Seeds() Seeder
 }
 
@@ -130,6 +131,21 @@ type BookStateStore interface {
 	// ClearEPUBAcquisitionFailure deletes a Book's failure after a successful
 	// acquisition. A missing row is not an error.
 	ClearEPUBAcquisitionFailure(owner, bookID string) error
+}
+
+// PositionStore is the Reading position surface under test. The position
+// itself is read from the Book detail (BookStateStore.GetBookDetail).
+type PositionStore interface {
+	// RecordManualPosition records the learner's own Position report at the
+	// given time. A Book outside the owner's Reading, or another owner's, is
+	// refused with the adapter's not-found error.
+	RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error
+	// WithdrawManualPosition deletes the Book's latest Position report when it
+	// is manual, so the previous report becomes the Reading position again. No
+	// report is domain.ErrNothingToUndo; a latest report that is not manual is
+	// domain.ErrLatestPositionNotManual; a Book outside the owner's Reading, or
+	// another owner's, is the adapter's not-found error.
+	WithdrawManualPosition(owner, bookID string) error
 }
 
 // ClassicalStore is the built-in Classical catalog membership surface under
@@ -344,6 +360,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyFluencyScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
+	scenarios = append(scenarios, readingPositionScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

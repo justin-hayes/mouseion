@@ -46,10 +46,6 @@ type rejectingImporter struct {
 	service *epub.Service
 }
 
-func (r rejectingImporter) Import(ctx context.Context, owner, language string, content []byte) (epub.ImportResult, error) {
-	return r.service.Import(ctx, owner, language, content)
-}
-
 func (r rejectingImporter) ImportForAcquisition(ctx context.Context, owner, language string, acquisition epub.AcquisitionContent) (epub.ImportResult, error) {
 	return r.service.ImportForAcquisition(ctx, owner, language, acquisition)
 }

@@ -1023,6 +1023,16 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   color: var(--mouseion-color-text-muted);
 }
 
+.current-hero__position {
+  margin-top: var(--mouseion-space-5);
+  min-width: 0;
+}
+
+.current-hero__position-heading {
+  margin: 0;
+  font-size: var(--mouseion-font-size-metadata);
+}
+
 .current-hero .journey-book__lifecycle {
   margin-top: 0;
 }
