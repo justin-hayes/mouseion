@@ -134,3 +134,27 @@ func (q *Queries) ListCalibreLibraries(ctx context.Context, owner string) ([]Lis
 	}
 	return items, nil
 }
+
+const revokeCalibreLibrary = `-- name: RevokeCalibreLibrary :execrows
+UPDATE calibre_libraries
+   SET revoked_at = $1
+ WHERE owner_id = $2
+   AND id = $3
+   AND revoked_at IS NULL
+`
+
+type RevokeCalibreLibraryParams struct {
+	RevokedAt pgtype.Timestamptz
+	Owner     string
+	ID        string
+}
+
+// Revokes the owner's active Calibre library; a foreign, unknown or already revoked id matches no row.
+// The row is kept: its Books and Library files are unchanged.
+func (q *Queries) RevokeCalibreLibrary(ctx context.Context, arg RevokeCalibreLibraryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeCalibreLibrary, arg.RevokedAt, arg.Owner, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

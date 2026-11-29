@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -55,16 +56,20 @@ type CalibreLibraryStore interface {
 	// CalibreLibraryByUsername returns the Calibre library, revoked or not, or
 	// ErrCalibreLibraryNotFound.
 	CalibreLibraryByUsername(ctx context.Context, username string) (CalibreLibraryRecord, error)
+	// RevokeCalibreLibrary sets the revocation time of the owner's active
+	// Calibre library, or returns ErrCalibreLibraryNotFound when no row matches.
+	RevokeCalibreLibrary(ctx context.Context, ownerID, id string, at time.Time) error
 }
 
 // CalibreService issues and verifies Calibre library credentials.
 type CalibreService struct {
 	store CalibreLibraryStore
+	now   func() time.Time
 }
 
 // NewCalibreService returns a CalibreService over store.
 func NewCalibreService(store CalibreLibraryStore) *CalibreService {
-	return &CalibreService{store: store}
+	return &CalibreService{store: store, now: time.Now}
 }
 
 // CalibreCredential is a newly issued Calibre library with the password shown once.
@@ -118,6 +123,14 @@ func (s *CalibreService) IssueCalibreLibrary(ctx context.Context, ownerID, name 
 // ListCalibreLibraries returns the owner's Calibre libraries.
 func (s *CalibreService) ListCalibreLibraries(ctx context.Context, ownerID string) ([]domain.CalibreLibrary, error) {
 	return s.store.ListCalibreLibraries(ctx, ownerID)
+}
+
+// RevokeCalibreLibrary revokes the owner's Calibre library so its credential
+// stops working at once; the library stays listed and nothing it pushed
+// changes. It returns ErrCalibreLibraryNotFound for an unknown, another
+// owner's or already revoked library.
+func (s *CalibreService) RevokeCalibreLibrary(ctx context.Context, ownerID, id string) error {
+	return s.store.RevokeCalibreLibrary(ctx, ownerID, id, s.now())
 }
 
 // unknownCalibreKeyHash is compared against when no Calibre library has the
