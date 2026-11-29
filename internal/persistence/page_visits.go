@@ -18,8 +18,9 @@ import (
 // nothing. Each document's statistics are kept first, so registering sees every
 // title the batch names, and the batch's documents are then registered, as for
 // Lookups, so a document seen only through statistics is listed as Unlinked. A
-// visit of a digest the owner dismissed is dropped and counted as accepted, so
-// the plugin does not resend it. Visits need no Document link: they follow the
+// digest the owner dismissed keeps no statistics document, and its visits are
+// dropped and counted as accepted, so the plugin does not resend them. Visits need
+// no Document link: they follow the
 // digest, so unlinking moves no data.
 func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID string, batch domain.PageVisitBatch, at time.Time) (receipt domain.PageVisitReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
@@ -28,13 +29,17 @@ func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID 
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	if err := upsertStatisticsDocuments(ctx, q, ownerID, batch.Documents, at); err != nil {
+	dismissed := map[string]bool{}
+	kept, err := undismissedDocuments(ctx, q, dismissed, ownerID, batch.Documents)
+	if err != nil {
+		return domain.PageVisitReceipt{}, err
+	}
+	if err := upsertStatisticsDocuments(ctx, q, ownerID, kept, at); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
 	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
-	dismissed := map[string]bool{}
 	for _, v := range batch.Visits {
 		drop, err := digestDismissed(ctx, q, dismissed, ownerID, v.Digest)
 		if err != nil {
@@ -115,4 +120,20 @@ func upsertStatisticsDocuments(ctx context.Context, q *sqlcgen.Queries, owner st
 		}
 	}
 	return nil
+}
+
+// undismissedDocuments are the documents whose digest the owner has not
+// dismissed: a dismissed digest keeps no new statistics document.
+func undismissedDocuments(ctx context.Context, q *sqlcgen.Queries, dismissed map[string]bool, owner string, documents []domain.PageVisitDocument) ([]domain.PageVisitDocument, error) {
+	var kept []domain.PageVisitDocument
+	for _, d := range documents {
+		drop, err := digestDismissed(ctx, q, dismissed, owner, d.Digest)
+		if err != nil {
+			return nil, err
+		}
+		if !drop {
+			kept = append(kept, d)
+		}
+	}
+	return kept, nil
 }

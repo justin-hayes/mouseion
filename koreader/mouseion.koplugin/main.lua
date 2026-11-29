@@ -221,20 +221,34 @@ end
 --- batches (the backfill) and a flush is scheduled for it. A missing or unknown
 --- database leaves it for a later connection. Never raises.
 function Mouseion:startStatisticsCursor()
-    local ok = pcall(function()
+    if self:ensureStatisticsCursor() then
+        self:scheduleFlush()
+    end
+end
+
+--- Makes sure the statistics cursor exists for this server and username,
+--- starting it at rowid 0 when it does not, so a flush after an upgrade or a
+--- first connection does not wait for the once-a-day update check. Returns
+--- whether a cursor exists afterwards. A missing or unknown database leaves it
+--- for later. Never raises.
+function Mouseion:ensureStatisticsCursor()
+    local ok, started = pcall(function()
         local key = self:statisticsKey()
         if self.settings:readTable(key) then
-            return
+            return true
         end
         -- highestRowid is nil only when the database cannot be read (0 when empty).
         if Statistics.highestRowid(statisticsPath()) then
             self.settings:saveTable(key, { rowid = 0 })
-            self:scheduleFlush()
+            return true
         end
+        return false
     end)
     if not ok then
         require("logger").warn("Mouseion: could not start the statistics cursor")
+        return false
     end
+    return started
 end
 
 local clip = Limits.clip
@@ -431,7 +445,6 @@ local function deliverStatistics(self, visits, last, over_budget)
         self.dropped_visits = (self.dropped_visits or 0) + 1
     end
     if outcome == Client.OK or outcome == Client.REJECTED then
-        self.visits_sent = (self.visits_sent or 0) + #visits
         advanceStatisticsCursor(self, last)
     end
     return outcome
@@ -448,19 +461,21 @@ function Mouseion:flushStatistics(force)
     if self.flushing_statistics or not self.settings:isConfigured() or not NetworkMgr:isConnected() then
         return nil
     end
-    if not self.settings:readTable(self:statisticsKey()) then
+    if not self:ensureStatisticsCursor() then
         return nil
     end
     if not force and self.retry_at and self.now() < self.retry_at then
         return nil
     end
     self.flushing_statistics = true
-    self.dropped_visits, self.visits_sent = 0, 0
+    self.dropped_visits = 0
     local started = self.now()
     local outcome
     local history = {}
+    -- Send now also stops at the budget and goes on in later flushes, so a long
+    -- history never holds KOReader; only the backoff is skipped.
     local function over_budget()
-        return not force and self.now() - started >= FLUSH_BUDGET
+        return self.now() - started >= FLUSH_BUDGET
     end
     local ok = pcall(function()
         local start = self.settings:readTable(self:statisticsKey())
@@ -546,7 +561,7 @@ function Mouseion:sendNow()
         UIManager:show(InfoMessage:new{ text = _("Enter the server address, username and password in Settings first.") })
         return
     end
-    if self.queue:count() == 0 and not self.settings:readTable(self:statisticsKey()) then
+    if self.queue:count() == 0 and not self:ensureStatisticsCursor() then
         UIManager:show(InfoMessage:new{ text = _("No lookups are waiting.") })
         return
     end

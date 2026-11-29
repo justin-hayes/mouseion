@@ -28,12 +28,15 @@ type fixtureStatisticsDocument struct {
 // RecordPageVisits stores the batch's Page visits as the Postgres store does:
 // one visit per owner, digest, page and start, the rest duplicates. The
 // batch's statistics are kept first, then its documents registered. A
-// dismissed digest's visits are dropped and counted as accepted.
+// dismissed digest keeps no statistics document, and its visits are dropped and
+// counted as accepted.
 func (s *Store) RecordPageVisits(_ context.Context, owner, deviceID string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, d := range batch.Documents {
-		s.recordStatisticsDocumentLocked(owner, d, at)
+		if !s.kosyncProgress[kosyncKey{owner, d.Digest}].dismissed {
+			s.recordStatisticsDocumentLocked(owner, d, at)
+		}
 	}
 	for _, document := range batch.LookupDocuments() {
 		s.registerKosyncDocumentLocked(owner, deviceID, document, at)

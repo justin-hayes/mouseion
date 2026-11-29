@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const pageVisitDigest = "0123456789abcdef0123456789abcdef"
@@ -34,6 +35,7 @@ func TestPageVisitBatchValidate(t *testing.T) {
 		{"no start", func(b *PageVisitBatch) { b.Visits[0].Start = time.Time{} }, false},
 		{"a start before the epoch", func(b *PageVisitBatch) { b.Visits[0].Start = time.Unix(-5, 0) }, false},
 		{"an unreadable digest", func(b *PageVisitBatch) { b.Visits[0].Digest = "not a digest!" }, false},
+		{"a visit of a digest the documents do not name", func(b *PageVisitBatch) { b.Visits[0].Digest = "fedcba9876543210fedcba9876543210" }, false},
 		{"an unreadable document digest", func(b *PageVisitBatch) { b.Documents[0].Digest = "" }, false},
 		{"a NUL in the title", func(b *PageVisitBatch) { b.Documents[0].Title = "a\x00b" }, false},
 		{"a negative page count", func(b *PageVisitBatch) { b.Documents[0].Pages = -1 }, false},
@@ -49,9 +51,9 @@ func TestPageVisitBatchValidate(t *testing.T) {
 			batch := PageVisitBatch{Documents: []PageVisitDocument{document}, Visits: []PageVisit{validVisit()}}
 			tt.change(&batch)
 			if tt.valid {
-				assert.NoError(t, batch.Validate())
+				require.NoError(t, batch.Validate())
 			} else {
-				assert.ErrorIs(t, batch.Validate(), ErrInvalidPageVisitBatch)
+				require.ErrorIs(t, batch.Validate(), ErrInvalidPageVisitBatch)
 			}
 		})
 	}
