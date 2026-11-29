@@ -171,7 +171,14 @@ under the digest, which no Book can show. A
 revoked Device's Lookups stay, under its name. Book detail lists them in a
 **Lookups** section, newest first and 20 to a page: the selection (or the word)
 emphasised in its context, the word when it differs, the Device and the date.
-The section is absent when the Book has none. A Lookup is a signal only: it
+The section is absent when the Book has none. For a Book with a current
+completed analysis, each Lookup is also tied to the word the learner selected
+in its sentence: the list then shows the sentence with the surface emphasised
+and the word, linked to its Concordance, or "no word" for a proper noun or an
+excluded occurrence. A Lookup that could not be tied keeps its raw strings and
+says why, with "Needs the Book's text: add it to To Read" for a Book that has
+no text. How a Lookup resolves is in
+[`reading-workflow.md`](reading-workflow.md#lookups-resolve-to-a-word-in-the-books-text). A Lookup is a signal only: it
 never adds a word to Study or changes any order.
 
 ### Earlier Vocabulary Builder words

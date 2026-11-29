@@ -33,7 +33,8 @@ func (s *Store) ListConfirmedDocumentLinks(_ context.Context, owner string) ([]d
 }
 
 // UnlinkDocument deletes the owner's confirmed link of the digest to the Book
-// and the Book's progress_sync reports of that digest. Any other link is
+// and the Book's progress_sync reports of that digest, and returns the digest's
+// Lookups to unresolved. Any other link is
 // domain.ErrNotFound.
 func (s *Store) UnlinkDocument(_ context.Context, owner, bookID, digest string) error {
 	s.mu.Lock()
@@ -48,5 +49,10 @@ func (s *Store) UnlinkDocument(_ context.Context, owner, bookID, digest string) 
 	s.positionReports = slices.DeleteFunc(s.positionReports, func(r fixturePositionReport) bool {
 		return r.owner == owner && r.bookID == bookID && r.source == domain.PositionSourceProgressSync && r.digest == digest
 	})
+	for i := range s.lookups {
+		if s.lookups[i].owner == owner && s.lookups[i].lookup.Digest == digest {
+			s.lookups[i].resolution = domain.LookupResolution{}
+		}
+	}
 	return nil
 }

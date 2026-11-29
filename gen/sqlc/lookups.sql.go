@@ -8,7 +8,152 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const bookHasSourceText = `-- name: BookHasSourceText :one
+SELECT EXISTS (
+    SELECT 1 FROM source_materials
+     WHERE owner_id = $1::uuid AND book_id = $2::uuid
+       AND current_snapshot_id IS NOT NULL)::boolean AS has_text
+`
+
+type BookHasSourceTextParams struct {
+	Owner string
+	Book  string
+}
+
+// Whether the Book has acquired text: a source with an extracted snapshot.
+func (q *Queries) BookHasSourceText(ctx context.Context, arg BookHasSourceTextParams) (bool, error) {
+	row := q.db.QueryRow(ctx, bookHasSourceText, arg.Owner, arg.Book)
+	var has_text bool
+	err := row.Scan(&has_text)
+	return has_text, err
+}
+
+const clearDocumentLookupResolutions = `-- name: ClearDocumentLookupResolutions :exec
+UPDATE lookup_resolutions r
+   SET analysis_run_id = NULL, reason = 'no_link', unit_id = NULL, span_start = NULL, span_end = NULL,
+       sentence_ordinal = NULL, token_ordinal = NULL, resolved_at = now()
+  FROM lookups l
+ WHERE l.id = r.lookup_id AND l.owner_id = $1::uuid AND l.document_digest = $2
+`
+
+type ClearDocumentLookupResolutionsParams struct {
+	Owner    string
+	Document string
+}
+
+// Returns the resolutions of the digest's Lookups to unresolved for want of a
+// link, as the Document's link is removed. The Lookups stay: the owner scopes
+// them, and linking the digest again resolves them against its Book.
+func (q *Queries) ClearDocumentLookupResolutions(ctx context.Context, arg ClearDocumentLookupResolutionsParams) error {
+	_, err := q.db.Exec(ctx, clearDocumentLookupResolutions, arg.Owner, arg.Document)
+	return err
+}
+
+const countBookLookupsToResolve = `-- name: CountBookLookupsToResolve :one
+SELECT count(*)::bigint AS pending, coalesce(max(p.received_at), 'epoch')::timestamptz AS latest,
+       coalesce(max(p.current_run_id::text), '')::text AS analysis_run
+  FROM lookups_to_resolve p
+ WHERE p.owner_id = $1::uuid AND p.book_id = $2::uuid
+`
+
+type CountBookLookupsToResolveParams struct {
+	Owner string
+	Book  string
+}
+
+type CountBookLookupsToResolveRow struct {
+	Pending     int64
+	Latest      time.Time
+	AnalysisRun string
+}
+
+// How many of one Book's Lookups are pending (the lookups_to_resolve view), and
+// when the latest arrived: the revision a write queues the Book's resolution
+// under.
+func (q *Queries) CountBookLookupsToResolve(ctx context.Context, arg CountBookLookupsToResolveParams) (CountBookLookupsToResolveRow, error) {
+	row := q.db.QueryRow(ctx, countBookLookupsToResolve, arg.Owner, arg.Book)
+	var i CountBookLookupsToResolveRow
+	err := row.Scan(&i.Pending, &i.Latest, &i.AnalysisRun)
+	return i, err
+}
+
+const findLookupOccurrence = `-- name: FindLookupOccurrence :one
+SELECT s.sentence_ordinal, t.token_ordinal
+  FROM corpus_sentences s
+  JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+   AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+ WHERE s.owner_id = $1::uuid AND s.analysis_run_id = $2::uuid
+   AND s.corpus_id = $3::uuid AND s.unit_id = $4
+   AND t.start_offset <= $5::bigint AND t.end_offset > $5::bigint
+ ORDER BY (t.end_offset >= $6::bigint) DESC, s.sentence_ordinal, t.token_ordinal
+ LIMIT 1
+`
+
+type FindLookupOccurrenceParams struct {
+	Owner       string
+	AnalysisRun string
+	Corpus      string
+	Unit        string
+	SpanStart   int64
+	SpanEnd     int64
+}
+
+type FindLookupOccurrenceRow struct {
+	SentenceOrdinal int64
+	TokenOrdinal    int64
+}
+
+// The analysed occurrence in the unit whose source span covers the start of
+// the span, preferring one that covers the whole span.
+func (q *Queries) FindLookupOccurrence(ctx context.Context, arg FindLookupOccurrenceParams) (FindLookupOccurrenceRow, error) {
+	row := q.db.QueryRow(ctx, findLookupOccurrence,
+		arg.Owner,
+		arg.AnalysisRun,
+		arg.Corpus,
+		arg.Unit,
+		arg.SpanStart,
+		arg.SpanEnd,
+	)
+	var i FindLookupOccurrenceRow
+	err := row.Scan(&i.SentenceOrdinal, &i.TokenOrdinal)
+	return i, err
+}
+
+const getBookCurrentAnalysisForLookups = `-- name: GetBookCurrentAnalysisForLookups :one
+SELECT analysis_run_id::text AS analysis_run_id, source_material_id::text AS source_material_id,
+       snapshot_id::text AS snapshot_id, corpus_id::text AS corpus_id
+  FROM current_analysis_identity
+ WHERE owner_id = $1::uuid AND book_id = $2::uuid
+`
+
+type GetBookCurrentAnalysisForLookupsParams struct {
+	Owner string
+	Book  string
+}
+
+type GetBookCurrentAnalysisForLookupsRow struct {
+	AnalysisRunID    string
+	SourceMaterialID string
+	SnapshotID       string
+	CorpusID         string
+}
+
+// The Book's current completed analysis, which Lookups resolve against.
+func (q *Queries) GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error) {
+	row := q.db.QueryRow(ctx, getBookCurrentAnalysisForLookups, arg.Owner, arg.Book)
+	var i GetBookCurrentAnalysisForLookupsRow
+	err := row.Scan(
+		&i.AnalysisRunID,
+		&i.SourceMaterialID,
+		&i.SnapshotID,
+		&i.CorpusID,
+	)
+	return i, err
+}
 
 const insertLookup = `-- name: InsertLookup :execrows
 
@@ -53,10 +198,43 @@ func (q *Queries) InsertLookup(ctx context.Context, arg InsertLookupParams) (int
 }
 
 const listBookLookups = `-- name: ListBookLookups :many
-SELECT l.document_digest, l.word, l.selection, l.context_before, l.context_after, l.looked_up_at, d.name AS device_name
+SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_before, l.context_after, l.looked_up_at, d.name AS device_name,
+       (r.lookup_id IS NOT NULL)::boolean AS tried,
+       CASE WHEN r.reason = 'no_text' AND EXISTS (
+                SELECT 1 FROM source_materials m
+                 WHERE m.owner_id = l.owner_id AND m.book_id = k.book_id AND m.current_snapshot_id IS NOT NULL)
+            THEN 'no_analysis' ELSE COALESCE(r.reason, '') END::text AS reason,
+       (r.lookup_id IS NOT NULL AND r.reason IS NULL)::boolean AS resolved,
+       COALESCE(r.span_start, 0)::bigint AS span_start,
+       COALESCE(r.span_end, 0)::bigint AS span_end,
+       COALESCE(r.unit_id, '')::text AS unit_id,
+       (t.owner_id IS NOT NULL)::boolean AS has_occurrence,
+       COALESCE(s.sentence_text, '')::text AS sentence_text,
+       COALESCE(s.start_offset, 0)::bigint AS sentence_start,
+       COALESCE(t.start_offset, 0)::bigint AS token_start,
+       COALESCE(t.end_offset, 0)::bigint AS token_end,
+       COALESCE(t.language, '')::text AS language,
+       COALESCE(t.canonical_lemma, '')::text AS canonical_lemma,
+       COALESCE(t.upos, '')::text AS upos,
+       COALESCE(t.dependency, '')::text AS dependency,
+       COALESCE(t.lexical_discriminator, '')::text AS lexical_discriminator,
+       COALESCE(t.headword, '')::text AS headword,
+       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
+       COALESCE(c.excluded, false)::boolean AS excluded
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   JOIN devices d ON d.owner_id = l.owner_id AND d.id = l.device_id
+  LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
+   AND r.analysis_run_id IS NOT DISTINCT FROM cai.analysis_run_id
+   AND r.reason IS DISTINCT FROM 'no_link'
+  LEFT JOIN corpus_sentences s ON s.owner_id = l.owner_id AND s.analysis_run_id = r.analysis_run_id
+   AND s.corpus_id = cai.corpus_id AND s.sentence_ordinal = r.sentence_ordinal
+  LEFT JOIN corpus_tokens t ON t.owner_id = l.owner_id AND t.analysis_run_id = r.analysis_run_id
+   AND t.corpus_id = cai.corpus_id AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
+  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
+   AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
+   AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
  WHERE l.owner_id = $1::uuid
    AND k.book_id = $2::uuid
  ORDER BY l.looked_up_at DESC, l.id
@@ -72,18 +250,43 @@ type ListBookLookupsParams struct {
 }
 
 type ListBookLookupsRow struct {
-	DocumentDigest string
-	Word           string
-	Selection      string
-	ContextBefore  string
-	ContextAfter   string
-	LookedUpAt     time.Time
-	DeviceName     string
+	ID                   string
+	DocumentDigest       string
+	Word                 string
+	Selection            string
+	ContextBefore        string
+	ContextAfter         string
+	LookedUpAt           time.Time
+	DeviceName           string
+	Tried                bool
+	Reason               string
+	Resolved             bool
+	SpanStart            int64
+	SpanEnd              int64
+	UnitID               string
+	HasOccurrence        bool
+	SentenceText         string
+	SentenceStart        int64
+	TokenStart           int64
+	TokenEnd             int64
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	Dependency           string
+	LexicalDiscriminator string
+	Headword             string
+	CorrectedLemma       string
+	Excluded             bool
 }
 
-// The Lookups of the Book's linked digests with the sending Device's name,
-// newest first. The caller asks for one row more than a page to know whether
-// another page follows.
+// The Lookups of the Book's linked digests with the sending Device's name and
+// the resolution made against the Book's current analysis, newest first. A
+// resolution made against another analysis is stale and is not joined, so its
+// Lookup reads as not tried yet. A "no text" resolution reads as "no analysis"
+// once the Book has text. A resolved Lookup carries its occurrence's
+// analyzer facts and any learner decision on it, so the caller applies
+// confirmed corrections and exclusions when it shows the Lookups. The caller
+// asks for one row more than a page to know whether another page follows.
 func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error) {
 	rows, err := q.db.Query(ctx, listBookLookups,
 		arg.Owner,
@@ -99,6 +302,7 @@ func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams
 	for rows.Next() {
 		var i ListBookLookupsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.DocumentDigest,
 			&i.Word,
 			&i.Selection,
@@ -106,6 +310,25 @@ func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams
 			&i.ContextAfter,
 			&i.LookedUpAt,
 			&i.DeviceName,
+			&i.Tried,
+			&i.Reason,
+			&i.Resolved,
+			&i.SpanStart,
+			&i.SpanEnd,
+			&i.UnitID,
+			&i.HasOccurrence,
+			&i.SentenceText,
+			&i.SentenceStart,
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.Dependency,
+			&i.LexicalDiscriminator,
+			&i.Headword,
+			&i.CorrectedLemma,
+			&i.Excluded,
 		); err != nil {
 			return nil, err
 		}
@@ -115,4 +338,263 @@ func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const listBookLookupsToResolve = `-- name: ListBookLookupsToResolve :many
+SELECT l.id::text AS id, l.word, l.selection, l.context_before, l.context_after
+  FROM lookups_to_resolve p
+  JOIN lookups l ON l.id = p.lookup_id
+ WHERE p.owner_id = $1::uuid AND p.book_id = $2::uuid
+ ORDER BY l.id
+`
+
+type ListBookLookupsToResolveParams struct {
+	Owner string
+	Book  string
+}
+
+type ListBookLookupsToResolveRow struct {
+	ID            string
+	Word          string
+	Selection     string
+	ContextBefore string
+	ContextAfter  string
+}
+
+// The Book's Lookups that are pending (the lookups_to_resolve view): none yet,
+// stale, or waiting for a link, the text or an analysis that may have arrived.
+func (q *Queries) ListBookLookupsToResolve(ctx context.Context, arg ListBookLookupsToResolveParams) ([]ListBookLookupsToResolveRow, error) {
+	rows, err := q.db.Query(ctx, listBookLookupsToResolve, arg.Owner, arg.Book)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBookLookupsToResolveRow{}
+	for rows.Next() {
+		var i ListBookLookupsToResolveRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Word,
+			&i.Selection,
+			&i.ContextBefore,
+			&i.ContextAfter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBookResolvedLookupOccurrences = `-- name: ListBookResolvedLookupOccurrences :many
+SELECT COALESCE(r.unit_id, '')::text AS unit_id,
+       t.start_offset::bigint AS token_start,
+       t.end_offset::bigint AS token_end,
+       t.language::text AS language,
+       t.canonical_lemma::text AS canonical_lemma,
+       t.upos::text AS upos,
+       t.dependency::text AS dependency,
+       t.lexical_discriminator::text AS lexical_discriminator,
+       COALESCE(t.headword, '')::text AS headword,
+       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
+       COALESCE(c.excluded, false)::boolean AS excluded
+  FROM lookups l
+  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
+  JOIN lookup_resolutions r ON r.lookup_id = l.id
+   AND r.analysis_run_id = cai.analysis_run_id AND r.reason IS NULL
+  JOIN corpus_tokens t ON t.owner_id = l.owner_id AND t.analysis_run_id = r.analysis_run_id
+   AND t.corpus_id = cai.corpus_id AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
+  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
+   AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
+   AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+ WHERE l.owner_id = $1::uuid
+   AND k.book_id = $2::uuid
+`
+
+type ListBookResolvedLookupOccurrencesParams struct {
+	Owner string
+	Book  string
+}
+
+type ListBookResolvedLookupOccurrencesRow struct {
+	UnitID               string
+	TokenStart           int64
+	TokenEnd             int64
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	Dependency           string
+	LexicalDiscriminator string
+	Headword             string
+	CorrectedLemma       string
+	Excluded             bool
+}
+
+// The occurrence each of the Book's Lookups resolved to against the Book's
+// current analysis, with the analyzer's facts and any learner decision on it, so
+// the caller counts the Lookups by effective vocabulary identity. A Lookup with
+// no resolution, an unresolved one or a stale one is not listed.
+func (q *Queries) ListBookResolvedLookupOccurrences(ctx context.Context, arg ListBookResolvedLookupOccurrencesParams) ([]ListBookResolvedLookupOccurrencesRow, error) {
+	rows, err := q.db.Query(ctx, listBookResolvedLookupOccurrences, arg.Owner, arg.Book)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBookResolvedLookupOccurrencesRow{}
+	for rows.Next() {
+		var i ListBookResolvedLookupOccurrencesRow
+		if err := rows.Scan(
+			&i.UnitID,
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.Dependency,
+			&i.LexicalDiscriminator,
+			&i.Headword,
+			&i.CorrectedLemma,
+			&i.Excluded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBooksWithLookupsToResolve = `-- name: ListBooksWithLookupsToResolve :many
+SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, count(*)::bigint AS pending, max(p.received_at)::timestamptz AS latest,
+       coalesce(max(p.current_run_id::text), '')::text AS analysis_run
+  FROM lookups_to_resolve p
+ GROUP BY p.owner_id, p.book_id
+ ORDER BY p.owner_id, p.book_id
+`
+
+type ListBooksWithLookupsToResolveRow struct {
+	OwnerID     string
+	BookID      string
+	Pending     int64
+	Latest      time.Time
+	AnalysisRun string
+}
+
+// The Books with a pending Lookup (the lookups_to_resolve view), with how many
+// there are and when the latest arrived: a revision that changes when another
+// Lookup arrives or the Book's analysis changes.
+func (q *Queries) ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error) {
+	rows, err := q.db.Query(ctx, listBooksWithLookupsToResolve)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBooksWithLookupsToResolveRow{}
+	for rows.Next() {
+		var i ListBooksWithLookupsToResolveRow
+		if err := rows.Scan(
+			&i.OwnerID,
+			&i.BookID,
+			&i.Pending,
+			&i.Latest,
+			&i.AnalysisRun,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSnapshotUnitTexts = `-- name: ListSnapshotUnitTexts :many
+SELECT unit_id, text
+  FROM source_material_units
+ WHERE owner_id = $1::uuid AND source_material_id = $2::uuid
+   AND snapshot_id = $3::uuid
+ ORDER BY unit_order
+`
+
+type ListSnapshotUnitTextsParams struct {
+	Owner    string
+	Source   string
+	Snapshot string
+}
+
+type ListSnapshotUnitTextsRow struct {
+	UnitID string
+	Text   string
+}
+
+// The text of each unit of the extracted snapshot, in reading order.
+func (q *Queries) ListSnapshotUnitTexts(ctx context.Context, arg ListSnapshotUnitTextsParams) ([]ListSnapshotUnitTextsRow, error) {
+	rows, err := q.db.Query(ctx, listSnapshotUnitTexts, arg.Owner, arg.Source, arg.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSnapshotUnitTextsRow{}
+	for rows.Next() {
+		var i ListSnapshotUnitTextsRow
+		if err := rows.Scan(&i.UnitID, &i.Text); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const putLookupResolution = `-- name: PutLookupResolution :exec
+INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, reason, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)
+SELECT l.id, $1::uuid, $2::text, $3::text,
+       $4::bigint, $5::bigint,
+       $6::bigint, $7::bigint
+  FROM lookups l
+ WHERE l.owner_id = $8::uuid AND l.id = $9::uuid
+ON CONFLICT (lookup_id) DO UPDATE
+   SET analysis_run_id = EXCLUDED.analysis_run_id, reason = EXCLUDED.reason, unit_id = EXCLUDED.unit_id,
+       span_start = EXCLUDED.span_start, span_end = EXCLUDED.span_end,
+       sentence_ordinal = EXCLUDED.sentence_ordinal, token_ordinal = EXCLUDED.token_ordinal,
+       resolved_at = now()
+`
+
+type PutLookupResolutionParams struct {
+	AnalysisRun     pgtype.UUID
+	Reason          pgtype.Text
+	Unit            pgtype.Text
+	SpanStart       pgtype.Int8
+	SpanEnd         pgtype.Int8
+	SentenceOrdinal pgtype.Int8
+	TokenOrdinal    pgtype.Int8
+	Owner           string
+	Lookup          string
+}
+
+// Stores the Lookup's resolution, replacing an earlier one. The owner scopes the
+// Lookup. An unresolved Lookup names a reason; a resolved one names the
+// analysis run, the unit, the span and the occurrence.
+func (q *Queries) PutLookupResolution(ctx context.Context, arg PutLookupResolutionParams) error {
+	_, err := q.db.Exec(ctx, putLookupResolution,
+		arg.AnalysisRun,
+		arg.Reason,
+		arg.Unit,
+		arg.SpanStart,
+		arg.SpanEnd,
+		arg.SentenceOrdinal,
+		arg.TokenOrdinal,
+		arg.Owner,
+		arg.Lookup,
+	)
+	return err
 }

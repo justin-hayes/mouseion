@@ -88,3 +88,33 @@ func lookupEmphasis(l domain.BookLookup) string {
 func lookupShowsWord(l domain.BookLookup) bool {
 	return l.Word != lookupEmphasis(l)
 }
+
+// lookupUnresolvedText says why a tried Lookup could not be tied to a word in the
+// Book's text. A Book with no text points to the way to get it.
+func lookupUnresolvedText(reason domain.LookupUnresolvedReason) string {
+	switch reason {
+	case domain.LookupNoText:
+		return "Needs the Book's text: add it to To Read"
+	case domain.LookupNoAnalysis:
+		return "Waiting for the Book's analysis"
+	case domain.LookupNoLink:
+		return "Not linked to a Book"
+	case domain.LookupAmbiguous:
+		return "Matches more than once in the Book's text"
+	default:
+		return "Not found in the Book's text"
+	}
+}
+
+// lookupWordText is the resolved word as the word list shows it: an imported
+// classical identity's citation headword, never its stored canonical key.
+func lookupWordText(identity domain.LookupIdentity) string {
+	return vocabularyBrowseRowLemma(identity.Language, domain.VocabularyBrowseRow{
+		CanonicalLemma: identity.CanonicalLemma, UPOS: identity.UPOS, Headword: identity.Headword,
+	})
+}
+
+// lookupWordURL is where the word list links the word: its Concordance.
+func lookupWordURL(identity domain.LookupIdentity) string {
+	return vocabularyConcordanceURL(identity.Language, identity.CanonicalLemma, identity.UPOS)
+}

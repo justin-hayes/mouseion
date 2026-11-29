@@ -92,6 +92,8 @@ type Store struct {
 	// what statistics know of each document.
 	pageVisits          []fixturePageVisit
 	statisticsDocuments []fixtureStatisticsDocument
+	// reanalyses counts, per owner and Book, the analyses published after the first.
+	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest
 	// bookTexts are the Books' analysed texts, for the chapter a Device position
 	// points into.

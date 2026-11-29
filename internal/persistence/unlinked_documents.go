@@ -100,6 +100,9 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 	if err := linkDocument(ctx, q, owner, digest, bookID, domain.LinkConfirmed); err != nil {
 		return err
 	}
+	if err := s.queueDigestLookupResolutions(ctx, tx, owner, digest); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

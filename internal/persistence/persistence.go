@@ -64,6 +64,10 @@ type PostgresStore struct {
 	// classicalLanguages maps a Reading-unit key to its classical language,
 	// recorded by manifest reconciliation.
 	classicalLanguages sync.Map
+	// enqueueLookupResolution queues the resolution of a Book's Lookups in the
+	// transaction of the write that made them resolvable (ADR 0010). Nil queues
+	// nothing, as in tests that run no resolve job.
+	enqueueLookupResolution LookupResolutionEnqueuer
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to

@@ -197,6 +197,9 @@ templ bookWordsResults(view bookWordsView) {
 								if row.BareLemmaWithNumberedSibling {
 									<small>the source gives no homograph number</small>
 								}
+								if row.LookedUpCount > 0 {
+									<small data-looked-up>{ fmt.Sprintf("looked up %d×", row.LookedUpCount) }</small>
+								}
 							</th><td><code>{ row.UPOS }</code></td><td>{ vocabularyBrowseOccurrenceCounts(row.VocabularyBrowseRow) }</td><td data-study-state>{ string(row.State) }</td></tr>
 						}
 						</tbody>

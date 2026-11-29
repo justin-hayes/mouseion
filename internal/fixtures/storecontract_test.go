@@ -473,6 +473,20 @@ func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest stri
 	h.store.kosyncProgress[key] = doc
 }
 
+func (h *contractHarness) SeedBookAnalysis(_ *testing.T, owner, bookID string) {
+	h.store.mu.Lock()
+	analysed := h.store.analysisGenerationLocked(owner, bookID) > 0
+	for i, book := range h.store.books {
+		if book.BookID == bookID {
+			h.store.books[i].Signals = analyzedSignals
+		}
+	}
+	h.store.mu.Unlock()
+	if analysed {
+		h.store.SeedReanalysis(owner, bookID) // another analysis of an analysed Book
+	}
+}
+
 func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()
@@ -537,4 +551,8 @@ func (h *contractHarness) BookReadingTime(owner, bookID string) (domain.BookRead
 
 func (h *contractHarness) BookReadingDays(owner, bookID string, offset, limit int) (domain.BookReadingDays, error) {
 	return h.store.BookReadingDays(context.Background(), owner, bookID, offset, limit)
+}
+
+func (h *contractHarness) ResolveBookLookups(owner, bookID string) error {
+	return h.store.ResolveBookLookups(context.Background(), owner, bookID)
 }

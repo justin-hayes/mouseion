@@ -53,6 +53,9 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 			receipt.Accepted++
 		}
 	}
+	if err := s.queueDigestLookupResolutions(ctx, tx, ownerID, batch.Digests()...); err != nil {
+		return domain.LookupReceipt{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.LookupReceipt{}, err
 	}
@@ -70,11 +73,15 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 	if page.More {
 		rows = rows[:limit]
 	}
+	structure, err := bookLookupStructure(ctx, s.pool, ownerID, bookID)
+	if err != nil {
+		return domain.BookLookupsPage{}, err
+	}
 	for _, row := range rows {
 		page.Lookups = append(page.Lookups, domain.BookLookup{
 			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
 			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
-			DeviceName: row.DeviceName,
+			DeviceName: row.DeviceName, Resolution: lookupResolution(structure, row),
 		})
 	}
 	return page, nil
