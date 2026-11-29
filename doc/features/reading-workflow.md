@@ -110,10 +110,12 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   (a manual entry is cut off instead), and it keeps KOReader's progress string.
   A device report never supplies the remembered page count.
   Nothing here changes disposition, the Current reading or Reading history.
-- **Chapter.** When the latest report is a device report, Book detail adds "in
-  <chapter>" between the percentage and the source wording ("43% · in Zweites
-  Kapitel · from Palma, 2 hours ago"). The chapter is worked out each time Book
-  detail is read and is never stored; Reading's list entries never load it. It
+- **Chapter.** When the latest report is a device report, Book detail and the
+  Current reading hero add "in <chapter>" between the percentage and the source
+  wording ("43% · in Zweites Kapitel · from Palma, 2 hours ago"). The chapter
+  is worked out each time Book detail or the Current reading is read and is
+  never stored; it is loaded only for the Current reading's Book, and
+  Reading's list entries never load it. It
   appears only when the report's Document digest equals the Document digest of
   the content revision the Book's current analysis was built from, and the
   report's progress is a KOReader xpointer into a spine item
