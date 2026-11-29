@@ -18,7 +18,8 @@ type fixtureHighlight struct {
 // RecordHighlights stores the batch's Highlights as the Postgres store does: one
 // Highlight per owner, digest and key, a later one replacing it but for the created time and the Device. The batch's
 // documents are registered first. A dismissed digest's Highlights are dropped
-// and counted as accepted. Deletes are validated and ignored until #2899.
+// and counted as accepted. Deletes follow the upserts and count only the
+// Highlights they remove.
 func (s *Store) RecordHighlights(_ context.Context, owner, deviceID string, batch domain.HighlightBatch, at time.Time) (domain.HighlightReceipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -43,6 +44,15 @@ func (s *Store) RecordHighlights(_ context.Context, owner, deviceID string, batc
 		}
 		if !replaced {
 			s.highlights = append(s.highlights, stored)
+		}
+	}
+	for _, d := range batch.Deletes {
+		for i, existing := range s.highlights {
+			if existing.owner == owner && existing.highlight.Digest == d.Digest && existing.highlight.Key == d.Key {
+				s.highlights = append(s.highlights[:i], s.highlights[i+1:]...)
+				receipt.Deleted++
+				break
+			}
 		}
 	}
 	return receipt, nil

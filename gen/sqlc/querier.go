@@ -132,6 +132,9 @@ type Querier interface {
 	DeleteCurrentLibraryFile(ctx context.Context, arg DeleteCurrentLibraryFileParams) (string, error)
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
+	// Removes one Highlight of the owner's by digest and key; none stored removes
+	// nothing.
+	DeleteHighlight(ctx context.Context, arg DeleteHighlightParams) (int64, error)
 	// Withdraws the Book's latest Position report when it is manual, in one
 	// statement so a concurrent entry cannot make it delete an older report.
 	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)

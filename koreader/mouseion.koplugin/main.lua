@@ -289,7 +289,8 @@ function Mouseion:captureLookup(word)
     }
 end
 
---- The Highlight events a document's annotations make, or nil when the open
+--- The Highlight events a document's annotations make (an upsert for each new
+--- or changed one, a delete for each one gone), or nil when the open
 --- document is not an EPUB with a partial MD5 in its settings.
 function Mouseion:captureHighlights()
     local document = self.ui.document
@@ -306,7 +307,14 @@ function Mouseion:captureHighlights()
     local annotations = self.ui.annotation and self.ui.annotation.annotations
     local snapshot = (self.settings:readTable(self:highlightsKey()) or {})[digest]
     local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
-    return Highlights.newEvents(annotations, info, snapshot, queued)
+    if type(annotations) ~= "table" then
+        return nil
+    end
+    local events = Highlights.newEvents(annotations, info, snapshot, queued)
+    for _, event in ipairs(Highlights.deleteEvents(annotations, info, snapshot, queued)) do
+        table.insert(events, event)
+    end
+    return events
 end
 
 --- The key the snapshot of sent Highlights is kept under: per server and

@@ -17,7 +17,9 @@ import (
 // Unlinked. A Highlight of a dismissed digest is dropped and counted as
 // accepted, so the plugin does not resend it. Highlights need no Document
 // link: they follow the digest, so unlinking moves no data. The batch's
-// deletes are applied by #2899; until then they are validated and ignored.
+// deletes follow its upserts, so an upsert and a delete of one key in a batch
+// leave nothing; a delete counts only a Highlight it removed, so one of an
+// absent Highlight is a no-op.
 func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID string, batch domain.HighlightBatch, at time.Time) (receipt domain.HighlightReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -45,6 +47,13 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 			}
 		}
 		receipt.Upserted++
+	}
+	for _, d := range batch.Deletes {
+		removed, err := q.DeleteHighlight(ctx, sqlcgen.DeleteHighlightParams{Owner: ownerID, Document: d.Digest, Key: d.Key})
+		if err != nil {
+			return domain.HighlightReceipt{}, err
+		}
+		receipt.Deleted += int(removed)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.HighlightReceipt{}, err

@@ -10,6 +10,27 @@ import (
 	"time"
 )
 
+const deleteHighlight = `-- name: DeleteHighlight :execrows
+DELETE FROM highlights
+ WHERE owner_id = $1::uuid AND document_digest = $2 AND key = $3
+`
+
+type DeleteHighlightParams struct {
+	Owner    string
+	Document string
+	Key      string
+}
+
+// Removes one Highlight of the owner's by digest and key; none stored removes
+// nothing.
+func (q *Queries) DeleteHighlight(ctx context.Context, arg DeleteHighlightParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteHighlight, arg.Owner, arg.Document, arg.Key)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listBookHighlights = `-- name: ListBookHighlights :many
 SELECT h.document_digest, h.key, h.created_at, h.updated_at, h.pos0, h.pos1, h.text, h.text_edited,
        h.note, h.chapter, h.drawer, h.color, d.name AS device_name

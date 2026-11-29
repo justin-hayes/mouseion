@@ -463,6 +463,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, titleAmbiguityScenarios()...)
 	scenarios = append(scenarios, lookupScenarios()...)
 	scenarios = append(scenarios, highlightScenarios()...)
+	scenarios = append(scenarios, highlightDeleteScenarios()...)
 	scenarios = append(scenarios, pageVisitScenarios()...)
 	scenarios = append(scenarios, pluginDocumentScenarios()...)
 	scenarios = append(scenarios, statisticsDocumentScenarios()...)
