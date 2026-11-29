@@ -219,12 +219,27 @@ func TestStudyDueChipLeavesOutPausedLanguages(t *testing.T) {
 	pause("it", domain.StudyStatusMaintaining)
 	count, _ := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
 	assert.Equal(t, 3, count, "Maintaining counts")
-
-	pause("it", domain.StudyStatusPaused)
-	pause("de", domain.StudyStatusPaused)
 	_, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
-	assert.False(t, ok, "the chip is absent when only Paused languages have reviews due")
-	assert.Equal(t, http.StatusOK, getAs(t, s.h, "/it/study", s.cookies).Code, "a Paused language's Today still opens")
+	assert.True(t, ok)
+}
+
+func TestPausedLanguageTodayStillServesReviewsAndLeavesTheChip(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	today := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	count, ok := dueChip(t, today)
+	require.True(t, ok)
+	require.Equal(t, 2, count)
+
+	require.NoError(t, s.h.services.Store.Study.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
+	today = getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Equal(t, 2, todayRemaining(t, today), "a Paused language's Today still serves its due reviews")
+	_, ok = dueChip(t, today)
+	assert.False(t, ok, "its own chip is absent while only Paused languages have reviews due")
+	_, ok = dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	assert.False(t, ok)
+	assert.Contains(t, getAs(t, s.h, "/study", s.cookies).Body.String(), "2 reviews due", "the overview row keeps its count")
 }
 
 func TestStudyDueCountReportsADatabaseFailure(t *testing.T) {

@@ -1378,6 +1378,9 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
   border-top: 1px solid var(--mouseion-color-border);
   padding: var(--mouseion-space-3) 0;
 }
+.study-overview__paused + .study-overview__row {
+  border-top: 1px solid var(--mouseion-color-border);
+}
 .study-overview__paused summary {
   min-height: 2.75rem;
   color: var(--mouseion-color-text-muted);
