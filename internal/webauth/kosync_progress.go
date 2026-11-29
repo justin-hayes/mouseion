@@ -80,8 +80,11 @@ func (k kosyncProgress) getProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	document := r.PathValue("document")
+	// The reference server's get_progress refuses a document that is not a
+	// valid key with 403 and error 2004; a digest that could never have been
+	// pushed gets the same answer.
 	if !domain.KosyncDocumentReadable(document) {
-		writeDeviceJSON(w, http.StatusOK, struct{}{})
+		writeDeviceJSON(w, http.StatusForbidden, kosyncErrors[domain.KosyncDocumentMissing])
 		return
 	}
 	progress, err := k.store.KosyncProgress(r.Context(), identity.OwnerID, document)

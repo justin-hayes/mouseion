@@ -3,6 +3,12 @@
 -- superseded. Ambiguity is computed here, never stored. Every query is scoped
 -- to the owner.
 
+-- "Books carrying this digest" (source_materials joined to
+-- source_content_revisions on the digest, book_id not null) is written out in
+-- ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+-- sqlc has no way to share a fragment between queries short of a view, which
+-- needs a migration, so the three copies stay and must change together.
+
 -- name: ListAmbiguousDocumentCandidates :many
 -- The owner's undismissed, unlinked pushed digests that several Books carry,
 -- one row per carrying Book, newest push first.

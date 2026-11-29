@@ -552,3 +552,11 @@ func (h *postgresHarness) DismissUnlinkedDocument(owner, digest string, at time.
 func (h *postgresHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
 	return h.store.LinkUnlinkedDocument(h.ctx, owner, digest, bookID)
 }
+
+func (h *postgresHarness) ListAmbiguousDocuments(owner string) ([]domain.AmbiguousDocument, error) {
+	return h.store.ListAmbiguousDocuments(h.ctx, owner)
+}
+
+func (h *postgresHarness) ResolveAmbiguousDocument(owner, digest, bookID string) error {
+	return h.store.ResolveAmbiguousDocument(h.ctx, owner, digest, bookID)
+}

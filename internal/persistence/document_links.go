@@ -41,6 +41,29 @@ func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID
 	return linkDocument(ctx, q, owner, digest, books[0], domain.LinkAutomatic)
 }
 
+// lockDocumentAndBook takes the row locks every writer of a Document link
+// takes, in one order: the pushed kosync_documents row first, then the Book
+// row. A push already holds its Document row when it adds a report of the
+// Book, so a writer that locked the Book first could deadlock with it. Link,
+// resolve, unlink and dismiss all go through here. undismissedOnly refuses a
+// digest with no undismissed push as ErrNotFound; otherwise any push row is
+// locked, and none is fine. An empty bookID locks no Book (dismiss).
+func lockDocumentAndBook(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string, undismissedOnly bool) error {
+	if undismissedOnly {
+		if _, err := q.LockUndismissedKosyncDocument(ctx, sqlcgen.LockUndismissedKosyncDocumentParams{Owner: owner, Document: digest}); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+	} else if _, err := q.LockKosyncDocuments(ctx, sqlcgen.LockKosyncDocumentsParams{Owner: owner, Document: digest}); err != nil {
+		return err
+	}
+	if bookID == "" {
+		return nil
+	}
+	return lockBookForUpdate(ctx, q, owner, bookID)
+}
+
 // linkDocument links the owner's Document digest to the Book and records the
 // digest's stored push, if any, as the Book's report at the push's own time.
 // A digest that is already linked keeps its link and gets no report. Callers

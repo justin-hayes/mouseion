@@ -49,12 +49,7 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 	q := sqlcgen.New(tx)
 	// The Document row lock serializes this link with a push and with another
 	// link of the same digest, so the checks below describe one state.
-	if _, err := q.LockUndismissedKosyncDocument(ctx, sqlcgen.LockUndismissedKosyncDocumentParams{Owner: owner, Document: digest}); errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	} else if err != nil {
-		return err
-	}
-	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
+	if err := lockDocumentAndBook(ctx, q, owner, digest, bookID, true); err != nil {
 		return err
 	}
 	inReading, err := q.BookInOwnersReading(ctx, sqlcgen.BookInOwnersReadingParams{Owner: owner, Book: bookID})
@@ -96,9 +91,7 @@ func (s *PostgresStore) DismissUnlinkedDocument(ctx context.Context, owner, dige
 	q := sqlcgen.New(tx)
 	// The Document row lock waits for a push or link in flight, so the link
 	// check and the update describe one state.
-	if _, err := q.LockUndismissedKosyncDocument(ctx, sqlcgen.LockUndismissedKosyncDocumentParams{Owner: owner, Document: digest}); errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	} else if err != nil {
+	if err := lockDocumentAndBook(ctx, q, owner, digest, "", true); err != nil {
 		return err
 	}
 	affected, err := q.DismissKosyncDocument(ctx, sqlcgen.DismissKosyncDocumentParams{

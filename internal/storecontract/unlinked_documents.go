@@ -25,6 +25,15 @@ type UnlinkedDocumentStore interface {
 	// domain.ErrNotFound refuses a digest nothing was pushed for, another
 	// owner's, a linked one and one already dismissed.
 	DismissUnlinkedDocument(owner, digest string, at time.Time) error
+	// ListAmbiguousDocuments lists the owner's undismissed pushed Documents
+	// with no link that several of the owner's Books carry, each with those
+	// Books, newest push first.
+	ListAmbiguousDocuments(owner string) ([]domain.AmbiguousDocument, error)
+	// ResolveAmbiguousDocument links the ambiguous digest to the Book the
+	// learner chose. domain.ErrNotFound refuses a digest nothing was pushed for,
+	// a dismissed one, one fewer than two Books carry and a Book that does not
+	// carry it; domain.ErrDocumentAlreadyLinked refuses a linked digest.
+	ResolveAmbiguousDocument(owner, digest, bookID string) error
 }
 
 const otherKosyncDigest = "ffffffffffffffffffffffffffffffff"
