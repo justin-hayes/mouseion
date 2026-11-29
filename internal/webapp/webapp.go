@@ -156,6 +156,12 @@ type CalibreLibrariesStore interface {
 	RevokeCalibreLibrary(context.Context, string, string) error
 }
 
+// BookPushProvenanceStore reads which Calibre library pushed a Book. A nil
+// store leaves Book detail without the Pushed from line.
+type BookPushProvenanceStore interface {
+	BookPushProvenance(ctx context.Context, owner, bookID string) (domain.BookPushProvenance, bool, error)
+}
+
 // JobsStore provides the one Book preparation list the jobs surface shows.
 type JobsStore interface {
 	ListBookPreparationJobs(context.Context, string) ([]domain.BookPreparationJob, error)
@@ -178,6 +184,7 @@ type StoreDependencies struct {
 	Study            StudyStore
 	Devices          DevicesStore
 	CalibreLibraries CalibreLibrariesStore
+	PushProvenance   BookPushProvenanceStore
 }
 
 type csrfFailureContextKey struct{}

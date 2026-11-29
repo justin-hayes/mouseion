@@ -64,6 +64,7 @@ SET media_type = EXCLUDED.media_type, width = EXCLUDED.width, height = EXCLUDED.
 -- First success selects (ADR 0077): every Book aliasing the entry selects it
 -- once its image is available, unless it already selects an available image.
 -- A selection whose entry has no image yet gives way to an available one.
+-- A pushed Book is skipped: pushes alone own its cover (ADR 0144).
 INSERT INTO book_covers (owner_id, book_id, selected_connection_id, selected_source_identifier, updated_at)
 SELECT a.owner_id, a.book_id, a.connection_id, a.value, now()
 FROM book_aliases AS a
@@ -73,6 +74,10 @@ WHERE a.owner_id = sqlc.arg('owner')
   AND a.connection_id = sqlc.arg('connection')
   AND a.namespace = 'source_identifier'
   AND a.value = sqlc.arg('entry_identifier')
+  AND NOT EXISTS (
+    SELECT 1 FROM book_push_provenance AS p
+    WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id
+  )
 ON CONFLICT (owner_id, book_id) DO UPDATE
 SET selected_connection_id = EXCLUDED.selected_connection_id,
     selected_source_identifier = EXCLUDED.selected_source_identifier,

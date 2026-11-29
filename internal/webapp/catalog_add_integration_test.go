@@ -117,8 +117,10 @@ func newCatalogueAddFixture(t *testing.T) catalogueAddFixture {
 	syncService := cataloguesync.NewService(cataloguesync.StoreDependencies{Connections: store, Catalogue: store, Statuses: store}, nil, opdsService, readyGerman())
 	recorder := &recordingAnalysis{}
 	acquisition := &recordingEPUBAcquisition{}
+	deps := storeDependencies(store)
+	deps.PushProvenance = store
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
 		OPDS: opdsService, Analysis: recorder, EPUBAcquisition: acquisition, CatalogueSync: syncService,
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
@@ -230,4 +232,56 @@ func TestCatalogueAddNeverChangesTheStoredStudyLanguage(t *testing.T) {
 	stored, err := fixture.store.GetStoredActiveStudyLanguage(ctx, fixture.owner.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "it", stored, "adding a German Book leaves the study-language context alone (ADR 0129)")
+}
+
+// markPushed makes the Book a pushed one with the given title and author, as a
+// push from the named Calibre library does.
+func (f catalogueAddFixture) markPushed(t *testing.T, bookID, library, title, author string) {
+	t.Helper()
+	ctx := context.Background()
+	created, err := f.store.CreateCalibreLibrary(ctx, f.owner.ID, library, "calibre-"+bookID[:8], "key-hash")
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(ctx, `UPDATE books SET title=$3, author=$4 WHERE owner_id=$1 AND id=$2`, f.owner.ID, bookID, title, author)
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(ctx, `INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id, pushed_at) VALUES ($1,$2,$3,'2026-03-04T10:00:00Z')`, f.owner.ID, bookID, created.ID)
+	require.NoError(t, err)
+}
+
+func (f catalogueAddFixture) removeBook(t *testing.T, bookID string) {
+	t.Helper()
+	require.NoError(t, f.store.RemoveBookFromMyBooks(context.Background(), f.owner.ID, bookID))
+}
+
+func TestCatalogueAddKeepsAPushedBooksTitleAndAuthor(t *testing.T) {
+	fixture := newCatalogueAddFixture(t)
+	ctx := context.Background()
+	added, err := fixture.store.AddCatalogueEntry(ctx, fixture.owner.ID, fixture.connection.ID, "add-entry")
+	require.NoError(t, err)
+	fixture.markPushed(t, added.Book.ID, "Study Calibre", "Pushed Title", "Pushed Author")
+	fixture.removeBook(t, added.Book.ID)
+
+	restored := fixture.add(t)
+	require.Equal(t, http.StatusSeeOther, restored.Code, restored.Body.String())
+
+	detail, err := fixture.store.GetBookDetail(ctx, fixture.owner.ID, added.Book.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Pushed Title", detail.Book.Title)
+	assert.Equal(t, "Pushed Author", detail.Book.Author)
+	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "Add still restores the To Read intent")
+}
+
+func TestBookDetailNamesTheCalibreLibraryThatPushedTheBook(t *testing.T) {
+	fixture := newCatalogueAddFixture(t)
+	ctx := context.Background()
+	added, err := fixture.store.AddCatalogueEntry(ctx, fixture.owner.ID, fixture.connection.ID, "add-entry")
+	require.NoError(t, err)
+
+	unpushed := perform(t, fixture.handler, http.MethodGet, bookDetailURL(added.Book.ID), nil, fixture.cookies)
+	require.Equal(t, http.StatusOK, unpushed.Code, unpushed.Body.String())
+	assert.NotContains(t, unpushed.Body.String(), "Pushed from")
+
+	fixture.markPushed(t, added.Book.ID, "Study Calibre", "Pushed Title", "Pushed Author")
+	pushed := perform(t, fixture.handler, http.MethodGet, bookDetailURL(added.Book.ID), nil, fixture.cookies)
+	require.Equal(t, http.StatusOK, pushed.Code, pushed.Body.String())
+	assert.Contains(t, pushed.Body.String(), "<strong>Pushed from</strong> Study Calibre, <time datetime=\"2026-03-04\">March 4, 2026</time>")
 }
