@@ -53,8 +53,8 @@ introduced. The pilot runs for about eight weeks on German.
 `/study` lists every study language the learner has, in language-name order for
 now, each a link to that language's Today at `/{language}/study`. A row shows the
 reviews still due today in that language, counted by the rule Today and the
-Study tab's due chip count by (the chip is the sum of these rows), or **Done** when none are. A language Study does
-not serve yet comes last, with no count and no link, marked "Study not
+Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
+not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
 available yet". A served row also shows the New-word batches still on offer
 today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
@@ -62,7 +62,7 @@ it, and before the reviews are finished it is the figure on offer after them.
 A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
 words (Paused)" instead.
 Each served row shows the language's Study status and a control to change it
-(see Study status below); the order is by name until Study priority arrives. When the due counts cannot be read, the rows and links
+(see Study status below); the order is by name until Study priority arrives, except that Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
@@ -86,7 +86,15 @@ nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
 and a chosen status is kept when the language's last Book is removed and is there
 when a Book of that language returns. A language Study does not serve has no
-control and refuses a status. Choosing a status changes nothing else.
+control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once.
+
+A **Paused** language moves into a group at the end of the overview, after the
+other served languages and before those Study does not serve. The group is
+collapsed and says how many languages it holds; each Paused row inside it still
+shows its own due count and status control. A Paused language's reviews still
+fall due, its Today still opens and serves them, and the Study tab's due chip
+leaves it out: the chip is the total over Acquiring and Maintaining languages,
+and is absent when only Paused languages have reviews due.
 
 ## Today
 
@@ -225,6 +233,10 @@ word.
   opened Study for it yet. The first open is then usually instant. The window
   is the same, so a trigger costs at most about one day's maximum offer of
   provider calls, and nothing is sent without configuration and consent.
+- Preparation follows the language's Study status. Under Maintaining or Paused
+  no new-word material is prepared, Boosted words included; re-introduction and
+  Fluency material still are. Every trigger still queues planning, and planning
+  decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.

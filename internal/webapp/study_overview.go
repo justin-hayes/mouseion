@@ -69,15 +69,45 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(a, b studyOverviewRow) int {
-		if a.Available != b.Available {
-			if a.Available {
-				return -1
-			}
-			return 1
+		if rank := studyOverviewRank(a); rank != studyOverviewRank(b) {
+			return cmp.Compare(rank, studyOverviewRank(b))
 		}
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), cmp.Compare(a.Language, b.Language))
 	})
 	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), rows, studyStatusNotice(r.URL.Query(), rows)))
+}
+
+// studyOverviewRank orders the overview's groups: served languages that are not
+// Paused, then Paused ones, then languages Study does not serve.
+func studyOverviewRank(row studyOverviewRow) int {
+	switch {
+	case !row.Available:
+		return 2
+	case row.Status == domain.StudyStatusPaused:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// studyOverviewGroups splits sorted rows into the groups the page shows.
+func studyOverviewGroups(rows []studyOverviewRow) (active, paused, unserved []studyOverviewRow) {
+	for _, row := range rows {
+		switch studyOverviewRank(row) {
+		case 0:
+			active = append(active, row)
+		case 1:
+			paused = append(paused, row)
+		default:
+			unserved = append(unserved, row)
+		}
+	}
+	return active, paused, unserved
+}
+
+// studyOverviewPaused is the Paused group's summary.
+func studyOverviewPaused(count int) string {
+	return strconv.Itoa(count) + " paused"
 }
 
 // studyOverviewBatchesLeft reads the day's ledger and the language's progress,

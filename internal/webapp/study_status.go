@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -11,7 +12,7 @@ import (
 )
 
 // setStudyStatus records the Study status the learner chose for a study
-// language on the Study overview (ADR 0145). It changes nothing else. A language Study does not
+// language on the Study overview (ADR 0145). It changes no progress or material, and choosing Acquiring queues planning. A language Study does not
 // serve, or that is not one of the learner's study languages, is refused: a
 // status never adds a study language.
 func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +42,13 @@ func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
 	if err := h.services.Store.Study.SetStudyLanguageStatus(r.Context(), owner, language, status, h.now()); err != nil {
 		fail(w, err)
 		return
+	}
+	if status == domain.StudyStatusAcquiring && h.services.Study != nil {
+		// Back to Acquiring: plan new words at once, as opening Today does.
+		// Best effort, as on the page: the status is already saved.
+		if err := h.services.Study.EnqueueStudyPreparation(r.Context(), owner, language); err != nil {
+			log.Printf("mouseion: enqueue study preparation: %v", err)
+		}
 	}
 	redirect(w, r, "/study?"+url.Values{"status_language": {language}, "status": {string(status)}}.Encode())
 }

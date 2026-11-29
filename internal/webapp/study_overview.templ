@@ -16,39 +16,59 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, 
 			</div>
 		} else {
 			<ul id="study-overview" class="study-overview" role="list">
-				for _, row := range rows {
-					<li class="study-overview__row" data-language={ row.Language }>
-						if row.Available {
-							<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
-								<span class="study-overview__language">{ row.Label }</span>
-								<span class="study-overview__due">{ studyOverviewDue(row) }</span>
-								<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft, row.Status) }</span>
-							</a>
-							<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ row.Label + " Study status: " + row.Status.Label() }>
-								<input type="hidden" name="csrf_token" value={ csrf }/>
-								<input type="hidden" name="language" value={ row.Language }/>
-								for _, status := range domain.StudyStatuses() {
-									<button
-										class={ "button", templ.KV("button--outline", status != row.Status) }
-										type="submit"
-										name="status"
-										value={ string(status) }
-										if status == row.Status {
-											aria-pressed="true"
-											disabled
-										} else {
-											aria-pressed="false"
-										}
-									>{ status.Label() }</button>
+				{{ active, paused, unserved := studyOverviewGroups(rows) }}
+				for _, row := range active {
+					@studyOverviewItem(row, csrf)
+				}
+				if len(paused) > 0 {
+					<li class="study-overview__paused" data-group="paused">
+						<details>
+							<summary>{ studyOverviewPaused(len(paused)) }</summary>
+							<ul role="list" class="study-overview">
+								for _, row := range paused {
+									@studyOverviewItem(row, csrf)
 								}
-							</form>
-						} else {
-							<span class="study-overview__language">{ row.Label }</span>
-							<span class="study-overview__due">Study not available yet</span>
-						}
+							</ul>
+						</details>
 					</li>
+				}
+				for _, row := range unserved {
+					@studyOverviewItem(row, csrf)
 				}
 			</ul>
 		}
 	}
+}
+
+templ studyOverviewItem(row studyOverviewRow, csrf string) {
+	<li class="study-overview__row" data-language={ row.Language }>
+		if row.Available {
+			<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
+				<span class="study-overview__language">{ row.Label }</span>
+				<span class="study-overview__due">{ studyOverviewDue(row) }</span>
+				<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft, row.Status) }</span>
+			</a>
+			<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ row.Label + " Study status: " + row.Status.Label() }>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<input type="hidden" name="language" value={ row.Language }/>
+				for _, status := range domain.StudyStatuses() {
+					<button
+						class={ "button", templ.KV("button--outline", status != row.Status) }
+						type="submit"
+						name="status"
+						value={ string(status) }
+						if status == row.Status {
+							aria-pressed="true"
+							disabled
+						} else {
+							aria-pressed="false"
+						}
+					>{ status.Label() }</button>
+				}
+			</form>
+		} else {
+			<span class="study-overview__language">{ row.Label }</span>
+			<span class="study-overview__due">Study not available yet</span>
+		}
+	</li>
 }
