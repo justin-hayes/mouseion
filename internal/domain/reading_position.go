@@ -10,12 +10,14 @@ import (
 )
 
 // PositionSource is where a Position report came from: the learner's own entry,
-// or the progress a Device pushed through KOReader's kosync.
+// the progress a Device pushed through KOReader's kosync, or the last Page
+// visit of a Reading day in the statistics a Device sent.
 type PositionSource string
 
 const (
 	PositionSourceManual       PositionSource = "manual"
 	PositionSourceProgressSync PositionSource = "progress_sync"
+	PositionSourceStatistics   PositionSource = "statistics"
 )
 
 // ReadingPosition is a Book's latest known place in it: its latest Position
@@ -28,8 +30,8 @@ type ReadingPosition struct {
 	// percentage entry.
 	Place  *PagePlace
 	Source PositionSource
-	// DeviceName is the name of the Device that pushed a progress_sync report,
-	// empty for a manual one.
+	// DeviceName is the name of the Device that pushed a progress_sync report or
+	// sent a statistics one, empty for a manual one.
 	DeviceName string
 	RecordedAt time.Time
 	// Chapter is the unit of the Book's analysed text a Device report points

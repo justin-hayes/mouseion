@@ -29,7 +29,8 @@ templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPosit
 // the page and page count when the learner entered them, the chapter a Device
 // report points into when it can be told ("in Zweites Kapitel"), and where it
 // came from: the date and "entered by you" for a manual entry, the Device and
-// how long ago it pushed for a device report.
+// how long ago it pushed for a device report, and the Device and how long ago
+// its statistics ended the day's last visit for a statistics report.
 templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 	if position == nil {
 		<p class="reading-position__summary" data-reading-position="none">No position yet</p>
@@ -44,6 +45,8 @@ templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 			}
 			if position.Source == domain.PositionSourceProgressSync {
 				· from { devicePositionName(position) }, <time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
+			} else if position.Source == domain.PositionSourceStatistics {
+				· from { devicePositionName(position) } statistics, <time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
 			} else {
 				· entered <time datetime={ position.RecordedAt.Format("2006-01-02") }>{ position.RecordedAt.Format("January 2, 2006") }</time>
 				if position.Source == domain.PositionSourceManual {

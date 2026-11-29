@@ -20,8 +20,9 @@ import (
 // Lookups, so a document seen only through statistics is listed as Unlinked. A
 // digest the owner dismissed keeps no statistics document, and its visits are
 // dropped and counted as accepted, so the plugin does not resend them. Visits need
-// no Document link: they follow the
-// digest, so unlinking moves no data.
+// no Document link: they follow the digest, so unlinking moves no data. Once the
+// visits are stored, each Reading day they touch of a linked digest gets its
+// statistics Position report, replacing the day's earlier one.
 func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID string, batch domain.PageVisitBatch, at time.Time) (receipt domain.PageVisitReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -40,27 +41,12 @@ func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID 
 	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
-	for _, v := range batch.Visits {
-		drop, err := digestDismissed(ctx, q, dismissed, ownerID, v.Digest)
-		if err != nil {
-			return domain.PageVisitReceipt{}, err
-		}
-		if drop {
-			receipt.Accepted++
-			continue
-		}
-		stored, err := q.InsertPageVisit(ctx, sqlcgen.InsertPageVisitParams{
-			Owner: ownerID, Document: v.Digest, Device: deviceID, Page: v.Page, TotalPages: v.TotalPages,
-			StartedAt: v.Start, DurationSeconds: v.Duration, ReceivedAt: at,
-		})
-		if err != nil {
-			return domain.PageVisitReceipt{}, err
-		}
-		if stored == 0 {
-			receipt.Duplicates++
-		} else {
-			receipt.Accepted++
-		}
+	stored, err := storePageVisits(ctx, q, dismissed, ownerID, deviceID, batch.Visits, at, &receipt)
+	if err != nil {
+		return domain.PageVisitReceipt{}, err
+	}
+	if err := replaceStatisticsPositions(ctx, q, ownerID, stored); err != nil {
+		return domain.PageVisitReceipt{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.PageVisitReceipt{}, err
@@ -136,4 +122,35 @@ func undismissedDocuments(ctx context.Context, q *sqlcgen.Queries, dismissed map
 		}
 	}
 	return kept, nil
+}
+
+// storePageVisits inserts the visits of digests the owner has not dismissed and
+// counts them into the receipt. It returns the visits it stored, not the
+// duplicates or the dropped.
+func storePageVisits(ctx context.Context, q *sqlcgen.Queries, dismissed map[string]bool, owner, deviceID string, visits []domain.PageVisit, at time.Time, receipt *domain.PageVisitReceipt) ([]domain.PageVisit, error) {
+	var stored []domain.PageVisit
+	for _, v := range visits {
+		drop, err := digestDismissed(ctx, q, dismissed, owner, v.Digest)
+		if err != nil {
+			return nil, err
+		}
+		if drop {
+			receipt.Accepted++
+			continue
+		}
+		inserted, err := q.InsertPageVisit(ctx, sqlcgen.InsertPageVisitParams{
+			Owner: owner, Document: v.Digest, Device: deviceID, Page: v.Page, TotalPages: v.TotalPages,
+			StartedAt: v.Start, DurationSeconds: v.Duration, ReceivedAt: at,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if inserted == 0 {
+			receipt.Duplicates++
+		} else {
+			receipt.Accepted++
+			stored = append(stored, v)
+		}
+	}
+	return stored, nil
 }

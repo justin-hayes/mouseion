@@ -23,6 +23,9 @@ type fixturePositionReport struct {
 	// digest and progress are the Document digest and KOReader progress string
 	// of a device report, empty for a manual one.
 	digest, progress string
+	// readingDay is the Reading day (YYYY-MM-DD) of a statistics report, empty
+	// for any other.
+	readingDay string
 }
 
 // RecordManualPosition records the learner's own Position report for a Book in

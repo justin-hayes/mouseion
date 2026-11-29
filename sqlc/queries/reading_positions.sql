@@ -53,3 +53,20 @@ SELECT EXISTS (
     JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
     WHERE d.owner_id = sqlc.arg('owner')::uuid AND d.book_id = sqlc.arg('book')::uuid
 );
+
+-- name: InsertStatisticsPositionReport :exec
+-- Records the Reading day's statistics Position report of the Book, from the
+-- Device that sent the day's last Page visit.
+INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, reading_day)
+VALUES (sqlc.arg('owner')::uuid, sqlc.arg('book')::uuid, 'statistics', sqlc.arg('fraction')::float8, sqlc.arg('recorded_at')::timestamptz,
+        sqlc.arg('device')::uuid, sqlc.arg('document'), sqlc.arg('reading_day')::date);
+
+-- name: DeleteStatisticsPositionReport :exec
+-- Deletes the Book's statistics report of the digest for the Reading day, the
+-- one a fuller day's visits replace.
+DELETE FROM reading_position_reports
+WHERE owner_id = sqlc.arg('owner')::uuid
+  AND book_id = sqlc.arg('book')::uuid
+  AND document_digest = sqlc.arg('document')
+  AND reading_day = sqlc.arg('reading_day')::date
+  AND source = 'statistics';

@@ -266,7 +266,10 @@ sum of its Page visits' durations over all its linked digests, as hours and
 minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
 Statistics are a signal only: they never change Study, disposition, the Current
-reading or Reading history.
+reading or Reading history. They do place the learner in a linked Book: each
+Reading day a batch touches replaces that digest's statistics Position report
+for the day with the position of the day's last visit, from the Device that sent
+it (see [`reading-workflow.md`](reading-workflow.md)).
 
 ## Progress sync
 

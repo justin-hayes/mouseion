@@ -1065,6 +1065,7 @@ type ReadingPositionReport struct {
 	DeviceID       pgtype.UUID
 	DocumentDigest pgtype.Text
 	Progress       pgtype.Text
+	ReadingDay     pgtype.Date
 }
 
 type ReadingUnit struct {
