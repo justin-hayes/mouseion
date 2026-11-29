@@ -106,7 +106,9 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   Book detail shows a device position as the percentage, "from <Device>, <age>"
   with the age in a `<time>` element, and no **Undo last entry**: the learner
   cannot remove a device report, and **Undo** is offered only when the latest
-  report is manual. A device report never supplies the remembered page count.
+  report is manual. A device report's fraction is KOReader's percentage rounded to six decimals
+  (a manual entry is cut off instead), and it keeps KOReader's progress string.
+  A device report never supplies the remembered page count.
   Nothing here changes disposition, the Current reading or Reading history.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when

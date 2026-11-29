@@ -91,6 +91,16 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 			return n
 		}
 		assert.Equal(t, 2, reports())
+		var stored []string
+		rows, err := store.Pool().Query(ctx, `SELECT progress FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync' ORDER BY id`, alice.ID, book.ID)
+		require.NoError(t, err)
+		for rows.Next() {
+			var progress string
+			require.NoError(t, rows.Scan(&progress))
+			stored = append(stored, progress)
+		}
+		require.NoError(t, rows.Err())
+		assert.Equal(t, []string{"/body/DocFragment[3]/body/p.0", "/body/DocFragment[5]/body/p.0"}, stored, "each report keeps KOReader's progress string")
 
 		form := url.Values{"csrf_token": {aliceCSRF}, "return_to": {bookDetailURL(book.ID)}, "percent": {"10"}}
 		require.Equal(t, http.StatusSeeOther, perform(t, h, http.MethodPost, readingPositionURL(book.ID), form, aliceCookies).Code)
