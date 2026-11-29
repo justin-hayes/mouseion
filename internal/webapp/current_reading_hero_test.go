@@ -26,7 +26,7 @@ func heroTestBook() readingBookView {
 	item.Book.CorpusID = "corpus"
 	item.Cover = domain.BookCover{State: domain.BookCoverAvailable, Width: 200, Height: 300}
 	item.ReadingSince = time.Date(2026, time.January, 3, 12, 0, 0, 0, time.UTC)
-	item.Coverage = &domain.AnalysisCoverage{AnalyzableTokenCount: 1000, MatureTokenCount: 925, InStudyTokenCount: 950, ToTarget: domain.CoverageThreshold{TargetPercent: 98, LemmaCount: 12, Reachable: true}}
+	item.Coverage = &domain.AnalysisCoverage{AnalyzableTokenCount: 1000, MatureTokenCount: 925, InStudyTokenCount: 950}
 	return item
 }
 
@@ -208,12 +208,13 @@ func TestCurrentReadingHeroShowsReadyCoverageAsFiguresAndABar(t *testing.T) {
 		`style="width:92.500%;"`,
 		`style="width:2.500%;"`,
 		`925 of 1,000 word occurrences are Mature.`,
-		`About 12 more words to reach Target coverage (98%).`,
 		`current-hero__actions`,
 	)
 	assert.Contains(t, html, `<span class="coverage-bar__mature" aria-hidden="true"`)
 	assert.NotContains(t, html, "Coverage returns when the counts are ready.")
 	assert.NotContains(t, html, "Mature coverage:")
+	assert.NotContains(t, html, "Target coverage")
+	assert.NotContains(t, html, "more words to reach")
 }
 
 func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing.T) {
@@ -239,6 +240,47 @@ func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing
 			assert.NotContains(t, html, "data-needs-action", "words in place of figures are not a status line")
 		})
 	}
+}
+
+func TestCurrentReadingHeroOffersBoostAndListsActiveBoostProgress(t *testing.T) {
+	item := heroTestBook()
+	item.CanBoost = true
+	html := renderHero(t, item)
+	assert.Contains(t, html, `action="/books/goal/boost"`)
+	assert.Contains(t, html, `name="csrf_token" value="csrf-token"`)
+	assert.Contains(t, html, `data-boost-book`)
+	assert.NotContains(t, html, `name="return_to"`, "the hero returns to Reading, the default")
+	assert.NotContains(t, html, "data-current-reading-boost", "no active Boost, no progress line")
+
+	item.Boosts = []domain.BoostProgress{{Done: 3, Total: 30}, {Done: 30, Total: 30}}
+	html = renderHero(t, item)
+	assert.Equal(t, 2, strings.Count(html, "data-current-reading-boost"))
+	assert.Contains(t, html, "3 of 30")
+	assert.Contains(t, html, "30 of 30")
+	requireInOrder(t, html, "data-current-reading-mature", "data-current-reading-boost", "current-hero__actions", "data-boost-book")
+}
+
+func TestCurrentReadingBoostIsOfferedOnlyWhereTheServerWouldAcceptIt(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*readingBookView)
+		want   bool
+	}{
+		{"ready", func(*readingBookView) {}, true},
+		{"missing Book language", func(item *readingBookView) { item.LanguageMissing = true }, false},
+		{"counts updating", func(item *readingBookView) { item.Coverage = nil; item.CountsUpdating = true }, false},
+		{"statistics unavailable", func(item *readingBookView) { item.Coverage = nil; item.StatisticsUnavailable = true }, false},
+		{"no coverage loaded", func(item *readingBookView) { item.Coverage = nil }, false},
+		{"stale analysis", func(item *readingBookView) { *item = testReadingBook("stale", "Stale", testStale) }, false},
+		{"failed analysis", func(item *readingBookView) { *item = testReadingBook("failed", "Failed", testFailed) }, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			item := heroTestBook()
+			test.change(&item)
+			assert.Equal(t, test.want, canBoostReading(item))
+		})
+	}
+	assert.NotContains(t, renderHero(t, heroTestBook()), "data-boost-book", "a view that cannot boost offers no button")
 }
 
 func TestCurrentReadingHeroShowsNoPositionYetAndTheEntryForm(t *testing.T) {

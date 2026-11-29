@@ -117,6 +117,12 @@ type Store struct {
 	studyProgressSeq int
 	// studySuperseded holds the IDs of Study material a correction replaced.
 	studySuperseded map[string]bool
+	// studyBoosts is every Boost of a Book, in order of creation, ended or not;
+	// studyBoostSeq numbers Boost IDs, which are never reused. endedStudyBoosts
+	// holds when each ended Boost ended and why, by ID.
+	studyBoosts      []domain.Boost
+	studyBoostSeq    int
+	endedStudyBoosts map[string]studyBoostEnd
 	// studyFluencyContexts are the Fluency contexts of mature words and
 	// studyFluencyResponses the append-only answers to them.
 	studyFluencyContexts  []domain.FluencyContext

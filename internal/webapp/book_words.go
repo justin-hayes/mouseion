@@ -215,6 +215,11 @@ func bookDetailURL(bookID string) string {
 	return "/books/" + url.PathEscape(bookID)
 }
 
+// bookBoostURL is the action that boosts a Book.
+func bookBoostURL(bookID string) string {
+	return bookDetailURL(bookID) + "/boost"
+}
+
 // bookActionRedirect answers a Book action with its message or error. A form
 // posted from the Book's own detail page names it in return_to and returns
 // there; any other form returns to Reading, so return_to is never an open

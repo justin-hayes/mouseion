@@ -30,8 +30,21 @@ templ CurrentReadingHero(item readingBookView, csrf string) {
 			<div class="current-hero__coverage">
 				@CurrentReadingCoverage(item)
 			</div>
+			if len(item.Boosts) > 0 {
+				<ul class="current-hero__boosts" role="list" aria-label="Boosts of this Book">
+					for _, boost := range item.Boosts {
+						<li data-current-reading-boost>Boost: { boostProgressText(boost) }</li>
+					}
+				</ul>
+			}
 			<div class="current-hero__actions">
 				<a class="button current-hero__open" href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>Open Book</a>
+				if item.CanBoost {
+					<form method="post" action={ templ.SafeURL(bookBoostURL(readingBookID(item))) }>
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<button class="button button--outline" type="submit" data-boost-book>Boost</button>
+					</form>
+				}
 				@CurrentReadingLifecycleActions(item, csrf)
 			</div>
 			@CurrentReadingPosition(item, csrf)

@@ -26,26 +26,25 @@ func studyReadyContent() domain.StudyMaterialReadyContent {
 
 func studyScenarios() []Scenario {
 	return []Scenario{
-		{Name: "study candidates are the effective identities of analyzed Books, current reading first", Run: func(t *testing.T, h Harness) {
+		{Name: "study candidates are the effective identities of analyzed Books, and the Current reading orders nothing", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			current := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			}})
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
-				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			}})
 			h.Seeds().SeedCurrentReading(t, owner, Language, current)
 
 			candidates, err := h.Study().ListStudyCandidates(owner, Language)
 			require.NoError(t, err)
-			ordered := domain.OrderStudyStream(candidates, true)
+			ordered := domain.OrderStudyStream(candidates, nil)
 			require.Len(t, ordered, 2)
-			assert.Equal(t, studyNoun("haus"), ordered[0].StudyItem, "current-reading words come first")
-			assert.True(t, ordered[0].InCurrentReading)
-			assert.EqualValues(t, 3, ordered[0].PersonalOccurrences, "occurrences count across analyzed Books")
-			assert.Equal(t, studyNoun("hund"), ordered[1].StudyItem)
-			assert.False(t, ordered[1].InCurrentReading)
+			assert.Equal(t, studyNoun("hund"), ordered[0].StudyItem, "frequency across the To Read Books decides; the Current reading orders nothing")
+			assert.EqualValues(t, 3, ordered[1].PersonalOccurrences, "occurrences count across analyzed Books")
+			assert.Equal(t, studyNoun("haus"), ordered[1].StudyItem)
 
 			none, err := h.Study().ListStudyCandidates(h.Seeds().OtherOwner(), Language)
 			require.NoError(t, err)
@@ -55,8 +54,9 @@ func studyScenarios() []Scenario {
 			assert.Empty(t, other, "candidates are scoped to the study language")
 		}},
 		studyCandidatesAmongScenario(),
+		studyStreamScenario(),
 		{Name: "study candidates come from the Corpus: Read Books supply them and a removed Book stops, keeping its words' progress", Run: studyCorpusScenario},
-		{Name: "study candidates count occurrences in the Current reading and across the To Read Books only", Run: studyPriorityCountsScenario},
+		{Name: "study candidates count occurrences across the Corpus and the To Read Books only", Run: studyPriorityCountsScenario},
 		{Name: "study candidates apply confirmed corrections and exclusions and ignore unanalyzed or other-language Books", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedReviewBook(t, h) // two occurrences of "weg"
@@ -477,6 +477,52 @@ func studyCandidatesAmongScenario() Scenario {
 	}}
 }
 
+// studyStreamScenario holds GetStudyStream and GetStudyStreamAmong to the
+// candidate reads they are made of: the stream a reader orders is the same
+// candidates, whichever store serves it.
+func studyStreamScenario() Scenario {
+	return Scenario{Name: "the study stream carries the candidates every reader orders", Run: func(t *testing.T, h Harness) {
+		owner := h.Seeds().Owner()
+		current := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+			{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+		}})
+		h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+			{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+			{Surface: "Katze", Lemma: "katze", UPOS: "NOUN"},
+		}})
+		h.Seeds().SeedCurrentReading(t, owner, Language, current)
+
+		all, err := h.Study().ListStudyCandidates(owner, Language)
+		require.NoError(t, err)
+		stream, err := h.Study().GetStudyStream(owner, Language)
+		require.NoError(t, err)
+		require.ElementsMatch(t, all, stream.Candidates)
+		require.Equal(t, domain.OrderStudyStream(all, stream.Boosts), stream.Ordered(nil),
+			"the stream orders its candidates by its own Boosts")
+
+		wanted := []domain.StudyItem{studyNoun("haus"), studyNoun("katze"), studyNoun("nope")}
+		among, err := h.Study().ListStudyCandidatesAmong(owner, Language, wanted)
+		require.NoError(t, err)
+		amongStream, err := h.Study().GetStudyStreamAmong(owner, Language, wanted)
+		require.NoError(t, err)
+		require.ElementsMatch(t, among, amongStream.Candidates)
+		require.Equal(t, stream.Boosts, amongStream.Boosts, "the identities asked for do not change the Boosts")
+
+		idiom := domain.StudyCandidate{PersonalOccurrences: 99}
+		idiom.ItemKind, idiom.Language, idiom.CanonicalLemma = domain.StudyItemIdiom, Language, "ins gras beissen"
+		ordered := stream.Ordered([]domain.StudyCandidate{idiom})
+		require.Len(t, ordered, len(all)+1, "the Idioms are ranked among the candidates")
+		require.Contains(t, ordered, idiom)
+
+		t.Run("another learner", func(t *testing.T) {
+			other, err := h.Study().GetStudyStream(h.Seeds().OtherOwner(), Language)
+			require.NoError(t, err)
+			require.Empty(t, other.Candidates)
+			require.Empty(t, other.Boosts)
+		})
+	}}
+}
+
 // alreadyKnownScenario is the Already-known answer: an event beside the review
 // log, never a grade.
 func alreadyKnownScenario() Scenario {
@@ -607,29 +653,26 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 
 	candidates, err := h.Study().ListStudyCandidates(owner, Language)
 	require.NoError(t, err)
-	type counts struct{ personal, current, toRead int64 }
+	type counts struct{ personal, toRead int64 }
 	got := map[string]counts{}
 	for _, candidate := range candidates {
-		got[candidate.CanonicalLemma] = counts{candidate.PersonalOccurrences, candidate.CurrentReadingOccurrences, candidate.ToReadOccurrences}
+		got[candidate.CanonicalLemma] = counts{candidate.PersonalOccurrences, candidate.ToReadOccurrences}
 	}
 	assert.Equal(t, map[string]counts{
-		"haus":  {personal: 7, current: 2, toRead: 2},
-		"hund":  {personal: 4, current: 1, toRead: 4},
-		"katze": {personal: 11, current: 0, toRead: 1},
+		"haus":  {personal: 7, toRead: 2},
+		"hund":  {personal: 4, toRead: 4},
+		"katze": {personal: 11, toRead: 1},
 	}, got, "a Read Book supplies candidates but adds no priority")
 
 	among, err := h.Study().ListStudyCandidatesAmong(owner, Language, []domain.StudyItem{studyNoun("haus"), studyNoun("katze")})
 	require.NoError(t, err)
 	require.Len(t, among, 2)
 	for _, candidate := range among {
-		assert.Equal(t, counts{candidate.PersonalOccurrences, candidate.CurrentReadingOccurrences, candidate.ToReadOccurrences}, got[candidate.CanonicalLemma], candidate.CanonicalLemma)
+		assert.Equal(t, counts{candidate.PersonalOccurrences, candidate.ToReadOccurrences}, got[candidate.CanonicalLemma], candidate.CanonicalLemma)
 	}
 
-	ordered := domain.OrderStudyStream(candidates, true)
+	ordered := domain.OrderStudyStream(candidates, nil)
 	require.Len(t, ordered, 3)
-	assert.Equal(t, []string{"haus", "hund", "katze"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
-		"below target the Current reading's words come first by their own count")
-	ordered = domain.OrderStudyStream(candidates, false)
 	assert.Equal(t, []string{"hund", "haus", "katze"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
-		"at target the To Read frequency decides, and a Read Book's 11 adds nothing")
+		"the To Read frequency decides: the Current reading's words do not lead, and a Read Book's 11 adds nothing")
 }

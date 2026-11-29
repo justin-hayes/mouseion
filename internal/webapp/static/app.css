@@ -3518,6 +3518,12 @@
     gap: var(--mouseion-space-3) var(--mouseion-space-4);
     margin-top: var(--mouseion-space-5);
   }
+  .current-hero__boosts {
+    margin: var(--mouseion-space-3) 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--mouseion-color-text-muted);
+  }
   .current-hero__position {
     margin-top: var(--mouseion-space-5);
     min-width: 0;

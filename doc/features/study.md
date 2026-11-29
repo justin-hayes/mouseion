@@ -101,13 +101,10 @@ finish line and are never part of it.
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words stay excluded.
-- While there is a Current reading whose coverage, counting Mature and in-study
-  words, is below Target coverage (98%), its words come first, ordered by
-  occurrences in that Book. Otherwise words are ordered by Personal
-  analyzed-Book occurrences summed over the To Read Books, most frequent first,
-  with a deterministic tie-break. The Book gets the boost again if its coverage
-  falls below the target. Frequency comes only from the learner's own Books
-  (ADR 0018).
+- Words of any active Boost come first (ADR 0141). The rest are ordered by
+  Personal analyzed-Book occurrences summed over the To Read Books, most
+  frequent first, with a deterministic tie-break. The Current reading orders
+  nothing. Frequency comes only from the learner's own Books (ADR 0018).
 - The order is computed from current evidence, not a frozen snapshot. Study
   works with no Current reading.
 - Nothing else excludes a word: there is no Known or Reserved vocabulary. A
@@ -115,6 +112,45 @@ finish line and are never part of it.
   introduced (see below).
 - A word with no usable sentence, or for which no meaning can be defended, is
   skipped and the next word is offered.
+
+### Boosts
+
+A **Boost** is how the learner asks for a Book's most frequent words to come
+first (ADR 0141). It is offered on a Book's detail page for any Book in Reading
+that has a Book language and a current completed analysis, whether it is To
+Read, the Current reading or Read.
+
+- **Taking a Boost.** Boosting takes no confirmation. It records a fixed list of
+  up to 50 of the Book's most frequent words and Idioms that are not yet in
+  study, ranked by occurrences in that Book with the usual deterministic
+  tie-break, and returns with a message saying how many words were boosted.
+  The list is fixed at that moment: it does not change when the Book is
+  re-analysed, so its progress ("14 of 50") stays meaningful.
+- **What it lists.** The candidates are the Book's effective items, with
+  confirmed Lemma corrections and Occurrence exclusions applied. Held words,
+  words already in study and words already on one of this Book's other active
+  Boosts are skipped; a word on another Book's Boost may be listed again. It
+  lists fewer than 50 when fewer remain. Idioms are included only while the
+  language's idiom switch is on and the Book's Idiom counts are ready; otherwise
+  the Boost lists words only.
+- **Boosting again.** Boosting the same Book again takes its next words. There is
+  no limit on active Boosts.
+- **Refusals.** A Book that is not in Reading, has no Book language, or has no
+  current completed analysis is refused with that reason, and so is a Book with
+  nothing left ("Every word of this Book is already in study"). A refusal records
+  nothing.
+- **Completion.** A Boost is complete when none of its items remains. An item
+  is done when it is in study (by any route, Already known included), when a
+  confirmed correction or exclusion left it no eligible occurrence in the Book,
+  when its Study material is unpreparable (omitted), or when the stream can no
+  longer offer it (an Idiom whose language's switch is off; turning the switch
+  on again makes it remaining). An item held by an open Wrong-word report waits
+  and is not done. Completion is derived, never stored: a reopened omission is
+  remaining again. A complete Boost leaves Today and Book detail. Progress reads
+  "14 of 50": how many items are done of how many it lists.
+- **Today** lists the language's active Boosts, each with its Book's title as a
+  link, its progress and a Remove control.
+- **Book detail** lists the Book's active Boosts with their progress.
 
 ## Study material
 
@@ -128,9 +164,9 @@ word.
 - Mouseion prepares the material automatically, one word at a time, shortly
   before Today needs it. The learner never downloads or imports a deck. No page
   request calls a provider; durable background jobs do.
-- The sentence is chosen by the existing sentence-quality rules, from the
-  Current reading's occurrences when the word occurs there, otherwise from the
-  library's.
+- The sentence is chosen by the existing sentence-quality rules, from the Book
+  of the word's most recent active Boost when that Book has a passing sentence
+  for it, otherwise the best in the Corpus.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,
@@ -214,7 +250,7 @@ Fluency gives variety once a word is familiar, without grading it.
   days. A word that lapses below 21 days leaves Fluency until it is mature
   again.
 - **Fluency contexts.** For each mature word, Fluency shows other sentences
-  from the analysed library, the Current reading first, that pass the
+  from the analysed library that pass the
   sentence-quality gate. It prefers sentences where the word appears in a
   different form: another tense, person, case or number, or a separable verb
   split from its prefix. Different sentences of the same form come after. Up
@@ -337,9 +373,8 @@ and introduced Idioms as items with their own Study progress
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Fluency contexts from all of it, Read Books included.
-  The Current reading's words come first until the Book reaches **Target
-  coverage** (98%, counting Mature and in-study words). After that, frequency
-  across the To Read Books decides. Removing a Book never costs Study progress.
+  The words of any active Boost come first; after them, frequency across the To
+  Read Books decides, and the Current reading has no effect. Removing a Book never costs Study progress.
 - A Book's coverage counts Mature words, with in-study coverage shown as a
   second figure. The same Mature coverage drives the Vocabulary coverage band,
   Analysis Insights and Reading.

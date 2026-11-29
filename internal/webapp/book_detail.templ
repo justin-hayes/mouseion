@@ -23,6 +23,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		@BookDetailSummary(view.Book, csrf)
 		@ReadingPositionSection(view.Book, csrf, view.PositionInput)
 		@BookDetailActions(view.Book, csrf)
+		@BookBoosts(view, csrf)
 		if view.Words != nil {
 			@BookWords(*view.Words)
 		} else {
@@ -68,6 +69,32 @@ templ BookDetailActions(book domain.MyBook, csrf string) {
 		@AnalysisUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "btn btn-outline")
 		@SourceStructureUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "btn btn-outline")
 	</section>
+}
+
+// BookBoosts is the Book's Boost action and its active Boosts with their
+// progress (ADR 0141). Boosting takes no confirmation: the Book's most frequent
+// words not yet in study are listed at once, and the page returns with how many.
+// Every Book in Reading offers it: a Book that cannot be boosted is refused
+// with its reason.
+templ BookBoosts(view bookDetailView, csrf string) {
+	if view.CanBoost {
+		<section id="book-detail-boost" class="reading-note" aria-labelledby="book-detail-boost-heading">
+			<h2 id="book-detail-boost-heading">Boost</h2>
+			<p>Study this Book's most frequent words that are not in study yet first.</p>
+			<form method="post" action={ templ.SafeURL(bookBoostURL(view.Book.Book.ID)) }>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<input type="hidden" name="return_to" value={ bookDetailURL(view.Book.Book.ID) }/>
+				<button class="btn btn-outline" type="submit" data-boost-book>Boost this Book</button>
+			</form>
+			if len(view.Boosts) > 0 {
+				<ul class="book-boosts" data-book-boosts>
+					for _, boost := range view.Boosts {
+						<li data-book-boost>{ boostProgressText(boost) }</li>
+					}
+				</ul>
+			}
+		</section>
+	}
 }
 
 // BookWords is the read-only list of a Book's words with their Study state. It

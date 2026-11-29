@@ -25,8 +25,8 @@ const (
 // MaterialStore is what the worker needs from the store.
 type MaterialStore interface {
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
-	GetCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error)
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
+	boostBookReader
 	sentenceReader
 	RecordStudyMaterialReady(ctx context.Context, owner, id string, content domain.StudyMaterialReadyContent) error
 	RecordStudyMaterialUnpreparable(ctx context.Context, owner, id, reason string) error
@@ -40,6 +40,13 @@ type MaterialStore interface {
 	// never chosen again, whatever Analysis run they are now in.
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	idiomSentenceStore
+}
+
+// boostBookReader names the Book a boosted item is introduced in (ADR 0141).
+type boostBookReader interface {
+	// GetStudyBoostBook is the Book of the most recent active Boost that lists
+	// the item, or "" when no active Boost does.
+	GetStudyBoostBook(ctx context.Context, owner string, item domain.StudyItem) (string, error)
 }
 
 // seenEvidenceStore records what an attempt saw when a word is found
@@ -198,18 +205,15 @@ type sentenceChoice struct {
 
 // representativeSentence chooses the word's Representative sentence from
 // current evidence with the existing sentence-quality gate and ranking: the
-// Current reading's occurrences when any of them passes, otherwise the
-// library's. The concordance lists the Current reading's occurrences first and
-// is read page by page until the choice is settled or the evidence is
-// exhausted, so found is false only when every occurrence fails the gate.
+// Book of the item's most recent active Boost when one of its occurrences
+// passes, otherwise the whole Corpus's best (ADR 0141). The concordance lists
+// that Book's occurrences first and is read page by page until the choice is
+// settled or the evidence is exhausted, so found is false only when every
+// occurrence fails the gate.
 func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem) (sentenceChoice, bool, error) {
-	reading, err := w.Store.GetCurrentReading(ctx, owner, identity.Language)
+	priority, err := w.Store.GetStudyBoostBook(ctx, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, false, err
-	}
-	priority := ""
-	if reading.IsActive() {
-		priority = reading.BookID
 	}
 	lookupPriority := priority
 	if lookupPriority == "" {
@@ -280,14 +284,14 @@ func (s *search) best() (sentenceChoice, bool, error) {
 	return s.existing.best()
 }
 
-// sentenceSearch collects accepted sentences page by page, the Current
-// reading's apart from the library's.
+// sentenceSearch collects accepted sentences page by page, the priority
+// Book's (the item's Boost Book) apart from the Corpus's.
 type sentenceSearch struct {
-	priority             string
-	inReading, elsewhere []sentenceChoice
-	pastReading          bool
+	priority          string
+	inBook, elsewhere []sentenceChoice
+	pastBook          bool
 	// preferOutsideIdiom limits the search to sentences where the word is
-	// outside every Idiom candidate, ahead of the Current reading's order.
+	// outside every Idiom candidate, ahead of the Boost Book's order.
 	preferOutsideIdiom bool
 }
 
@@ -309,34 +313,35 @@ func (s *sentenceSearch) inPriorityBook(occurrence domain.ConcordanceResultOccur
 func (s *sentenceSearch) add(occurrences []domain.ConcordanceResultOccurrence, choices []sentenceChoice) {
 	for _, choice := range choices {
 		if s.inPriorityBook(choice.occurrence) {
-			s.inReading = append(s.inReading, choice)
+			s.inBook = append(s.inBook, choice)
 		} else {
 			s.elsewhere = append(s.elsewhere, choice)
 		}
 	}
 	for _, occurrence := range occurrences {
-		s.pastReading = s.pastReading || !s.inPriorityBook(occurrence)
+		s.pastBook = s.pastBook || !s.inPriorityBook(occurrence)
 	}
 }
 
 // settled reports that one more page cannot change the choice. The concordance
-// lists the Current reading's occurrences first, so once it has moved past them,
-// or there is no Current reading, an accepted sentence settles it.
+// lists the priority Book's occurrences first, so once it has moved past them
+// an accepted sentence in it settles the choice; with no priority Book the
+// first page with an accepted sentence settles it, as it always has.
 func (s *sentenceSearch) settled() bool {
-	inReading, elsewhere := s.inReading, s.elsewhere
+	inBook, elsewhere := s.inBook, s.elsewhere
 	if s.preferOutsideIdiom {
-		inReading, elsewhere = outsideIdiom(inReading), outsideIdiom(elsewhere)
+		inBook, elsewhere = outsideIdiom(inBook), outsideIdiom(elsewhere)
 	}
-	return (len(inReading) > 0 && s.pastReading) || (s.priority == "" && len(elsewhere) > 0)
+	return (len(inBook) > 0 && s.pastBook) || (s.priority == "" && len(elsewhere) > 0)
 }
 
-// best returns the Current reading's best sentence, else the library's.
+// best returns the priority Book's best sentence, else the Corpus's.
 func (s *sentenceSearch) best() (sentenceChoice, bool, error) {
-	groups := [][]sentenceChoice{s.inReading, s.elsewhere}
+	groups := [][]sentenceChoice{s.inBook, s.elsewhere}
 	if s.preferOutsideIdiom {
-		// Only a sentence outside every Idiom candidate, the Current reading's
-		// before the library's; the caller falls back to the existing search.
-		groups = [][]sentenceChoice{outsideIdiom(s.inReading), outsideIdiom(s.elsewhere)}
+		// Only a sentence outside every Idiom candidate, the Boost Book's
+		// before the Corpus's; the caller falls back to the existing search.
+		groups = [][]sentenceChoice{outsideIdiom(s.inBook), outsideIdiom(s.elsewhere)}
 	}
 	for _, group := range groups {
 		if best, ok := bestChoice(group); ok {

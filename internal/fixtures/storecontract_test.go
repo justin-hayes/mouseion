@@ -193,6 +193,7 @@ func (h *contractHarness) Classical() storecontract.ClassicalStore         { ret
 func (h *contractHarness) Catalogue() storecontract.CatalogueStore         { return h }
 func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *contractHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *contractHarness) Positions() storecontract.PositionStore          { return h }
 
@@ -326,12 +327,40 @@ func (h *contractHarness) ListStudyReviewLog(owner, progressID string) ([]domain
 	return h.store.ListStudyReviewLog(context.Background(), owner, progressID)
 }
 
+func (h *contractHarness) GetStudyStream(owner, language string) (domain.StudyStream, error) {
+	return h.store.GetStudyStream(context.Background(), owner, language)
+}
+
+func (h *contractHarness) GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error) {
+	return h.store.GetStudyStreamAmong(context.Background(), owner, language, identities)
+}
+
 func (h *contractHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidatesAmong(context.Background(), owner, language, identities)
 }
 
 func (h *contractHarness) ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidates(context.Background(), owner, language)
+}
+
+func (h *contractHarness) StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error) {
+	return h.store.StartStudyBoost(context.Background(), owner, bookID, idiomIndexVersion, now)
+}
+
+func (h *contractHarness) ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error) {
+	return h.store.ListStudyBoosts(context.Background(), owner, language, nil)
+}
+
+func (h *contractHarness) EndStudyBoost(owner, language, boostID string, now time.Time) error {
+	return h.store.EndStudyBoost(context.Background(), owner, language, boostID, now)
+}
+
+func (h *contractHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
+	return h.store.ListStudyBoostsForBook(context.Background(), owner, bookID, nil)
+}
+
+func (h *contractHarness) GetStudyBoostBook(owner string, item domain.StudyItem) (string, error) {
+	return h.store.GetStudyBoostBook(context.Background(), owner, item)
 }
 
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

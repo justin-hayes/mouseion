@@ -120,6 +120,11 @@ type Querier interface {
 	// Explicit absence (ADR 0077): the entry is in the index but advertises no
 	// image, so every Book that selected it gives the selection up.
 	DemoteBookCoversForAbsentEntries(ctx context.Context, arg DemoteBookCoversForAbsentEntriesParams) ([]string, error)
+	// Ends the learner's active Boost of the language as removed; nothing else changes.
+	EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error)
+	// Ends every active Boost of a Book that left Reading. A later Add leaves them
+	// ended. Study progress is not touched.
+	EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error
 	// Ends an open report. A report already ended is left as it is.
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
@@ -240,6 +245,15 @@ type Querier interface {
 	GetSourceStructureCheck(ctx context.Context, arg GetSourceStructureCheckParams) (GetSourceStructureCheckRow, error)
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
 	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
+	// The Book of the most recent active Boost that lists the item: the Book its
+	// material is introduced in, when the Book is still in the item's language. No row when no active Boost lists it.
+	GetStudyBoostBook(ctx context.Context, arg GetStudyBoostBookParams) (string, error)
+	// Study Boosts (ADR 0141, spec #2842): the fixed, ranked lists of a Book's
+	// Study items the learner asked to come first.
+	// What a Boost of the Book is checked against: its language, whether it is in
+	// My Books, and whether it has a current completed analysis whose word counts
+	// are ready (the counts a Boost is ranked from).
+	GetStudyBoostBookFacts(ctx context.Context, arg GetStudyBoostBookFactsParams) (GetStudyBoostBookFactsRow, error)
 	// The newest change to the Corpus of the study language: a Book of the
 	// language added to or removed from My Books, or an analysis run of one of its
 	// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
@@ -249,10 +263,6 @@ type Querier interface {
 	// change (a deleted decision leaves no row of its own) and every completed
 	// analysis; the Unix epoch means none.
 	GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpusChangedAtParams) (time.Time, error)
-	// The corpus of the Current reading's current analysis: the evidence its
-	// coverage toward Target coverage is read from. No row when there is no Current
-	// reading or the Book has no current analysis.
-	GetStudyCurrentReadingCorpus(ctx context.Context, arg GetStudyCurrentReadingCorpusParams) (string, error)
 	GetStudyMaterial(ctx context.Context, arg GetStudyMaterialParams) (GetStudyMaterialRow, error)
 	// Where an analyzed token sits in its Book's extracted unit: the locator an
 	// Analysis update carries decisions across runs by.
@@ -309,6 +319,9 @@ type Querier interface {
 	// item identity is copied from the word's progress, so the event is keyed like
 	// Study progress.
 	InsertStudyAlreadyKnownEvent(ctx context.Context, arg InsertStudyAlreadyKnownEventParams) error
+	InsertStudyBoost(ctx context.Context, arg InsertStudyBoostParams) (InsertStudyBoostRow, error)
+	// One item of a Boost at its rank; rank 1 is the most frequent in the Book.
+	InsertStudyBoostItem(ctx context.Context, arg InsertStudyBoostItemParams) error
 	// Stores one assessed occurrence of a word. An agreeing context beyond the
 	// word's limit, and an occurrence already assessed, return no row.
 	InsertStudyFluencyContext(ctx context.Context, arg InsertStudyFluencyContextParams) (string, error)
@@ -374,9 +387,7 @@ type Querier interface {
 	// Books in a language, with the number of Books containing it. A Book counts
 	// only while it is in My Books (removing a Book leaves its rows but not the
 	// sum; adding it back restores them) and its readiness row names its current analysis and the builder
-	// version; a Book that was removed has no rows left. in_current_reading says
-	// whether the Current reading contains the headword and current_reading_candidates
-	// its candidate count within it.
+	// version; a Book that was removed has no rows left.
 	ListCorpusIdiomCandidateCounts(ctx context.Context, arg ListCorpusIdiomCandidateCountsParams) ([]ListCorpusIdiomCandidateCountsRow, error)
 	// The same occurrences across every Book in the learner's My Books of one
 	// language, for one observed form and its analyzer lemma (ADR 0136 §6).
@@ -453,11 +464,32 @@ type Querier interface {
 	// check yet. Imported classical sources and unlinked sources are excluded.
 	ListSourceStructureCheckCandidates(ctx context.Context, arg ListSourceStructureCheckCandidatesParams) ([]ListSourceStructureCheckCandidatesRow, error)
 	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
+	// The Book's Idiom headwords with their candidate counts in it. Nothing while
+	// the Book's Idiom counts are not ready for its current analysis, the builder
+	// and the Idiom index version.
+	ListStudyBoostIdiomCounts(ctx context.Context, arg ListStudyBoostIdiomCountsParams) ([]ListStudyBoostIdiomCountsRow, error)
+	// The items of the learner's active Boosts, the most recent Boost first, each in
+	// rank order, with what decides whether each is done (ADR 0141): in study (a
+	// withdrawn progress row counts), dropped (a word whose Book has ready counts
+	// but no effective occurrence of it, after corrections and exclusions; an Idiom
+	// whose Book has ready Idiom counts but no candidate of its headword), or
+	// unpreparable (its current Study material is omitted). held says an open
+	// Wrong-word report holds it. language and book narrow the Boosts when given.
+	ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyBoostItemStatusesParams) ([]ListStudyBoostItemStatusesRow, error)
+	// The items a new Boost of the Book cannot list: those in study (a withdrawn
+	// progress row still counts), those held by an open Wrong-word report, and
+	// those on the Book's other active Boosts. An item on another Book's Boost is
+	// not listed here.
+	ListStudyBoostUnavailableItems(ctx context.Context, arg ListStudyBoostUnavailableItemsParams) ([]ListStudyBoostUnavailableItemsRow, error)
+	// The Book's effective words with their occurrences in it: the Browse count
+	// projection of its current analysis, which already applies confirmed Lemma
+	// corrections and Occurrence exclusions. Nothing while its counts are not ready.
+	ListStudyBoostWordCounts(ctx context.Context, arg ListStudyBoostWordCountsParams) ([]ListStudyBoostWordCountsRow, error)
 	// Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in
-	// My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and whether
-	// the Current reading contributes them. The counts are the Browse count
+	// My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and their
+	// To Read occurrences. The counts are the Browse count
 	// projection, which already applies confirmed Lemma corrections and Occurrence
 	// exclusions. A Book whose projection is not ready contributes nothing yet.
 	// Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
@@ -485,8 +517,7 @@ type Querier interface {
 	// correction supplies the lemma, an excluded Occurrence matches nothing). It is
 	// a cheap superset of the sentences the matcher accepts, which Go still
 	// decides. Only Books whose Idiom counts list the headword are scanned, so the
-	// cost follows the Books that hold the Idiom, not the Corpus. The Current
-	// reading's sentences come first. words are the distinct, lower-case component
+	// cost follows the Books that hold the Idiom, not the Corpus. words are the distinct, lower-case component
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
 	// Book, membership, and alias identity queries. Domain-level conflict and

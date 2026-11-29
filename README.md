@@ -57,8 +57,7 @@ word means meeting it in the context where it will be read.
 6. **Study.** Reviews vocabulary in context on a phone-first page, scheduled
    with FSRS: Today's graded reviews, optional batches of new words (each can be
    answered *Already known*) and ungraded Fluency. New words come first from the
-   book being read until it reaches 98% coverage, then by frequency across the
-   books to read. The learner's analysed books are the Corpus Study draws on.
+   Books the learner boosts, then by frequency across the books to read. The learner's analysed books are the Corpus Study draws on.
 7. **Reading progress.** *Read next* makes a book the current reading in one
    step. Finishing a book records it in the reading history and changes no
    vocabulary; knowledge comes only from Study
