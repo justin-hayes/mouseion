@@ -16,7 +16,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,19 +123,26 @@ func (s *chapterSetup) alicePage(t *testing.T) string {
 
 func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
 	s := newChapterSetup(t)
-	assert.NotContains(t, s.alicePage(t), "data-reading-chapter")
 
-	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]/text().0")
-	page := s.alicePage(t)
-	assert.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, page)
-
-	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[3]/body/p[1]")
-	assert.Contains(t, s.alicePage(t), "in <span data-reading-chapter>section 2 of 3</span>")
-
-	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")
-	page = s.alicePage(t)
-	assert.Contains(t, page, "<strong>43%</strong>", "a position outside the text still shows")
-	assert.NotContains(t, page, "data-reading-chapter")
+	// Each push is the Book's latest report, so the steps run in order.
+	t.Run("no position shows no chapter", func(t *testing.T) {
+		require.NotContains(t, s.alicePage(t), "data-reading-chapter")
+	})
+	t.Run("a titled unit shows its heading with the position and Device", func(t *testing.T) {
+		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]/text().0")
+		require.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, s.alicePage(t))
+	})
+	t.Run("an untitled unit shows its place in the text", func(t *testing.T) {
+		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[3]/body/p[1]")
+		require.Contains(t, s.alicePage(t), "in <span data-reading-chapter>section 2 of 3</span>")
+	})
+	t.Run("a position outside the text still shows the position", func(t *testing.T) {
+		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")
+		require.Contains(t, s.alicePage(t), "<strong>43%</strong>")
+	})
+	t.Run("a position outside the text shows no chapter", func(t *testing.T) {
+		require.NotContains(t, s.alicePage(t), "data-reading-chapter")
+	})
 }
 
 func TestTheChapterIsDerivedOnBookDetailOnly(t *testing.T) {
@@ -148,8 +154,19 @@ func TestTheChapterIsDerivedOnBookDetailOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, books, 1)
 	require.NotNil(t, books[0].ReadingPosition)
-	assert.Nil(t, books[0].ReadingPosition.Chapter, "the list reads load no anchor")
-	assert.Empty(t, books[0].ReadingPosition.ChapterRefusal)
+	t.Run("the list reads load no anchor", func(t *testing.T) {
+		require.Nil(t, books[0].ReadingPosition.Chapter)
+	})
+	t.Run("the list reads load no reason", func(t *testing.T) {
+		require.Empty(t, books[0].ReadingPosition.ChapterRefusal)
+	})
+	t.Run("the plain detail read Study uses loads neither", func(t *testing.T) {
+		detail, err := s.store.GetBookDetail(t.Context(), s.alice.ID, s.aliceBook.ID)
+		require.NoError(t, err)
+		require.NotNil(t, detail.ReadingPosition)
+		require.Nil(t, detail.ReadingPosition.Chapter)
+		require.Empty(t, detail.ReadingPosition.ChapterRefusal)
+	})
 }
 
 func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
@@ -159,8 +176,12 @@ func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, "/devices/documents/"+chapterOtherDigest+"/link", form, s.aliceCookies).Code)
 
 	page := s.alicePage(t)
-	assert.Contains(t, page, "<strong>43%</strong>", "the linked file's position still shows")
-	assert.NotContains(t, page, "data-reading-chapter", "another file's fragments are not this text's chapters")
+	t.Run("the linked file's position still shows", func(t *testing.T) {
+		require.Contains(t, page, "<strong>43%</strong>")
+	})
+	t.Run("another file's fragments are not this text's chapters", func(t *testing.T) {
+		require.NotContains(t, page, "data-reading-chapter")
+	})
 }
 
 func TestANewerManualEntryShowsNoChapter(t *testing.T) {
@@ -171,8 +192,12 @@ func TestANewerManualEntryShowsNoChapter(t *testing.T) {
 	form := url.Values{"csrf_token": {s.aliceCSRF}, "return_to": {bookDetailURL(s.aliceBook.ID)}, "percent": {"10"}}
 	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, readingPositionURL(s.aliceBook.ID), form, s.aliceCookies).Code)
 	page := s.alicePage(t)
-	assert.Contains(t, page, "entered by you")
-	assert.NotContains(t, page, "data-reading-chapter")
+	t.Run("the position is the learner's own", func(t *testing.T) {
+		require.Contains(t, page, "entered by you")
+	})
+	t.Run("it shows no chapter", func(t *testing.T) {
+		require.NotContains(t, page, "data-reading-chapter")
+	})
 }
 
 func TestReanalysisToANewSnapshotKeepsTheRightChapter(t *testing.T) {
@@ -211,7 +236,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '', $12, '', '', 'applicat
 	_, err = pool.Exec(ctx, `UPDATE book_current_analyses SET analysis_run_id=$3 WHERE owner_id=$1 AND book_id=$2`, s.alice.ID, s.aliceBook.ID, runID)
 	require.NoError(t, err)
 
-	assert.Contains(t, s.alicePage(t), "in <span data-reading-chapter>Kapitel Zwei</span>")
+	require.Contains(t, s.alicePage(t), "in <span data-reading-chapter>Kapitel Zwei</span>")
 }
 
 func TestAnotherLearnersDigestAnchorsNothingOnThisBook(t *testing.T) {
@@ -219,8 +244,15 @@ func TestAnotherLearnersDigestAnchorsNothingOnThisBook(t *testing.T) {
 	// Both learners' Books carry the digest, and only Bob pushed.
 	s.pushAs(t, s.bobDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]")
 
-	assert.NotContains(t, s.alicePage(t), "data-reading-chapter", "Alice has no position of her own")
-	assert.Contains(t, s.alicePage(t), "No position yet")
-	bobPage := getAs(t, s.h, bookDetailURL(s.bobBook.ID), s.bobCookies).Body.String()
-	assert.Contains(t, bobPage, "in <span data-reading-chapter>Zweites Kapitel</span>")
+	alicePage := s.alicePage(t)
+	t.Run("Alice has no position of her own", func(t *testing.T) {
+		require.Contains(t, alicePage, "No position yet")
+	})
+	t.Run("Alice has no chapter", func(t *testing.T) {
+		require.NotContains(t, alicePage, "data-reading-chapter")
+	})
+	t.Run("Bob has his own chapter", func(t *testing.T) {
+		bobPage := getAs(t, s.h, bookDetailURL(s.bobBook.ID), s.bobCookies).Body.String()
+		require.Contains(t, bobPage, "in <span data-reading-chapter>Zweites Kapitel</span>")
+	})
 }

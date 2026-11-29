@@ -1,9 +1,9 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,13 +16,16 @@ func TestParseDocFragment(t *testing.T) {
 	}{
 		{"the first fragment", "/body/DocFragment[1]/body/p[2]/text().0", 0, ""},
 		{"a later fragment with no path after it", "/body/DocFragment[12]", 11, ""},
-		{"fragment zero", "/body/DocFragment[0]/body", 0, ErrChapterMalformedXPointer},
-		{"a non-numeric fragment", "/body/DocFragment[x]/body", 0, ErrChapterMalformedXPointer},
-		{"an empty fragment", "/body/DocFragment[]/body", 0, ErrChapterMalformedXPointer},
-		{"a missing closing bracket", "/body/DocFragment[3", 0, ErrChapterMalformedXPointer},
-		{"text after the bracket", "/body/DocFragment[3]x", 0, ErrChapterMalformedXPointer},
-		{"an overlong number", "/body/DocFragment[1234567890]/a", 0, ErrChapterMalformedXPointer},
-		{"a signed number", "/body/DocFragment[-1]/a", 0, ErrChapterMalformedXPointer},
+		{"fragment zero", "/body/DocFragment[0]/body", 0, ErrChapterNotAnXPointer},
+		{"a non-numeric fragment", "/body/DocFragment[x]/body", 0, ErrChapterNotAnXPointer},
+		{"an empty fragment", "/body/DocFragment[]/body", 0, ErrChapterNotAnXPointer},
+		{"a missing closing bracket", "/body/DocFragment[3", 0, ErrChapterNotAnXPointer},
+		{"text after the bracket", "/body/DocFragment[3]x", 0, ErrChapterNotAnXPointer},
+		{"an overlong number", "/body/DocFragment[1234567890]/a", 0, ErrChapterNotAnXPointer},
+		{"a signed number", "/body/DocFragment[-1]/a", 0, ErrChapterNotAnXPointer},
+		{"an unclosed bracket in the path", "/body/DocFragment[1]/p[", 0, ErrChapterNotAnXPointer},
+		{"a stray closing bracket in the path", "/body/DocFragment[1]/p]", 0, ErrChapterNotAnXPointer},
+		{"a nested bracket left open", "/body/DocFragment[1]/p[a[1]", 0, ErrChapterNotAnXPointer},
 		{"a page number", "120", 0, ErrChapterNotAnXPointer},
 		{"another xpointer", "/body/div[1]", 0, ErrChapterNotAnXPointer},
 	}
@@ -30,11 +33,11 @@ func TestParseDocFragment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			index, err := ParseDocFragment(tc.progress)
 			if tc.refusal != "" {
-				assert.Equal(t, tc.refusal, err)
+				require.Equal(t, tc.refusal, err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tc.index, index)
+			require.Equal(t, tc.index, index)
 		})
 	}
 }
@@ -74,7 +77,7 @@ func TestAnchorChapter(t *testing.T) {
 		{"a statistics-shaped report with no location", ChapterReport{Source: PositionSource("statistics"), Digest: chapterDigest}, text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
 		{"a device report with no location", deviceReport(""), text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
 		{"a page-number progress", deviceReport("120"), text, ChapterAnchor{}, ErrChapterNotAnXPointer},
-		{"a malformed xpointer", deviceReport("/body/DocFragment[x]"), text, ChapterAnchor{}, ErrChapterMalformedXPointer},
+		{"a malformed xpointer", deviceReport("/body/DocFragment[x]"), text, ChapterAnchor{}, ErrChapterNotAnXPointer},
 		{"a Book with no text", deviceReport("/body/DocFragment[1]"), nil, ChapterAnchor{}, ErrChapterNoText},
 		{"text with no analysis in effect", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterNoAnalysis},
 		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
@@ -88,17 +91,50 @@ func TestAnchorChapter(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := AnchorChapter(tc.report, tc.analysis)
 			if tc.refusal != "" {
-				assert.Equal(t, tc.refusal, err)
+				require.Equal(t, tc.refusal, err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			require.Equal(t, tc.want, got)
 		})
 	}
 }
 
 func TestChapterAnchorLabel(t *testing.T) {
-	assert.Equal(t, "Zweites Kapitel", ChapterAnchor{Title: "Zweites Kapitel", Ordinal: 3, UnitCount: 3}.Label())
-	assert.Equal(t, "section 2 of 3", ChapterAnchor{Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}.Label())
-	assert.Equal(t, "section 1 of 4", ChapterAnchor{Ordinal: 1, UnitCount: 4}.Label())
+	cases := []struct {
+		name   string
+		anchor ChapterAnchor
+		want   string
+	}{
+		{"a heading is the title", ChapterAnchor{Title: "Zweites Kapitel", Ordinal: 3, UnitCount: 3}, "Zweites Kapitel"},
+		{"a manifest ID reads as a section", ChapterAnchor{Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}, "section 2 of 3"},
+		{"no title reads as a section", ChapterAnchor{Ordinal: 1, UnitCount: 4}, "section 1 of 4"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, tc.anchor.Label())
+		})
+	}
+}
+
+func TestSetPositionChapter(t *testing.T) {
+	t.Run("an anchor is kept and clears the reason", func(t *testing.T) {
+		position := ReadingPosition{ChapterRefusal: ErrChapterNoText}
+		require.NoError(t, SetPositionChapter(&position, ChapterAnchor{UnitID: "u0"}, nil))
+		require.NotNil(t, position.Chapter)
+		require.Equal(t, "u0", position.Chapter.UnitID)
+		require.Empty(t, position.ChapterRefusal)
+	})
+	t.Run("a refusal is kept as the reason", func(t *testing.T) {
+		position := ReadingPosition{}
+		require.NoError(t, SetPositionChapter(&position, ChapterAnchor{}, ErrChapterOutsideText))
+		require.Nil(t, position.Chapter)
+		require.Equal(t, ErrChapterOutsideText, position.ChapterRefusal)
+	})
+	t.Run("any other error is returned", func(t *testing.T) {
+		position := ReadingPosition{}
+		require.Error(t, SetPositionChapter(&position, ChapterAnchor{}, errors.New("boom")))
+		require.Nil(t, position.Chapter)
+		require.Empty(t, position.ChapterRefusal)
+	})
 }

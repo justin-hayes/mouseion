@@ -1,19 +1,7 @@
-import { expect, Page, test } from '../support/test';
+import { expect, signIn, test } from '../support/test';
 
 // The fixture server links a Device position to a Previously read Book that has
 // no text, so Book detail says how to get chapter positions.
-async function signIn(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('Username').fill('fixture-learner');
-  await page.getByLabel('Password').fill('fixture-password');
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await expect(page).toHaveURL(/\/reading/);
-  await page.getByLabel('Study language').selectOption('de');
-  const noScriptSwitch = page.getByRole('button', { name: 'Switch language' });
-  if (await noScriptSwitch.isVisible().catch(() => false)) await noScriptSwitch.click();
-  await expect(page).toHaveURL(/\/reading$/);
-}
-
 test('a Previously read Book with a Device position and no text says it needs its text', async ({ page }) => {
   await signIn(page);
   await page.goto('/books/fixture-read-history');

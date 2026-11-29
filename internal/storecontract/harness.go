@@ -191,8 +191,13 @@ type BookStateStore interface {
 }
 
 // PositionStore is the Reading position surface under test. The position
-// itself is read from the Book detail (BookStateStore.GetBookDetail).
+// itself is read from the Book detail (BookStateStore.GetBookDetail), and its
+// chapter from GetBookDetailWithChapter.
 type PositionStore interface {
+	// GetBookDetailWithChapter is GetBookDetail with the Reading position's
+	// chapter, or the stable reason there is none. GetBookDetail carries
+	// neither, so Study and the lists never pay for the text.
+	GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error)
 	// RecordManualPosition records the learner's own Position report at the
 	// given time. A Book outside the owner's Reading, or another owner's, is
 	// refused with the adapter's not-found error.

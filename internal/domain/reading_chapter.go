@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -15,12 +16,9 @@ const (
 	// ErrChapterNoDeviceLocation: the report is not a Device's progress, or it
 	// carries no location.
 	ErrChapterNoDeviceLocation ChapterRefusalError = "no_device_location"
-	// ErrChapterNotAnXPointer: the location is not a KOReader xpointer, for example
-	// a page number.
+	// ErrChapterNotAnXPointer: the location is not a usable KOReader xpointer,
+	// for example a page number or an xpointer cut short.
 	ErrChapterNotAnXPointer ChapterRefusalError = "not_an_xpointer"
-	// ErrChapterMalformedXPointer: the location names a DocFragment but not a
-	// usable one.
-	ErrChapterMalformedXPointer ChapterRefusalError = "malformed_xpointer"
 	// ErrChapterNoAnalysis: the Book has text but no completed analysis in
 	// effect to read a chapter from.
 	ErrChapterNoAnalysis ChapterRefusalError = "no_analysis"
@@ -42,6 +40,22 @@ type ChapterReport struct {
 	Source   PositionSource
 	Digest   string
 	Progress string
+}
+
+// LocationRefusal is why the report alone cannot point into the text, nil when
+// it names a DocFragment. A store checks it before loading any text, so a
+// report that could not anchor costs no text query.
+func (r ChapterReport) LocationRefusal() error {
+	_, err := r.spineIndex()
+	return err
+}
+
+// spineIndex is the spine index the report's location names.
+func (r ChapterReport) spineIndex() (uint64, error) {
+	if r.Source != PositionSourceProgressSync || r.Progress == "" {
+		return 0, ErrChapterNoDeviceLocation
+	}
+	return ParseDocFragment(r.Progress)
 }
 
 // ChapterText is the text of a Book: the Document digest of its current
@@ -81,10 +95,7 @@ func (a ChapterAnchor) Label() string {
 // analysis, or the fragment has no unit. text is nil for a Book with no text.
 // Every unit anchors, selected or not, so front and back matter do too.
 func AnchorChapter(report ChapterReport, text *ChapterText) (ChapterAnchor, error) {
-	if report.Source != PositionSourceProgressSync || report.Progress == "" {
-		return ChapterAnchor{}, ErrChapterNoDeviceLocation
-	}
-	spineIndex, err := ParseDocFragment(report.Progress)
+	spineIndex, err := report.spineIndex()
 	if err != nil {
 		return ChapterAnchor{}, err
 	}
@@ -109,6 +120,22 @@ func AnchorChapter(report ChapterReport, text *ChapterText) (ChapterAnchor, erro
 	return ChapterAnchor{}, ErrChapterOutsideText
 }
 
+// SetPositionChapter records what AnchorChapter returned on the position: the
+// chapter, or the stable reason there is none. Any other error is returned, as
+// it is no refusal.
+func SetPositionChapter(position *ReadingPosition, chapter ChapterAnchor, err error) error {
+	if err == nil {
+		position.Chapter, position.ChapterRefusal = &chapter, ""
+		return nil
+	}
+	refusal, ok := errors.AsType[ChapterRefusalError](err)
+	if !ok {
+		return err
+	}
+	position.Chapter, position.ChapterRefusal = nil, refusal
+	return nil
+}
+
 const docFragmentPrefix = "/body/DocFragment["
 
 // maxDocFragmentDigits bounds the digits read for a fragment number, so a long
@@ -117,9 +144,9 @@ const maxDocFragmentDigits = 9
 
 // ParseDocFragment reads the spine index a KOReader xpointer points into.
 // DocFragment[N] is the Nth spine item, counted from 1, so its spine index is
-// N-1. A location that does not start with a DocFragment is
-// ErrChapterNotAnXPointer; one with a missing, zero or non-numeric number, or no
-// closing bracket, is ErrChapterMalformedXPointer.
+// N-1. A location that does not start with a DocFragment, or whose number is
+// missing, zero, non-numeric or overlong, or whose path after it is cut short
+// (an unbalanced bracket), is ErrChapterNotAnXPointer.
 func ParseDocFragment(progress string) (uint64, error) {
 	rest, found := strings.CutPrefix(progress, docFragmentPrefix)
 	if !found {
@@ -127,14 +154,32 @@ func ParseDocFragment(progress string) (uint64, error) {
 	}
 	digits, after, closed := strings.Cut(rest, "]")
 	if !closed || digits == "" || len(digits) > maxDocFragmentDigits || !digitsOnly(digits) {
-		return 0, ErrChapterMalformedXPointer
+		return 0, ErrChapterNotAnXPointer
 	}
-	if after != "" && !strings.HasPrefix(after, "/") {
-		return 0, ErrChapterMalformedXPointer
+	if after != "" && (!strings.HasPrefix(after, "/") || !bracketsBalanced(after)) {
+		return 0, ErrChapterNotAnXPointer
 	}
 	number, err := strconv.ParseUint(digits, 10, 64)
 	if err != nil || number == 0 {
-		return 0, ErrChapterMalformedXPointer
+		return 0, ErrChapterNotAnXPointer
 	}
 	return number - 1, nil
+}
+
+// bracketsBalanced reports that every bracket in the path closes, without
+// walking its elements.
+func bracketsBalanced(path string) bool {
+	depth := 0
+	for _, r := range path {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
 }

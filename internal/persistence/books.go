@@ -396,12 +396,42 @@ func (s *PostgresStore) forEachMyBooksBrowseRow(ctx context.Context, owner, lang
 }
 
 // GetBookDetail resolves either the canonical Book ID or a historical source
-// material ID within the owner's active My Books membership.
+// material ID within the owner's active My Books membership. Its Reading
+// position carries no chapter; GetBookDetailWithChapter adds it.
 func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (domain.MyBook, error) {
+	book, _, err := s.bookDetail(ctx, owner, id)
+	return book, err
+}
+
+// GetBookDetailWithChapter is GetBookDetail with the chapter, or the reason
+// there is none, on the Reading position. Only Book detail and the Current
+// reading read it; Study and the lists never pay for the text queries.
+func (s *PostgresStore) GetBookDetailWithChapter(ctx context.Context, owner, id string) (domain.MyBook, error) {
+	book, row, err := s.bookDetail(ctx, owner, id)
+	if err != nil {
+		return domain.MyBook{}, err
+	}
+	// The detail's classification is complete, so the analysis in effect is the
+	// one the Reading position is anchored against.
+	if err := s.attachReadingChapter(ctx, owner, &book, row); err != nil {
+		return domain.MyBook{}, err
+	}
+	return book, nil
+}
+
+// bookDetail reads the Book detail and the row its Reading position came from.
+func (s *PostgresStore) bookDetail(ctx context.Context, owner, id string) (domain.MyBook, sqlcgen.GetMyBookDetailRow, error) {
 	row, err := s.queries().GetMyBookDetail(ctx, sqlcgen.GetMyBookDetailParams{Owner: owner, ID: id})
 	if err != nil {
-		return domain.MyBook{}, missing(err)
+		return domain.MyBook{}, row, missing(err)
 	}
+	book, err := s.bookDetailFromRow(ctx, owner, row)
+	return book, row, err
+}
+
+// bookDetailFromRow completes the detail read model around the row.
+func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row sqlcgen.GetMyBookDetailRow) (domain.MyBook, error) {
+	var err error
 	book := myBookFromEvidence(row.MyBooksEvidence, "")
 	attachReadingPosition(&book, row)
 	if book.DocumentLinks, err = s.bookDocumentLinks(ctx, owner, book.Book.ID); err != nil {
@@ -444,11 +474,6 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 		book.LatestCompletionAt = completionTime(completion.LatestCompletedAt)
 	}
 	book.LatestCompletionSource = domain.ReadingCompletionSource(completion.LatestCompletionSource)
-	// The Book's classification is complete here, so the analysis in effect is
-	// the one the Reading position is anchored against.
-	if err := s.attachReadingChapter(ctx, owner, &book, row); err != nil {
-		return domain.MyBook{}, err
-	}
 	page := []domain.MyBook{book}
 	if err := s.populateMyBooksReadingUnits(ctx, owner, page); err != nil {
 		return domain.MyBook{}, err

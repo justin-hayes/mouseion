@@ -34,7 +34,7 @@ templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 	if position == nil {
 		<p class="reading-position__summary" data-reading-position="none">No position yet</p>
 	} else {
-		<p class="reading-position__summary" data-reading-position={ fmt.Sprintf("%d", position.Percent()) }>
+		<p class="reading-position__summary break" data-reading-position={ fmt.Sprintf("%d", position.Percent()) }>
 			<strong>{ fmt.Sprintf("%d%%", position.Percent()) }</strong>
 			if position.Place != nil {
 				· page { fmt.Sprintf("%d of %d", position.Place.Page, position.Place.Count) }

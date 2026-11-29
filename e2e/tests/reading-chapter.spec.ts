@@ -1,22 +1,10 @@
 import { readNext } from '../support/reading';
-import { expect, Page, test } from '../support/test';
+import { expect, signIn, test } from '../support/test';
 
 // The fixture server pushes a Device position into the third spine item of the
 // analysed file of this Book, whose text has a unit for it titled "Zweites
 // Kapitel". Its entry on Reading shows the percentage like any other position.
 const detail = '/books/fixture-route-match';
-
-async function signIn(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('Username').fill('fixture-learner');
-  await page.getByLabel('Password').fill('fixture-password');
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await expect(page).toHaveURL(/\/reading/);
-  await page.getByLabel('Study language').selectOption('de');
-  const noScriptSwitch = page.getByRole('button', { name: 'Switch language' });
-  if (await noScriptSwitch.isVisible().catch(() => false)) await noScriptSwitch.click();
-  await expect(page).toHaveURL(/\/reading$/);
-}
 
 test('Book detail shows the chapter a Device position points into', async ({ page }) => {
   await signIn(page);
@@ -31,6 +19,27 @@ test('Book detail shows the chapter a Device position points into', async ({ pag
   // The line fits every layout, compact included.
   await expect(summary).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a long unbroken chapter heading wraps on Book detail and the Current reading', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/books/fixture-route-differs');
+  const heading = 'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung';
+  await expect(page.locator('#reading-position [data-reading-chapter]')).toHaveText(heading);
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    await expect(page.locator('#reading-position [data-reading-position]')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+
+  await readNext(page, 'Route differs: new German');
+  await page.goto('/de/reading');
+  await expect(page.locator('[data-reading-chapter]')).toHaveText(heading);
+  for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
 });
 
 test('a Book with no Device position shows no chapter', async ({ page }) => {

@@ -53,17 +53,21 @@ func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) 
 	book.ReadingPosition = &position
 }
 
-// attachReadingChapter derives the chapter the Book's latest Device report
-// points into and sets it, or its refusal, on the Reading position. It runs on
-// the Book detail read only, so the lists never load an anchor. The text read
-// is the Book's current content revision; its units are loaded only when an
-// analysis is in effect and the report is for that very file.
+// attachReadingChapter derives the chapter the Book's latest report points
+// into and sets it, or its refusal, on the Reading position. Only
+// GetBookDetailWithChapter calls it, so the lists and Study never load an
+// anchor. The text read is the Book's current content revision; its units are
+// loaded only when an analysis is in effect and the report is for that very
+// file, and nothing is read for a report that could not anchor.
 func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) error {
 	position := book.ReadingPosition
-	if position == nil || position.Source != domain.PositionSourceProgressSync {
+	if position == nil {
 		return nil
 	}
 	report := domain.ChapterReport{Source: position.Source, Digest: row.PositionDocumentDigest, Progress: row.PositionProgress}
+	if err := report.LocationRefusal(); err != nil {
+		return domain.SetPositionChapter(position, domain.ChapterAnchor{}, err)
+	}
 	var text *domain.ChapterText
 	if book.Acquired != nil && book.Acquired.Source.ContentRevisionID != "" {
 		revisionText, err := s.chapterText(ctx, owner, book.Acquired.Source, report.Digest, book.Classification().AnalysisInEffect())
@@ -72,17 +76,8 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 		}
 		text = &revisionText
 	}
-	chapter, refusal := domain.AnchorChapter(report, text)
-	if refusal == nil {
-		position.Chapter = &chapter
-		return nil
-	}
-	reason, ok := errors.AsType[domain.ChapterRefusalError](refusal)
-	if !ok {
-		return refusal
-	}
-	position.ChapterRefusal = reason
-	return nil
+	chapter, err := domain.AnchorChapter(report, text)
+	return domain.SetPositionChapter(position, chapter, err)
 }
 
 // chapterText is the text of the Book's source the report is read against:
