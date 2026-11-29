@@ -263,6 +263,19 @@ describe("sending KOReader's statistics", function()
             assert.matches("3 invalid", stubs.warnings[#stubs.warnings])
         end)
 
+        it("skips a row whose title is not well-formed UTF-8", function()
+            sql("UPDATE book SET title = CAST(x'ff66' AS TEXT) WHERE id = 1")
+            visit(1, 1, 1790000000, 30)
+            visit(2, 1, 1790000001, 30)
+
+            plugin:flushStatistics(true)
+
+            local sent = sentVisits()
+            assert.equals(1, #sent[1].visits)
+            assert.equals(ROMEO, sent[1].visits[1].digest)
+            assert.matches("1 invalid", stubs.warnings[#stubs.warnings])
+        end)
+
         it("moves the cursor past a batch with nothing to send without asking the server", function()
             visit(3, 1, 1790000000, 30)
 

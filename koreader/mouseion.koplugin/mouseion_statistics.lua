@@ -14,10 +14,35 @@ Statistics.MAX_DURATION, Statistics.MAX_PAGES = 86400, 1000000
 
 local clip = Limits.clip
 
---- The text without NUL bytes, which Mouseion cannot store, cut to limit.
+--- Whether s is well-formed UTF-8 (each lead byte followed by its continuation
+--- bytes), which Mouseion requires of text.
+local function wellFormed(s)
+    local i, n = 1, #s
+    while i <= n do
+        local c = s:byte(i)
+        local extra = (c < 0x80 and 0) or (c >= 0xC2 and c <= 0xDF and 1) or (c >= 0xE0 and c <= 0xEF and 2) or (c >= 0xF0 and c <= 0xF4 and 3)
+        if not extra then
+            return false
+        end
+        for j = i + 1, i + extra do
+            local b = s:byte(j)
+            if not b or b < 0x80 or b > 0xBF then
+                return false
+            end
+        end
+        i = i + extra + 1
+    end
+    return true
+end
+
+--- The text without NUL bytes, which Mouseion cannot store, cut to limit; nil
+--- when it is not well-formed UTF-8, which Mouseion would refuse.
 local function text(value, limit)
-    if type(value) ~= "string" then
+    if value == nil then
         return ""
+    end
+    if type(value) ~= "string" or not wellFormed(value) then
+        return nil
     end
     return clip((value:gsub("%z", "")), limit)
 end
@@ -97,8 +122,9 @@ end
 --- nil when there were none: the cursor moves past skipped rows too. `skipped`
 --- counts the rows left out: { no_md5, not_epub, invalid }. A visit is
 --- { digest, title, authors, language, pages, page, total_pages, start, duration }.
---- Rows of a document absent from the reading history are kept.
-function Statistics.read(path, after, limit)
+--- Rows of a document absent from the reading history are kept. `history` is an
+--- optional table that caches the reading history across calls.
+function Statistics.read(path, after, limit, history)
     local rows = withDatabase(path, function(conn)
         local results = conn:exec(string.format([[SELECT p.rowid AS rid, b.md5, b.title, b.authors, b.language, b.pages,
             p.page, p.start_time, p.duration, p.total_pages
@@ -122,7 +148,11 @@ function Statistics.read(path, after, limit)
     if #rows == 0 then
         return result
     end
-    local epub, other = Statistics.readHistory()
+    history = history or {}
+    if not history.epub then
+        history.epub, history.other = Statistics.readHistory()
+    end
+    local epub, other = history.epub, history.other
     for _, row in ipairs(rows) do
         local digest = type(row.md5) == "string" and row.md5 or ""
         result.last = { rowid = row.rowid, digest = digest, page = row.page, start = row.start }
@@ -137,7 +167,7 @@ function Statistics.read(path, after, limit)
                 page = row.page, total_pages = row.total_pages, start = row.start, duration = row.duration,
                 cursor = result.last,
             }
-            if valid(visit) then
+            if visit.title and visit.authors and visit.language and valid(visit) then
                 table.insert(result.visits, visit)
             else
                 result.skipped.invalid = result.skipped.invalid + 1

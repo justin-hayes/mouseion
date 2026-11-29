@@ -211,3 +211,38 @@ func TestPageVisitsOfARevokedDeviceAreKept(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, status, "a revoked Device can no longer send")
 	assert.Contains(t, s.aliceDetail(t, ""), "10 min")
 }
+
+func TestPageVisitsLinkTheDocumentAutomatically(t *testing.T) {
+	s := newLookupsSetup(t)
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 1800)))
+	require.Equal(t, http.StatusOK, status, body)
+
+	assert.Contains(t, s.aliceDetail(t, ""), "30 min", "the digest the Book carries linked on the batch's own document")
+	var how string
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT how FROM document_links WHERE owner_id=$1 AND document_digest=$2`, s.alice.ID, lookupsDigest).Scan(&how))
+	assert.Equal(t, "automatic", how)
+}
+
+func TestAStatisticsOnlyDocumentIsListedAsUnlinked(t *testing.T) {
+	s := newLookupsSetup(t)
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30)))
+	require.Equal(t, http.StatusOK, status, body)
+
+	devices := getAs(t, s.h, "/devices", s.aliceCookies)
+
+	require.Equal(t, http.StatusOK, devices.Code)
+	assert.Contains(t, devices.Body.String(), "Faust")
+	assert.Contains(t, devices.Body.String(), "No position yet")
+}
+
+func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
+	s := newLookupsSetup(t)
+	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 7200)))
+	require.Equal(t, http.StatusOK, status, body)
+
+	assert.Contains(t, s.aliceDetail(t, ""), "2 h")
+}

@@ -399,8 +399,9 @@ end
 --- (accepted, or refused for good). A refused batch is split so one bad visit
 --- does not take the good ones with it; a visit it refuses on its own is dropped
 --- and logged. Returns OK, REJECTED (a single visit was dropped), UNAUTHORIZED or
---- UNREACHABLE; the cursor stays put for the last two.
-local function deliverStatistics(self, visits, last)
+--- UNREACHABLE; the cursor stays put for the last two. It returns "paused" when
+--- over_budget() says so while splitting: what is left is read again later.
+local function deliverStatistics(self, visits, last, over_budget)
     local outcome = self.client:sendPageVisits(Batch.buildPageVisits(visits))
     if outcome == Client.REJECTED and #visits > 1 then
         local middle = math.floor(#visits / 2)
@@ -408,11 +409,17 @@ local function deliverStatistics(self, visits, last)
         for i, visit in ipairs(visits) do
             table.insert(i <= middle and first or second, visit)
         end
-        local single = deliverStatistics(self, first, first[#first].cursor)
+        if over_budget() then
+            return "paused"
+        end
+        local single = deliverStatistics(self, first, first[#first].cursor, over_budget)
         if single ~= Client.OK and single ~= Client.REJECTED then
             return single
         end
-        single = deliverStatistics(self, second, last)
+        if over_budget() then
+            return "paused"
+        end
+        single = deliverStatistics(self, second, last, over_budget)
         if single ~= Client.OK and single ~= Client.REJECTED then
             return single
         end
@@ -450,10 +457,14 @@ function Mouseion:flushStatistics(force)
     self.dropped_visits, self.visits_sent = 0, 0
     local started = self.now()
     local outcome
+    local history = {}
+    local function over_budget()
+        return not force and self.now() - started >= FLUSH_BUDGET
+    end
     local ok = pcall(function()
         while true do
             local cursor = self.settings:readTable(self:statisticsKey())
-            local chunk = Statistics.read(statisticsPath(), cursor.rowid, STATISTICS_BATCH_SIZE)
+            local chunk = Statistics.read(statisticsPath(), cursor.rowid, STATISTICS_BATCH_SIZE, history)
             if not chunk or chunk.scanned == 0 then
                 return
             end
@@ -465,7 +476,12 @@ function Mouseion:flushStatistics(force)
             if #chunk.visits == 0 then
                 advanceStatisticsCursor(self, chunk.last)
             else
-                outcome = deliverStatistics(self, chunk.visits, chunk.last)
+                outcome = deliverStatistics(self, chunk.visits, chunk.last, over_budget)
+                if outcome == "paused" then
+                    outcome = nil
+                    self:scheduleFlush()
+                    return
+                end
                 if outcome ~= Client.OK and outcome ~= Client.REJECTED then
                     return
                 end
@@ -473,7 +489,7 @@ function Mouseion:flushStatistics(force)
             if chunk.scanned < STATISTICS_BATCH_SIZE then
                 return
             end
-            if not force and self.now() - started >= FLUSH_BUDGET then
+            if over_budget() then
                 self:scheduleFlush()
                 return
             end
@@ -527,7 +543,7 @@ function Mouseion:sendNow()
         return
     end
     if not NetworkMgr:isConnected() then
-        UIManager:show(InfoMessage:new{ text = _("Wi-Fi is off. The lookups stay queued until it is on.") })
+        UIManager:show(InfoMessage:new{ text = _("Wi-Fi is off. What is waiting stays queued until it is on.") })
         return
     end
     local lookups_outcome = self:flush(true)
@@ -548,9 +564,9 @@ function Mouseion:sendNow()
     elseif outcome == Client.OK or outcome == Client.REJECTED then
         text = _("Lookups sent to Mouseion.")
     elseif outcome == Client.UNAUTHORIZED then
-        text = _("Mouseion refused the username or password. The lookups stay queued.")
+        text = _("Mouseion refused the username or password. What is waiting stays queued.")
     else
-        text = _("Could not reach Mouseion. The lookups stay queued.")
+        text = _("Could not reach Mouseion. What is waiting stays queued.")
     end
     UIManager:show(InfoMessage:new{ text = text })
 end
