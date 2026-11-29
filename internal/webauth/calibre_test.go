@@ -77,3 +77,36 @@ func TestRequireCalibreExposesIdentityAndIgnoresTheSessionCookie(t *testing.T) {
 	_, ok := CalibreFromContext(context.Background())
 	assert.False(t, ok)
 }
+
+func calibrePost(h http.Handler, user, key string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/calibre/v1/books", nil)
+	r.Header.Set("X-Auth-User", user)
+	r.Header.Set("X-Auth-Key", key)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestCalibrePushIsBehindTheCalibreCredential(t *testing.T) {
+	var reached int
+	push := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		identity, ok := CalibreFromContext(r.Context())
+		assert.True(t, ok)
+		assert.Equal(t, "owner", identity.OwnerID)
+		reached++
+		w.WriteHeader(http.StatusNoContent)
+	})
+	h := NewCalibreWithPush(fakeCalibre{}, push)
+
+	refused := calibrePost(h, "shelf-k3f9", "bad")
+	assert.Equal(t, http.StatusUnauthorized, refused.Code)
+	assert.JSONEq(t, `{"error":"unauthorized"}`, refused.Body.String())
+	assert.Zero(t, reached, "a refused credential never reaches the push handler")
+
+	assert.Equal(t, http.StatusNoContent, calibrePost(h, "shelf-k3f9", "good").Code)
+	assert.Equal(t, 1, reached)
+}
+
+func TestCalibreWithoutPushLeavesBooksUnmounted(t *testing.T) {
+	assert.Equal(t, http.StatusNotFound, calibrePost(NewCalibre(fakeCalibre{}), "shelf-k3f9", "good").Code)
+}

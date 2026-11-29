@@ -272,8 +272,7 @@ func TestPushAuthentication(t *testing.T) {
 	require.NoError(t, err)
 	revoked, err := f.libraryAuth.IssueCalibreLibrary(ctx, f.alice.ID, "Old laptop")
 	require.NoError(t, err)
-	_, err = f.store.Pool().Exec(ctx, `UPDATE calibre_libraries SET revoked_at = now() WHERE id = $1`, revoked.Library.ID)
-	require.NoError(t, err)
+	require.NoError(t, f.libraryAuth.RevokeCalibreLibrary(ctx, f.alice.ID, revoked.Library.ID))
 	wrong := f.aliceShelf
 	wrong.Password = "xxxx-xxxx-xxxx-xxxx"
 	deviceCredential := auth.CalibreCredential{Library: domain.CalibreLibrary{Username: device.Device.Username}, Password: device.Password}
@@ -338,4 +337,33 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Nil(t, libraries[0].LastPushAt)
+}
+
+func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	pushed := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+	require.Equal(t, http.StatusOK, pushed.Code)
+	bookID := decode(t, pushed).BookID
+	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
+	require.NoError(t, err)
+
+	require.NoError(t, f.libraryAuth.RevokeCalibreLibrary(ctx, f.alice.ID, f.aliceShelf.Library.ID))
+
+	refused := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
+	assert.Equal(t, http.StatusUnauthorized, refused.Code, "a revoked library can no longer push")
+	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+	require.NoError(t, err)
+	require.Len(t, books, 1, "revoking keeps the Book the library pushed, and the refused push added none")
+	assert.Equal(t, bookID, books[0].ID)
+	kept, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
+	require.NoError(t, err, "revoking keeps the Library file's record")
+	assert.Equal(t, pending.ID, kept.ID)
+	assert.Equal(t, f.aliceShelf.Library.ID, kept.CalibreLibraryID)
+	onDisk, err := os.ReadFile(path) //nolint:gosec // a test path.
+	require.NoError(t, err, "revoking keeps the Library file on disk")
+	assert.Equal(t, f.epub, onDisk)
+	assert.Len(t, f.jobs.submitted, 1)
 }
