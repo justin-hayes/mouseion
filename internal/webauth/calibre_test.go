@@ -34,7 +34,7 @@ func calibreGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
 }
 
 func TestCalibreVersionAnswersTheExpectedPluginVersion(t *testing.T) {
-	w := calibreGet(NewCalibre(fakeCalibre{}), "shelf-k3f9", "good")
+	w := calibreGet(NewCalibre(fakeCalibre{}, nil), "shelf-k3f9", "good")
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"plugin_version":"`+CalibrePluginVersion+`"}`, w.Body.String())
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
@@ -42,7 +42,7 @@ func TestCalibreVersionAnswersTheExpectedPluginVersion(t *testing.T) {
 }
 
 func TestCalibreRefusalsAreAlikeJSON401(t *testing.T) {
-	h := NewCalibre(fakeCalibre{})
+	h := NewCalibre(fakeCalibre{}, nil)
 	for name, tc := range map[string]struct{ user, key string }{"wrong key": {"shelf-k3f9", "bad"}, "unknown": {"nobody", "good"}, "none": {"", ""}} {
 		w := calibreGet(h, tc.user, tc.key)
 		require.Equal(t, http.StatusUnauthorized, w.Code, name)
@@ -52,7 +52,7 @@ func TestCalibreRefusalsAreAlikeJSON401(t *testing.T) {
 }
 
 func TestCalibreStoreFailureIsNot401(t *testing.T) {
-	w := calibreGet(NewCalibre(fakeCalibre{err: errors.New("db down")}), "u", "k")
+	w := calibreGet(NewCalibre(fakeCalibre{err: errors.New("db down")}, nil), "u", "k")
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.JSONEq(t, `{"error":"server error"}`, w.Body.String())
 }
@@ -96,7 +96,7 @@ func TestCalibrePushIsBehindTheCalibreCredential(t *testing.T) {
 		reached++
 		w.WriteHeader(http.StatusNoContent)
 	})
-	h := NewCalibreWithPush(fakeCalibre{}, push)
+	h := NewCalibre(fakeCalibre{}, push)
 
 	refused := calibrePost(h, "shelf-k3f9", "bad")
 	assert.Equal(t, http.StatusUnauthorized, refused.Code)
@@ -108,5 +108,5 @@ func TestCalibrePushIsBehindTheCalibreCredential(t *testing.T) {
 }
 
 func TestCalibreWithoutPushLeavesBooksUnmounted(t *testing.T) {
-	assert.Equal(t, http.StatusNotFound, calibrePost(NewCalibre(fakeCalibre{}), "shelf-k3f9", "good").Code)
+	assert.Equal(t, http.StatusNotFound, calibrePost(NewCalibre(fakeCalibre{}, nil), "shelf-k3f9", "good").Code)
 }

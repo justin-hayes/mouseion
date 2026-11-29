@@ -176,7 +176,7 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibreWithPush(auth.NewCalibreService(store), &calibrepush.Service{
+	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store), &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: deps.capabilities,
 		Files: libraryfile.NewDir(cfg.libraryFileDir), TempDir: cfg.acquisitionTempDir,
 	}))

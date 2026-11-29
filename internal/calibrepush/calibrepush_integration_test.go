@@ -93,7 +93,7 @@ func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pus
 		Files: libraryfile.NewDir(libraryDir), TempDir: t.TempDir(),
 	}
 	return &pushFixture{
-		store: store, handler: webauth.NewCalibreWithPush(libraries, push), jobs: jobs, libraryDir: libraryDir,
+		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, libraryDir: libraryDir,
 		epub:  testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")),
 		alice: alice, bob: bob, aliceShelf: aliceShelf, bobShelf: bobShelf, libraryAuth: libraries,
 	}
