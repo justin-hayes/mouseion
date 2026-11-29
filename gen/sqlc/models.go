@@ -860,6 +860,18 @@ type Lookup struct {
 	ReceivedAt     time.Time
 }
 
+type LookupResolution struct {
+	LookupID        string
+	AnalysisRunID   pgtype.UUID
+	Reason          pgtype.Text
+	UnitID          pgtype.Text
+	SpanStart       pgtype.Int8
+	SpanEnd         pgtype.Int8
+	SentenceOrdinal pgtype.Int8
+	TokenOrdinal    pgtype.Int8
+	ResolvedAt      time.Time
+}
+
 type LsjSenseSummary struct {
 	LsjPin        string
 	LsjEntryID    string

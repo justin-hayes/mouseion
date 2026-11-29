@@ -625,3 +625,7 @@ func (h *postgresHarness) RecordLookups(owner, deviceID string, batch domain.Loo
 func (h *postgresHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	return h.store.BookLookups(h.ctx, owner, bookID, offset, limit)
 }
+
+func (h *postgresHarness) ResolveBookLookups(owner, bookID string) error {
+	return h.store.ResolveBookLookups(h.ctx, owner, bookID)
+}

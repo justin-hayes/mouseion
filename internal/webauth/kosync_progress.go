@@ -36,8 +36,9 @@ var kosyncErrors = map[int]deviceError{
 }
 
 type kosyncProgress struct {
-	store KosyncProgressStore
-	now   func() time.Time
+	store    KosyncProgressStore
+	resolver LookupResolver
+	now      func() time.Time
 }
 
 // putProgress stores KOReader's push. A push is a signal only: it records the
@@ -65,6 +66,14 @@ func (k kosyncProgress) putProgress(w http.ResponseWriter, r *http.Request) {
 		log.Printf("kosync: record push: %v", err)
 		writeDeviceJSON(w, http.StatusInternalServerError, errUnknown)
 		return
+	}
+	// A push links a Book that carries the digest, so the document's Lookups
+	// that waited for the link can resolve. Queueing is a cheap read when there
+	// are none; a failure is logged and never fails the push.
+	if k.resolver != nil {
+		if err := k.resolver.EnqueueLookupResolution(r.Context(), identity.OwnerID, []string{push.Document}); err != nil {
+			log.Printf("kosync: queue Lookup resolution: %v", err)
+		}
 	}
 	writeDeviceJSON(w, http.StatusOK, struct {
 		Document  string `json:"document"`

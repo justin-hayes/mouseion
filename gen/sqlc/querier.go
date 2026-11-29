@@ -33,6 +33,8 @@ type Querier interface {
 	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
+	// Whether the Book has acquired text: a source with an extracted snapshot.
+	BookHasSourceText(ctx context.Context, arg BookHasSourceTextParams) (bool, error)
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
 	// Remove refuses the Book a reading is on. A Book can be current in more than
 	// one study language, so this deliberately ignores the language.
@@ -152,6 +154,9 @@ type Querier interface {
 	// Ends an open report. A report already ended is left as it is.
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
+	// The analysed occurrence in the unit whose source span covers the start of
+	// the span, preferring one that covers the whole span.
+	FindLookupOccurrence(ctx context.Context, arg FindLookupOccurrenceParams) (FindLookupOccurrenceRow, error)
 	FindSourceMaterialForAcquisition(ctx context.Context, arg FindSourceMaterialForAcquisitionParams) (FindSourceMaterialForAcquisitionRow, error)
 	// As GetBookCoverResource, for an active member only.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
@@ -168,6 +173,8 @@ type Querier interface {
 	// A pushed cover is preferred over the selected Catalog entry's image; a pushed
 	// Book never reads a Catalog entry's image (ADR 0144).
 	GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error)
+	// The Book's current completed analysis, which Lookups resolve against.
+	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)
 	// Book dispositions are owner-scoped learner intent. Legacy workflow
 	// mutations synchronize this row until the Journey cutover is complete.
 	GetBookDisposition(ctx context.Context, arg GetBookDispositionParams) (string, error)
@@ -442,15 +449,32 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
-	// The Lookups of the Book's linked digests with the sending Device's name,
-	// newest first. The caller asks for one row more than a page to know whether
-	// another page follows.
+	// The Lookups of the Book's linked digests with the sending Device's name and
+	// the resolution made against the Book's current analysis, newest first. A
+	// resolution made against another analysis is stale and is not joined, so its
+	// Lookup reads as not tried yet. A resolved Lookup carries its occurrence's
+	// analyzer facts and any learner decision on it, so the caller applies
+	// confirmed corrections and exclusions when it shows the Lookups. The caller
+	// asks for one row more than a page to know whether another page follows.
 	ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error)
+	// The Lookups of the Book's linked digests that have no resolution against the
+	// analysis (the Book's current completed analysis, NULL when it has none). A
+	// resolution of no link, no text or no analysis is made again: the Book's text
+	// may have arrived since.
+	ListBookLookupsToResolve(ctx context.Context, arg ListBookLookupsToResolveParams) ([]ListBookLookupsToResolveRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// Up to two distinct Books of the owner with a content revision, current or
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.
 	ListBooksCarryingDocumentDigest(ctx context.Context, arg ListBooksCarryingDocumentDigestParams) ([]string, error)
+	// The Books with a linked Lookup that has no resolution against the Book's
+	// current analysis: the work the resolve job has not done yet.
+	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
+	// The Books the owner's Document digests are linked to that have a linked
+	// Lookup with no resolution against the Book's current analysis, with how many
+	// such Lookups there are and when the latest arrived: a revision that changes
+	// when another Lookup arrives.
+	ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]ListBooksWithLookupsToResolveOfDigestsRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)
@@ -579,6 +603,8 @@ type Querier interface {
 	ListReviewSentencesForBook(ctx context.Context, arg ListReviewSentencesForBookParams) ([]ListReviewSentencesForBookRow, error)
 	ListSelectedSentences(ctx context.Context, arg ListSelectedSentencesParams) ([]ListSelectedSentencesRow, error)
 	ListSharedLemmas(ctx context.Context, contentHash string) ([]ListSharedLemmasRow, error)
+	// The text of each unit of the extracted snapshot, in reading order.
+	ListSnapshotUnitTexts(ctx context.Context, arg ListSnapshotUnitTextsParams) ([]ListSnapshotUnitTextsRow, error)
 	ListSourceMaterialUnitHeadingResets(ctx context.Context, arg ListSourceMaterialUnitHeadingResetsParams) ([]ListSourceMaterialUnitHeadingResetsRow, error)
 	ListSourceMaterialUnitRoleSpans(ctx context.Context, arg ListSourceMaterialUnitRoleSpansParams) ([]ListSourceMaterialUnitRoleSpansRow, error)
 	// Source-material library queries. The current-analysis identity and the
@@ -769,6 +795,10 @@ type Querier interface {
 	PutCuratedSentence(ctx context.Context, arg PutCuratedSentenceParams) (PutCuratedSentenceRow, error)
 	PutEPUBAcquisitionFailure(ctx context.Context, arg PutEPUBAcquisitionFailureParams) error
 	PutExampleSentence(ctx context.Context, arg PutExampleSentenceParams) (PutExampleSentenceRow, error)
+	// Stores the Lookup's resolution, replacing an earlier one. The owner scopes the
+	// Lookup. An unresolved Lookup names a reason; a resolved one names the
+	// analysis run, the unit, the span and the occurrence.
+	PutLookupResolution(ctx context.Context, arg PutLookupResolutionParams) error
 	PutNormalizedCorpusArtifact(ctx context.Context, arg PutNormalizedCorpusArtifactParams) error
 	PutOccurrenceLemmaCorrection(ctx context.Context, arg PutOccurrenceLemmaCorrectionParams) (PutOccurrenceLemmaCorrectionRow, error)
 	PutProcessingHistory(ctx context.Context, arg PutProcessingHistoryParams) (PutProcessingHistoryRow, error)

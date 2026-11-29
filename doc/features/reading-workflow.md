@@ -177,6 +177,58 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   every report is kept except the latest manual one, which Undo last entry can
   withdraw.
 
+## Lookups resolve to a word in the Book's text
+
+A **Lookup** (see [`devices.md`](devices.md)) is the raw strings KOReader sent:
+the word the dictionary was asked for, the selected text and 15 words of
+context either side. KOReader's word is not a lemma, so Mouseion ties each
+Lookup of a linked, analysed Book to the **Annotation occurrence** the learner
+selected, and shows that occurrence's effective vocabulary identity. This is
+display only: it never changes Study, Boost, an order or a disposition.
+
+- **The matching rule.** The surface is the selection, or the word when there
+  is none. Mouseion looks for the context before, the surface and the context
+  after, in that order, in the text of each extracted unit of the Book's
+  current completed analysis. Texts compare Unicode-normalised (NFC), with every
+  run of whitespace as one space, a typographic apostrophe as a straight one
+  and case kept, so `Haus` is not `haus` and a line break differs from a space
+  in nothing. Each context must end or start exactly at the surface, on a word
+  boundary. A context may differ from the unit only where the unit starts or
+  ends: KOReader's context runs on into the neighbouring chapter, or is empty
+  because the surface is the unit's first or last word. An empty context
+  anywhere else matches nothing, as does punctuation between the surface and
+  its context that the unit does not have.
+- **One match.** Exactly one unit with exactly one match resolves the Lookup.
+  A context found twice (a repeated phrase) is **ambiguous** and a context
+  found nowhere is **not found**; both stay unresolved rather than guess.
+  Other Books and the Corpus are never searched, so a common word is never
+  attributed to the wrong place.
+- **The occurrence.** The match's start offset (in code points of the unit's
+  text, the analyzer's own offsets) picks the analysed occurrence that covers
+  it, preferring one that covers the whole surface. A match inside text the
+  analysis dropped, such as a Distributor's front matter, has no occurrence and
+  is **not found**.
+- **Why a Lookup stays unresolved.** Each unresolved Lookup records a reason:
+  **no link** (its document is linked to no Book), **no text** (the Book has
+  no acquired text, as a Previously read Book added by its title alone),
+  **no analysis** (it has text but no current completed analysis), **not
+  found** or **ambiguous**.
+- **The word shown.** The occurrence's effective vocabulary identity is read
+  whenever the Lookups are listed, never stored, so a confirmed correction to
+  the lemma changes the word shown and an excluded occurrence shows **no
+  word**. A proper noun, a particle or a function word (ADR 0140) is such an
+  occurrence: it is listed, resolved to its sentence, but is no word.
+- **When it runs.** A River job resolves one Book's Lookups, in its own queue
+  and never inside the plugin's request. It is queued when Lookups arrive for
+  a linked digest, when a push links a Book that carries the digest, and when
+  the learner links or resolves an Unlinked or ambiguous document. Starting the
+  server queues any Book with Lookups still to resolve, which also covers an
+  enqueue lost to a crash. The job is idempotent and safe to retry: it only
+  tries the Lookups that have no resolution against the Book's current
+  analysis, and stores nothing if the analysis changes while it runs. A
+  resolution records the analysis run it was made against, so a Lookup resolved
+  against an earlier analysis is not shown as resolved and is tried again.
+
 ## Interaction and recovery contract
 
 - Reading has no learner-authored sequence, ranking, forecast, or suggested

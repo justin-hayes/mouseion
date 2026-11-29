@@ -35,6 +35,36 @@ test('Book detail lists the Book Lookups newest first with the text emphasised i
   await expectNoPageOverflow(page, 'Lookups fit the viewport');
 });
 
+test('Book detail shows a resolved Lookup as its word and sentence, and an unresolved one with its reason', async ({ page }) => {
+  await signIn(page);
+  await page.goto(detail);
+  const items = page.locator('#book-detail-lookups li[data-lookup]');
+
+  // Resolved to a word: the sentence with the surface emphasised, and the word linked as the word list links it.
+  const resolved = items.nth(2);
+  await expect(resolved.locator('[data-lookup-sentence] strong')).toHaveText('Theologie');
+  await expect(resolved).toContainText('durchaus studiert, mit heißem Bemühn und bin so klug als wie zuvor.');
+  const word = resolved.locator('[data-lookup-resolved-word] a');
+  await expect(word).toHaveText('Theologie');
+  await expect(word).toHaveAttribute('href', /\/de\/corpus\/concordance\?.*term=theologie/);
+
+  // Resolved to an occurrence that is no word.
+  const noWord = items.nth(3);
+  await expect(noWord.locator('[data-lookup-sentence] strong')).toHaveText('Wittenberg');
+  await expect(noWord.locator('[data-lookup-no-word]')).toHaveText('no word');
+  await expect(noWord.locator('[data-lookup-resolved-word]')).toHaveCount(0);
+
+  // Unresolved: the raw strings stay, with the reason.
+  const notFound = items.nth(4);
+  await expect(notFound.locator('strong')).toHaveText('Wörter04');
+  await expect(notFound.locator('[data-lookup-unresolved]')).toHaveText("Not found in the Book's text");
+  await expect(items.nth(5).locator('[data-lookup-unresolved]')).toHaveText("Needs the Book's text: add it to To Read");
+
+  // A Lookup not tried yet shows only its raw strings.
+  await expect(items.nth(6).locator('[data-lookup-unresolved]')).toHaveCount(0);
+  await expectNoPageOverflow(page, 'resolved Lookups fit the viewport');
+});
+
 test('Book detail pages the Lookups', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);

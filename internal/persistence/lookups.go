@@ -74,7 +74,7 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 		page.Lookups = append(page.Lookups, domain.BookLookup{
 			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
 			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
-			DeviceName: row.DeviceName,
+			DeviceName: row.DeviceName, Resolution: lookupResolution(row),
 		})
 	}
 	return page, nil

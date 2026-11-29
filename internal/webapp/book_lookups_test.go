@@ -76,3 +76,70 @@ func TestBookDetailBoundsTheLookupsOffsetAndExplainsAnEmptyPage(t *testing.T) {
 	assert.Zero(t, stub.offset)
 	assert.NotContains(t, first.Body.String(), `id="book-detail-lookups"`, "a Book with no Lookups shows no section")
 }
+
+// bookLookupOf is a Device's Lookup with its resolution.
+func bookLookupOf(word, selection, before, after string, resolution domain.LookupResolution) domain.BookLookup {
+	lookup := domain.BookLookup{DeviceName: "Palma", Resolution: resolution}
+	lookup.Word, lookup.Selection, lookup.ContextBefore, lookup.ContextAfter = word, selection, before, after
+	return lookup
+}
+
+func lookupBodyFor(t *testing.T, lookups ...domain.BookLookup) string {
+	t.Helper()
+	stub := &lookupsStub{page: domain.BookLookupsPage{Lookups: lookups}}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	return response.Body.String()
+}
+
+func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
+	body := lookupBodyFor(t, bookLookupOf("Eingehen", "einzugehen", "raw before", "raw after", domain.LookupResolution{
+		Tried: true, Resolved: true,
+		Sentence: domain.LookupSentence{Before: "Es ist schwer, darauf ", Surface: "einzugehen", After: " und zu schweigen."},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "eingehen", UPOS: "VERB"},
+	}))
+
+	assert.Contains(t, body, `Es ist schwer, darauf <strong>einzugehen</strong> und zu schweigen.`)
+	assert.Contains(t, body, `data-lookup-resolved-word`)
+	assert.Contains(t, body, `eingehen</a>`)
+	assert.Contains(t, body, `/concordance`, "the word links where the word list links")
+	assert.NotContains(t, body, "raw before", "the sentence replaces the raw context")
+	assert.NotContains(t, body, "data-lookup-word", "the resolved word replaces the raw word")
+}
+
+func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
+	body := lookupBodyFor(t, bookLookupOf("Berlin", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "In ", Surface: "Berlin", After: " regnet es."},
+	}))
+
+	assert.Contains(t, body, `data-lookup-no-word>no word<`)
+	assert.Contains(t, body, `In <strong>Berlin</strong> regnet es.`)
+}
+
+func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
+	tests := []struct {
+		reason domain.LookupUnresolvedReason
+		want   string
+	}{
+		{domain.LookupNoText, "Needs the Book&#39;s text: add it to To Read"},
+		{domain.LookupNoAnalysis, "Waiting for the Book&#39;s analysis"},
+		{domain.LookupNotFound, "Not found in the Book&#39;s text"},
+		{domain.LookupAmbiguous, "Matches more than once in the Book&#39;s text"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.reason), func(t *testing.T) {
+			body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{Tried: true, Reason: tt.reason}))
+
+			assert.Contains(t, body, tt.want)
+			assert.Contains(t, body, `das <strong>Haus</strong> am See`, "the raw strings stay")
+		})
+	}
+}
+
+func TestBookLookupsShowALookupNotTriedYetAsItsRawStrings(t *testing.T) {
+	body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{}))
+
+	assert.Contains(t, body, `das <strong>Haus</strong> am See`)
+	assert.NotContains(t, body, "data-lookup-unresolved")
+}

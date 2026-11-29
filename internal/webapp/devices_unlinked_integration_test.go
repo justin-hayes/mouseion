@@ -34,6 +34,15 @@ type unlinkedSetup struct {
 	alice, bob               domain.User
 	aliceBook, bobBook       domain.Book
 	aliceDevice              string
+	resolver                 *recordingLookupResolution
+}
+
+// recordingLookupResolution records the digests whose Lookups were queued.
+type recordingLookupResolution struct{ digests []string }
+
+func (r *recordingLookupResolution) EnqueueLookupResolution(_ context.Context, _ string, digests []string) error {
+	r.digests = append(r.digests, digests...)
+	return nil
 }
 
 func newUnlinkedSetup(t *testing.T) *unlinkedSetup {
@@ -46,7 +55,7 @@ func newUnlinkedSetup(t *testing.T) *unlinkedSetup {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	s := &unlinkedSetup{store: store}
+	s := &unlinkedSetup{store: store, resolver: &recordingLookupResolution{}}
 	s.alice = createAccount(t, ctx, store, "unlinked-alice", "alice-password")
 	s.bob = createAccount(t, ctx, store, "unlinked-bob", "bob-password")
 	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
@@ -60,7 +69,7 @@ func newUnlinkedSetup(t *testing.T) *unlinkedSetup {
 	deps := storeDependencies(store)
 	deps.Devices = auth.NewDeviceService(store)
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	s.h = New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	s.h = New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour, LookupResolution: s.resolver})
 	s.aliceCookies, s.aliceCSRF = loginCookies(t, s.h, "unlinked-alice", "alice-password")
 	s.bobCookies, s.bobCSRF = loginCookies(t, s.h, "unlinked-bob", "bob-password")
 	return s
@@ -111,8 +120,10 @@ func TestUnlinkedDocumentsListLinkAndRefuse(t *testing.T) {
 	assert.Contains(t, getAs(t, s.h, noBook.Header().Get("Location"), s.aliceCookies).Body.String(), documentNoBookChosen)
 	assert.Contains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), "Eine Geschichte", "refusals link nothing")
 
+	assert.Empty(t, s.resolver.digests, "a refused link queues no resolution")
 	response := s.linkTitled(t, s.aliceBook.ID, s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	assert.Equal(t, []string{unlinkedTitledDigest}, s.resolver.digests, "linking queues the resolution of the document's Lookups")
 	page = getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
 	assert.Contains(t, page, documentLinkedNotice)
 	assert.NotContains(t, page, "Eine Geschichte")

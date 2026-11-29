@@ -517,3 +517,7 @@ func (h *contractHarness) RecordLookups(owner, deviceID string, batch domain.Loo
 func (h *contractHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	return h.store.BookLookups(context.Background(), owner, bookID, offset, limit)
 }
+
+func (h *contractHarness) ResolveBookLookups(owner, bookID string) error {
+	return h.store.ResolveBookLookups(context.Background(), owner, bookID)
+}
