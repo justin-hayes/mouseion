@@ -258,3 +258,21 @@ func TestBookDetailPagesTheHighlights(t *testing.T) {
 	assert.Contains(t, second, ">Previous<")
 	assert.NotContains(t, second, ">Next<")
 }
+
+func TestKoreaderBackfilledHighlightsAreStoredOnceHoweverOftenTheyAreReplayed(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "highlights", "backfill.json"))
+	require.NoError(t, err)
+	var fixture lookupContractCase
+	require.NoError(t, json.Unmarshal(raw, &fixture))
+	s := newLookupsSetup(t)
+
+	for range 2 {
+		status, body := s.highlightsAsAlice(t, string(fixture.Request))
+		require.Equal(t, http.StatusOK, status, body)
+		assert.JSONEq(t, string(fixture.Answer), body)
+	}
+
+	var stored int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&stored))
+	assert.Equal(t, 3, stored, "the replay of the backfill leaves the same rows")
+}
