@@ -142,6 +142,43 @@ func TestKoreaderHighlightsAreIdempotentAndAnUpsertReplaces(t *testing.T) {
 	assert.Contains(t, detail, "Note: ergänzt")
 }
 
+func TestKoreaderEditedHighlightsAppearOnBookDetailOnce(t *testing.T) {
+	for _, name := range []string{"extend", "note_edit", "text_edit"} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "highlights", name+".json")) //nolint:gosec // a repository fixture.
+			require.NoError(t, err)
+			var fixture struct {
+				Setup   []json.RawMessage `json:"setup"`
+				Request json.RawMessage   `json:"request"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &fixture))
+			var request struct {
+				Upserts []struct {
+					Text string `json:"text"`
+					Note string `json:"note"`
+				} `json:"upserts"`
+			}
+			require.NoError(t, json.Unmarshal(fixture.Request, &request))
+			s := newLookupsSetup(t)
+			s.carryAndPush(t)
+			for _, earlier := range fixture.Setup {
+				status, body := s.highlightsAsAlice(t, string(earlier))
+				require.Equal(t, http.StatusOK, status, body)
+			}
+			require.Equal(t, 1, strings.Count(s.aliceDetail(t, ""), "Note: "), "the earlier Highlight is listed")
+
+			status, body := s.highlightsAsAlice(t, string(fixture.Request))
+			require.Equal(t, http.StatusOK, status, body)
+
+			detail := s.aliceDetail(t, "")
+			edited := request.Upserts[0]
+			assert.Equal(t, 1, strings.Count(detail, "Note: "), "no second Highlight")
+			assert.Equal(t, 1, strings.Count(detail, "Note: "+edited.Note+"<"), "the edited note")
+			assert.Equal(t, 1, strings.Count(detail, edited.Text), "the edited text")
+		})
+	}
+}
+
 func TestKoreaderHighlightsAreEscapedOnBookDetail(t *testing.T) {
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
@@ -197,6 +234,33 @@ func TestKoreaderHighlightsOfADismissedDocumentAreDroppedAndAccepted(t *testing.
 	var stored int
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&stored))
 	assert.Zero(t, stored)
+}
+
+func TestUnlinkingAConfirmedLinkHidesTheHighlightsAndRelinkingRestoresThem(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.pushUnlinked(t)
+	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Erster Absatz", "", 1), highlightJSON("j", "Zweiter Absatz", "", 2)))
+	require.Equal(t, http.StatusOK, status, body)
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+	assert.Contains(t, s.aliceDetail(t, ""), "Erster Absatz")
+	var stored int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&stored))
+
+	require.NoError(t, s.store.UnlinkDocument(t.Context(), s.alice.ID, s.aliceBook.ID, lookupsDigest))
+	detail := s.aliceDetail(t, "")
+	assert.NotContains(t, detail, "Erster Absatz", "the Book no longer shows them")
+	assert.NotContains(t, detail, "book-detail-highlights")
+	var afterUnlink int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&afterUnlink))
+	assert.Equal(t, stored, afterUnlink, "unlinking deleted nothing")
+
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+	relinked := s.aliceDetail(t, "")
+	assert.Contains(t, relinked, "Erster Absatz", "unlinking moved no data")
+	assert.Contains(t, relinked, "Zweiter Absatz")
+	var afterRelink int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&afterRelink))
+	assert.Equal(t, stored, afterRelink, "relinking brought back the same rows")
 }
 
 func TestBookDetailPagesTheHighlights(t *testing.T) {

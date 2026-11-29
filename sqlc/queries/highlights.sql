@@ -3,13 +3,14 @@
 
 -- name: UpsertHighlight :exec
 -- Stores one Highlight. The same owner, digest and key replaces the stored one,
--- so a Highlight sent again is idempotent and an edit replaces it.
+-- so a Highlight sent again is idempotent and an edit replaces it, keeping
+-- the created time and the Device that first sent it.
 INSERT INTO highlights (owner_id, document_digest, key, device_id, created_at, updated_at, pos0, pos1, text, text_edited, note, chapter, drawer, color, received_at)
 VALUES (sqlc.arg('owner')::uuid, sqlc.arg('document'), sqlc.arg('key'), sqlc.arg('device')::uuid, sqlc.arg('created_at'), sqlc.arg('updated_at'),
         sqlc.arg('pos0'), sqlc.arg('pos1'), sqlc.arg('text'), sqlc.arg('text_edited'), sqlc.arg('note'), sqlc.arg('chapter'),
         sqlc.arg('drawer'), sqlc.arg('color'), sqlc.arg('received_at'))
 ON CONFLICT (owner_id, document_digest, key) DO UPDATE
-   SET device_id = EXCLUDED.device_id, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
+   SET updated_at = EXCLUDED.updated_at,
        pos0 = EXCLUDED.pos0, pos1 = EXCLUDED.pos1, text = EXCLUDED.text, text_edited = EXCLUDED.text_edited,
        note = EXCLUDED.note, chapter = EXCLUDED.chapter, drawer = EXCLUDED.drawer, color = EXCLUDED.color,
        received_at = EXCLUDED.received_at;
