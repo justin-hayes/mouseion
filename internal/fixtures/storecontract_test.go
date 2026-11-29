@@ -90,6 +90,10 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 		h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 	}
 	h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] = contractReviewOccurrences(owner, bookID, seed.Occurrences)
+	if seed.Text != nil {
+		_, extracted := seed.Text.Extracted()
+		h.store.seedBookTextLocked(owner, bookID, seed.Text.DocumentDigest, extracted.Units)
+	}
 	return bookID
 }
 
