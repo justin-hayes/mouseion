@@ -41,14 +41,21 @@ func TestVisitsGiveALinkedBookAStatisticsPositionOnBookDetail(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, body)
 
 	detail := s.aliceDetail(t, "")
-	assert.Contains(t, detail, `data-reading-position="50"`)
-	assert.Contains(t, detail, "from Palma statistics,")
-	assert.NotContains(t, detail, "entered by you")
-	var day string
-	var fraction float64
-	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT reading_day::text, fraction::float8 FROM reading_position_reports WHERE owner_id=$1 AND source='statistics'`, s.alice.ID).Scan(&day, &fraction))
-	assert.Equal(t, "2026-09-21", day)
-	assert.InDelta(t, 0.5, fraction, 1e-9)
+	t.Run("Book detail shows the day's last visit as a statistics position", func(t *testing.T) {
+		assert.Contains(t, detail, `data-reading-position="50"`)
+		assert.Contains(t, detail, "from Palma statistics,")
+		assert.NotContains(t, detail, "entered by you")
+	})
+	t.Run("a statistics position cannot be undone", func(t *testing.T) {
+		assert.NotContains(t, detail, "Undo last entry")
+	})
+	t.Run("the report stores the Reading day and fraction", func(t *testing.T) {
+		var day string
+		var fraction float64
+		require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT reading_day::text, fraction::float8 FROM reading_position_reports WHERE owner_id=$1 AND source='statistics'`, s.alice.ID).Scan(&day, &fraction))
+		assert.Equal(t, "2026-09-21", day)
+		assert.InDelta(t, 0.5, fraction, 1e-9)
+	})
 }
 
 func TestALaterBatchOfTheSameDayReplacesTheStatisticsPosition(t *testing.T) {
@@ -153,4 +160,35 @@ func TestUnlinkingAConfirmedLinkRemovesItsStatisticsPositionsAndRelinkingRestore
 
 	assert.Equal(t, 1, s.statisticsReportCount(t, s.alice.ID))
 	assert.Contains(t, s.aliceDetail(t, ""), `data-reading-position="50"`)
+}
+
+func TestAPushThatLinksADigestAutomaticallyGivesItsStoredVisitsAStatisticsPosition(t *testing.T) {
+	s := newLookupsSetup(t)
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))
+	require.Equal(t, http.StatusOK, status, body)
+	require.Zero(t, s.statisticsReportCount(t, s.alice.ID), "no Book carries the digest yet")
+	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+
+	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.1, Device: "Palma", DeviceID: "palma-1"}
+	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Unix(statisticsStart, 0).Add(-72*time.Hour)))
+
+	assert.Equal(t, 1, s.statisticsReportCount(t, s.alice.ID))
+	detail := s.aliceDetail(t, "")
+	assert.Contains(t, detail, `data-reading-position="50"`)
+	assert.Contains(t, detail, "from Palma statistics,")
+}
+
+func TestPluginRegistrationThatLinksADigestAutomaticallyGivesItsBatchAStatisticsPosition(t *testing.T) {
+	s := newLookupsSetup(t)
+	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))
+	require.Equal(t, http.StatusOK, status, body)
+
+	assert.Equal(t, 1, s.statisticsReportCount(t, s.alice.ID))
+	detail := s.aliceDetail(t, "")
+	assert.Contains(t, detail, `data-reading-position="50"`)
+	assert.Contains(t, detail, "from Palma statistics,")
 }

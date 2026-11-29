@@ -22,11 +22,13 @@ ALTER TABLE public.reading_position_reports
             AND device_id IS NULL AND document_digest IS NULL AND progress IS NULL AND reading_day IS NULL)
         OR (source = 'progress_sync'
             AND device_id IS NOT NULL
+            AND document_digest IS NOT NULL
             AND document_digest ~ '^[A-Za-z0-9_]{1,64}$'
             AND progress IS NOT NULL AND progress <> '' AND octet_length(progress) <= 4096
             AND page IS NULL AND reading_day IS NULL)
         OR (source = 'statistics'
             AND device_id IS NOT NULL
+            AND document_digest IS NOT NULL
             AND document_digest ~ '^[A-Za-z0-9_]{1,64}$'
             AND progress IS NULL
             AND page IS NULL

@@ -57,6 +57,29 @@ func TestARevokedDeviceKeepsItsReports(t *testing.T) {
 	assert.Equal(t, "Old Kobo", detail.ReadingPosition.DeviceName)
 }
 
+func TestAStatisticsReportNeedsADigestAndADevice(t *testing.T) {
+	h := newDirectPostgresHarness(t)
+	owner := h.Seeds().Owner()
+	device := h.SeedDevice(t, owner, "Palma")
+	bookID := h.Seeds().SeedBook(t, owner, storecontract.BookSeed{})
+	const insert = `INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, reading_day)
+		VALUES ($1, $2, 'statistics', 0.5, now(), $3, $4, '2026-09-21')`
+	pool := h.store.Pool()
+
+	t.Run("a complete report is stored", func(t *testing.T) {
+		_, err := pool.Exec(h.ctx, insert, owner, bookID, device, linkTestDigest)
+		require.NoError(t, err)
+	})
+	t.Run("a report without a digest is rejected", func(t *testing.T) {
+		_, err := pool.Exec(h.ctx, insert, owner, bookID, device, nil)
+		require.Error(t, err)
+	})
+	t.Run("a report without a Device is rejected", func(t *testing.T) {
+		_, err := pool.Exec(h.ctx, insert, owner, bookID, nil, linkTestDigest+"x")
+		require.Error(t, err)
+	})
+}
+
 // newDirectPostgresHarness is newPostgresHarness with its concrete type, for
 // tests that reach the store itself.
 func newDirectPostgresHarness(t *testing.T) *postgresHarness {

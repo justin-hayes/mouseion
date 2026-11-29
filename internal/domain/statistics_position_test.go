@@ -23,9 +23,34 @@ func TestStatisticsPositionsTakeEachReadingDaysLastVisit(t *testing.T) {
 	got := StatisticsPositions(visits)
 
 	require.Len(t, got, 2)
-	assert.Equal(t, StatisticsPosition{Day: "2026-03-10", DeviceID: "reader", Fraction: 0.51, RecordedAt: berlinTime(11, 2).Add(45 * time.Second)}, got[0],
-		"02:00 still belongs to the 10th, and its visit is the day's last")
-	assert.Equal(t, StatisticsPosition{Day: "2026-03-11", DeviceID: "reader", Fraction: 0.6, RecordedAt: berlinTime(11, 6).Add(90 * time.Second)}, got[1])
+	t.Run("02:00 still belongs to the 10th, and its visit is the day's last", func(t *testing.T) {
+		assert.Equal(t, StatisticsPosition{Day: "2026-03-10", DeviceID: "reader", Fraction: 0.51, RecordedAt: berlinTime(11, 2).Add(45 * time.Second)}, got[0])
+	})
+	t.Run("06:00 begins the 11th", func(t *testing.T) {
+		assert.Equal(t, StatisticsPosition{Day: "2026-03-11", DeviceID: "reader", Fraction: 0.6, RecordedAt: berlinTime(11, 6).Add(90 * time.Second)}, got[1])
+	})
+}
+
+func TestStatisticsPositionsKeepThe0500BoundaryAcrossDaylightSavingChanges(t *testing.T) {
+	tests := []struct {
+		name string
+		at   time.Time
+		want string
+	}{
+		{"before the spring change, 04:59 is still the day before", time.Date(2026, time.March, 29, 4, 59, 0, 0, studyLocation), "2026-03-28"},
+		{"on the spring change day, 05:00 begins the day", time.Date(2026, time.March, 29, 5, 0, 0, 0, studyLocation), "2026-03-29"},
+		{"the hour skipped by the spring change is still the day before", time.Date(2026, time.March, 29, 3, 30, 0, 0, studyLocation), "2026-03-28"},
+		{"on the autumn change day, 04:59 is still the day before", time.Date(2026, time.October, 25, 4, 59, 0, 0, studyLocation), "2026-10-24"},
+		{"on the autumn change day, 05:00 begins the day", time.Date(2026, time.October, 25, 5, 0, 0, 0, studyLocation), "2026-10-25"},
+		{"the repeated hour of the autumn change is still the day before", time.Date(2026, time.October, 25, 1, 30, 0, 0, time.UTC), "2026-10-24"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := StatisticsPositions([]PageVisit{{Page: 1, TotalPages: 10, Start: tt.at, Duration: 1}})
+			require.Len(t, got, 1)
+			assert.Equal(t, tt.want, got[0].Day)
+		})
+	}
 }
 
 func TestStatisticsPositionsBreakAStartTieByPage(t *testing.T) {
@@ -39,15 +64,19 @@ func TestStatisticsPositionsBreakAStartTieByPage(t *testing.T) {
 	got := StatisticsPositions(visits)
 
 	require.Len(t, got, 1)
-	assert.Equal(t, "b", got[0].DeviceID)
-	assert.InDelta(t, 0.9, got[0].Fraction, 1e-9)
+	t.Run("the highest page wins the tie", func(t *testing.T) {
+		assert.InDelta(t, 0.9, got[0].Fraction, 1e-9)
+	})
+	t.Run("its Device is kept", func(t *testing.T) {
+		assert.Equal(t, "b", got[0].DeviceID)
+	})
 }
 
 func TestStatisticsPositionFractionIsRoundedToSixDecimalsAndClamped(t *testing.T) {
 	tests := []struct {
-		name       string
-		page, of   int
-		wantMillis int64
+		name           string
+		page, of       int
+		wantMillionths int64
 	}{
 		{"rounds up", 2, 3, 666667},
 		{"rounds down", 1, 3, 333333},
@@ -59,7 +88,7 @@ func TestStatisticsPositionFractionIsRoundedToSixDecimalsAndClamped(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			got := StatisticsPositions([]PageVisit{{Page: tt.page, TotalPages: tt.of, Start: berlinTime(10, 9), Duration: 1}})
 			require.Len(t, got, 1)
-			assert.Equal(t, tt.wantMillis, int64(got[0].Fraction*1e6+0.5))
+			assert.Equal(t, tt.wantMillionths, int64(got[0].Fraction*1e6+0.5))
 		})
 	}
 }

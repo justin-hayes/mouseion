@@ -21,6 +21,16 @@ import (
 // batch's transaction, after the visits are stored.
 func replaceStatisticsPositions(ctx context.Context, q *sqlcgen.Queries, owner string, stored []domain.PageVisit) error {
 	for _, touched := range domain.TouchedReadingDays(stored) {
+		// Lock before reading the link that decides the write. A link made
+		// concurrently cannot see this batch's uncommitted visits, so it must
+		// wait for the batch's commit and then find the day reports written
+		// here. Writers of a link all take the Document row first, so locking
+		// it, and then the Book of the link read under it, keeps the link
+		// still while the reports are written. An unlinked digest locks only
+		// its Document row.
+		if err := lockDocumentAndBook(ctx, q, owner, touched.Digest, "", false); err != nil {
+			return err
+		}
 		bookID, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: touched.Digest})
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
@@ -28,16 +38,7 @@ func replaceStatisticsPositions(ctx context.Context, q *sqlcgen.Queries, owner s
 		if err != nil {
 			return err
 		}
-		if err := lockDocumentAndBook(ctx, q, owner, touched.Digest, bookID, false); err != nil {
-			return err
-		}
-		// The link was read before the locks: an unlink that committed in
-		// between deleted the reports, so read it again and write only for a
-		// link that still stands. A relink to another Book made its own reports
-		// from the stored visits, this batch's included.
-		if again, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: touched.Digest}); errors.Is(err, pgx.ErrNoRows) || (err == nil && again != bookID) {
-			continue
-		} else if err != nil {
+		if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
 			return err
 		}
 		if err := replaceStatisticsPosition(ctx, q, owner, touched.Digest, bookID, touched.Day); err != nil {
@@ -63,10 +64,7 @@ func replaceStatisticsPosition(ctx context.Context, q *sqlcgen.Queries, owner, d
 	}
 	visits := make([]domain.PageVisit, 0, len(rows))
 	for _, row := range rows {
-		visits = append(visits, domain.PageVisit{
-			Digest: digest, DeviceID: row.DeviceID, Page: row.Page, TotalPages: row.TotalPages,
-			Start: row.StartedAt, Duration: row.DurationSeconds,
-		})
+		visits = append(visits, storedPageVisit(digest, row.DeviceID, row.Page, row.TotalPages, row.StartedAt, row.DurationSeconds))
 	}
 	positions := domain.StatisticsPositions(visits)
 	if len(positions) != 1 {
@@ -85,10 +83,7 @@ func addStatisticsReports(ctx context.Context, q *sqlcgen.Queries, owner, digest
 	}
 	visits := make([]domain.PageVisit, 0, len(rows))
 	for _, row := range rows {
-		visits = append(visits, domain.PageVisit{
-			Digest: digest, DeviceID: row.DeviceID, Page: row.Page, TotalPages: row.TotalPages,
-			Start: row.StartedAt, Duration: row.DurationSeconds,
-		})
+		visits = append(visits, storedPageVisit(digest, row.DeviceID, row.Page, row.TotalPages, row.StartedAt, row.DurationSeconds))
 	}
 	for _, p := range domain.StatisticsPositions(visits) {
 		if err := writeStatisticsPosition(ctx, q, owner, digest, bookID, p); err != nil {
@@ -115,4 +110,10 @@ func writeStatisticsPosition(ctx context.Context, q *sqlcgen.Queries, owner, dig
 	return q.InsertStatisticsPositionReport(ctx, sqlcgen.InsertStatisticsPositionReportParams{
 		Owner: owner, Book: bookID, Fraction: p.Fraction, RecordedAt: p.RecordedAt, Device: p.DeviceID, Document: document, ReadingDay: readingDay,
 	})
+}
+
+// storedPageVisit maps a stored visit row, from either listing query, to the
+// domain visit.
+func storedPageVisit(digest, deviceID string, page, totalPages int, start time.Time, duration int) domain.PageVisit {
+	return domain.PageVisit{Digest: digest, DeviceID: deviceID, Page: page, TotalPages: totalPages, Start: start, Duration: duration}
 }
