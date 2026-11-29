@@ -307,6 +307,7 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 	notZip := []byte("this is not a zip file")
 	zipWithout := zipOf(t, [][2]string{{"readme.txt", "x"}, {"mimetype", "application/epub+zip"}})
 	zipOther := zipOf(t, [][2]string{{"mimetype", "text/plain"}})
+	zipJunk := zipOf(t, [][2]string{{"mimetype", "application/epub+zipX"}})
 	oversized := goodMetadata(uuidTwo)
 	oversized["title"] = strings.Repeat("x", 2<<20)
 	tests := []struct {
@@ -325,6 +326,7 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 		{"an oversized metadata part", pushRequest{metadata: oversized, epub: f.epub}, http.StatusBadRequest, ""},
 		{"a ZIP whose first entry is not mimetype", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipWithout}, http.StatusUnprocessableEntity, "not_epub"},
 		{"a mimetype of another type", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipOther}, http.StatusUnprocessableEntity, "not_epub"},
+		{"a mimetype with trailing content", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipJunk}, http.StatusUnprocessableEntity, "not_epub"},
 		{"no EPUB part", pushRequest{metadata: goodMetadata(uuidTwo)}, http.StatusBadRequest, ""},
 		{"EPUB before metadata", pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub, epubFirst: true}, http.StatusBadRequest, ""},
 		{"no UUID", pushRequest{metadata: map[string]any{"title": "x", "languages": []string{"deu"}}, epub: f.epub}, http.StatusBadRequest, ""},
