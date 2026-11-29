@@ -586,6 +586,14 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
+	// Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
+	// Document link joins to a Book. Every query is scoped to the owner.
+	// The owner's undismissed pushed Documents with no link, newest push first,
+	// with the metadata the push sent, the Device that pushed and how many of the
+	// owner's Books carry the digest in any content revision. A digest that two or
+	// more Books carry is ambiguous and is left out here; the ambiguity ticket
+	// reads the same count.
+	ListUnlinkedDocuments(ctx context.Context, owner string) ([]ListUnlinkedDocumentsRow, error)
 	// One page of the concordance_occurrences model, read selectively (#2595).
 	// Filtering the view's output joins and sorts the whole corpus before the
 	// lemma or form filter applies. This query states the view's eligibility over
@@ -624,6 +632,9 @@ type Querier interface {
 	LockOpdsConnection(ctx context.Context, arg LockOpdsConnectionParams) (string, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
+	// Locks the owner's pushed, undismissed Document so a push or another link of
+	// the digest waits. No row means nothing to link.
+	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
 	// A failed retrieval keeps any retained image and records the reason.
 	MarkCatalogEntryCoverUnavailable(ctx context.Context, arg MarkCatalogEntryCoverUnavailableParams) (int64, error)
 	// A source-evidence word the dictionary has no entry for, with the pin of the

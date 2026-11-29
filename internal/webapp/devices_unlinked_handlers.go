@@ -1,0 +1,62 @@
+package webapp
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// Notices and refusals the Devices page shows after linking, keyed by the
+// notice or error query value so no free text travels in the URL.
+const (
+	documentLinkedNotice    = "Document linked. Its position now shows on the Book."
+	documentAlreadyLinked   = "That document is already linked to a Book."
+	documentNoBookChosen    = "Choose a Book to link the document to."
+	documentLinkedNoticeKey = "linked"
+)
+
+var devicesRefusalCopy = map[string]string{
+	"already-linked": documentAlreadyLinked,
+	"no-book":        documentNoBookChosen,
+}
+
+// linkUnlinkedDocument links the learner's Unlinked document to the Book they
+// chose. A digest nobody pushed, a Book outside their Reading and another
+// learner's Book are not found; a linked digest is refused with its reason.
+func (h *Handler) linkUnlinkedDocument(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	bookID := r.FormValue("book_id")
+	if bookID == "" {
+		redirect(w, r, "/devices?"+url.Values{"error": {"no-book"}}.Encode())
+		return
+	}
+	err := h.services.Store.UnlinkedDocuments.LinkUnlinkedDocument(r.Context(), user(r).ID, r.PathValue("digest"), bookID)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		http.NotFound(w, r)
+	case errors.Is(err, domain.ErrDocumentAlreadyLinked):
+		redirect(w, r, "/devices?"+url.Values{"error": {"already-linked"}}.Encode())
+	case err != nil:
+		fail(w, err)
+	default:
+		redirect(w, r, "/devices?"+url.Values{"notice": {documentLinkedNoticeKey}}.Encode())
+	}
+}
+
+// loadUnlinkedDocuments fills the Unlinked documents section: the owner's
+// Unlinked documents and the Books in their Reading to link them to.
+func (h *Handler) loadUnlinkedDocuments(r *http.Request, owner string) (UnlinkedDocumentsView, error) {
+	documents, err := h.services.Store.UnlinkedDocuments.ListUnlinkedDocuments(r.Context(), owner)
+	if err != nil || len(documents) == 0 {
+		return UnlinkedDocumentsView{}, err
+	}
+	books, err := h.services.Store.Reading.ListMyBooksWithEvidence(r.Context(), owner)
+	if err != nil {
+		return UnlinkedDocumentsView{}, err
+	}
+	return unlinkedDocumentsView(documents, books, h.now()), nil
+}

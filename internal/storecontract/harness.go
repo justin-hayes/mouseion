@@ -96,6 +96,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	StudyFluency() StudyFluencyStore
 	Positions() PositionStore
 	Kosync() KosyncProgressStore
+	Unlinked() UnlinkedDocumentStore
 	Seeds() Seeder
 }
 
@@ -373,6 +374,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, positionThinningScenarios()...)
 	scenarios = append(scenarios, kosyncProgressScenarios()...)
 	scenarios = append(scenarios, documentLinkScenarios()...)
+	scenarios = append(scenarios, unlinkedDocumentScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

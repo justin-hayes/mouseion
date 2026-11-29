@@ -14,6 +14,7 @@ type DevicesView struct {
 	ErrorMessage  string
 	Name          string
 	Notice        string
+	Unlinked      UnlinkedDocumentsView
 }
 
 // DevicesPage lists the learner's Devices and adds new ones. It is linked from
@@ -58,5 +59,6 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 				}
 			</div>
 		}
+		@UnlinkedDocumentsSection(view.Unlinked, csrf)
 	}
 }
