@@ -99,16 +99,82 @@ describe("sending KOReader's statistics", function()
     end)
 
     describe("the cursor", function()
-        it("starts at the highest rowid on the first connection, so earlier visits are not sent", function()
+        it("starts at rowid 0 on the first connection, so the whole history is sent", function()
             statisticsDatabase()
             visit(1, 1, 1789000000, 30)
             visit(1, 2, 1789000030, 30)
-
             connect()
+            assert.equals(0, cursor().rowid)
+            stubs.response = { code = 200, body = '{"accepted":2,"duplicates":0}' }
+
             plugin:flushStatistics()
 
+            assert.equals(2, #sentVisits()[1].visits)
             assert.equals(2, cursor().rowid)
-            assert.equals(0, #sentVisits())
+        end)
+
+        it("runs the backfill from zero once, and later connections continue from the cursor", function()
+            statisticsDatabase()
+            visit(1, 1, 1789000000, 30)
+            connect()
+            stubs.response = { code = 200, body = ACCEPTED }
+            plugin:flushStatistics(true)
+            visit(1, 2, 1789000030, 30)
+
+            connect() -- a later connection must not rewind
+            stubs.response = { code = 200, body = ACCEPTED }
+            plugin:flushStatistics(true)
+
+            local sent = sentVisits()
+            assert.equals(2, #sent)
+            assert.equals(1, #sent[1].visits)
+            assert.same({ 2 }, { sent[2].visits[1].page })
+            assert.equals(2, cursor().rowid)
+        end)
+
+        it("resumes an interrupted backfill from the accepted cursor", function()
+            statisticsDatabase()
+            connect()
+            local inserts = {}
+            for i = 1, 1100 do
+                table.insert(inserts, string.format("INSERT INTO page_stat_data VALUES (1, %d, %d, 5, 300);", 1 + i % 300, 1790000000 + i))
+            end
+            sql(table.concat(inserts))
+            stubs.response = { code = 200, body = ACCEPTED }
+            local requests = 0
+            local original = stubs.response
+            -- the first batch is accepted, then the network drops
+            plugin.client.sendPageVisits = function(self, batch)
+                requests = requests + 1
+                if requests == 2 then
+                    return "unreachable"
+                end
+                return getmetatable(self).__index.sendPageVisits(self, batch)
+            end
+            assert.equals("unreachable", plugin:flushStatistics(true))
+            assert.equals(500, cursor().rowid)
+
+            plugin.client.sendPageVisits = nil
+            stubs.response = original
+            assert.equals("ok", plugin:flushStatistics(true))
+
+            local sent = sentVisits()
+            assert.equals(3, #sent) -- the dropped request was never sent
+            assert.equals(1790000501, sent[2].visits[1].start)
+            assert.equals(1100, cursor().rowid)
+        end)
+
+        it("sends the whole history as the backfill fixture says", function()
+            statisticsDatabase()
+            connect()
+            visit(1, 1, 1700000000, 60)
+            visit(1, 2, 1700000060, 40)
+            visit(2, 7, 1710000000, 25, 120)
+            stubs.response = { code = 200, body = '{"accepted":3,"duplicates":0}' }
+
+            plugin:flushStatistics(true)
+
+            assert.same(fixture("backfill").request, sentVisits()[1])
         end)
 
         it("waits for a database and a real connection", function()

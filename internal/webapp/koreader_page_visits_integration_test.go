@@ -64,6 +64,27 @@ func TestKoreaderPageVisitContractFixturesReplayAsThePluginSendsThem(t *testing.
 	}
 }
 
+func TestKoreaderBackfillFixtureReplayedTwiceCountsEachVisitOnce(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "page_visits", "backfill.json"))
+	require.NoError(t, err)
+	var fixture lookupContractCase
+	require.NoError(t, json.Unmarshal(raw, &fixture))
+	s := newLookupsSetup(t)
+
+	status, body := s.visitsAsAlice(t, string(fixture.Request))
+	require.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"accepted":3,"duplicates":0}`, body)
+	status, body = s.visitsAsAlice(t, string(fixture.Request))
+
+	require.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"accepted":0,"duplicates":3}`, body)
+	var stored, documents int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM page_visits`).Scan(&stored))
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM statistics_documents`).Scan(&documents))
+	assert.Equal(t, 3, stored)
+	assert.Equal(t, 2, documents)
+}
+
 func TestKoreaderPageVisitsNeedADeviceCredential(t *testing.T) {
 	s := newLookupsSetup(t)
 	body := visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30))

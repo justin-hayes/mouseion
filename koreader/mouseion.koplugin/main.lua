@@ -217,18 +217,19 @@ local function statisticsPath()
 end
 
 --- On the first successful connection for a server and username, starts the
---- statistics cursor at the highest rowid already in KOReader's statistics, so
---- only visits written from now on are sent. A missing or unknown database leaves
---- it for a later connection. Never raises.
+--- statistics cursor at rowid 0, so the whole statistics history is sent in
+--- batches (the backfill) and a flush is scheduled for it. A missing or unknown
+--- database leaves it for a later connection. Never raises.
 function Mouseion:startStatisticsCursor()
     local ok = pcall(function()
         local key = self:statisticsKey()
         if self.settings:readTable(key) then
             return
         end
-        local rowid = Statistics.highestRowid(statisticsPath())
-        if rowid then
-            self.settings:saveTable(key, { rowid = rowid })
+        -- highestRowid is nil only when the database cannot be read (0 when empty).
+        if Statistics.highestRowid(statisticsPath()) then
+            self.settings:saveTable(key, { rowid = 0 })
+            self:scheduleFlush()
         end
     end)
     if not ok then
