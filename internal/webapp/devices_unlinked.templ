@@ -59,12 +59,15 @@ templ UnlinkedDocumentLinkForm(row UnlinkedDocumentRow, books []UnlinkedBookOpti
 	}
 }
 
-// UnlinkedDocumentDismissForm hides the document from the list for good.
+// UnlinkedDocumentDismissForm hides the document from the list for good,
+// after a confirmation that says what changes and that it cannot be undone.
 templ UnlinkedDocumentDismissForm(row UnlinkedDocumentRow, csrf string) {
-	<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/dismiss") }>
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<button class="button" type="submit">Dismiss<span class="sr-only"> { row.Heading }</span></button>
-	</form>
+	@Confirmation("Dismiss "+row.Heading, dismissDocumentConfirmation, StatusDanger) {
+		<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/dismiss") }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<button class="button button--danger" type="submit">Dismiss this document<span class="sr-only"> { row.Heading }</span></button>
+		</form>
+	}
 }
 
 // UnlinkedDocumentSuggestion offers the one Book in Reading whose title matches

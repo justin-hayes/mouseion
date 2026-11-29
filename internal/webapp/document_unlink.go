@@ -28,6 +28,14 @@ const (
 )
 
 // unlinkDocumentURL is where a confirmed Document link's Unlink form posts.
+// unlinkDocumentConfirmation and dismissDocumentConfirmation say what changes,
+// what remains and whether the action can be undone (doc/design/components.md,
+// Confirmation).
+const (
+	unlinkDocumentConfirmation  = "This removes the positions that came through the link from the Book and lists the document under Unlinked documents again. The Book and its other positions remain. You can undo it by linking the document again, which restores only its latest position."
+	dismissDocumentConfirmation = "This hides the document from Devices for good. KOReader keeps syncing it, but its positions never reach a Book and it is never listed again. The Books and positions you have stay. This cannot be undone."
+)
+
 func unlinkDocumentURL(bookID, digest string) string {
 	return "/library/books/" + url.PathEscape(bookID) + "/links/" + url.PathEscape(digest) + "/unlink"
 }

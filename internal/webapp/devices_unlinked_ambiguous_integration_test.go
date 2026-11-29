@@ -17,9 +17,9 @@ import (
 const ambiguousRemedy = "reset this book&#39;s settings in KOReader (Book information → Reset settings) and open it again"
 
 // carry makes the Book's current content revision carry the digest.
-func (s *unlinkedSetup) carry(t *testing.T, owner string, source domain.SourceMaterial, digest string) {
+func (s *unlinkedSetup) carry(t *testing.T, owner string, source domain.SourceMaterial) {
 	t.Helper()
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), owner, source.ContentRevisionID, digest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), owner, source.ContentRevisionID, unlinkedTitledDigest))
 }
 
 func (s *unlinkedSetup) resolve(t *testing.T, bookID, csrf string, cookies []*http.Cookie) *httptest.ResponseRecorder {
@@ -38,9 +38,9 @@ func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
 	third, _, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "unlinked-alice-3", "Alices Drittes Buch", lemmas)
 	first, aliceSource, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "unlinked-alice-1", "Alices Erstes Buch", lemmas)
 	bobCarrier, bobSource, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.bob.ID, "unlinked-bob-2", "Bobs Zweites Buch", lemmas)
-	s.carry(t, s.alice.ID, aliceSource, unlinkedTitledDigest)
-	s.carry(t, s.alice.ID, secondSource, unlinkedTitledDigest)
-	s.carry(t, s.bob.ID, bobSource, unlinkedTitledDigest)
+	s.carry(t, s.alice.ID, aliceSource)
+	s.carry(t, s.alice.ID, secondSource)
+	s.carry(t, s.bob.ID, bobSource)
 	s.push(t, unlinkedTitledDigest, 0.42, domain.KosyncMetadata{Title: "Eine Geschichte"})
 
 	page := getAs(t, s.h, "/devices", s.aliceCookies).Body.String()
@@ -53,13 +53,24 @@ func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
 	assert.NotContains(t, page, `id="unlinked-documents"`, "an ambiguous document is not listed as Unlinked")
 	assert.NotContains(t, getAs(t, s.h, "/devices", s.bobCookies).Body.String(), "Eine Geschichte", "another learner's push is not listed")
 
-	assert.Equal(t, http.StatusForbidden, s.resolve(t, second.ID, "", s.aliceCookies).Code, "no CSRF token")
-	assert.Equal(t, http.StatusNotFound, s.resolve(t, third.ID, s.aliceCSRF, s.aliceCookies).Code, "not a candidate")
-	assert.Equal(t, http.StatusNotFound, s.resolve(t, bobCarrier.ID, s.aliceCSRF, s.aliceCookies).Code, "another learner's Book carrying the digest")
-	assert.Equal(t, http.StatusNotFound, s.resolve(t, s.bobBook.ID, s.aliceCSRF, s.aliceCookies).Code, "another learner's Book")
-	assert.Equal(t, http.StatusNotFound, s.resolve(t, second.ID, s.bobCSRF, s.bobCookies).Code, "another learner's digest")
-	assert.Equal(t, http.StatusNotFound, s.linkTitled(t, third.ID, s.aliceCSRF, s.aliceCookies).Code, "the Unlinked link refuses an ambiguous digest")
-	assert.Equal(t, http.StatusNotFound, s.linkTitled(t, first.ID, s.aliceCSRF, s.aliceCookies).Code, "even a candidate")
+	refusals := []struct {
+		name   string
+		status int
+		post   func() *httptest.ResponseRecorder
+	}{
+		{"no CSRF token", http.StatusForbidden, func() *httptest.ResponseRecorder { return s.resolve(t, second.ID, "", s.aliceCookies) }},
+		{"not a candidate", http.StatusNotFound, func() *httptest.ResponseRecorder { return s.resolve(t, third.ID, s.aliceCSRF, s.aliceCookies) }},
+		{"another learner's Book carrying the digest", http.StatusNotFound, func() *httptest.ResponseRecorder { return s.resolve(t, bobCarrier.ID, s.aliceCSRF, s.aliceCookies) }},
+		{"another learner's Book", http.StatusNotFound, func() *httptest.ResponseRecorder { return s.resolve(t, s.bobBook.ID, s.aliceCSRF, s.aliceCookies) }},
+		{"another learner's digest", http.StatusNotFound, func() *httptest.ResponseRecorder { return s.resolve(t, second.ID, s.bobCSRF, s.bobCookies) }},
+		{"the Unlinked link refuses an ambiguous digest", http.StatusNotFound, func() *httptest.ResponseRecorder { return s.linkTitled(t, third.ID, s.aliceCSRF, s.aliceCookies) }},
+		{"the Unlinked link refuses even a candidate", http.StatusNotFound, func() *httptest.ResponseRecorder { return s.linkTitled(t, first.ID, s.aliceCSRF, s.aliceCookies) }},
+	}
+	for _, refusal := range refusals {
+		t.Run("refuses "+refusal.name, func(t *testing.T) {
+			require.Equal(t, refusal.status, refusal.post().Code)
+		})
+	}
 	assert.NotContains(t, getAs(t, s.h, bookDetailURL(second.ID), s.aliceCookies).Body.String(), "<strong>42%</strong>", "no report while ambiguous")
 	noBook := s.resolve(t, "", s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, noBook.Code)
@@ -80,4 +91,43 @@ func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
 	again := s.resolve(t, first.ID, s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, again.Code)
 	assert.Contains(t, getAs(t, s.h, again.Header().Get("Location"), s.aliceCookies).Body.String(), documentAlreadyLinked)
+}
+
+// TestDismissingAnAmbiguousDocumentHidesIt dismisses an ambiguous digest from its
+// row: it leaves the page, and the learner's other digests stay.
+func TestDismissingAnAmbiguousDocumentHidesIt(t *testing.T) {
+	s := newUnlinkedSetup(t)
+	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
+	_, firstSource, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "ambiguous-dismiss-1", "Alices Erstes Buch", lemmas)
+	_, secondSource, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "ambiguous-dismiss-2", "Alices Zweites Buch", lemmas)
+	s.carry(t, s.alice.ID, firstSource)
+	s.carry(t, s.alice.ID, secondSource)
+	s.push(t, unlinkedTitledDigest, 0.42, domain.KosyncMetadata{Title: "Eine Geschichte"})
+
+	page := getAs(t, s.h, "/devices", s.aliceCookies).Body.String()
+	require.Contains(t, page, `data-ambiguous-document="`+unlinkedTitledDigest+`"`)
+	assert.Contains(t, page, "/devices/documents/"+unlinkedTitledDigest+"/dismiss", "the ambiguous row has a Dismiss")
+	assert.Contains(t, page, "This cannot be undone")
+
+	dismiss := func(csrf string, cookies []*http.Cookie) *httptest.ResponseRecorder {
+		form := url.Values{}
+		if csrf != "" {
+			form.Set("csrf_token", csrf)
+		}
+		return perform(t, s.h, http.MethodPost, "/devices/documents/"+unlinkedTitledDigest+"/dismiss", form, cookies)
+	}
+	t.Run("refuses no CSRF token", func(t *testing.T) {
+		require.Equal(t, http.StatusForbidden, dismiss("", s.aliceCookies).Code)
+	})
+	t.Run("refuses another learner's digest", func(t *testing.T) {
+		require.Equal(t, http.StatusNotFound, dismiss(s.bobCSRF, s.bobCookies).Code)
+	})
+	require.Contains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), `data-ambiguous-document=`, "refusals dismiss nothing")
+
+	response := dismiss(s.aliceCSRF, s.aliceCookies)
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	page = getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
+	assert.Contains(t, page, documentDismissedNotice)
+	assert.NotContains(t, page, `data-ambiguous-document=`)
+	assert.Equal(t, http.StatusNotFound, dismiss(s.aliceCSRF, s.aliceCookies).Code, "dismissed once")
 }

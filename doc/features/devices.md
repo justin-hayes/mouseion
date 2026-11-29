@@ -94,7 +94,9 @@ KOReader computes from the file.
   when nothing was pushed. The learner's own progress is the only thing it
   reads: another learner's push is never visible.
 - A pull for a digest that could never have been pushed (outside letters,
-  digits and `_`, or over 64 characters) answers `{}` too.
+  digits and `_`, or over 64 characters) is refused with `403` and error `2004`,
+  as the reference server's `get_progress` refuses a document that is not a
+  valid key.
 - A bad field is refused with `403` and the reference server's body: `2003`
   "Invalid request" (a missing or empty `progress`, `device` or `device_id`, a
   `percentage` outside 0 to 1, or a value over its limit), `2004` "Field
@@ -145,12 +147,13 @@ newest push first, after the Devices. The section is absent when there are none.
 - When the push sent a title, the row suggests the one Book in Reading whose
   title matches it, with its own **Link** button beside the picker. Titles
   match after Unicode NFC normalisation, case folding (so the Greek final
-  sigma `ς` equals `σ`) and ignoring accents, with collapsed
+  sigma `ς` equals `σ`) and ignoring accents (so it can suggest a Book whose
+  title differs from the document's only in accents), with collapsed
   whitespace, dropping a trailing parenthetical
   that ends in "Edition" (for example "(German Edition)"), and dropping a
   subtitle after the first `:` or `·`. A document with no title, no matching
   Book or several matching Books gets no suggestion. A suggestion links
-  nothing: only pressing Link does.
+  nothing: only pressing Link does, so nothing links without the learner.
 - KOReader sends a title only when **Progress sync** > **Send document
   metadata** is on, and that is off by default. Turn it on to get titles,
   authors and suggestions; without it a row shows only the digest.

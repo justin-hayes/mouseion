@@ -49,6 +49,7 @@ templ AmbiguousDocumentRowView(row AmbiguousDocumentRow, csrf string) {
 				</select>
 				<button class="button" type="submit">Link<span class="sr-only"> { row.Heading }</span></button>
 			</form>
+			@UnlinkedDocumentDismissForm(row.UnlinkedDocumentRow, csrf)
 		</div>
 	</article>
 }

@@ -8,7 +8,7 @@ templ ConfirmedLinksSection(view ConfirmedLinksView, csrf string) {
 	if len(view.Rows) > 0 {
 		<section id="confirmed-links" aria-labelledby="confirmed-links-heading">
 			<h2 id="confirmed-links-heading">Linked documents</h2>
-			<p>Unlinking removes the positions that came through the link from the Book and lists the document under Unlinked documents again.</p>
+			<p>Unlinking a document undoes a link you confirmed.</p>
 			<div class="catalog-list">
 				for _, row := range view.Rows {
 					<article class="catalog-record" data-confirmed-link={ row.Digest }>
@@ -30,11 +30,13 @@ templ ConfirmedLinksSection(view ConfirmedLinksView, csrf string) {
 // UnlinkDocumentForm unlinks one confirmed Document link. A returnTo naming the
 // Book's detail page returns there; empty returns to Devices.
 templ UnlinkDocumentForm(bookID, digest, returnTo, csrf string) {
-	<form class="device-form" method="post" action={ templ.SafeURL(unlinkDocumentURL(bookID, digest)) }>
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		if returnTo != "" {
-			<input type="hidden" name="return_to" value={ returnTo }/>
-		}
-		<button class="button button--danger" type="submit">Unlink<span class="sr-only"> document { shortDigest(digest) }</span></button>
-	</form>
+	@Confirmation("Unlink document "+shortDigest(digest), unlinkDocumentConfirmation, StatusDanger) {
+		<form class="device-form" method="post" action={ templ.SafeURL(unlinkDocumentURL(bookID, digest)) }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			if returnTo != "" {
+				<input type="hidden" name="return_to" value={ returnTo }/>
+			}
+			<button class="button button--danger" type="submit">Unlink this document<span class="sr-only"> { shortDigest(digest) }</span></button>
+		</form>
+	}
 }

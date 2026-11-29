@@ -146,11 +146,11 @@ func TestKosyncPullAnswersWhatWasPushedOrAnEmptyObject(t *testing.T) {
 	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 }
 
-func TestKosyncPullOfAnUnservableDocumentIsEmpty(t *testing.T) {
+func TestKosyncPullOfAnUnservableDocumentIsRefusedLikeTheReference(t *testing.T) {
 	p := &fakeProgress{hasData: true, stored: domain.KosyncProgress{Document: "x"}}
 	w := kosyncProgressRequest(newTestKosync(p), http.MethodGet, "/kosync/syncs/progress/a-b", "good", "")
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "{}\n", w.Body.String())
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.JSONEq(t, `{"code":2004,"message":"Field 'document' not provided."}`, w.Body.String())
 }
 
 func TestKosyncProgressStoreFailureIsA500(t *testing.T) {

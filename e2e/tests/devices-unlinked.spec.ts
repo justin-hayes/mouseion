@@ -33,7 +33,7 @@ test.describe('Unlinked documents', () => {
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
-    const controls = section.locator('select, button[type="submit"]');
+    const controls = section.locator('select, button[type="submit"]').locator('visible=true');
     const sizes = await controls.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
     expect(sizes.length).toBeGreaterThan(0);
     for (const height of sizes) expect(height).toBeGreaterThanOrEqual(44);
