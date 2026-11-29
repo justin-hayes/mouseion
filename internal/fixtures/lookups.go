@@ -17,12 +17,17 @@ type fixtureLookup struct {
 }
 
 // RecordLookups stores the batch's Lookups as the Postgres store does: one
-// Lookup per owner, digest, word and looked-up time, the rest duplicates.
+// Lookup per owner, digest, word and looked-up time, the rest duplicates. A
+// dismissed digest's Lookups are dropped and counted as accepted.
 func (s *Store) RecordLookups(_ context.Context, owner, deviceID string, batch domain.LookupBatch, _ time.Time) (domain.LookupReceipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var receipt domain.LookupReceipt
 	for _, l := range batch.Lookups {
+		if s.kosyncProgress[kosyncKey{owner, l.Digest}].dismissed {
+			receipt.Accepted++
+			continue
+		}
 		if slices.ContainsFunc(s.lookups, func(stored fixtureLookup) bool {
 			return stored.owner == owner && stored.lookup.Digest == l.Digest && stored.lookup.Word == l.Word && stored.lookup.LookedUpAt.Equal(l.LookedUpAt)
 		}) {

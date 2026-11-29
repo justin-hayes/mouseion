@@ -132,7 +132,10 @@ Lookup.
 Lookups are kept under their Document digest, not a Book. A Book's Lookups are
 those of its linked digests, so a Lookup from a document that is not linked yet
 is kept and appears on Book detail once the document is linked, and
-unlinking a confirmed link takes its Lookups off the Book without moving data. A
+unlinking a confirmed link takes its Lookups off the Book without moving data,
+and linking the document again brings them back. Lookups of a document the
+learner dismissed under **Unlinked documents** are dropped, but counted as
+accepted so the plugin does not resend them. A
 revoked Device's Lookups stay, under its name. Book detail lists them in a
 **Lookups** section, newest first and 20 to a page: the selection (or the word)
 emphasised in its context, the word when it differs, the Device and the date.

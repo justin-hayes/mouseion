@@ -113,6 +113,18 @@ func lookupScenarios() []Scenario {
 			assert.Equal(t, []string{"alt"}, lookupWords(relinked), "unlinking moved no data")
 		},
 	}, {
+		Name: "Lookups of a dismissed digest are dropped and counted as accepted",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			pushDocument(t, h, owner, device, "pushed", 0.5, positionEpoch)
+			h.Seeds().SeedDismissedDocument(t, owner, kosyncDigest)
+
+			receipt := recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch), lookupAt("neu", positionEpoch.Add(time.Minute)))
+			assert.Equal(t, domain.LookupReceipt{Accepted: 2}, receipt)
+
+		},
+	}, {
 		Name: "Lookups are the owner's own",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
