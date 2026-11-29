@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/study"
@@ -20,8 +21,9 @@ type studyOverviewRow struct {
 	Available bool
 	// Due is the reviews still due today; zero is Done.
 	Due int
-	// BatchesLeft is the New-word batches Today can still offer in the
-	// language today; zero is "None today".
+	// BatchesLeft is the New-word batches the cap and the backlog brake still
+	// allow in the language today, less those taken or declined; zero is "None
+	// today".
 	BatchesLeft int
 }
 
@@ -32,7 +34,8 @@ type studyOverviewRow struct {
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	options := shellViewFromContext(r.Context()).Options
-	due, err := h.services.Store.Study.CountStudyReviewsDueByLanguage(r.Context(), owner, h.now())
+	now := h.now()
+	due, err := h.services.Store.Study.CountStudyReviewsDueByLanguage(r.Context(), owner, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -43,7 +46,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		row := studyOverviewRow{Language: option.Language, Label: studyOverviewLabel(option), Available: available}
 		if available {
 			row.Due = due[option.Language]
-			if row.BatchesLeft, err = h.studyOverviewBatchesLeft(r, owner, option.Language); err != nil {
+			if row.BatchesLeft, err = h.studyOverviewBatchesLeft(r, owner, option.Language, now); err != nil {
 				fail(w, err)
 				return
 			}
@@ -64,8 +67,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 
 // studyOverviewBatchesLeft reads the day's ledger and the language's progress,
 // never recording an offer, and applies the rule Today's offer reads.
-func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string) (int, error) {
-	now := h.now()
+func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string, now time.Time) (int, error) {
 	ledger, err := h.services.Store.Study.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
 	if err != nil {
 		return 0, err
