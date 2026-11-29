@@ -114,9 +114,14 @@ replacement material could not be prepared.
 In run mode Today shows one status line, `study-status` with `role="status"`
 (polite), naming the current language and the next one. The handoff is a section
 with a heading, one sentence and an `ActionGroup`: **Continue** is the primary
-link and comes first in document order, **Stop** is outline, and "Stay for
-Fluency in {language}" is a plain text link under them, since it leaves the
-run. They are links, not forms: they change nothing. Every form on Today
+link and comes first in document order, **Skip** and **Stop** are outline, and
+"Stay for Fluency in {language}" is a plain text link under them, since it
+leaves the run. Continue, Stop and Stay are links, not forms: they change
+nothing. Skip is a GET form, so it too changes nothing stored: it carries the
+run and the skips so far plus the next language. Its text names the language
+("Skip Italiano"), like the other run controls. The
+"Skipped" list on "All done for today" is a plain list of links to each
+language's ordinary Today. Every form on Today
 includes the `studyRunFields` fragment, so the run cannot be lost by a missed
 form. See [`screen-inventory.md`](screen-inventory.md).
 

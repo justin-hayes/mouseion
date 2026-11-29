@@ -102,6 +102,10 @@ type studyPageView struct {
 	// Fluency. RunNext is the language the run goes to next, nil when none is
 	// left.
 	Run bool
+	// RunSkips are the languages the learner passed over for this run, from the
+	// address; RunSkipped names them for "All done for today".
+	RunSkips   []string
+	RunSkipped []studyRunSkipped
 	// RunLabel is the language's name as the Study overview spells it.
 	RunLabel string
 	RunNext  *studyRunStop
@@ -179,6 +183,9 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	view := studyPageView{Language: language, LanguageLabel: label, Available: study.Available(language)}
 	// A run on a language Study does not serve ends there, on the plain page.
 	view.Run = view.Available && studyRunRequested(r.URL.Query())
+	if view.Run {
+		view.RunSkips = studyRunSkips(r.URL.Query(), shellViewFromContext(r.Context()))
+	}
 	if view.Available {
 		if err := h.prepareStudyView(r, owner, &view); err != nil {
 			fail(w, err)
@@ -753,7 +760,7 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		return "", "", false
 	}
 	// The run, if the form carries one, comes back with the redirect.
-	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunQuery(r.FormValue(studyRunParam) == studyRunOn)), true
+	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunQuery(r.FormValue(studyRunParam) == studyRunOn, studyRunSkips(r.Form, shellViewFromContext(r.Context())))), true
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.

@@ -5,6 +5,7 @@ package webapp
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -205,4 +206,93 @@ func TestStudyRunTurnEndsAfterReviewsWhenMaintainingAndAfterTheBatchWhenAcquirin
 		page = getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
 	}
 	assert.Contains(t, page, "study-run-handoff", "Acquiring ends once its batches are taken")
+}
+
+// withThreeLanguages is German with its batch on offer, and Italian and Greek
+// with one review due each: three languages with work left, in that order.
+func withThreeLanguages(t *testing.T) *studyHarness {
+	t.Helper()
+	s := withItalianReview(t)
+	s.seedWord("el", "σπίτι", "review", berlinTime(t, 26, 8, 0), nil)
+	return s
+}
+
+// skipHandoff is the Skip form's address on a handoff page: the form is a GET
+// to the current Today with the run and the skips it would add.
+func skipHandoff(t *testing.T, page string) string {
+	t.Helper()
+	form := regexp.MustCompile(`(?s)<form id="study-run-skip" method="get" action="([^"]+)">(.*?)</form>`).FindStringSubmatch(page)
+	require.NotNil(t, form, "the handoff has a Skip form")
+	query := url.Values{}
+	for _, input := range regexp.MustCompile(`name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(form[2], -1) {
+		query.Add(input[1], input[2])
+	}
+	return form[1] + "?" + query.Encode()
+}
+
+func TestStudyRunSkipPassesOverTheNextLanguageAndSkipsBuildUp(t *testing.T) {
+	s := withThreeLanguages(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+
+	handoff := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	assert.Contains(t, handoff, "Next: Italiano")
+	assert.Regexp(t, `>Skip Italiano</button>`, handoff, "the Skip button names the language")
+	skip := skipHandoff(t, handoff)
+	assert.Equal(t, "/de/study?run=1&skip=it", skip)
+
+	handoff = getAs(t, s.h, skip, s.cookies).Body.String()
+	assert.Contains(t, handoff, "Next: ", "the run offers the language after the skipped one")
+	assert.NotContains(t, handoff, "Next: Italiano")
+	assert.Contains(t, handoff, "Next: Ελληνικά")
+	assert.Contains(t, handoff, ">Skip Ελληνικά</button>")
+	assert.Contains(t, handoff, `name="skip" value="it"`)
+	continueTo := regexp.MustCompile(`id="study-run-continue" class="button" href="([^"]+)"`).FindStringSubmatch(handoff)
+	require.NotNil(t, continueTo)
+	assert.Equal(t, "/el/study?run=1&amp;skip=it", continueTo[1], "Continue keeps the skips")
+
+	skip = skipHandoff(t, handoff)
+	assert.Equal(t, "/de/study?run=1&skip=it&skip=el", skip, "skips build up across handoffs")
+	done := getAs(t, s.h, skip, s.cookies).Body.String()
+	assert.Contains(t, done, "All done for today")
+	assert.NotContains(t, done, "Next:")
+}
+
+func TestStudyRunAllDoneListsSkippedLanguagesLinkedOutsideTheRun(t *testing.T) {
+	s := withThreeLanguages(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	done := getAs(t, s.h, "/de/study?run=1&skip=it&skip=el", s.cookies).Body.String()
+	require.Contains(t, done, `id="study-run-skipped"`)
+	assert.Contains(t, done, `<a href="/it/study">Italiano</a>`, "each skipped language links to its Today, outside the run")
+	assert.Contains(t, done, `<a href="/el/study">`)
+
+	page := getAs(t, s.h, "/study/run/done?skip=it&skip=el", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `<a href="/it/study">Italiano</a>`)
+	assert.NotContains(t, getAs(t, s.h, "/study/run/done", s.cookies).Body.String(), "study-run-skipped", "nothing skipped lists nothing")
+}
+
+func TestStudyRunSkipsAreKeptByEveryTodayFormAndLastOnlyForTheRun(t *testing.T) {
+	s := withThreeLanguages(t)
+	field := `name="skip" value="it"`
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1&skip=it", s.cookies).Body.String(), field, "a Today form carries the skips")
+	assert.Equal(t, "/de/study?run=1", s.startAll(), "Start all begins with none")
+	response := s.post("/study/run", url.Values{"skip": {"de"}})
+	assert.Equal(t, "/de/study?run=1", response.Header().Get("Location"), "even when the request carries skips")
+	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "skip": {"it"}})
+	assert.Equal(t, "/de/study?run=1&skip=it", location, "a redirect keeps the skips")
+}
+
+func TestStudyRunDropsInvalidSkips(t *testing.T) {
+	s := withThreeLanguages(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	// Unknown, not studied (French) and not served (Latin) skips, and a repeat.
+	page := getAs(t, s.h, "/de/study?run=1&skip=zz&skip=fr&skip=la&skip=it&skip=it&skip=", s.cookies).Body.String()
+	assert.Contains(t, page, `<input type="hidden" name="skip" value="it"> <input type="hidden" name="skip" value="el">`, "only it is kept, once, before the skip being added")
+	for _, bad := range []string{"zz", "fr", "la"} {
+		assert.NotContains(t, page, `name="skip" value="`+bad+`"`)
+	}
+	assert.Contains(t, page, "Next: Ελληνικά", "the valid skip still passes over Italian")
+
+	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "skip": {"zz", "it", "fr"}})
+	assert.Equal(t, "/de/study?run=1&skip=it", location)
 }

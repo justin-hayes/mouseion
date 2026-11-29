@@ -702,6 +702,9 @@ templ StudyBoosts(csrf string, view studyPageView) {
 templ studyRunFields(view studyPageView) {
 	if view.Run {
 		<input type="hidden" name={ studyRunParam } value={ studyRunOn }/>
+		for _, skip := range view.RunSkips {
+			<input type="hidden" name={ studyRunSkipParam } value={ skip }/>
+		}
 	}
 }
 
@@ -714,12 +717,21 @@ templ StudyRunHandoff(view studyPageView) {
 			<h2 id="study-run-handoff-heading">{ view.RunLabel } done</h2>
 			<p id="study-run-next">Next: { view.RunNext.Label }, { fmt.Sprint(view.RunNext.Due) } due</p>
 			@ActionGroup() {
-				<a id="study-run-continue" class="button" href={ templ.SafeURL(studyBackWith(studyLanguagePath(pageKindStudy, view.RunNext.Language), studyRunQuery(true))) }>Continue</a>
+				<a id="study-run-continue" class="button" href={ templ.SafeURL(studyBackWith(studyLanguagePath(pageKindStudy, view.RunNext.Language), studyRunQuery(true, view.RunSkips))) }>Continue</a>
+				<form id="study-run-skip" method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
+					<input type="hidden" name={ studyRunParam } value={ studyRunOn }/>
+					for _, skip := range view.RunSkips {
+						<input type="hidden" name={ studyRunSkipParam } value={ skip }/>
+					}
+					<input type="hidden" name={ studyRunSkipParam } value={ view.RunNext.Language }/>
+					<button type="submit" class="button button--outline">Skip { view.RunNext.Label }</button>
+				</form>
 				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
 			}
 		} else {
 			<h2 id="study-run-handoff-heading">All done for today</h2>
 			<p id="study-run-done">{ view.RunLabel } is done, and no language has work left.</p>
+			@StudyRunSkipped(view.RunSkipped)
 			@ActionGroup() {
 				<a id="study-run-stop" class="button" href="/study">Back to Study</a>
 			}
@@ -734,4 +746,19 @@ func studyRunText(view studyPageView) string {
 		text += ", then " + view.RunNext.Label
 	}
 	return text
+}
+
+// StudyRunSkipped lists the languages a run passed over. Each links to its
+// Today outside the run, so the link carries no run or skips.
+templ StudyRunSkipped(skipped []studyRunSkipped) {
+	if len(skipped) > 0 {
+		<section id="study-run-skipped" aria-labelledby="study-run-skipped-heading">
+			<h3 id="study-run-skipped-heading">Skipped</h3>
+			<ul>
+				for _, s := range skipped {
+					<li><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, s.Language)) }>{ s.Label }</a></li>
+				}
+			</ul>
+		</section>
+	}
 }

@@ -642,7 +642,7 @@ func StudyPriorityRefusedPage(user domain.User, csrf, message string) templ.Comp
 }
 
 // StudyRunDonePage is where a Study run ends when no language has work left.
-func StudyRunDonePage(user domain.User, csrf string) templ.Component {
+func StudyRunDonePage(user domain.User, csrf string, skipped []studyRunSkipped) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -676,6 +676,10 @@ func StudyRunDonePage(user domain.User, csrf string) templ.Component {
 			}
 			ctx = templ.InitializeContext(ctx)
 			templ_7745c5c3_Err = PageHeader("All done for today", "Every language's reviews and new words are done.", nil).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = StudyRunSkipped(skipped).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

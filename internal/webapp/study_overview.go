@@ -81,7 +81,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
-	_, startAll := plan.next("")
+	_, startAll := plan.next("", nil)
 	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), startAll, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
 }
 
