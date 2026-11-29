@@ -120,3 +120,17 @@ func TestALateUploadDoesNotDisplaceANewerPushOrManualEntry(t *testing.T) {
 	assert.Contains(t, detail, "entered by you")
 	assert.NotContains(t, detail, "statistics,")
 }
+
+func TestLinkingADigestTurnsItsStoredVisitsIntoAPositionPerReadingDay(t *testing.T) {
+	s := newLookupsSetup(t)
+	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest,
+		visit(lookupsDigest, 30, statisticsStart, 60), visit(lookupsDigest, 150, statisticsStart+600, 60), visit(lookupsDigest, 20, statisticsStart-2*86400, 60)))
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Zero(t, s.statisticsReportCount(t, s.alice.ID), "an Unlinked digest has no position")
+
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+
+	assert.Equal(t, 2, s.statisticsReportCount(t, s.alice.ID))
+	assert.Contains(t, s.aliceDetail(t, ""), `data-reading-position="50"`)
+}

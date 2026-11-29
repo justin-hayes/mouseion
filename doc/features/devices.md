@@ -341,8 +341,9 @@ newest push first, after the Devices. The section is absent when there are none.
   still answers `{}` for it. Registering follows the same automatic-linking
   rules as a push: a digest that exactly one of the learner's Books carries
   links to it, a dismissed one stays hidden. Linking a plugin-only document
-  records no Reading position, since nothing was pushed, and puts its Lookups on
-  the Book.
+  records no push position, since nothing was pushed, but records one statistics
+  Reading position per Reading day of its stored Page visits, and puts its
+  Lookups on the Book.
 - A document that more than one of the learner's Books carries (in any content
   revision, current or superseded), or that KOReader's statistics record under
   several titles, is ambiguous and is not listed here; see "Ambiguous
@@ -351,7 +352,8 @@ newest push first, after the Devices. The section is absent when there are none.
   Books included, and a **Link** button (a CSRF-protected POST to
   `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
   and records the stored push as the Book's Reading position, at the time of the
-  push. It changes no disposition, Current reading or reading history, so a
+  push, and one statistics position per Reading day of the digest's stored Page
+  visits. It changes no disposition, Current reading or reading history, so a
   Previously read Book stays Previously read.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
@@ -408,7 +410,8 @@ KOReader (Book information → Reset settings) and open it again.
 
 The **Link** button is a CSRF-protected POST to
 `/devices/documents/<digest>/resolve`. Resolving makes a confirmed Document
-link and records the stored push as the Book's Reading position, in one
+link and records the stored push as the Book's Reading position, and one
+statistics position per Reading day of the digest's stored Page visits, in one
 transaction that also checks the chosen Book is a valid choice. A Book that is
 not (for a digest several Books carry, one that does not carry it; for a digest
 under several titles, one outside the learner's Reading), another learner's

@@ -59,3 +59,11 @@ SELECT p.page, p.total_pages, p.started_at, p.duration_seconds, p.device_id::tex
  WHERE p.owner_id = sqlc.arg('owner')::uuid
    AND p.document_digest = sqlc.arg('document')
    AND ((p.started_at AT TIME ZONE sqlc.arg('zone')::text) - make_interval(hours => sqlc.arg('start_hour')::int))::date = sqlc.arg('reading_day')::date;
+
+-- name: ListDigestPageVisits :many
+-- All the owner's stored Page visits of the digest, with the Device that sent
+-- each, for the statistics reports a new Document link starts with.
+SELECT p.page, p.total_pages, p.started_at, p.duration_seconds, p.device_id::text AS device_id
+  FROM page_visits p
+ WHERE p.owner_id = sqlc.arg('owner')::uuid
+   AND p.document_digest = sqlc.arg('document');
