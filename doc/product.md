@@ -9,9 +9,11 @@ It synchronizes a learner's ready-language catalog into Reading, acquires conten
 ## Current learner-facing organization
 
 The authenticated shell has four primary destinations, in this order:
-**Reading** at `/{language}/reading`, **Study** at `/{language}/study`, whose
-tab shows the number of reviews still due on the current Study day in the
-active study language, **Corpus** at `/{language}/corpus` (which opens
+**Reading** at `/{language}/reading`, **Study** at `/study`, whose
+tab opens the [Study overview](features/study.md) of every study language and
+shows the number of reviews still due on the current Study day across every
+language Study serves (each language's Today stays at `/{language}/study`),
+**Corpus** at `/{language}/corpus` (which opens
 Concordance at `/{language}/corpus/concordance`) and **Catalog** at `/catalogs`.
 The old `/{language}/library` and `/vocabulary/...` addresses redirect to their
 Reading and Corpus counterparts with their query intact.
