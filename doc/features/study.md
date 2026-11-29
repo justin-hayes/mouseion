@@ -437,8 +437,18 @@ by hand (spec #2966).
   run), **Stop** (to the overview) and a link **Stay for Fluency in Deutsch**
   to that language's ordinary Today, which leaves the run. The next language's
   due count is its reviews due; its new words are on offer there.
+- **Skipping.** **Skip** on the handoff passes over the next language for this
+  run only: it reopens the current Today with that language added to the run's
+  skips, and the handoff then offers the language after it. Skips are repeated
+  `skip=` values in the address, next to `run=1`, so they build up across
+  handoffs and are kept by every form on Today and by Continue. They are
+  checked on every request: a value that is not a language the learner studies
+  and Study serves is dropped. They last for this run only, since Start all
+  from the overview begins with none, and a skipped language keeps its work
+  left for the next run.
 - **All done for today.** With no language left, the handoff says "All done for
-  today" with a link back to the overview. Start all itself goes to the same
+  today" with a link back to the overview, and lists the languages the run
+  skipped, each linking to its ordinary Today outside the run. Start all itself goes to the same
   message, at `/study/run/done`, when nothing was left by the time it was
   pressed.
 - **Last study language.** The Today a run opens becomes the Last study
