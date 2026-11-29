@@ -169,6 +169,14 @@ type StoreDependencies struct {
 	Jobs          JobsStore
 	Study         StudyStore
 	Devices       DevicesStore
+	// UnlinkedDocuments lists and links the Documents Devices pushed that no
+	// Book is linked to.
+	UnlinkedDocuments UnlinkedDocumentStore
+	// AmbiguousDocuments lists and resolves the pushed Documents that several
+	// Books carry.
+	AmbiguousDocuments AmbiguousDocumentStore
+	// DocumentUnlinks lists the confirmed Document links and unlinks one.
+	DocumentUnlinks DocumentUnlinkStore
 }
 
 type csrfFailureContextKey struct{}
@@ -370,6 +378,10 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /devices", h.user(http.HandlerFunc(h.devices)))
 	h.mux.Handle("POST /devices", h.user(http.HandlerFunc(h.addDevice)))
 	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
+	h.mux.Handle("POST /devices/documents/{digest}/link", h.user(http.HandlerFunc(h.linkUnlinkedDocument)))
+	h.mux.Handle("POST /devices/documents/{digest}/resolve", h.user(http.HandlerFunc(h.resolveAmbiguousDocument)))
+	h.mux.Handle("POST /library/books/{id}/links/{digest}/unlink", h.user(http.HandlerFunc(h.unlinkDocument)))
+	h.mux.Handle("POST /devices/documents/{digest}/dismiss", h.user(http.HandlerFunc(h.dismissUnlinkedDocument)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
 	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))
 	h.mux.Handle("POST /catalogs/sources", h.user(http.HandlerFunc(h.createConnection)))

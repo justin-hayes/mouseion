@@ -16,9 +16,17 @@ const deviceNameError = "Enter a Device name of 1 to 60 characters."
 // devices lists the learner's Devices with the form to add one.
 func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 	view := DevicesView{}
-	if r.URL.Query().Get("notice") == "revoked" {
+	switch r.URL.Query().Get("notice") {
+	case "revoked":
 		view.Notice = deviceRevokedNotice
+	case documentLinkedNoticeKey:
+		view.Notice = documentLinkedNotice
+	case documentUnlinkedNoticeKey:
+		view.Notice = documentUnlinkedNotice
+	case documentDismissedNoticeKey:
+		view.Notice = documentDismissedNotice
 	}
+	view.ErrorMessage = devicesRefusalCopy[r.URL.Query().Get("error")]
 	h.renderDevices(w, r, http.StatusOK, view)
 }
 
@@ -77,6 +85,18 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 	view.Devices = devices
+	if view.Unlinked, err = h.loadUnlinkedDocuments(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.Ambiguous, err = h.loadAmbiguousDocuments(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.Confirmed, err = h.loadConfirmedLinks(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {
 		w.WriteHeader(status)

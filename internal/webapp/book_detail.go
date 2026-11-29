@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -25,6 +26,8 @@ type bookDetailView struct {
 	// PositionInput fills the Reading position form: what the learner typed
 	// before a refusal, or the remembered page count.
 	PositionInput readingPositionInput
+	// Now is the time a device position's age counts from.
+	Now time.Time
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
@@ -50,7 +53,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount)}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount), Now: h.now()}
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

@@ -1,0 +1,84 @@
+package webapp
+
+import "time"
+
+// UnlinkedDocumentsSection lists the documents a Device pushed progress for
+// that are not linked to a Book, each with a picker over the Books in Reading
+// and a Link button. Nothing is shown when there are none.
+templ UnlinkedDocumentsSection(view UnlinkedDocumentsView, csrf string) {
+	if len(view.Rows) > 0 {
+		<section id="unlinked-documents" aria-labelledby="unlinked-documents-heading">
+			<h2 id="unlinked-documents-heading">Unlinked documents</h2>
+			<p>KOReader sent progress for these documents, but no Book of yours matches them yet. Link one to a Book to see its position there.</p>
+			<div class="catalog-list">
+				for _, row := range view.Rows {
+					@UnlinkedDocumentRowView(row, view.Books, csrf)
+				}
+			</div>
+		</section>
+	}
+}
+
+// UnlinkedDocumentRowView is one Unlinked document: what it is, where it was
+// last pushed from, and the form that links it to a Book.
+templ UnlinkedDocumentRowView(row UnlinkedDocumentRow, books []UnlinkedBookOption, csrf string) {
+	<article class="catalog-record" id={ "unlinked-" + row.Digest } data-unlinked-document={ row.Digest } aria-labelledby={ "unlinked-title-" + row.Digest }>
+		<header><h3 id={ "unlinked-title-" + row.Digest }>{ row.Heading }</h3></header>
+		<div class="catalog-record__details">
+			if row.Authors != "" {
+				<p>Authors: { row.Authors }</p>
+			}
+			if row.Untitled {
+				<p>Document: <code>{ row.ShortDigest }</code></p>
+			}
+			<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
+			@UnlinkedDocumentSuggestion(row, csrf)
+			@UnlinkedDocumentLinkForm(row, books, csrf)
+			@UnlinkedDocumentDismissForm(row, csrf)
+		</div>
+	</article>
+}
+
+// UnlinkedDocumentLinkForm picks a Book in Reading, Previously read Books
+// included, and links the document to it.
+templ UnlinkedDocumentLinkForm(row UnlinkedDocumentRow, books []UnlinkedBookOption, csrf string) {
+	if len(books) == 0 {
+		<p>Add a Book to Reading to link this document to it.</p>
+	} else {
+		<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/link") }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<label for={ "unlinked-book-" + row.Digest }>Book to link { row.Heading } to</label>
+			<select class="input" id={ "unlinked-book-" + row.Digest } name="book_id" required>
+				<option value="" selected disabled>Choose a Book</option>
+				for _, book := range books {
+					<option value={ book.ID }>{ book.Title }</option>
+				}
+			</select>
+			<button class="button" type="submit">Link<span class="sr-only"> { row.Heading }</span></button>
+		</form>
+	}
+}
+
+// UnlinkedDocumentDismissForm hides the document from the list for good,
+// after a confirmation that says what changes and that it cannot be undone.
+templ UnlinkedDocumentDismissForm(row UnlinkedDocumentRow, csrf string) {
+	@Confirmation("Dismiss "+row.Heading, dismissDocumentConfirmation, StatusDanger) {
+		<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/dismiss") }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<button class="button button--danger" type="submit">Dismiss this document<span class="sr-only"> { row.Heading }</span></button>
+		</form>
+	}
+}
+
+// UnlinkedDocumentSuggestion offers the one Book in Reading whose title matches
+// the document's. It is only a button: nothing links until it is pressed.
+templ UnlinkedDocumentSuggestion(row UnlinkedDocumentRow, csrf string) {
+	if row.SuggestedBookID != "" {
+		<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/link") } data-suggestion>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="book_id" value={ row.SuggestedBookID }/>
+			<p>Looks like <strong>{ row.SuggestedBookTitle }</strong>.</p>
+			<button class="button" type="submit">Link<span class="sr-only"> { row.Heading } to suggested Book { row.SuggestedBookTitle }</span></button>
+		</form>
+	}
+}

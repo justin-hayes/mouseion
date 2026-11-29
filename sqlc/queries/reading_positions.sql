@@ -16,6 +16,25 @@ WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid
 ORDER BY recorded_at DESC, id DESC
 LIMIT 1;
 
+-- name: LockLatestPositionReport :one
+-- The Book's latest report, locked so a concurrent push cannot replace the
+-- same one; the push path reads it to decide whether to replace it.
+SELECT id, source, COALESCE(device_id::text, '')::text AS device_id, recorded_at
+FROM reading_position_reports
+WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid
+ORDER BY recorded_at DESC, id DESC
+LIMIT 1
+FOR UPDATE;
+
+-- name: DeletePositionReport :execrows
+-- Deletes one progress_sync report of the owner's Book, the replaced latest
+-- report of a thinned push. A manual report is never deleted here.
+DELETE FROM reading_position_reports
+WHERE id = sqlc.arg('id')::bigint
+  AND owner_id = sqlc.arg('owner')::uuid
+  AND book_id = sqlc.arg('book')::uuid
+  AND source = 'progress_sync';
+
 -- name: DeleteLatestManualPositionReport :execrows
 -- Withdraws the Book's latest Position report when it is manual, in one
 -- statement so a concurrent entry cannot make it delete an older report.

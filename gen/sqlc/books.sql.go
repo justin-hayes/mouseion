@@ -99,6 +99,7 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
      , COALESCE(pos.fraction, 0)::float8 AS position_fraction
      , COALESCE(pos.source, '')::text AS position_source
+     , COALESCE(pos.device_name, '')::text AS position_device_name
      , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
      , COALESCE(w.title, '')::text AS work_title
      , COALESCE(w.author, '')::text AS work_author
@@ -123,8 +124,9 @@ LEFT JOIN LATERAL (
     WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id
  ) history ON true
 LEFT JOIN LATERAL (
-    SELECT r.fraction, r.source, r.recorded_at
+    SELECT r.fraction, r.source, r.recorded_at, dev.name AS device_name
     FROM reading_position_reports r
+    LEFT JOIN devices dev ON dev.owner_id = r.owner_id AND dev.id = r.device_id
     WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
     ORDER BY r.recorded_at DESC, r.id DESC
     LIMIT 1
@@ -201,6 +203,7 @@ type BrowseMyBooksEvidenceRow struct {
 	HasReadingPosition      bool
 	PositionFraction        float64
 	PositionSource          string
+	PositionDeviceName      string
 	PositionRecordedAt      time.Time
 	WorkTitle               string
 	WorkAuthor              string
@@ -274,6 +277,7 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 			&i.HasReadingPosition,
 			&i.PositionFraction,
 			&i.PositionSource,
+			&i.PositionDeviceName,
 			&i.PositionRecordedAt,
 			&i.WorkTitle,
 			&i.WorkAuthor,
@@ -420,12 +424,14 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
      , pos.page AS position_page
      , pos.page_count AS position_page_count
+     , COALESCE(pos.device_name, '')::text AS position_device_name
      , COALESCE(remembered.page_count, 0)::integer AS remembered_page_count
 FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
-    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count
+    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count, dev.name AS device_name
     FROM reading_position_reports r
+    LEFT JOIN devices dev ON dev.owner_id = r.owner_id AND dev.id = r.device_id
     WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
     ORDER BY r.recorded_at DESC, r.id DESC
     LIMIT 1
@@ -461,6 +467,7 @@ type GetMyBookDetailRow struct {
 	PositionRecordedAt  time.Time
 	PositionPage        pgtype.Int4
 	PositionPageCount   pgtype.Int4
+	PositionDeviceName  string
 	RememberedPageCount int
 }
 
@@ -506,6 +513,7 @@ func (q *Queries) GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams
 		&i.PositionRecordedAt,
 		&i.PositionPage,
 		&i.PositionPageCount,
+		&i.PositionDeviceName,
 		&i.RememberedPageCount,
 	)
 	return i, err

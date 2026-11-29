@@ -5,6 +5,7 @@ package persistence_test
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -103,6 +104,9 @@ func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { ret
 func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *postgresHarness) Positions() storecontract.PositionStore          { return h }
+func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore       { return h }
+func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
+func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore      { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
@@ -219,6 +223,9 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))
+	if seed.SourceIdentifier != "" {
+		require.NoError(t, h.store.AddBookAlias(h.ctx, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, seed.SourceIdentifier))
+	}
 	runID, corpusID := h.completeAnalysis(t, owner, book.ID, source.ID, identifier, language, seed.Imported)
 	if len(seed.Occurrences) > 0 {
 		h.seedLemmaOccurrences(t, owner, book.ID, source.ID, runID, corpusID, language, seed.Occurrences)
@@ -481,4 +488,75 @@ func (h *postgresHarness) RecordStudyFluencyResponse(owner string, record domain
 func (h *postgresHarness) CountStudyFluencyResponses(owner, contextID string) (int, error) {
 	responses, err := h.store.ListStudyFluencyResponses(h.ctx, owner, contextID)
 	return len(responses), err
+}
+
+func (h *postgresHarness) SeedDevice(t *testing.T, owner, name string) string {
+	t.Helper()
+	h.books++
+	device, err := h.store.CreateDevice(h.ctx, owner, name, fmt.Sprintf("contract-device-%d", h.books), "key-hash")
+	require.NoError(t, err)
+	return device.ID
+}
+
+// SeedDismissedDocument dismisses the owner's pushed Document digest.
+func (h *postgresHarness) SeedDismissedDocument(t *testing.T, owner, digest string) {
+	t.Helper()
+	tag, err := h.store.Pool().Exec(h.ctx, `UPDATE kosync_documents SET dismissed_at = now() WHERE owner_id = $1 AND document_digest = $2`, owner, digest)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected(), "the digest was pushed before it was dismissed")
+}
+
+// SeedBookDocumentDigest adds a content revision carrying the digest to the
+// Book's source, as a superseded file would leave behind.
+func (h *postgresHarness) SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string) {
+	t.Helper()
+	h.books++
+	_, err := h.store.Pool().Exec(h.ctx, `
+INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content, full_text, document_digest)
+SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, ''::bytea, '', $3
+  FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2`, owner, bookID, digest, strconv.Itoa(h.books))
+	require.NoError(t, err)
+}
+
+func (h *postgresHarness) RecordKosyncPush(owner, deviceID string, push domain.KosyncPush, at time.Time) error {
+	return h.store.RecordKosyncPush(h.ctx, owner, deviceID, push, at)
+}
+
+func (h *postgresHarness) KosyncProgress(owner, document string) (domain.KosyncProgress, error) {
+	return h.store.KosyncProgress(h.ctx, owner, document)
+}
+
+func (h *postgresHarness) PositionReportCount(t *testing.T, owner, bookID string) int {
+	t.Helper()
+	var count int
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id = $1 AND book_id = $2`, owner, bookID).Scan(&count))
+	return count
+}
+
+func (h *postgresHarness) ListUnlinkedDocuments(owner string) ([]domain.UnlinkedDocument, error) {
+	return h.store.ListUnlinkedDocuments(h.ctx, owner)
+}
+
+func (h *postgresHarness) ListConfirmedDocumentLinks(owner string) ([]domain.ConfirmedDocumentLink, error) {
+	return h.store.ListConfirmedDocumentLinks(h.ctx, owner)
+}
+
+func (h *postgresHarness) UnlinkDocument(owner, bookID, digest string) error {
+	return h.store.UnlinkDocument(h.ctx, owner, bookID, digest)
+}
+
+func (h *postgresHarness) DismissUnlinkedDocument(owner, digest string, at time.Time) error {
+	return h.store.DismissUnlinkedDocument(h.ctx, owner, digest, at)
+}
+
+func (h *postgresHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
+	return h.store.LinkUnlinkedDocument(h.ctx, owner, digest, bookID)
+}
+
+func (h *postgresHarness) ListAmbiguousDocuments(owner string) ([]domain.AmbiguousDocument, error) {
+	return h.store.ListAmbiguousDocuments(h.ctx, owner)
+}
+
+func (h *postgresHarness) ResolveAmbiguousDocument(owner, digest, bookID string) error {
+	return h.store.ResolveAmbiguousDocument(h.ctx, owner, digest, bookID)
 }
