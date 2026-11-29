@@ -632,6 +632,8 @@ per page, on the server. It is a small outlined number after the label.
   served by Study.
 - Unavailable: when the count cannot be read, the chip is absent and the page keeps serving (a degraded
   capability, see `Feedback`); the failure is logged, never shown as a zero.
+  On a Today whose own count covers every language Study serves, the total is
+  still complete, so the chip keeps showing it.
 - Accessible name: the link's name is “Study, N reviews due” (“1 review due”
   for one); the visible number is `aria-hidden` so it is not read twice. The
   chip is never the only carrier of the count and is not announced as a
