@@ -24,7 +24,7 @@ const calibrePushLockSalt = 471
 // already has a Book, whichever Calibre library pushed it, keeps that Book:
 // when the file is the Book's current or pending Library file, the push
 // refreshes title, author, language and provenance and restores a removed Book
-// as To Read, leaving a Book in Reading where it is. Any other file is
+// as To Read (as Read when sent as read), leaving a Book in Reading where it is. Any other file is
 // domain.ErrCalibreBookKnown and writes nothing.
 func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.CalibrePushBook) (result domain.CalibrePushResult, err error) {
 	owner, uuid := strings.TrimSpace(push.OwnerID), strings.TrimSpace(push.CalibreUUID)
@@ -58,7 +58,7 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	return result, tx.Commit(ctx)
 }
 
-// createCalibreBook writes the To Read Book a push of a new Calibre book makes.
+// createCalibreBook writes the To Read Book (Read, sent as read) a push of a new Calibre book makes.
 func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
 	if err := q.PutSupportedLanguageOrIgnore(ctx, push.Language); err != nil {
 		return domain.CalibrePushResult{}, err
@@ -107,7 +107,7 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 
 // repushCalibreBook applies a push of the Book's own file to the Book it
 // already names. Disposition and Current reading are written only for a
-// removed Book, which returns as To Read.
+// removed Book, which returns as To Read, or as Read when sent as read.
 func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
 	sameFile, err := q.BookHasLibraryFileSHA256(ctx, sqlcgen.BookHasLibraryFileSHA256Params{Owner: owner, Book: bookID, Sha256: push.File.SHA256})
 	if err != nil {

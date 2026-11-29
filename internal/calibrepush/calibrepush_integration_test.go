@@ -682,7 +682,7 @@ func TestANewBookPushedAsReadIsReadWithOnePreviouslyReadRecordAndIsPrepared(t *t
 	assert.Equal(t, "added", answer.Result)
 	book, err := f.store.GetBookDetail(context.Background(), f.alice.ID, answer.BookID)
 	require.NoError(t, err)
-	assert.NotEqual(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket())
 	assert.Equal(t, 1, f.previouslyRead(t, answer.BookID))
 	assert.Equal(t, [][2]string{{f.alice.ID, answer.BookID}}, f.jobs.submitted)
 }
@@ -699,7 +699,7 @@ func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
 	assert.Equal(t, first.BookID, second.BookID)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
-	assert.NotEqual(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket())
 	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
 	assert.Len(t, f.jobs.submitted, 2, "a restored Book that was never prepared is prepared")
 }
