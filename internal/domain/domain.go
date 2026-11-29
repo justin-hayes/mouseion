@@ -44,7 +44,9 @@ const (
 // homographs with the same canonical lemma and part of speech apart. Headword is
 // the imported citation form shown to learners, empty for modern languages;
 // BareLemmaWithNumberedSibling marks a bare identity whose work also numbers a
-// form of the same lemma.
+// form of the same lemma. LookedUpCount is how many of the learner's Lookups
+// resolved to this identity in the Book; it is set only on a Book's word list
+// and is display only.
 type VocabularyBrowseRow struct {
 	CanonicalLemma               string
 	UPOS                         string
@@ -56,6 +58,7 @@ type VocabularyBrowseRow struct {
 	StudyState                   VocabularyStudyState
 	Corrected                    bool
 	BareLemmaWithNumberedSibling bool
+	LookedUpCount                int64
 }
 
 type VocabularyBrowsePage struct {

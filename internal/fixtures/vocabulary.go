@@ -106,12 +106,13 @@ func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage) domain.Voca
 }
 
 // fixtureVocabularyBrowseRows returns the representative rows with mixed Study
-// states so browser acceptance can read each label.
+// states so browser acceptance can read each label. "lesen" is one the learner
+// looked up three times.
 func fixtureVocabularyBrowseRows() []domain.VocabularyBrowseRow {
 	return []domain.VocabularyBrowseRow{
 		{CanonicalLemma: "gehen", UPOS: "VERB", OccurrenceCount: 5, AcrossBooksOccurrenceCount: 8, StudyState: domain.VocabularyStudyNotIntroduced},
 		{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 2, StudyState: domain.VocabularyStudyMature},
-		{CanonicalLemma: "lesen", UPOS: "VERB", OccurrenceCount: 3, AcrossBooksOccurrenceCount: 3, StudyState: domain.VocabularyStudyInStudy},
+		{CanonicalLemma: "lesen", UPOS: "VERB", OccurrenceCount: 3, AcrossBooksOccurrenceCount: 3, StudyState: domain.VocabularyStudyInStudy, LookedUpCount: 3},
 	}
 }
 
