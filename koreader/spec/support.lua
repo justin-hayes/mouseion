@@ -32,7 +32,7 @@ function Support.install()
     end
 
     stubs.connected = true
-    local UIManager = { show = function(_, widget) table.insert(stubs.shown, widget) end, close = function() end }
+    local UIManager = { nextTick = function(_, fn) fn() end, show = function(_, widget) table.insert(stubs.shown, widget) end, close = function() end }
     local InfoMessage = { new = function(_, args) return args end }
 
     package.loaded["datastorage"] = { getSettingsDir = function() return "/settings" end }
@@ -59,7 +59,7 @@ function Support.install()
     end }
     package.loaded["ui/widget/container/widgetcontainer"] = { extend = function(_, t) return setmetatable(t, { __index = {} }) end }
 
-    for _, name in ipairs({ "mouseion_client", "mouseion_settings", "mouseion_codec", "mouseion_version", "main" }) do
+    for _, name in ipairs({ "mouseion_client", "mouseion_settings", "mouseion_codec", "mouseion_version", "mouseion_update_check", "main" }) do
         package.loaded[name] = nil
     end
     return stubs

@@ -5,6 +5,7 @@ local NetworkMgr = require("ui/network/manager")
 local Settings = require("mouseion_settings")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local UpdateCheck = require("mouseion_update_check")
 local Version = require("mouseion_version")
 local _ = require("gettext")
 
@@ -16,6 +17,7 @@ local Mouseion = WidgetContainer:extend{
 function Mouseion:init()
     self.settings = Settings:new()
     self.client = Client:new(self.settings)
+    self.update_check = UpdateCheck:new(self.settings, Version)
     self.ui.menu:registerToMainMenu(self)
 end
 
@@ -97,8 +99,40 @@ function Mouseion:testConnection()
         UIManager:show(InfoMessage:new{ text = connectionMessage(Client.UNREACHABLE) })
         return
     end
-    local outcome = self.client:checkConnection()
+    local outcome, expected = self.client:checkConnection()
     UIManager:show(InfoMessage:new{ text = connectionMessage(outcome) })
+    if outcome == Client.OK then
+        self.update_check:recordCheck()
+        self:announceUpdate(expected)
+    end
+end
+
+--- Shows the update notice when the plugin is behind, at most once a day.
+--- Capture and send do not depend on it.
+function Mouseion:announceUpdate(expected)
+    if self.update_check:shouldAnnounce(expected) then
+        UIManager:show(InfoMessage:new{ text = _("Mouseion plugin update available") })
+    end
+end
+
+--- Asks Mouseion for the expected version when a day has passed since the last
+--- ask. Quiet when unconfigured or offline; never raises.
+function Mouseion:checkForUpdate()
+    if not self.settings:isConfigured() or not NetworkMgr:isConnected() or not self.update_check:due() then
+        return
+    end
+    self.update_check:recordCheck() -- also when the server is unreachable
+    local outcome, expected = self.client:checkConnection()
+    if outcome == Client.OK then
+        self:announceUpdate(expected)
+    end
+end
+
+function Mouseion:onReaderReady()
+    -- After the book is on screen: the request can wait on a slow network.
+    UIManager:nextTick(function()
+        self:checkForUpdate()
+    end)
 end
 
 return Mouseion

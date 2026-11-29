@@ -74,4 +74,88 @@ describe("the Mouseion menu entry", function()
         assert.equals("palma-a1b2", plugin.settings:username())
         assert.is_true(plugin.settings:isConfigured())
     end)
+
+    describe("the update notice", function()
+        local NOTICE = "Mouseion plugin update available"
+
+        local function notices()
+            local n = 0
+            for _, shown in ipairs(stubs.shown) do
+                if shown.text == NOTICE then n = n + 1 end
+            end
+            return n
+        end
+
+        local function behind() stubs.response = { code = 200, body = '{"expected_version":"9.0.0"}' } end
+
+        it("shows after Test connection when the plugin is behind", function()
+            configure()
+            behind()
+            item("Test connection").callback()
+            assert.equals("Connected to Mouseion.", stubs.shown[1].text)
+            assert.equals(1, notices())
+        end)
+
+        it("stays quiet when the plugin is current", function()
+            configure()
+            stubs.response = { code = 200, body = '{"expected_version":"0.1.0"}' }
+            item("Test connection").callback()
+            plugin:onReaderReady()
+            assert.equals(0, notices())
+        end)
+
+        it("shows at most once a day", function()
+            configure()
+            behind()
+            local UpdateCheck = require("mouseion_update_check")
+            local clock = 1000000
+            UpdateCheck.now = function() return clock end
+            item("Test connection").callback()
+            item("Test connection").callback()
+            assert.equals(1, notices())
+            clock = clock + 24 * 60 * 60
+            item("Test connection").callback()
+            assert.equals(2, notices())
+        end)
+
+        it("is checked when a reader opens, at most once a day", function()
+            configure()
+            behind()
+            local UpdateCheck = require("mouseion_update_check")
+            local clock = 1000000
+            UpdateCheck.now = function() return clock end
+            plugin:onReaderReady()
+            plugin:onReaderReady()
+            assert.equals(1, #stubs.requests)
+            assert.equals(1, notices())
+            clock = clock + 24 * 60 * 60
+            plugin:onReaderReady()
+            assert.equals(2, #stubs.requests)
+        end)
+
+        it("does not ask while unconfigured or offline", function()
+            plugin:onReaderReady()
+            configure()
+            stubs.connected = false
+            plugin:onReaderReady()
+            assert.equals(0, #stubs.requests)
+        end)
+
+        it("does not ask again within a day after an unreachable server", function()
+            configure()
+            stubs.response = { fail = "timeout" }
+            plugin:onReaderReady()
+            plugin:onReaderReady()
+            assert.equals(1, #stubs.requests)
+            assert.equals(0, notices())
+        end)
+
+        it("leaves the menu working while behind", function()
+            configure()
+            behind()
+            plugin:onReaderReady()
+            assert.is_not_nil(item("Test connection"))
+            assert.is_not_nil(item("Settings"))
+        end)
+    end)
 end)
