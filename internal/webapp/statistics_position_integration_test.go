@@ -134,3 +134,23 @@ func TestLinkingADigestTurnsItsStoredVisitsIntoAPositionPerReadingDay(t *testing
 	assert.Equal(t, 2, s.statisticsReportCount(t, s.alice.ID))
 	assert.Contains(t, s.aliceDetail(t, ""), `data-reading-position="50"`)
 }
+
+func TestUnlinkingAConfirmedLinkRemovesItsStatisticsPositionsAndRelinkingRestoresThem(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.linkedByStatistics(t)
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 30, statisticsStart, 60), visit(lookupsDigest, 150, statisticsStart+600, 60)))
+	require.Equal(t, http.StatusOK, status, body)
+	require.Contains(t, s.aliceDetail(t, ""), "from Palma statistics,")
+	require.Equal(t, 1, s.statisticsReportCount(t, s.alice.ID))
+
+	require.NoError(t, s.store.UnlinkDocument(t.Context(), s.alice.ID, s.aliceBook.ID, lookupsDigest))
+
+	assert.Zero(t, s.statisticsReportCount(t, s.alice.ID))
+	assert.NotContains(t, s.aliceDetail(t, ""), "statistics,")
+	assert.Equal(t, 2, s.storedVisits(t), "the visits stay under the digest")
+
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+
+	assert.Equal(t, 1, s.statisticsReportCount(t, s.alice.ID))
+	assert.Contains(t, s.aliceDetail(t, ""), `data-reading-position="50"`)
+}

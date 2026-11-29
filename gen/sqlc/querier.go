@@ -142,7 +142,7 @@ type Querier interface {
 	// Deletes one progress_sync report of the owner's Book, the replaced latest
 	// report of a thinned push. A manual report is never deleted here.
 	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
-	// Deletes the Book's progress_sync reports of the digest. Manual reports carry
+	// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
 	// no digest and other digests' reports differ, so neither matches.
 	DeleteProgressSyncReportsForDocument(ctx context.Context, arg DeleteProgressSyncReportsForDocumentParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
