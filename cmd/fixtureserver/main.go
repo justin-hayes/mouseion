@@ -229,7 +229,23 @@ func seedBookLookups(store *fixtures.Store) {
 	lookups[0].Word = "Gelehrte"
 	// One Lookup's context is a single unbroken run, which must wrap.
 	lookups[1].ContextBefore = strings.Repeat("Donaudampfschifffahrt", 20)
-	store.SeedBookLookups(fixtures.OwnerID, fixtures.LemmaFlagBookID, "11111111111111111111111111111111", "Fixture Boox", lookups)
+	const digest = "11111111111111111111111111111111"
+	store.SeedBookLookups(fixtures.OwnerID, fixtures.LemmaFlagBookID, digest, "Fixture Boox", lookups)
+	// Four of them were tried against the Book's text: one resolved to a word, one
+	// to an occurrence that is no word, and two that could not be found.
+	resolutions := map[int]domain.LookupResolution{
+		2: {Tried: true, Resolved: true, Sentence: domain.LookupSentence{
+			Before:  "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch ",
+			Surface: "Theologie",
+			After:   " durchaus studiert, mit heißem Bemühn und bin so klug als wie zuvor.",
+		}, Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "theologie", UPOS: "NOUN"}},
+		3: {Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Da steh ich nun, ich armer Tor, in ", Surface: "Wittenberg", After: " und bin so klug als wie zuvor."}},
+		4: {Tried: true, Reason: domain.LookupNotFound},
+		5: {Tried: true, Reason: domain.LookupNoText},
+	}
+	for i, resolution := range resolutions {
+		store.SeedLookupResolution(fixtures.OwnerID, digest, lookups[i].Word, lookups[i].LookedUpAt, resolution)
+	}
 }
 
 // chapterDocument is the Document digest of the analysed file of the fixture
