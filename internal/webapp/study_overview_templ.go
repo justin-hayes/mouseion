@@ -169,9 +169,9 @@ func StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, n
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var9 string
-						templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(studyOverviewBatches(row.BatchesLeft))
+						templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(studyOverviewBatches(row.BatchesLeft, row.Status))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 25, Col: 85}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 25, Col: 97}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 						if templ_7745c5c3_Err != nil {

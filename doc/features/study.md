@@ -59,6 +59,8 @@ available yet". A served row also shows the New-word batches still on offer
 today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
 it, and before the reviews are finished it is the figure on offer after them.
+A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
+words (Paused)" instead.
 Each served row shows the language's Study status and a control to change it
 (see Study status below); the order is by name until Study priority arrives. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
@@ -127,6 +129,15 @@ finish line and are never part of it.
 - **Backlog brake.** Mouseion forecasts the reviews due on the next Study day.
   At 100 or more, at most one batch is offered; at 150 or more, none. These
   thresholds are starting values for the pilot to tune.
+- **Study status.** Only an Acquiring language is offered batches. Under
+  Maintaining or Paused no batch is offered, whatever the cap or brake: Today
+  serves the due reviews, then a line naming the status with a link to the
+  overview to change it, then Fluency once the reviews are done. The finish
+  line is unchanged. Taking a batch is refused with a message, from Today and
+  from inside Fluency. A batch already taken that day still introduces its
+  words; words carried over from earlier days wait at the front of the stream,
+  as under the brake; and switching back to Acquiring the same day leaves the
+  day's earlier batches counting against the cap.
 - A new word's first appearance is graded: Got it makes it due on the next
   Study day, and Again repeats it the same day.
 - Words from a taken batch that are not yet introduced return to the front of

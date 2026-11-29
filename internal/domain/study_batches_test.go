@@ -14,7 +14,7 @@ func TestStudyBatchesAllowedFollowsTheForecastThresholds(t *testing.T) {
 		{0, 3}, {99, 3}, {100, 1}, {149, 1}, {150, 0}, {400, 0},
 	}
 	for _, tc := range cases {
-		assert.Equal(t, tc.allowed, StudyBatchesAllowed(tc.forecast), "forecast %d", tc.forecast)
+		assert.Equal(t, tc.allowed, StudyBatchesAllowed(StudyStatusAcquiring, tc.forecast), "forecast %d", tc.forecast)
 	}
 }
 
@@ -38,7 +38,7 @@ func TestStudyBatchOfferableCapsTheDayByBatchesOffered(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, StudyBatchOfferable(tc.ledger, tc.forecast))
+			assert.Equal(t, tc.want, StudyBatchOfferable(tc.ledger, StudyStatusAcquiring, tc.forecast))
 		})
 	}
 }
@@ -101,7 +101,7 @@ func TestStudyForecastReachesTheBrakeThresholds(t *testing.T) {
 		for i := range tc.count {
 			progress = append(progress, reviewWord(fmt.Sprintf("w%03d", i), StudyStateReview, berlin(11, 26, 9, 0), berlin(11, 25, 8, 0)))
 		}
-		assert.Equal(t, tc.allowed, StudyBatchesAllowed(StudyForecast(progress, now)), "%d reviews", tc.count)
+		assert.Equal(t, tc.allowed, StudyBatchesAllowed(StudyStatusAcquiring, StudyForecast(progress, now)), "%d reviews", tc.count)
 	}
 }
 
@@ -244,7 +244,7 @@ func TestStudyBatchesLeftCountsTakenAndDeclinedAgainstTheLimit(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, StudyBatchesLeft(tc.ledger, tc.forecast))
+			require.Equal(t, tc.want, StudyBatchesLeft(tc.ledger, StudyStatusAcquiring, tc.forecast))
 		})
 	}
 }
@@ -257,9 +257,9 @@ func TestStudyBatchesLeftImpliesOfferableAndOnlyADeclinedBatchIsTakeableWithNone
 		for taken := range 4 {
 			for declined := range 4 {
 				ledger := StudyBatchLedger{Taken: taken, Declined: declined}
-				left := StudyBatchesLeft(ledger, forecast)
-				offerable := StudyBatchOfferable(ledger, forecast)
-				retakeable := declined > 0 && taken < StudyBatchesAllowed(forecast)
+				left := StudyBatchesLeft(ledger, StudyStatusAcquiring, forecast)
+				offerable := StudyBatchOfferable(ledger, StudyStatusAcquiring, forecast)
+				retakeable := declined > 0 && taken < StudyBatchesAllowed(StudyStatusAcquiring, forecast)
 				assert.Equal(t, left > 0 || retakeable, offerable, "%+v at %d", ledger, forecast)
 				if left > 0 {
 					assert.True(t, offerable, "%+v at %d", ledger, forecast)
@@ -270,4 +270,32 @@ func TestStudyBatchesLeftImpliesOfferableAndOnlyADeclinedBatchIsTakeableWithNone
 			}
 		}
 	}
+}
+
+func TestStudyBatchesAllowedIsZeroUnlessAcquiring(t *testing.T) {
+	for _, status := range []StudyStatus{StudyStatusMaintaining, StudyStatusPaused} {
+		for _, forecast := range []int{0, 99, 100, 149, 150, 400} {
+			assert.Zero(t, StudyBatchesAllowed(status, forecast), "%s at %d", status, forecast)
+		}
+	}
+	assert.Equal(t, StudyBatchesPerDay, StudyBatchesAllowed(StudyStatusAcquiring, 0))
+}
+
+func TestStudyBatchRulesFollowAZeroAllowanceForNonAcquiringStatuses(t *testing.T) {
+	ledgers := []StudyBatchLedger{{}, {Offered: 2}, {Taken: 1}, {Declined: 1}, {Taken: 1, Declined: 1}, {Taken: 3}}
+	for _, status := range []StudyStatus{StudyStatusMaintaining, StudyStatusPaused} {
+		for _, ledger := range ledgers {
+			assert.Zero(t, StudyBatchesLeft(ledger, status, 0), "%s %+v", status, ledger)
+			assert.False(t, StudyBatchOfferable(ledger, status, 0), "%s %+v", status, ledger)
+			assert.False(t, StudyBatchTakeable(ledger, 0), "%+v", ledger)
+		}
+	}
+}
+
+// Switching back to Acquiring the same day leaves what was taken or declined
+// counting against the cap.
+func TestStudyBatchesLeftAfterSwitchingBackToAcquiringKeepsTheEarlierLedger(t *testing.T) {
+	ledger := StudyBatchLedger{Taken: 1, Declined: 1}
+	assert.Zero(t, StudyBatchesLeft(ledger, StudyStatusMaintaining, 0))
+	assert.Equal(t, 1, StudyBatchesLeft(ledger, StudyStatusAcquiring, 0))
 }
