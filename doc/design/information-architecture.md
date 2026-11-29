@@ -207,6 +207,11 @@ the same download and preparation. The upstream catalog browser is retired.
 
 Analysis jobs, deck preparation, and historical artifact provenance are
 supporting surfaces.
+The **Study overview** at `/study` lists each study language with the reviews due
+today (or Done), in language-name order, each a link to `/{language}/study`;
+a language Study does not serve is last, marked "Study not available yet". It
+is read-only and does not change the Last study language.
+
 There is no Dashboard, Explore, Reading Horizon, or Learning destination in the
 canonical learner-facing architecture.
 

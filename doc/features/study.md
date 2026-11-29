@@ -32,7 +32,8 @@ vocabulary from their reading, on their phone, as material becomes ready.
 
 ## What Study is
 
-Study is a phone-first page for each study language, at `/{language}/study`, laid out
+Study is a phone-first page for each study language, at `/{language}/study`
+(`/study` is the overview of every language, below), laid out
 for a compact screen with large tap targets so it can be used one-handed. It
 is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
@@ -46,6 +47,21 @@ The work has two milestones. Milestone 1 is Today: reviews and New-word
 batches. Milestone 2 is Fluency, built during the pilot's first month, because
 a word that never lapses first becomes mature about four weeks after it is
 introduced. The pilot runs for about eight weeks on German.
+
+## The Study overview
+
+`/study` lists every study language the learner has, in language-name order,
+each a link to that language's Today at `/{language}/study`. A row shows the
+reviews still due today in that language, counted by the rule Today and the
+Study tab's due chip count by, or **Done** when none are. A language Study does
+not serve yet comes last, with no count and no link, marked "Study not
+available yet". The same languages as the language picker appear: those with
+Books, and those with Study progress but no Books.
+
+The overview is only a list. Opening it prepares no Study material, reconciles
+nothing, records no batch offer and does not change the Last study language. It
+is not a shared Today: each language's reviews, batches and Fluency stay on its
+own page.
 
 ## Today
 

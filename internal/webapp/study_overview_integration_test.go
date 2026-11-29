@@ -1,0 +1,159 @@
+//go:build integration
+
+package webapp
+
+import (
+	"net/http"
+	"regexp"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+var studyOverviewRowPattern = regexp.MustCompile(`(?s)<li class="study-overview__row" data-language="([^"]+)">(.*?)</li>`)
+
+// overviewRows is the languages the Study overview lists, in page order.
+func (s *studyHarness) overviewRows() (languages []string, rows map[string]string) {
+	s.t.Helper()
+	response := getAs(s.t, s.h, "/study", s.cookies)
+	require.Equal(s.t, http.StatusOK, response.Code)
+	rows = map[string]string{}
+	for _, match := range studyOverviewRowPattern.FindAllStringSubmatch(response.Body.String(), -1) {
+		languages = append(languages, match[1])
+		rows[match[1]] = match[2]
+	}
+	return languages, rows
+}
+
+func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	for i := range 3 {
+		s.seedWord("de", "de-"+strconv.Itoa(i), "review", berlinTime(t, 26, 8, 0), nil)
+	}
+	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("fr", "maison", "review", berlinTime(t, 27, 8, 0), nil) // tomorrow's
+	restore := cardpolicy.OverrideStudyForTest("xx", false)
+	t.Cleanup(restore)
+	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
+
+	languages, rows := s.overviewRows()
+	// Deutsch, Français, Italiano by language name; the unserved language last.
+	assert.Equal(t, []string{"de", "fr", "it", "xx"}, languages)
+	assert.Contains(t, rows["de"], "3 reviews due")
+	assert.Contains(t, rows["de"], `href="/de/study"`)
+	assert.Contains(t, rows["it"], "1 review due")
+	assert.Contains(t, rows["it"], `href="/it/study"`)
+	assert.Contains(t, rows["fr"], "Done", "a language with nothing due today is Done")
+	assert.NotContains(t, rows["fr"], "review due")
+	assert.Contains(t, rows["xx"], "Study not available yet")
+	assert.NotContains(t, rows["xx"], "review", "an unserved language has no count")
+	assert.NotContains(t, rows["xx"], "href=", "and no link to Today")
+}
+
+func TestStudyOverviewCountsByTodaysRuleAtTheBoundary(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue() // 26 November 09:00 Berlin; the Study day ends 27 November 05:00.
+	words := s.progress()
+	require.Len(t, words, 2)
+	nextDay := berlinTime(t, 27, 5, 0)
+	earlier := berlinTime(t, 25, 22, 0)
+	answered := berlinTime(t, 26, 7, 0)
+	s.seedWord("de", "edge-in", "review", nextDay.Add(-time.Second), nil)
+	s.seedWord("de", "edge-out", "review", nextDay, nil)
+	s.seedWord("de", "answered-today", "review", berlinTime(t, 26, 8, 0), &answered)
+	s.seedWord("de", "answered-before", "review", berlinTime(t, 26, 8, 0), &earlier)
+	s.seedWord("de", "again-late", "relearning", berlinTime(t, 30, 12, 0), &earlier)
+	s.seedWord("de", "fresh", "new", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("de", "stepping", "learning", berlinTime(t, 26, 8, 0), &earlier)
+	withdrawn := s.seedWord("de", "withdrawn", "review", berlinTime(t, 26, 8, 0), nil)
+	s.exec(`UPDATE study_progress SET withdrawn_at = now() WHERE id = $1`, withdrawn)
+	superseded := s.seedWord("de", "superseded", "review", berlinTime(t, 26, 8, 0), nil)
+	s.exec(`UPDATE study_material SET superseded_at = now() WHERE id = (SELECT material_id FROM study_progress WHERE id = $1)`, superseded)
+
+	// The two prepared reviews, edge-in, answered-before and again-late are due.
+	_, rows := s.overviewRows()
+	assert.Contains(t, rows["de"], "5 reviews due")
+	assert.Equal(t, 5, s.today().Remaining, "that is Today's rule")
+
+	// A held word and a word whose context was reported today leave the count.
+	require.Equal(t, http.StatusSeeOther, s.report(words[0], "wrong_word", "held").Code)
+	_, rows = s.overviewRows()
+	assert.Contains(t, rows["de"], "4 reviews due", "a held word is not counted")
+	require.Equal(t, http.StatusSeeOther, s.report(s.progressByID(words[1].ID), "unsuitable_context", "").Code)
+	_, rows = s.overviewRows()
+	assert.Contains(t, rows["de"], "3 reviews due", "a context reported today is not counted")
+	assert.Equal(t, 3, s.today().Remaining)
+	chip, ok := dueChip(t, getAs(t, s.h, "/study", s.cookies).Body.String())
+	require.True(t, ok)
+	assert.Equal(t, 3, chip, "the overview and the chip read one rule")
+}
+
+func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
+
+	languages, rows := s.overviewRows()
+	assert.Contains(t, languages, "it", "a language with progress and no Books is listed")
+	assert.Contains(t, rows["it"], "1 review due")
+}
+
+func TestStudyOverviewIsReadOnly(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
+	require.Equal(t, http.StatusSeeOther, s.report(s.progress()[0], "wrong_word", "held").Code)
+
+	snapshot := func() []int {
+		var counts []int
+		for _, table := range []string{"study_batch_ledger", "study_report", "study_progress", "study_material", "river_job"} {
+			var n int
+			require.NoError(t, s.store.Pool().QueryRow(s.ctx, "SELECT count(*) FROM "+table).Scan(&n))
+			counts = append(counts, n)
+		}
+		return counts
+	}
+	var reportEnds, ledgers string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(r::text, ','), '') FROM study_report r`).Scan(&reportEnds))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(l::text, ','), '') FROM study_batch_ledger l`).Scan(&ledgers))
+	before := snapshot()
+	storedBefore, err := s.store.GetStoredActiveStudyLanguage(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+
+	for range 2 {
+		require.Equal(t, http.StatusOK, getAs(t, s.h, "/study", s.cookies).Code)
+	}
+
+	assert.Equal(t, before, snapshot(), "opening the overview prepares nothing and records nothing")
+	var reportEndsAfter, ledgersAfter string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(r::text, ','), '') FROM study_report r`).Scan(&reportEndsAfter))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(l::text, ','), '') FROM study_batch_ledger l`).Scan(&ledgersAfter))
+	assert.Equal(t, reportEnds, reportEndsAfter, "reports are not retired")
+	assert.Equal(t, ledgers, ledgersAfter, "no batch offer is recorded")
+	storedAfter, err := s.store.GetStoredActiveStudyLanguage(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	assert.Equal(t, storedBefore, storedAfter, "the Last study language is unchanged")
+}
+
+func TestStudyOverviewLeavesTodayOnThePrefixedRoute(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+
+	overview := getAs(t, s.h, "/study", s.cookies)
+	require.Equal(t, http.StatusOK, overview.Code, "/study no longer redirects")
+	assert.Contains(t, overview.Body.String(), `id="study-overview"`)
+	assert.Contains(t, overview.Body.String(), `data-navigation-context="study"`)
+
+	today := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, today.Code)
+	assert.NotContains(t, today.Body.String(), `id="study-overview"`)
+}

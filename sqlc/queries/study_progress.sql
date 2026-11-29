@@ -25,18 +25,19 @@ SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
  WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')
  ORDER BY p.introduced_at, p.canonical_lemma, p.upos, p.lexical_discriminator, p.item_kind;
 
--- name: CountStudyReviewsDue :one
--- The reviews still due on one Study day, for the Study tab's due chip. It is
--- domain.StudyCountsToday as one count: a review whose due time falls before
+-- name: CountStudyReviewsDueByLanguage :many
+-- The reviews still due on one Study day, per language, for the Study tab's due
+-- chip and the Study overview. It is
+-- domain.StudyCountsToday as one count per language: a review whose due time falls before
 -- next_day_start and that was not answered since day_start, or a relearning
 -- word; never a withdrawn word, a held one (open Wrong-word report), one whose
 -- material was superseded, or one whose context was reported since day_start.
 -- The caller passes domain.StudyDayStart and domain.NextStudyDayStart of now,
 -- so SQL needs no time zone.
-SELECT count(*)::bigint
+SELECT p.language, count(*)::bigint AS due
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
- WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')
+ WHERE p.owner_id = sqlc.arg('owner')
    AND p.withdrawn_at IS NULL
    AND m.superseded_at IS NULL
    AND NOT EXISTS (SELECT 1 FROM study_report r
@@ -50,7 +51,8 @@ SELECT count(*)::bigint
    AND ((p.state = 'review'
          AND p.due < sqlc.arg('next_day_start')::timestamptz
          AND (p.last_review IS NULL OR p.last_review < sqlc.arg('day_start')::timestamptz))
-        OR p.state = 'relearning');
+        OR p.state = 'relearning')
+ GROUP BY p.language;
 
 -- name: LockStudyProgress :one
 SELECT * FROM study_progress
