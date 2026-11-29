@@ -15,7 +15,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/epub"
 )
 
-const defaultRetainedLimit = int64(100 << 20)
+const defaultRetainedLimit = epub.DefaultRetainedLimit
 
 var (
 	ErrUnauthenticated   = errors.New("opds: authenticated user is required")
@@ -31,9 +31,6 @@ type ConnectionStore interface {
 // Retained EPUB must never be recorded as if it were the Catalog file.
 type Importer interface {
 	ImportForAcquisition(context.Context, string, string, epub.AcquisitionContent) (epub.ImportResult, error)
-}
-type AcquisitionImporterForBook interface {
-	ImportForAcquisitionForBook(context.Context, string, string, string, epub.AcquisitionContent) (epub.ImportResult, error)
 }
 
 // importFailure keeps the existing operator-facing import error text while
@@ -205,54 +202,25 @@ func (s *Service) acquire(ctx context.Context, ownerID, connectionID, language, 
 		return epub.ImportResult{}, err
 	}
 	defer removeDownloadedCatalogFile(download.Path)
-	retained, err := retainCatalogFile(download, s.retainedLimit)
-	if err != nil {
+	result, err := epub.ImportLocalFile(ctx, s.importer, ownerID, language, bookID, epub.LocalFile{
+		Path:           download.Path,
+		Size:           download.Size,
+		Digest:         download.Digest,
+		DocumentDigest: download.DocumentDigest,
+		RetainedLimit:  s.retainedLimit,
+	})
+	var importErr epub.ImportError
+	switch {
+	case errors.As(err, &importErr):
+		return epub.ImportResult{}, fmt.Errorf("opds: ingest downloaded EPUB: %w", importFailureError{importErr.Err})
+	case errors.Is(err, epub.ErrRetainedSizeLimit):
+		return epub.ImportResult{}, ErrRetainedEPUBTooLarge
+	case errors.Is(err, epub.ErrBookPromotionUnsupported):
+		return epub.ImportResult{}, errors.New("opds: selected acquisition book cannot be promoted")
+	case err != nil:
 		return epub.ImportResult{}, err
 	}
-	acquisition := epub.AcquisitionContent{
-		Content:         retained.Content,
-		CatalogDigest:   download.Digest,
-		DocumentDigest:  download.DocumentDigest,
-		CatalogSize:     download.Size,
-		SlimmingVersion: retained.SlimmingVersion,
-		Removed:         retained.Removed,
-	}
-	var result epub.ImportResult
-	if bookID != "" {
-		acquisitionImporter, ok := s.importer.(AcquisitionImporterForBook)
-		if !ok {
-			return epub.ImportResult{}, errors.New("opds: selected acquisition book cannot be promoted")
-		}
-		result, err = acquisitionImporter.ImportForAcquisitionForBook(ctx, ownerID, language, bookID, acquisition)
-	} else {
-		result, err = s.importer.ImportForAcquisition(ctx, ownerID, language, acquisition)
-	}
-	if err != nil {
-		return epub.ImportResult{}, fmt.Errorf("opds: ingest downloaded EPUB: %w", importFailureError{err})
-	}
 	return result, nil
-}
-
-// retainCatalogFile derives the Retained EPUB from the temporary Catalog file
-// through random access, so the whole downloaded body never has to be read
-// twice.
-func retainCatalogFile(download CatalogDownload, limit int64) (epub.RetainedEPUB, error) {
-	file, err := os.Open(download.Path)
-	if err != nil {
-		return epub.RetainedEPUB{}, fmt.Errorf("opds: retain downloaded EPUB: %w", err)
-	}
-	retained, retainErr := epub.Retain(file, download.Size, limit)
-	closeErr := file.Close()
-	if errors.Is(retainErr, epub.ErrRetainedSizeLimit) {
-		return epub.RetainedEPUB{}, ErrRetainedEPUBTooLarge
-	}
-	if retainErr != nil {
-		return epub.RetainedEPUB{}, fmt.Errorf("opds: retain downloaded EPUB: %w", retainErr)
-	}
-	if closeErr != nil {
-		return epub.RetainedEPUB{}, fmt.Errorf("opds: close downloaded EPUB: %w", closeErr)
-	}
-	return retained, nil
 }
 
 // removeDownloadedCatalogFile keeps temporary disk use bounded. A removal
