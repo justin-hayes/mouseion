@@ -129,7 +129,10 @@ function Mouseion:checkForUpdate()
 end
 
 function Mouseion:onReaderReady()
-    self:checkForUpdate()
+    -- After the book is on screen: the request can wait on a slow network.
+    UIManager:nextTick(function()
+        self:checkForUpdate()
+    end)
 end
 
 return Mouseion

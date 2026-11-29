@@ -50,6 +50,12 @@ describe("UpdateCheck", function()
             assert.is_true(check:due())
         end)
 
+        it("is due again when the clock was set back", function()
+            check:recordCheck()
+            clock = clock - 3600
+            assert.is_true(check:due())
+        end)
+
         it("keeps the last check across restarts", function()
             check:recordCheck()
             local reopened = UpdateCheck:new(require("mouseion_settings"):new("/s/mouseion.lua"), "0.1.0")

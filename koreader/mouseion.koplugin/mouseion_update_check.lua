@@ -40,7 +40,9 @@ end
 
 local function elapsed(self, key)
     local last = self.settings:readNumber(key)
-    return last == nil or UpdateCheck.now() - last >= DAY
+    local gap = last and UpdateCheck.now() - last
+    -- a negative gap means the clock was set back: treat it as due
+    return gap == nil or gap < 0 or gap >= DAY
 end
 
 --- True when the version was last asked for at least a day ago.
