@@ -12,6 +12,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bookHasLibraryFileSHA256 = `-- name: BookHasLibraryFileSHA256 :one
+SELECT EXISTS (SELECT 1 FROM library_files
+                WHERE owner_id = $1 AND book_id = $2 AND sha256 = $3)
+`
+
+type BookHasLibraryFileSHA256Params struct {
+	Owner  string
+	Book   string
+	Sha256 string
+}
+
+// Whether the Book's current or pending Library file is the SHA-256.
+func (q *Queries) BookHasLibraryFileSHA256(ctx context.Context, arg BookHasLibraryFileSHA256Params) (bool, error) {
+	row := q.db.QueryRow(ctx, bookHasLibraryFileSHA256, arg.Owner, arg.Book, arg.Sha256)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const getBookPushProvenanceLibrary = `-- name: GetBookPushProvenanceLibrary :one
+SELECT calibre_library_id::text AS calibre_library_id
+  FROM book_push_provenance
+ WHERE owner_id = $1 AND book_id = $2
+`
+
+type GetBookPushProvenanceLibraryParams struct {
+	Owner string
+	Book  string
+}
+
+func (q *Queries) GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error) {
+	row := q.db.QueryRow(ctx, getBookPushProvenanceLibrary, arg.Owner, arg.Book)
+	var calibre_library_id string
+	err := row.Scan(&calibre_library_id)
+	return calibre_library_id, err
+}
+
 const getCalibreBookAliasForUpdate = `-- name: GetCalibreBookAliasForUpdate :one
 
 SELECT book_id::text AS book_id
