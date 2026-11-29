@@ -554,6 +554,7 @@
   }
 }
 
-.device-credential code {
+.device-credential code,
+.reading-feed code {
   overflow-wrap: anywhere;
 }

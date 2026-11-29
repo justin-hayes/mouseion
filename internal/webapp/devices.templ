@@ -79,7 +79,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		@AmbiguousDocumentsSection(view.Ambiguous, csrf)
 		@ConfirmedLinksSection(view.Confirmed, csrf)
 		<h2>Reading feed</h2>
-		<article id="reading-feed">
+		<article class="reading-feed" id="reading-feed">
 			<p>Browse the books you want to read on a KOReader e-reader and download them straight from Mouseion. It uses a Device's username and password.</p>
 			<dl>
 				<dt>Feed address</dt><dd><code id="reading-feed-address">{ view.ReadingFeedAddress }</code></dd>
