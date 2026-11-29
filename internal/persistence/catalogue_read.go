@@ -122,6 +122,10 @@ func restoreReadCatalogueBookTx(ctx context.Context, q *sqlcgen.Queries, owner, 
 			return domain.CatalogueReadResult{}, err
 		}
 	}
+	title, author, err = pushedMetadataOr(ctx, q, owner, bookID, title, author)
+	if err != nil {
+		return domain.CatalogueReadResult{}, err
+	}
 	updated, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
 		OwnerID: owner, ID: bookID, Title: title, Author: author,
 		LanguageState: domain.LanguageChosen, LanguageTag: textArg(language),

@@ -159,6 +159,7 @@ type Querier interface {
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
 	GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error)
 	GetBookMetadata(ctx context.Context, arg GetBookMetadataParams) (GetBookMetadataRow, error)
+	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)
 	// The pinned translation file a Book's reading unit imported its passage
 	// translations from, empty when it has none. Study reads it to freeze a
@@ -687,6 +688,7 @@ type Querier interface {
 	// First success selects (ADR 0077): every Book aliasing the entry selects it
 	// once its image is available, unless it already selects an available image.
 	// A selection whose entry has no image yet gives way to an available one.
+	// A pushed Book is skipped: pushes alone own its cover (ADR 0144).
 	SelectBookCoversFromEntry(ctx context.Context, arg SelectBookCoversFromEntryParams) error
 	// Another alias with an available image becomes the demoted Books' fallback.
 	SelectFallbackBookCovers(ctx context.Context, arg SelectFallbackBookCoversParams) error

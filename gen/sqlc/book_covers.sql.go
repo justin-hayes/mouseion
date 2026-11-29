@@ -194,6 +194,10 @@ WHERE a.owner_id = $1
   AND a.connection_id = $2
   AND a.namespace = 'source_identifier'
   AND a.value = $3
+  AND NOT EXISTS (
+    SELECT 1 FROM book_push_provenance AS p
+    WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id
+  )
 ON CONFLICT (owner_id, book_id) DO UPDATE
 SET selected_connection_id = EXCLUDED.selected_connection_id,
     selected_source_identifier = EXCLUDED.selected_source_identifier,
@@ -217,6 +221,7 @@ type SelectBookCoversFromEntryParams struct {
 // First success selects (ADR 0077): every Book aliasing the entry selects it
 // once its image is available, unless it already selects an available image.
 // A selection whose entry has no image yet gives way to an available one.
+// A pushed Book is skipped: pushes alone own its cover (ADR 0144).
 func (q *Queries) SelectBookCoversFromEntry(ctx context.Context, arg SelectBookCoversFromEntryParams) error {
 	_, err := q.db.Exec(ctx, selectBookCoversFromEntry, arg.Owner, arg.Connection, arg.EntryIdentifier)
 	return err
