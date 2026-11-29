@@ -153,3 +153,12 @@ func TestKoreaderLookupsQueueNothingForARefusedOrEmptyBatch(t *testing.T) {
 
 	assert.Empty(t, resolver.digests)
 }
+
+func TestKoreaderLookupsQueueResolutionForADocumentOnlyBatch(t *testing.T) {
+	resolver := &fakeResolver{}
+
+	w := postLookups(NewKoreader(fakeDevices{}, &fakeLookups{}, resolver), "good", `{"documents":[{"digest":"abc123","title":"Faust","authors":"Goethe"}],"lookups":[]}`)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, [][]string{{"abc123"}}, resolver.digests, "registering a document can link it")
+}

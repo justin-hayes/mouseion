@@ -31,7 +31,7 @@ type LookupResolutionArgs struct {
 func (LookupResolutionArgs) Kind() string { return "resolve_book_lookups" }
 
 // InsertOpts makes a resolution unique per Book and revision while it waits or
-// runs, so a burst of Lookups or links is one job.
+// runs, so a burst of identical triggers is one job; each batch of new Lookups is a job of its own, which is harmless as the job is idempotent.
 func (LookupResolutionArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: LookupResolutionQueue, MaxAttempts: 10, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveJobStates}}
 }

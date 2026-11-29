@@ -107,16 +107,23 @@ func (k koreaderLookups) postLookups(w http.ResponseWriter, r *http.Request) {
 // linked to. A failure is logged and does not fail the request: the Lookups are
 // stored, and the next start queues what is missing.
 func (k koreaderLookups) queueResolution(ctx context.Context, owner string, batch domain.LookupBatch) {
-	if k.resolver == nil || len(batch.Lookups) == 0 {
+	if k.resolver == nil || (len(batch.Lookups) == 0 && len(batch.Documents) == 0) {
 		return
 	}
 	seen := map[string]bool{}
 	var digests []string
-	for _, l := range batch.Lookups {
-		if !seen[l.Digest] {
-			seen[l.Digest] = true
-			digests = append(digests, l.Digest)
+	// A batch's documents may link a digest whose earlier Lookups were waiting.
+	add := func(digest string) {
+		if !seen[digest] {
+			seen[digest] = true
+			digests = append(digests, digest)
 		}
+	}
+	for _, l := range batch.Lookups {
+		add(l.Digest)
+	}
+	for _, d := range batch.Documents {
+		add(d.Digest)
 	}
 	if err := k.resolver.EnqueueLookupResolution(ctx, owner, digests); err != nil {
 		log.Printf("koreader: queue Lookup resolution: %v", err)
