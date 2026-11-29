@@ -309,8 +309,8 @@ func studyIdiomsOf(batch []domain.StudyBatchItem) int {
 
 // studyFinishLine is where the learner stands on Today's finish line. One count
 // is Today's remaining reviews and the Study tab's chip, read after
-// reconciliation, so they cannot disagree; the chip takes this value and reads
-// nothing more.
+// reconciliation, so they cannot disagree; the chip takes this value for the
+// language instead of the grouped count's figure.
 func (h *Handler) studyFinishLine(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (domain.StudyToday, error) {
 	due, err := h.services.Store.Study.CountStudyReviewsDue(ctx, owner, language, now)
 	if err != nil {
@@ -318,8 +318,8 @@ func (h *Handler) studyFinishLine(ctx context.Context, owner, language string, p
 	}
 	today := domain.StudyFinishLine(progress, now)
 	today.Remaining, today.Finished = due, due == 0
-	if shell := shellViewFromContext(ctx); shell != nil && shell.LastLanguage == language {
-		shell.setStudyDue(due)
+	if shell := shellViewFromContext(ctx); shell != nil {
+		shell.setStudyDue(language, due)
 	}
 	return today, nil
 }

@@ -172,7 +172,7 @@ func TestStudyDueChipSingularAndAbsentAtZero(t *testing.T) {
 	assert.False(t, ok, "the chip is absent once nothing is due")
 }
 
-func TestStudyDueChipFollowsTheActiveStudyLanguage(t *testing.T) {
+func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -181,15 +181,18 @@ func TestStudyDueChipFollowsTheActiveStudyLanguage(t *testing.T) {
 	}
 	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
 
-	german, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	for _, path := range []string{"/de/reading", "/it/reading", "/study"} {
+		count, ok := dueChip(t, getAs(t, s.h, path, s.cookies).Body.String())
+		require.True(t, ok, path)
+		assert.Equal(t, 4, count, "%s: the total across languages, whichever page is open", path)
+	}
+
+	// On a language's Today, that language's part is Today's reconciled count;
+	// the words seeded without a library sentence leave it.
+	today := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	count, ok := dueChip(t, today)
 	require.True(t, ok)
-	assert.Equal(t, 3, german)
-	italian, ok := dueChip(t, getAs(t, s.h, "/it/reading", s.cookies).Body.String())
-	require.True(t, ok)
-	assert.Equal(t, 1, italian, "the count is the URL's language, not the stored one")
-	german, ok = dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
-	require.True(t, ok)
-	assert.Equal(t, 3, german)
+	assert.Equal(t, todayRemaining(t, today)+1, count, "Today's own count plus the other language's")
 }
 
 func TestStudyDueCountReportsADatabaseFailure(t *testing.T) {
