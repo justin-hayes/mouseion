@@ -252,6 +252,12 @@ into, then by creation time. Each shows the text as a quotation, the note, the
 chapter, the Device and the date. The section is absent when the Book has none.
 A revoked Device's Highlights are kept under its name.
 
+Dismissing an Unlinked document drops its Highlights as it drops its Lookups:
+none sent after the dismissal is stored, and the plugin is told they were accepted, so it does not send
+them again. Unlinking a confirmed link takes that digest's Highlights off the
+Book without deleting them; linking the digest again brings the same Highlights
+back.
+
 ## Reading statistics
 
 The plugin also sends the reading statistics KOReader already keeps, so Mouseion
