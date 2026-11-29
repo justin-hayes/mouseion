@@ -1,0 +1,77 @@
+//go:build integration
+
+package webapp
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// startReading makes the Book the learner's Current reading.
+func (s *chapterSetup) startReading(t *testing.T, owner domain.User, book domain.Book) {
+	t.Helper()
+	require.NoError(t, s.store.SetBookDisposition(t.Context(), owner.ID, book.ID, domain.BookDispositionToRead))
+	_, err := s.store.StartCurrentReading(t.Context(), owner.ID, "de", book.ID)
+	require.NoError(t, err)
+}
+
+func (s *chapterSetup) readingPage(t *testing.T, cookies []*http.Cookie) string {
+	t.Helper()
+	return getAs(t, s.h, "/de/reading", cookies).Body.String()
+}
+
+func TestCurrentReadingShowsTheChapterOfADevicePosition(t *testing.T) {
+	s := newChapterSetup(t)
+	s.startReading(t, s.alice, s.aliceBook)
+	assert.NotContains(t, s.readingPage(t, s.aliceCookies), "data-reading-chapter", "no position, no chapter")
+
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]/text().0")
+	page := s.readingPage(t, s.aliceCookies)
+	assert.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, page)
+	assert.Equal(t, 1, strings.Count(page, "data-reading-chapter"), "only the Current reading's hero carries a chapter")
+
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")
+	page = s.readingPage(t, s.aliceCookies)
+	assert.Contains(t, page, "<strong>43%</strong>", "a position outside the text still shows")
+	assert.NotContains(t, page, "data-reading-chapter")
+}
+
+func TestCurrentReadingShowsNoChapterForAReadingListBook(t *testing.T) {
+	s := newChapterSetup(t)
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]")
+	// Alice's Book is in her Reading list, not her Current reading.
+	page := s.readingPage(t, s.aliceCookies)
+	assert.Contains(t, page, `data-reading-position="43"`, "the list row shows the position")
+	assert.NotContains(t, page, "data-reading-chapter", "Reading's lists load no anchors")
+}
+
+func TestANewerManualEntryRemovesTheChapterFromTheCurrentReading(t *testing.T) {
+	s := newChapterSetup(t)
+	s.startReading(t, s.alice, s.aliceBook)
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
+	require.Contains(t, s.readingPage(t, s.aliceCookies), "in <span data-reading-chapter>Vorwort</span>")
+
+	form := url.Values{"csrf_token": {s.aliceCSRF}, "percent": {"10"}}
+	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, readingPositionURL(s.aliceBook.ID), form, s.aliceCookies).Code)
+	page := s.readingPage(t, s.aliceCookies)
+	assert.Contains(t, page, "entered by you")
+	assert.NotContains(t, page, "data-reading-chapter")
+}
+
+func TestAnotherLearnersDevicePositionShowsNoChapterOnTheCurrentReading(t *testing.T) {
+	s := newChapterSetup(t)
+	s.startReading(t, s.alice, s.aliceBook)
+	s.startReading(t, s.bob, s.bobBook)
+	s.pushAs(t, s.bobDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]")
+
+	alicePage := s.readingPage(t, s.aliceCookies)
+	assert.NotContains(t, alicePage, "data-reading-chapter")
+	assert.Contains(t, alicePage, "No position yet")
+	assert.Contains(t, s.readingPage(t, s.bobCookies), "in <span data-reading-chapter>Zweites Kapitel</span>")
+}

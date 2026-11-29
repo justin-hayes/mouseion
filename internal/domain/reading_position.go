@@ -35,7 +35,8 @@ type ReadingPosition struct {
 	// Chapter is the unit of the Book's analysed text a Device report points
 	// into, derived whenever the Book detail is read and never stored. Nil when
 	// there is none; ChapterRefusal then says why. Only the Book detail read
-	// loads either.
+	// loads either, and the Current reading hero reads that detail for its one
+	// Book; the list reads never do.
 	Chapter        *ChapterAnchor
 	ChapterRefusal ChapterRefusalError
 }
