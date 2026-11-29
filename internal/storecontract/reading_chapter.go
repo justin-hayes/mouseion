@@ -61,7 +61,7 @@ func readingChapterScenarios() []Scenario {
 			bookID := seedBook(t, h, BookSeed{Text: chapterText(kosyncDigest)})
 			position := pushedPosition(t, h, bookID, "/body/DocFragment[2]")
 			assert.Nil(t, position.Chapter)
-			assert.Equal(t, domain.ChapterOutsideText, position.ChapterRefusal)
+			assert.Equal(t, domain.ErrChapterOutsideText, position.ChapterRefusal)
 		},
 	}, {
 		Name: "a Book with no analysed digest shows a position without a chapter",
@@ -70,7 +70,7 @@ func readingChapterScenarios() []Scenario {
 			h.Seeds().SeedBookDocumentDigest(t, h.Seeds().Owner(), bookID, kosyncDigest)
 			position := pushedPosition(t, h, bookID, "/body/DocFragment[1]")
 			assert.Nil(t, position.Chapter)
-			assert.Equal(t, domain.ChapterDifferentFile, position.ChapterRefusal)
+			assert.Equal(t, domain.ErrChapterDifferentFile, position.ChapterRefusal)
 		},
 	}, {
 		Name: "a digest the analysis was not built from has no chapter",
@@ -81,7 +81,7 @@ func readingChapterScenarios() []Scenario {
 			position := pushedPosition(t, h, bookID, "/body/DocFragment[1]")
 			assert.InDelta(t, 0.43, position.Fraction, 1e-9)
 			assert.Nil(t, position.Chapter)
-			assert.Equal(t, domain.ChapterDifferentFile, position.ChapterRefusal)
+			assert.Equal(t, domain.ErrChapterDifferentFile, position.ChapterRefusal)
 		},
 	}, {
 		Name: "a newer manual entry has no chapter",

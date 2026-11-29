@@ -94,7 +94,7 @@ func (s BookTextSeed) Extracted() (string, domain.ExtractedUnits) {
 	for order, seed := range s.Units {
 		manifest := "item-" + strconv.Itoa(seed.SpineIndex)
 		unit := domain.ExtractedUnit{
-			Order: uint64(order), SpineIndex: uint64(seed.SpineIndex), ManifestID: manifest,
+			Order: uint64(order), SpineIndex: uint64(seed.SpineIndex), ManifestID: manifest, //nolint:gosec // a seed's small non-negative indexes
 			Title: seed.Title, TitleSource: domain.UnitTitleHeading, Text: "Text of " + manifest, Linear: true,
 			MediaType: "application/xhtml+xml",
 		}

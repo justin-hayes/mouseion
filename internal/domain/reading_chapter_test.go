@@ -12,19 +12,19 @@ func TestParseDocFragment(t *testing.T) {
 		name     string
 		progress string
 		index    uint64
-		refusal  ChapterRefusal
+		refusal  ChapterRefusalError
 	}{
 		{"the first fragment", "/body/DocFragment[1]/body/p[2]/text().0", 0, ""},
 		{"a later fragment with no path after it", "/body/DocFragment[12]", 11, ""},
-		{"fragment zero", "/body/DocFragment[0]/body", 0, ChapterMalformedXPointer},
-		{"a non-numeric fragment", "/body/DocFragment[x]/body", 0, ChapterMalformedXPointer},
-		{"an empty fragment", "/body/DocFragment[]/body", 0, ChapterMalformedXPointer},
-		{"a missing closing bracket", "/body/DocFragment[3", 0, ChapterMalformedXPointer},
-		{"text after the bracket", "/body/DocFragment[3]x", 0, ChapterMalformedXPointer},
-		{"an overlong number", "/body/DocFragment[1234567890]/a", 0, ChapterMalformedXPointer},
-		{"a signed number", "/body/DocFragment[-1]/a", 0, ChapterMalformedXPointer},
-		{"a page number", "120", 0, ChapterNotAnXPointer},
-		{"another xpointer", "/body/div[1]", 0, ChapterNotAnXPointer},
+		{"fragment zero", "/body/DocFragment[0]/body", 0, ErrChapterMalformedXPointer},
+		{"a non-numeric fragment", "/body/DocFragment[x]/body", 0, ErrChapterMalformedXPointer},
+		{"an empty fragment", "/body/DocFragment[]/body", 0, ErrChapterMalformedXPointer},
+		{"a missing closing bracket", "/body/DocFragment[3", 0, ErrChapterMalformedXPointer},
+		{"text after the bracket", "/body/DocFragment[3]x", 0, ErrChapterMalformedXPointer},
+		{"an overlong number", "/body/DocFragment[1234567890]/a", 0, ErrChapterMalformedXPointer},
+		{"a signed number", "/body/DocFragment[-1]/a", 0, ErrChapterMalformedXPointer},
+		{"a page number", "120", 0, ErrChapterNotAnXPointer},
+		{"another xpointer", "/body/div[1]", 0, ErrChapterNotAnXPointer},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,23 +62,23 @@ func TestAnchorChapter(t *testing.T) {
 		report   ChapterReport
 		analysis *ChapterText
 		want     ChapterAnchor
-		refusal  ChapterRefusal
+		refusal  ChapterRefusalError
 	}{
 		{"the first fragment", deviceReport("/body/DocFragment[1]/body/p[1]"), text, ChapterAnchor{UnitID: "u0", Title: "Vorwort", Ordinal: 1, UnitCount: 3}, ""},
 		{"the last fragment", deviceReport("/body/DocFragment[5]/body/p[1]"), text, ChapterAnchor{UnitID: "u4", Title: "Zweites Kapitel", Ordinal: 3, UnitCount: 3}, ""},
 		{"a manifest-ID title", deviceReport("/body/DocFragment[3]"), text, ChapterAnchor{UnitID: "u2", Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}, ""},
-		{"a navigation or non-linear spine item has no unit", deviceReport("/body/DocFragment[2]"), text, ChapterAnchor{}, ChapterOutsideText},
-		{"an empty spine item has no unit", deviceReport("/body/DocFragment[4]"), text, ChapterAnchor{}, ChapterOutsideText},
-		{"a fragment past the spine", deviceReport("/body/DocFragment[9]"), text, ChapterAnchor{}, ChapterOutsideText},
-		{"a manual report", ChapterReport{Source: PositionSourceManual}, text, ChapterAnchor{}, ChapterNoDeviceLocation},
-		{"a statistics-shaped report with no location", ChapterReport{Source: PositionSource("statistics"), Digest: chapterDigest}, text, ChapterAnchor{}, ChapterNoDeviceLocation},
-		{"a device report with no location", deviceReport(""), text, ChapterAnchor{}, ChapterNoDeviceLocation},
-		{"a page-number progress", deviceReport("120"), text, ChapterAnchor{}, ChapterNotAnXPointer},
-		{"a malformed xpointer", deviceReport("/body/DocFragment[x]"), text, ChapterAnchor{}, ChapterMalformedXPointer},
-		{"no analysis", deviceReport("/body/DocFragment[1]"), nil, ChapterAnchor{}, ChapterNoAnalysis},
-		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ChapterDifferentFile},
-		{"an analysis revision with no digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Units: chapterUnits()}, ChapterAnchor{}, ChapterDifferentFile},
-		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: chapterDigest}, ChapterAnchor{}, ChapterNoText},
+		{"a navigation or non-linear spine item has no unit", deviceReport("/body/DocFragment[2]"), text, ChapterAnchor{}, ErrChapterOutsideText},
+		{"an empty spine item has no unit", deviceReport("/body/DocFragment[4]"), text, ChapterAnchor{}, ErrChapterOutsideText},
+		{"a fragment past the spine", deviceReport("/body/DocFragment[9]"), text, ChapterAnchor{}, ErrChapterOutsideText},
+		{"a manual report", ChapterReport{Source: PositionSourceManual}, text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
+		{"a statistics-shaped report with no location", ChapterReport{Source: PositionSource("statistics"), Digest: chapterDigest}, text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
+		{"a device report with no location", deviceReport(""), text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
+		{"a page-number progress", deviceReport("120"), text, ChapterAnchor{}, ErrChapterNotAnXPointer},
+		{"a malformed xpointer", deviceReport("/body/DocFragment[x]"), text, ChapterAnchor{}, ErrChapterMalformedXPointer},
+		{"no analysis", deviceReport("/body/DocFragment[1]"), nil, ChapterAnchor{}, ErrChapterNoAnalysis},
+		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
+		{"an analysis revision with no digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
+		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterNoText},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

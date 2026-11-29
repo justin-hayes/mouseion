@@ -1,9 +1,9 @@
 import { expect, Page, test } from '../support/test';
 
 // The fixture server pushes a Device position into the third spine item of the
-// analysed file of this Book, whose text has a unit for it titled "Zweites
+// analysed file of this Italian Book (so the German Reading list shows no position for it), whose text has a unit for it titled "Zweites
 // Kapitel".
-const detail = '/books/fixture-route-match';
+const detail = '/books/fixture-italian-route';
 
 async function signIn(page: Page) {
   await page.goto('/login');

@@ -37,7 +37,7 @@ type ReadingPosition struct {
 	// there is none; ChapterRefusal then says why. Only the Book detail read
 	// loads either.
 	Chapter        *ChapterAnchor
-	ChapterRefusal ChapterRefusal
+	ChapterRefusal ChapterRefusalError
 }
 
 // PagePlace is a page of a Book's page count ("page 120 of 340"). The page

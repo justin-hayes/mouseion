@@ -3,10 +3,12 @@ package persistence
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
@@ -62,51 +64,53 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 		return nil
 	}
 	report := domain.ChapterReport{Source: position.Source, Digest: row.PositionDocumentDigest, Progress: row.PositionProgress}
-	text, err := s.chapterText(ctx, owner, book, report.Digest)
-	if err != nil {
-		return err
+	var text *domain.ChapterText
+	if book.Acquired != nil && book.Classification().AnalysisInEffect() {
+		analysed, err := s.chapterText(ctx, owner, book.Acquired.Source, report.Digest)
+		if err != nil {
+			return err
+		}
+		text = &analysed
 	}
 	chapter, refusal := domain.AnchorChapter(report, text)
 	if refusal == nil {
 		position.Chapter = &chapter
 		return nil
 	}
-	var reason domain.ChapterRefusal
-	if !errors.As(refusal, &reason) {
+	reason, ok := errors.AsType[domain.ChapterRefusalError](refusal)
+	if !ok {
 		return refusal
 	}
 	position.ChapterRefusal = reason
 	return nil
 }
 
-// chapterText is the analysed text the Book's position is read against: nil
-// when no analysis is in effect, and carrying no units when the report's digest
-// is not the analysed revision's.
-func (s *PostgresStore) chapterText(ctx context.Context, owner string, book *domain.MyBook, reportDigest string) (*domain.ChapterText, error) {
-	if book.Acquired == nil || !book.Classification().AnalysisInEffect() {
-		return nil, nil
-	}
-	source := book.Acquired.Source
+// chapterText is the analysed text of the Book's source the report is read
+// against: carrying no units when the report's digest is not the analysed
+// revision's, since they could not anchor it.
+func (s *PostgresStore) chapterText(ctx context.Context, owner string, source domain.SourceMaterial, reportDigest string) (domain.ChapterText, error) {
 	if source.ContentRevisionID == "" || source.ContentSnapshotID == "" {
-		return nil, nil
+		return domain.ChapterText{}, nil
 	}
 	digest, err := s.queries().GetContentRevisionDocumentDigest(ctx, sqlcgen.GetContentRevisionDocumentDigestParams{Owner: owner, Revision: source.ContentRevisionID})
 	if err != nil {
-		return nil, err
+		return domain.ChapterText{}, err
 	}
-	text := &domain.ChapterText{DocumentDigest: digest}
+	text := domain.ChapterText{DocumentDigest: digest}
 	if digest == "" || digest != reportDigest {
 		return text, nil
 	}
 	rows, err := s.queries().ListChapterUnitsForSnapshot(ctx, sqlcgen.ListChapterUnitsForSnapshotParams{Owner: owner, Snapshot: source.ContentSnapshotID})
 	if err != nil {
-		return nil, err
+		return domain.ChapterText{}, err
 	}
-	for _, unit := range rows {
-		text.Units = append(text.Units, domain.ExtractedUnit{
-			ID: unit.UnitID, Order: uint64(unit.UnitOrder), SpineIndex: uint64(unit.SpineIndex),
-			Title: unit.Title, TitleSource: unit.TitleSource,
-		})
+	for _, row := range rows {
+		order, orderErr := checked.Uint64FromInt64(row.UnitOrder)
+		spine, spineErr := checked.Uint64FromInt64(row.SpineIndex)
+		if err := errors.Join(orderErr, spineErr); err != nil {
+			return domain.ChapterText{}, fmt.Errorf("invalid unit position: %w", err)
+		}
+		text.Units = append(text.Units, domain.ExtractedUnit{ID: row.UnitID, Order: order, SpineIndex: spine, Title: row.Title, TitleSource: row.TitleSource})
 	}
 	return text, nil
 }

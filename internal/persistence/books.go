@@ -407,12 +407,8 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 	if book.DocumentLinks, err = s.bookDocumentLinks(ctx, owner, book.Book.ID); err != nil {
 		return domain.MyBook{}, err
 	}
-	if book.Acquired != nil {
-		failureCode, codeErr := s.queries().GetLatestAnalysisFailureCode(ctx, sqlcgen.GetLatestAnalysisFailureCodeParams{Owner: owner, Source: book.Acquired.Source.ID})
-		if codeErr != nil {
-			return domain.MyBook{}, codeErr
-		}
-		book.Acquired.Signals.FailureCode = domain.BookPreparationCode(failureCode)
+	if err := s.attachAnalysisFailureCode(ctx, owner, &book); err != nil {
+		return domain.MyBook{}, err
 	}
 	states, err := s.bookDispositionMap(ctx, owner)
 	if err != nil {
@@ -450,7 +446,7 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 	book.LatestCompletionSource = domain.ReadingCompletionSource(completion.LatestCompletionSource)
 	// The Book's classification is complete here, so the analysis in effect is
 	// the one the Reading position is anchored against.
-	if err = s.attachReadingChapter(ctx, owner, &book, row); err != nil {
+	if err := s.attachReadingChapter(ctx, owner, &book, row); err != nil {
 		return domain.MyBook{}, err
 	}
 	page := []domain.MyBook{book}
@@ -464,6 +460,20 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 		return domain.MyBook{}, err
 	}
 	return page[0], nil
+}
+
+// attachAnalysisFailureCode sets the failure code of the Book's latest failed
+// analysis on its acquired source's signals.
+func (s *PostgresStore) attachAnalysisFailureCode(ctx context.Context, owner string, book *domain.MyBook) error {
+	if book.Acquired == nil {
+		return nil
+	}
+	failureCode, err := s.queries().GetLatestAnalysisFailureCode(ctx, sqlcgen.GetLatestAnalysisFailureCodeParams{Owner: owner, Source: book.Acquired.Source.ID})
+	if err != nil {
+		return err
+	}
+	book.Acquired.Signals.FailureCode = domain.BookPreparationCode(failureCode)
+	return nil
 }
 
 type bookDispositionState struct {
