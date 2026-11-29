@@ -53,6 +53,7 @@ func main() {
 		})
 	}
 	seedUnlinkedDocuments(store)
+	seedChapterPosition(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
@@ -203,4 +204,23 @@ func seedUnlinkedDocuments(store *fixtures.Store) {
 		Device: "Kobo Libra", DeviceID: "kobo-1",
 		Metadata: domain.KosyncMetadata{Title: "ROUTE DIFFERS (German Edition)", Filename: "differs.epub"},
 	}, pushedAt.Add(-2*time.Hour))
+}
+
+// chapterDocument is the Document digest of the analysed file of the fixture
+// Book that shows a chapter on Book detail.
+const chapterDocument = "dddddddddddddddddddddddddddddddd"
+
+// seedChapterPosition gives a fixture Book an analysed text with a titled
+// chapter, an untitled one and a gap for a spine item with no unit, and a
+// Device position pushed from the file in its third spine item, so Book detail
+// shows "in Zweites Kapitel".
+func seedChapterPosition(store *fixtures.Store) {
+	unit := func(order, spine uint64, title string) domain.ExtractedUnit {
+		return domain.ExtractedUnit{ID: domain.EPUBUnitID(spine, title), Order: order, SpineIndex: spine, Title: title, TitleSource: domain.UnitTitleHeading}
+	}
+	store.SeedBookText(fixtures.OwnerID, "fixture-route-match", chapterDocument, []domain.ExtractedUnit{unit(0, 0, "Vorwort"), unit(1, 2, "Zweites Kapitel")})
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Palma", domain.KosyncPush{
+		Document: chapterDocument, Progress: "/body/DocFragment[3]/body/p[2]/text().0", Percentage: 0.43,
+		Device: "Palma", DeviceID: "palma-1",
+	}, time.Now().UTC().Add(-2*time.Hour))
 }
