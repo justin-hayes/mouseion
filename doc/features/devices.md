@@ -155,7 +155,11 @@ the credential or could not be reached.
 Lookups are kept under their Document digest, not a Book. A Book's Lookups are
 those of its linked digests, so a Lookup from a document that is not linked yet
 is kept and appears on Book detail once the document is linked, and
-unlinking a confirmed link takes its Lookups off the Book without moving data. A
+unlinking a confirmed link takes its Lookups off the Book without moving data,
+and linking the document again brings them back. Lookups sent for a document the
+learner has dismissed (see "Unlinked documents") are dropped, but counted as
+accepted so the plugin does not resend them; ones sent before the dismissal stay
+under the digest, which no Book can show. A
 revoked Device's Lookups stay, under its name. Book detail lists them in a
 **Lookups** section, newest first and 20 to a page: the selection (or the word)
 emphasised in its context, the word when it differs, the Device and the date.
@@ -228,7 +232,8 @@ newest push first, after the Devices. The section is absent when there are none.
   in Reading, and a digest nothing was pushed for, answer not found.
 - Each row also has a **Dismiss** button (a CSRF-protected POST to
   `/devices/documents/<digest>/dismiss`) that removes the document from the list
-  with a notice. Dismissing marks the stored row; it deletes nothing. KOReader's
+  with a notice. Dismissing marks the stored row; it deletes nothing. Lookups the plugin sends
+  for it afterwards are dropped (see "Lookups"). KOReader's
   progress sync keeps working: later pushes still update the stored progress and
   read back, but a dismissed document is never linked automatically, even if a
   Book that carries the digest arrives later, and later pushes create no

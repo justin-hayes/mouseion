@@ -249,3 +249,43 @@ func TestBookDetailPagesTheLookups(t *testing.T) {
 	assert.Contains(t, second, ">Previous<")
 	assert.NotContains(t, second, ">Next<")
 }
+
+// pushUnlinked pushes lookupsDigest from Alice's Device with no Book carrying
+// it, so the digest is an Unlinked document.
+func (s *lookupsSetup) pushUnlinked(t *testing.T) {
+	t.Helper()
+	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.5, Device: "Palma", DeviceID: "palma-1"}
+	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Now()))
+}
+
+func TestKoreaderLookupsOfADismissedDocumentAreDroppedAndAccepted(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.pushUnlinked(t)
+	require.NoError(t, s.store.DismissUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, time.Now()))
+
+	status, body := s.postAsAlice(t, `{"lookups":[
+		{"digest":"`+lookupsDigest+`","word":"a","looked_up_at":1790000000},
+		{"digest":"`+lookupsDigest+`","word":"b","looked_up_at":1790000060}]}`)
+
+	require.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"accepted":2,"duplicates":0}`, body, "the plugin is told they were taken, so it does not resend")
+	var stored int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM lookups WHERE owner_id=$1`, s.alice.ID).Scan(&stored))
+	assert.Zero(t, stored)
+}
+
+func TestUnlinkingAConfirmedLinkHidesTheLookupsAndRelinkingRestoresThem(t *testing.T) {
+	s := newLookupsSetup(t)
+	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
+	s.pushUnlinked(t)
+	status, body := s.postAsAlice(t, `{"lookups":[{"digest":"`+lookupsDigest+`","word":"Gelehrte","selection":"Gelehrten","looked_up_at":1790000000}]}`)
+	require.Equal(t, http.StatusOK, status, body)
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+	assert.Contains(t, s.aliceDetail(t, ""), "Gelehrten")
+
+	require.NoError(t, s.store.UnlinkDocument(t.Context(), s.alice.ID, s.aliceBook.ID, lookupsDigest))
+	assert.NotContains(t, s.aliceDetail(t, ""), "Gelehrten", "the Book no longer shows them")
+
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+	assert.Contains(t, s.aliceDetail(t, ""), "Gelehrten", "unlinking moved no data")
+}
