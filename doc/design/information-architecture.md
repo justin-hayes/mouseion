@@ -288,8 +288,10 @@ Secondary history
 
 The shipped application addresses Reading, Study, and Corpus under a
 language prefix (`/de/reading`, `/de/study`, `/de/corpus`). The unprefixed
-`/reading`, `/study`, and `/corpus` are compatibility redirects to the
+`/reading` and `/corpus` are compatibility redirects to the
 prefixed form (the query's valid `?language=`, else the Last study language).
+The unprefixed `/study` is the Study overview, not a redirect; it ignores
+`?language=`.
 `/` redirects to Reading. `/library` and `/{language}/library`, the former My Books
 address, redirect to Reading and keep the query. `/journey` is a safe-GET compatibility alias to
 `/reading`; obsolete mutation forms return `410 Gone` and do not mutate state. A

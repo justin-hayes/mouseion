@@ -82,6 +82,15 @@ func TestStudyOverviewCountsByTodaysRuleAtTheBoundary(t *testing.T) {
 	assert.Contains(t, rows["de"], "5 reviews due")
 	assert.Equal(t, 5, s.today().Remaining, "that is Today's rule")
 
+	// The Study day turns over at 05:00: the overview and Today agree either side.
+	s.clock.Set(berlinTime(t, 27, 4, 59))
+	_, rows = s.overviewRows()
+	assert.Contains(t, rows["de"], strconv.Itoa(s.today().Remaining)+" reviews due", "at 04:59 it is still the 26th's Study day")
+	s.clock.Set(berlinTime(t, 27, 5, 0))
+	_, rows = s.overviewRows()
+	assert.Contains(t, rows["de"], strconv.Itoa(s.today().Remaining)+" reviews due", "at 05:00 the 27th's Study day begins")
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+
 	// A held word and a word whose context was reported today leave the count.
 	require.Equal(t, http.StatusSeeOther, s.report(words[0], "wrong_word", "held").Code)
 	_, rows = s.overviewRows()
@@ -126,6 +135,7 @@ func TestStudyOverviewIsReadOnly(t *testing.T) {
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(r::text, ','), '') FROM study_report r`).Scan(&reportEnds))
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(l::text, ','), '') FROM study_batch_ledger l`).Scan(&ledgers))
 	before := snapshot()
+	require.NoError(t, s.store.SetActiveStudyLanguage(s.ctx, s.owner.ID, "it"))
 	storedBefore, err := s.store.GetStoredActiveStudyLanguage(s.ctx, s.owner.ID)
 	require.NoError(t, err)
 
@@ -141,6 +151,7 @@ func TestStudyOverviewIsReadOnly(t *testing.T) {
 	assert.Equal(t, ledgers, ledgersAfter, "no batch offer is recorded")
 	storedAfter, err := s.store.GetStoredActiveStudyLanguage(s.ctx, s.owner.ID)
 	require.NoError(t, err)
+	assert.Equal(t, "it", storedBefore)
 	assert.Equal(t, storedBefore, storedAfter, "the Last study language is unchanged")
 }
 
