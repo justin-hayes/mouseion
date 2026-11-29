@@ -81,6 +81,23 @@ function Statistics.highestRowid(path)
     end)
 end
 
+--- Whether the row at the cursor ({ rowid, digest, page, start }) is still the
+--- row Mouseion settled: false when it is gone or a different row now has that
+--- rowid (the learner reset the statistics and SQLite reused it); nil when the
+--- database cannot be read. Never raises.
+function Statistics.cursorIntact(path, cursor)
+    return withDatabase(path, function(conn)
+        local results = conn:exec(string.format([[SELECT b.md5, p.page, p.start_time
+            FROM page_stat_data p JOIN book b ON b.id = p.id_book WHERE p.rowid = %d]], math.floor(cursor.rowid)))
+        if not results or #results.page == 0 then
+            return false
+        end
+        local digest = type(results.md5[1]) == "string" and results.md5[1] or ""
+        return digest == cursor.digest and tonumber(results.page[1]) == cursor.page
+            and tonumber(results.start_time[1]) == cursor.start
+    end)
+end
+
 --- The digests of the books KOReader's reading history remembers, as two sets:
 --- the EPUBs, and the other documents. Never raises; empty sets when the history
 --- cannot be read.
