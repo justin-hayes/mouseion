@@ -315,11 +315,11 @@ function Mouseion:highlightsKey()
     return "highlights_snapshot:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
 end
 
---- A Highlight was made, edited or removed. It only appends the new Highlights
---- to the persisted queue and schedules a send for when the reader is idle; it
---- never touches the network and never raises, so highlighting is never slowed.
---- It does not consume the event.
-function Mouseion:onAnnotationsModified()
+--- Diff the open document's Highlights against the snapshot and append an
+--- upsert for each new or changed one to the persisted queue, scheduling a send
+--- for when the reader is idle. It never touches the network and never raises,
+--- so highlighting is never slowed.
+function Mouseion:queueHighlights()
     local ok = pcall(function()
         local events = self:captureHighlights()
         if events and #events > 0 then
@@ -330,6 +330,11 @@ function Mouseion:onAnnotationsModified()
     if not ok then
         require("logger").warn("Mouseion: could not queue a highlight")
     end
+end
+
+--- A Highlight was made, edited or removed. It does not consume the event.
+function Mouseion:onAnnotationsModified()
+    self:queueHighlights()
 end
 
 --- KOReader's dictionary lookup. It only appends to the persisted queue and
@@ -620,12 +625,15 @@ end
 --- A document closed: KOReader writes its statistics rows on close, so read them
 --- once the reader has been idle for a few seconds, not now.
 function Mouseion:onCloseDocument()
+    -- A text edit is not broadcast, so closing is when it is found.
+    self:queueHighlights()
     self:scheduleFlush()
 end
 
 --- The device is going to sleep: KOReader writes its statistics rows now, so send
 --- them shortly after, once the reader is idle.
 function Mouseion:onSuspend()
+    self:queueHighlights()
     self:scheduleFlush()
 end
 

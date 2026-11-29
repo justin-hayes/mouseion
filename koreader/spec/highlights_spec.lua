@@ -18,6 +18,7 @@ describe("capturing and sending Highlights", function()
             datetime = upsert.key, pos0 = upsert.pos0, pos1 = upsert.pos1, text = upsert.text,
             text_edited = upsert.text_edited, note = upsert.note, chapter = upsert.chapter,
             drawer = upsert.drawer, color = upsert.color,
+            datetime_updated = upsert.updated_at:match("^(%d+-%d+-%d+)T(%d+:%d+:%d+)") and upsert.updated_at:gsub("^(%d+-%d+-%d+)T(%d+:%d+:%d+).*$", "%1 %2"),
         }
     end
 
@@ -226,6 +227,118 @@ describe("capturing and sending Highlights", function()
 
             assert.equals("http://mouseion/koreader/v1/lookups", stubs.requests[1].url)
             assert.equals(0, plugin.queue:count())
+        end)
+    end)
+
+    describe("a Highlight edited on the device", function()
+        local annotations
+
+        --- The plugin has sent the fixture's earlier Highlight and the server accepted it.
+        local function installWithSent(fixtureName)
+            local edit = fixture(fixtureName)
+            annotations = { annotationOf(edit.setup[1].upserts[1]) }
+            install(reader("/books/faust.epub", annotations))
+            plugin:onAnnotationsModified({})
+            stubs.response = { code = 200, body = '{"upserted":1,"deleted":0}' }
+            runScheduled()
+            stubs.requests = {}
+            assert.equals(0, plugin.queue:count())
+            return edit
+        end
+
+        local function edited(edit)
+            annotations[1] = annotationOf(edit.request.upserts[1])
+        end
+
+        for _, name in ipairs({ "extend", "note_edit", "text_edit" }) do
+            it("queues the payload of the " .. name .. " fixture with the same key on AnnotationsModified", function()
+                local edit = installWithSent(name)
+                edited(edit)
+
+                plugin:onAnnotationsModified({})
+
+                assert.same(edit.request, require("mouseion_batch").buildHighlights(plugin.queue:peek(50)))
+                assert.equals(0, #stubs.requests)
+            end)
+
+            it("sends the " .. name .. " fixture and moves the snapshot to it only once accepted", function()
+                local edit = installWithSent(name)
+                local before = snapshot()[FAUST]["2026-11-01 10:00:00"]
+                edited(edit)
+                plugin:onAnnotationsModified({})
+                stubs.response = { code = 500, body = "" }
+                runScheduled()
+                assert.equals(before, snapshot()[FAUST]["2026-11-01 10:00:00"], "kept when the send fails")
+                assert.equals(1, plugin.queue:count())
+
+                stubs.response = { code = edit.status, body = json.encode(edit.answer) }
+                plugin:flush(true)
+
+                assert.same(edit.request, json.decode(stubs.requests[#stubs.requests].sent_body))
+                assert.not_equals(before, snapshot()[FAUST]["2026-11-01 10:00:00"])
+                assert.equals(0, plugin.queue:count())
+            end)
+        end
+
+        it("finds a text edit, which KOReader does not broadcast, when the document closes", function()
+            local edit = installWithSent("text_edit")
+            edited(edit)
+
+            plugin:onCloseDocument()
+
+            local events = plugin.queue:peek(50)
+            assert.equals(1, #events)
+            assert.equals("highlight_upsert", events[1].kind)
+            assert.equals("2026-11-01 10:00:00", events[1].key)
+            assert.is_true(events[1].text_edited)
+            assert.equals(1, #stubs.scheduled)
+        end)
+
+        it("finds an edit when the device suspends", function()
+            local edit = installWithSent("note_edit")
+            edited(edit)
+
+            plugin:onSuspend()
+
+            assert.equals(1, plugin.queue:count())
+        end)
+
+        it("queues nothing for an unchanged document on close or suspend", function()
+            installWithSent("extend")
+
+            plugin:onCloseDocument()
+            plugin:onSuspend()
+            plugin:onAnnotationsModified({})
+
+            assert.equals(0, plugin.queue:count())
+        end)
+
+        it("queues a second edit made before the first was sent, and the first-queued stays once", function()
+            local edit = installWithSent("note_edit")
+            edited(edit)
+            plugin:onAnnotationsModified({})
+            plugin:onAnnotationsModified({})
+            assert.equals(1, plugin.queue:count())
+
+            annotations[1].note = "noch einmal geändert"
+            plugin:onAnnotationsModified({})
+
+            local events = plugin.queue:peek(50)
+            assert.equals(2, #events)
+            assert.equals("noch einmal geändert", events[2].note)
+        end)
+
+        it("queues the edit again on the next close after a failed send that lost the event", function()
+            local edit = installWithSent("extend")
+            edited(edit)
+            plugin:onCloseDocument()
+            stubs.response = { code = 400, body = json.encode(fixture("malformed").answer) }
+            runScheduled()
+            assert.equals(0, plugin.queue:count())
+
+            plugin:onCloseDocument()
+
+            assert.equals(1, plugin.queue:count())
         end)
     end)
 
