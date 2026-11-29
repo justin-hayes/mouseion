@@ -19,14 +19,14 @@ func koreaderGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
 }
 
 func TestKoreaderPluginAnswersTheExpectedVersion(t *testing.T) {
-	w := koreaderGet(NewKoreader(fakeDevices{}), "palma-k3f9", "good")
+	w := koreaderGet(NewKoreader(fakeDevices{}, &fakeLookups{}), "palma-k3f9", "good")
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"expected_version":"`+KoreaderPluginVersion+`"}`, w.Body.String())
 }
 
 func TestKoreaderPluginRefusesWithoutAValidCredential(t *testing.T) {
-	h := NewKoreader(fakeDevices{})
+	h := NewKoreader(fakeDevices{}, &fakeLookups{})
 
 	for name, w := range map[string]*httptest.ResponseRecorder{
 		"wrong key":  koreaderGet(h, "palma-k3f9", "bad"),
@@ -44,7 +44,7 @@ func TestKoreaderPluginNeedsNeitherSessionNorCSRF(t *testing.T) {
 	r.Header.Set("X-Auth-Key", "good")
 	w := httptest.NewRecorder()
 
-	NewKoreader(fakeDevices{}).ServeHTTP(w, r)
+	NewKoreader(fakeDevices{}, &fakeLookups{}).ServeHTTP(w, r)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 }

@@ -362,6 +362,11 @@ type Querier interface {
 	InsertDevice(ctx context.Context, arg InsertDeviceParams) (InsertDeviceRow, error)
 	// Links the digest to the Book. A digest already linked keeps its link.
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
+	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader
+	// plugin sends, keyed by Document digest. Every query is scoped to the owner.
+	// Stores one Lookup. The same owner, digest, word and looked-up time is a
+	// duplicate and stores nothing, so zero rows affected means a duplicate.
+	InsertLookup(ctx context.Context, arg InsertLookupParams) (int64, error)
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
@@ -425,6 +430,10 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
+	// The Lookups of the Book's linked digests with the sending Device's name,
+	// newest first. The caller asks for one row more than a page to know whether
+	// another page follows.
+	ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// Up to two distinct Books of the owner with a content revision, current or
 	// superseded, that carries the digest, in or out of Reading. Two are enough to

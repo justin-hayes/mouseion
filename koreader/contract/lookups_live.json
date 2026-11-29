@@ -1,0 +1,35 @@
+{
+  "setup": [],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      }
+    ],
+    "lookups": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "word": "Gelehrte",
+        "selection": "Gelehrte",
+        "context_before": "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch Theologie durchaus studiert, mit heißem Bemühn. Da steh ich nun, ich armer Tor!",
+        "context_after": "und bin so klug als wie zuvor; heiße Magister, heiße Doktor gar, und ziehe schon an die zehen Jahr",
+        "looked_up_at": 1790000000
+      },
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "word": "Bemühn",
+        "selection": "",
+        "context_before": "und leider auch Theologie durchaus studiert, mit heißem",
+        "context_after": "Da steh ich nun, ich armer Tor! und bin so klug als wie zuvor",
+        "looked_up_at": 1790000060
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "accepted": 2,
+    "duplicates": 0
+  }
+}
