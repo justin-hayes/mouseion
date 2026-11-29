@@ -42,6 +42,17 @@ func (s *memoryCalibreStore) ListCalibreLibraries(_ context.Context, ownerID str
 	return out, nil
 }
 
+func (s *memoryCalibreStore) RevokeCalibreLibrary(_ context.Context, ownerID, id string, at time.Time) error {
+	for i := range s.libraries {
+		r := &s.libraries[i]
+		if r.Library.ID == id && r.OwnerID == ownerID && r.Library.RevokedAt == nil {
+			r.Library.RevokedAt = &at
+			return nil
+		}
+	}
+	return ErrCalibreLibraryNotFound
+}
+
 func (s *memoryCalibreStore) CalibreLibraryByUsername(_ context.Context, username string) (CalibreLibraryRecord, error) {
 	if s.err != nil {
 		return CalibreLibraryRecord{}, s.err
@@ -142,4 +153,30 @@ func TestACalibreCredentialIsNotADeviceCredential(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidDeviceCredential)
 	_, err = NewCalibreService(calibre).AuthenticateCalibreLibrary(ctx, device.Device.Username, DeviceKey(device.Password))
 	require.ErrorIs(t, err, ErrInvalidCalibreCredential)
+}
+
+func TestRevokeCalibreLibraryRefusesTheCredentialAtOnceAndIsOwnerScoped(t *testing.T) {
+	ctx := context.Background()
+	store := &memoryCalibreStore{}
+	svc := NewCalibreService(store)
+	now := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+	cred, err := svc.IssueCalibreLibrary(ctx, "owner-1", "Latin Shelf")
+	require.NoError(t, err)
+	key := DeviceKey(cred.Password)
+
+	require.ErrorIs(t, svc.RevokeCalibreLibrary(ctx, "someone-else", cred.Library.ID), ErrCalibreLibraryNotFound)
+	require.ErrorIs(t, svc.RevokeCalibreLibrary(ctx, "owner-1", "unknown"), ErrCalibreLibraryNotFound)
+	_, err = svc.AuthenticateCalibreLibrary(ctx, cred.Library.Username, key)
+	require.NoError(t, err)
+
+	require.NoError(t, svc.RevokeCalibreLibrary(ctx, "owner-1", cred.Library.ID))
+	require.NotNil(t, store.libraries[0].Library.RevokedAt)
+	assert.True(t, store.libraries[0].Library.RevokedAt.Equal(now))
+	_, err = svc.AuthenticateCalibreLibrary(ctx, cred.Library.Username, key)
+	require.ErrorIs(t, err, ErrInvalidCalibreCredential)
+	require.ErrorIs(t, svc.RevokeCalibreLibrary(ctx, "owner-1", cred.Library.ID), ErrCalibreLibraryNotFound)
+	listed, err := svc.ListCalibreLibraries(ctx, "owner-1")
+	require.NoError(t, err)
+	assert.Len(t, listed, 1, "a revoked library stays listed")
 }

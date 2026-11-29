@@ -19,3 +19,12 @@ SELECT id::text AS id, name, username, created_at, last_push_at, revoked_at
 SELECT id::text AS id, owner_id::text AS owner_id, name, username, key_hash, created_at, last_push_at, revoked_at
   FROM calibre_libraries
  WHERE username = sqlc.arg('username');
+
+-- name: RevokeCalibreLibrary :execrows
+-- Revokes the owner's active Calibre library; a foreign, unknown or already revoked id matches no row.
+-- The row is kept: its Books and Library files are unchanged.
+UPDATE calibre_libraries
+   SET revoked_at = sqlc.arg('revoked_at')
+ WHERE owner_id = sqlc.arg('owner')
+   AND id = sqlc.arg('id')
+   AND revoked_at IS NULL;

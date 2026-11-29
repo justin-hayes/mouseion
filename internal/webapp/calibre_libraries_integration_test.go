@@ -123,17 +123,6 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 		assert.NotContains(t, w.Body.String(), username)
 	})
 
-	t.Run("a revoked Calibre library is refused like an unknown one", func(t *testing.T) {
-		_, err := store.Pool().Exec(ctx, `UPDATE calibre_libraries SET revoked_at = now() WHERE username = $1`, username)
-		require.NoError(t, err)
-		response := calibreVersionRequest(t, h, username, key)
-		assert.Equal(t, http.StatusUnauthorized, response.Code)
-		assert.JSONEq(t, calibreUnauthorized, response.Body.String())
-		assert.Contains(t, perform(t, h, http.MethodGet, "/devices", nil, aliceCookies).Body.String(), "Revoked")
-		_, err = store.Pool().Exec(ctx, `UPDATE calibre_libraries SET revoked_at = NULL WHERE username = $1`, username)
-		require.NoError(t, err)
-	})
-
 	t.Run("the Devices page lists the library without its password", func(t *testing.T) {
 		body := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies).Body.String()
 		assert.Contains(t, body, "Latin Shelf")

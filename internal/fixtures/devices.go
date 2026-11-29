@@ -111,6 +111,20 @@ func (s *CalibreLibraryStore) ListCalibreLibraries(_ context.Context, ownerID st
 	return out, nil
 }
 
+// RevokeCalibreLibrary revokes the owner's active Calibre library; any other id is not found.
+func (s *CalibreLibraryStore) RevokeCalibreLibrary(_ context.Context, ownerID, id string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.libraries {
+		l := &s.libraries[i]
+		if l.library.ID == id && l.owner == ownerID && l.library.RevokedAt == nil {
+			l.library.RevokedAt = &at
+			return nil
+		}
+	}
+	return auth.ErrCalibreLibraryNotFound
+}
+
 // CalibreLibraryByUsername is not used by the fixture server, which serves no
 // push surface; it reports every Calibre library as unknown.
 func (*CalibreLibraryStore) CalibreLibraryByUsername(context.Context, string) (auth.CalibreLibraryRecord, error) {
