@@ -1,0 +1,102 @@
+package fixtures
+
+// Contract status: contractual. Held to internal/storecontract parity.
+
+import (
+	"context"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// fixturePageVisit is one stored Page visit and the Device that sent it.
+type fixturePageVisit struct {
+	owner, deviceID string
+	visit           domain.PageVisit
+}
+
+// fixtureStatisticsDocument is what statistics know of a document, one per
+// owner, digest, title and authors.
+type fixtureStatisticsDocument struct {
+	owner    string
+	document domain.PageVisitDocument
+	lastSeen time.Time
+}
+
+// RecordPageVisits stores the batch's Page visits as the Postgres store does:
+// one visit per owner, digest, page and start, the rest duplicates. The
+// batch's documents are registered first and their statistics kept. A
+// dismissed digest's visits are dropped and counted as accepted.
+func (s *Store) RecordPageVisits(_ context.Context, owner, deviceID string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, document := range batch.LookupDocuments() {
+		s.registerKosyncDocumentLocked(owner, deviceID, document, at)
+	}
+	for _, d := range batch.Documents {
+		s.recordStatisticsDocumentLocked(owner, d, at)
+	}
+	var receipt domain.PageVisitReceipt
+	for _, v := range batch.Visits {
+		if s.kosyncProgress[kosyncKey{owner, v.Digest}].dismissed {
+			receipt.Accepted++
+			continue
+		}
+		if s.hasPageVisitLocked(owner, v) {
+			receipt.Duplicates++
+			continue
+		}
+		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v})
+		receipt.Accepted++
+	}
+	return receipt, nil
+}
+
+func (s *Store) hasPageVisitLocked(owner string, v domain.PageVisit) bool {
+	for _, stored := range s.pageVisits {
+		if stored.owner == owner && stored.visit.Digest == v.Digest && stored.visit.Page == v.Page && stored.visit.Start.Equal(v.Start) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) recordStatisticsDocumentLocked(owner string, d domain.PageVisitDocument, at time.Time) {
+	for i, stored := range s.statisticsDocuments {
+		if stored.owner == owner && stored.document.Digest == d.Digest && stored.document.Title == d.Title && stored.document.Authors == d.Authors {
+			s.statisticsDocuments[i] = fixtureStatisticsDocument{owner: owner, document: d, lastSeen: at}
+			return
+		}
+	}
+	s.statisticsDocuments = append(s.statisticsDocuments, fixtureStatisticsDocument{owner: owner, document: d, lastSeen: at})
+}
+
+// BookReadingTime is the owner's Book's Reading time over its linked digests.
+func (s *Store) BookReadingTime(_ context.Context, owner, bookID string) (domain.BookReadingTime, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var visits []domain.PageVisit
+	for _, stored := range s.pageVisits {
+		if book, linked := s.linkedBookLocked(owner, stored.visit.Digest); stored.owner == owner && linked && book == bookID {
+			visits = append(visits, stored.visit)
+		}
+	}
+	return domain.BookReadingTime{Total: domain.ReadingTime(visits), Visits: len(visits)}, nil
+}
+
+// SeedBookPageVisits links the Document digest to the Book and stores the Page
+// visits as sent by a Device named deviceName, for browser scenarios.
+func (s *Store) SeedBookPageVisits(owner, bookID, digest, deviceName string, visits []domain.PageVisit) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.deviceNames == nil {
+		s.deviceNames = map[string]string{}
+	}
+	deviceID := "seeded-device-" + deviceName
+	s.deviceNames[deviceID] = deviceName
+	s.linkDocumentLocked(owner, digest, bookID, domain.LinkAutomatic, time.Now())
+	for _, v := range visits {
+		v.Digest = digest
+		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v})
+	}
+}

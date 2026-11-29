@@ -87,7 +87,11 @@ type Store struct {
 	// deviceNames the Device names a report shows, keyed by Device ID.
 	documentLinks []fixtureDocumentLink
 	// lookups is the Lookup log in order of arrival.
-	lookups             []fixtureLookup
+	lookups []fixtureLookup
+	// pageVisits are the Page visits in order of arrival; statisticsDocuments
+	// what statistics know of each document.
+	pageVisits          []fixturePageVisit
+	statisticsDocuments []fixtureStatisticsDocument
 	bookDocumentDigests []fixtureBookDigest
 	// bookTexts are the Books' analysed texts, for the chapter a Device position
 	// points into.

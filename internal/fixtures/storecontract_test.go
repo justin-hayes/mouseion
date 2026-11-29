@@ -235,6 +235,7 @@ func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { retur
 func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
 func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
 func (h *contractHarness) Lookups() storecontract.LookupStore            { return h }
+func (h *contractHarness) PageVisits() storecontract.PageVisitStore      { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)
@@ -516,4 +517,12 @@ func (h *contractHarness) RecordLookups(owner, deviceID string, batch domain.Loo
 
 func (h *contractHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	return h.store.BookLookups(context.Background(), owner, bookID, offset, limit)
+}
+
+func (h *contractHarness) RecordPageVisits(owner, deviceID string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
+	return h.store.RecordPageVisits(context.Background(), owner, deviceID, batch, at)
+}
+
+func (h *contractHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {
+	return h.store.BookReadingTime(context.Background(), owner, bookID)
 }

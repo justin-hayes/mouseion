@@ -8,6 +8,7 @@ local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
 local Queue = require("mouseion_queue")
 local Settings = require("mouseion_settings")
+local Statistics = require("mouseion_statistics")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local UpdateCheck = require("mouseion_update_check")
@@ -23,6 +24,8 @@ local Mouseion = WidgetContainer:extend{
 local BATCH_SIZE = 50
 --- Seconds after the last lookup before the queue is sent: the reader is idle.
 local IDLE_SECONDS = 5
+--- Page visits go out in batches of this many.
+local STATISTICS_BATCH_SIZE = 500
 
 --- The clock, in Unix seconds. Specs replace it.
 Mouseion.now = os.time
@@ -141,6 +144,7 @@ function Mouseion:testConnection()
         self.update_check:recordCheck()
         self:announceUpdate(expected)
         self:backfillEarlierWords()
+        self:startStatisticsCursor()
     end
 end
 
@@ -163,6 +167,7 @@ function Mouseion:checkForUpdate()
     if outcome == Client.OK then
         self:announceUpdate(expected)
         self:backfillEarlierWords()
+        self:startStatisticsCursor()
     end
 end
 
@@ -197,6 +202,37 @@ function Mouseion:backfillEarlierWords()
     end)
     if not ok then
         require("logger").warn("Mouseion: could not backfill earlier words")
+    end
+end
+
+--- The setting that holds the statistics cursor for this server and username:
+--- { rowid, digest, page, start } of the last Page visit row Mouseion settled.
+function Mouseion:statisticsKey()
+    return "statistics_cursor:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- KOReader's statistics database, which the plugin only ever reads.
+local function statisticsPath()
+    return DataStorage:getSettingsDir() .. "/statistics.sqlite3"
+end
+
+--- On the first successful connection for a server and username, starts the
+--- statistics cursor at the highest rowid already in KOReader's statistics, so
+--- only visits written from now on are sent. A missing or unknown database leaves
+--- it for a later connection. Never raises.
+function Mouseion:startStatisticsCursor()
+    local ok = pcall(function()
+        local key = self:statisticsKey()
+        if self.settings:readTable(key) then
+            return
+        end
+        local rowid = Statistics.highestRowid(statisticsPath())
+        if rowid then
+            self.settings:saveTable(key, { rowid = rowid })
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not start the statistics cursor")
     end
 end
 
@@ -258,6 +294,7 @@ end
 function Mouseion:scheduleFlush()
     self.flush_callback = self.flush_callback or function()
         self:flush()
+        self:flushStatistics()
     end
     UIManager:unschedule(self.flush_callback)
     UIManager:scheduleIn(IDLE_SECONDS, self.flush_callback)
@@ -337,11 +374,121 @@ function Mouseion:flush(force)
         outcome = Client.UNREACHABLE
     end
     self.auth_refused = outcome == Client.UNAUTHORIZED
+    self:settleBackoff(outcome)
+    return outcome
+end
+
+--- Waits out a backoff after a network failure and forgets it otherwise.
+function Mouseion:settleBackoff(outcome)
     if outcome == Client.UNREACHABLE then
         self.backoff = math.min((self.backoff or BACKOFF_FIRST / 2) * 2, BACKOFF_LAST)
         self.retry_at = self.now() + self.backoff
     else
         self.backoff, self.retry_at = nil, nil
+    end
+end
+
+--- Moves the statistics cursor past the rows Mouseion settled.
+local function advanceStatisticsCursor(self, cursor)
+    if cursor then
+        self.settings:saveTable(self:statisticsKey(), cursor)
+    end
+end
+
+--- Sends the visits, and moves the cursor to `last` once Mouseion settled them
+--- (accepted, or refused for good). A refused batch is split so one bad visit
+--- does not take the good ones with it; a visit it refuses on its own is dropped
+--- and logged. Returns OK, REJECTED (a single visit was dropped), UNAUTHORIZED or
+--- UNREACHABLE; the cursor stays put for the last two.
+local function deliverStatistics(self, visits, last)
+    local outcome = self.client:sendPageVisits(Batch.buildPageVisits(visits))
+    if outcome == Client.REJECTED and #visits > 1 then
+        local middle = math.floor(#visits / 2)
+        local first, second = {}, {}
+        for i, visit in ipairs(visits) do
+            table.insert(i <= middle and first or second, visit)
+        end
+        local single = deliverStatistics(self, first, first[#first].cursor)
+        if single ~= Client.OK and single ~= Client.REJECTED then
+            return single
+        end
+        single = deliverStatistics(self, second, last)
+        if single ~= Client.OK and single ~= Client.REJECTED then
+            return single
+        end
+        return Client.OK
+    end
+    if outcome == Client.REJECTED then
+        require("logger").warn("Mouseion: dropped a page visit the server refused")
+        self.dropped_visits = (self.dropped_visits or 0) + 1
+    end
+    if outcome == Client.OK or outcome == Client.REJECTED then
+        self.visits_sent = (self.visits_sent or 0) + #visits
+        advanceStatisticsCursor(self, last)
+    end
+    return outcome
+end
+
+--- Reads the Page visits KOReader's statistics hold past the cursor and sends
+--- them in batches while the network is up. The statistics database is the queue:
+--- the cursor moves only once Mouseion settled a batch, so a network failure or a
+--- refused credential resends the same rows. Rows that cannot be sent (no md5,
+--- not an EPUB, outside the server's bounds) are skipped and counted in the log.
+--- It never runs inside a page turn and never asks to turn Wi-Fi on. Returns the
+--- outcome, or nil when nothing was attempted.
+function Mouseion:flushStatistics(force)
+    if self.flushing_statistics or not self.settings:isConfigured() or not NetworkMgr:isConnected() then
+        return nil
+    end
+    if not self.settings:readTable(self:statisticsKey()) then
+        return nil
+    end
+    if not force and self.retry_at and self.now() < self.retry_at then
+        return nil
+    end
+    self.flushing_statistics = true
+    self.dropped_visits, self.visits_sent = 0, 0
+    local started = self.now()
+    local outcome
+    local ok = pcall(function()
+        while true do
+            local cursor = self.settings:readTable(self:statisticsKey())
+            local chunk = Statistics.read(statisticsPath(), cursor.rowid, STATISTICS_BATCH_SIZE)
+            if not chunk or chunk.scanned == 0 then
+                return
+            end
+            local skipped = chunk.skipped
+            if skipped.no_md5 + skipped.not_epub + skipped.invalid > 0 then
+                require("logger").warn(string.format("Mouseion: skipped %d statistics rows without an md5, %d of other documents and %d invalid",
+                    skipped.no_md5, skipped.not_epub, skipped.invalid))
+            end
+            if #chunk.visits == 0 then
+                advanceStatisticsCursor(self, chunk.last)
+            else
+                outcome = deliverStatistics(self, chunk.visits, chunk.last)
+                if outcome ~= Client.OK and outcome ~= Client.REJECTED then
+                    return
+                end
+            end
+            if chunk.scanned < STATISTICS_BATCH_SIZE then
+                return
+            end
+            if not force and self.now() - started >= FLUSH_BUDGET then
+                self:scheduleFlush()
+                return
+            end
+        end
+    end)
+    self.flushing_statistics = false
+    if not ok then
+        outcome = Client.UNREACHABLE
+    end
+    if outcome == Client.REJECTED then
+        outcome = Client.OK
+    end
+    if outcome then
+        self.auth_refused = outcome == Client.UNAUTHORIZED
+        self:settleBackoff(outcome)
     end
     return outcome
 end
@@ -357,13 +504,25 @@ function Mouseion:onResume()
     self:scheduleFlush()
 end
 
+--- A document closed: KOReader writes its statistics rows on close, so read them
+--- once the reader has been idle for a few seconds, not now.
+function Mouseion:onCloseDocument()
+    self:scheduleFlush()
+end
+
+--- The device is going to sleep: KOReader writes its statistics rows now, so send
+--- them shortly after, once the reader is idle.
+function Mouseion:onSuspend()
+    self:scheduleFlush()
+end
+
 --- The menu's Send now: tries even during a backoff and says what happened.
 function Mouseion:sendNow()
     if not self.settings:isConfigured() then
         UIManager:show(InfoMessage:new{ text = _("Enter the server address, username and password in Settings first.") })
         return
     end
-    if self.queue:count() == 0 then
+    if self.queue:count() == 0 and not self.settings:readTable(self:statisticsKey()) then
         UIManager:show(InfoMessage:new{ text = _("No lookups are waiting.") })
         return
     end
@@ -371,9 +530,20 @@ function Mouseion:sendNow()
         UIManager:show(InfoMessage:new{ text = _("Wi-Fi is off. The lookups stay queued until it is on.") })
         return
     end
-    local outcome = self:flush(true)
+    local lookups_outcome = self:flush(true)
+    local statistics_outcome = self:flushStatistics(true)
+    local outcome = lookups_outcome
+    if outcome == nil or statistics_outcome == Client.UNAUTHORIZED or statistics_outcome == Client.UNREACHABLE then
+        outcome = statistics_outcome
+    end
+    if outcome == nil then
+        UIManager:show(InfoMessage:new{ text = _("No lookups are waiting.") })
+        return
+    end
     local text
-    if (outcome == Client.OK or outcome == Client.REJECTED) and (self.dropped or 0) > 0 then
+    if lookups_outcome == nil and outcome == Client.OK then
+        text = _("Reading statistics sent to Mouseion.")
+    elseif (outcome == Client.OK or outcome == Client.REJECTED) and (self.dropped or 0) > 0 then
         text = _("Lookups sent to Mouseion. Some were refused and dropped; see KOReader's log.")
     elseif outcome == Client.OK or outcome == Client.REJECTED then
         text = _("Lookups sent to Mouseion.")

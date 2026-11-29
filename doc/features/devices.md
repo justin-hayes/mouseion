@@ -1,6 +1,6 @@
 # Devices
 
-Status: **Implemented (adding, listing, KOReader login, revoking, progress sync, the KOReader plugin and Lookups)** · Date: 2026-11-28
+Status: **Implemented (adding, listing, KOReader login, revoking, progress sync, the KOReader plugin, Lookups and reading statistics)** · Date: 2026-11-28
 
 ## Motivation
 
@@ -97,7 +97,8 @@ connection** and, otherwise, when a book opens and a day has passed since the
 last ask. When it is older, KOReader shows **Mouseion plugin update available**,
 at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
-an older plugin keeps capturing and sending Lookups.
+an older plugin keeps capturing and sending Lookups, but only a plugin of version
+0.2.0 or later sends reading statistics.
 
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
@@ -186,6 +187,59 @@ fields, never changes Study, and is skipped when the database is missing or its
 schema is newer than the plugin knows (it tries again on a later connection). It runs when Test connection succeeds or
 the daily version check does, so it may wait up to a day after an upgrade. A
 word also sent live with the same time is stored once.
+
+## Reading statistics
+
+The plugin also sends the reading statistics KOReader already keeps, so Mouseion
+knows how long the learner reads a Book. It reads `statistics.sqlite3` (schema
+`20221111`) in KOReader's settings directory, read-only through KOReader's
+SQLite binding: it never writes to the database, never calls the statistics
+plugin, and Mouseion never parses an uploaded SQLite file. It joins
+`page_stat_data` to `book` and sends each **Page visit** (the page, the page
+count of the layout at the time, the start time in Unix seconds and how many
+seconds the reader stayed) with its document's title, authors, language and page
+count.
+
+- **Cursor.** KOReader keeps visits in memory and writes them every 50 page
+  turns, on close and on suspend, so a row can arrive with a start time older
+  than rows already sent. The plugin therefore reads past the SQLite rowid of the
+  last row Mouseion settled, kept per server and username, and moves it only once
+  the server accepts a batch. On the first connection for a server and username
+  it starts at the highest rowid, so only visits written from then on are sent.
+- **When.** On resume, on network connected, on **Send now**, and a few seconds
+  after a document closes and after the device suspends, so KOReader has written
+  its rows first. It never reads during a page turn and never turns Wi-Fi on.
+  Batches of 500 visits go out while the network is up; after a network failure
+  the automatic triggers wait out the same backoff as Lookups.
+- **Which rows.** Rows whose book has no md5 are skipped, and so are documents
+  that KOReader's reading history shows are not EPUBs. A digest absent from
+  reading history is sent, since many earlier books are no longer on the device.
+  Rows Mouseion would refuse (a page outside 1 to the page count, a duration
+  outside 1 to 86,400 seconds, an unreadable digest) are skipped and counted in
+  KOReader's log, so one bad row never gets a batch refused.
+
+`POST /koreader/v1/page-visits` takes the Device credential and the JSON body
+`{documents: [{digest, title, authors, language, pages}], visits: [{digest, page,
+total_pages, start, duration}]}`, of at most 1,000 visits, 200 documents and
+1 MiB. It answers `200 {"accepted": n, "duplicates": n}`, `400` for a malformed
+batch (413 for a body over the cap) and `401` without a valid credential. A
+visit with the same learner, digest, page and start as a stored one is a
+duplicate, so a resend after a dropped connection records it once. The batch's
+documents are registered as for Lookups, so a document seen only through
+statistics appears in Unlinked documents and links automatically when its digest
+matches a Book. Visits for a dismissed document are not stored and count as
+accepted.
+
+Page visits and the statistics documents (title, authors, language and page
+count, one per digest, title and authors) are kept under the Document digest,
+not a Book, so a Book's statistics are those of its linked digests: linking
+brings them onto the Book, unlinking takes them off without moving data, and a
+revoked Device's visits stay. Book detail shows the Book's **Reading time**: the
+sum of its Page visits' durations over all its linked digests, as hours and
+minutes, for Previously read Books too, and nothing when it has none. It is not
+KOReader's per-book total, which caps each distinct page at 120 seconds.
+Statistics are a signal only: they never change Study, disposition, the Current
+reading or Reading history.
 
 ## Progress sync
 

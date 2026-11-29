@@ -55,7 +55,10 @@ language) and shows the others in neutral title order.
 7. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
    update), shows its Book language, holds its **Reading position** section
-   (below), and lists the Book's words in a read-only list of the Book's words by Study state
+   (below), shows its **Reading time** when the KOReader plugin has sent Page
+   visits for its linked documents (the sum of their durations as hours and
+   minutes, also for a Previously read Book, nothing when there are none; see
+   [Devices](devices.md)), and lists the Book's words in a read-only list of the Book's words by Study state
    ([Vocabulary Browse and Concordance](vocabulary-browse-and-concordance.md)).
    `/reading?reading={bookID}`, an address of the retired working desk, goes to
    that Book's detail page, and the former `/library` address redirects to Reading.
