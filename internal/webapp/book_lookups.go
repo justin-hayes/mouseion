@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
 // bookLookupsPageSize is how many Lookups one page of Book detail lists.
@@ -87,4 +88,31 @@ func lookupEmphasis(l domain.BookLookup) string {
 // the word differs from the text emphasised.
 func lookupShowsWord(l domain.BookLookup) bool {
 	return l.Word != lookupEmphasis(l)
+}
+
+// lookupUnresolvedText says why a tried Lookup could not be tied to a word in the
+// Book's text. A Book with no text points to the way to get it.
+func lookupUnresolvedText(reason domain.LookupUnresolvedReason) string {
+	switch reason {
+	case domain.LookupNoText:
+		return "Needs the Book's text: add it to To Read"
+	case domain.LookupNoAnalysis:
+		return "Waiting for the Book's analysis"
+	case domain.LookupNoLink:
+		return "Not linked to a Book"
+	case domain.LookupAmbiguous:
+		return "Matches more than once in the Book's text"
+	default:
+		return "Not found in the Book's text"
+	}
+}
+
+// lookupWordText is the resolved word as the word list shows it.
+func lookupWordText(identity domain.LookupIdentity) string {
+	return lemmadisplay.Format(identity.Language, identity.CanonicalLemma, identity.UPOS)
+}
+
+// lookupWordURL is where the word list links the word: its Concordance.
+func lookupWordURL(identity domain.LookupIdentity) string {
+	return vocabularyConcordanceURL(identity.Language, identity.CanonicalLemma, identity.UPOS)
 }

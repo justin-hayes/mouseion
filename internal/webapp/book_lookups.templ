@@ -2,8 +2,10 @@ package webapp
 
 // BookLookups lists the Book's Lookups, newest first: each dictionary lookup
 // KOReader sent for one of the Book's linked documents, with the text looked up
-// emphasised in its context. It shows nothing when the Book has none. A Lookup
-// is a signal only: nothing here changes Study. A page past the last one says
+// emphasised in its context. A Lookup resolved to the word selected in the
+// Book's text shows that word, by its effective vocabulary identity, and the
+// sentence it was made in; one that is not shows its reason. It shows nothing
+// when the Book has none. A Lookup is a signal only: nothing here changes Study. A page past the last one says
 // so and links back; a failed read says so in place of the list.
 templ BookLookups(view bookLookupsView) {
 	if view.Failed {
@@ -20,11 +22,26 @@ templ BookLookups(view bookLookupsView) {
 			<ol class="reading-position__links">
 				for _, lookup := range view.Page.Lookups {
 					<li data-lookup>
-						<span data-lookup-context>{ lookup.ContextBefore } <strong>{ lookupEmphasis(lookup) }</strong> { lookup.ContextAfter }</span>
-						<br/>
-						if lookupShowsWord(lookup) {
-							<span data-lookup-word>Word: { lookup.Word }</span>
+						if lookup.Resolution.Resolved {
+							<span data-lookup-context data-lookup-sentence>{ lookup.Resolution.Sentence.Before }<strong>{ lookup.Resolution.Sentence.Surface }</strong>{ lookup.Resolution.Sentence.After }</span>
+							<br/>
+							if lookup.Resolution.Identity != nil {
+								<span data-lookup-resolved-word>Word: <a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a></span>
+							} else {
+								<span data-lookup-no-word>no word</span>
+							}
 							·
+						} else {
+							<span data-lookup-context>{ lookup.ContextBefore } <strong>{ lookupEmphasis(lookup) }</strong> { lookup.ContextAfter }</span>
+							<br/>
+							if lookupShowsWord(lookup) {
+								<span data-lookup-word>Word: { lookup.Word }</span>
+								·
+							}
+							if lookup.Resolution.Tried {
+								<span data-lookup-unresolved={ string(lookup.Resolution.Reason) }>{ lookupUnresolvedText(lookup.Resolution.Reason) }</span>
+								·
+							}
 						}
 						{ lookup.DeviceName }
 						· <time datetime={ lookup.LookedUpAt.UTC().Format("2006-01-02") }>{ lookup.LookedUpAt.UTC().Format("January 2, 2006") }</time>
