@@ -59,7 +59,7 @@ function Support.install()
     end }
     package.loaded["ui/widget/container/widgetcontainer"] = { extend = function(_, t) return setmetatable(t, { __index = {} }) end }
 
-    for _, name in ipairs({ "mouseion_client", "mouseion_settings", "mouseion_codec", "mouseion_version", "main" }) do
+    for _, name in ipairs({ "mouseion_client", "mouseion_settings", "mouseion_codec", "mouseion_version", "mouseion_update_check", "main" }) do
         package.loaded[name] = nil
     end
     return stubs
