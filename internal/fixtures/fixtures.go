@@ -79,7 +79,9 @@ type Store struct {
 	// Book and its evidence stay so a later Add can restore them.
 	removedBooks map[string]struct{}
 	// positionReports are the recorded Position reports in insertion order.
-	positionReports      []fixturePositionReport
+	positionReports []fixturePositionReport
+	// kosyncProgress is the last kosync push per owner and Document digest.
+	kosyncProgress       map[kosyncKey]domain.KosyncProgress
 	currentReadings      map[string]domain.CurrentReading
 	readingHistory       map[string]domain.ReadingCompletion
 	importedHistory      map[string]domain.ReadingCompletion

@@ -776,6 +776,21 @@ type KnownVocabulary struct {
 	Headword                       string
 }
 
+type KosyncDocument struct {
+	OwnerID        string
+	DocumentDigest string
+	Progress       string
+	Percentage     float64
+	Device         string
+	DeviceID       string
+	DeviceRef      string
+	PushedAt       time.Time
+	Title          string
+	Authors        string
+	Filename       string
+	DismissedAt    pgtype.Timestamptz
+}
+
 type LatestAnalysisFailure struct {
 	OwnerID          string
 	SourceMaterialID string

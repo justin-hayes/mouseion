@@ -32,7 +32,7 @@ func kosyncGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
 }
 
 func TestKosyncAuthAnswersTheReferenceServersBodies(t *testing.T) {
-	h := NewKosync(fakeDevices{})
+	h := NewKosync(fakeDevices{}, &fakeProgress{})
 	if w := kosyncGet(h, "palma-k3f9", "good"); w.Code != http.StatusOK || w.Body.String() != `{"authorized":"OK"}`+"\n" {
 		t.Fatalf("good = %d %q", w.Code, w.Body.String())
 	}
@@ -43,7 +43,7 @@ func TestKosyncAuthAnswersTheReferenceServersBodies(t *testing.T) {
 }
 
 func TestKosyncAuthStoreFailureIsNot401(t *testing.T) {
-	w := kosyncGet(NewKosync(fakeDevices{err: errors.New("db down")}), "u", "k")
+	w := kosyncGet(NewKosync(fakeDevices{err: errors.New("db down")}, &fakeProgress{}), "u", "k")
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("code = %d, want 500 so KOReader retries rather than treating it as a refusal", w.Code)
 	}

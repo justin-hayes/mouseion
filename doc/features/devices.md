@@ -1,6 +1,6 @@
 # Devices
 
-Status: **Implemented (adding, listing, KOReader login and revoking)** · Date: 2026-11-28
+Status: **Implemented (adding, listing, KOReader login, revoking and progress sync)** · Date: 2026-11-28
 
 ## Motivation
 
@@ -69,6 +69,39 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
   host stops tailnet names from resolving.
 - Exempt Tailscale from battery optimisation so Android does not stop it in
   the background.
+
+## Progress sync
+
+Once a Device is logged in (see above), KOReader's **Progress sync** pushes and
+pulls the reading position of each book through Mouseion's kosync, at
+`http://<host>/kosync`. A book is named by its Document digest, the partial MD5
+KOReader computes from the file.
+
+- `PUT /kosync/syncs/progress` takes `{document, progress, percentage, device,
+  device_id}` and an optional `metadata` object (`title`, `authors`,
+  `filename`, sent only when KOReader's "Send document metadata" is on). It
+  stores the push as the learner's last progress for that digest, last write
+  wins, and answers `200 {"document", "timestamp"}` with the server time in
+  Unix seconds. `device_id` is required, which the reference server does not
+  require.
+- `GET /kosync/syncs/progress/<document>` answers the last push as
+  `{document, percentage, progress, device, device_id, timestamp}`, or `{}`
+  when nothing was pushed. The learner's own progress is the only thing it
+  reads: another learner's push is never visible.
+- A bad field is refused with `403` and the reference server's body: `2003`
+  "Invalid request" (a missing or empty `progress`, `device` or `device_id`, a
+  `percentage` outside 0 to 1, or a value over its limit), `2004` "Field
+  'document' not provided." (an empty digest or one containing `:`) and `2007`
+  "Field 'document' contains characters the read route cannot serve." (a digest
+  that is not letters, digits and `_`, or is over 64 characters).
+- Limits: the body is at most 16 KiB; `progress` at most 4096 bytes; `device`
+  and `device_id` at most 256 bytes; `title`, `authors` and `filename` at most
+  1024 bytes each. A push without metadata, or with an empty field, keeps the
+  title, authors and filename already stored.
+- The push records which Device sent it. That reference stays when the Device is
+  revoked, and a revoked Device's last push still answers a pull.
+- A push is a signal only (ADR 0143): it changes no Book's workflow disposition,
+  Current reading or reading history.
 
 ## Revoking a Device
 

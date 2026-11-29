@@ -209,6 +209,8 @@ type Querier interface {
 	// prepared-deck enrichment is resolved separately from its manifest keys.
 	GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error)
 	GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetExtractedUnitSnapshotIdentityParams) (GetExtractedUnitSnapshotIdentityRow, error)
+	// The owner's last push for a Document digest.
+	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
 	// The Book's Reading position: its latest report by recorded time, the later
 	// insertion winning a tie.
@@ -712,6 +714,11 @@ type Querier interface {
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)
 	UpsertEdition(ctx context.Context, arg UpsertEditionParams) (UpsertEditionRow, error)
 	UpsertEnrichmentCache(ctx context.Context, arg UpsertEnrichmentCacheParams) error
+	// Kosync progress (ADR 0143, spec #2873). One row per owner and Document
+	// digest; every query is scoped to the owner.
+	// Last write wins. The metadata columns change only when the push sent a
+	// non-empty value, so a push without metadata never erases a stored title.
+	UpsertKosyncDocument(ctx context.Context, arg UpsertKosyncDocumentParams) error
 	UpsertReadingUnit(ctx context.Context, arg UpsertReadingUnitParams) (UpsertReadingUnitRow, error)
 	// Installation-wide reference translations (ADR 0116, ticket #2412). A pinned
 	// English translation file is parsed once per installation; its cited sections
