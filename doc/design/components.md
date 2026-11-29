@@ -623,12 +623,14 @@ marks the current context while compatibility routes redirect without exposing
 Learning as a peer destination.
 
 **Study due chip.** The Study tab alone carries a count: the reviews still due
-today in the Last study language, the same value Today shows as remaining
-reviews. It is a small outlined number after the label.
+today across every listed language Study serves, the sum of the Study
+overview's rows. On a language's Today, that language's part is Today's
+reconciled count, the value Today shows as remaining reviews. It is read once
+per page, on the server. It is a small outlined number after the label.
 
-- Zero: the chip is absent, not a “0”.
-- Unavailable: when the count cannot be read, or Study does not serve the
-  language, the chip is absent and the page keeps serving (a degraded
+- Zero: the chip is absent, not a “0”, including when no listed language is
+  served by Study.
+- Unavailable: when the count cannot be read, the chip is absent and the page keeps serving (a degraded
   capability, see `Feedback`); the failure is logged, never shown as a zero.
 - Accessible name: the link's name is “Study, N reviews due” (“1 review due”
   for one); the visible number is `aria-hidden` so it is not read twice. The

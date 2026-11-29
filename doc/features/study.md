@@ -53,7 +53,7 @@ introduced. The pilot runs for about eight weeks on German.
 `/study` lists every study language the learner has, in language-name order,
 each a link to that language's Today at `/{language}/study`. A row shows the
 reviews still due today in that language, counted by the rule Today and the
-Study tab's due chip count by, or **Done** when none are. A language Study does
+Study tab's due chip count by (the chip is the sum of these rows), or **Done** when none are. A language Study does
 not serve yet comes last, with no count and no link, marked "Study not
 available yet". A served row also shows the New-word batches still on offer
 today, such as "2 batches left", or "None today" when the daily cap is reached

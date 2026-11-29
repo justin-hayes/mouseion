@@ -7,25 +7,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// dueCountFailure is a Study store whose due count fails for one language.
+// dueCountFailure is a Study store whose grouped due count fails.
 type dueCountFailure struct {
 	StudyStore
-	language string
 }
 
-func (s dueCountFailure) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
-	if language == s.language {
-		return 0, errors.New("due count unavailable")
-	}
-	return s.StudyStore.CountStudyReviewsDue(ctx, owner, language, now)
+func (s dueCountFailure) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
+	return nil, errors.New("due count unavailable")
 }
 
-func TestShellShowsTheDueCountOfTheLastStudyLanguage(t *testing.T) {
+func TestShellShowsTheDueCount(t *testing.T) {
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) { services.Clock = func() time.Time { return time.Now() } })
 	store.SeedDueStudyReviews(fixtures.OwnerID, 2, time.Now())
 	page := getAs(t, h, "/de/reading", cookies).Body.String()
@@ -40,30 +37,29 @@ func TestShellOmitsTheDueChipWithoutAStudyStore(t *testing.T) {
 }
 
 func TestPagesKeepServingWhenTheDueCountCannotBeRead(t *testing.T) {
-	failing := func(language string) func(*Services) {
-		return func(services *Services) {
-			services.Store.Study = dueCountFailure{StudyStore: services.Store.Study, language: language}
-		}
+	failing := func(services *Services) {
+		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
 	}
-	t.Run("for the stored language", func(t *testing.T) {
-		h, cookies, _, _ := readingFixtureSessionWith(t, failing("de"))
-		response := getAs(t, h, "/de/reading", cookies)
-		require.Equal(t, http.StatusOK, response.Code)
-		assert.NotContains(t, response.Body.String(), "site-nav__count")
-	})
-	t.Run("for the language of the page", func(t *testing.T) {
-		h, cookies, _, store := readingFixtureSessionWith(t, failing("de"))
-		require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "it"))
-		response := getAs(t, h, "/de/reading", cookies)
-		require.Equal(t, http.StatusOK, response.Code)
-		assert.NotContains(t, response.Body.String(), "site-nav__count")
-	})
+	for _, path := range []string{"/de/reading", "/de/study"} {
+		t.Run(path, func(t *testing.T) {
+			h, cookies, _, _ := readingFixtureSessionWith(t, failing)
+			response := getAs(t, h, path, cookies)
+			require.Equal(t, http.StatusOK, response.Code)
+			assert.NotContains(t, response.Body.String(), "site-nav__count")
+		})
+	}
 }
 
-// dueCountSpy counts the due reads and the languages they were for.
+// dueCountSpy counts the grouped due reads and the per-language ones.
 type dueCountSpy struct {
 	StudyStore
+	grouped   *int
 	languages *[]string
+}
+
+func (s dueCountSpy) CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error) {
+	*s.grouped++
+	return s.StudyStore.CountStudyReviewsDueByLanguage(ctx, owner, now)
 }
 
 func (s dueCountSpy) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
@@ -71,14 +67,55 @@ func (s dueCountSpy) CountStudyReviewsDue(ctx context.Context, owner, language s
 	return s.StudyStore.CountStudyReviewsDue(ctx, owner, language, now)
 }
 
-func TestShellCountsDueOnceForTheLanguageOfThePage(t *testing.T) {
+func TestShellReadsTheGroupedDueCountOncePerRender(t *testing.T) {
+	var grouped int
 	var languages []string
-	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, languages: &languages}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
 	})
-	require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "it"))
 	require.Equal(t, http.StatusOK, getAs(t, h, "/de/reading", cookies).Code)
-	assert.Equal(t, []string{"de"}, languages, "one count, for the page's language, not the stored one")
+	assert.Equal(t, 1, grouped)
+	assert.Empty(t, languages, "no per-language count on a page that is not Today")
+}
+
+func TestStudyOverviewSharesItsGroupedDueReadWithTheChip(t *testing.T) {
+	var grouped int
+	var languages []string
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
+	})
+	require.Equal(t, http.StatusOK, getAs(t, h, "/study", cookies).Code)
+	assert.Equal(t, 1, grouped, "the rows and the chip share one read")
+}
+
+func TestTodayChipTakesItsOwnCountForItsLanguage(t *testing.T) {
+	var grouped int
+	var languages []string
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
+	})
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	assert.Equal(t, 1, grouped)
+	assert.Equal(t, []string{"de"}, languages, "Today reads its own count once; the chip reuses it")
+}
+
+func languageOption(language string) activeStudyLanguageOption {
+	var option activeStudyLanguageOption
+	option.Language = language
+	return option
+}
+
+func TestShellDueTotalSumsServedLanguages(t *testing.T) {
+	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
+	view := &shellView{
+		Options: []activeStudyLanguageOption{languageOption("de"), languageOption("it"), languageOption("xx")},
+		dueLoader: func(context.Context) (map[string]int, error) {
+			return map[string]int{"de": 5, "it": 2, "xx": 9}, nil
+		},
+	}
+	assert.Equal(t, 7, view.studyDue(t.Context()), "a language Study does not serve is left out")
+	view.setStudyDue("de", 1)
+	assert.Equal(t, 3, view.studyDue(t.Context()), "a page's own count replaces its language's figure")
 }
 
 func TestNavigationContextForTitle(t *testing.T) {

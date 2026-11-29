@@ -33,9 +33,10 @@ type studyOverviewRow struct {
 // and leaves the Last study language alone (ADR 0131).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
-	options := shellViewFromContext(r.Context()).Options
+	shell := shellViewFromContext(r.Context())
+	options := shell.Options
 	now := h.now()
-	due, err := h.services.Store.Study.CountStudyReviewsDueByLanguage(r.Context(), owner, now)
+	due, err := shell.dueCounts(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
