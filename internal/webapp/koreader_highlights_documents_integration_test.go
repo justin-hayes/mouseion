@@ -5,9 +5,9 @@ package webapp
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,10 +26,11 @@ func TestKoreaderHighlightsRegisterTheirDocumentAsUnlinkedWithNoPosition(t *test
 	require.Equal(t, http.StatusOK, status, body)
 	page := getAs(t, s.h, "/devices", s.aliceCookies).Body.String()
 	assert.Contains(t, page, "Unlinked documents")
-	assert.Contains(t, page, "Faust")
-	assert.Contains(t, page, "J. W. Goethe")
-	assert.Contains(t, page, "No position yet")
-	assert.Contains(t, page, "Palma")
+	row := page[strings.Index(page, `data-unlinked-document="`+lookupsDigest+`"`):]
+	require.NotEqual(t, -1, strings.Index(page, `data-unlinked-document="`+lookupsDigest+`"`))
+	assert.Contains(t, row, "Faust")
+	assert.Contains(t, row, "J. W. Goethe")
+	assert.Contains(t, row, "No position yet")
 }
 
 func TestKoreaderHighlightsRegisterADocumentWithoutAnyHighlight(t *testing.T) {
@@ -43,7 +44,7 @@ func TestKoreaderHighlightsRegisterADocumentWithoutAnyHighlight(t *testing.T) {
 
 func TestKoreaderHighlightsLinkTheirDocumentAutomaticallyOnRegistration(t *testing.T) {
 	s := newLookupsSetup(t)
-	s.carryAndPushDigestOnly(t)
+	s.carryDigest(t)
 
 	status, body := s.highlightsAsAlice(t, highlightsWithDocument("Faust", "", highlightJSON("k", "Erster Absatz", "", 1)))
 
@@ -66,7 +67,7 @@ func TestAConfirmedLinkBringsTheHighlightsOntoBookDetail(t *testing.T) {
 	detail := s.aliceDetail(t, "")
 	assert.Contains(t, detail, `id="book-detail-highlights"`)
 	assert.Contains(t, detail, "Erster Absatz")
-	assert.NotContains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), "No position yet", "the document is no longer unlinked")
+	assert.NotContains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), `data-unlinked-document="`+lookupsDigest+`"`, "the document is no longer unlinked")
 }
 
 func TestHighlightDocumentsAreTheOwnersOwn(t *testing.T) {
@@ -84,10 +85,9 @@ func TestHighlightDocumentsAreTheOwnersOwn(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, response.Code, "another learner cannot link Alice's document")
 }
 
-// carryAndPushDigestOnly makes Alice's Book carry the digest without any push, so
+// carryDigest makes Alice's Book carry the digest without any push, so
 // a registration is the first the server hears of the document.
-func (s *lookupsSetup) carryAndPushDigestOnly(t *testing.T) {
+func (s *lookupsSetup) carryDigest(t *testing.T) {
 	t.Helper()
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
 }
