@@ -113,7 +113,7 @@ def send_book(settings, book, as_read, urlopen=urllib.request.urlopen, sleep=_sl
         settings.address.rstrip("/") + BOOKS_PATH,
         data=body,
         method="POST",
-        headers={"Content-Type": content_type, "X-Auth-User": settings.username, "X-Auth-Key": settings.key},
+        headers={"Content-Type": content_type, "X-Auth-User": settings.username, "X-Auth-Key": settings.password},
     )
     failure = ""
     for attempt in range(len(BACKOFF_SECONDS) + 1):

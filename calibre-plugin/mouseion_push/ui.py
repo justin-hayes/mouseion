@@ -87,18 +87,18 @@ class ConfigWidget(QWidget):
         layout = QFormLayout(self)
         self._address = QLineEdit(current.address)
         self._username = QLineEdit(current.username)
-        self._credential = QLineEdit(current.credential)
-        self._credential.setEchoMode(QLineEdit.EchoMode.Password)
+        self._password = QLineEdit(current.password)
+        self._password.setEchoMode(QLineEdit.EchoMode.Password)
         self._result = QLabel("")
         test = QPushButton("Test connection")
         test.clicked.connect(self._test)
         layout.addRow("Mouseion address", self._address)
         layout.addRow("Username", self._username)
-        layout.addRow("Password", self._credential)
+        layout.addRow("Password", self._password)
         layout.addRow(test, self._result)
 
     def _settings(self) -> Settings:
-        return Settings(self._address.text().strip(), self._username.text().strip(), self._credential.text())
+        return Settings(self._address.text().strip(), self._username.text().strip(), self._password.text())
 
     def _test(self):
         self._result.setText(check_connection(self._settings()).message)

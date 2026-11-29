@@ -152,10 +152,10 @@ def test_the_settings_widget_loads_tests_and_saves(stored, monkeypatch):
 
     monkeypatch.setattr(ui, "check_connection", check)
     widget = ui.ConfigWidget()
-    assert widget._credential.echo_mode is ui.QLineEdit.EchoMode.Password
+    assert widget._password.echo_mode is ui.QLineEdit.EchoMode.Password
 
     widget._address.setText(" http://other.example/ ")
-    widget._credential.setText("changed")
+    widget._password.setText("changed")
     test_button, result = widget.form.rows[-1]
     test_button.clicked.emit()
     widget.save_settings()

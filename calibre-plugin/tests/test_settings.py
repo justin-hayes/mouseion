@@ -1,7 +1,7 @@
 from mouseion_push.settings import Preferences, Settings
 
 
-def test_round_trip_keeps_the_device_password_out_of_the_preferences():
+def test_round_trip_keeps_the_password_out_of_the_preferences():
     prefs, credentials = {}, {}
     store = Preferences(prefs, credentials)
 

@@ -1,4 +1,3 @@
-import hashlib
 import io
 import json
 import urllib.error
@@ -45,7 +44,7 @@ def test_matching_version_connects_and_sends_the_credential_headers():
     assert not result.update_available
     assert seen[0].full_url == "http://mouseion.example/calibre/v1/version"
     assert seen[0].get_header("X-auth-user") == "library"
-    assert seen[0].get_header("X-auth-key") == hashlib.md5(b"secret", usedforsecurity=False).hexdigest()
+    assert seen[0].get_header("X-auth-key") == "secret"
 
 
 def test_newer_server_version_shows_the_update_notice():

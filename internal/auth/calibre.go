@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -90,18 +92,19 @@ func ValidateCalibreLibraryName(name string) (string, error) {
 
 // IssueCalibreLibrary adds a Calibre library for ownerID and returns its
 // credential. The username is a slug of the name plus a random suffix, retried
-// while taken. The password is returned once; only SHA-256 of its MD5 hex key
-// is stored, the same wire key a Device uses.
+// while taken. The password is returned once and only its SHA-256 is stored.
+// Unlike a Device's, the plugin sends the password itself: there is no
+// KOReader wire format to follow, so no MD5.
 func (s *CalibreService) IssueCalibreLibrary(ctx context.Context, ownerID, name string) (CalibreCredential, error) {
 	name, err := ValidateCalibreLibraryName(name)
 	if err != nil {
 		return CalibreCredential{}, err
 	}
-	password, err := generateDevicePassword()
+	secret, err := generateCredentialSecret()
 	if err != nil {
 		return CalibreCredential{}, err
 	}
-	keyHash := DeviceKeyHash(DeviceKey(password))
+	keyHash := calibreKeyHash(secret)
 	slug := credentialSlug(name, "library")
 	for range deviceIssueAttempts {
 		suffix, err := randomDeviceString(deviceSuffixLength)
@@ -115,7 +118,7 @@ func (s *CalibreService) IssueCalibreLibrary(ctx context.Context, ownerID, name 
 		if err != nil {
 			return CalibreCredential{}, err
 		}
-		return CalibreCredential{Library: library, Password: password}, nil
+		return CalibreCredential{Library: library, Password: secret}, nil
 	}
 	return CalibreCredential{}, fmt.Errorf("auth: no free calibre library username for %q after %d attempts", slug, deviceIssueAttempts)
 }
@@ -135,10 +138,17 @@ func (s *CalibreService) RevokeCalibreLibrary(ctx context.Context, ownerID, id s
 
 // unknownCalibreKeyHash is compared against when no Calibre library has the
 // username, so an unknown username costs what a wrong key costs.
-var unknownCalibreKeyHash = DeviceKeyHash("")
+var unknownCalibreKeyHash = calibreKeyHash("")
 
-// AuthenticateCalibreLibrary verifies a Calibre library's username and key and
-// returns its owner and the library. An unknown username, a revoked library
+// calibreKeyHash is the value stored for a Calibre library: the lower-case
+// SHA-256 hex of the key the plugin sends, which is the issued password.
+func calibreKeyHash(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:])
+}
+
+// AuthenticateCalibreLibrary verifies a Calibre library's username and key
+// (the password itself) and returns its owner and the library. An unknown username, a revoked library
 // and a wrong key all return ErrInvalidCalibreCredential.
 func (s *CalibreService) AuthenticateCalibreLibrary(ctx context.Context, username, key string) (CalibreIdentity, error) {
 	record, err := s.store.CalibreLibraryByUsername(ctx, username)
@@ -150,7 +160,7 @@ func (s *CalibreService) AuthenticateCalibreLibrary(ctx context.Context, usernam
 	if known {
 		stored = record.KeyHash
 	}
-	match := subtle.ConstantTimeCompare([]byte(DeviceKeyHash(key)), []byte(stored)) == 1
+	match := subtle.ConstantTimeCompare([]byte(calibreKeyHash(key)), []byte(stored)) == 1
 	if !match || !known || record.Library.RevokedAt != nil {
 		return CalibreIdentity{}, ErrInvalidCalibreCredential
 	}

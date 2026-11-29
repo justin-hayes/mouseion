@@ -73,8 +73,12 @@ func TestIssueCalibreLibraryShapeAndStorage(t *testing.T) {
 	assert.True(t, strings.HasPrefix(cred.Library.Username, "latin-shelf-"), cred.Library.Username)
 	assert.Regexp(t, deviceUsernameShape, cred.Library.Username)
 	assert.Regexp(t, devicePasswordShape, cred.Password)
-	assert.Equal(t, DeviceKeyHash(DeviceKey(cred.Password)), store.libraries[0].KeyHash)
+	assert.Regexp(t, `^[0-9a-f]{64}$`, store.libraries[0].KeyHash)
 	assert.NotContains(t, store.libraries[0].KeyHash, cred.Password)
+}
+
+func TestCalibreKeyHashIsLowercaseSHA256Hex(t *testing.T) {
+	assert.Equal(t, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", calibreKeyHash("abc"))
 }
 
 func TestIssueCalibreLibraryFallsBackToLibraryForAnEmptySlug(t *testing.T) {
@@ -111,7 +115,7 @@ func TestAuthenticateCalibreLibrary(t *testing.T) {
 	ctx := context.Background()
 	cred, err := svc.IssueCalibreLibrary(ctx, "owner", "Shelf")
 	require.NoError(t, err)
-	key := DeviceKey(cred.Password)
+	key := cred.Password
 
 	identity, err := svc.AuthenticateCalibreLibrary(ctx, cred.Library.Username, key)
 	require.NoError(t, err)
@@ -119,9 +123,10 @@ func TestAuthenticateCalibreLibrary(t *testing.T) {
 	assert.Equal(t, cred.Library.ID, identity.Library.ID)
 
 	for name, tc := range map[string]struct{ username, key string }{
-		"wrong key":    {cred.Library.Username, DeviceKey("wrong")},
-		"unknown user": {"nobody-abcd", key},
-		"empty":        {"", ""},
+		"wrong key":          {cred.Library.Username, "wrong"},
+		"the Device MD5 key": {cred.Library.Username, DeviceKey(cred.Password)},
+		"unknown user":       {"nobody-abcd", key},
+		"empty":              {"", ""},
 	} {
 		_, err := svc.AuthenticateCalibreLibrary(ctx, tc.username, tc.key)
 		require.ErrorIs(t, err, ErrInvalidCalibreCredential, name)
@@ -149,10 +154,14 @@ func TestACalibreCredentialIsNotADeviceCredential(t *testing.T) {
 	device, err := NewDeviceService(devices).IssueDevice(ctx, "owner", "Palma")
 	require.NoError(t, err)
 
-	_, err = NewDeviceService(devices).AuthenticateDevice(ctx, library.Library.Username, DeviceKey(library.Password))
-	require.ErrorIs(t, err, ErrInvalidDeviceCredential)
-	_, err = NewCalibreService(calibre).AuthenticateCalibreLibrary(ctx, device.Device.Username, DeviceKey(device.Password))
-	require.ErrorIs(t, err, ErrInvalidCalibreCredential)
+	for _, key := range []string{library.Password, DeviceKey(library.Password)} {
+		_, err = NewDeviceService(devices).AuthenticateDevice(ctx, library.Library.Username, key)
+		require.ErrorIs(t, err, ErrInvalidDeviceCredential)
+	}
+	for _, key := range []string{device.Password, DeviceKey(device.Password)} {
+		_, err = NewCalibreService(calibre).AuthenticateCalibreLibrary(ctx, device.Device.Username, key)
+		require.ErrorIs(t, err, ErrInvalidCalibreCredential)
+	}
 }
 
 func TestRevokeCalibreLibraryRefusesTheCredentialAtOnceAndIsOwnerScoped(t *testing.T) {
@@ -163,7 +172,7 @@ func TestRevokeCalibreLibraryRefusesTheCredentialAtOnceAndIsOwnerScoped(t *testi
 	svc.now = func() time.Time { return now }
 	cred, err := svc.IssueCalibreLibrary(ctx, "owner-1", "Latin Shelf")
 	require.NoError(t, err)
-	key := DeviceKey(cred.Password)
+	key := cred.Password
 
 	require.ErrorIs(t, svc.RevokeCalibreLibrary(ctx, "someone-else", cred.Library.ID), ErrCalibreLibraryNotFound)
 	require.ErrorIs(t, svc.RevokeCalibreLibrary(ctx, "owner-1", "unknown"), ErrCalibreLibraryNotFound)

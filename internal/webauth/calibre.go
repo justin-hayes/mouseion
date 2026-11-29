@@ -44,7 +44,8 @@ func writeCalibreJSON(w http.ResponseWriter, status int, body any) {
 }
 
 // RequireCalibre authenticates the plugin's X-Auth-User and X-Auth-Key headers
-// (the Device wire key, checked against Calibre libraries only) and exposes
+// (the Calibre library's password itself, checked against Calibre libraries
+// only) and exposes
 // the owner and the Calibre library in context. It never reads or sets the
 // session cookie, and every refusal is the same JSON 401 whatever the cause.
 func RequireCalibre(libraries CalibreAuthenticator, next http.Handler) http.Handler {

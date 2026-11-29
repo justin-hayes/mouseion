@@ -12,8 +12,15 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
 
 - The plugin adds **Send to Mouseion** and **Send as read** to Calibre's
   toolbar menu, acting on the selected books. Settings (address, username,
-  password) come from the plugin's configuration; the wire key is the MD5 hex of
-  the password, as for Devices.
+  password) come from the plugin's configuration. The plugin sends the username
+  and the password itself in `x-auth-user` and `x-auth-key`. Mouseion stores
+  only the SHA-256 of the password and compares the SHA-256 of the received key
+  in constant time.
+- Unlike a Device, a Calibre library sends no MD5: a Device's MD5 key is
+  KOReader's wire format (ADR 0143), and the plugin has no such constraint. The
+  password crosses the tailnet as a Device's MD5 key does (ADR 0009). A Device
+  credential is never accepted as a Calibre library credential, in either form,
+  and the reverse.
 - Sending runs as one Calibre background job, so the GUI stays usable; the job
   can be cancelled from Calibre's jobs list.
 - For each book the plugin sends its UUID, title, authors, languages, the

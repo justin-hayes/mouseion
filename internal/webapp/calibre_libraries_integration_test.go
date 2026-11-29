@@ -71,7 +71,7 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	require.Equal(t, http.StatusOK, added.Code)
 	username := regexp.MustCompile(`id="calibre-username">([^<]+)<`).FindStringSubmatch(added.Body.String())[1]
 	password := regexp.MustCompile(`id="calibre-password">([^<]+)<`).FindStringSubmatch(added.Body.String())[1]
-	key := auth.DeviceKey(password)
+	key := password
 
 	t.Run("a good credential reads the expected plugin version", func(t *testing.T) {
 		response := calibreVersionRequest(t, h, username, key)
@@ -85,11 +85,13 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 		deviceCredential, err := devices.IssueDevice(ctx, alice.ID, "Palma")
 		require.NoError(t, err)
 		tests := []struct{ name, username, key string }{
-			{"wrong key", username, auth.DeviceKey("wrong")},
+			{"wrong key", username, "wrong"},
+			{"the Device-style MD5 key", username, auth.DeviceKey(password)},
 			{"unknown user", "nobody-abcd", key},
 			{"no headers", "", ""},
 			{"a Device credential", deviceCredential.Device.Username, auth.DeviceKey(deviceCredential.Password)},
-			{"account password", alice.Username, auth.DeviceKey("alice-password")},
+			{"a Device password", deviceCredential.Device.Username, deviceCredential.Password},
+			{"account password", alice.Username, "alice-password"},
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
@@ -108,9 +110,11 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("a Calibre credential is refused on every device route", func(t *testing.T) {
-		response := kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", username, key, "")
-		assert.Equal(t, http.StatusUnauthorized, response.Code)
-		assert.JSONEq(t, kosyncUnauthorized, response.Body.String())
+		for _, deviceKey := range []string{key, auth.DeviceKey(password)} {
+			response := kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", username, deviceKey, "")
+			assert.Equal(t, http.StatusUnauthorized, response.Code)
+			assert.JSONEq(t, kosyncUnauthorized, response.Body.String())
+		}
 	})
 
 	t.Run("Calibre credentials open no web page", func(t *testing.T) {

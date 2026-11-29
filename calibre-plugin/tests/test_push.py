@@ -1,5 +1,4 @@
 import email
-import hashlib
 import io
 import json
 import urllib.error
@@ -116,17 +115,7 @@ def test_sending_posts_to_the_books_endpoint_with_the_credential_headers(tmp_pat
     assert seen[0].full_url == "http://mouseion.example/calibre/v1/books"
     assert seen[0].get_method() == "POST"
     assert seen[0].get_header("X-auth-user") == "library"
-    assert seen[0].get_header("X-auth-key") == SETTINGS.key
-
-
-def test_the_credential_key_is_the_md5_of_the_password(tmp_path):
-    urlopen, seen = _answering({"result": "added"})
-
-    send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
-
-    expected = hashlib.md5(b"secret", usedforsecurity=False).hexdigest()
-    assert seen[0].get_header("X-auth-key") == expected
-    assert expected != "secret"
+    assert seen[0].get_header("X-auth-key") == "secret", "the key is the password itself, not an MD5 of it"
 
 
 @pytest.mark.parametrize("reason", sorted(REFUSALS))
