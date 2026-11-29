@@ -23,8 +23,9 @@ const (
 
 // contractHarness runs the shared store contracts against the in-memory store.
 type contractHarness struct {
-	store *Store
-	books int
+	store   *Store
+	books   int
+	devices int
 }
 
 func newContractHarness(*testing.T) storecontract.Harness {
@@ -196,6 +197,7 @@ func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { ret
 func (h *contractHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *contractHarness) Positions() storecontract.PositionStore          { return h }
+func (h *contractHarness) Kosync() storecontract.KosyncProgressStore       { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)
@@ -402,4 +404,17 @@ func (h *contractHarness) RecordStudyFluencyResponse(owner string, record domain
 func (h *contractHarness) CountStudyFluencyResponses(owner, contextID string) (int, error) {
 	responses, err := h.store.ListStudyFluencyResponses(context.Background(), owner, contextID)
 	return len(responses), err
+}
+
+func (h *contractHarness) SeedDevice(*testing.T, string) string {
+	h.devices++
+	return fmt.Sprintf("contract-device-%d", h.devices)
+}
+
+func (h *contractHarness) RecordKosyncPush(owner, deviceID string, push domain.KosyncPush, at time.Time) error {
+	return h.store.RecordKosyncPush(context.Background(), owner, deviceID, push, at)
+}
+
+func (h *contractHarness) KosyncProgress(owner, document string) (domain.KosyncProgress, error) {
+	return h.store.KosyncProgress(context.Background(), owner, document)
 }

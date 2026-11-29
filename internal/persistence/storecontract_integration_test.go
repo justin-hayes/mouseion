@@ -103,6 +103,7 @@ func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { ret
 func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *postgresHarness) Positions() storecontract.PositionStore          { return h }
+func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore       { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
@@ -481,4 +482,20 @@ func (h *postgresHarness) RecordStudyFluencyResponse(owner string, record domain
 func (h *postgresHarness) CountStudyFluencyResponses(owner, contextID string) (int, error) {
 	responses, err := h.store.ListStudyFluencyResponses(h.ctx, owner, contextID)
 	return len(responses), err
+}
+
+func (h *postgresHarness) SeedDevice(t *testing.T, owner string) string {
+	t.Helper()
+	h.books++
+	device, err := h.store.CreateDevice(h.ctx, owner, "Contract device", fmt.Sprintf("contract-device-%d", h.books), "key-hash")
+	require.NoError(t, err)
+	return device.ID
+}
+
+func (h *postgresHarness) RecordKosyncPush(owner, deviceID string, push domain.KosyncPush, at time.Time) error {
+	return h.store.RecordKosyncPush(h.ctx, owner, deviceID, push, at)
+}
+
+func (h *postgresHarness) KosyncProgress(owner, document string) (domain.KosyncProgress, error) {
+	return h.store.KosyncProgress(h.ctx, owner, document)
 }

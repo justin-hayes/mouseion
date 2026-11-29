@@ -1,6 +1,9 @@
 package webauth
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+)
 
 // KosyncPrefix is where the kosync protocol is mounted on the outer mux.
 const KosyncPrefix = "/kosync"
@@ -9,10 +12,17 @@ const KosyncPrefix = "/kosync"
 // It is mounted outside the session-authenticated mux: it carries no CSRF
 // token and no cookie, only KOReader's own headers. A missing or different
 // Accept header is served, not refused (ADR 0143).
-func NewKosync(devices DeviceAuthenticator) http.Handler {
+func NewKosync(devices DeviceAuthenticator, progress KosyncProgressStore) http.Handler {
+	return newKosync(devices, progress, time.Now)
+}
+
+func newKosync(devices DeviceAuthenticator, progress KosyncProgressStore, now func() time.Time) http.Handler {
+	k := kosyncProgress{store: progress, now: now}
 	mux := http.NewServeMux()
 	mux.Handle("GET /users/auth", RequireDevice(devices, http.HandlerFunc(kosyncAuth)))
 	mux.HandleFunc("POST /users/create", kosyncRegister)
+	mux.Handle("PUT /syncs/progress", RequireDevice(devices, http.HandlerFunc(k.putProgress)))
+	mux.Handle("GET /syncs/progress/{document}", RequireDevice(devices, http.HandlerFunc(k.getProgress)))
 	return http.StripPrefix(KosyncPrefix, mux)
 }
 
