@@ -28,7 +28,7 @@ func (s *PostgresStore) ListVocabularyBrowsePage(ctx context.Context, owner, lan
 		return domain.VocabularyBrowsePage{}, err
 	}
 	rows.Close()
-	if err := markLookedUpWords(ctx, s.queries(), owner, language, queryParams.CurrentBookID, &result); err != nil {
+	if err := markLookedUpWords(ctx, s.pool, owner, language, queryParams.CurrentBookID, &result); err != nil {
 		return domain.VocabularyBrowsePage{}, err
 	}
 	return result, nil

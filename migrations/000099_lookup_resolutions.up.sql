@@ -48,3 +48,20 @@ CREATE TABLE public.lookup_resolutions (
         END)
 );
 CREATE INDEX lookup_resolutions_run_idx ON public.lookup_resolutions (analysis_run_id);
+
+-- The Lookups the resolve job still has to try, the one definition of "pending"
+-- every queue, sweep and job reads. A Lookup is pending when its digest is
+-- linked to a Book and it has no resolution, a resolution made against another
+-- analysis than the Book's current one (stale), or a resolution that waited for
+-- something that may have arrived since: a link, the Book's text or its analysis
+-- (no_link, no_text, no_analysis). current_run_id is the Book's current
+-- completed analysis, NULL when it has none.
+CREATE VIEW public.lookups_to_resolve AS
+SELECT l.owner_id, l.id AS lookup_id, k.book_id, cai.analysis_run_id AS current_run_id, l.received_at
+  FROM public.lookups l
+  JOIN public.document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  LEFT JOIN public.current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN public.lookup_resolutions r ON r.lookup_id = l.id
+ WHERE r.lookup_id IS NULL
+    OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id
+    OR r.reason IN ('no_link', 'no_text', 'no_analysis');

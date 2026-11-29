@@ -472,13 +472,17 @@ func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest stri
 	h.store.kosyncProgress[key] = doc
 }
 
-func (h *contractHarness) SeedBookAnalysis(_ *testing.T, _, bookID string) {
+func (h *contractHarness) SeedBookAnalysis(_ *testing.T, owner, bookID string) {
 	h.store.mu.Lock()
-	defer h.store.mu.Unlock()
+	analysed := h.store.analysisGenerationLocked(owner, bookID) > 0
 	for i, book := range h.store.books {
 		if book.BookID == bookID {
 			h.store.books[i].Signals = analyzedSignals
 		}
+	}
+	h.store.mu.Unlock()
+	if analysed {
+		h.store.SeedReanalysis(owner, bookID) // another analysis of an analysed Book
 	}
 }
 

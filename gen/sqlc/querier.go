@@ -66,9 +66,9 @@ type Querier interface {
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
 	CorpusOwned(ctx context.Context, arg CorpusOwnedParams) (bool, error)
-	// How many of one Book's linked Lookups have no resolution against the Book's
-	// current analysis, and when the latest arrived: the revision the publication
-	// of an analysis queues the Book's resolution under.
+	// How many of one Book's Lookups are pending (the lookups_to_resolve view), and
+	// when the latest arrived: the revision a write queues the Book's resolution
+	// under.
 	CountBookLookupsToResolve(ctx context.Context, arg CountBookLookupsToResolveParams) (CountBookLookupsToResolveRow, error)
 	// The Books in the Corpus whose Idiom counts are not ready for their current
 	// analysis, the builder version and the idiom index version, so they add
@@ -460,15 +460,14 @@ type Querier interface {
 	// The Lookups of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis, newest first. A
 	// resolution made against another analysis is stale and is not joined, so its
-	// Lookup reads as not tried yet. A resolved Lookup carries its occurrence's
+	// Lookup reads as not tried yet. A "no text" resolution reads as "no analysis"
+	// once the Book has text. A resolved Lookup carries its occurrence's
 	// analyzer facts and any learner decision on it, so the caller applies
 	// confirmed corrections and exclusions when it shows the Lookups. The caller
 	// asks for one row more than a page to know whether another page follows.
 	ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error)
-	// The Lookups of the Book's linked digests that have no resolution against the
-	// analysis (the Book's current completed analysis, NULL when it has none). A
-	// resolution of no link, no text or no analysis is made again: the Book's text
-	// may have arrived since.
+	// The Book's Lookups that are pending (the lookups_to_resolve view): none yet,
+	// stale, or waiting for a link, the text or an analysis that may have arrived.
 	ListBookLookupsToResolve(ctx context.Context, arg ListBookLookupsToResolveParams) ([]ListBookLookupsToResolveRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The occurrence each of the Book's Lookups resolved to against the Book's
@@ -480,14 +479,10 @@ type Querier interface {
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.
 	ListBooksCarryingDocumentDigest(ctx context.Context, arg ListBooksCarryingDocumentDigestParams) ([]string, error)
-	// The Books with a linked Lookup that has no resolution against the Book's
-	// current analysis: the work the resolve job has not done yet.
+	// The Books with a pending Lookup (the lookups_to_resolve view), with how many
+	// there are and when the latest arrived: a revision that changes when another
+	// Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
-	// The Books the owner's Document digests are linked to that have a linked
-	// Lookup with no resolution against the Book's current analysis, with how many
-	// such Lookups there are and when the latest arrived: a revision that changes
-	// when another Lookup arrives or the Book's analysis changes.
-	ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]ListBooksWithLookupsToResolveOfDigestsRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)

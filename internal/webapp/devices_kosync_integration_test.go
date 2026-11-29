@@ -67,7 +67,7 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 	// The outer mux of cmd/server: /kosync/ beside the session-authenticated web app.
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
-	h.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store, nil))
+	h.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store))
 	h.Handle("/", web)
 
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")

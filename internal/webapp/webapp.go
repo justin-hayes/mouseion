@@ -242,13 +242,6 @@ type SourceStructureUpdates interface {
 	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (analysis.Handle, error)
 }
 
-// LookupResolution queues the resolution of a Book's Lookups when a Document
-// link is made, so the Lookups of a digest tie to the Book's text. A nil seam
-// queues nothing.
-type LookupResolution interface {
-	EnqueueLookupResolution(ctx context.Context, owner string, digests []string) error
-}
-
 // CatalogueSync is the catalogue sync seam. Connection CRUD maintains the River
 // periodic schedule through it without coupling handlers to River or exposing
 // job credentials; the Jobs surface and Library refresh act on sync runs through
@@ -278,9 +271,6 @@ type Services struct {
 	Analysis         Analysis
 	AnalysisUpdates  AnalysisUpdates
 	SourceStructures SourceStructureUpdates
-	// LookupResolution queues the resolution of a Book's Lookups once a manual
-	// Document link is made.
-	LookupResolution LookupResolution
 	// ClassicalPreparation prepares a classical Book when it moves to To Read.
 	ClassicalPreparation ClassicalPreparation
 	// EPUBAcquisition enqueues the durable download and import an EPUB Book

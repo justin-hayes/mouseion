@@ -218,12 +218,14 @@ func lookupScenarios() []Scenario {
 
 			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
 			require.NoError(t, err)
-			reasons := map[string]domain.LookupUnresolvedReason{}
+			resolutions := map[string]domain.LookupResolution{}
 			for _, l := range page.Lookups {
-				assert.True(t, l.Resolution.Tried)
-				reasons[l.Word] = l.Resolution.Reason
+				resolutions[l.Word] = l.Resolution
 			}
-			assert.Equal(t, map[string]domain.LookupUnresolvedReason{"fehlt": domain.LookupNotFound, "Text": domain.LookupAmbiguous}, reasons)
+			assert.Equal(t, map[string]domain.LookupResolution{
+				"fehlt": {Tried: true, Reason: domain.LookupNotFound},
+				"Text":  {Tried: true, Reason: domain.LookupAmbiguous},
+			}, resolutions)
 		},
 	}, {
 		Name: "a Lookup resolved before the Book was analysed is stale once it is, and resolves again against the analysis",
@@ -243,6 +245,41 @@ func lookupScenarios() []Scenario {
 			// The context is not in the Book's text, so the Lookup is now not found
 			// rather than kept as it was.
 			assert.Equal(t, domain.LookupResolution{Tried: true, Reason: domain.LookupNotFound}, bookLookup(t, h, owner, bookID).Resolution)
+		},
+	}, {
+		Name: "a context found once resolves to its sentence and the word's identity",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}, {SpineIndex: 1}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			found := domain.Lookup{Digest: kosyncDigest, Word: "item-1", Selection: "item-1", ContextBefore: "Text of", LookedUpAt: positionEpoch}
+			recordLookups(t, h, owner, device, found)
+
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+
+			assert.Equal(t, domain.LookupResolution{
+				Tried: true, Resolved: true,
+				Sentence: domain.LookupSentence{Before: "Text of ", Surface: "item-1"},
+				Identity: &domain.LookupIdentity{Language: Language, CanonicalLemma: "item-1", UPOS: "NOUN"},
+			}, bookLookup(t, h, owner, bookID).Resolution)
+		},
+	}, {
+		Name: "a resolution made against one analysis is stale after the Book is analysed again, and resolves against the new one",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			recordLookups(t, h, owner, device, domain.Lookup{Digest: kosyncDigest, Word: "item-0", ContextBefore: "Text of", LookedUpAt: positionEpoch})
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+			require.True(t, bookLookup(t, h, owner, bookID).Resolution.Resolved)
+
+			h.Seeds().SeedBookAnalysis(t, owner, bookID) // analysis B replaces analysis A
+
+			assert.Equal(t, domain.LookupResolution{}, bookLookup(t, h, owner, bookID).Resolution, "a resolution against analysis A is not shown")
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+			assert.True(t, bookLookup(t, h, owner, bookID).Resolution.Resolved, "it resolves again against analysis B")
 		},
 	}, {
 		Name: "unlinking clears the Lookups' resolutions and relinking to another Book resolves them against it",

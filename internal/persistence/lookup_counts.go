@@ -6,7 +6,6 @@ import (
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // lookedUpIdentity keys a count the way a word-list row is keyed.
@@ -19,26 +18,26 @@ type lookedUpIdentity struct{ upos, lemma, discriminator string }
 // for nothing. It reads once for the whole page, never per word, and leaves the
 // page alone while its counts are not ready, so a word list that is withheld
 // shows no marks.
-func markLookedUpWords(ctx context.Context, q *sqlcgen.Queries, owner, language, bookID string, page *domain.VocabularyBrowsePage) error {
+func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bookID string, page *domain.VocabularyBrowsePage) error {
 	if bookID == "" || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
 		return nil
 	}
-	rows, err := q.ListBookResolvedLookupOccurrences(ctx, sqlcgen.ListBookResolvedLookupOccurrencesParams{Owner: owner, Book: bookID})
+	rows, err := sqlcgen.New(db).ListBookResolvedLookupOccurrences(ctx, sqlcgen.ListBookResolvedLookupOccurrencesParams{Owner: owner, Book: bookID})
 	if err != nil {
 		return fmt.Errorf("read the Lookups of Book %s by word: %w", bookID, err)
 	}
+	structure, err := bookLookupStructure(ctx, db, owner, bookID)
+	if err != nil {
+		return err
+	}
 	counts := make(map[lookedUpIdentity]int64, len(rows))
 	for _, row := range rows {
-		var decision *selection.OccurrenceDecision
-		switch {
-		case row.Excluded:
-			decision = &selection.OccurrenceDecision{Excluded: true}
-		case row.CorrectedLemma != "":
-			decision = &selection.OccurrenceDecision{Lemma: row.CorrectedLemma}
-		}
-		identity, eligible := selection.Effective(selection.DefaultConfig(""), row.Language,
-			selection.OccurrenceFact{Lemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency, LexicalDiscriminator: row.LexicalDiscriminator}, decision)
-		if eligible && identity.Language == language {
+		identity := lookupIdentity(structure, lookupOccurrence{
+			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
+			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
+		})
+		if identity != nil && identity.Language == language {
 			counts[lookedUpIdentity{identity.UPOS, identity.CanonicalLemma, identity.LexicalDiscriminator}]++
 		}
 	}

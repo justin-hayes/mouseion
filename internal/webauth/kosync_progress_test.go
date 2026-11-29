@@ -165,22 +165,3 @@ func TestKosyncProgressStoreFailureIsA500(t *testing.T) {
 		assert.JSONEq(t, `{"code":2000,"message":"Unknown server error."}`, w.Body.String())
 	}
 }
-
-func TestKosyncPushQueuesTheResolutionOfItsDocumentsLookups(t *testing.T) {
-	resolver := &fakeResolver{}
-	h := newKosync(fakeDevices{}, &fakeProgress{}, func() time.Time { return pushClock }, WithLookupResolver(resolver))
-
-	w := kosyncProgressRequest(h, http.MethodPut, "/kosync/syncs/progress", "good", goodPush)
-
-	require.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "owner", resolver.owner)
-	assert.Equal(t, [][]string{{"0123456789abcdef0123456789abcdef"}}, resolver.digests)
-}
-
-func TestKosyncPushSucceedsWhenQueueingTheResolutionFails(t *testing.T) {
-	h := newKosync(fakeDevices{}, &fakeProgress{}, func() time.Time { return pushClock }, WithLookupResolver(&fakeResolver{err: errors.New("queue down")}))
-
-	w := kosyncProgressRequest(h, http.MethodPut, "/kosync/syncs/progress", "good", goodPush)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-}
