@@ -110,6 +110,20 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   (a manual entry is cut off instead), and it keeps KOReader's progress string.
   A device report never supplies the remembered page count.
   Nothing here changes disposition, the Current reading or Reading history.
+- **Chapter.** When the latest report is a device report, Book detail adds "in
+  <chapter>" between the percentage and the source wording ("43% · in Zweites
+  Kapitel · from Palma, 2 hours ago"). The chapter is worked out each time Book
+  detail is read and is never stored; Reading's list entries never load it. It
+  appears only when the report's Document digest equals the Document digest of
+  the content revision the Book's current analysis was built from, and the
+  report's progress is a KOReader xpointer into a spine item
+  (`/body/DocFragment[N]/…`, N counted from 1) that has a unit in that
+  analysis's text. Navigation, non-linear, non-XHTML and empty spine items have
+  no unit, so a position in one shows no chapter. A front or back matter unit
+  still anchors. A unit titled only by its manifest ID reads "section N of M",
+  N being its place among the analysis's units in reading order and M their
+  number. A manual report, a report for another file than the analysed one, a
+  Book with no analysis and a position outside the text add nothing.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision

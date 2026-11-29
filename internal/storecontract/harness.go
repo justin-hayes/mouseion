@@ -12,6 +12,7 @@ package storecontract
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -64,6 +65,52 @@ type BookSeed struct {
 	// ingest matches the Book by, so a removed Book can be restored through
 	// ResolveOrCreateBookForAcquisition.
 	SourceIdentifier string
+	// Text is the analysed text the Book's current analysis was built from. Nil
+	// is a single unit and no Document digest.
+	Text *BookTextSeed
+}
+
+// BookTextSeed is the analysed text of a seeded Book: the Document digest of
+// its current content revision and the snapshot's units in reading order.
+type BookTextSeed struct {
+	DocumentDigest string
+	Units          []UnitSeed
+}
+
+// UnitSeed is one unit of a seeded Book's text. An empty Title is a unit whose
+// title is only its manifest ID.
+type UnitSeed struct {
+	// SpineIndex is the unit's raw spine position; spine items with no unit
+	// leave gaps.
+	SpineIndex int
+	Title      string
+}
+
+// Extracted lays the seeded units out as a valid snapshot and returns it with
+// its full text, so an adapter can store it.
+func (s BookTextSeed) Extracted() (string, domain.ExtractedUnits) {
+	var fullText []rune
+	units := make([]domain.ExtractedUnit, 0, len(s.Units))
+	for order, seed := range s.Units {
+		manifest := "item-" + strconv.Itoa(seed.SpineIndex)
+		unit := domain.ExtractedUnit{
+			Order: uint64(order), SpineIndex: uint64(seed.SpineIndex), ManifestID: manifest, //nolint:gosec // a seed's small non-negative indexes
+			Title: seed.Title, TitleSource: domain.UnitTitleHeading, Text: "Text of " + manifest, Linear: true,
+			MediaType: "application/xhtml+xml",
+		}
+		unit.ID = domain.EPUBUnitID(unit.SpineIndex, manifest)
+		if seed.Title == "" {
+			unit.Title, unit.TitleSource = manifest, domain.UnitTitleManifestID
+		}
+		if order > 0 {
+			fullText = append(fullText, '\n', '\n')
+		}
+		unit.StartOffset = uint64(len(fullText))
+		fullText = append(fullText, []rune(unit.Text)...)
+		unit.EndOffset = uint64(len(fullText))
+		units = append(units, unit)
+	}
+	return string(fullText), domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: units}
 }
 
 // OccurrenceSeed is one observed token of a Book's analysis. LexicalDiscriminator
@@ -373,6 +420,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
 	scenarios = append(scenarios, positionThinningScenarios()...)
+	scenarios = append(scenarios, readingChapterScenarios()...)
 	scenarios = append(scenarios, kosyncProgressScenarios()...)
 	scenarios = append(scenarios, documentLinkScenarios()...)
 	scenarios = append(scenarios, unlinkedDocumentScenarios()...)

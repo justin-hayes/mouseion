@@ -425,11 +425,14 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , pos.page AS position_page
      , pos.page_count AS position_page_count
      , COALESCE(pos.device_name, '')::text AS position_device_name
+     , COALESCE(pos.progress, '')::text AS position_progress
+     , COALESCE(pos.document_digest, '')::text AS position_document_digest
      , COALESCE(remembered.page_count, 0)::integer AS remembered_page_count
 FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
-    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count, dev.name AS device_name
+    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count, dev.name AS device_name,
+           r.progress, r.document_digest
     FROM reading_position_reports r
     LEFT JOIN devices dev ON dev.owner_id = r.owner_id AND dev.id = r.device_id
     WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
@@ -460,15 +463,17 @@ type GetMyBookDetailParams struct {
 }
 
 type GetMyBookDetailRow struct {
-	MyBooksEvidence     MyBooksEvidence
-	HasReadingPosition  bool
-	PositionFraction    float64
-	PositionSource      string
-	PositionRecordedAt  time.Time
-	PositionPage        pgtype.Int4
-	PositionPageCount   pgtype.Int4
-	PositionDeviceName  string
-	RememberedPageCount int
+	MyBooksEvidence        MyBooksEvidence
+	HasReadingPosition     bool
+	PositionFraction       float64
+	PositionSource         string
+	PositionRecordedAt     time.Time
+	PositionPage           pgtype.Int4
+	PositionPageCount      pgtype.Int4
+	PositionDeviceName     string
+	PositionProgress       string
+	PositionDocumentDigest string
+	RememberedPageCount    int
 }
 
 // The Reading position and the remembered page count load here, in the same
@@ -514,6 +519,8 @@ func (q *Queries) GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams
 		&i.PositionPage,
 		&i.PositionPageCount,
 		&i.PositionDeviceName,
+		&i.PositionProgress,
+		&i.PositionDocumentDigest,
 		&i.RememberedPageCount,
 	)
 	return i, err

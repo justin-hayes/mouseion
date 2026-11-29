@@ -213,6 +213,10 @@ type Querier interface {
 	// The run's syntax state, its corpus and its language. A run with no corpus
 	// yet has nothing to build from.
 	GetConstructionRunSource(ctx context.Context, arg GetConstructionRunSourceParams) (GetConstructionRunSourceRow, error)
+	// The chapter a Device position points into is derived on the Book detail read
+	// only, from the Document digest of the content revision the Book's analysis was
+	// built from and that snapshot's units. Nothing here is stored.
+	GetContentRevisionDocumentDigest(ctx context.Context, arg GetContentRevisionDocumentDigestParams) (string, error)
 	GetCorpus(ctx context.Context, arg GetCorpusParams) (GetCorpusRow, error)
 	GetCurrentAnalysisOccurrenceEvidence(ctx context.Context, arg GetCurrentAnalysisOccurrenceEvidenceParams) (GetCurrentAnalysisOccurrenceEvidenceRow, error)
 	// The current, non-withdrawn Reading unit a catalog Add names, with the Work
@@ -441,6 +445,7 @@ type Querier interface {
 	// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
 	// connection, locked. A Book appears once per connection that names it.
 	ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error)
+	ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapterUnitsForSnapshotParams) ([]ListChapterUnitsForSnapshotRow, error)
 	// The owner's confirmed Document links with the Book's title and the Device of
 	// the digest's last push, oldest link first.
 	ListConfirmedDocumentLinks(ctx context.Context, owner string) ([]ListConfirmedDocumentLinksRow, error)

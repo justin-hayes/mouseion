@@ -3,10 +3,12 @@ package persistence
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
@@ -49,6 +51,68 @@ func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) 
 		position.Place = &domain.PagePlace{Page: int(row.PositionPage.Int32), Count: int(row.PositionPageCount.Int32)}
 	}
 	book.ReadingPosition = &position
+}
+
+// attachReadingChapter derives the chapter the Book's latest Device report
+// points into and sets it, or its refusal, on the Reading position. It runs on
+// the Book detail read only, so the lists never load an anchor. The text read
+// is the Book's analysis in effect; its units are loaded only when the report
+// is for that very file.
+func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) error {
+	position := book.ReadingPosition
+	if position == nil || position.Source != domain.PositionSourceProgressSync {
+		return nil
+	}
+	report := domain.ChapterReport{Source: position.Source, Digest: row.PositionDocumentDigest, Progress: row.PositionProgress}
+	var text *domain.ChapterText
+	if book.Acquired != nil && book.Classification().AnalysisInEffect() {
+		analysed, err := s.chapterText(ctx, owner, book.Acquired.Source, report.Digest)
+		if err != nil {
+			return err
+		}
+		text = &analysed
+	}
+	chapter, refusal := domain.AnchorChapter(report, text)
+	if refusal == nil {
+		position.Chapter = &chapter
+		return nil
+	}
+	reason, ok := errors.AsType[domain.ChapterRefusalError](refusal)
+	if !ok {
+		return refusal
+	}
+	position.ChapterRefusal = reason
+	return nil
+}
+
+// chapterText is the analysed text of the Book's source the report is read
+// against: carrying no units when the report's digest is not the analysed
+// revision's, since they could not anchor it.
+func (s *PostgresStore) chapterText(ctx context.Context, owner string, source domain.SourceMaterial, reportDigest string) (domain.ChapterText, error) {
+	if source.ContentRevisionID == "" || source.ContentSnapshotID == "" {
+		return domain.ChapterText{}, nil
+	}
+	digest, err := s.queries().GetContentRevisionDocumentDigest(ctx, sqlcgen.GetContentRevisionDocumentDigestParams{Owner: owner, Revision: source.ContentRevisionID})
+	if err != nil {
+		return domain.ChapterText{}, err
+	}
+	text := domain.ChapterText{DocumentDigest: digest}
+	if digest == "" || digest != reportDigest {
+		return text, nil
+	}
+	rows, err := s.queries().ListChapterUnitsForSnapshot(ctx, sqlcgen.ListChapterUnitsForSnapshotParams{Owner: owner, Snapshot: source.ContentSnapshotID})
+	if err != nil {
+		return domain.ChapterText{}, err
+	}
+	for _, row := range rows {
+		order, orderErr := checked.Uint64FromInt64(row.UnitOrder)
+		spine, spineErr := checked.Uint64FromInt64(row.SpineIndex)
+		if err := errors.Join(orderErr, spineErr); err != nil {
+			return domain.ChapterText{}, fmt.Errorf("invalid unit position: %w", err)
+		}
+		text.Units = append(text.Units, domain.ExtractedUnit{ID: row.UnitID, Order: order, SpineIndex: spine, Title: row.Title, TitleSource: row.TitleSource})
+	}
+	return text, nil
 }
 
 // WithdrawManualPosition deletes the Book's latest Position report when it is

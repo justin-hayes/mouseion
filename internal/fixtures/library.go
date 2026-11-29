@@ -56,11 +56,13 @@ func (s *Store) GetBookDetail(_ context.Context, owner, id string) (domain.MyBoo
 	books := s.myBooksForOwner(owner)
 	for _, book := range books {
 		if book.Book.ID == id {
+			s.attachReadingChapterLocked(&book)
 			return book, nil
 		}
 	}
 	for _, book := range books {
 		if book.Acquired != nil && book.Acquired.Source.ID == id {
+			s.attachReadingChapterLocked(&book)
 			return book, nil
 		}
 	}
