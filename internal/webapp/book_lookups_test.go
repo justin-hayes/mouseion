@@ -77,6 +77,13 @@ func TestBookDetailBoundsTheLookupsOffsetAndExplainsAnEmptyPage(t *testing.T) {
 	assert.NotContains(t, first.Body.String(), `id="book-detail-lookups"`, "a Book with no Lookups shows no section")
 }
 
+// bookLookupOf is a Device's Lookup with its resolution.
+func bookLookupOf(word, selection, before, after string, resolution domain.LookupResolution) domain.BookLookup {
+	lookup := domain.BookLookup{DeviceName: "Palma", Resolution: resolution}
+	lookup.Word, lookup.Selection, lookup.ContextBefore, lookup.ContextAfter = word, selection, before, after
+	return lookup
+}
+
 func lookupBodyFor(t *testing.T, lookups ...domain.BookLookup) string {
 	t.Helper()
 	stub := &lookupsStub{page: domain.BookLookupsPage{Lookups: lookups}}
@@ -87,15 +94,11 @@ func lookupBodyFor(t *testing.T, lookups ...domain.BookLookup) string {
 }
 
 func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
-	body := lookupBodyFor(t, domain.BookLookup{
-		Lookup:     domain.Lookup{Word: "Eingehen", Selection: "einzugehen", ContextBefore: "raw before", ContextAfter: "raw after"},
-		DeviceName: "Palma",
-		Resolution: domain.LookupResolution{
-			Tried: true, Resolved: true,
-			Sentence: domain.LookupSentence{Before: "Es ist schwer, darauf ", Surface: "einzugehen", After: " und zu schweigen."},
-			Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "eingehen", UPOS: "VERB"},
-		},
-	})
+	body := lookupBodyFor(t, bookLookupOf("Eingehen", "einzugehen", "raw before", "raw after", domain.LookupResolution{
+		Tried: true, Resolved: true,
+		Sentence: domain.LookupSentence{Before: "Es ist schwer, darauf ", Surface: "einzugehen", After: " und zu schweigen."},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "eingehen", UPOS: "VERB"},
+	}))
 
 	assert.Contains(t, body, `Es ist schwer, darauf <strong>einzugehen</strong> und zu schweigen.`)
 	assert.Contains(t, body, `data-lookup-resolved-word`)
@@ -106,10 +109,9 @@ func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
 }
 
 func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
-	body := lookupBodyFor(t, domain.BookLookup{
-		Lookup: domain.Lookup{Word: "Berlin"}, DeviceName: "Palma",
-		Resolution: domain.LookupResolution{Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "In ", Surface: "Berlin", After: " regnet es."}},
-	})
+	body := lookupBodyFor(t, bookLookupOf("Berlin", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "In ", Surface: "Berlin", After: " regnet es."},
+	}))
 
 	assert.Contains(t, body, `data-lookup-no-word>no word<`)
 	assert.Contains(t, body, `In <strong>Berlin</strong> regnet es.`)
@@ -127,10 +129,7 @@ func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.reason), func(t *testing.T) {
-			body := lookupBodyFor(t, domain.BookLookup{
-				Lookup: domain.Lookup{Word: "Haus", ContextBefore: "das", ContextAfter: "am See"}, DeviceName: "Palma",
-				Resolution: domain.LookupResolution{Tried: true, Reason: tt.reason},
-			})
+			body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{Tried: true, Reason: tt.reason}))
 
 			assert.Contains(t, body, tt.want)
 			assert.Contains(t, body, `das <strong>Haus</strong> am See`, "the raw strings stay")
@@ -139,7 +138,7 @@ func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
 }
 
 func TestBookLookupsShowALookupNotTriedYetAsItsRawStrings(t *testing.T) {
-	body := lookupBodyFor(t, domain.BookLookup{Lookup: domain.Lookup{Word: "Haus", ContextBefore: "das", ContextAfter: "am See"}, DeviceName: "Palma"})
+	body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{}))
 
 	assert.Contains(t, body, `das <strong>Haus</strong> am See`)
 	assert.NotContains(t, body, "data-lookup-unresolved")

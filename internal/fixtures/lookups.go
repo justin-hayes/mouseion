@@ -108,27 +108,30 @@ func (s *Store) ResolveBookLookups(_ context.Context, owner, bookID string) erro
 		}
 	}
 	for i, stored := range s.lookups {
-		if book, linked := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner != owner || !linked || book != bookID || stored.resolution.Resolved {
+		if linked, ok := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner != owner || !ok || linked != bookID || stored.resolution.Resolved {
 			continue
 		}
-		reason := domain.LookupNotFound
-		switch {
-		case book.Acquired == nil:
-			reason = domain.LookupNoText
-		case !book.Classification().AnalysisInEffect():
-			reason = domain.LookupNoAnalysis
-		default:
-			matches := 0
-			for _, unit := range units {
-				matches += len(unit.Matches(stored.lookup.ContextBefore, stored.lookup.Surface(), stored.lookup.ContextAfter))
-			}
-			if matches > 1 {
-				reason = domain.LookupAmbiguous
-			}
-		}
-		s.lookups[i].resolution = domain.LookupResolution{Tried: true, Reason: reason}
+		s.lookups[i].resolution = domain.LookupResolution{Tried: true, Reason: unresolvedReason(book, units, stored.lookup)}
 	}
 	return nil
+}
+
+// unresolvedReason is why a Lookup of the Book is not resolved.
+func unresolvedReason(book domain.MyBook, units []*domain.LookupText, lookup domain.Lookup) domain.LookupUnresolvedReason {
+	switch {
+	case book.Acquired == nil:
+		return domain.LookupNoText
+	case !book.Classification().AnalysisInEffect():
+		return domain.LookupNoAnalysis
+	}
+	matches := 0
+	for _, unit := range units {
+		matches += len(unit.Matches(lookup.ContextBefore, lookup.Surface(), lookup.ContextAfter))
+	}
+	if matches > 1 {
+		return domain.LookupAmbiguous
+	}
+	return domain.LookupNotFound
 }
 
 // SeedLookupResolution stores the resolution of the owner's Lookup, as the

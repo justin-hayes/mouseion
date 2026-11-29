@@ -5,7 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
 // LookupSpan is where a Lookup's surface sits in a unit's text: rune offsets
@@ -23,7 +23,7 @@ func (l Lookup) Surface() string {
 }
 
 // LookupText is an extracted unit's text prepared for matching Lookups: Unicode
-// normalised (NFC), every run of whitespace one space, typographic apostrophes
+// normalised (NFC), a base character with its combining marks at a time, every run of whitespace one space, typographic apostrophes
 // straight, case kept. It remembers where each normalised character came from,
 // so a match is reported in the original text. Prepare a unit once and match
 // every Lookup against it.
@@ -34,38 +34,39 @@ type LookupText struct {
 	from, to []int
 }
 
-// NewLookupText prepares text for matching.
+// NewLookupText prepares text for matching. Each base character is normalised
+// together with the combining marks that follow it, which is how the polytonic
+// Greek and decomposed umlauts of a source compose.
 func NewLookupText(text string) *LookupText {
 	t := &LookupText{}
 	var b strings.Builder
-	var it norm.Iter
-	it.InitString(norm.NFC, text)
-	original, consumed := 0, 0 // rune offset and byte offset of the segment about to be read
+	runes := []rune(text)
 	spaced := false
-	for !it.Done() {
-		segment := string(it.Next())
-		length := utf8.RuneCountInString(text[consumed:it.Pos()])
-		consumed = it.Pos()
-		for _, r := range segment {
+	for start := 0; start < len(runes); {
+		end := start + 1
+		for end < len(runes) && unicode.IsMark(runes[end]) {
+			end++
+		}
+		for _, r := range canonicalization.NFC(string(runes[start:end])) {
 			switch {
 			case unicode.IsSpace(r):
 				if spaced {
-					t.to[len(t.to)-1] = original + length // the run's one space spans all of it
+					t.to[len(t.to)-1] = end // the run's one space spans all of it
 					continue
 				}
 				spaced = true
 				r = ' '
-			case r == '’':
+			case r == '\u2019':
 				spaced = false
 				r = '\''
 			default:
 				spaced = false
 			}
 			b.WriteRune(r)
-			t.from = append(t.from, original)
-			t.to = append(t.to, original+length)
+			t.from = append(t.from, start)
+			t.to = append(t.to, end)
 		}
-		original += length
+		start = end
 	}
 	t.text = b.String()
 	return t
@@ -75,17 +76,6 @@ func NewLookupText(text string) *LookupText {
 // unit's text, without leading or trailing space.
 func prepareLookupString(s string) string {
 	return strings.TrimSpace(NewLookupText(s).text)
-}
-
-// MatchLookup finds a Lookup's surface in a unit's text by its context and
-// returns where it sits. A Lookup that is not found, or is found more than once,
-// matches nothing. See LookupText.Matches for the rule.
-func MatchLookup(unitText, before, surface, after string) (LookupSpan, bool) {
-	matches := NewLookupText(unitText).Matches(before, surface, after)
-	if len(matches) != 1 {
-		return LookupSpan{}, false
-	}
-	return matches[0], true
 }
 
 // Matches lists every place the surface sits in the text with the Lookup's

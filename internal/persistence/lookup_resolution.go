@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -37,33 +38,21 @@ func (s *PostgresStore) ResolveBookLookups(ctx context.Context, owner, bookID st
 func ResolveBookLookups(ctx context.Context, pool *pgxpool.Pool, owner, bookID string) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		current, err := q.GetBookCurrentAnalysisForLookups(ctx, sqlcgen.GetBookCurrentAnalysisForLookupsParams{Owner: owner, Book: bookID})
-		hasAnalysis := err == nil
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("read the current analysis of Book %s: %w", bookID, err)
-		}
-		lookups, err := q.ListBookLookupsToResolve(ctx, sqlcgen.ListBookLookupsToResolveParams{Owner: owner, Book: bookID, AnalysisRun: nullableUUIDArg(current.AnalysisRunID)})
-		if err != nil {
-			return fmt.Errorf("list the Lookups of Book %s to resolve: %w", bookID, err)
-		}
-		if len(lookups) == 0 {
-			return nil
-		}
-		var results []sqlcgen.PutLookupResolutionParams
-		if hasAnalysis {
-			results, err = resolveAgainstAnalysis(ctx, q, owner, current, lookups)
-		} else {
-			results, err = unresolvedForBookWithoutAnalysis(ctx, q, owner, bookID, lookups)
-		}
+		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
 		if err != nil {
 			return err
 		}
-		again, err := q.GetBookCurrentAnalysisForLookups(ctx, sqlcgen.GetBookCurrentAnalysisForLookupsParams{Owner: owner, Book: bookID})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("verify the current analysis of Book %s: %w", bookID, err)
+		lookups, err := q.ListBookLookupsToResolve(ctx, sqlcgen.ListBookLookupsToResolveParams{Owner: owner, Book: bookID, AnalysisRun: nullableUUIDArg(current.AnalysisRunID)})
+		if err != nil || len(lookups) == 0 {
+			return err
 		}
-		if again.AnalysisRunID != current.AnalysisRunID {
-			return nil
+		results, err := lookupResolutions(ctx, q, owner, bookID, current, hasAnalysis, lookups)
+		if err != nil {
+			return err
+		}
+		again, _, err := currentAnalysisForLookups(ctx, q, owner, bookID)
+		if err != nil || again.AnalysisRunID != current.AnalysisRunID {
+			return err // the analysis changed while this ran: its own run follows
 		}
 		for _, result := range results {
 			if err := q.PutLookupResolution(ctx, result); err != nil {
@@ -72,6 +61,69 @@ func ResolveBookLookups(ctx context.Context, pool *pgxpool.Pool, owner, bookID s
 		}
 		return nil
 	})
+}
+
+// lookupResolutions is the resolution of each Lookup against the Book's current
+// analysis, or without one.
+func lookupResolutions(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, hasAnalysis bool, lookups []sqlcgen.ListBookLookupsToResolveRow) ([]sqlcgen.PutLookupResolutionParams, error) {
+	if hasAnalysis {
+		return resolveAgainstAnalysis(ctx, q, owner, current, lookups)
+	}
+	return unresolvedForBookWithoutAnalysis(ctx, q, owner, bookID, lookups)
+}
+
+// currentAnalysisForLookups reads the Book's current completed analysis, and
+// whether it has one.
+func currentAnalysisForLookups(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (sqlcgen.GetBookCurrentAnalysisForLookupsRow, bool, error) {
+	current, err := q.GetBookCurrentAnalysisForLookups(ctx, sqlcgen.GetBookCurrentAnalysisForLookupsParams{Owner: owner, Book: bookID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sqlcgen.GetBookCurrentAnalysisForLookupsRow{}, false, nil
+	}
+	if err != nil {
+		return sqlcgen.GetBookCurrentAnalysisForLookupsRow{}, false, fmt.Errorf("read the current analysis of Book %s: %w", bookID, err)
+	}
+	return current, true, nil
+}
+
+// LookupResolutionTarget is a Book with Lookups still to resolve. Revision says
+// how many and when the latest arrived, so a Lookup that arrives later is a
+// different target from one already queued.
+type LookupResolutionTarget struct {
+	OwnerID, BookID string
+	Revision        string
+}
+
+func lookupResolutionRevision(pending int64, latest time.Time) string {
+	return fmt.Sprintf("%d@%d", pending, latest.UnixNano())
+}
+
+// ListBooksWithLookupsToResolveOfDigests lists the Books the owner's Document
+// digests are linked to that have a linked Lookup with no resolution against the
+// Book's current analysis.
+func ListBooksWithLookupsToResolveOfDigests(ctx context.Context, pool *pgxpool.Pool, owner string, digests []string) ([]LookupResolutionTarget, error) {
+	rows, err := sqlcgen.New(pool).ListBooksWithLookupsToResolveOfDigests(ctx, sqlcgen.ListBooksWithLookupsToResolveOfDigestsParams{Owner: owner, Digests: digests})
+	if err != nil {
+		return nil, fmt.Errorf("find the Books of Lookup documents: %w", err)
+	}
+	targets := make([]LookupResolutionTarget, len(rows))
+	for i, row := range rows {
+		targets[i] = LookupResolutionTarget{OwnerID: owner, BookID: row.BookID, Revision: lookupResolutionRevision(row.Pending, row.Latest)}
+	}
+	return targets, nil
+}
+
+// ListBooksWithLookupsToResolve lists every Book with a linked Lookup that has no
+// resolution against the Book's current analysis.
+func ListBooksWithLookupsToResolve(ctx context.Context, pool *pgxpool.Pool) ([]LookupResolutionTarget, error) {
+	rows, err := sqlcgen.New(pool).ListBooksWithLookupsToResolve(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find Books with Lookups to resolve: %w", err)
+	}
+	targets := make([]LookupResolutionTarget, len(rows))
+	for i, row := range rows {
+		targets[i] = LookupResolutionTarget{OwnerID: row.OwnerID, BookID: row.BookID, Revision: lookupResolutionRevision(row.Pending, row.Latest)}
+	}
+	return targets, nil
 }
 
 // unresolvedForBookWithoutAnalysis is the resolution of every Lookup of a Book

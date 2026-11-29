@@ -4,14 +4,35 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/text/unicode/norm"
 )
+
+// The same Greek, composed (NFC) and written as base letters and combining
+// accents (NFD): the analysed text and KOReader's selection may differ so.
+const (
+	greekComposed   = "ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν."
+	greekDecomposed = "ε\u0313ν α\u0313ρχη\u0342\u0345 η\u0313\u0342ν ο\u0314 λο\u0301γος, κα\u03b9\u0300 ο\u0314 λο\u0301γος η\u0313\u0342ν προ\u0301ς το\u0300ν θεο\u0301ν."
+)
+
+// greekDecomposedBefore is the decomposed text before "λόγος,".
+const greekDecomposedBefore = "ε\u0313ν α\u0313ρχη\u0342\u0345 η\u0313\u0342ν ο\u0314"
 
 // spanText is the text a span selects from the original text, by rune offsets.
 func spanText(text string, span LookupSpan) string {
 	return string([]rune(text)[span.Start:span.End])
+}
+
+// matchLookup is the one place a Lookup's context sits in text, or no match when
+// it is found nowhere or more than once.
+func matchLookup(text, before, surface, after string) (LookupSpan, bool) {
+	matches := NewLookupText(text).Matches(before, surface, after)
+	if len(matches) != 1 {
+		return LookupSpan{}, false
+	}
+	return matches[0], true
 }
 
 func TestMatchLookup(t *testing.T) {
@@ -41,44 +62,43 @@ func TestMatchLookup(t *testing.T) {
 		{"context must start at a word", "Ein Haus am See.", "n Haus", "am", "See.", ""},
 		{"italian elision keeps the apostrophe", "Il fascino dell'arte antica è grande.", "Il fascino", "dell'", "arte antica è grande.", "dell'"},
 		{"a typographic apostrophe matches a straight one", "Il fascino dell’arte antica è grande.", "Il fascino", "dell'", "arte antica è grande.", "dell’"},
-		{"polytonic greek", "ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν.", "ἐν ἀρχῇ ἦν ὁ", "λόγος,", "καὶ ὁ λόγος ἦν πρὸς τὸν θεόν.", "λόγος,"},
-		{"decomposed greek matches the composed text", "ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ", "ἐν ἀρχῇ ἦν ὁ", "λόγος,", "καὶ ὁ", "λόγος,"},
-		{"composed context matches decomposed text", "ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ", "ἐν ἀρχῇ ἦν ὁ", "λόγος,", "καὶ ὁ", "λόγος,"},
+		{"polytonic greek", greekComposed, "ἐν ἀρχῇ ἦν ὁ", "λόγος,", "καὶ ὁ λόγος ἦν πρὸς τὸν θεόν.", "λόγος,"},
+		{"decomposed greek matches the composed text", greekDecomposed, "ἐν ἀρχῇ ἦν ὁ", "λόγος,", "καὶ ὁ", "λόγος,"},
+		{"composed text matches a decomposed selection", greekComposed, greekDecomposedBefore, "λο\u0301γος,", "κα\u03b9\u0300 ο\u0314", "λόγος,"},
 		{"an empty surface is no match", "Das Haus.", "Das", "  ", ".", ""},
 		{"a surface that is not in the text is no match", "Das Haus.", "Das", "Boot", ".", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			text := norm.NFC.String(tt.text)
-			switch tt.name {
-			case "decomposed greek matches the composed text":
-				text = nfd(text)
-			case "composed context matches decomposed text":
-				tt.before, tt.surface, tt.after = nfd(tt.before), nfd(tt.surface), nfd(tt.after)
-			}
+			text := tt.text
 
-			span, ok := MatchLookup(text, tt.before, tt.surface, tt.after)
+			span, ok := matchLookup(text, tt.before, tt.surface, tt.after)
 
 			if tt.want == "" {
 				assert.False(t, ok, "matched %q", spanText(text, span))
 				return
 			}
 			require.True(t, ok)
-			assert.Equal(t, norm.NFC.String(tt.want), norm.NFC.String(spanText(text, span)), "the span is in the original text, whatever its form")
+			assert.Equal(t, canonicalization.NFC(tt.want), canonicalization.NFC(spanText(text, span)), "the span is in the original text, whatever its form")
 		})
 	}
 }
 
 func TestMatchLookupSpansAreRuneOffsetsIntoTheOriginalText(t *testing.T) {
-	// A German umlaut and a Greek combining accent before the match, whitespace
-	// that collapses, and a decomposed letter: offsets count the original runes.
-	text := "Über  die Brücke\n\ngeht ἔν ὁ Mann zum Haus."
-	span, ok := MatchLookup(text, "ὁ", "Mann", "zum Haus.")
+	// A German umlaut, whitespace that collapses and a Greek letter written as a
+	// base and a combining accent come before the match: offsets count the
+	// original runes, not bytes and not the normalised text.
+	text := "Über  die Brücke\n\ngeht ε\u0301ν ὁ Mann zum Haus."
+	byteOffset := strings.Index(text, "Mann")
+	require.Positive(t, byteOffset)
+	runeOffset := len([]rune(text[:byteOffset]))
+	require.Greater(t, byteOffset, runeOffset, "the text has multi-byte runes before the match")
+
+	span, ok := matchLookup(text, "ὁ", "Mann", "zum Haus.")
 
 	require.True(t, ok)
 	assert.Equal(t, "Mann", spanText(text, span))
-	assert.Equal(t, len([]rune(text[:strings.Index(text, "Mann")])), span.Start, "rune offset, not byte offset")
-	assert.Equal(t, span.Start+4, span.End)
+	assert.Equal(t, LookupSpan{Start: runeOffset, End: runeOffset + 4}, span)
 }
 
 func TestLookupTextMatchesListsEveryMatch(t *testing.T) {
@@ -94,5 +114,3 @@ func TestLookupSurfaceIsTheSelectionElseTheWord(t *testing.T) {
 	assert.Equal(t, "Eingehen", Lookup{Word: "Eingehen"}.Surface())
 	assert.Equal(t, "Eingehen", Lookup{Word: "Eingehen", Selection: "  "}.Surface())
 }
-
-func nfd(s string) string { return norm.NFD.String(s) }

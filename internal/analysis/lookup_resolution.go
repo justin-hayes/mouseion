@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
@@ -55,18 +53,38 @@ func (w *LookupResolutionWorker) Work(ctx context.Context, job *river.Job[Lookup
 // linked to no Book queues nothing: its Lookups wait for the link, which queues
 // the resolution itself. It is cheap when there is nothing to do, so a progress
 // push may call it.
-func (s *Service) EnqueueLookupResolution(ctx context.Context, owner string, digests []string) (err error) {
+func (s *Service) EnqueueLookupResolution(ctx context.Context, owner string, digests []string) error {
 	if s == nil || s.pool == nil || s.client == nil {
 		return errors.New("analysis: Lookup resolution service is not configured")
 	}
 	if len(digests) == 0 {
 		return nil
 	}
-	books, err := sqlcgen.New(s.pool).ListBooksWithLookupsToResolveOfDigests(ctx, sqlcgen.ListBooksWithLookupsToResolveOfDigestsParams{Owner: owner, Digests: digests})
+	targets, err := persistence.ListBooksWithLookupsToResolveOfDigests(ctx, s.pool, owner, digests)
 	if err != nil {
-		return fmt.Errorf("find the Books of Lookup documents: %w", err)
+		return err
 	}
-	if len(books) == 0 {
+	return s.enqueueLookupResolutions(ctx, targets)
+}
+
+// EnqueueMissingLookupResolutions queues the resolution of every Book with a
+// linked Lookup that has none against the Book's current analysis. It catches
+// up what no hook queued: a link made by a push, or an enqueue lost to a crash
+// after the link or the Lookups were stored. Repeating it is safe.
+func (s *Service) EnqueueMissingLookupResolutions(ctx context.Context) error {
+	if s == nil || s.pool == nil || s.client == nil {
+		return errors.New("analysis: Lookup resolution service is not configured")
+	}
+	targets, err := persistence.ListBooksWithLookupsToResolve(ctx, s.pool)
+	if err != nil {
+		return err
+	}
+	return s.enqueueLookupResolutions(ctx, targets)
+}
+
+// enqueueLookupResolutions queues one resolution per target in one transaction.
+func (s *Service) enqueueLookupResolutions(ctx context.Context, targets []persistence.LookupResolutionTarget) (err error) {
+	if len(targets) == 0 {
 		return nil
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -74,46 +92,13 @@ func (s *Service) EnqueueLookupResolution(ctx context.Context, owner string, dig
 		return fmt.Errorf("begin Lookup resolution scheduling: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	for _, book := range books {
-		if _, err := s.client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: owner, BookID: book.BookID, Revision: lookupResolutionRevision(book.Pending, book.Latest)}, nil); err != nil {
-			return fmt.Errorf("enqueue Lookup resolution for Book %s: %w", book.BookID, err)
+	for _, target := range targets {
+		if _, err := s.client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}, nil); err != nil {
+			return fmt.Errorf("enqueue Lookup resolution for Book %s: %w", target.BookID, err)
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit Lookup resolution scheduling: %w", err)
 	}
 	return nil
-}
-
-// EnqueueMissingLookupResolutions queues the resolution of every Book with a
-// linked Lookup that has none against the Book's current analysis. It catches
-// up what no hook queued: a link made by a push, or an enqueue lost to a crash
-// after the link or the Lookups were stored. Repeating it is safe.
-func (s *Service) EnqueueMissingLookupResolutions(ctx context.Context) (err error) {
-	if s == nil || s.pool == nil || s.client == nil {
-		return errors.New("analysis: Lookup resolution service is not configured")
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin Lookup resolution scheduling: %w", err)
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	books, err := sqlcgen.New(tx).ListBooksWithLookupsToResolve(ctx)
-	if err != nil {
-		return fmt.Errorf("find Books with Lookups to resolve: %w", err)
-	}
-	for _, book := range books {
-		if _, err := s.client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: book.OwnerID, BookID: book.BookID, Revision: lookupResolutionRevision(book.Pending, book.Latest)}, nil); err != nil {
-			return fmt.Errorf("enqueue Lookup resolution for Book %s: %w", book.BookID, err)
-		}
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit Lookup resolution scheduling: %w", err)
-	}
-	return nil
-}
-
-// lookupResolutionRevision keys a queued resolution by what it was queued for.
-func lookupResolutionRevision(pending int64, latest time.Time) string {
-	return fmt.Sprintf("%d@%d", pending, latest.UnixNano())
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func seedTextBook(t *testing.T, ctx context.Context, store *persistence.Postgres
 		}
 		surface := string(runes[start:end])
 		upos := "NOUN"
-		if contains(proper, surface) {
+		if slices.Contains(proper, surface) {
 			upos = "PROPN"
 		}
 		if ordinal == 0 {
@@ -91,15 +92,6 @@ func seedTextBook(t *testing.T, ctx context.Context, store *persistence.Postgres
 		require.NoError(t, err)
 	}
 	return book, source, runID
-}
-
-func contains(list []string, s string) bool {
-	for _, item := range list {
-		if item == s {
-			return true
-		}
-	}
-	return false
 }
 
 type lookupJSON struct {
