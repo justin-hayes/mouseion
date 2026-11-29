@@ -33,7 +33,8 @@ func (s *Store) ListConfirmedDocumentLinks(_ context.Context, owner string) ([]d
 }
 
 // UnlinkDocument deletes the owner's confirmed link of the digest to the Book
-// and the Book's progress_sync reports of that digest. Any other link is
+// and the Book's progress_sync reports of that digest, and returns the digest's
+// Lookups to unresolved. Any other link is
 // domain.ErrNotFound.
 func (s *Store) UnlinkDocument(_ context.Context, owner, bookID, digest string) error {
 	s.mu.Lock()
