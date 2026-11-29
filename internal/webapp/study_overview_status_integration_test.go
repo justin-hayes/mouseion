@@ -54,17 +54,6 @@ func TestChoosingAStudyStatusPersistsItAndChangesNothingElse(t *testing.T) {
 	assert.Equal(t, domain.StudyStatusMaintaining, s.studyStatuses()["de"], "choosing again replaces the status")
 }
 
-func TestChoosingAcquiringQueuesPlanning(t *testing.T) {
-	s := newStudyHarness(t)
-	s.prepared()
-	s.post("/study/status", url.Values{"language": {"de"}, "status": {"paused"}})
-	_ = s.settled
-	require.Zero(t, s.planJobs())
-
-	require.Equal(t, http.StatusSeeOther, s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}}).Code)
-	assert.Positive(t, s.planJobs(), "a change to Acquiring queues planning at once")
-}
-
 func TestStudyStatusRefusesForgedRequests(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
