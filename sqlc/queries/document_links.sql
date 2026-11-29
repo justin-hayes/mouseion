@@ -1,0 +1,57 @@
+-- Document links (ADR 0143, spec #2873): a learner's Document digest joined to
+-- one of their Books. Every query is scoped to the owner.
+
+-- name: GetDocumentLinkBook :one
+-- The Book the owner's Document digest is linked to.
+SELECT book_id
+  FROM document_links
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND document_digest = sqlc.arg('document');
+
+-- name: KosyncDocumentDismissed :one
+-- Whether the learner dismissed the pushed Document, so a push never links it.
+SELECT EXISTS (
+    SELECT 1 FROM kosync_documents
+     WHERE owner_id = sqlc.arg('owner')::uuid
+       AND document_digest = sqlc.arg('document')
+       AND dismissed_at IS NOT NULL
+);
+
+-- name: ListBooksCarryingDocumentDigest :many
+-- Up to two distinct Books of the owner with a content revision, current or
+-- superseded, that carries the digest, in or out of Reading. Two are enough to
+-- tell one Book from several.
+SELECT DISTINCT s.book_id::text AS book_id
+  FROM source_materials s
+  JOIN source_content_revisions r ON r.owner_id = s.owner_id AND r.source_material_id = s.id
+ WHERE s.owner_id = sqlc.arg('owner')::uuid
+   AND r.document_digest = sqlc.arg('document')::text
+   AND s.book_id IS NOT NULL
+ ORDER BY 1
+ LIMIT 2;
+
+-- name: InsertDocumentLink :execrows
+-- Links the digest to the Book. A digest already linked keeps its link.
+INSERT INTO document_links (owner_id, document_digest, book_id, how)
+VALUES (sqlc.arg('owner')::uuid, sqlc.arg('document'), sqlc.arg('book')::uuid, sqlc.arg('how'))
+ON CONFLICT (owner_id, document_digest) DO NOTHING;
+
+-- name: InsertProgressSyncReportFromPush :execrows
+-- Records the owner's stored push for the digest as a progress_sync Position
+-- report of the Book, at the time of the push.
+INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
+SELECT k.owner_id, sqlc.arg('book')::uuid, 'progress_sync', k.percentage::numeric(7,6), k.pushed_at, k.device_ref, k.document_digest, k.progress
+  FROM kosync_documents k
+ WHERE k.owner_id = sqlc.arg('owner')::uuid
+   AND k.document_digest = sqlc.arg('document');
+
+-- name: ListBookDocumentLinks :many
+-- The Book's Document links with the Device of the digest's last push and when
+-- it was pushed, oldest link first.
+SELECT l.document_digest, l.how, l.created_at, k.pushed_at AS last_push_at, d.name AS device_name
+  FROM document_links l
+  LEFT JOIN kosync_documents k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  LEFT JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
+ WHERE l.owner_id = sqlc.arg('owner')::uuid
+   AND l.book_id = sqlc.arg('book')::uuid
+ ORDER BY l.created_at, l.document_digest;

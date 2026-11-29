@@ -31,6 +31,8 @@ type readingBookView struct {
 	Position            *domain.ReadingPosition
 	RememberedPageCount int
 	PositionInput       readingPositionInput
+	// Now is the time a device position's age counts from.
+	Now time.Time
 	// LanguageMissing is true when the Book has no chosen Book language.
 	LanguageMissing bool
 	// CanBoost is true when the server would accept a Boost of this Book: Study
@@ -224,6 +226,7 @@ func (h *Handler) addReadingPosition(ctx context.Context, owner string, book *re
 		return err
 	}
 	book.Position = detail.ReadingPosition
+	book.Now = h.now()
 	book.RememberedPageCount = detail.RememberedPageCount
 	book.PositionInput = readingPositionInputFrom(nil, detail.RememberedPageCount)
 	return nil

@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -9,21 +10,23 @@ import (
 // ReadingPositionSection is the Reading position on Book detail: the Book's
 // latest known place in it, and a form to record a new one. A Book with no
 // position shows none, which is not the same as 0%.
-templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPositionInput) {
+templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPositionInput, now time.Time) {
 	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
 		<h2 id="reading-position-heading">Reading position</h2>
-		@ReadingPositionSummary(book.ReadingPosition)
+		@ReadingPositionSummary(book.ReadingPosition, now)
 		@ReadingPositionForm(book.Book.ID, csrf, input, "reading-position", bookDetailURL(book.Book.ID))
 		if book.ReadingPosition != nil && book.ReadingPosition.Source == domain.PositionSourceManual {
 			@ReadingPositionUndoForm(book.Book.ID, csrf)
 		}
+		@DocumentLinksList(book.DocumentLinks, now)
 	</section>
 }
 
 // ReadingPositionSummary shows the position as a whole percentage floored,
-// the page and page count when the learner entered them, the date it was
-// entered and who entered it.
-templ ReadingPositionSummary(position *domain.ReadingPosition) {
+// the page and page count when the learner entered them, and where it came
+// from: the date and "entered by you" for a manual entry, the Device and how
+// long ago it pushed for a device report.
+templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 	if position == nil {
 		<p class="reading-position__summary" data-reading-position="none">No position yet</p>
 	} else {
@@ -32,9 +35,13 @@ templ ReadingPositionSummary(position *domain.ReadingPosition) {
 			if position.Place != nil {
 				· page { fmt.Sprintf("%d of %d", position.Place.Page, position.Place.Count) }
 			}
-			· entered <time datetime={ position.RecordedAt.Format("2006-01-02") }>{ position.RecordedAt.Format("January 2, 2006") }</time>
-			if position.Source == domain.PositionSourceManual {
-				· entered by you
+			if position.Source == domain.PositionSourceProgressSync {
+				· from { devicePositionName(position) }, <time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
+			} else {
+				· entered <time datetime={ position.RecordedAt.Format("2006-01-02") }>{ position.RecordedAt.Format("January 2, 2006") }</time>
+				if position.Source == domain.PositionSourceManual {
+					· entered by you
+				}
 			}
 		</p>
 	}
@@ -73,10 +80,30 @@ templ ReadingPositionUndoForm(bookID, csrf string) {
 // CurrentReadingPosition is the Reading position on the Current reading hero:
 // the full position, or none, and the compact form that records a new one.
 // Recording returns to Reading.
-templ CurrentReadingPosition(item readingBookView, csrf string) {
+templ CurrentReadingPosition(item readingBookView, csrf string, now time.Time) {
 	<section class="current-hero__position" aria-labelledby="current-reading-position-heading">
 		<h3 id="current-reading-position-heading" class="current-hero__position-heading">Reading position</h3>
-		@ReadingPositionSummary(item.Position)
+		@ReadingPositionSummary(item.Position, now)
 		@ReadingPositionForm(readingBookID(item), csrf, item.PositionInput, "current-reading-position", "")
 	</section>
+}
+
+// DocumentLinksList lists the Document digests linked to the Book: the Device
+// that last pushed each, how the link was made and when it last pushed.
+templ DocumentLinksList(links []domain.BookDocumentLink, now time.Time) {
+	if len(links) > 0 {
+		<h3 id="document-links-heading">Document links</h3>
+		<ul class="reading-position__links" aria-labelledby="document-links-heading">
+			for _, link := range links {
+				<li data-document-link={ link.Digest }>
+					<code>{ link.Digest }</code>
+					· { documentLinkDevice(link) }
+					· { documentLinkHow(link.How) }
+					if !link.LastPushAt.IsZero() {
+						· last push <time datetime={ link.LastPushAt.UTC().Format(time.RFC3339) } title={ link.LastPushAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(link.LastPushAt, now) }</time>
+					}
+				</li>
+			}
+		</ul>
+	}
 }

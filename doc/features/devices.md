@@ -72,6 +72,10 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
 
 ## Progress sync
 
+A push for a Document digest linked to one of the learner's Books also becomes
+that Book's Reading position; see "Device position" and "Document links" in
+[`reading-workflow.md`](reading-workflow.md#reading-position).
+
 Once a Device is logged in (see above), KOReader's **Progress sync** pushes and
 pulls the reading position of each book through Mouseion's kosync, at
 `http://<host>/kosync`. A book is named by its Document digest, the partial MD5

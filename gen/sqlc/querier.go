@@ -205,6 +205,10 @@ type Querier interface {
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
 	// Any Device with the username, revoked ones included; the auth service decides.
 	GetDeviceByUsername(ctx context.Context, username string) (GetDeviceByUsernameRow, error)
+	// Document links (ADR 0143, spec #2873): a learner's Document digest joined to
+	// one of their Books. Every query is scoped to the owner.
+	// The Book the owner's Document digest is linked to.
+	GetDocumentLinkBook(ctx context.Context, arg GetDocumentLinkBookParams) (string, error)
 	// Legacy enrichment reads used by the immediate card-export path. Exact
 	// prepared-deck enrichment is resolved separately from its manifest keys.
 	GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error)
@@ -306,12 +310,17 @@ type Querier interface {
 	// to the owner; the key hash never leaves the database in a list.
 	// Stores a new Device. A taken username violates devices_username_key.
 	InsertDevice(ctx context.Context, arg InsertDeviceParams) (InsertDeviceRow, error)
+	// Links the digest to the Book. A digest already linked keeps its link.
+	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
 	InsertPreviouslyReadImport(ctx context.Context, arg InsertPreviouslyReadImportParams) (InsertPreviouslyReadImportRow, error)
 	InsertProcessingHistory(ctx context.Context, arg InsertProcessingHistoryParams) error
 	InsertProcessingHistoryWithoutCorpus(ctx context.Context, arg InsertProcessingHistoryWithoutCorpusParams) error
+	// Records the owner's stored push for the digest as a progress_sync Position
+	// report of the Book, at the time of the push.
+	InsertProgressSyncReportFromPush(ctx context.Context, arg InsertProgressSyncReportFromPushParams) (int64, error)
 	// Finish appends one completion with no snapshot and no vocabulary counts
 	// (ADR 0136 §4). Every Finish is a new row, so a Book can be completed again.
 	InsertReadingCompletion(ctx context.Context, arg InsertReadingCompletionParams) error
@@ -339,6 +348,8 @@ type Querier interface {
 	// Wrong-word report, or whose material is not ready and current, returns no
 	// row.
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
+	// Whether the learner dismissed the pushed Document, so a push never links it.
+	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
 	// The occurrences of one word's agreeing contexts, to count those a retired
@@ -347,7 +358,14 @@ type Querier interface {
 	ListAllOpdsConnectionIDs(ctx context.Context) ([]ListAllOpdsConnectionIDsRow, error)
 	ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error)
 	ListBookDispositions(ctx context.Context, ownerID string) ([]ListBookDispositionsRow, error)
+	// The Book's Document links with the Device of the digest's last push and when
+	// it was pushed, oldest link first.
+	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
+	// Up to two distinct Books of the owner with a content revision, current or
+	// superseded, that carries the digest, in or out of Reading. Two are enough to
+	// tell one Book from several.
+	ListBooksCarryingDocumentDigest(ctx context.Context, arg ListBooksCarryingDocumentDigestParams) ([]string, error)
 	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)
 	ListCatalogueEntries(ctx context.Context, arg ListCatalogueEntriesParams) ([]ListCatalogueEntriesRow, error)
 	// The learner's active Books linked by catalog-entry alias, keyed by the entry

@@ -4,6 +4,8 @@ package fixtures
 
 import (
 	"context"
+	"math"
+	"slices"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -12,17 +14,45 @@ import (
 // kosyncKey names one owner's progress for a Document digest.
 type kosyncKey struct{ owner, document string }
 
+// fixtureKosyncDocument is the last push for a Document digest and the Device
+// that sent it.
+type fixtureKosyncDocument struct {
+	progress  domain.KosyncProgress
+	deviceRef string
+	// dismissed is set when the learner dismissed the Unlinked document; a push
+	// never links a dismissed digest.
+	dismissed bool
+}
+
 // RecordKosyncPush stores a push as the owner's last progress for its Document
-// digest. Last write wins, as in the Postgres store.
-func (s *Store) RecordKosyncPush(_ context.Context, owner, _ string, push domain.KosyncPush, at time.Time) error {
+// digest. Last write wins, as in the Postgres store. The push then reaches the
+// Book the digest is linked to as a report; an unlinked digest that exactly one
+// of the owner's Books carries is linked to it first.
+func (s *Store) RecordKosyncPush(_ context.Context, owner, deviceID string, push domain.KosyncPush, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.kosyncProgress == nil {
-		s.kosyncProgress = map[kosyncKey]domain.KosyncProgress{}
+		s.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{}
 	}
-	s.kosyncProgress[kosyncKey{owner, push.Document}] = domain.KosyncProgress{
-		Document: push.Document, Progress: push.Progress, Percentage: push.Percentage,
-		Device: push.Device, DeviceID: push.DeviceID, PushedAt: at,
+	key := kosyncKey{owner, push.Document}
+	dismissed := s.kosyncProgress[key].dismissed
+	s.kosyncProgress[key] = fixtureKosyncDocument{
+		dismissed: dismissed,
+		progress: domain.KosyncProgress{
+			Document: push.Document, Progress: push.Progress, Percentage: push.Percentage,
+			Device: push.Device, DeviceID: push.DeviceID, PushedAt: at,
+		},
+		deviceRef: deviceID,
+	}
+	if book, linked := s.linkedBookLocked(owner, push.Document); linked {
+		s.addPushReportLocked(owner, book, key)
+		return nil
+	}
+	if dismissed {
+		return nil
+	}
+	if books := s.booksCarryingDigestLocked(owner, push.Document); len(books) == 1 {
+		s.linkDocumentLocked(owner, push.Document, books[0], domain.LinkAutomatic, at)
 	}
 	return nil
 }
@@ -32,9 +62,38 @@ func (s *Store) RecordKosyncPush(_ context.Context, owner, _ string, push domain
 func (s *Store) KosyncProgress(_ context.Context, owner, document string) (domain.KosyncProgress, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	progress, ok := s.kosyncProgress[kosyncKey{owner, document}]
+	doc, ok := s.kosyncProgress[kosyncKey{owner, document}]
 	if !ok {
 		return domain.KosyncProgress{}, domain.ErrNotFound
 	}
-	return progress, nil
+	return doc.progress, nil
+}
+
+// addPushReportLocked records the stored push as a progress_sync report of the
+// Book at the push's own time. The fraction is held to six decimals, as the
+// Postgres column holds it. Callers hold s.mu.
+func (s *Store) addPushReportLocked(owner, bookID string, key kosyncKey) {
+	doc, ok := s.kosyncProgress[key]
+	if !ok {
+		return
+	}
+	fraction := math.Round(doc.progress.Percentage*1e6) / 1e6
+	s.positionReports = append(s.positionReports, fixturePositionReport{
+		owner: owner, bookID: bookID, entry: domain.PositionEntry{Fraction: fraction},
+		recordedAt: doc.progress.PushedAt, source: domain.PositionSourceProgressSync, deviceRef: doc.deviceRef,
+		digest: key.document, progress: doc.progress.Progress,
+	})
+}
+
+// booksCarryingDigestLocked is the distinct Books of the owner with a content
+// revision carrying the digest, in order. Callers hold s.mu.
+func (s *Store) booksCarryingDigestLocked(owner, digest string) []string {
+	var books []string
+	for _, carried := range s.bookDocumentDigests {
+		if carried.owner == owner && carried.digest == digest && !slices.Contains(books, carried.bookID) {
+			books = append(books, carried.bookID)
+		}
+	}
+	slices.Sort(books)
+	return books
 }

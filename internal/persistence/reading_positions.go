@@ -44,7 +44,7 @@ func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) 
 	if !row.HasReadingPosition {
 		return
 	}
-	position := domain.ReadingPosition{Fraction: row.PositionFraction, Source: domain.PositionSource(row.PositionSource), RecordedAt: row.PositionRecordedAt}
+	position := domain.ReadingPosition{Fraction: row.PositionFraction, Source: domain.PositionSource(row.PositionSource), DeviceName: row.PositionDeviceName, RecordedAt: row.PositionRecordedAt}
 	if row.PositionPage.Valid && row.PositionPageCount.Valid {
 		position.Place = &domain.PagePlace{Page: int(row.PositionPage.Int32), Count: int(row.PositionPageCount.Int32)}
 	}

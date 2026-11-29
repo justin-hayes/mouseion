@@ -77,6 +77,7 @@ SELECT e.*
      , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
      , COALESCE(pos.fraction, 0)::float8 AS position_fraction
      , COALESCE(pos.source, '')::text AS position_source
+     , COALESCE(pos.device_name, '')::text AS position_device_name
      , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
      , COALESCE(w.title, '')::text AS work_title
      , COALESCE(w.author, '')::text AS work_author
@@ -101,8 +102,9 @@ LEFT JOIN LATERAL (
     WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id
  ) history ON true
 LEFT JOIN LATERAL (
-    SELECT r.fraction, r.source, r.recorded_at
+    SELECT r.fraction, r.source, r.recorded_at, dev.name AS device_name
     FROM reading_position_reports r
+    LEFT JOIN devices dev ON dev.owner_id = r.owner_id AND dev.id = r.device_id
     WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
     ORDER BY r.recorded_at DESC, r.id DESC
     LIMIT 1
@@ -148,12 +150,14 @@ SELECT sqlc.embed(e)
      , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
      , pos.page AS position_page
      , pos.page_count AS position_page_count
+     , COALESCE(pos.device_name, '')::text AS position_device_name
      , COALESCE(remembered.page_count, 0)::integer AS remembered_page_count
 FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
-    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count
+    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count, dev.name AS device_name
     FROM reading_position_reports r
+    LEFT JOIN devices dev ON dev.owner_id = r.owner_id AND dev.id = r.device_id
     WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
     ORDER BY r.recorded_at DESC, r.id DESC
     LIMIT 1

@@ -61,7 +61,8 @@ type BookSeed struct {
 	// looks before its EPUB is acquired.
 	MetadataOnly bool
 	// SourceIdentifier is the connectionless source-identifier alias EPUB
-	// ingest matches the Book by. It applies to a MetadataOnly Book.
+	// ingest matches the Book by, so a removed Book can be restored through
+	// ResolveOrCreateBookForAcquisition.
 	SourceIdentifier string
 }
 
@@ -339,6 +340,13 @@ type Seeder interface {
 	// links each seeded entry to its Book through an active catalog-entry
 	// alias.
 	SeedCatalogueEntries(t *testing.T, owner, connectionID string, entries []CatalogueEntrySeed)
+	// SeedBookDocumentDigest gives the Book a content revision that carries the
+	// Document digest. The revision is not the Book's current one, so the Book's
+	// other revisions and digests are untouched.
+	SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string)
+	// SeedDismissedDocument marks the owner's already pushed Document digest
+	// dismissed, as dismissing an Unlinked document will.
+	SeedDismissedDocument(t *testing.T, owner, digest string)
 }
 
 // Scenario is one behavior every adapter must hold.
@@ -363,6 +371,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
 	scenarios = append(scenarios, kosyncProgressScenarios()...)
+	scenarios = append(scenarios, documentLinkScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

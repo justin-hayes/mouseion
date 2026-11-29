@@ -80,6 +80,12 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 		BookID:  bookID,
 		Signals: analyzedSignals, AnalysisRunID: bookID + "-run", CorpusID: bookID + "-corpus",
 	})
+	if seed.SourceIdentifier != "" {
+		h.store.aliases = append(h.store.aliases, domain.BookAlias{
+			ID: "contract-source-alias-" + bookID, OwnerID: owner, BookID: bookID,
+			AliasType: domain.AliasStrongBibliographic, Namespace: domain.NamespaceSourceIdentifier, Value: seed.SourceIdentifier,
+		})
+	}
 	if !seed.Inbox {
 		h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 	}
@@ -406,9 +412,31 @@ func (h *contractHarness) CountStudyFluencyResponses(owner, contextID string) (i
 	return len(responses), err
 }
 
-func (h *contractHarness) SeedDevice(*testing.T, string) string {
+func (h *contractHarness) SeedDevice(_ *testing.T, _, name string) string {
 	h.devices++
-	return fmt.Sprintf("contract-device-%d", h.devices)
+	id := fmt.Sprintf("contract-device-%d", h.devices)
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	if h.store.deviceNames == nil {
+		h.store.deviceNames = map[string]string{}
+	}
+	h.store.deviceNames[id] = name
+	return id
+}
+
+func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	key := kosyncKey{owner, digest}
+	doc := h.store.kosyncProgress[key]
+	doc.dismissed = true
+	h.store.kosyncProgress[key] = doc
+}
+
+func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.store.bookDocumentDigests = append(h.store.bookDocumentDigests, fixtureBookDigest{owner: owner, bookID: bookID, digest: digest})
 }
 
 func (h *contractHarness) RecordKosyncPush(owner, deviceID string, push domain.KosyncPush, at time.Time) error {

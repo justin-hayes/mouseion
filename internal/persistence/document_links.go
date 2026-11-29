@@ -1,0 +1,70 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// linkPushedDocument is the push path's link step, run in the same transaction
+// as the push so a concurrent push for the digest waits on its stored row. A
+// linked digest adds the push as a report of its Book. An unlinked, undismissed
+// digest links automatically when exactly one of the owner's Books carries it;
+// none or several link nothing, and the digest stays Unlinked.
+func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest string) error {
+	bookID, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: digest})
+	if err == nil {
+		return addPushReport(ctx, q, owner, digest, bookID)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: digest})
+	if err != nil || dismissed {
+		return err
+	}
+	books, err := q.ListBooksCarryingDocumentDigest(ctx, sqlcgen.ListBooksCarryingDocumentDigestParams{Owner: owner, Document: digest})
+	if err != nil || len(books) != 1 {
+		return err
+	}
+	return linkDocument(ctx, q, owner, digest, books[0], domain.LinkAutomatic)
+}
+
+// linkDocument links the owner's Document digest to the Book and records the
+// digest's stored push, if any, as the Book's report at the push's own time.
+// A digest that is already linked keeps its link and gets no report. Callers
+// run it in a transaction; every way of linking (automatic, manual) uses it.
+func linkDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string, how domain.LinkHow) error {
+	linked, err := q.InsertDocumentLink(ctx, sqlcgen.InsertDocumentLinkParams{Owner: owner, Document: digest, Book: bookID, How: string(how)})
+	if err != nil || linked == 0 {
+		return err
+	}
+	return addPushReport(ctx, q, owner, digest, bookID)
+}
+
+// addPushReport records the owner's stored push for the digest as a
+// progress_sync report of the Book. No stored push adds nothing.
+func addPushReport(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string) error {
+	_, err := q.InsertProgressSyncReportFromPush(ctx, sqlcgen.InsertProgressSyncReportFromPushParams{Owner: owner, Book: bookID, Document: digest})
+	return err
+}
+
+// bookDocumentLinks lists the Document links of the owner's Book.
+func (s *PostgresStore) bookDocumentLinks(ctx context.Context, owner, bookID string) ([]domain.BookDocumentLink, error) {
+	rows, err := s.queries().ListBookDocumentLinks(ctx, sqlcgen.ListBookDocumentLinksParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return nil, err
+	}
+	links := make([]domain.BookDocumentLink, len(rows))
+	for i, row := range rows {
+		links[i] = domain.BookDocumentLink{Digest: row.DocumentDigest, How: domain.LinkHow(row.How), DeviceName: row.DeviceName.String, CreatedAt: row.CreatedAt}
+		if row.LastPushAt.Valid {
+			links[i].LastPushAt = row.LastPushAt.Time
+		}
+	}
+	return links, nil
+}

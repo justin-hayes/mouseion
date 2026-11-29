@@ -9,13 +9,22 @@ import (
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
 // RecordKosyncPush stores a push as the owner's last progress for its Document
 // digest, on behalf of the Device that sent it. Last write wins; metadata the
-// push left empty keeps its stored value.
-func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID string, push domain.KosyncPush, at time.Time) error {
-	return s.queries().UpsertKosyncDocument(ctx, sqlcgen.UpsertKosyncDocumentParams{
+// push left empty keeps its stored value. The push then reaches the Book its
+// digest is linked to as a report, and an unlinked digest that exactly one of
+// the owner's Books carries is linked to it first.
+func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID string, push domain.KosyncPush, at time.Time) (err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	if err := q.UpsertKosyncDocument(ctx, sqlcgen.UpsertKosyncDocumentParams{
 		Owner:      ownerID,
 		Document:   push.Document,
 		Progress:   push.Progress,
@@ -27,7 +36,13 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 		Title:      push.Metadata.Title,
 		Authors:    push.Metadata.Authors,
 		Filename:   push.Metadata.Filename,
-	})
+	}); err != nil {
+		return err
+	}
+	if err := linkPushedDocument(ctx, q, ownerID, push.Document); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // KosyncProgress returns the owner's last push for the Document digest, or

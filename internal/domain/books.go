@@ -197,6 +197,9 @@ type MyBook struct {
 	// when none was entered. Only the Book detail read carries it (the browse
 	// list does not), and Book detail uses it to prefill the form.
 	RememberedPageCount int
+	// DocumentLinks are the Document digests linked to the Book. Only the Book
+	// detail read carries them.
+	DocumentLinks []BookDocumentLink
 }
 
 // WorkflowBucket derives the visible My Books role. A current reading keeps
