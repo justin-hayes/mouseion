@@ -100,3 +100,23 @@ func TestStatisticsPositionsAreOwnerIsolated(t *testing.T) {
 	assert.Equal(t, 1, s.statisticsReportCount(t, s.alice.ID))
 	assert.Zero(t, s.statisticsReportCount(t, s.bob.ID))
 }
+
+func TestALateUploadDoesNotDisplaceANewerPushOrManualEntry(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.linkedByStatistics(t)
+	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.7, Device: "Palma", DeviceID: "palma-1"}
+	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Now()))
+
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 30, statisticsStart, 60)))
+	require.Equal(t, http.StatusOK, status, body)
+	detail := s.aliceDetail(t, "")
+	assert.Contains(t, detail, `data-reading-position="70"`)
+	assert.NotContains(t, detail, "statistics,")
+
+	require.NoError(t, s.store.RecordManualPosition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.PositionEntry{Fraction: 0.9}, time.Now().Add(time.Minute)))
+	status, body = s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 60, statisticsStart+600, 60)))
+	require.Equal(t, http.StatusOK, status, body)
+	detail = s.aliceDetail(t, "")
+	assert.Contains(t, detail, "entered by you")
+	assert.NotContains(t, detail, "statistics,")
+}
