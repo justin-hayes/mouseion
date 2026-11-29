@@ -13,7 +13,7 @@ import (
 // unit, and whose middle unit has no heading.
 func chapterText(digest string) *BookTextSeed {
 	return &BookTextSeed{DocumentDigest: digest, Units: []UnitSeed{
-		{SpineIndex: 0, Title: "Vorwort"},
+		{SpineIndex: 0, Title: "Vorwort", Unselected: true},
 		{SpineIndex: 2},
 		{SpineIndex: 4, Title: "Zweites Kapitel"},
 	}}
@@ -46,6 +46,23 @@ func readingChapterScenarios() []Scenario {
 			assert.Equal(t, 3, position.Chapter.Ordinal)
 			assert.Equal(t, 3, position.Chapter.UnitCount)
 			assert.Empty(t, position.ChapterRefusal)
+		},
+	}, {
+		Name: "a front matter unit left out of Study still anchors",
+		Run: func(t *testing.T, h Harness) {
+			bookID := seedBook(t, h, BookSeed{Text: chapterText(kosyncDigest)})
+			position := pushedPosition(t, h, bookID, "/body/DocFragment[1]")
+			require.NotNil(t, position.Chapter)
+			assert.Equal(t, "Vorwort", position.Chapter.Label())
+			assert.Equal(t, 1, position.Chapter.Ordinal)
+		},
+	}, {
+		Name: "a Book with text but no analysis has no chapter and says no analysis",
+		Run: func(t *testing.T, h Harness) {
+			bookID := seedBook(t, h, BookSeed{Unanalysed: true, Text: chapterText(kosyncDigest)})
+			position := pushedPosition(t, h, bookID, "/body/DocFragment[1]")
+			assert.Nil(t, position.Chapter)
+			assert.Equal(t, domain.ErrChapterNoAnalysis, position.ChapterRefusal)
 		},
 	}, {
 		Name: "a chapter with no heading is a section of the text",

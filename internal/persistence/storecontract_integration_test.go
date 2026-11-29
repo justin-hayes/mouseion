@@ -18,6 +18,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/require"
 )
 
@@ -232,6 +233,13 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	if seed.SourceIdentifier != "" {
 		require.NoError(t, h.store.AddBookAlias(h.ctx, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, seed.SourceIdentifier))
 	}
+	if seed.Text != nil {
+		h.leaveUnitsOutOfStudy(t, owner, source.ID, seed.Text.Units)
+	}
+	if seed.Unanalysed {
+		h.seedDisposition(t, owner, book.ID, !seed.Inbox)
+		return book.ID
+	}
 	runID, corpusID := h.completeAnalysis(t, owner, book.ID, source.ID, identifier, language, seed.Imported)
 	if len(seed.Occurrences) > 0 {
 		h.seedLemmaOccurrences(t, owner, book.ID, source.ID, runID, corpusID, language, seed.Occurrences)
@@ -253,6 +261,33 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		h.seedImportedVocabulary(t, owner, book.ID, source.ID, runID, corpusID, seed, imported)
 	}
 	return book.ID
+}
+
+// leaveUnitsOutOfStudy marks the seeded units flagged Unselected as not
+// selected, as front and back matter would be. Units are immutable once
+// written, so the seed lifts the guard for its own transaction only.
+func (h *postgresHarness) leaveUnitsOutOfStudy(t *testing.T, owner, sourceID string, units []storecontract.UnitSeed) {
+	t.Helper()
+	var spine []int64
+	for _, unit := range units {
+		if unit.Unselected {
+			spine = append(spine, int64(unit.SpineIndex))
+		}
+	}
+	if len(spine) == 0 {
+		return
+	}
+	tx, err := h.store.Pool().Begin(h.ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, txcleanup.Rollback(h.ctx, tx)) }()
+	_, err = tx.Exec(h.ctx, `ALTER TABLE source_material_units DISABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	tag, err := tx.Exec(h.ctx, `UPDATE source_material_units SET selected = false WHERE owner_id = $1 AND spine_index = ANY($3) AND snapshot_id = (SELECT current_snapshot_id FROM source_materials WHERE owner_id = $1 AND id = $2)`, owner, sourceID, spine)
+	require.NoError(t, err)
+	require.EqualValues(t, len(spine), tag.RowsAffected())
+	_, err = tx.Exec(h.ctx, `ALTER TABLE source_material_units ENABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(h.ctx))
 }
 
 // seedDisposition sets the Book's disposition. A Book that is not To Read is the

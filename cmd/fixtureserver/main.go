@@ -54,6 +54,7 @@ func main() {
 	}
 	seedUnlinkedDocuments(store)
 	seedChapterPosition(store)
+	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
@@ -223,4 +224,20 @@ func seedChapterPosition(store *fixtures.Store) {
 		Document: chapterDocument, Progress: "/body/DocFragment[3]/body/p[2]/text().0", Percentage: 0.43,
 		Device: "Palma", DeviceID: "palma-1",
 	}, time.Now().UTC().Add(-2*time.Hour))
+}
+
+// needsTextDocument is the Document digest of a file the learner read on a
+// Device and linked to a Previously read Book that has no text.
+const needsTextDocument = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+
+// seedNeedsTextPosition gives the Previously read fixture Book, which has no
+// text, a Device position, so Book detail says it needs its text.
+func seedNeedsTextPosition(store *fixtures.Store) {
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Palma", domain.KosyncPush{
+		Document: needsTextDocument, Progress: "/body/DocFragment[2]/body/p[1]/text().0", Percentage: 0.64,
+		Device: "Palma", DeviceID: "palma-1",
+	}, time.Now().UTC().Add(-5*time.Hour))
+	if err := store.LinkUnlinkedDocument(context.Background(), fixtures.OwnerID, needsTextDocument, "fixture-read-history"); err != nil {
+		log.Fatalf("link the needs-text document: %v", err)
+	}
 }

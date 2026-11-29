@@ -21,10 +21,11 @@ const (
 	// ErrChapterMalformedXPointer: the location names a DocFragment but not a
 	// usable one.
 	ErrChapterMalformedXPointer ChapterRefusalError = "malformed_xpointer"
-	// ErrChapterNoAnalysis: the Book has no analysis in effect to read a chapter
-	// from.
+	// ErrChapterNoAnalysis: the Book has text but no completed analysis in
+	// effect to read a chapter from.
 	ErrChapterNoAnalysis ChapterRefusalError = "no_analysis"
-	// ErrChapterNoText: the analysed text has no units.
+	// ErrChapterNoText: the Book has no text, that is no content revision, as a
+	// Previously read Book added by its title alone has none.
 	ErrChapterNoText ChapterRefusalError = "no_text"
 	// ErrChapterDifferentFile: the report is for another file than the one the
 	// analysis was built from.
@@ -43,11 +44,12 @@ type ChapterReport struct {
 	Progress string
 }
 
-// ChapterText is the analysed text of a Book: the Document digest of the
-// content revision its current analysis was built from, and the units of that
-// snapshot in reading order. Units may be left empty when the digest does not
-// match the report's, since they cannot anchor it.
+// ChapterText is the text of a Book: the Document digest of its current
+// content revision, whether an analysis is in effect for it, and the units of
+// that snapshot in reading order. Units are left empty unless the text is
+// analysed and its digest matches the report's, since they could not anchor it.
 type ChapterText struct {
+	Analysed       bool
 	DocumentDigest string
 	Units          []ExtractedUnit
 }
@@ -75,10 +77,10 @@ func (a ChapterAnchor) Label() string {
 
 // AnchorChapter finds the unit a device report points into. It refuses with a
 // ChapterRefusalError when the report is not a device location, is not an xpointer,
-// the Book has no analysis or text, the report is for a different file than the
-// analysis, or the fragment has no unit. analysis is nil for a Book with no
-// analysis in effect.
-func AnchorChapter(report ChapterReport, analysis *ChapterText) (ChapterAnchor, error) {
+// the Book has no text or has text with no analysis in effect, the report is for a different file than the
+// analysis, or the fragment has no unit. text is nil for a Book with no text.
+// Every unit anchors, selected or not, so front and back matter do too.
+func AnchorChapter(report ChapterReport, text *ChapterText) (ChapterAnchor, error) {
 	if report.Source != PositionSourceProgressSync || report.Progress == "" {
 		return ChapterAnchor{}, ErrChapterNoDeviceLocation
 	}
@@ -86,22 +88,22 @@ func AnchorChapter(report ChapterReport, analysis *ChapterText) (ChapterAnchor, 
 	if err != nil {
 		return ChapterAnchor{}, err
 	}
-	if analysis == nil {
-		return ChapterAnchor{}, ErrChapterNoAnalysis
-	}
-	if analysis.DocumentDigest == "" || analysis.DocumentDigest != report.Digest {
-		return ChapterAnchor{}, ErrChapterDifferentFile
-	}
-	if len(analysis.Units) == 0 {
+	if text == nil {
 		return ChapterAnchor{}, ErrChapterNoText
 	}
-	for position, unit := range analysis.Units {
+	if !text.Analysed {
+		return ChapterAnchor{}, ErrChapterNoAnalysis
+	}
+	if text.DocumentDigest == "" || text.DocumentDigest != report.Digest {
+		return ChapterAnchor{}, ErrChapterDifferentFile
+	}
+	for position, unit := range text.Units {
 		if unit.SpineIndex != spineIndex {
 			continue
 		}
 		return ChapterAnchor{
 			UnitID: unit.ID, Title: unit.Title, FromManifestID: unit.TitleSource == UnitTitleManifestID,
-			Ordinal: position + 1, UnitCount: len(analysis.Units),
+			Ordinal: position + 1, UnitCount: len(text.Units),
 		}, nil
 	}
 	return ChapterAnchor{}, ErrChapterOutsideText

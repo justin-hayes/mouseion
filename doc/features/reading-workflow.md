@@ -123,7 +123,15 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   still anchors. A unit titled only by its manifest ID reads "section N of M",
   N being its place among the analysis's units in reading order and M their
   number. A manual report, a report for another file than the analysed one, a
-  Book with no analysis and a position outside the text add nothing.
+  Book with text but no analysis and a position outside the text add nothing.
+- **Needs the Book's text.** A Book with no text at all, as a Previously read
+  Book added by its title alone, has nothing to find a chapter in. When such a
+  Previously read Book's latest report is a device report, Book detail says
+  "Needs the Book's text: add it to To Read" under the position, which tells
+  the learner how to get chapter positions. The hint shows for no other reason
+  a chapter is missing (another file, no analysis yet, a manual report, a
+  position outside the text), is only a note with no link, and changes no
+  disposition, Current reading, Reading history or Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision

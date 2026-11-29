@@ -56,8 +56,8 @@ func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) 
 // attachReadingChapter derives the chapter the Book's latest Device report
 // points into and sets it, or its refusal, on the Reading position. It runs on
 // the Book detail read only, so the lists never load an anchor. The text read
-// is the Book's analysis in effect; its units are loaded only when the report
-// is for that very file.
+// is the Book's current content revision; its units are loaded only when an
+// analysis is in effect and the report is for that very file.
 func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) error {
 	position := book.ReadingPosition
 	if position == nil || position.Source != domain.PositionSourceProgressSync {
@@ -65,12 +65,12 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 	}
 	report := domain.ChapterReport{Source: position.Source, Digest: row.PositionDocumentDigest, Progress: row.PositionProgress}
 	var text *domain.ChapterText
-	if book.Acquired != nil && book.Classification().AnalysisInEffect() {
-		analysed, err := s.chapterText(ctx, owner, book.Acquired.Source, report.Digest)
+	if book.Acquired != nil && book.Acquired.Source.ContentRevisionID != "" {
+		revisionText, err := s.chapterText(ctx, owner, book.Acquired.Source, report.Digest, book.Classification().AnalysisInEffect())
 		if err != nil {
 			return err
 		}
-		text = &analysed
+		text = &revisionText
 	}
 	chapter, refusal := domain.AnchorChapter(report, text)
 	if refusal == nil {
@@ -85,19 +85,16 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 	return nil
 }
 
-// chapterText is the analysed text of the Book's source the report is read
-// against: carrying no units when the report's digest is not the analysed
-// revision's, since they could not anchor it.
-func (s *PostgresStore) chapterText(ctx context.Context, owner string, source domain.SourceMaterial, reportDigest string) (domain.ChapterText, error) {
-	if source.ContentRevisionID == "" || source.ContentSnapshotID == "" {
-		return domain.ChapterText{}, nil
-	}
+// chapterText is the text of the Book's source the report is read against:
+// carrying no units unless an analysis is in effect and the report's digest is
+// the revision's, since they could not anchor it.
+func (s *PostgresStore) chapterText(ctx context.Context, owner string, source domain.SourceMaterial, reportDigest string, analysed bool) (domain.ChapterText, error) {
 	digest, err := s.queries().GetContentRevisionDocumentDigest(ctx, sqlcgen.GetContentRevisionDocumentDigestParams{Owner: owner, Revision: source.ContentRevisionID})
 	if err != nil {
 		return domain.ChapterText{}, err
 	}
-	text := domain.ChapterText{DocumentDigest: digest}
-	if digest == "" || digest != reportDigest {
+	text := domain.ChapterText{Analysed: analysed, DocumentDigest: digest}
+	if !analysed || digest == "" || digest != reportDigest || source.ContentSnapshotID == "" {
 		return text, nil
 	}
 	rows, err := s.queries().ListChapterUnitsForSnapshot(ctx, sqlcgen.ListChapterUnitsForSnapshotParams{Owner: owner, Snapshot: source.ContentSnapshotID})

@@ -56,7 +56,7 @@ func deviceReport(progress string) ChapterReport {
 }
 
 func TestAnchorChapter(t *testing.T) {
-	text := &ChapterText{DocumentDigest: chapterDigest, Units: chapterUnits()}
+	text := &ChapterText{Analysed: true, DocumentDigest: chapterDigest, Units: chapterUnits()}
 	cases := []struct {
 		name     string
 		report   ChapterReport
@@ -75,10 +75,14 @@ func TestAnchorChapter(t *testing.T) {
 		{"a device report with no location", deviceReport(""), text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
 		{"a page-number progress", deviceReport("120"), text, ChapterAnchor{}, ErrChapterNotAnXPointer},
 		{"a malformed xpointer", deviceReport("/body/DocFragment[x]"), text, ChapterAnchor{}, ErrChapterMalformedXPointer},
-		{"no analysis", deviceReport("/body/DocFragment[1]"), nil, ChapterAnchor{}, ErrChapterNoAnalysis},
-		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
-		{"an analysis revision with no digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
-		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterNoText},
+		{"a Book with no text", deviceReport("/body/DocFragment[1]"), nil, ChapterAnchor{}, ErrChapterNoText},
+		{"text with no analysis in effect", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterNoAnalysis},
+		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
+		{"an analysis revision with no digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
+		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterOutsideText},
+		// Selection is a Study concern the anchor never sees: front and back
+		// matter units are in the list and anchor like any other.
+		{"front matter anchors", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: chapterDigest, Units: []ExtractedUnit{{ID: "cover", SpineIndex: 0, Title: "Titelblatt", TitleSource: UnitTitleHeading}, {ID: "u1", Order: 1, SpineIndex: 1, Title: "Kapitel", TitleSource: UnitTitleHeading}}}, ChapterAnchor{UnitID: "cover", Title: "Titelblatt", Ordinal: 1, UnitCount: 2}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

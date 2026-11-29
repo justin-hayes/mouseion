@@ -65,6 +65,9 @@ type BookSeed struct {
 	// ingest matches the Book by, so a removed Book can be restored through
 	// ResolveOrCreateBookForAcquisition.
 	SourceIdentifier string
+	// Unanalysed reports a Book whose source is acquired, with its content
+	// revision and text, but with no analysis run: nothing is in effect.
+	Unanalysed bool
 	// Text is the analysed text the Book's current analysis was built from. Nil
 	// is a single unit and no Document digest.
 	Text *BookTextSeed
@@ -84,6 +87,9 @@ type UnitSeed struct {
 	// leave gaps.
 	SpineIndex int
 	Title      string
+	// Unselected marks the unit as front or back matter the learner's Study
+	// leaves out. It still has a place in the text.
+	Unselected bool
 }
 
 // Extracted lays the seeded units out as a valid snapshot and returns it with
