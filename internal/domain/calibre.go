@@ -68,3 +68,11 @@ type CalibrePushResult struct {
 	BookID  string
 	Outcome CalibrePushOutcome
 }
+
+// PushedCover is the normalized cover a push carried: the Book's own cover,
+// preferred over any Catalog-entry cover.
+type PushedCover struct {
+	MediaType, ContentHash string
+	Bytes                  []byte
+	Width, Height          int
+}
