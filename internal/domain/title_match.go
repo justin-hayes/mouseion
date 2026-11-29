@@ -16,17 +16,17 @@ var trailingEditionPattern = regexp.MustCompile(`(?i)\s*\([^()]*\bedition\)\s*$`
 const titleSubtitleSeparators = ":\u00b7\u0387"
 
 // NormaliseTitle reduces a title to the form two spellings of one title share.
-// It collapses whitespace, drops a trailing edition parenthetical such as
-// "(German Edition)", drops a subtitle after the first ':' or '·', then takes
+// It collapses whitespace, drops a subtitle after the first ':' or '·', drops a
+// trailing edition parenthetical such as "(German Edition)", then takes
 // canonicalization.SearchKey: NFC (a precomposed and a decomposed letter
 // agree), lower case with final sigma folded (ς equals σ) and combining marks
 // removed (an unaccented title equals its accented spelling).
 func NormaliseTitle(title string) string {
 	title = strings.Join(strings.Fields(title), " ")
-	title = trailingEditionPattern.ReplaceAllString(title, "")
 	if i := strings.IndexAny(title, titleSubtitleSeparators); i >= 0 {
 		title = title[:i]
 	}
+	title = trailingEditionPattern.ReplaceAllString(title, "")
 	return strings.TrimSpace(canonicalization.SearchKey(title))
 }
 

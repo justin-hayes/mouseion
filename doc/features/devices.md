@@ -47,7 +47,8 @@ In KOReader open **Progress sync**, choose **Custom sync server** and enter
 `http://<host>/kosync`, then choose **Login**. Enter the Device's username and
 password exactly as shown when it was added, and press Login. KOReader sends
 the username and the MD5 hex of the password in `x-auth-user` and `x-auth-key`
-on every request.
+on every request. To let Mouseion suggest a Book for an unlinked document, also
+turn on **Progress sync** > **Send document metadata** (off by default).
 
 - `GET /kosync/users/auth` answers `200 {"authorized":"OK"}` for a valid
   credential. An unknown username, a revoked Device and a wrong password all
@@ -135,7 +136,8 @@ newest push first, after the Devices. The section is absent when there are none.
 - When the push sent a title, the row suggests the one Book in Reading whose
   title matches it, with its own **Link** button beside the picker. Titles
   match after Unicode NFC normalisation, case folding (so the Greek final
-  sigma `ς` equals `σ`) and ignoring accents, with collapsed whitespace, dropping a trailing parenthetical
+  sigma `ς` equals `σ`) and ignoring accents, with collapsed
+  whitespace, dropping a trailing parenthetical
   that ends in "Edition" (for example "(German Edition)"), and dropping a
   subtitle after the first `:` or `·`. A document with no title, no matching
   Book or several matching Books gets no suggestion. A suggestion links

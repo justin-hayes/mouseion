@@ -18,6 +18,7 @@ func TestNormaliseTitle(t *testing.T) {
 		{"subtitle after middle dot", "Der Roman · Ein Versuch", "der roman"},
 		{"first separator only", "A: B · C", "a"},
 		{"edition then subtitle", "Faust: Der Tragödie erster Teil (German Edition)", "faust"},
+		{"edition before subtitle", "Faust (German Edition): Teil 1", "faust"},
 		{"whitespace", "  Der \t lange\n Weg  ", "der lange weg"},
 		{"nfc and nfd agree", "Über die Berge", "uber die berge"},
 		{"nfd input", "Über die Berge", "uber die berge"},
