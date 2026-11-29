@@ -37,9 +37,10 @@ const (
 	// maxCoverBytes bounds the cover part before normalization (ADR 0077); a
 	// larger cover is dropped.
 	maxCoverBytes = int64(10 << 20)
-	// maxBodyBytes is the EPUB limit plus a margin for the other parts.
-	maxBodyBytes = MaxEPUBBytes + 8<<20
-	epubMimetype = "application/epub+zip"
+	// maxBodyMargin is added to the EPUB limit to bound the whole body, for the
+	// other parts.
+	maxBodyMargin = int64(8 << 20)
+	epubMimetype  = "application/epub+zip"
 
 	// authorSeparator joins Calibre's authors into the Book's author display value.
 	authorSeparator = " & "
@@ -82,6 +83,15 @@ type Service struct {
 	// TempDir is where the pushed EPUB streams before it is accepted. Empty
 	// uses the system temporary directory.
 	TempDir string
+	// MaxEPUBBytes overrides the EPUB size limit; zero keeps MaxEPUBBytes.
+	MaxEPUBBytes int64
+}
+
+func (s *Service) epubLimit() int64 {
+	if s.MaxEPUBBytes > 0 {
+		return s.MaxEPUBBytes
+	}
+	return MaxEPUBBytes
 }
 
 type metadata struct {
@@ -115,7 +125,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusUnauthorized, answer{Error: "unauthorized"})
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	r.Body = http.MaxBytesReader(w, r.Body, s.epubLimit()+maxBodyMargin)
 	meta, file, cover, status, refusal := s.receive(r)
 	if file.path != "" {
 		defer removeQuietly(file.path)
@@ -265,7 +275,7 @@ func (s *Service) readPart(part *multipart.Part, got *received) (status int, err
 // (ADR 0077, ADR 0130). An oversize, undecodable or unsupported image yields
 // nil: the push still succeeds without a cover. A failed read of the body is
 // an error.
-func readCover(part *multipart.Part) (*domain.PushedCover, error) {
+func readCover(part *multipart.Part) (cover *domain.PushedCover, err error) {
 	raw, err := io.ReadAll(io.LimitReader(part, maxCoverBytes+1))
 	if err != nil {
 		return nil, err
@@ -274,11 +284,11 @@ func readCover(part *multipart.Part) (*domain.PushedCover, error) {
 		_, err = io.Copy(io.Discard, part)
 		return nil, err
 	}
-	normalized, mediaType, width, height, contentHash, err := bookcover.Normalize(raw)
-	if err != nil {
-		return nil, nil //nolint:nilerr // an unusable cover is dropped, not a failed push
+	// An unusable image is dropped, not a failed push: cover stays nil.
+	if normalized, mediaType, width, height, contentHash, normalizeErr := bookcover.Normalize(raw); normalizeErr == nil {
+		cover = &domain.PushedCover{MediaType: mediaType, ContentHash: contentHash, Bytes: normalized, Width: width, Height: height}
 	}
-	return &domain.PushedCover{MediaType: mediaType, ContentHash: contentHash, Bytes: normalized, Width: width, Height: height}, nil
+	return cover, nil
 }
 
 // saveCover keeps the pushed cover. A push is already accepted, so a failure
@@ -328,20 +338,21 @@ func readMetadata(part *multipart.Part) (metadata, int) {
 // stream writes the EPUB part to a temporary file, hashing it as it goes. The
 // returned file names the temporary file even on error, so the caller removes it.
 func (s *Service) stream(part *multipart.Part) (file pushed, err error) {
+	limit := s.epubLimit()
 	out, err := os.CreateTemp(s.TempDir, "calibre-push-*.epub")
 	if err != nil {
 		return file, err
 	}
 	file.path = out.Name()
 	sum, partial := sha256.New(), download.NewPartialMD5()
-	written, copyErr := io.Copy(io.MultiWriter(out, sum, partial), io.LimitReader(part, MaxEPUBBytes+1))
+	written, copyErr := io.Copy(io.MultiWriter(out, sum, partial), io.LimitReader(part, limit+1))
 	if closeErr := out.Close(); copyErr == nil {
 		copyErr = closeErr
 	}
 	if copyErr != nil {
 		return file, copyErr
 	}
-	if written > MaxEPUBBytes {
+	if written > limit {
 		return file, errFileTooLarge
 	}
 	file.sha256 = hex.EncodeToString(sum.Sum(nil))
