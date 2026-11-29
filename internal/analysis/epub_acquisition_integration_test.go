@@ -29,7 +29,9 @@ import (
 // acquisitionAnalysis records the analysis submission the worker makes after a
 // successful acquisition.
 type acquisitionAnalysis struct {
-	calls         int
+	calls int
+	// unguarded counts the submissions that do not wait for To Read intent.
+	unguarded     int
 	owner, bookID string
 	sourceID      string
 	err           error
@@ -38,6 +40,13 @@ type acquisitionAnalysis struct {
 func (a *acquisitionAnalysis) SubmitToReadBookAnalysis(_ context.Context, owner, bookID, sourceID string) (Handle, error) {
 	a.calls++
 	a.owner, a.bookID, a.sourceID = owner, bookID, sourceID
+	return Handle{ID: 42, DisplayNumber: 1}, a.err
+}
+
+func (a *acquisitionAnalysis) SubmitAnalysis(_ context.Context, owner, sourceID string) (Handle, error) {
+	a.calls++
+	a.unguarded++
+	a.owner, a.sourceID = owner, sourceID
 	return Handle{ID: 42, DisplayNumber: 1}, a.err
 }
 

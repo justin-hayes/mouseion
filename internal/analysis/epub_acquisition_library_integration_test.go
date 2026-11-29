@@ -155,11 +155,11 @@ type failingCompletion struct {
 	fail bool
 }
 
-func (f *failingCompletion) CompleteLibraryFile(ctx context.Context, owner, fileID, revisionID string) (string, error) {
+func (f *failingCompletion) CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (string, error) {
 	if f.fail {
 		return "", errors.New("completion refused")
 	}
-	return f.LibraryFiles.CompleteLibraryFile(ctx, owner, fileID, revisionID)
+	return f.LibraryFiles.CompleteLibraryFile(ctx, owner, bookID, file, revisionID)
 }
 
 func TestEPUBAcquisitionWorkerFailsWhenTheLibraryFileCannotBeCompleted(t *testing.T) {
@@ -358,8 +358,10 @@ func TestAReadBookWithAPendingLibraryFileIsPreparedFromIt(t *testing.T) {
 	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
 	require.NoError(t, err)
 	assert.False(t, detail.HasPendingLibraryFile)
-	assert.NotEqual(t, domain.BookDispositionToRead, detail.Disposition, "the Book stays Read")
-	assert.Equal(t, calls, h.analysis.calls, "analysis only follows To Read intent")
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "the Book stays Read")
+	assert.Equal(t, calls+1, h.analysis.calls, "the new file is analysed, so the Read Book's Corpus is what was read")
+	assert.Equal(t, calls+1, h.analysis.unguarded, "a pushed file's analysis does not wait for To Read intent")
+	assert.Equal(t, detail.Acquired.Source.ID, h.analysis.sourceID)
 }
 
 func TestACurrentReadingBookWithANewPendingFileIsPreparedAndStaysCurrentReading(t *testing.T) {
@@ -378,7 +380,76 @@ func TestACurrentReadingBookWithANewPendingFileIsPreparedAndStaysCurrentReading(
 	goal, err := h.store.GetCurrentReading(ctx, h.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, h.bookID, goal.BookID, "the Book stays the Current reading")
-	assert.Equal(t, calls, h.analysis.calls, "the Current reading's evidence is frozen")
+	assert.Equal(t, calls+1, h.analysis.calls, "the new content revision is analysed")
+	assert.Equal(t, calls+1, h.analysis.unguarded)
+}
+
+func TestAPushedToReadBookIsAnalysedAfterItsFileIsImported(t *testing.T) {
+	h := newLibraryHarness(t, true)
+
+	require.NoError(t, h.work(h.worker()))
+
+	assert.Equal(t, 1, h.analysis.unguarded, "a pushed file's analysis is submitted like the Read and Current reading Books'")
+}
+
+func TestASecondPushDuringAnImportIsImportedNextWithoutAFailure(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	worker := h.worker()
+	realImport := worker.Library.Import
+	var newSHA string
+	imports := 0
+	worker.Library.Import = func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
+		imports++
+		result, err := realImport(ctx, owner, language, bookID, file)
+		if imports == 1 {
+			_, newSHA = h.pushNewFile(t)
+			require.NoError(t, h.dir.RemoveUnreferenced(ctx, h.digest, h.store.LibraryFileReferenced))
+		}
+		return result, err
+	}
+
+	require.NoError(t, h.work(worker), "the newer file is imported in the same job")
+
+	assert.Equal(t, 2, imports)
+	assert.Equal(t, map[string]string{"current": newSHA}, h.libraryFileRows(t), "the newer file is current, with no learner action")
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	assert.Nil(t, detail.EPUBAcquisition, "no failure is recorded")
+	assert.False(t, detail.HasPendingLibraryFile)
+	var currentRevision string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT content_revision_id::text FROM library_files WHERE owner_id = $1 AND book_id = $2`, h.owner.ID, h.bookID).Scan(&currentRevision))
+	assert.Equal(t, detail.Acquired.Source.ContentRevisionID, currentRevision)
+	assert.Equal(t, 1, h.analysis.calls, "the newest revision is analysed once")
+	assert.Equal(t, detail.Acquired.Source.ID, h.analysis.sourceID)
+}
+
+func TestASecondPushDuringAnImportCompletesAgainstTheImportedFile(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	worker := h.worker()
+	realImport := worker.Library.Import
+	var newSHA string
+	worker.Library.Import = func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
+		if newSHA == "" {
+			result, err := realImport(ctx, owner, language, bookID, file)
+			_, newSHA = h.pushNewFile(t)
+			return result, err
+		}
+		return epub.ImportResult{}, epub.ImportError{Err: errors.New("import refused")}
+	}
+
+	require.Error(t, h.work(worker), "the newer file's import fails")
+
+	assert.Equal(t, map[string]string{"current": h.digest, "pending": newSHA}, h.libraryFileRows(t),
+		"the imported file is current and the newer one stays pending for Retry")
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	var currentRevision string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT content_revision_id::text FROM library_files WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`, h.owner.ID, h.bookID).Scan(&currentRevision))
+	assert.Equal(t, detail.Acquired.Source.ContentRevisionID, currentRevision)
+	require.NotNil(t, detail.EPUBAcquisition)
+	assert.Equal(t, domain.BookPreparationStageImport, detail.EPUBAcquisition.Stage)
 }
 
 func TestABookRemovedFromReadingWithAPendingLibraryFileIsNotPrepared(t *testing.T) {

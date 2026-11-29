@@ -101,10 +101,11 @@ type LibraryFiles interface {
 	// GetPendingLibraryFile returns the Book's pending file, or
 	// domain.ErrNotFound when it has none.
 	GetPendingLibraryFile(ctx context.Context, owner, bookID string) (domain.LibraryFile, error)
-	// CompleteLibraryFile makes the pending file current, recording the content
-	// revision imported from it, and returns the SHA-256 of the file it
+	// CompleteLibraryFile makes the imported file current, recording the
+	// content revision imported from it, even when a newer push replaced its
+	// pending row meanwhile, and returns the SHA-256 of the current file it
 	// replaced, or "" when there was none.
-	CompleteLibraryFile(ctx context.Context, owner, fileID, revisionID string) (superseded string, err error)
+	CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error)
 }
 
 // ErrLibraryFileMissing reports a Library file the server no longer holds on
@@ -129,9 +130,11 @@ type LibraryFileAcquisition struct {
 }
 
 // EPUBAcquisitionSubmission submits the existing analysis job after an EPUB is
-// acquired.
+// acquired. A Catalog acquisition follows To Read intent; a pushed Library
+// file is analysed whatever the Book's disposition.
 type EPUBAcquisitionSubmission interface {
 	SubmitToReadBookAnalysis(context.Context, string, string, string) (Handle, error)
+	SubmitAnalysis(context.Context, string, string) (Handle, error)
 }
 
 // EPUBAcquisitionWorker acquires one Book's Catalog file and then submits the
@@ -250,13 +253,38 @@ func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, boo
 		return err
 	}
 	w.clearFailure(ctx, owner, bookID)
-	return w.submitAnalysis(ctx, owner, bookID)
+	return w.submitAnalysis(ctx, owner, bookID, toReadAnalysis)
 }
 
 // acquireFromLibraryFile prepares the Book from its pending Library file on
 // disk, with no Catalog entry and no download. On success the file becomes
-// current, recording the content revision imported from it.
+// current, recording the content revision imported from it. A newer file
+// pushed during the import is imported next in the same job, so the learner
+// never has to retry it. The newest revision is then analysed, whatever the
+// Book's disposition: a Book sent as read joins the Corpus, and the Current
+// reading stays in place.
 func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) error {
+	for {
+		if err := w.importLibraryFile(ctx, owner, bookID, file); err != nil {
+			return err
+		}
+		next, err := w.Library.Files.GetPendingLibraryFile(ctx, owner, bookID)
+		if errors.Is(err, domain.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			logAcquisitionStepFailure(owner, bookID, "library file lookup", err)
+			return err
+		}
+		file = next
+	}
+	w.clearFailure(ctx, owner, bookID)
+	return w.submitAnalysis(ctx, owner, bookID, pushedFileAnalysis)
+}
+
+// importLibraryFile imports one Library file and makes it the Book's current
+// file, deleting the bytes of the file it replaced.
+func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) error {
 	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
@@ -286,25 +314,17 @@ func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owne
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
 		return err
 	}
-	superseded, err := w.Library.Files.CompleteLibraryFile(ctx, owner, file.ID, imported.Acquired.Source.ContentRevisionID)
+	superseded, err := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, imported.Acquired.Source.ContentRevisionID)
 	if err != nil {
 		// The Book has a source but its file is still pending: fail the job so
-		// it runs again and the learner sees a retryable import failure.
+		// the learner sees a retryable import failure.
 		logAcquisitionStepFailure(owner, bookID, "library file completion", err)
 		err = epub.ImportError{Err: err}
 		w.recordFailure(ctx, owner, bookID, cataloguesync.AcquisitionTarget{}, err)
 		return err
 	}
 	w.discardSuperseded(ctx, owner, bookID, superseded)
-	w.clearFailure(ctx, owner, bookID)
-	if book.Disposition != domain.BookDispositionToRead || book.IsCurrentReading {
-		// Analysis only follows To Read intent, and the Current reading's
-		// evidence is frozen. The new file is current; the analysis the Book
-		// has is replaced by the learner, not by this job.
-		logEPUBAcquisitionComplete(owner, bookID)
-		return nil
-	}
-	return w.submitAnalysis(ctx, owner, bookID)
+	return nil
 }
 
 // discardSuperseded deletes the file the new current file replaced from the
@@ -319,9 +339,20 @@ func (w *EPUBAcquisitionWorker) discardSuperseded(ctx context.Context, owner, bo
 	}
 }
 
+// analysisAdmission says which intent an analysis submission waits for.
+type analysisAdmission int
+
+const (
+	// toReadAnalysis follows To Read intent, as a Catalog acquisition does.
+	toReadAnalysis analysisAdmission = iota
+	// pushedFileAnalysis analyses a pushed Library file whatever the Book's
+	// disposition, leaving the Current reading in place.
+	pushedFileAnalysis
+)
+
 // submitAnalysis submits the existing analysis job against the source the
 // import just made current.
-func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookID string) error {
+func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookID string, admission analysisAdmission) error {
 	reloaded, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
@@ -332,7 +363,12 @@ func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookI
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
 		return err
 	}
-	if _, err := w.Analysis.SubmitToReadBookAnalysis(ctx, owner, bookID, reloaded.Acquired.Source.ID); err != nil {
+	if admission == pushedFileAnalysis {
+		_, err = w.Analysis.SubmitAnalysis(ctx, owner, reloaded.Acquired.Source.ID)
+	} else {
+		_, err = w.Analysis.SubmitToReadBookAnalysis(ctx, owner, bookID, reloaded.Acquired.Source.ID)
+	}
+	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "analysis submission", err)
 		return err
 	}

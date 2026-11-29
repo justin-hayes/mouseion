@@ -68,6 +68,12 @@ func (s *acquisitionAnalysisStub) SubmitToReadBookAnalysis(_ context.Context, _,
 	return Handle{ID: 42}, s.err
 }
 
+func (s *acquisitionAnalysisStub) SubmitAnalysis(_ context.Context, _, sourceID string) (Handle, error) {
+	s.calls++
+	s.sourceID = sourceID
+	return Handle{ID: 42}, s.err
+}
+
 func TestEPUBAcquisitionArgsKindAndTimeout(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, EPUBAcquisitionQueue, (EPUBAcquisitionArgs{}).Kind())
@@ -305,7 +311,7 @@ func TestEPUBAcquisitionWorkerSubmitAnalysisBranches(t *testing.T) {
 				tt.analysis = &acquisitionAnalysisStub{}
 			}
 			worker := &EPUBAcquisitionWorker{Store: tt.store, Analysis: tt.analysis}
-			err := worker.submitAnalysis(context.Background(), "owner", "book")
+			err := worker.submitAnalysis(context.Background(), "owner", "book", toReadAnalysis)
 			if tt.wantError {
 				require.Error(t, err)
 				return
