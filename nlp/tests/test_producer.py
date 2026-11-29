@@ -1011,6 +1011,17 @@ def test_greek_model_version_identifies_the_accurate_package() -> None:
     assert producer.model_version("el") == "stanza-1.15.0-gdt-accurate"
 
 
+def _load_regression_fixture(name: str) -> dict:
+    """Load a committed regression corpus, stamped with the installed Stanza version.
+
+    The fixtures omit ``analyzer_version`` so that a Stanza patch release does
+    not invalidate them; the producer always reports ``stanza.__version__``.
+    """
+    expected = json.loads((Path(__file__).parent / "testdata" / name).read_text())
+    expected["analysis"]["analyzer_version"] = stanza.__version__
+    return expected
+
+
 def test_italian_linguistic_regression_fixture() -> None:
     """Lock the normalized contract to representative Italian Stanza output."""
     text = "L'uomo e le ragazze bevono dell'acqua. Maria portera`? No, porterà pane e dammelo!"
@@ -1141,9 +1152,7 @@ def test_italian_linguistic_regression_fixture() -> None:
         analyzed_at=datetime(2026, 8, 25, tzinfo=UTC),
     )
 
-    expected = json.loads(
-        (Path(__file__).parent / "testdata" / "italian_stanza_expected.json").read_text()
-    )
+    expected = _load_regression_fixture("italian_stanza_expected.json")
     assert MessageToDict(artifact, preserving_proto_field_name=True) == expected
 
 
@@ -1408,9 +1417,7 @@ def test_greek_linguistic_regression_fixture() -> None:
         "depparse": "gdt_greek-bert",
     }
     assert config.model_version == "stanza-1.15.0-gdt-accurate"
-    expected = json.loads(
-        (Path(__file__).parent / "testdata" / "greek_stanza_expected.json").read_text()
-    )
+    expected = _load_regression_fixture("greek_stanza_expected.json")
     assert MessageToDict(artifact, preserving_proto_field_name=True) == expected
 
 
@@ -2815,9 +2822,7 @@ def test_french_linguistic_regression_fixture() -> None:
         analyzed_at=datetime(2026, 8, 25, tzinfo=UTC),
     )
 
-    expected = json.loads(
-        (Path(__file__).parent / "testdata" / "french_stanza_expected.json").read_text()
-    )
+    expected = _load_regression_fixture("french_stanza_expected.json")
     assert MessageToDict(artifact, preserving_proto_field_name=True) == expected
 
 
