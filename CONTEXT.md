@@ -759,7 +759,8 @@ with an optional text anchor (a readable unit, or a sentence) in the Book's
 current analysis. Reports are never edited, so together they are the Book's
 reading history over time; frequent device reports are thinned. The learner may
 withdraw a manual report entered by mistake, which deletes it; the learner
-cannot remove a device report.
+cannot remove a single device report, only unlink the Document link they
+came through, which deletes that digest's device reports with the link.
 _Avoid_: progress update, sync, checkpoint.
 
 **Page visit**:

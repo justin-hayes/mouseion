@@ -175,6 +175,8 @@ type StoreDependencies struct {
 	// AmbiguousDocuments lists and resolves the pushed Documents that several
 	// Books carry.
 	AmbiguousDocuments AmbiguousDocumentStore
+	// DocumentUnlinks lists the confirmed Document links and unlinks one.
+	DocumentUnlinks DocumentUnlinkStore
 }
 
 type csrfFailureContextKey struct{}
@@ -377,6 +379,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
 	h.mux.Handle("POST /devices/documents/{digest}/link", h.user(http.HandlerFunc(h.linkUnlinkedDocument)))
 	h.mux.Handle("POST /devices/documents/{digest}/resolve", h.user(http.HandlerFunc(h.resolveAmbiguousDocument)))
+	h.mux.Handle("POST /library/books/{id}/links/{digest}/unlink", h.user(http.HandlerFunc(h.unlinkDocument)))
 	h.mux.Handle("POST /devices/documents/{digest}/dismiss", h.user(http.HandlerFunc(h.dismissUnlinkedDocument)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
 	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))

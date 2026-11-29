@@ -18,7 +18,7 @@ templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPosit
 		if book.ReadingPosition != nil && book.ReadingPosition.Source == domain.PositionSourceManual {
 			@ReadingPositionUndoForm(book.Book.ID, csrf)
 		}
-		@DocumentLinksList(book.DocumentLinks, now)
+		@DocumentLinksList(book.Book.ID, book.DocumentLinks, csrf, now)
 	</section>
 }
 
@@ -90,7 +90,7 @@ templ CurrentReadingPosition(item readingBookView, csrf string, now time.Time) {
 
 // DocumentLinksList lists the Document digests linked to the Book: the Device
 // that last pushed each, how the link was made and when it last pushed.
-templ DocumentLinksList(links []domain.BookDocumentLink, now time.Time) {
+templ DocumentLinksList(bookID string, links []domain.BookDocumentLink, csrf string, now time.Time) {
 	if len(links) > 0 {
 		<h3 id="document-links-heading">Document links</h3>
 		<ul class="reading-position__links" aria-labelledby="document-links-heading">
@@ -101,6 +101,9 @@ templ DocumentLinksList(links []domain.BookDocumentLink, now time.Time) {
 					· { documentLinkHow(link.How) }
 					if !link.LastPushAt.IsZero() {
 						· last push <time datetime={ link.LastPushAt.UTC().Format(time.RFC3339) } title={ link.LastPushAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(link.LastPushAt, now) }</time>
+					}
+					if link.How == domain.LinkConfirmed {
+						@UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), csrf)
 					}
 				</li>
 			}

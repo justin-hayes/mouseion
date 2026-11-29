@@ -205,6 +205,7 @@ func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore   { ret
 func (h *contractHarness) Positions() storecontract.PositionStore          { return h }
 func (h *contractHarness) Kosync() storecontract.KosyncProgressStore       { return h }
 func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
+func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore      { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)
@@ -454,6 +455,14 @@ func (h *contractHarness) PositionReportCount(_ *testing.T, owner, bookID string
 
 func (h *contractHarness) ListUnlinkedDocuments(owner string) ([]domain.UnlinkedDocument, error) {
 	return h.store.ListUnlinkedDocuments(context.Background(), owner)
+}
+
+func (h *contractHarness) ListConfirmedDocumentLinks(owner string) ([]domain.ConfirmedDocumentLink, error) {
+	return h.store.ListConfirmedDocumentLinks(context.Background(), owner)
+}
+
+func (h *contractHarness) UnlinkDocument(owner, bookID, digest string) error {
+	return h.store.UnlinkDocument(context.Background(), owner, bookID, digest)
 }
 
 func (h *contractHarness) DismissUnlinkedDocument(owner, digest string, at time.Time) error {

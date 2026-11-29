@@ -21,6 +21,8 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 		view.Notice = deviceRevokedNotice
 	case documentLinkedNoticeKey:
 		view.Notice = documentLinkedNotice
+	case documentUnlinkedNoticeKey:
+		view.Notice = documentUnlinkedNotice
 	case documentDismissedNoticeKey:
 		view.Notice = documentDismissedNotice
 	}
@@ -88,6 +90,10 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 	if view.Ambiguous, err = h.loadAmbiguousDocuments(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.Confirmed, err = h.loadConfirmedLinks(r, u.ID); err != nil {
 		fail(w, err)
 		return
 	}

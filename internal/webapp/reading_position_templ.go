@@ -57,7 +57,7 @@ func ReadingPositionSection(book domain.MyBook, csrf string, input readingPositi
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = DocumentLinksList(book.DocumentLinks, now).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = DocumentLinksList(book.Book.ID, book.DocumentLinks, csrf, now).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -555,7 +555,7 @@ func CurrentReadingPosition(item readingBookView, csrf string, now time.Time) te
 
 // DocumentLinksList lists the Document digests linked to the Book: the Device
 // that last pushed each, how the link was made and when it last pushed.
-func DocumentLinksList(links []domain.BookDocumentLink, now time.Time) templ.Component {
+func DocumentLinksList(bookID string, links []domain.BookDocumentLink, csrf string, now time.Time) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -678,7 +678,13 @@ func DocumentLinksList(links []domain.BookDocumentLink, now time.Time) templ.Com
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</time>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</time> ")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				}
+				if link.How == domain.LinkConfirmed {
+					templ_7745c5c3_Err = UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), csrf).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

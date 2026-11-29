@@ -12,6 +12,54 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteConfirmedDocumentLink = `-- name: DeleteConfirmedDocumentLink :execrows
+DELETE FROM document_links
+ WHERE owner_id = $1::uuid
+   AND book_id = $2::uuid
+   AND document_digest = $3
+   AND how = 'confirmed'
+`
+
+type DeleteConfirmedDocumentLinkParams struct {
+	Owner    string
+	Book     string
+	Document string
+}
+
+// Deletes the owner's confirmed link of the digest to the Book. An automatic
+// link, a link of another Book and another owner's link match no row.
+func (q *Queries) DeleteConfirmedDocumentLink(ctx context.Context, arg DeleteConfirmedDocumentLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteConfirmedDocumentLink, arg.Owner, arg.Book, arg.Document)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteProgressSyncReportsForDocument = `-- name: DeleteProgressSyncReportsForDocument :execrows
+DELETE FROM reading_position_reports
+ WHERE owner_id = $1::uuid
+   AND book_id = $2::uuid
+   AND source = 'progress_sync'
+   AND document_digest = $3::text
+`
+
+type DeleteProgressSyncReportsForDocumentParams struct {
+	Owner    string
+	Book     string
+	Document string
+}
+
+// Deletes the Book's progress_sync reports of the digest. Manual reports carry
+// no digest and other digests' reports differ, so neither matches.
+func (q *Queries) DeleteProgressSyncReportsForDocument(ctx context.Context, arg DeleteProgressSyncReportsForDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProgressSyncReportsForDocument, arg.Owner, arg.Book, arg.Document)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getDocumentLinkBook = `-- name: GetDocumentLinkBook :one
 
 SELECT book_id
@@ -191,6 +239,89 @@ func (q *Queries) ListBooksCarryingDocumentDigest(ctx context.Context, arg ListB
 			return nil, err
 		}
 		items = append(items, book_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConfirmedDocumentLinks = `-- name: ListConfirmedDocumentLinks :many
+SELECT l.document_digest, l.book_id::text AS book_id, b.title AS book_title,
+       d.name AS device_name, k.pushed_at AS last_push_at
+  FROM document_links l
+  JOIN books b ON b.owner_id = l.owner_id AND b.id = l.book_id
+  LEFT JOIN kosync_documents k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  LEFT JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
+ WHERE l.owner_id = $1::uuid
+   AND l.how = 'confirmed'
+ ORDER BY l.created_at, l.document_digest
+`
+
+type ListConfirmedDocumentLinksRow struct {
+	DocumentDigest string
+	BookID         string
+	BookTitle      string
+	DeviceName     pgtype.Text
+	LastPushAt     pgtype.Timestamptz
+}
+
+// The owner's confirmed Document links with the Book's title and the Device of
+// the digest's last push, oldest link first.
+func (q *Queries) ListConfirmedDocumentLinks(ctx context.Context, owner string) ([]ListConfirmedDocumentLinksRow, error) {
+	rows, err := q.db.Query(ctx, listConfirmedDocumentLinks, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConfirmedDocumentLinksRow{}
+	for rows.Next() {
+		var i ListConfirmedDocumentLinksRow
+		if err := rows.Scan(
+			&i.DocumentDigest,
+			&i.BookID,
+			&i.BookTitle,
+			&i.DeviceName,
+			&i.LastPushAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockKosyncDocuments = `-- name: LockKosyncDocuments :many
+SELECT document_digest
+  FROM kosync_documents
+ WHERE owner_id = $1::uuid
+   AND document_digest = $2
+   FOR UPDATE
+`
+
+type LockKosyncDocumentsParams struct {
+	Owner    string
+	Document string
+}
+
+// Locks the owner's stored push for the digest, dismissed or not, so a
+// concurrent push waits. No row means no push is in flight to wait for.
+func (q *Queries) LockKosyncDocuments(ctx context.Context, arg LockKosyncDocumentsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockKosyncDocuments, arg.Owner, arg.Document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var document_digest string
+		if err := rows.Scan(&document_digest); err != nil {
+			return nil, err
+		}
+		items = append(items, document_digest)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

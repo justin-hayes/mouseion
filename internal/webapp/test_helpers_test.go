@@ -30,6 +30,7 @@ type allStoreCapabilities interface { //nolint:interfacebloat // one fake suppli
 	ReadingPositionStore
 	UnlinkedDocumentStore
 	AmbiguousDocumentStore
+	DocumentUnlinkStore
 }
 
 func storeDependencies(store allStoreCapabilities) StoreDependencies {
@@ -47,5 +48,6 @@ func storeDependencies(store allStoreCapabilities) StoreDependencies {
 		Study:              store,
 		UnlinkedDocuments:  store,
 		AmbiguousDocuments: store,
+		DocumentUnlinks:    store,
 	}
 }
