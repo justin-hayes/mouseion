@@ -159,3 +159,28 @@ func TestDevicesPageLinksTheCalibrePluginAndItsVersion(t *testing.T) {
 	assert.Contains(t, page.Body.String(), `href="/devices/calibre-plugin.zip"`)
 	assert.Contains(t, page.Body.String(), "version "+webauth.CalibrePluginVersion)
 }
+
+func TestDevicesPageShowsTheReadingFeedAddressAndKOReaderSteps(t *testing.T) {
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+
+	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
+
+	require.Equal(t, http.StatusOK, page.Code)
+	require.Contains(t, page.Body.String(), "Reading feed")
+	require.Contains(t, page.Body.String(), `<code id="reading-feed-address">http://example.com/opds</code>`)
+	require.Contains(t, page.Body.String(), "OPDS catalog")
+}
+
+func TestDevicesPageShowsAnHTTPSReadingFeedAddressOverTLS(t *testing.T) {
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://mouseion.example/devices", nil)
+	request.TLS = &tls.ConnectionState{}
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Contains(t, response.Body.String(), "https://mouseion.example/opds")
+}

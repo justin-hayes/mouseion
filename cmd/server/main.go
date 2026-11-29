@@ -34,6 +34,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/sourcecheck"
 	"github.com/justin-hayes/mouseion/internal/study"
@@ -180,6 +181,12 @@ func run() (err error) {
 		Store: store, Preparation: preparation, Capabilities: deps.capabilities,
 		Files: libraryfile.NewDir(cfg.libraryFileDir), TempDir: cfg.acquisitionTempDir,
 	}))
+	// The Reading feed sits beside them: it takes Device Basic credentials and
+	// serves the paths whole, so the bare /opds is registered as well as its
+	// subtree and never redirects.
+	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir)))
+	mux.Handle(webauth.OPDSPrefix, feed)
+	mux.Handle(webauth.OPDSPrefix+"/", feed)
 	mux.Handle("/", handler)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.addr)
 	if err != nil {
