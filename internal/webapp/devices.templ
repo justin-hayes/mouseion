@@ -15,6 +15,7 @@ type DevicesView struct {
 	Name          string
 	Notice        string
 	Unlinked      UnlinkedDocumentsView
+	Ambiguous     AmbiguousDocumentsView
 }
 
 // DevicesPage lists the learner's Devices and adds new ones. It is linked from
@@ -60,5 +61,6 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 			</div>
 		}
 		@UnlinkedDocumentsSection(view.Unlinked, csrf)
+		@AmbiguousDocumentsSection(view.Ambiguous, csrf)
 	}
 }

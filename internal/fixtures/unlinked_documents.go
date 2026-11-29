@@ -58,6 +58,9 @@ func (s *Store) LinkUnlinkedDocument(_ context.Context, owner, digest, bookID st
 	if _, linked := s.linkedBookLocked(owner, digest); linked {
 		return domain.ErrDocumentAlreadyLinked
 	}
+	if len(s.booksCarryingDigestLocked(owner, digest)) >= 2 {
+		return domain.ErrNotFound
+	}
 	s.linkDocumentLocked(owner, digest, bookID, domain.LinkConfirmed, time.Now().UTC())
 	return nil
 }

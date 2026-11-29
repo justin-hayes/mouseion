@@ -64,6 +64,9 @@ type Querier interface {
 	// sum as zero candidates while this is above zero.
 	CountCorpusIdiomCountsPending(ctx context.Context, arg CountCorpusIdiomCountsPendingParams) (int64, error)
 	CountCurrentStudyMaterial(ctx context.Context, arg CountCurrentStudyMaterialParams) ([]CountCurrentStudyMaterialRow, error)
+	// How many of the owner's Books carry the digest, and whether the chosen Book
+	// is one of them, read in one statement.
+	CountDigestCarryingBooks(ctx context.Context, arg CountDigestCarryingBooksParams) (CountDigestCarryingBooksRow, error)
 	// Counts only chosen Books, the same rule BrowseMyBooksEvidence lists by.
 	CountMyBooksAll(ctx context.Context, owner string) (int64, error)
 	CountMyBooksScope(ctx context.Context, arg CountMyBooksScopeParams) (int64, error)
@@ -363,6 +366,13 @@ type Querier interface {
 	// sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
 	ListAllOpdsConnectionIDs(ctx context.Context) ([]ListAllOpdsConnectionIDsRow, error)
+	// Ambiguous documents (ADR 0143, spec #2873): a pushed Document digest that
+	// two or more of the owner's Books carry in a content revision, current or
+	// superseded. Ambiguity is computed here, never stored. Every query is scoped
+	// to the owner.
+	// The owner's undismissed, unlinked pushed digests that several Books carry,
+	// one row per carrying Book, newest push first.
+	ListAmbiguousDocumentCandidates(ctx context.Context, owner string) ([]ListAmbiguousDocumentCandidatesRow, error)
 	ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error)
 	ListBookDispositions(ctx context.Context, ownerID string) ([]ListBookDispositionsRow, error)
 	// The Book's Document links with the Device of the digest's last push and when
