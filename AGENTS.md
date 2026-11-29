@@ -25,7 +25,7 @@ make test             # go test ./... + pytest (PYTHONPATH=nlp/src:gen/python)
 make test-integration # go test -count=1 -tags=integration ./internal/...
 make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate
 make lint-go          # pinned golangci-lint over the complete Go module
-make lint             # make lint-go + ruff check/format + mypy over the NLP source + the KOReader plugin check
+make lint             # make lint-go + ruff check/format + mypy over the NLP source + the Calibre and KOReader plugin checks
 make koreader-plugin-check # pinned luacheck + busted over koreader/ (needs LuaJIT 2.1 with the rocks pinned in the Makefile)
 make deadcode         # fail on functions no main package reaches (tests don't count), minus tools/deadcode-allowlist.txt
 make browser-smoke    # Playwright against cmd/fixtureserver

@@ -255,7 +255,7 @@ jobs:
           make lint-go
 
   # The KOReader plugin is plain Lua, so its linter and tests need only a
-  # LuaJIT 2.1 and the two pinned rocks: no uv, Go, or database.
+  # LuaJIT 2.1 and the pinned rocks: no uv, Go, or database.
   koreader-plugin:
     name: KOReader plugin lint and test
     needs: changes

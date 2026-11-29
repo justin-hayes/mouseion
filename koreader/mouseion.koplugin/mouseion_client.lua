@@ -37,6 +37,7 @@ end
 --- (OK, UNAUTHORIZED or UNREACHABLE) and, for OK, the expected version.
 function Client:checkConnection()
     local ok, code, body = pcall(request, self.settings:serverUrl() .. "/koreader/v1/plugin", self.settings:authHeaders())
+    socketutil:reset_timeout() -- also when the request raised
     if not ok or type(code) ~= "number" then
         return Client.UNREACHABLE
     end
