@@ -38,7 +38,7 @@ function Backfill.readWords(path)
                 return nil -- older ones are migrated by Vocabulary Builder itself; newer ones are unknown
             end
             local results = conn:exec([[SELECT v.word, v.create_time, v.prev_context, v.next_context,
-                v.highlight, t.name FROM vocabulary v INNER JOIN title t ON v.title_id = t.id
+                v.highlight, t.name FROM vocabulary v LEFT JOIN title t ON v.title_id = t.id
                 ORDER BY v.create_time]])
             local out = {}
             for i = 1, results and #results.word or 0 do

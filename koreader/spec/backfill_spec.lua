@@ -120,6 +120,7 @@ describe("backfilling Vocabulary Builder words", function()
         assert.equals(2, #batch.documents)
         assert.equals(1790000000, batch.lookups[1].looked_up_at)
         local fixed = fixture("backfill_vocabulary_builder").request
+        assert.same(fixed.documents[1], batch.documents[1])
         assert.same(fixed.lookups[1], batch.lookups[1])
         assert.same(fixed.lookups[2], batch.lookups[2])
     end)
@@ -156,6 +157,15 @@ describe("backfilling Vocabulary Builder words", function()
         assert.equals(3, #queued())
     end)
 
+    it("counts a word with no title as unmapped", function()
+        vocabularyBuilder()
+        sql("UPDATE vocabulary SET title_id = NULL WHERE word = 'Liebe'")
+
+        connect()
+
+        assert.matches("could not match 2 earlier", stubs.shown[#stubs.shown].text)
+    end)
+
     it("skips safely when there is no database", function()
         connect()
 
@@ -169,6 +179,7 @@ describe("backfilling Vocabulary Builder words", function()
         connect()
 
         assert.equals(0, #queued())
+        assert.is_nil(plugin.settings:readNumber(plugin:backfillKey()))
     end)
 
     it("skips safely a database that is not SQLite", function()

@@ -149,7 +149,8 @@ book by the book's title (or file name) in KOReader's reading history, and only
 EPUBs count; a word whose book is not on the device is not sent, and the plugin
 says how many it left out. The backfill never reads Vocabulary Builder's review
 fields, never changes Study, and is skipped when the database is missing or its
-schema is newer than the plugin knows (it tries again on a later connection). A
+schema is newer than the plugin knows (it tries again on a later connection). It runs when Test connection succeeds or
+the daily version check does, so it may wait up to a day after an upgrade. A
 word also sent live with the same time is stored once.
 
 ## Progress sync
