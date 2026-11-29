@@ -82,7 +82,7 @@ templ MyBookEvidenceRecovery(book domain.MyBook, csrf, returnTo string) {
 			if returnTo != "" {
 				<input type="hidden" name="return_to" value={ returnTo }/>
 			}
-			if book.Disposition != domain.BookDispositionToRead {
+			if book.Disposition != domain.BookDispositionToRead && !pendingLibraryFileRetry(book) {
 				<input type="hidden" name="expected_revision" value={ fmt.Sprint(book.DispositionRevision) }/>
 			}
 			<button type="submit" class="library-book__recovery">{ action }</button>

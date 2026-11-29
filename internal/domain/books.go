@@ -182,7 +182,7 @@ type MyBook struct {
 	EPUBAcquisition      *EPUBAcquisitionStatus
 	Acquired             *SourceMaterialSummary
 	// HasPendingLibraryFile reports a pushed Library file waiting to be
-	// imported. Only the Book detail read carries it.
+	// imported. The Reading browse and the Book detail read carry it.
 	HasPendingLibraryFile bool
 	Disposition           BookDisposition
 	DispositionRevision   int64

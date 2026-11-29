@@ -100,3 +100,20 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 	}
 	return acquisitionEvidence{}
 }
+
+// PendingLibraryFileAcquisition classifies the preparation of a pushed Book's
+// pending Library file, with its one recovery. A pushed file is prepared
+// whatever the Book's disposition and whatever analysis is in effect, so its
+// failure presents on a Read Book, the Current reading and an analysed Book
+// alike. A Book with no pending Library file classifies as no failure, and its
+// acquisition evidence is read from Classification as before.
+func (m MyBook) PendingLibraryFileAcquisition() (AcquisitionClassification, BookEvidenceRecovery) {
+	if !m.HasPendingLibraryFile {
+		return AcquisitionClassification{}, RecoveryNone
+	}
+	acquisition := classifyEPUBAcquisition(m.EPUBAcquisition)
+	if !acquisition.classification.Applies() {
+		return AcquisitionClassification{}, RecoveryNone
+	}
+	return acquisition.classification, acquisition.recovery
+}

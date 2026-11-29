@@ -30,8 +30,13 @@ type epubAcquisitionView struct {
 }
 
 // epubAcquisitionFor returns the Book's acquisition failure presentation, or
-// ok=false for a Book with no applicable failure.
+// ok=false for a Book with no applicable failure. A pushed Book's pending
+// Library file is prepared whatever its disposition, so its failure presents
+// on every Book in Reading.
 func epubAcquisitionFor(book domain.MyBook) (epubAcquisitionView, bool) {
+	if view, ok := pendingLibraryFileAcquisitionFor(book); ok {
+		return view, true
+	}
 	if book.Disposition != domain.BookDispositionToRead {
 		// A failed acquisition only exists on a Book the learner chose to read;
 		// a stale row never presents on a Book with another disposition.
@@ -42,6 +47,31 @@ func epubAcquisitionFor(book domain.MyBook) (epubAcquisitionView, bool) {
 		return epubAcquisitionView{}, false
 	}
 	return epubAcquisitionViewFor(classification), true
+}
+
+// pendingLibraryFileAcquisitionFor returns the failure presentation of a
+// pushed Book's pending Library file, or ok=false when none applies.
+func pendingLibraryFileAcquisitionFor(book domain.MyBook) (epubAcquisitionView, bool) {
+	acquisition, recovery := book.PendingLibraryFileAcquisition()
+	if !acquisition.Applies() {
+		return epubAcquisitionView{}, false
+	}
+	return epubAcquisitionViewFor(domain.BookEvidenceClassification{Acquisition: acquisition, Recovery: recovery}), true
+}
+
+// pendingLibraryFileRetry reports a Book whose pushed Library file failed to
+// prepare and can be retried from the kept file, whatever its disposition.
+func pendingLibraryFileRetry(book domain.MyBook) bool {
+	view, ok := pendingLibraryFileAcquisitionFor(book)
+	return ok && view.Actionable
+}
+
+// note is the margin sentence the failure presents in Reading and Book detail.
+func (v epubAcquisitionView) note() string {
+	if v.InProgress {
+		return v.Label + "."
+	}
+	return v.Label
 }
 
 // epubAcquisitionViewFor maps the classified failure onto the learner reason
