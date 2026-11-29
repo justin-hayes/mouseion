@@ -265,6 +265,37 @@ into, then by creation time. Each shows the text as a quotation, the note, the
 chapter, the Device and the date. The section is absent when the Book has none.
 A revoked Device's Highlights are kept under its name.
 
+Dismissing an Unlinked document drops its Highlights as it drops its Lookups:
+none sent after the dismissal is stored, and the plugin is told they were accepted, so it does not send
+them again. Unlinking a confirmed link takes that digest's Highlights off the
+Book without deleting them; linking the digest again brings the same Highlights
+back.
+
+### Earlier Highlights
+
+The Highlights already on the device reach Mouseion without the learner
+highlighting again. On the first successful connection for a server and
+username (a successful Test connection, or the daily update check), the plugin
+reads the settings file of every EPUB in KOReader's reading history, wherever
+KOReader keeps it (beside the book, in the docsettings folder, or by content
+hash), and queues an upsert for each Highlight under `annotations`. It records
+that this is done, per server and username, so it runs once.
+
+The settings file is a Lua table, and the plugin parses it as data: it is never
+loaded or run, and a file that holds anything other than literals is skipped.
+A book with no settings file, or one that is missing, unreadable or cut short,
+is skipped without a message, and the rest go on. Page bookmarks (no xpointers)
+and books that are not EPUBs are left out. The queue carries the same upserts a
+new Highlight does, so they are sent in the same batches, and the snapshot is
+updated only once the server accepts them.
+
+A book opened for the first time since the plugin was installed has no snapshot,
+so when its reader is ready the plugin reconciles it against an empty one and
+queues all its Highlights, as the backfill would. Sending a Highlight Mouseion
+already holds replaces it by key and stores nothing twice, so the backfill, the
+first open and a resend can overlap. Like Lookups, a backfill sends data only
+and changes nothing in Study.
+
 ## Reading statistics
 
 The plugin also sends the reading statistics KOReader already keeps, so Mouseion
