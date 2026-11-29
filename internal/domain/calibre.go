@@ -20,6 +20,10 @@ type CalibreLibrary struct {
 // owner already has a Book for; a changed file is not yet accepted.
 var ErrCalibreBookKnown = errors.New("domain: Calibre book already has a Book")
 
+// ErrCalibreBookAmbiguous reports a Calibre-Web UUID that more than one of the
+// owner's Books carries as a Catalog entry identifier.
+var ErrCalibreBookAmbiguous = errors.New("domain: Calibre book matches more than one Book")
+
 // LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
 type LibraryFile struct {
 	ID string
@@ -58,6 +62,8 @@ const (
 	CalibrePushUnchanged CalibrePushOutcome = "unchanged"
 	// CalibrePushRestored brought a removed Book back as To Read.
 	CalibrePushRestored CalibrePushOutcome = "restored"
+	// CalibrePushNewFile kept a pending Library file for a known Book that had none.
+	CalibrePushNewFile CalibrePushOutcome = "new_file"
 )
 
 // CalibrePushResult names the Book a push reached and what it did.

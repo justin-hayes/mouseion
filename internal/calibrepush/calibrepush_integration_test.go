@@ -659,3 +659,108 @@ func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
 	}
 	assert.Len(t, f.jobs.submitted, 1)
 }
+
+// addCatalogueBook adds the owner's To Read Book from a Catalog entry whose
+// identifier is entryID, on a new connection.
+func (f *pushFixture) addCatalogueBook(t *testing.T, owner, name, entryID string) string {
+	t.Helper()
+	ctx := context.Background()
+	connection, err := f.store.CreateOpdsConnection(ctx, owner, domain.OpdsConnection{Name: name, URL: "https://" + name + ".example/opds"})
+	require.NoError(t, err)
+	entry := domain.CatalogueIndexEntry{
+		ConnectionID: connection.ID, EntryIdentifier: entryID, Title: "Old title", Author: "Old author",
+		LanguageTag: "de", EPUBHref: "https://" + name + ".example/book.epub",
+	}
+	require.NoError(t, f.store.ReconcileCatalogueIndex(ctx, owner, connection.ID, []domain.CatalogueIndexEntry{entry}, time.Now()))
+	added, err := f.store.AddCatalogueEntry(ctx, owner, connection.ID, entryID)
+	require.NoError(t, err)
+	return added.Book.ID
+}
+
+func (f *pushFixture) aliasCount(t *testing.T) (calibre, books int) {
+	t.Helper()
+	ctx := context.Background()
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM book_aliases WHERE alias_type = 'calibre_book'`).Scan(&calibre))
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM books`).Scan(&books))
+	return calibre, books
+}
+
+func TestAPushReachesTheBookAddedFromACalibreWebCatalogEntryByUUID(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, bookID))
+	before, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+
+	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, "new_file", answer.Result)
+	assert.Equal(t, bookID, answer.BookID)
+	calibre, books := f.aliasCount(t)
+	assert.Equal(t, 1, calibre, "the Calibre-book alias is added to the matched Book")
+	assert.Equal(t, 1, books, "no second Book")
+	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, pending.ID)
+	after, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, before.Disposition, after.Disposition)
+	assert.Equal(t, "Faust", after.Book.Title, "Calibre's metadata is the Book's")
+
+	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	assert.Equal(t, "unchanged", again.Result, "the next push finds the Calibre-book alias")
+	assert.Equal(t, bookID, again.BookID)
+}
+
+func TestTheCatalogEntryUUIDMatchIsCaseInsensitive(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+strings.ToUpper(uuidOne))
+
+	assert.Equal(t, bookID, f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne)).BookID)
+}
+
+func TestAUUIDOnTwoBooksThroughDifferentConnectionsIsAmbiguousAndChangesNothing(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	f.addCatalogueBook(t, f.alice.ID, "first", "urn:uuid:"+uuidOne)
+	f.addCatalogueBook(t, f.alice.ID, "second", "urn:uuid:"+uuidOne)
+	_, booksBefore := f.aliasCount(t)
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+
+	require.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+	assert.Equal(t, "ambiguous_book", decode(t, response).Reason)
+	calibre, books := f.aliasCount(t)
+	assert.Zero(t, calibre)
+	assert.Equal(t, booksBefore, books)
+	revisions, files := f.counts(t)
+	assert.Zero(t, revisions)
+	assert.Zero(t, files)
+	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir), "the refused file is not kept")
+}
+
+func TestAConnectionThatSeesTheSameBookTwiceIsNotAmbiguous(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	bookID := f.addCatalogueBook(t, f.alice.ID, "first", "urn:uuid:"+uuidOne)
+	second, err := f.store.CreateOpdsConnection(ctx, f.alice.ID, domain.OpdsConnection{Name: "second", URL: "https://second.example/opds"})
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(ctx,
+		`INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value) VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', $4)`,
+		f.alice.ID, bookID, second.ID, "urn:uuid:"+uuidOne)
+	require.NoError(t, err)
+
+	assert.Equal(t, bookID, f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne)).BookID)
+}
+
+func TestAnotherLearnersCatalogBookIsNeverFoundByUUID(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	bobBook := f.addCatalogueBook(t, f.bob.ID, "calibre-web", "urn:uuid:"+uuidOne)
+
+	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, "added", answer.Result)
+	assert.NotEqual(t, bobBook, answer.BookID)
+	_, err := f.store.GetPendingLibraryFile(context.Background(), f.bob.ID, bobBook)
+	require.ErrorIs(t, err, domain.ErrNotFound, "the other learner's Book is untouched")
+}

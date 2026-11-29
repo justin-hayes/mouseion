@@ -46,6 +46,7 @@ const (
 const (
 	reasonFileTooLarge     = "file_too_large"
 	reasonNotEPUB          = "not_epub"
+	reasonAmbiguousBook    = "ambiguous_book"
 	reasonLanguageMissing  = "language_missing"
 	reasonLanguageMultiple = "language_multiple"
 	reasonLanguageEnglish  = "language_english"
@@ -161,6 +162,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.discardUnreferenced(context.WithoutCancel(r.Context()), file.sha256)
 	}
 	switch {
+	case errors.Is(err, domain.ErrCalibreBookAmbiguous):
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: reasonAmbiguousBook})
+		return
 	case errors.Is(err, domain.ErrCalibreBookKnown):
 		respond(w, http.StatusConflict, answer{Error: "book already pushed with a different file"})
 		return
@@ -172,8 +176,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A new Book needs preparation, and so does a restored one whose earlier
 	// preparation never finished. Any other repeat push of its own file
 	// creates no content revision and no job.
-	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushRestored {
-		s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID, result.Outcome == domain.CalibrePushRestored)
+	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushRestored || result.Outcome == domain.CalibrePushNewFile {
+		s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID, result.Outcome != domain.CalibrePushAdded)
 	}
 	respond(w, http.StatusOK, answer{Result: string(result.Outcome), BookID: result.BookID})
 }

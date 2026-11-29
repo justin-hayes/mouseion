@@ -33,6 +33,7 @@ type Querier interface {
 	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
+	BookHasAnyLibraryFile(ctx context.Context, arg BookHasAnyLibraryFileParams) (bool, error)
 	// Whether the Book's current or pending Library file is the SHA-256.
 	BookHasLibraryFileSHA256(ctx context.Context, arg BookHasLibraryFileSHA256Params) (bool, error)
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
@@ -370,6 +371,9 @@ type Querier interface {
 	// identifier the index browses. A removed Book contributes no ownership.
 	ListCatalogueEntryBooksForConnection(ctx context.Context, arg ListCatalogueEntryBooksForConnectionParams) ([]ListCatalogueEntryBooksForConnectionRow, error)
 	ListCatalogueSyncStatuses(ctx context.Context, ownerID string) ([]ListCatalogueSyncStatusesRow, error)
+	// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
+	// connection, locked. A Book appears once per connection that names it.
+	ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error)
 	// One page of construction parallels (ADR 0125), read in fenced stages like
 	// ListVocabularyConcordance:
 	//   candidates  the owner's rows for one construction and optional subtype,

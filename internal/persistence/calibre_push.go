@@ -51,11 +51,47 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	case !errors.Is(err, pgx.ErrNoRows):
 		return domain.CalibrePushResult{}, err
 	}
+	// A Calibre-Web library serves the same UUID as the Catalog entry
+	// identifier; a Book added from that entry is the same Book.
+	matched, err := catalogueBookForCalibreUUID(ctx, q, owner, uuid)
+	if err != nil {
+		return domain.CalibrePushResult{}, err
+	}
+	if matched != "" {
+		if err := q.InsertCalibreBookAlias(ctx, sqlcgen.InsertCalibreBookAliasParams{
+			Owner: owner, Book: matched, Namespace: domain.NamespaceCalibreUUID, Uuid: uuid,
+		}); err != nil {
+			return domain.CalibrePushResult{}, aliasConflictError(err)
+		}
+		result, err = repushCalibreBook(ctx, q, owner, matched, push)
+		if err != nil {
+			return domain.CalibrePushResult{}, err
+		}
+		return result, tx.Commit(ctx)
+	}
 	result, err = createCalibreBook(ctx, q, owner, uuid, push)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	return result, tx.Commit(ctx)
+}
+
+// catalogueBookForCalibreUUID finds the owner's one Book whose Catalog entry
+// identifier is urn:uuid:<uuid> on any connection. It returns "" when none
+// has it and domain.ErrCalibreBookAmbiguous when different Books do.
+func catalogueBookForCalibreUUID(ctx context.Context, q *sqlcgen.Queries, owner, uuid string) (string, error) {
+	books, err := q.ListCatalogueUUIDAliasBooksForUpdate(ctx, sqlcgen.ListCatalogueUUIDAliasBooksForUpdateParams{Owner: owner, Uuid: uuid})
+	if err != nil {
+		return "", err
+	}
+	matched := ""
+	for _, book := range books {
+		if matched != "" && book != matched {
+			return "", domain.ErrCalibreBookAmbiguous
+		}
+		matched = book
+	}
+	return matched, nil
 }
 
 // createCalibreBook writes the To Read Book a push of a new Calibre book makes.
@@ -104,12 +140,9 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 // already names. Disposition and Current reading are written only for a
 // removed Book, which returns as To Read.
 func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
-	sameFile, err := q.BookHasLibraryFileSHA256(ctx, sqlcgen.BookHasLibraryFileSHA256Params{Owner: owner, Book: bookID, Sha256: push.File.SHA256})
+	newFile, err := pushNeedsNewFile(ctx, q, owner, bookID, push.File.SHA256)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
-	}
-	if !sameFile {
-		return domain.CalibrePushResult{}, domain.ErrCalibreBookKnown
 	}
 	current, err := q.GetBookMetadata(ctx, sqlcgen.GetBookMetadataParams{OwnerID: owner, ID: bookID})
 	if err != nil {
@@ -126,6 +159,14 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
+	if newFile {
+		if _, err := q.InsertPendingLibraryFile(ctx, sqlcgen.InsertPendingLibraryFileParams{
+			Owner: owner, Book: bookID, Sha256: push.File.SHA256, DocumentDigest: push.File.DocumentDigest,
+			SizeBytes: push.File.Size, CalibreLibrary: push.CalibreLibraryID,
+		}); err != nil {
+			return domain.CalibrePushResult{}, err
+		}
+	}
 	moved, err := recordPushProvenance(ctx, q, owner, bookID, push.CalibreLibraryID)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
@@ -133,12 +174,33 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 	changed = changed || moved
 	outcome := domain.CalibrePushUnchanged
 	switch {
+	case newFile:
+		outcome = domain.CalibrePushNewFile
 	case restored:
 		outcome = domain.CalibrePushRestored
 	case changed:
 		outcome = domain.CalibrePushUpdated
 	}
 	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome}, nil
+}
+
+// pushNeedsNewFile reports whether a push of the SHA-256 for a known Book keeps
+// a new pending Library file: true for a Book with no Library file yet, such
+// as one added from a Catalog entry, false for the Book's own file, and
+// domain.ErrCalibreBookKnown for any other.
+func pushNeedsNewFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID, sha256 string) (bool, error) {
+	sameFile, err := q.BookHasLibraryFileSHA256(ctx, sqlcgen.BookHasLibraryFileSHA256Params{Owner: owner, Book: bookID, Sha256: sha256})
+	if err != nil || sameFile {
+		return false, err
+	}
+	anyFile, err := q.BookHasAnyLibraryFile(ctx, sqlcgen.BookHasAnyLibraryFileParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return false, err
+	}
+	if anyFile {
+		return false, domain.ErrCalibreBookKnown
+	}
+	return true, nil
 }
 
 // updateCalibreBookMetadata makes Calibre's title, author and language the Book's.
