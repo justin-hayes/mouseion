@@ -219,10 +219,10 @@ func (h *Handler) addCurrentReadingDetails(ctx context.Context, owner string, bo
 }
 
 // addReadingPosition loads the Current reading's Reading position and the page
-// count its form offers: one read for the one Book. The detail read carries the
+// count its form offers: one read for the one Book. The chapter read carries the
 // Reading position's chapter, so the hero shows it and no list entry does.
 func (h *Handler) addReadingPosition(ctx context.Context, owner string, book *readingBookView) error {
-	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, readingBookID(*book))
+	detail, err := h.services.Store.MyBooks.GetBookDetailWithChapter(ctx, owner, readingBookID(*book))
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}

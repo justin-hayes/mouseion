@@ -38,7 +38,7 @@ type bookDetailView struct {
 // page, and the word list edits nothing.
 func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
-	detail, ok := h.bookDetail(w, r, owner.ID, r.PathValue("id"))
+	detail, ok := h.bookDetailWithChapter(w, r, owner.ID, r.PathValue("id"))
 	if !ok {
 		return
 	}

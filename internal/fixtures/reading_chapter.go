@@ -3,7 +3,6 @@ package fixtures
 // Contract status: contractual. Held to internal/storecontract parity.
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -37,30 +36,27 @@ func (s *Store) seedBookTextLocked(owner, bookID, digest string, units []domain.
 	}
 }
 
-// attachReadingChapterLocked derives the chapter of the Book's latest Device
-// report, as the Postgres detail read does. Only the detail read calls it, so
-// the lists carry no anchor. Callers hold s.mu.
-func (s *Store) attachReadingChapterLocked(book *domain.MyBook) {
+// attachReadingChapterLocked derives the chapter of the Book's latest report,
+// as the Postgres detail read does. Only GetBookDetailWithChapter calls it, so
+// the lists and Study carry no anchor. Callers hold s.mu.
+func (s *Store) attachReadingChapterLocked(book *domain.MyBook) error {
 	position := book.ReadingPosition
-	if position == nil || position.Source != domain.PositionSourceProgressSync {
-		return
+	if position == nil {
+		return nil
 	}
 	i := s.latestPositionReportLocked(book.Book.OwnerID, book.Book.ID, func(fixturePositionReport) bool { return true })
 	latest := s.positionReports[i]
 	report := domain.ChapterReport{Source: latest.source, Digest: latest.digest, Progress: latest.progress}
+	if err := report.LocationRefusal(); err != nil {
+		return domain.SetPositionChapter(position, domain.ChapterAnchor{}, err)
+	}
 	var text *domain.ChapterText
 	if book.Acquired != nil && book.Acquired.Source.ContentRevisionID != "" {
 		revisionText := s.chapterTextLocked(book.Book.OwnerID, book.Book.ID, report.Digest, book.Classification().AnalysisInEffect())
 		text = &revisionText
 	}
 	chapter, err := domain.AnchorChapter(report, text)
-	if err == nil {
-		position.Chapter = &chapter
-		return
-	}
-	if refusal, ok := errors.AsType[domain.ChapterRefusalError](err); ok {
-		position.ChapterRefusal = refusal
-	}
+	return domain.SetPositionChapter(position, chapter, err)
 }
 
 // chapterTextLocked is the Book's seeded text, carrying no units unless an

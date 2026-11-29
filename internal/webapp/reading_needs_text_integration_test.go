@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,26 +53,41 @@ func (s *chapterSetup) pageOf(t *testing.T, book domain.Book, cookies []*http.Co
 func TestAPreviouslyReadBookWithADevicePositionAndNoTextNeedsItsText(t *testing.T) {
 	s := newChapterSetup(t)
 	book := s.previouslyReadBook(t, s.alice.ID, "alice", "")
+	bobBook := s.previouslyReadBook(t, s.bob.ID, "bob", "")
 	s.pushAs(t, s.aliceDevice, needsTextDigest, "/body/DocFragment[2]/body/p[1]")
 	s.linkAsAlice(t, needsTextDigest, book)
+	// Bob pushes the very same digest, and his Book carries no link to it.
+	s.pushAs(t, s.bobDevice, needsTextDigest, "/body/DocFragment[2]/body/p[1]")
 
 	page := s.pageOf(t, book, s.aliceCookies)
-	assert.Contains(t, page, "<strong>43%</strong>")
-	assert.Contains(t, page, needsTextHint)
-	assert.NotContains(t, page, "data-reading-chapter")
+	t.Run("the position shows", func(t *testing.T) {
+		require.Contains(t, page, "<strong>43%</strong>")
+	})
+	t.Run("the hint says the Book needs its text", func(t *testing.T) {
+		require.Contains(t, page, needsTextHint)
+	})
+	t.Run("there is no chapter", func(t *testing.T) {
+		require.NotContains(t, page, "data-reading-chapter")
+	})
+
+	// These run while Alice's hint-bearing report is still her Book's latest.
+	t.Run("another learner's Book says nothing with the same digest pushed", func(t *testing.T) {
+		require.NotContains(t, s.pageOf(t, bobBook, s.bobCookies), needsTextHint)
+	})
+	t.Run("another learner cannot read Alice's Book", func(t *testing.T) {
+		require.Equal(t, http.StatusNotFound, getAs(t, s.h, bookDetailURL(book.ID), s.bobCookies).Code)
+	})
 
 	t.Run("a newer manual entry has no hint", func(t *testing.T) {
 		form := url.Values{"csrf_token": {s.aliceCSRF}, "return_to": {bookDetailURL(book.ID)}, "percent": {"10"}}
 		require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, readingPositionURL(book.ID), form, s.aliceCookies).Code)
-		page := s.pageOf(t, book, s.aliceCookies)
-		assert.Contains(t, page, "entered by you")
-		assert.NotContains(t, page, needsTextHint)
-	})
-
-	t.Run("another learner's Books say nothing", func(t *testing.T) {
-		bobBook := s.previouslyReadBook(t, s.bob.ID, "bob", "")
-		assert.NotContains(t, s.pageOf(t, bobBook, s.bobCookies), needsTextHint, "Bob has no position of his own")
-		assert.NotContains(t, s.pageOf(t, s.bobBook, s.bobCookies), needsTextHint)
+		manual := s.pageOf(t, book, s.aliceCookies)
+		t.Run("the position is the learner's own", func(t *testing.T) {
+			require.Contains(t, manual, "entered by you")
+		})
+		t.Run("there is no hint", func(t *testing.T) {
+			require.NotContains(t, manual, needsTextHint)
+		})
 	})
 }
 
@@ -84,15 +98,25 @@ func TestTheNeedsTextHintIsOnlyForABookWithNoText(t *testing.T) {
 		book := s.previouslyReadBook(t, s.alice.ID, "unanalysed", noAnalysisDigest)
 		s.pushAs(t, s.aliceDevice, noAnalysisDigest, "/body/DocFragment[1]/body/p[1]")
 		page := s.pageOf(t, book, s.aliceCookies)
-		assert.Contains(t, page, "<strong>43%</strong>")
-		assert.NotContains(t, page, needsTextHint)
-		assert.NotContains(t, page, "data-reading-chapter")
+		t.Run("the position shows", func(t *testing.T) {
+			require.Contains(t, page, "<strong>43%</strong>")
+		})
+		t.Run("there is no hint", func(t *testing.T) {
+			require.NotContains(t, page, needsTextHint)
+		})
+		t.Run("there is no chapter", func(t *testing.T) {
+			require.NotContains(t, page, "data-reading-chapter")
+		})
 	})
 
 	t.Run("an analysed Book that is not Previously read has no hint", func(t *testing.T) {
 		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")
 		page := s.alicePage(t)
-		assert.Contains(t, page, "<strong>43%</strong>")
-		assert.NotContains(t, page, needsTextHint)
+		t.Run("the position shows", func(t *testing.T) {
+			require.Contains(t, page, "<strong>43%</strong>")
+		})
+		t.Run("there is no hint", func(t *testing.T) {
+			require.NotContains(t, page, needsTextHint)
+		})
 	})
 }

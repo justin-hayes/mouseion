@@ -337,9 +337,11 @@ func TestCurrentReadingHeroShowsTheChapterOfADevicePositionOnlyWithAnAnchor(t *t
 		Fraction: 0.43, Source: domain.PositionSourceProgressSync, DeviceName: "Palma", RecordedAt: recordedAt,
 		Chapter: &domain.ChapterAnchor{UnitID: "u", Title: "Zweites Kapitel", Ordinal: 2, UnitCount: 3},
 	}
-	html := renderHero(t, item)
-	assert.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, html)
-
-	item.Position.Chapter = nil
-	assert.NotContains(t, renderHero(t, item), "data-reading-chapter", "no anchor adds nothing")
+	t.Run("an anchor shows its chapter between the position and the Device", func(t *testing.T) {
+		require.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, renderHero(t, item))
+	})
+	t.Run("no anchor adds nothing", func(t *testing.T) {
+		item.Position.Chapter = nil
+		require.NotContains(t, renderHero(t, item), "data-reading-chapter")
+	})
 }

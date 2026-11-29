@@ -55,6 +55,10 @@ func (h *postgresHarness) GetBookDetail(owner, bookID string) (domain.MyBook, er
 	return h.store.GetBookDetail(h.ctx, owner, bookID)
 }
 
+func (h *postgresHarness) GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error) {
+	return h.store.GetBookDetailWithChapter(h.ctx, owner, bookID)
+}
+
 func (h *postgresHarness) WithdrawManualPosition(owner, bookID string) error {
 	return h.store.WithdrawManualPosition(h.ctx, owner, bookID)
 }
@@ -279,7 +283,7 @@ func (h *postgresHarness) leaveUnitsOutOfStudy(t *testing.T, owner, sourceID str
 	}
 	tx, err := h.store.Pool().Begin(h.ctx)
 	require.NoError(t, err)
-	defer func() { require.NoError(t, txcleanup.Rollback(h.ctx, tx)) }()
+	testutil.Cleanup(t, "unit selection seed rollback", func() error { return txcleanup.Rollback(h.ctx, tx) })
 	_, err = tx.Exec(h.ctx, `ALTER TABLE source_material_units DISABLE TRIGGER source_material_units_immutable`)
 	require.NoError(t, err)
 	tag, err := tx.Exec(h.ctx, `UPDATE source_material_units SET selected = false WHERE owner_id = $1 AND spine_index = ANY($3) AND snapshot_id = (SELECT current_snapshot_id FROM source_materials WHERE owner_id = $1 AND id = $2)`, owner, sourceID, spine)

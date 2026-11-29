@@ -224,7 +224,21 @@ func seedChapterPosition(store *fixtures.Store) {
 		Document: chapterDocument, Progress: "/body/DocFragment[3]/body/p[2]/text().0", Percentage: 0.43,
 		Device: "Palma", DeviceID: "palma-1",
 	}, time.Now().UTC().Add(-2*time.Hour))
+	// A second Book whose chapter heading is one long unbroken word, as an EPUB
+	// can leave it, so the layout checks prove a long heading wraps.
+	store.SeedBookText(fixtures.OwnerID, "fixture-route-differs", longChapterDocument, []domain.ExtractedUnit{unit(0, 0, longChapterTitle)})
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Palma", domain.KosyncPush{
+		Document: longChapterDocument, Progress: "/body/DocFragment[1]/body/p[1]/text().0", Percentage: 0.21,
+		Device: "Palma", DeviceID: "palma-1",
+	}, time.Now().UTC().Add(-3*time.Hour))
 }
+
+// longChapterDocument is the Document digest of the analysed file of the fixture
+// Book whose only chapter has a long unbroken heading.
+const longChapterDocument = "ffffffffffffffffffffffffffffffff"
+
+// longChapterTitle is a heading with no break opportunity, wider than any phone.
+const longChapterTitle = "Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung"
 
 // needsTextDocument is the Document digest of a file the learner read on a
 // Device and linked to a Previously read Book that has no text.
