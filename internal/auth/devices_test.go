@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -150,38 +153,45 @@ func TestIssueDeviceRetriesTakenUsernameAndGivesUp(t *testing.T) {
 }
 
 func TestDeviceNameValidation(t *testing.T) {
-	for name, wantErr := range map[string]bool{
-		"":                                    true,
-		"   ":                                 true,
-		strings.Repeat("a", 60):               false,
-		strings.Repeat("a", 61):               true,
-		strings.Repeat("é", 60):               false,
-		"  " + strings.Repeat("a", 60) + "  ": false,
-	} {
-		got, err := ValidateDeviceName(name)
-		if (err != nil) != wantErr || (err != nil && !errors.Is(err, ErrInvalidDeviceName)) {
-			t.Errorf("ValidateDeviceName(%d chars) err = %v", len(name), err)
-		}
-		if got != strings.TrimSpace(name) {
-			t.Errorf("name not trimmed: %q", got)
-		}
+	tests := []struct {
+		name    string
+		input   string
+		wantErr bool
+	}{
+		{"empty", "", true},
+		{"blank", "   ", true},
+		{"60 characters", strings.Repeat("a", 60), false},
+		{"61 characters", strings.Repeat("a", 61), true},
+		{"60 multibyte characters", strings.Repeat("é", 60), false},
+		{"padded 60 characters", "  " + strings.Repeat("a", 60) + "  ", false},
 	}
-	if _, err := NewDeviceService(&memoryDeviceStore{}).IssueDevice(context.Background(), "owner", " "); !errors.Is(err, ErrInvalidDeviceName) {
-		t.Fatalf("IssueDevice empty = %v", err)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ValidateDeviceName(tc.input)
+			if tc.wantErr {
+				require.ErrorIs(t, err, ErrInvalidDeviceName)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, strings.TrimSpace(tc.input), got)
+		})
 	}
+	_, err := NewDeviceService(&memoryDeviceStore{}).IssueDevice(context.Background(), "owner", " ")
+	require.ErrorIs(t, err, ErrInvalidDeviceName)
 }
 
 func TestDeviceSlug(t *testing.T) {
-	for name, want := range map[string]string{
-		"Palma":                      "palma",
-		"Kobo  Libra #2":             "kobo-libra-2",
-		"--Pocket--":                 "pocket",
-		"Ελληνικά":                   "device",
-		"a very long device name ok": "a-very-long-device-n",
-	} {
-		if got := deviceSlug(name); got != want {
-			t.Errorf("deviceSlug(%q) = %q, want %q", name, got, want)
-		}
+	tests := []struct{ name, input, want string }{
+		{"plain", "Palma", "palma"},
+		{"punctuation", "Kobo  Libra #2", "kobo-libra-2"},
+		{"edge hyphens", "--Pocket--", "pocket"},
+		{"no ASCII", "Ελληνικά", "device"},
+		{"truncated", "a very long device name ok", "a-very-long-device-n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, deviceSlug(tc.input))
+		})
 	}
 }
 
@@ -223,19 +233,22 @@ func TestAuthenticateDeviceAcceptsOnlyTheIssuedCredential(t *testing.T) {
 	rsvc, rcred := issuedDevice(t, revoked)
 	at := time.Now()
 	revoked.devices[0].RevokedAt = &at
-	for name, tc := range map[string]struct {
+	tests := []struct {
+		name          string
 		svc           *DeviceService
 		username, key string
 	}{
-		"wrong key":      {svc, cred.Device.Username, DeviceKey("nope")},
-		"uppercase key":  {svc, cred.Device.Username, strings.ToUpper(key)},
-		"unknown user":   {svc, "nobody-abcd", key},
-		"empty":          {svc, "", ""},
-		"revoked device": {rsvc, rcred.Device.Username, DeviceKey(rcred.Password)},
-	} {
-		if _, err := tc.svc.AuthenticateDevice(ctx, tc.username, tc.key); !errors.Is(err, ErrInvalidDeviceCredential) {
-			t.Errorf("%s: err = %v, want ErrInvalidDeviceCredential", name, err)
-		}
+		{"wrong key", svc, cred.Device.Username, DeviceKey("nope")},
+		{"uppercase key", svc, cred.Device.Username, strings.ToUpper(key)},
+		{"unknown user", svc, "nobody-abcd", key},
+		{"empty", svc, "", ""},
+		{"revoked device", rsvc, rcred.Device.Username, DeviceKey(rcred.Password)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := tc.svc.AuthenticateDevice(ctx, tc.username, tc.key)
+			require.ErrorIs(t, err, ErrInvalidDeviceCredential)
+		})
 	}
 	if store.touches != 1 {
 		t.Errorf("refusals recorded last seen: touches = %d, want 1 (the good login)", store.touches)

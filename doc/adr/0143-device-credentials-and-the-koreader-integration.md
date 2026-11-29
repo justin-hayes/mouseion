@@ -27,7 +27,9 @@ that a device protocol cannot use.
 1. **A Device is a credential of its own** beside ADR 0009's sessions. The
    learner names a Device on the Devices page and Mouseion issues it a username
    and a password. Every device protocol accepts the Device credential and
-   never the account password, which stays Argon2id and unchanged.
+   never the account password, which stays Argon2id and unchanged. Every device
+   protocol reads it from the same two headers, `x-auth-user` (the username) and
+   `x-auth-key` (the MD5 hex of the password).
 2. **Username.** A slug of the name (ASCII letters and digits joined by single
    hyphens, at most 20 characters, `device` when nothing remains) plus a hyphen
    and a four-character random suffix, for example `palma-k3f9`. It is unique
@@ -54,11 +56,11 @@ that a device protocol cannot use.
    input in the form.
 7. **Accept header.** The `/kosync` surface accepts
    `application/vnd.koreader.v1+json` and does not refuse a missing or
-   different `Accept`, which the reference server answers with 412. A KOReader
-   client always sends it, so refusing adds nothing.
+   different `Accept`, which the reference server answers with 412 (no-412
+   decision). A KOReader client always sends it, so refusing adds nothing.
 8. **Integration shape.** KOReader keeps the stock kosync client against
    Mouseion's `/kosync` surface, plus a KOReader plugin for what kosync cannot
-   carry. A WebDAV share or exporter files were rejected: they need a second
+   carry: Lookups, Highlights and statistics. A WebDAV share or exporter files were rejected: they need a second
    credential kind or a manual step each time.
 9. **KOReader data is a signal only.** What a Device reports never changes the
    Book, its Study material or its reading history by itself.
@@ -66,8 +68,7 @@ that a device protocol cannot use.
 ## Consequences
 
 - A new `devices` table (owner with cascade, name, unique username, key hash,
-  created, last seen and revoked times). Revocation and the kosync surface
-  follow in later tickets of #2868.
+  created, last seen and revoked times).
 - The Device credential is a second kind of secret to explain to the learner,
   which the Devices page does at the moment it is shown.
 - Plain HTTP means the MD5 key crosses the tailnet readable; the tailnet is the

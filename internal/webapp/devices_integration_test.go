@@ -53,6 +53,7 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 		assert.Empty(t, response.Header().Get("Location"))
 		body := response.Body.String()
 		assert.Contains(t, body, "This password will not be shown again")
+		assert.Contains(t, body, `id="device-credential" role="status"`, "the one-time password is announced")
 		assert.Contains(t, body, "http://example.com/kosync")
 		username = regexp.MustCompile(`id="device-username">([^<]+)<`).FindStringSubmatch(body)[1]
 		password = regexp.MustCompile(`id="device-password">([^<]+)<`).FindStringSubmatch(body)[1]
@@ -82,24 +83,28 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 	})
 
 	t.Run("a missing or wrong CSRF token is refused", func(t *testing.T) {
-		for _, token := range []string{"", "wrong"} {
-			response := perform(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {token}, "name": {"Refused"}}, aliceCookies)
-			assert.Equal(t, http.StatusForbidden, response.Code)
+		for name, token := range map[string]string{"missing": "", "wrong": "wrong"} {
+			t.Run(name, func(t *testing.T) {
+				response := perform(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {token}, "name": {"Refused"}}, aliceCookies)
+				require.Equal(t, http.StatusForbidden, response.Code)
+			})
 		}
 		page := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)
 		assert.NotContains(t, page.Body.String(), "Refused")
 	})
 
 	t.Run("an invalid name is refused and kept in the form", func(t *testing.T) {
-		for _, name := range []string{"   ", strings.Repeat("x", 61)} {
-			response := perform(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {aliceCSRF}, "name": {name}}, aliceCookies)
-			assert.Equal(t, http.StatusUnprocessableEntity, response.Code)
-			body := response.Body.String()
-			assert.Contains(t, body, deviceNameError)
-			assert.NotContains(t, body, "will not be shown again")
-			if strings.TrimSpace(name) != "" {
-				assert.Contains(t, body, `value="`+name+`"`)
-			}
+		for label, name := range map[string]string{"blank": "   ", "too long": strings.Repeat("x", 61)} {
+			t.Run(label, func(t *testing.T) {
+				response := perform(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {aliceCSRF}, "name": {name}}, aliceCookies)
+				require.Equal(t, http.StatusUnprocessableEntity, response.Code)
+				body := response.Body.String()
+				assert.Contains(t, body, deviceNameError)
+				assert.NotContains(t, body, "will not be shown again")
+				if strings.TrimSpace(name) != "" {
+					assert.Contains(t, body, `value="`+name+`"`)
+				}
+			})
 		}
 	})
 

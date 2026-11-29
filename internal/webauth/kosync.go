@@ -1,14 +1,9 @@
 package webauth
 
-import (
-	"io"
-	"net/http"
-)
+import "net/http"
 
 // KosyncPrefix is where the kosync protocol is mounted on the outer mux.
 const KosyncPrefix = "/kosync"
-
-const maxKosyncBody = 1 << 20
 
 // NewKosync returns the KOReader progress-sync server for Device credentials.
 // It is mounted outside the session-authenticated mux: it carries no CSRF
@@ -25,12 +20,8 @@ func kosyncAuth(w http.ResponseWriter, _ *http.Request) {
 	writeDeviceJSON(w, http.StatusOK, map[string]string{"authorized": "OK"})
 }
 
-// kosyncRegister refuses every registration: a Device is added in the web app.
-func kosyncRegister(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxKosyncBody)
-	if _, err := io.Copy(io.Discard, r.Body); err != nil {
-		writeDeviceJSON(w, http.StatusRequestEntityTooLarge, deviceError{Code: 2000, Message: "Request body too large."})
-		return
-	}
+// kosyncRegister refuses every registration without reading the body: a
+// Device is added in the web app.
+func kosyncRegister(w http.ResponseWriter, _ *http.Request) {
 	writeDeviceJSON(w, http.StatusPaymentRequired, deviceError{Code: 2005, Message: "User registration is disabled."})
 }

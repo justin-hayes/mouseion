@@ -94,16 +94,20 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("refusals are alike", func(t *testing.T) {
-		for name, response := range map[string]*httptest.ResponseRecorder{
-			"wrong key":        kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", username, auth.DeviceKey("wrong"), ""),
-			"upper-case key":   kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", username, strings.ToUpper(key), ""),
-			"unknown user":     kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", "nobody-abcd", key, ""),
-			"no headers":       kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", "", "", ""),
-			"account password": kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", alice.Username, auth.DeviceKey("alice-password"), ""),
-		} {
-			assert.Equal(t, http.StatusUnauthorized, response.Code, name)
-			assert.JSONEq(t, kosyncUnauthorized, response.Body.String(), name)
-			assert.Equal(t, "application/json", response.Header().Get("Content-Type"), name)
+		tests := []struct{ name, username, key string }{
+			{"wrong key", username, auth.DeviceKey("wrong")},
+			{"upper-case key", username, strings.ToUpper(key)},
+			{"unknown user", "nobody-abcd", key},
+			{"no headers", "", ""},
+			{"account password", alice.Username, auth.DeviceKey("alice-password")},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				response := kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", tc.username, tc.key, "")
+				require.Equal(t, http.StatusUnauthorized, response.Code)
+				assert.JSONEq(t, kosyncUnauthorized, response.Body.String())
+				assert.Equal(t, "application/json", response.Header().Get("Content-Type"))
+			})
 		}
 	})
 
@@ -118,18 +122,16 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("Register is always refused with 402", func(t *testing.T) {
-		for _, body := range []string{`{"username":"new","password":"` + key + `"}`, `not json`, ""} {
-			response := kosyncRequest(t, h, http.MethodPost, "/kosync/users/create", "", "", body)
-			assert.Equal(t, http.StatusPaymentRequired, response.Code)
-			assert.JSONEq(t, `{"code":2005,"message":"User registration is disabled."}`, response.Body.String())
+		bodies := map[string]string{"valid JSON": `{"username":"new","password":"` + key + `"}`, "not JSON": `not json`, "empty": "", "oversized": strings.Repeat("x", (1<<20)+1)}
+		for name, body := range bodies {
+			t.Run(name, func(t *testing.T) {
+				response := kosyncRequest(t, h, http.MethodPost, "/kosync/users/create", "", "", body)
+				require.Equal(t, http.StatusPaymentRequired, response.Code)
+				assert.JSONEq(t, `{"code":2005,"message":"User registration is disabled."}`, response.Body.String())
+			})
 		}
 		withCredential := kosyncRequest(t, h, http.MethodPost, "/kosync/users/create", username, key, `{}`)
 		assert.Equal(t, http.StatusPaymentRequired, withCredential.Code)
-	})
-
-	t.Run("a request body over the cap is rejected", func(t *testing.T) {
-		response := kosyncRequest(t, h, http.MethodPost, "/kosync/users/create", "", "", strings.Repeat("x", (1<<20)+1))
-		assert.Equal(t, http.StatusRequestEntityTooLarge, response.Code)
 	})
 
 	t.Run("a session cookie opens nothing under /kosync", func(t *testing.T) {
