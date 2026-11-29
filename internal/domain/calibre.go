@@ -69,6 +69,13 @@ type CalibrePushResult struct {
 	Outcome CalibrePushOutcome
 }
 
+// BookPushProvenance records which Calibre library last pushed a Book and when.
+// A Book that has it takes its title and author from pushes alone.
+type BookPushProvenance struct {
+	LibraryName string
+	PushedAt    time.Time
+}
+
 // PushedCover is the normalized cover a push carried: the Book's own cover,
 // preferred over any Catalog-entry cover.
 type PushedCover struct {

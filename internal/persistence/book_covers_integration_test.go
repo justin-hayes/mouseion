@@ -283,3 +283,31 @@ func TestSaveCatalogEntryCoverPropagatesSelectionFailure(t *testing.T) {
 	err := f.store.SaveCatalogEntryCover(f.ctx, domain.CatalogEntryKey{OwnerID: f.owner, ConnectionID: conn.ID, EntryIdentifier: "entry-1"}, gen, "image/png", 4, 6, "hash", []byte("image"))
 	require.Error(t, err)
 }
+
+// A Book with push provenance never starts showing a Catalog cover that
+// arrives later (ADR 0144): the sync that saves the entry's image, Add and I've
+// read this select nothing for it, while an unpushed Book still selects it.
+func TestPushedBookNeverSelectsACatalogCover(t *testing.T) {
+	f := newCoverStoreFixture(t, "pushed-cover-owner")
+	connection := f.connection("Pushed cover catalog")
+	generation := f.reconcile(connection.ID, coverEntry{id: "pushed-entry", cover: "https://catalog.example/p.png"}, coverEntry{id: "plain-entry", cover: "https://catalog.example/q.png"})
+	pushed, plain := f.book(connection.ID, "pushed-entry"), f.book(connection.ID, "plain-entry")
+	library, err := f.store.CreateCalibreLibrary(f.ctx, f.owner, "Study Calibre", "pushed-cover", "key-hash")
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id) VALUES ($1,$2,$3)`, f.owner, pushed, library.ID)
+	require.NoError(t, err)
+
+	f.save(connection.ID, "pushed-entry", generation, "pushed-image")
+	f.save(connection.ID, "plain-entry", generation, "plain-image")
+	assert.Empty(t, f.selected(pushed), "sync gave a pushed Book a Catalog cover")
+	assert.NotEqual(t, "available", f.state(pushed))
+	assert.Equal(t, "plain-entry", f.selected(plain), "an unpushed Book still selects its entry's cover")
+
+	require.NoError(t, f.store.RemoveBookFromMyBooks(f.ctx, f.owner, pushed))
+	_, err = f.store.AddCatalogueEntry(f.ctx, f.owner, connection.ID, "pushed-entry")
+	require.NoError(t, err)
+	assert.Empty(t, f.selected(pushed), "Add gave a pushed Book a Catalog cover")
+	_, err = f.store.MarkCatalogueEntryPreviouslyRead(f.ctx, f.owner, connection.ID, "pushed-entry")
+	require.NoError(t, err)
+	assert.Empty(t, f.selected(pushed), "I've read this gave a pushed Book a Catalog cover")
+}

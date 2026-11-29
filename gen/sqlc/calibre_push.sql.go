@@ -31,6 +31,30 @@ func (q *Queries) BookHasLibraryFileSHA256(ctx context.Context, arg BookHasLibra
 	return exists, err
 }
 
+const getBookPushProvenance = `-- name: GetBookPushProvenance :one
+SELECT l.name AS library_name, p.pushed_at
+  FROM book_push_provenance p
+  JOIN calibre_libraries l ON l.id = p.calibre_library_id AND l.owner_id = p.owner_id
+ WHERE p.owner_id = $1 AND p.book_id = $2
+`
+
+type GetBookPushProvenanceParams struct {
+	Owner string
+	Book  string
+}
+
+type GetBookPushProvenanceRow struct {
+	LibraryName string
+	PushedAt    time.Time
+}
+
+func (q *Queries) GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error) {
+	row := q.db.QueryRow(ctx, getBookPushProvenance, arg.Owner, arg.Book)
+	var i GetBookPushProvenanceRow
+	err := row.Scan(&i.LibraryName, &i.PushedAt)
+	return i, err
+}
+
 const getBookPushProvenanceLibrary = `-- name: GetBookPushProvenanceLibrary :one
 SELECT calibre_library_id::text AS calibre_library_id
   FROM book_push_provenance
