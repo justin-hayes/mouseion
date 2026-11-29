@@ -171,8 +171,9 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   Books carrying it is ambiguous and links nothing; none leaves it an Unlinked
   document. A Book acquired after the push is matched on the next push, with no
   background job. A dismissed document is never linked by a push. The link's
-  first reports are the push that made it and one statistics report per Reading
-  day of the digest's stored Page visits, whichever way the link is made. Book detail lists the Book's links
+  first reports are the push that made it and one statistics report per
+  Reading day of the digest's stored Page visits, whichever way the link is
+  made. Book detail lists the Book's links
   under the position: the digest, the Device that last pushed it, whether it was
   linked automatically or by the learner, and the last push. Removing a Book
   from Reading keeps its links and reports, and a later push still reaches it.

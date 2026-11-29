@@ -16,10 +16,11 @@ func statisticsLinkScenarios() []Scenario {
 		t.Helper()
 		return berlinTime(t, time.November, d, hour, 0)
 	}
-	// twoDays stores visits on the 18th (two, the later at 20:00) and the 20th.
+	// twoDays stores visits on the 18th (two, the later at 20:00) and the 20th,
+	// whose last visit is at 03:00 on the 21st, still the 20th.
 	twoDays := func(t *testing.T, h Harness, owner, device string) {
 		t.Helper()
-		recordVisits(t, h, owner, device, visitAt(10, 30, day(t, 18, 9)), visitAt(35, 60, day(t, 18, 20)), visitAt(60, 30, day(t, 20, 9)))
+		recordVisits(t, h, owner, device, visitAt(10, 30, day(t, 18, 9)), visitAt(35, 60, day(t, 18, 20)), visitAt(60, 30, day(t, 20, 9)), visitAt(70, 30, day(t, 21, 3)))
 	}
 	return []Scenario{{
 		Name: "an automatic link by push turns the stored visits into one report per Reading day",
@@ -34,7 +35,7 @@ func statisticsLinkScenarios() []Scenario {
 			pushDocument(t, h, owner, device, "/body/DocFragment[1]", 0.05, day(t, 17, 9))
 
 			assert.Equal(t, 3, h.Kosync().PositionReportCount(t, owner, bookID), "the push and the two Reading days")
-			requireStatisticsPosition(t, h, bookID, 0.6, day(t, 20, 9).Add(30*time.Second))
+			requireStatisticsPosition(t, h, bookID, 0.7, day(t, 21, 3).Add(30*time.Second))
 		},
 	}, {
 		Name: "a confirmed link turns the stored visits into one report per Reading day",
@@ -47,7 +48,7 @@ func statisticsLinkScenarios() []Scenario {
 			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID))
 
 			assert.Equal(t, 2, h.Kosync().PositionReportCount(t, owner, bookID))
-			requireStatisticsPosition(t, h, bookID, 0.6, day(t, 20, 9).Add(30*time.Second))
+			requireStatisticsPosition(t, h, bookID, 0.7, day(t, 21, 3).Add(30*time.Second))
 		},
 	}, {
 		Name: "resolving an ambiguous digest turns the stored visits into one report per Reading day",
@@ -61,7 +62,21 @@ func statisticsLinkScenarios() []Scenario {
 
 			assert.Equal(t, 2, h.Kosync().PositionReportCount(t, owner, second))
 			assert.Zero(t, h.Kosync().PositionReportCount(t, owner, first))
-			requireStatisticsPosition(t, h, second, 0.6, day(t, 20, 9).Add(30*time.Second))
+			requireStatisticsPosition(t, h, second, 0.7, day(t, 21, 3).Add(30*time.Second))
+		},
+	}, {
+		Name: "an automatic link when a plugin batch registers the digest turns the stored visits into reports",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			twoDays(t, h, owner, device)
+			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
+
+			recordVisits(t, h, owner, device, visitAt(10, 30, day(t, 18, 9)))
+
+			assert.Equal(t, 2, h.Kosync().PositionReportCount(t, owner, bookID), "the resent visit is a duplicate, so only the link made the reports")
+			requireStatisticsPosition(t, h, bookID, 0.7, day(t, 21, 3).Add(30*time.Second))
 		},
 	}, {
 		Name: "a link of a digest with no stored visits adds no statistics report",
@@ -88,7 +103,7 @@ func statisticsLinkScenarios() []Scenario {
 			requirePosition(t, h, bookID, 0.9)
 			assert.Equal(t, 3, h.Kosync().PositionReportCount(t, owner, bookID))
 			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-			requireStatisticsPosition(t, h, bookID, 0.6, day(t, 20, 9).Add(30*time.Second))
+			requireStatisticsPosition(t, h, bookID, 0.7, day(t, 21, 3).Add(30*time.Second))
 		},
 	}, {
 		Name: "another owner's stored visits of the digest make no report on link",

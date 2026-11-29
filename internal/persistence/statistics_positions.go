@@ -68,7 +68,7 @@ func replaceStatisticsPosition(ctx context.Context, q *sqlcgen.Queries, owner, d
 
 // addStatisticsReports records one statistics report of the Book for each
 // Reading day the owner's stored visits of the digest span, as a fresh link
-// needs. No stored visits add nothing. Callers hold the Document and Book locks.
+// needs. No stored visits add nothing. Callers hold the digest's Document row lock.
 func addStatisticsReports(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string) error {
 	rows, err := q.ListDigestPageVisits(ctx, sqlcgen.ListDigestPageVisitsParams{Owner: owner, Document: digest})
 	if err != nil {

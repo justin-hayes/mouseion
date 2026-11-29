@@ -252,7 +252,7 @@ yet" and links automatically when its digest matches a Book. It is listed under
 the title and authors that kosync or the plugin's Lookups sent; for what they
 sent none of, the statistics document seen most recently under the digest
 supplies them, and the Book suggestion by title uses them. Linking it brings its
-Reading time onto the Book. Visits for a dismissed document are not stored and
+Reading time and a statistics position per Reading day onto the Book. Visits for a dismissed document are not stored and
 count as accepted; ones sent before the dismissal stay stored but count towards
 no Book.
 
@@ -269,7 +269,8 @@ Statistics are a signal only: they never change Study, disposition, the Current
 reading or Reading history. They do place the learner in a linked Book: each
 Reading day a batch touches replaces that digest's statistics Position report
 for the day with the position of the day's last visit, from the Device that sent
-it (see [`reading-workflow.md`](reading-workflow.md)).
+it, and linking a digest records them for the visits already stored (see
+[`reading-workflow.md`](reading-workflow.md)).
 
 ## Progress sync
 
