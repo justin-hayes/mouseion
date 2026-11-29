@@ -61,7 +61,7 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	// The outer mux of cmd/server: both device surfaces beside the session-authenticated web app.
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices))
-	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries))
+	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries, nil))
 	h.Handle("/", web)
 
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")

@@ -22,6 +22,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/calibrepush"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/classical"
@@ -30,6 +31,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
@@ -86,6 +88,9 @@ type serverConfig struct {
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
 	acquisitionTempDir string
+	// libraryFileDir keeps the Library files Calibre pushes (ADR 0144). It is
+	// required and must be writable.
+	libraryFileDir string
 }
 
 // serverDependencies holds the clients and providers built after the store
@@ -166,11 +171,15 @@ func run() (err error) {
 	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store)))
 	// The Calibre push surface sits beside it for the same reason: it takes a
 	// Calibre library credential in headers, never the session cookie or CSRF.
-	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store)))
-	handler, err := buildWebHandler(ctx, cfg, store, dictionaryIndex, hasDictionaryIndex, deps)
+	// It is mounted below, once the reading-intent preparation it submits exists.
+	handler, preparation, err := buildWebHandler(ctx, cfg, store, dictionaryIndex, hasDictionaryIndex, deps)
 	if err != nil {
 		return err
 	}
+	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store), &calibrepush.Service{
+		Store: store, Preparation: preparation, Capabilities: deps.capabilities,
+		Files: libraryfile.NewDir(cfg.libraryFileDir), TempDir: cfg.acquisitionTempDir,
+	}))
 	mux.Handle("/", handler)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.addr)
 	if err != nil {
@@ -268,13 +277,33 @@ func loadServerConfig() (serverConfig, error) {
 	if err != nil {
 		return serverConfig{}, err
 	}
+	libraryFileDir, err := libraryFileDirFromEnv()
+	if err != nil {
+		return serverConfig{}, err
+	}
 	return serverConfig{
 		databaseURL:        databaseURL,
 		addr:               addr,
 		secureCookies:      strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
 		sessionLifetime:    24 * time.Hour,
 		acquisitionTempDir: acquisitionTempDir,
+		libraryFileDir:     libraryFileDir,
 	}, nil
+}
+
+// libraryFileDirFromEnv resolves where Library files are kept. Unlike the
+// acquisition temporary directory it has no default: pushed files must not
+// land by accident somewhere a backup does not cover, so the directory must be
+// configured, exist and be writable, or the server does not start.
+func libraryFileDirFromEnv() (string, error) {
+	dir := strings.TrimSpace(os.Getenv("MOUSEION_LIBRARY_FILE_DIR"))
+	if dir == "" {
+		return "", errors.New("MOUSEION_LIBRARY_FILE_DIR is required")
+	}
+	if err := libraryfile.CheckUsable(dir); err != nil {
+		return "", fmt.Errorf("invalid MOUSEION_LIBRARY_FILE_DIR: %w", err)
+	}
+	return dir, nil
 }
 
 // acquisitionTempDirFromEnv resolves where acquisition streams Catalog files.
@@ -369,6 +398,13 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	if err != nil {
 		return nil, err
 	}
+	acquisitionWorker.WithLibraryFiles(analysis.LibraryFileAcquisition{
+		Files: store,
+		Path:  libraryfile.NewDir(cfg.libraryFileDir).Path,
+		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
+			return epub.ImportLocalFile(ctx, epubService, owner, language, bookID, file)
+		},
+	})
 	attachEPUBAcquisitionAnalysis(acquisitionWorker, store.Pool(), riverClient)
 	// The preparation worker enqueues the separate translation import only after
 	// the analysis publishes, so the client is attached after construction.
@@ -514,24 +550,24 @@ func attachEPUBAcquisitionAnalysis(worker *analysis.EPUBAcquisitionWorker, pool 
 
 // buildWebHandler registers the catalogue-sync schedules, then assembles the web
 // application from the dependencies the workers share.
-func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, dictionaryIndex *dictionary.Index, hasDictionaryIndex bool, deps *serverDependencies) (*webapp.Handler, error) {
+func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, dictionaryIndex *dictionary.Index, hasDictionaryIndex bool, deps *serverDependencies) (*webapp.Handler, readingintent.Preparation, error) {
 	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store)
 	if err := analysisService.EnqueueMissingBrowseCountRebuilds(ctx); err != nil {
-		return nil, fmt.Errorf("schedule missing Vocabulary Browse counts: %w", err)
+		return nil, nil, fmt.Errorf("schedule missing Vocabulary Browse counts: %w", err)
 	}
 	idiomVersion, err := idiomIndexVersion(ctx, dictionaryIndex)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := analysisService.EnqueueMissingIdiomCountRebuilds(ctx, idiomVersion); err != nil {
-		return nil, fmt.Errorf("schedule missing Idiom candidate counts: %w", err)
+		return nil, nil, fmt.Errorf("schedule missing Idiom candidate counts: %w", err)
 	}
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
-		return nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)
+		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)
 	}
 	catalogueSyncService := cataloguesync.NewService(deps.catalogueSyncDeps, deps.riverClient, deps.opdsService, deps.capabilities)
 	if err := catalogueSyncService.RegisterAll(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Positions: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), CalibreLibraries: auth.NewCalibreService(store)}
 	lemmaReview := lemmareview.New(lemmareview.Config{Store: store, BrowseCounts: analysisService})
@@ -541,14 +577,14 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 		EPUBAcquisition: analysisService,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("initialize reading intent preparation: %w", err)
+		return nil, nil, fmt.Errorf("initialize reading intent preparation: %w", err)
 	}
 	readingIntent, err := readingintent.New(readingintent.Config{
 		Books: store, CurrentReadings: store, Dispositions: store,
 		Preparation: preparation,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("initialize reading intent: %w", err)
+		return nil, nil, fmt.Errorf("initialize reading intent: %w", err)
 	}
 	var studyDictionary enrichment.LexicalProvider
 	if hasDictionaryIndex {
@@ -556,9 +592,9 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	}
 	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, OPDS: deps.opdsService, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, CatalogueSync: catalogueSyncService, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
-		return nil, fmt.Errorf("initialize web application: %w", err)
+		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}
-	return webHandler, nil
+	return webHandler, preparation, nil
 }
 
 // newServerMux builds the outer mux and the liveness route that answers before

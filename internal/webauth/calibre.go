@@ -61,12 +61,16 @@ func RequireCalibre(libraries CalibreAuthenticator, next http.Handler) http.Hand
 	})
 }
 
-// NewCalibre returns the Calibre push surface. It is mounted outside the
-// session-authenticated mux: it carries no CSRF token and no cookie, only the
-// plugin's credential headers (ADR 0144).
-func NewCalibre(libraries CalibreAuthenticator) http.Handler {
+// NewCalibre returns the Calibre push surface: GET /version, and POST /books
+// served by push behind the same credential (a nil push leaves it unmounted).
+// It is mounted outside the session-authenticated mux: it carries no CSRF token
+// and no cookie, only the plugin's credential headers (ADR 0144).
+func NewCalibre(libraries CalibreAuthenticator, push http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /version", RequireCalibre(libraries, http.HandlerFunc(calibreVersion)))
+	if push != nil {
+		mux.Handle("POST /books", RequireCalibre(libraries, push))
+	}
 	return http.StripPrefix(CalibrePrefix, mux)
 }
 

@@ -1,0 +1,45 @@
+-- Push from Calibre (ADR 0144, spec #2934). Every query is scoped to the owner.
+
+-- name: GetCalibreBookAliasForUpdate :one
+-- The owner's Book for a Calibre book UUID, locked.
+SELECT book_id::text AS book_id
+  FROM book_aliases
+ WHERE owner_id = sqlc.arg('owner')
+   AND alias_type = 'calibre_book'
+   AND value = sqlc.arg('uuid')
+ FOR UPDATE;
+
+-- name: InsertCalibreBookAlias :exec
+INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'calibre_book', sqlc.arg('namespace'), sqlc.arg('uuid'));
+
+-- name: InsertPendingLibraryFile :one
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'pending', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'), sqlc.arg('calibre_library'))
+RETURNING id::text AS id;
+
+-- name: GetPendingLibraryFile :one
+SELECT id::text AS id, book_id::text AS book_id, sha256, document_digest, size_bytes, received_at, calibre_library_id::text AS calibre_library_id
+  FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending';
+
+-- name: PromoteLibraryFile :execrows
+-- Makes the Book's pending Library file current, recording the content revision
+-- imported from it. A file already current matches nothing.
+UPDATE library_files
+   SET state = 'current', content_revision_id = sqlc.arg('revision')
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND state = 'pending';
+
+-- name: UpsertBookPushProvenance :exec
+INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id, pushed_at)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), sqlc.arg('calibre_library'), now())
+ON CONFLICT (owner_id, book_id) DO UPDATE
+   SET calibre_library_id = excluded.calibre_library_id, pushed_at = excluded.pushed_at;
+
+-- name: TouchCalibreLibraryPush :exec
+UPDATE calibre_libraries
+   SET last_push_at = now()
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: LibraryFileSHA256Referenced :one
+SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = sqlc.arg('sha256'));

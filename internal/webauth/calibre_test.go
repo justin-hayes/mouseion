@@ -34,7 +34,7 @@ func calibreGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
 }
 
 func TestCalibreVersionAnswersTheExpectedPluginVersion(t *testing.T) {
-	w := calibreGet(NewCalibre(fakeCalibre{}), "shelf-k3f9", "good")
+	w := calibreGet(NewCalibre(fakeCalibre{}, nil), "shelf-k3f9", "good")
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"plugin_version":"`+CalibrePluginVersion+`"}`, w.Body.String())
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
@@ -42,7 +42,7 @@ func TestCalibreVersionAnswersTheExpectedPluginVersion(t *testing.T) {
 }
 
 func TestCalibreRefusalsAreAlikeJSON401(t *testing.T) {
-	h := NewCalibre(fakeCalibre{})
+	h := NewCalibre(fakeCalibre{}, nil)
 	for name, tc := range map[string]struct{ user, key string }{"wrong key": {"shelf-k3f9", "bad"}, "unknown": {"nobody", "good"}, "none": {"", ""}} {
 		w := calibreGet(h, tc.user, tc.key)
 		require.Equal(t, http.StatusUnauthorized, w.Code, name)
@@ -52,7 +52,7 @@ func TestCalibreRefusalsAreAlikeJSON401(t *testing.T) {
 }
 
 func TestCalibreStoreFailureIsNot401(t *testing.T) {
-	w := calibreGet(NewCalibre(fakeCalibre{err: errors.New("db down")}), "u", "k")
+	w := calibreGet(NewCalibre(fakeCalibre{err: errors.New("db down")}, nil), "u", "k")
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.JSONEq(t, `{"error":"server error"}`, w.Body.String())
 }
@@ -76,4 +76,37 @@ func TestRequireCalibreExposesIdentityAndIgnoresTheSessionCookie(t *testing.T) {
 	assert.Equal(t, "owner", got.OwnerID)
 	_, ok := CalibreFromContext(context.Background())
 	assert.False(t, ok)
+}
+
+func calibrePost(h http.Handler, user, key string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/calibre/v1/books", nil)
+	r.Header.Set("X-Auth-User", user)
+	r.Header.Set("X-Auth-Key", key)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestCalibrePushIsBehindTheCalibreCredential(t *testing.T) {
+	var reached int
+	push := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		identity, ok := CalibreFromContext(r.Context())
+		assert.True(t, ok)
+		assert.Equal(t, "owner", identity.OwnerID)
+		reached++
+		w.WriteHeader(http.StatusNoContent)
+	})
+	h := NewCalibre(fakeCalibre{}, push)
+
+	refused := calibrePost(h, "shelf-k3f9", "bad")
+	assert.Equal(t, http.StatusUnauthorized, refused.Code)
+	assert.JSONEq(t, `{"error":"unauthorized"}`, refused.Body.String())
+	assert.Zero(t, reached, "a refused credential never reaches the push handler")
+
+	assert.Equal(t, http.StatusNoContent, calibrePost(h, "shelf-k3f9", "good").Code)
+	assert.Equal(t, 1, reached)
+}
+
+func TestCalibreWithoutPushLeavesBooksUnmounted(t *testing.T) {
+	assert.Equal(t, http.StatusNotFound, calibrePost(NewCalibre(fakeCalibre{}, nil), "shelf-k3f9", "good").Code)
 }

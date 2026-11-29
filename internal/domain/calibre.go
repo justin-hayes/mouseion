@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // CalibreLibrary is a named credential a learner issues for the Mouseion
 // plugin in one Calibre library. It is not a Device.
@@ -11,4 +14,39 @@ type CalibreLibrary struct {
 	CreatedAt  time.Time
 	LastPushAt *time.Time
 	RevokedAt  *time.Time
+}
+
+// ErrCalibreBookKnown reports a push for a Calibre book the owner already has a
+// Book for.
+var ErrCalibreBookKnown = errors.New("domain: Calibre book already has a Book")
+
+// LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
+type LibraryFile struct {
+	ID string
+	// SHA256 is the lower-case hex SHA-256 of the file; it names the file on
+	// the Library file directory.
+	SHA256 string
+	// DocumentDigest is KOReader's partial MD5 of the file (ADR 0142).
+	DocumentDigest   string
+	Size             int64
+	ReceivedAt       time.Time
+	CalibreLibraryID string
+}
+
+// CalibrePushBook is the metadata and kept file of a push that creates a Book.
+type CalibrePushBook struct {
+	OwnerID          string
+	CalibreLibraryID string
+	CalibreUUID      string
+	Title            string
+	// Author is the display value, Calibre's authors joined with " & ".
+	Author string
+	// Language is the canonical Book language.
+	Language string
+	File     LibraryFile
+}
+
+// CalibrePushResult names the Book a push created.
+type CalibrePushResult struct {
+	BookID string
 }

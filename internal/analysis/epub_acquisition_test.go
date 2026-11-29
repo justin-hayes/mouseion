@@ -347,6 +347,9 @@ func TestClassifyAcquisitionFailure(t *testing.T) {
 		{err: epub.ErrInvalidEPUB, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown},
 		{err: opds.ErrIncompatibleMediaType, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown},
 		{err: opds.ErrImportFailed, stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed},
+		{err: epub.ErrRetainedSizeLimit, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize},
+		{err: epub.ImportError{Err: errors.New("persist")}, stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed},
+		{err: epub.ImportError{Err: epub.ErrInvalidEPUB}, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown},
 		{err: errors.New("catalog unreachable"), stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeSourceDownloadFailed},
 	}
 	for _, tt := range tests {
