@@ -54,16 +54,16 @@ func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // studyStatusNotice is the confirmation the overview shows after a status was
-// chosen, from the redirect's query. It is empty unless the query names a
-// listed language and a real status.
+// chosen, from the redirect's query. It names the status the row now shows,
+// not the one the query claims, and is empty unless the query names a real
+// status and a language Study serves.
 func studyStatusNotice(query url.Values, rows []studyOverviewRow) string {
-	status, ok := domain.ParseStudyStatus(query.Get("status"))
-	if !ok {
+	if _, ok := domain.ParseStudyStatus(query.Get("status")); !ok {
 		return ""
 	}
 	for _, row := range rows {
-		if row.Language == query.Get("status_language") {
-			return row.Label + " is now " + status.Label() + "."
+		if row.Language == query.Get("status_language") && row.Available {
+			return row.Label + " is now " + row.Status.Label() + "."
 		}
 	}
 	return ""

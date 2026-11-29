@@ -90,13 +90,17 @@ func TestPlanningStillPreparesReintroductionsUnderMaintainingAndPaused(t *testin
 	}
 }
 
-func TestFluencyPreparationIsEnqueuedUnderMaintaining(t *testing.T) {
-	s := newStudyHarness(t)
-	s.matureHaus()
-	s.setStatus(domain.StudyStatusMaintaining)
-	enqueue := s.hourlyEnqueuer()
-	enqueue(time.Date(2026, 11, 25, 10, 57, 0, 0, time.UTC))
-	assert.Equal(t, 1, s.fluencyJobRows())
+func TestFluencyPreparationIsEnqueuedUnderMaintainingOrPaused(t *testing.T) {
+	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+		t.Run(string(status), func(t *testing.T) {
+			s := newStudyHarness(t)
+			s.matureHaus()
+			s.setStatus(status)
+			enqueue := s.hourlyEnqueuer()
+			enqueue(time.Date(2026, 11, 25, 10, 57, 0, 0, time.UTC))
+			assert.Equal(t, 1, s.fluencyJobRows())
+		})
+	}
 }
 
 func TestChoosingAcquiringQueuesPlanningAtOnce(t *testing.T) {

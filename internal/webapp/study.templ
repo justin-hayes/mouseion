@@ -31,6 +31,9 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 			if view.Held > 0 {
 				<p id="study-held" class="study-status">{ studyHeldText(view.Held) }</p>
 			}
+			if view.TakeRefused {
+				<p id="study-take-refused" class="study-status" role="status">No batch was taken.</p>
+			}
 			if view.Reported != nil {
 				@StudyReportedCard(csrf, view)
 			} else if view.Card != nil {
@@ -641,14 +644,10 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 }
 
 // StudyStatusLine says why Today offers no New-word batch when the language is
-// Maintaining or Paused, with a link to the overview to change it, and why a
-// take was refused.
+// Maintaining or Paused, with a link to the overview to change it.
 templ StudyStatusLine(view studyPageView) {
 	if view.Status != domain.StudyStatusAcquiring {
 		<p id="study-status-line" class="study-status" role="status">
-			if view.TakeRefused {
-				No batch was taken. 
-			}
 			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
 		</p>
 	}

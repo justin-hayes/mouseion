@@ -4,17 +4,22 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseStudyStatusReadsOnlyTheThreeStatuses(t *testing.T) {
 	for _, status := range StudyStatuses() {
-		parsed, ok := ParseStudyStatus(string(status))
-		assert.True(t, ok)
-		assert.Equal(t, status, parsed)
+		t.Run("reads "+string(status), func(t *testing.T) {
+			parsed, ok := ParseStudyStatus(string(status))
+			require.True(t, ok)
+			assert.Equal(t, status, parsed)
+		})
 	}
 	for _, bad := range []string{"", "Paused", "done", "acquiring "} {
-		_, ok := ParseStudyStatus(bad)
-		assert.False(t, ok, "%q", bad)
+		t.Run("refuses "+bad, func(t *testing.T) {
+			_, ok := ParseStudyStatus(bad)
+			require.False(t, ok)
+		})
 	}
 }
 
