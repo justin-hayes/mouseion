@@ -25,7 +25,7 @@ func (s *PostgresStore) CreateDevice(ctx context.Context, ownerID, name, usernam
 		}
 		return domain.Device{}, err
 	}
-	return domain.Device{ID: row.ID, Name: row.Name, Username: row.Username, CreatedAt: row.CreatedAt, LastSeenAt: pgTimePtr(row.LastSeenAt), RevokedAt: pgTimePtr(row.RevokedAt)}, nil
+	return toDevice(row.ID, row.Name, row.Username, row.CreatedAt, row.LastSeenAt, row.RevokedAt), nil
 }
 
 // ListDevices returns the owner's Devices, revoked ones included, oldest first.
@@ -36,7 +36,7 @@ func (s *PostgresStore) ListDevices(ctx context.Context, ownerID string) ([]doma
 	}
 	devices := make([]domain.Device, 0, len(rows))
 	for _, row := range rows {
-		devices = append(devices, domain.Device{ID: row.ID, Name: row.Name, Username: row.Username, CreatedAt: row.CreatedAt, LastSeenAt: pgTimePtr(row.LastSeenAt), RevokedAt: pgTimePtr(row.RevokedAt)})
+		devices = append(devices, toDevice(row.ID, row.Name, row.Username, row.CreatedAt, row.LastSeenAt, row.RevokedAt))
 	}
 	return devices, nil
 }
@@ -52,7 +52,7 @@ func (s *PostgresStore) DeviceByUsername(ctx context.Context, username string) (
 		return auth.DeviceRecord{}, err
 	}
 	return auth.DeviceRecord{
-		Device:  domain.Device{ID: row.ID, Name: row.Name, Username: row.Username, CreatedAt: row.CreatedAt, LastSeenAt: pgTimePtr(row.LastSeenAt), RevokedAt: pgTimePtr(row.RevokedAt)},
+		Device:  toDevice(row.ID, row.Name, row.Username, row.CreatedAt, row.LastSeenAt, row.RevokedAt),
 		OwnerID: row.OwnerID,
 		KeyHash: row.KeyHash,
 	}, nil
@@ -78,4 +78,9 @@ func (s *PostgresStore) RevokeDevice(ctx context.Context, ownerID, deviceID stri
 		return auth.ErrDeviceNotFound
 	}
 	return nil
+}
+
+// toDevice builds the domain Device from the columns every Device query returns.
+func toDevice(id, name, username string, createdAt time.Time, lastSeenAt, revokedAt pgtype.Timestamptz) domain.Device {
+	return domain.Device{ID: id, Name: name, Username: username, CreatedAt: createdAt, LastSeenAt: pgTimePtr(lastSeenAt), RevokedAt: pgTimePtr(revokedAt)}
 }

@@ -28,7 +28,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 			@Feedback(FeedbackSuccess, "", view.Notice)
 		}
 		if view.Issued != nil {
-			<article class="device-credential" id="device-credential" aria-labelledby="device-credential-title">
+			<article class="device-credential" id="device-credential" role="status" aria-labelledby="device-credential-title">
 				<h2 id="device-credential-title">{ view.Issued.Device.Name } is ready</h2>
 				<p><strong>This password will not be shown again.</strong> Copy it into the device now.</p>
 				<dl>
@@ -49,9 +49,10 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 				for _, device := range view.Devices {
 					<article class="catalog-record" id={ "device-" + device.ID } aria-labelledby={ "device-name-" + device.ID }><header><h3 id={ "device-name-" + device.ID }>{ device.Name }</h3></header><div class="catalog-record__details"><p>Username: <code>{ device.Username }</code></p><p>Added: { completedAtLabel(&device.CreatedAt) }</p><p>Last seen: { deviceLastSeen(device) }</p>
 					if device.RevokedAt != nil {
-						<p>Revoked</p>
+						<p>Status: @StatusBadge("Revoked", StatusDanger)</p>
 					} else {
-						<form method="post" action={ templ.SafeURL("/devices/" + device.ID + "/revoke") }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--outline" type="submit">Revoke<span class="sr-only"> { device.Name }</span></button></form>
+						<p>Status: @StatusBadge("Active", StatusSuccess)</p>
+						<form method="post" action={ templ.SafeURL("/devices/" + device.ID + "/revoke") }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--danger" type="submit">Revoke<span class="sr-only"> { device.Name }</span></button></form>
 					}
 					</div></article>
 				}

@@ -60,8 +60,10 @@ func TestDevicesRevokeAgainstPostgres(t *testing.T) {
 	require.Equal(t, http.StatusOK, kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", username, key, "").Code)
 
 	t.Run("a missing or wrong CSRF token is refused and the Device stays active", func(t *testing.T) {
-		for _, token := range []string{"", "wrong"} {
-			assert.Equal(t, http.StatusForbidden, revoke(id, token, aliceCookies))
+		for name, token := range map[string]string{"missing": "", "wrong": "wrong"} {
+			t.Run(name, func(t *testing.T) {
+				require.Equal(t, http.StatusForbidden, revoke(id, token, aliceCookies))
+			})
 		}
 		assert.Equal(t, http.StatusOK, kosyncRequest(t, h, http.MethodGet, "/kosync/users/auth", username, key, "").Code)
 	})
@@ -90,7 +92,8 @@ func TestDevicesRevokeAgainstPostgres(t *testing.T) {
 	t.Run("the Device stays listed as revoked without a Revoke button", func(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices?notice=revoked", nil, aliceCookies).Body.String()
 		assert.Contains(t, page, "Device revoked.")
-		assert.Equal(t, 1, strings.Count(page, "Revoked</p>"))
+		assert.Equal(t, 1, strings.Count(page, "</span>Revoked</span>"))
+		assert.Equal(t, 1, strings.Count(page, "</span>Active</span>"))
 		assert.NotContains(t, page, "/devices/"+id+"/revoke")
 		assert.Contains(t, page, "/devices/"+otherID+"/revoke")
 		var revokedAt *time.Time

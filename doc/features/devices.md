@@ -29,10 +29,14 @@ accept instead (ADR 0143, spec #2868).
   digits, such as `k3f9-m2xq-7bnd-hw4t`, without easily confused characters.
 - Only a SHA-256 of KOReader's MD5 key is stored; the password cannot be
   recovered from Mouseion.
-- The server address is `http://<host>/kosync`, from the host the learner is
-  using. Mouseion is meant for the tailnet over plain HTTP (ADR 0009).
-- A revoked Device stays listed and is marked Revoked.
-- **Revoke** on an active Device is a CSRF-protected POST with no confirmation. It sets the revocation time and returns to the list with a message.
+- The server address is `http://<host>/kosync` or `https://<host>/kosync`,
+  matching the scheme and host the learner is using. Mouseion is meant for the tailnet over plain HTTP (ADR 0009).
+- Every listed Device shows a status badge, Active or Revoked; a revoked Device
+  stays listed.
+- **Revoke** on an active Device is a CSRF-protected POST with no confirmation, styled as a danger button. It is the
+  documented exception to confirming destructive actions: it keeps all data, and
+  recovery is adding a new Device. It sets the revocation time and returns to the
+  list with a message.
 - The credential is shown with brief KOReader steps: Progress sync, Custom
   sync server, Login.
 - The page and the add response are served with `Cache-Control: no-store`.
@@ -48,15 +52,14 @@ on every request.
 - `GET /kosync/users/auth` answers `200 {"authorized":"OK"}` for a valid
   credential. An unknown username, a revoked Device and a wrong password all
   answer the same `401 {"code":2001,"message":"Unauthorized"}`.
-- KOReader's **Register** (`POST /kosync/users/create`) is always refused with
-  `402`; Devices are added only on the Devices page.
+- KOReader's **Register** (`POST /kosync/users/create`) is always answered
+  `402` without reading the request body; Devices are added only on the Devices page.
 - `/kosync` takes only a Device credential. The account password and the
   browser session never open it, and a Device credential opens no web page.
 - A successful login records last seen, at most once a minute per Device, and
   the Devices page shows it.
 - `Accept: application/vnd.koreader.v1+json` is accepted; a missing or
-  different `Accept` is served rather than refused. Request bodies are capped
-  at 1 MiB.
+  different `Accept` is served rather than refused.
 
 ### Tailscale notes
 
