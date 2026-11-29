@@ -105,16 +105,60 @@ function Highlights.newEvents(annotations, document, snapshot, queued)
     return events
 end
 
---- The "digest\0key" -> hash map for the Highlight upserts waiting in the queue,
---- the newest of a key winning. A waiting delete is no entry.
+--- What queuedKeys holds for a Highlight whose newest waiting event is a delete.
+Highlights.DELETED = "deleted"
+
+--- The "digest\0key" -> hash map for the Highlight events waiting in the queue,
+--- the newest of a key winning: an upsert's hash, or Highlights.DELETED.
 function Highlights.queuedKeys(events)
     local set = {}
     for _, event in ipairs(events) do
         if event.kind == Highlights.UPSERT then
             set[event.digest .. "\0" .. event.key] = event.hash
+        elseif event.kind == Highlights.DELETE then
+            set[event.digest .. "\0" .. event.key] = Highlights.DELETED
         end
     end
     return set
+end
+
+--- The delete events for the Highlights Mouseion holds, or has waiting to send,
+--- that the document no longer has: keys in the snapshot of the digest or in an
+--- upsert waiting in the queue whose annotation is gone. A delete already
+--- waiting is not queued twice. Arguments are as for newEvents.
+function Highlights.deleteEvents(annotations, document, snapshot, queued)
+    local present = {}
+    for _, annotation in ipairs(annotations or {}) do
+        local event = type(annotation) == "table" and upsertEvent(annotation, document)
+        if event then
+            present[event.key] = true
+        end
+    end
+    local candidates = {}
+    for key in pairs(snapshot or {}) do
+        candidates[key] = true
+    end
+    local prefix = document.digest .. "\0"
+    for composite, state in pairs(queued) do
+        if composite:sub(1, #prefix) == prefix and state ~= Highlights.DELETED then
+            candidates[composite:sub(#prefix + 1)] = true
+        end
+    end
+    local keys = {}
+    for key in pairs(candidates) do
+        if not present[key] and queued[prefix .. key] ~= Highlights.DELETED then
+            table.insert(keys, key)
+        end
+    end
+    table.sort(keys)
+    local events = {}
+    for _, key in ipairs(keys) do
+        table.insert(events, {
+            kind = Highlights.DELETE, digest = document.digest,
+            title = document.title, authors = document.authors, key = key,
+        })
+    end
+    return events
 end
 
 --- The snapshot after the server accepted the events: an upsert records its

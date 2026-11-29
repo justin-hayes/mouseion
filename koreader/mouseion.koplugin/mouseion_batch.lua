@@ -50,22 +50,35 @@ end
 --- JSON never holds an ambiguous empty table.
 function Batch.buildHighlights(events)
     local documents, upserts, deletes, seen = {}, {}, {}, {}
-    for _, event in ipairs(events) do
-        if not seen[event.digest] then
-            seen[event.digest] = true
-            table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
+    -- The server applies a batch's upserts, then its deletes. A delete followed
+    -- by an upsert of the same key would then lose the Highlight, so the delete
+    -- is dropped: the upsert replaces it just the same.
+    local lastUpsert = {}
+    for index, event in ipairs(events) do
+        if event.kind ~= "highlight_delete" then
+            lastUpsert[event.digest .. "\0" .. event.key] = index
         end
-        if event.kind == "highlight_delete" then
-            table.insert(deletes, { digest = event.digest, key = event.key })
-        else
-            table.insert(upserts, {
-                digest = event.digest, key = event.key,
-                created_at = event.created_at, updated_at = event.updated_at,
-                pos0 = event.pos0, pos1 = event.pos1,
-                text = event.text, text_edited = event.text_edited == true,
-                note = event.note or "", chapter = event.chapter or "",
-                drawer = event.drawer or "", color = event.color or "",
-            })
+    end
+    for index, event in ipairs(events) do
+        local superseded = event.kind == "highlight_delete"
+            and (lastUpsert[event.digest .. "\0" .. event.key] or 0) > index
+        if not superseded then
+            if not seen[event.digest] then
+                seen[event.digest] = true
+                table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
+            end
+            if event.kind == "highlight_delete" then
+                table.insert(deletes, { digest = event.digest, key = event.key })
+            else
+                table.insert(upserts, {
+                    digest = event.digest, key = event.key,
+                    created_at = event.created_at, updated_at = event.updated_at,
+                    pos0 = event.pos0, pos1 = event.pos1,
+                    text = event.text, text_edited = event.text_edited == true,
+                    note = event.note or "", chapter = event.chapter or "",
+                    drawer = event.drawer or "", color = event.color or "",
+                })
+            end
         end
     end
     local batch = { documents = documents }

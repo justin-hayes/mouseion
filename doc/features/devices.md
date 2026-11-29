@@ -226,8 +226,11 @@ plus deletes, a key of 64 characters, `pos0` and `pos1` of 2048, text and note o
 a digest that is not 1 to 64 letters, digits or underscores, is refused whole
 with `400` and the error envelope. The answer is `200 {"upserted": n,
 "deleted": n}`, `401` without a valid credential. An upsert replaces the
-Highlight with the same owner, digest and key, so a resend is idempotent. Deletes
-are validated here and applied by the delete capability (#2899). A Highlight of
+Highlight with the same owner, digest and key, so a resend is idempotent. A batch's
+deletes are applied after its upserts, so an upsert and a delete of one key in a
+batch leave nothing. A delete removes the owner's Highlight with that digest and
+key; one of a Highlight not stored is a no-op, and `deleted` counts only the
+Highlights it removed. A Highlight of
 a dismissed digest is dropped and counted as upserted, as a Lookup is. The batch's
 documents are registered as for Lookups.
 
@@ -244,6 +247,16 @@ not queued again, and the snapshot moves to the new hash only once the server
 accepts the upsert, so after a failed send the next check queues it again. The
 upsert replaces the range, text, note, `text_edited` and updated time, and keeps
 the created time and the Device that first sent the Highlight.
+
+### Deletions sync
+
+A Highlight deleted on the device is deleted in Mouseion. On the same checks, the
+plugin queues a delete (the digest and the key) for each key in the snapshot, or
+waiting in the queue as an upsert, that the document no longer has. A delete
+already waiting is not queued again, and a Highlight that returns before its
+delete is sent is queued as an upsert again. A reader that reports no annotations
+list queues no deletes. The snapshot forgets the key only once the server accepts
+the delete. A deletion never changes Study.
 
 A Book's Highlights are those of its linked digests, so linking or unlinking
 moves no data. **Book detail** shows them in a **Highlights** section below

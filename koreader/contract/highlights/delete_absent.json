@@ -1,0 +1,23 @@
+{
+  "setup": [],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      }
+    ],
+    "deletes": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "key": "2026-11-01 10:00:00"
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "upserted": 0,
+    "deleted": 0
+  }
+}

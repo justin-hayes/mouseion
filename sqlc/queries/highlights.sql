@@ -15,6 +15,12 @@ ON CONFLICT (owner_id, document_digest, key) DO UPDATE
        note = EXCLUDED.note, chapter = EXCLUDED.chapter, drawer = EXCLUDED.drawer, color = EXCLUDED.color,
        received_at = EXCLUDED.received_at;
 
+-- name: DeleteHighlight :execrows
+-- Removes one Highlight of the owner's by digest and key; none stored removes
+-- nothing.
+DELETE FROM highlights
+ WHERE owner_id = sqlc.arg('owner')::uuid AND document_digest = sqlc.arg('document') AND key = sqlc.arg('key');
+
 -- name: ListBookHighlights :many
 -- The Highlights of the Book's linked digests with the sending Device's name.
 -- The caller orders them by the fragment of pos0, which SQL does not parse.
