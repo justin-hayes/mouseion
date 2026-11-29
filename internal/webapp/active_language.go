@@ -37,6 +37,7 @@ type shellView struct {
 	dueByLanguage map[string]int
 	dueRead       bool
 	dueFailed     bool
+	dueErr        error
 	// pageDue is the counts pages have already read and reconciled, by language.
 	// They replace the grouped count's figure for that language.
 	pageDue map[string]int
@@ -54,13 +55,8 @@ func (v *shellView) studyDue(ctx context.Context) int {
 	if v.dueLoader == nil && len(v.pageDue) == 0 {
 		return v.StudyDue
 	}
-	if !v.dueRead && v.dueLoader != nil {
-		due, err := v.dueLoader(ctx)
-		if err != nil {
-			log.Printf("mouseion: count study reviews due: %v", err)
-			v.dueFailed = true
-		}
-		v.dueByLanguage, v.dueRead = due, true
+	if _, err := v.dueCounts(ctx); err != nil {
+		log.Printf("mouseion: count study reviews due: %v", err)
 	}
 	v.StudyDue = 0
 	if v.dueFailed {
@@ -77,6 +73,18 @@ func (v *shellView) studyDue(ctx context.Context) int {
 		v.StudyDue += v.dueByLanguage[option.Language]
 	}
 	return v.StudyDue
+}
+
+// dueCounts is the grouped due count, read once per render on first use and
+// shared by the chip and the Study overview's rows, so they cannot disagree. A
+// failed read is remembered and returned again.
+func (v *shellView) dueCounts(ctx context.Context) (map[string]int, error) {
+	if !v.dueRead && v.dueLoader != nil {
+		due, err := v.dueLoader(ctx)
+		v.dueByLanguage, v.dueRead, v.dueFailed = due, true, err != nil
+		v.dueErr = err
+	}
+	return v.dueByLanguage, v.dueErr
 }
 
 // setStudyDue records the count a page has already read for its language, so

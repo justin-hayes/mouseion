@@ -26,9 +26,9 @@ type studyOverviewRow struct {
 // pure read: it prepares nothing, reconciles nothing, records no batch offer
 // and leaves the Last study language alone (ADR 0131).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
-	owner := user(r).ID
-	options := shellViewFromContext(r.Context()).Options
-	due, err := h.services.Store.Study.CountStudyReviewsDueByLanguage(r.Context(), owner, h.now())
+	shell := shellViewFromContext(r.Context())
+	options := shell.Options
+	due, err := shell.dueCounts(r.Context())
 	if err != nil {
 		fail(w, err)
 		return

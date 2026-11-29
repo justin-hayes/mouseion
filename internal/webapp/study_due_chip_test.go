@@ -78,6 +78,16 @@ func TestShellReadsTheGroupedDueCountOncePerRender(t *testing.T) {
 	assert.Empty(t, languages, "no per-language count on a page that is not Today")
 }
 
+func TestStudyOverviewSharesItsGroupedDueReadWithTheChip(t *testing.T) {
+	var grouped int
+	var languages []string
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
+	})
+	require.Equal(t, http.StatusOK, getAs(t, h, "/study", cookies).Code)
+	assert.Equal(t, 1, grouped, "the rows and the chip share one read")
+}
+
 func TestTodayChipTakesItsOwnCountForItsLanguage(t *testing.T) {
 	var grouped int
 	var languages []string
