@@ -153,7 +153,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
 	}
-	s.prepare(r.Context(), identity.OwnerID, result.BookID)
+	s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID)
 	respond(w, http.StatusOK, answer{Result: "added", BookID: result.BookID})
 }
 
@@ -200,6 +200,9 @@ func (s *Service) receive(r *http.Request) (meta metadata, file pushed, status i
 func (s *Service) readPart(part *multipart.Part, got *received) (status int, err error) {
 	switch part.FormName() {
 	case "metadata":
+		if got.haveMeta {
+			return http.StatusBadRequest, nil
+		}
 		got.haveMeta = true
 		got.meta, status = readMetadata(part)
 		return status, nil
