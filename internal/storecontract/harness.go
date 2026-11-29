@@ -278,6 +278,11 @@ type StudyLanguageSettingStore interface {
 	// none is absent. SetStudyLanguageStatus records one.
 	StudyLanguageStatuses(owner string) (map[string]domain.StudyStatus, error)
 	SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error
+	// StudyLanguagePriorities is the position placed per language; a language
+	// not placed is absent. SetStudyLanguagePriorities records positions
+	// together and changes no status.
+	StudyLanguagePriorities(owner string) (map[string]int, error)
+	SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error
 }
 
 // StudyProgressStore is the Study progress, batch and review-log surface under
