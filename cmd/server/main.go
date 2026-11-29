@@ -169,10 +169,9 @@ func run() (err error) {
 	mux.Handle("/static/", webapp.StaticHandler())
 	// Device protocols sit outside the session-authenticated web handler: they
 	// take a Device credential in headers and never the session cookie.
-	lookupResolution := analysis.NewService(store.Pool(), deps.riverClient)
-	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store), store, webauth.WithLookupResolver(lookupResolution)))
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store), store))
 	// The KOReader plugin's own surface takes the same Device credential.
-	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store), store, lookupResolution))
+	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store), store))
 	// The Calibre push surface sits beside it for the same reason: it takes a
 	// Calibre library credential in headers, never the session cookie or CSRF.
 	// It is mounted below, once the reading-intent preparation it submits exists.
@@ -340,7 +339,14 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.
 	if err := persistence.Migrate(databaseURL); err != nil {
 		return nil, err
 	}
-	return persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	// A Lookup stored or a digest linked queues the Book's resolution in the same
+	// transaction (ADR 0010), so the job is never lost to a crash.
+	store.SetLookupResolutionEnqueuer(analysis.EnqueueLookupResolutionTx)
+	return store, nil
 }
 
 // registerClassicalWorkers registers the Classical preparation and translation
@@ -607,7 +613,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, OPDS: deps.opdsService, Analysis: analysisService, AnalysisUpdates: analysisService, LookupResolution: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, CatalogueSync: catalogueSyncService, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, OPDS: deps.opdsService, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, CatalogueSync: catalogueSyncService, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}

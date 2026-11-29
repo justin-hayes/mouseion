@@ -28,11 +28,8 @@ func spanText(text string, span LookupSpan) string {
 // matchLookup is the one place a Lookup's context sits in text, or no match when
 // it is found nowhere or more than once.
 func matchLookup(text, before, surface, after string) (LookupSpan, bool) {
-	matches := NewLookupText(text).Matches(before, surface, after)
-	if len(matches) != 1 {
-		return LookupSpan{}, false
-	}
-	return matches[0], true
+	span, found := NewLookupText(text).Find(before, surface, after)
+	return span, found == LookupOneMatch
 }
 
 func TestMatchLookup(t *testing.T) {
@@ -60,6 +57,15 @@ func TestMatchLookup(t *testing.T) {
 		{"the same word in different contexts is told apart", "Das Haus am See. Ein Haus am Berg.", "Ein", "Haus", "am Berg.", "Haus"},
 		{"context must be immediately around the surface", "Das alte Haus am See.", "Das", "Haus", "am See.", ""},
 		{"context must start at a word", "Ein Haus am See.", "n Haus", "am", "See.", ""},
+		{"context may start after punctuation", "Er sah (Das Haus am See) dort.", "Das", "Haus", "am See)", "Haus"},
+		{"context may start after an opening quote", "Er sagte: „Das Haus am See.“", "Das", "Haus", "am See.“", "Haus"},
+		{"the joins may have no space where punctuation sits", "Er sah (Das) Haus am See.", "sah (Das)", "Haus", "am See.", "Haus"},
+		{"a context that splits a word is no match", "foobarbaz", "foo", "bar", "baz", ""},
+		{"a context joined without a space inside a word is no match before", "Ein altesHaus am See.", "Ein altes", "Haus", "am See.", ""},
+		{"a context joined without a space inside a word is no match after", "Das Hausmeister kommt.", "Das", "Haus", "meister kommt.", ""},
+		{"elision joins with no space", "Il fascino dell'anima antica.", "Il fascino", "dell'", "anima antica.", "dell'"},
+		{"elision in the context joins the surface", "Er sagte dell'anima ist schön.", "Er sagte dell'", "anima", "ist schön.", "anima"},
+		{"the context after must end on a word boundary", "Das Haus am Seeufer.", "Das", "Haus", "am See", ""},
 		{"italian elision keeps the apostrophe", "Il fascino dell'arte antica è grande.", "Il fascino", "dell'", "arte antica è grande.", "dell'"},
 		{"a typographic apostrophe matches a straight one", "Il fascino dell’arte antica è grande.", "Il fascino", "dell'", "arte antica è grande.", "dell’"},
 		{"polytonic greek", greekComposed, "ἐν ἀρχῇ ἦν ὁ", "λόγος,", "καὶ ὁ λόγος ἦν πρὸς τὸν θεόν.", "λόγος,"},
@@ -101,12 +107,13 @@ func TestMatchLookupSpansAreRuneOffsetsIntoTheOriginalText(t *testing.T) {
 	assert.Equal(t, LookupSpan{Start: runeOffset, End: runeOffset + 4}, span)
 }
 
-func TestLookupTextMatchesListsEveryMatch(t *testing.T) {
+func TestLookupTextFindsNoSpanWhenTheContextIsFoundTwice(t *testing.T) {
 	text := NewLookupText("Das Haus am See. Das Haus am See.")
 
-	matches := text.Matches("Das", "Haus", "am See.")
+	span, found := text.Find("Das", "Haus", "am See.")
 
-	assert.Len(t, matches, 2)
+	assert.Equal(t, LookupManyMatches, found)
+	assert.Zero(t, span, "no place is the one selected")
 }
 
 func TestLookupSurfaceIsTheSelectionElseTheWord(t *testing.T) {

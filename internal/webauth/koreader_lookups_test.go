@@ -42,7 +42,7 @@ const lookupBody = `{"documents":[{"digest":"abc123","title":"Faust","authors":"
 func TestKoreaderLookupsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	store := &fakeLookups{}
 
-	w := postLookups(NewKoreader(fakeDevices{}, store, nil), "good", lookupBody)
+	w := postLookups(NewKoreader(fakeDevices{}, store), "good", lookupBody)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"accepted":1,"duplicates":0}`, w.Body.String())
@@ -55,7 +55,7 @@ func TestKoreaderLookupsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 func TestKoreaderLookupsRefuseWithoutAValidCredential(t *testing.T) {
 	store := &fakeLookups{}
 
-	w := postLookups(NewKoreader(fakeDevices{}, store, nil), "bad", lookupBody)
+	w := postLookups(NewKoreader(fakeDevices{}, store), "bad", lookupBody)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Empty(t, store.batches)
@@ -84,7 +84,7 @@ func TestKoreaderLookupsRefuseAMalformedBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeLookups{}
 
-			w := postLookups(NewKoreader(fakeDevices{}, store, nil), "good", body)
+			w := postLookups(NewKoreader(fakeDevices{}, store), "good", body)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"code":2003,"message":"Invalid lookup batch."}`, w.Body.String())
@@ -96,69 +96,14 @@ func TestKoreaderLookupsRefuseAMalformedBatch(t *testing.T) {
 func TestKoreaderLookupsCapTheBody(t *testing.T) {
 	store := &fakeLookups{}
 
-	w := postLookups(NewKoreader(fakeDevices{}, store, nil), "good", `{"lookups":[],"pad":"`+strings.Repeat("x", maxLookupsBody)+`"}`)
+	w := postLookups(NewKoreader(fakeDevices{}, store), "good", `{"lookups":[],"pad":"`+strings.Repeat("x", maxLookupsBody)+`"}`)
 
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.Empty(t, store.batches)
 }
 
 func TestKoreaderLookupsAnswer500WhenTheStoreFails(t *testing.T) {
-	w := postLookups(NewKoreader(fakeDevices{}, &fakeLookups{err: errors.New("db down")}, nil), "good", lookupBody)
+	w := postLookups(NewKoreader(fakeDevices{}, &fakeLookups{err: errors.New("db down")}), "good", lookupBody)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code, "the plugin keeps the batch and retries")
-}
-
-// fakeResolver records the digests it is asked to queue the resolution of.
-type fakeResolver struct {
-	owner   string
-	digests [][]string
-	err     error
-}
-
-func (f *fakeResolver) EnqueueLookupResolution(_ context.Context, owner string, digests []string) error {
-	f.owner = owner
-	f.digests = append(f.digests, digests)
-	return f.err
-}
-
-func TestKoreaderLookupsQueueTheirResolutionOncePerDigest(t *testing.T) {
-	store, resolver := &fakeLookups{}, &fakeResolver{}
-	body := `{"lookups":[
-		{"digest":"abc123","word":"a","looked_up_at":1790000000},
-		{"digest":"def456","word":"b","looked_up_at":1790000001},
-		{"digest":"abc123","word":"c","looked_up_at":1790000002}]}`
-
-	w := postLookups(NewKoreader(fakeDevices{}, store, resolver), "good", body)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "owner", resolver.owner)
-	assert.Equal(t, [][]string{{"abc123", "def456"}}, resolver.digests)
-}
-
-func TestKoreaderLookupsAreStoredWhenQueueingTheirResolutionFails(t *testing.T) {
-	store, resolver := &fakeLookups{}, &fakeResolver{err: errors.New("queue down")}
-
-	w := postLookups(NewKoreader(fakeDevices{}, store, resolver), "good", lookupBody)
-
-	assert.Equal(t, http.StatusOK, w.Code, "the Lookups are stored; the next start queues what is missing")
-	assert.JSONEq(t, `{"accepted":1,"duplicates":0}`, w.Body.String())
-}
-
-func TestKoreaderLookupsQueueNothingForARefusedOrEmptyBatch(t *testing.T) {
-	resolver := &fakeResolver{}
-
-	postLookups(NewKoreader(fakeDevices{}, &fakeLookups{}, resolver), "good", `nope`)
-	postLookups(NewKoreader(fakeDevices{}, &fakeLookups{}, resolver), "good", `{"lookups":[]}`)
-	postLookups(NewKoreader(fakeDevices{}, &fakeLookups{err: errors.New("db down")}, resolver), "good", lookupBody)
-
-	assert.Empty(t, resolver.digests)
-}
-
-func TestKoreaderLookupsQueueResolutionForADocumentOnlyBatch(t *testing.T) {
-	resolver := &fakeResolver{}
-
-	w := postLookups(NewKoreader(fakeDevices{}, &fakeLookups{}, resolver), "good", `{"documents":[{"digest":"abc123","title":"Faust","authors":"Goethe"}],"lookups":[]}`)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, [][]string{{"abc123"}}, resolver.digests, "registering a document can link it")
 }

@@ -51,25 +51,6 @@ func (w *LookupResolutionWorker) Work(ctx context.Context, job *river.Job[Lookup
 	return persistence.ResolveBookLookups(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID)
 }
 
-// EnqueueLookupResolution queues the resolution of the Books the owner's
-// Document digests are linked to, when they have Lookups to resolve. A digest
-// linked to no Book queues nothing: its Lookups wait for the link, which queues
-// the resolution itself. It is cheap when there is nothing to do, so a progress
-// push may call it.
-func (s *Service) EnqueueLookupResolution(ctx context.Context, owner string, digests []string) error {
-	if s == nil || s.pool == nil || s.client == nil {
-		return errors.New("analysis: Lookup resolution service is not configured")
-	}
-	if len(digests) == 0 {
-		return nil
-	}
-	targets, err := persistence.ListBooksWithLookupsToResolveOfDigests(ctx, s.pool, owner, digests)
-	if err != nil {
-		return err
-	}
-	return s.enqueueLookupResolutions(ctx, targets)
-}
-
 // lookupResolutionInserter is the insert-only River client that queues a
 // resolution from inside another transaction. It has no workers.
 var lookupResolutionInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {

@@ -100,12 +100,20 @@ func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
 		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "eingehen", UPOS: "VERB"},
 	}))
 
-	assert.Contains(t, body, `Es ist schwer, darauf <strong>einzugehen</strong> und zu schweigen.`)
-	assert.Contains(t, body, `data-lookup-resolved-word`)
-	assert.Contains(t, body, `eingehen</a>`)
-	assert.Contains(t, body, `/concordance`, "the word links where the word list links")
-	assert.NotContains(t, body, "raw before", "the sentence replaces the raw context")
-	assert.NotContains(t, body, "data-lookup-word", "the resolved word replaces the raw word")
+	t.Run("the sentence has the surface emphasised", func(t *testing.T) {
+		require.Contains(t, body, `Es ist schwer, darauf <strong>einzugehen</strong> und zu schweigen.`)
+	})
+	t.Run("the resolved word is listed and links where the word list links", func(t *testing.T) {
+		require.Contains(t, body, `data-lookup-resolved-word`)
+		require.Contains(t, body, `eingehen</a>`)
+		require.Contains(t, body, `/concordance`)
+	})
+	t.Run("the sentence replaces the raw context", func(t *testing.T) {
+		require.NotContains(t, body, "raw before")
+	})
+	t.Run("the resolved word replaces the raw word", func(t *testing.T) {
+		require.NotContains(t, body, "data-lookup-word")
+	})
 }
 
 func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
@@ -113,8 +121,26 @@ func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
 		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "In ", Surface: "Berlin", After: " regnet es."},
 	}))
 
-	assert.Contains(t, body, `data-lookup-no-word>no word<`)
-	assert.Contains(t, body, `In <strong>Berlin</strong> regnet es.`)
+	t.Run("it is listed as no word", func(t *testing.T) {
+		require.Contains(t, body, `data-lookup-no-word>no word<`)
+	})
+	t.Run("its sentence is shown", func(t *testing.T) {
+		require.Contains(t, body, `In <strong>Berlin</strong> regnet es.`)
+	})
+}
+
+func TestBookLookupsShowAClassicalWordAsItsCitationHeadword(t *testing.T) {
+	body := lookupBodyFor(t, bookLookupOf("δέω", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "", Surface: "δέω", After: " τὸν ἵππον."},
+		Identity: &domain.LookupIdentity{Language: "grc", CanonicalLemma: "δεω2", UPOS: "VERB", Headword: "δέω"},
+	}))
+
+	t.Run("the headword is shown", func(t *testing.T) {
+		require.Contains(t, body, `>δέω</a>`)
+	})
+	t.Run("the stored canonical key is not", func(t *testing.T) {
+		require.NotContains(t, body, `>δεω2</a>`)
+	})
 }
 
 func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
@@ -131,8 +157,8 @@ func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
 		t.Run(string(tt.reason), func(t *testing.T) {
 			body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{Tried: true, Reason: tt.reason}))
 
-			assert.Contains(t, body, tt.want)
-			assert.Contains(t, body, `das <strong>Haus</strong> am See`, "the raw strings stay")
+			require.Contains(t, body, tt.want)
+			require.Contains(t, body, `das <strong>Haus</strong> am See`, "the raw strings stay")
 		})
 	}
 }

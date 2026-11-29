@@ -44,6 +44,7 @@ type idiomCountFixture struct {
 	pool    *pgxpool.Pool
 	store   *persistence.PostgresStore
 	service *Service
+	device  string
 	owner   string
 	book    string
 	run     string

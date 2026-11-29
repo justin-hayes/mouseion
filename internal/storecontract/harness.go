@@ -419,8 +419,9 @@ type Seeder interface { //nolint:interfacebloat // the seeder builds every fact 
 	// Document digest. The revision is not the Book's current one, so the Book's
 	// other revisions and digests are untouched.
 	SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string)
-	// SeedBookAnalysis completes an analysis for a Book seeded Unanalysed, as a
-	// worker publishing one would: it becomes the Book's current analysis.
+	// SeedBookAnalysis completes an analysis for a Book, as a worker publishing
+	// one would: it becomes the Book's current analysis, replacing the one a Book
+	// that was already analysed had.
 	SeedBookAnalysis(t *testing.T, owner, bookID string)
 	// SeedDismissedDocument marks the owner's already pushed Document digest
 	// dismissed, as dismissing an Unlinked document will.

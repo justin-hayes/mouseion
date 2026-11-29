@@ -85,6 +85,9 @@ type LookupSentence struct {
 // to, as the Book's current decisions give it.
 type LookupIdentity struct {
 	Language, CanonicalLemma, UPOS, LexicalDiscriminator string
+	// Headword is the imported source's citation form, empty for a modern
+	// language and for an identity a learner's correction moved.
+	Headword string
 }
 
 // LookupResolution is how a Book's Lookup reads against the Book's current
@@ -118,6 +121,19 @@ type BookLookup struct {
 type BookLookupsPage struct {
 	Lookups []BookLookup
 	More    bool
+}
+
+// Digests lists the Document digests the batch's Lookups and documents name. A
+// document that links may free Lookups that waited for it.
+func (b LookupBatch) Digests() []string {
+	digests := make([]string, 0, len(b.Lookups)+len(b.Documents))
+	for _, l := range b.Lookups {
+		digests = append(digests, l.Digest)
+	}
+	for _, d := range b.Documents {
+		digests = append(digests, d.Digest)
+	}
+	return digests
 }
 
 // Validate reports why the batch is refused, or nil: ErrInvalidLookupBatch when

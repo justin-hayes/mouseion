@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // lookupResolutionHit is where a Lookup's context matched: in one unit, at one
@@ -42,7 +41,7 @@ func ResolveBookLookups(ctx context.Context, pool *pgxpool.Pool, owner, bookID s
 		if err != nil {
 			return err
 		}
-		lookups, err := q.ListBookLookupsToResolve(ctx, sqlcgen.ListBookLookupsToResolveParams{Owner: owner, Book: bookID, AnalysisRun: nullableUUIDArg(current.AnalysisRunID)})
+		lookups, err := q.ListBookLookupsToResolve(ctx, sqlcgen.ListBookLookupsToResolveParams{Owner: owner, Book: bookID})
 		if err != nil || len(lookups) == 0 {
 			return err
 		}
@@ -114,19 +113,43 @@ func BookLookupResolutionTargetTx(ctx context.Context, tx pgx.Tx, owner, bookID 
 	return LookupResolutionTarget{OwnerID: owner, BookID: bookID, Revision: lookupResolutionRevision(row.Pending, row.Latest, row.AnalysisRun)}, true, nil
 }
 
-// ListBooksWithLookupsToResolveOfDigests lists the Books the owner's Document
-// digests are linked to that have a linked Lookup with no resolution against the
-// Book's current analysis.
-func ListBooksWithLookupsToResolveOfDigests(ctx context.Context, pool *pgxpool.Pool, owner string, digests []string) ([]LookupResolutionTarget, error) {
-	rows, err := sqlcgen.New(pool).ListBooksWithLookupsToResolveOfDigests(ctx, sqlcgen.ListBooksWithLookupsToResolveOfDigestsParams{Owner: owner, Digests: digests})
-	if err != nil {
-		return nil, fmt.Errorf("find the Books of Lookup documents: %w", err)
+// LookupResolutionEnqueuer queues the resolution of one Book's Lookups in the
+// caller's transaction. analysis.EnqueueLookupResolutionTx is the production one.
+type LookupResolutionEnqueuer func(ctx context.Context, tx pgx.Tx, owner, bookID string) error
+
+// SetLookupResolutionEnqueuer makes every write that stores Lookups or links a
+// Document digest queue the Book's resolution in its own transaction, so a crash
+// never leaves the Lookups stored with no job.
+func (s *PostgresStore) SetLookupResolutionEnqueuer(enqueue LookupResolutionEnqueuer) {
+	s.enqueueLookupResolution = enqueue
+}
+
+// queueDigestLookupResolutions queues, in the caller's transaction, the
+// resolution of each Book the digests are linked to. A digest linked to no Book
+// queues nothing: its Lookups wait for the link, whose own write queues them.
+func (s *PostgresStore) queueDigestLookupResolutions(ctx context.Context, tx pgx.Tx, owner string, digests ...string) error {
+	if s.enqueueLookupResolution == nil {
+		return nil
 	}
-	targets := make([]LookupResolutionTarget, len(rows))
-	for i, row := range rows {
-		targets[i] = LookupResolutionTarget{OwnerID: owner, BookID: row.BookID, Revision: lookupResolutionRevision(row.Pending, row.Latest, row.AnalysisRun)}
+	q := sqlcgen.New(tx)
+	queued := map[string]bool{}
+	for _, digest := range digests {
+		bookID, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: digest})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("find the Book of a Lookup document: %w", err)
+		}
+		if queued[bookID] {
+			continue
+		}
+		queued[bookID] = true
+		if err := s.enqueueLookupResolution(ctx, tx, owner, bookID); err != nil {
+			return err
+		}
 	}
-	return targets, nil
+	return nil
 }
 
 // ListBooksWithLookupsToResolve lists every Book with a linked Lookup that has no
@@ -170,20 +193,26 @@ func resolveAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, owner strin
 		return nil, fmt.Errorf("load the units of analysis %s: %w", current.AnalysisRunID, err)
 	}
 	hits := make([][]lookupResolutionHit, len(lookups))
+	repeated := make([]bool, len(lookups)) // the context is in a unit more than once
 	for _, unit := range units {
 		text := domain.NewLookupText(unit.Text)
 		for i, l := range lookups {
-			if len(hits[i]) > 1 {
+			if len(hits[i]) > 1 || repeated[i] {
 				continue // ambiguous already
 			}
-			for _, span := range text.Matches(l.ContextBefore, domain.Lookup{Word: l.Word, Selection: l.Selection}.Surface(), l.ContextAfter) {
+			span, found := text.Find(l.ContextBefore, domain.Lookup{Word: l.Word, Selection: l.Selection}.Surface(), l.ContextAfter)
+			switch found {
+			case domain.LookupOneMatch:
 				hits[i] = append(hits[i], lookupResolutionHit{unit: unit.UnitID, span: span})
+			case domain.LookupManyMatches:
+				repeated[i] = true
+			case domain.LookupNoMatch:
 			}
 		}
 	}
 	results := make([]sqlcgen.PutLookupResolutionParams, len(lookups))
 	for i, l := range lookups {
-		result, err := resolveOne(ctx, q, owner, current, l.ID, hits[i])
+		result, err := resolveOne(ctx, q, owner, current, l.ID, hits[i], repeated[i])
 		if err != nil {
 			return nil, err
 		}
@@ -192,13 +221,14 @@ func resolveAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, owner strin
 	return results, nil
 }
 
-// resolveOne is the resolution of one Lookup given the places its context
-// matched in the Book's units.
-func resolveOne(ctx context.Context, q *sqlcgen.Queries, owner string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, lookupID string, hits []lookupResolutionHit) (sqlcgen.PutLookupResolutionParams, error) {
+// resolveOne is the resolution of one Lookup given the one place its context
+// matched in each unit it matched in once, and whether it matched in a unit more
+// than once.
+func resolveOne(ctx context.Context, q *sqlcgen.Queries, owner string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, lookupID string, hits []lookupResolutionHit, repeated bool) (sqlcgen.PutLookupResolutionParams, error) {
 	switch {
-	case len(hits) == 0:
+	case len(hits) == 0 && !repeated:
 		return unresolvedResult(owner, lookupID, current.AnalysisRunID, domain.LookupNotFound), nil
-	case len(hits) > 1:
+	case len(hits) > 1 || repeated:
 		return unresolvedResult(owner, lookupID, current.AnalysisRunID, domain.LookupAmbiguous), nil
 	}
 	hit := hits[0]
@@ -234,7 +264,7 @@ func unresolvedResult(owner, lookupID, analysisRun string, reason domain.LookupU
 
 // lookupResolution reads a listed Lookup's resolution, applying the learner's
 // confirmed decision on its occurrence to the vocabulary identity.
-func lookupResolution(row sqlcgen.ListBookLookupsRow) domain.LookupResolution {
+func lookupResolution(structure domain.SnapshotStructure, row sqlcgen.ListBookLookupsRow) domain.LookupResolution {
 	if !row.Tried {
 		return domain.LookupResolution{}
 	}
@@ -246,22 +276,11 @@ func lookupResolution(row sqlcgen.ListBookLookupsRow) domain.LookupResolution {
 		// resolve job tries again.
 		return domain.LookupResolution{}
 	}
-	resolution := domain.LookupResolution{Tried: true, Resolved: true, Sentence: lookupSentence(row)}
-	var decision *selection.OccurrenceDecision
-	switch {
-	case row.Excluded:
-		decision = &selection.OccurrenceDecision{Excluded: true}
-	case row.CorrectedLemma != "":
-		decision = &selection.OccurrenceDecision{Lemma: row.CorrectedLemma}
-	}
-	identity, counts := selection.Effective(selection.DefaultConfig(""), row.Language,
-		selection.OccurrenceFact{Lemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency, LexicalDiscriminator: row.LexicalDiscriminator}, decision)
-	if counts {
-		resolution.Identity = &domain.LookupIdentity{
-			Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, UPOS: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
-		}
-	}
-	return resolution
+	return domain.LookupResolution{Tried: true, Resolved: true, Sentence: lookupSentence(row), Identity: lookupIdentity(structure, lookupOccurrence{
+		Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
+		Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+		LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
+	})}
 }
 
 // lookupSentence splits the occurrence's sentence around the surface. The span is

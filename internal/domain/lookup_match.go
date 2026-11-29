@@ -78,17 +78,49 @@ func prepareLookupString(s string) string {
 	return strings.TrimSpace(NewLookupText(s).text)
 }
 
-// Matches lists every place the surface sits in the text with the Lookup's
-// context immediately around it. Texts compare Unicode-normalised, with
-// whitespace runs as one space and case kept.
+// LookupFinding is what looking for a Lookup's context in one unit's text found.
+type LookupFinding int
+
+const (
+	// LookupNoMatch: the context is not in the text.
+	LookupNoMatch LookupFinding = iota
+	// LookupOneMatch: the context is in the text exactly once.
+	LookupOneMatch
+	// LookupManyMatches: the context is in the text more than once, so no place
+	// in it is the one the learner selected.
+	LookupManyMatches
+)
+
+// Find is the one place the surface sits in the text with the Lookup's context
+// around it. Its span is returned only for LookupOneMatch: a surface found
+// nowhere, or found more than once with that context (which is
+// LookupManyMatches, so the caller can say why), is no span. Texts compare
+// Unicode-normalised, with whitespace runs as one space and case kept.
 //
-// The context before must end where the surface starts and the context after
-// must start where it ends, each on a word boundary. A context may differ from
-// the text only where the unit starts or ends: a context that runs on past the
-// unit's start or end (KOReader's covers neighbouring chapters), or is empty
-// because the unit begins or ends at the surface. An empty context anywhere else
-// matches nothing.
-func (t *LookupText) Matches(before, surface, after string) []LookupSpan {
+// The context sits immediately around the surface. The one tolerance is a
+// single space at each join between the context and the surface: KOReader
+// joins its words with spaces, and the text may have none where punctuation
+// or an elision comes (`(` + `Das`, `dell'` + `anima`). A join with no space
+// must not split a word, so `foo`, `bar` and `baz` do not match inside
+// `foobarbaz`. The context's outer end needs no separator when the unit begins
+// or ends inside the context (KOReader's context runs on into the
+// neighbouring chapter), and an empty context matches only where the unit
+// begins or ends at the surface. Anywhere else a context starts or ends on a
+// word boundary.
+func (t *LookupText) Find(before, surface, after string) (LookupSpan, LookupFinding) {
+	spans := t.matches(before, surface, after)
+	switch len(spans) {
+	case 0:
+		return LookupSpan{}, LookupNoMatch
+	case 1:
+		return spans[0], LookupOneMatch
+	}
+	return LookupSpan{}, LookupManyMatches
+}
+
+// matches lists every place the surface sits in the text with the context
+// around it. Find is its one caller.
+func (t *LookupText) matches(before, surface, after string) []LookupSpan {
 	b, s, a := prepareLookupString(before), prepareLookupString(surface), prepareLookupString(after)
 	if s == "" {
 		return nil
@@ -103,7 +135,7 @@ func (t *LookupText) Matches(before, surface, after string) []LookupSpan {
 		end := start + len(s)
 		_, width := utf8.DecodeRuneInString(t.text[start:])
 		from = start + width
-		if !contextBeforeFits(t.text[:start], b) || !contextAfterFits(t.text[end:], a) {
+		if !contextBeforeFits(t.text[:start], b, s) || !contextAfterFits(t.text[end:], s, a) {
 			continue
 		}
 		first := utf8.RuneCountInString(t.text[:start])
@@ -115,28 +147,52 @@ func (t *LookupText) Matches(before, surface, after string) []LookupSpan {
 
 // contextBeforeFits reports whether context is what precedes the surface, whose
 // preceding text is preceding.
-func contextBeforeFits(preceding, context string) bool {
+func contextBeforeFits(preceding, context, surface string) bool {
+	spaced := strings.HasSuffix(preceding, " ")
 	preceding = strings.TrimSuffix(preceding, " ")
-	if context == "" {
+	switch {
+	case context == "":
 		return preceding == ""
+	case strings.HasSuffix(preceding, context):
+		before := preceding[:len(preceding)-len(context)]
+		return joinFits(context, surface, spaced) && !endsInWord(before)
+	default:
+		// The unit starts inside the context.
+		return strings.HasSuffix(context, preceding) && (preceding == "" || joinFits(preceding, surface, spaced))
 	}
-	if strings.HasSuffix(preceding, context) {
-		return len(preceding) == len(context) || preceding[len(preceding)-len(context)-1] == ' '
-	}
-	// The unit starts inside the context.
-	return strings.HasSuffix(context, preceding) && (preceding == "" || context[len(context)-len(preceding)-1] == ' ')
 }
 
 // contextAfterFits reports whether context is what follows the surface, whose
 // following text is following.
-func contextAfterFits(following, context string) bool {
+func contextAfterFits(following, surface, context string) bool {
+	spaced := strings.HasPrefix(following, " ")
 	following = strings.TrimPrefix(following, " ")
-	if context == "" {
+	switch {
+	case context == "":
 		return following == ""
+	case strings.HasPrefix(following, context):
+		return joinFits(surface, context, spaced) && !startsInWord(following[len(context):])
+	default:
+		// The unit ends inside the context.
+		return strings.HasPrefix(context, following) && (following == "" || joinFits(surface, following, spaced))
 	}
-	if strings.HasPrefix(following, context) {
-		return len(following) == len(context) || following[len(context)] == ' '
-	}
-	// The unit ends inside the context.
-	return strings.HasPrefix(context, following) && (following == "" || context[len(following)] == ' ')
+}
+
+// joinFits reports whether left and right, which the text joins with a space
+// (spaced) or with nothing, may sit together: with nothing between them they
+// must not be two parts of one word.
+func joinFits(left, right string, spaced bool) bool {
+	return spaced || !endsInWord(left) || !startsInWord(right)
+}
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
+
+func endsInWord(s string) bool {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return s != "" && isWordRune(r)
+}
+
+func startsInWord(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return s != "" && isWordRune(r)
 }

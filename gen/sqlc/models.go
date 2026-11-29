@@ -872,6 +872,14 @@ type LookupResolution struct {
 	ResolvedAt      time.Time
 }
 
+type LookupsToResolve struct {
+	OwnerID      string
+	LookupID     string
+	BookID       string
+	CurrentRunID pgtype.UUID
+	ReceivedAt   time.Time
+}
+
 type LsjSenseSummary struct {
 	LsjPin        string
 	LsjEntryID    string

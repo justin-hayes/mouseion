@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
 // bookLookupsPageSize is how many Lookups one page of Book detail lists.
@@ -107,9 +106,12 @@ func lookupUnresolvedText(reason domain.LookupUnresolvedReason) string {
 	}
 }
 
-// lookupWordText is the resolved word as the word list shows it.
+// lookupWordText is the resolved word as the word list shows it: an imported
+// classical identity's citation headword, never its stored canonical key.
 func lookupWordText(identity domain.LookupIdentity) string {
-	return lemmadisplay.Format(identity.Language, identity.CanonicalLemma, identity.UPOS)
+	return vocabularyBrowseRowLemma(identity.Language, domain.VocabularyBrowseRow{
+		CanonicalLemma: identity.CanonicalLemma, UPOS: identity.UPOS, Headword: identity.Headword,
+	})
 }
 
 // lookupWordURL is where the word list links the word: its Concordance.
