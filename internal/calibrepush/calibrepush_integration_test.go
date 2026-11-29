@@ -8,6 +8,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"io/fs"
 	"mime/multipart"
 	"net/http"
@@ -179,7 +182,7 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 
-	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: []byte("ignored")})
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: []byte("not an image")})
 
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
@@ -497,6 +500,81 @@ func libraryFilesOnDisk(t *testing.T, root string) []string {
 	return files
 }
 
+func pushCoverImage(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for x := range width {
+		for y := range height {
+			img.Set(x, y, color.RGBA{R: 200, G: 30, B: 30, A: 255})
+		}
+	}
+	var out bytes.Buffer
+	require.NoError(t, png.Encode(&out, img))
+	return out.Bytes()
+}
+
+func TestPushStoresTheCoverNormalizedAndKeepsItWhenALaterPushHasNone(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 1200, 1800)})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	bookID := decode(t, response).BookID
+
+	stored, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, "image/png", stored.MediaType)
+	assert.Equal(t, 600, stored.Width, "the cover is bounded like a Catalog cover")
+	assert.Equal(t, 900, stored.Height)
+	detail, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, detail.Cover)
+
+	// A repeat push of the same Calibre book without a cover leaves it.
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	kept, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, stored.ContentHash, kept.ContentHash)
+
+	// A later push with a new cover replaces it.
+	replacement := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 300, 300)})
+	require.Equal(t, http.StatusOK, replacement.Code, replacement.Body.String())
+	replaced, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.NotEqual(t, stored.ContentHash, replaced.ContentHash)
+	assert.Equal(t, 300, replaced.Width)
+
+	// An unusable cover in a later push leaves the replacement in place.
+	unusable := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: []byte("junk")})
+	require.Equal(t, http.StatusOK, unusable.Code, unusable.Body.String())
+	still, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, replaced.ContentHash, still.ContentHash)
+}
+
+func TestAnUnusableCoverIsDroppedAndThePushStillSucceeds(t *testing.T) {
+	large := make([]byte, 8<<20+1)
+	for name, cover := range map[string][]byte{
+		"undecodable": []byte("definitely not an image"),
+		"oversize":    large,
+		"over 40 MP":  pushCoverImage(t, 7000, 6000),
+		"empty bytes": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+			response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: cover})
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			bookID := decode(t, response).BookID
+			_, err := f.store.GetBookCoverResource(context.Background(), f.alice.ID, bookID)
+			require.ErrorIs(t, err, persistence.ErrNotFound)
+			detail, err := f.store.GetBookDetail(context.Background(), f.alice.ID, bookID)
+			require.NoError(t, err)
+			assert.Equal(t, domain.BookCover{State: domain.BookCoverNone}, detail.Cover, "the Book keeps its Title plate")
+		})
+	}
+}
+
 func (f *pushFixture) pushOK(t *testing.T, credential auth.CalibreCredential, metadata map[string]any) pushAnswer {
 	t.Helper()
 	response := f.push(t, credential, pushRequest{metadata: metadata, epub: f.epub})
@@ -658,6 +736,83 @@ func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
 		assert.NotNil(t, library.LastPushAt, library.Name)
 	}
 	assert.Len(t, f.jobs.submitted, 1)
+}
+
+func asReadMetadata() map[string]any {
+	metadata := goodMetadata(uuidOne)
+	metadata["as_read"] = true
+	return metadata
+}
+
+func (f *pushFixture) previouslyRead(t *testing.T, bookID string) int {
+	t.Helper()
+	var records int
+	require.NoError(t, f.store.Pool().QueryRow(context.Background(),
+		`SELECT count(*) FROM reading_history WHERE book_id = $1 AND completion_source = 'previously_read_import'`, bookID).Scan(&records))
+	return records
+}
+
+func TestANewBookPushedAsReadIsReadWithOnePreviouslyReadRecordAndIsPrepared(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+
+	answer := f.pushOK(t, f.aliceShelf, asReadMetadata())
+
+	assert.Equal(t, "added", answer.Result)
+	book, err := f.store.GetBookDetail(context.Background(), f.alice.ID, answer.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket())
+	assert.Equal(t, 1, f.previouslyRead(t, answer.BookID))
+	assert.Equal(t, [][2]string{{f.alice.ID, answer.BookID}}, f.jobs.submitted)
+}
+
+func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
+
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
+
+	assert.Equal(t, "restored", second.Result)
+	assert.Equal(t, first.BookID, second.BookID)
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket())
+	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
+	assert.Len(t, f.jobs.submitted, 2, "a restored Book that was never prepared is prepared")
+}
+
+func TestABookInReadingPushedAsReadKeepsItsPlaceAndGainsNoRecord(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	before, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
+
+	assert.Equal(t, "unchanged", second.Result)
+	after, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+	assert.Zero(t, f.previouslyRead(t, first.BookID))
+	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, first.BookID, goal.BookID)
+	assert.Len(t, f.jobs.submitted, 1)
+}
+
+func TestARepeatPushAsReadOfAReadBookAddsNoSecondRecordAndNoPreparation(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	first := f.pushOK(t, f.aliceShelf, asReadMetadata())
+
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
+
+	assert.Equal(t, "unchanged", second.Result)
+	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
+	assert.Len(t, f.jobs.submitted, 1, "unchanged bytes submit no preparation")
 }
 
 // addCatalogueBook adds the owner's To Read Book from a Catalog entry whose

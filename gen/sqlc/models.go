@@ -153,6 +153,17 @@ type BookPushProvenance struct {
 	PushedAt         time.Time
 }
 
+type BookPushedCover struct {
+	OwnerID     string
+	BookID      string
+	MediaType   string
+	Width       int
+	Height      int
+	ContentHash string
+	Bytes       []byte
+	UpdatedAt   time.Time
+}
+
 type BookReadingUnit struct {
 	OwnerID       string
 	BookID        string
