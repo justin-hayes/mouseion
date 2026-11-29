@@ -174,10 +174,10 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 	changed = changed || moved
 	outcome := domain.CalibrePushUnchanged
 	switch {
-	case newFile:
-		outcome = domain.CalibrePushNewFile
 	case restored:
 		outcome = domain.CalibrePushRestored
+	case newFile:
+		outcome = domain.CalibrePushNewFile
 	case changed:
 		outcome = domain.CalibrePushUpdated
 	}

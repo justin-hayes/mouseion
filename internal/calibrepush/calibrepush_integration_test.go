@@ -764,3 +764,34 @@ func TestAnotherLearnersCatalogBookIsNeverFoundByUUID(t *testing.T) {
 	_, err := f.store.GetPendingLibraryFile(context.Background(), f.bob.ID, bobBook)
 	require.ErrorIs(t, err, domain.ErrNotFound, "the other learner's Book is untouched")
 }
+
+func TestAPushForARemovedCalibreWebBookRestoresItAndKeepsTheFile(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, bookID))
+
+	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, "restored", answer.Result)
+	assert.Equal(t, bookID, answer.BookID)
+	_, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Len(t, f.jobs.submitted, 1, "preparation is submitted")
+}
+
+func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, bookID)
+	require.NoError(t, err)
+
+	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, "new_file", answer.Result)
+	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, bookID, goal.BookID)
+	assert.Len(t, f.jobs.submitted, 1)
+}
