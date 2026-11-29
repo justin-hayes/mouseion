@@ -77,7 +77,9 @@ type Store struct {
 	epubAcquisitionFailures map[string]domain.EPUBAcquisitionFailureRecord
 	// removedBooks holds the Books whose My Books membership is inactive. The
 	// Book and its evidence stay so a later Add can restore them.
-	removedBooks         map[string]struct{}
+	removedBooks map[string]struct{}
+	// positionReports are the recorded Position reports in insertion order.
+	positionReports      []fixturePositionReport
 	currentReadings      map[string]domain.CurrentReading
 	readingHistory       map[string]domain.ReadingCompletion
 	importedHistory      map[string]domain.ReadingCompletion
@@ -115,6 +117,12 @@ type Store struct {
 	studyProgressSeq int
 	// studySuperseded holds the IDs of Study material a correction replaced.
 	studySuperseded map[string]bool
+	// studyBoosts is every Boost of a Book, in order of creation, ended or not;
+	// studyBoostSeq numbers Boost IDs, which are never reused. endedStudyBoosts
+	// holds when each ended Boost ended and why, by ID.
+	studyBoosts      []domain.Boost
+	studyBoostSeq    int
+	endedStudyBoosts map[string]studyBoostEnd
 	// studyFluencyContexts are the Fluency contexts of mature words and
 	// studyFluencyResponses the append-only answers to them.
 	studyFluencyContexts  []domain.FluencyContext

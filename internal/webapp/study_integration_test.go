@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/analysis"
+	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -205,7 +206,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
-		Analysis: analysis.NewService(store.Pool(), nil), Capabilities: options.capabilities, Dictionary: options.dictionary,
+		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), Capabilities: options.capabilities, Dictionary: options.dictionary,
 		Study: studyService, StudyScheduler: study.NewScheduler(), Clock: clock.Func(), SessionLifetime: time.Hour,
 	})
 	owner := createAccount(t, ctx, store, "study-learner", "study-password")
@@ -323,8 +324,8 @@ func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "every word to settle", func() (bool, string) {
 		return s.settled()
 	})
-	assert.Equal(t, []string{"haus", "buch", "hund", "schule", "kind", "tisch"}, s.lemmasByReservation(),
-		"Current-reading words come first, then the library by Personal analyzed-Book occurrences")
+	assert.Equal(t, []string{"hund", "haus", "schule", "kind", "buch", "tisch"}, s.lemmasByReservation(),
+		"the Current reading orders nothing: words follow their occurrences across the To Read Books")
 
 	assert.Equal(t, domain.StudyMaterialCounts{Ready: 4, Unpreparable: 2}, s.counts(),
 		"the Known word, the Current reading's words and the retried word are ready; the other two are skipped")

@@ -1016,6 +1016,23 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   margin-top: var(--mouseion-space-5);
 }
 
+.current-hero__boosts {
+  margin: var(--mouseion-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mouseion-color-text-muted);
+}
+
+.current-hero__position {
+  margin-top: var(--mouseion-space-5);
+  min-width: 0;
+}
+
+.current-hero__position-heading {
+  margin: 0;
+  font-size: var(--mouseion-font-size-metadata);
+}
+
 .current-hero .journey-book__lifecycle {
   margin-top: 0;
 }

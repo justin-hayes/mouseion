@@ -57,7 +57,6 @@ templ CurrentReadingCoverage(item readingBookView) {
 	if view.Ready {
 		@CoverageBar(view.BarLabel, view.MaturePct, view.ExtraPct)
 		<p class="current-hero__detail numeric">{ view.Occurrences }</p>
-		<p class="current-hero__detail numeric" data-current-reading-to-target>{ view.Target }</p>
 	} else {
 		<p class="current-hero__detail">Coverage returns when the counts are ready.</p>
 	}

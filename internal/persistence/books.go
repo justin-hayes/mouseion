@@ -402,7 +402,8 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 	if err != nil {
 		return domain.MyBook{}, missing(err)
 	}
-	book := myBookFromEvidence(row, "")
+	book := myBookFromEvidence(row.MyBooksEvidence, "")
+	attachReadingPosition(&book, row)
 	if book.Acquired != nil {
 		failureCode, codeErr := s.queries().GetLatestAnalysisFailureCode(ctx, sqlcgen.GetLatestAnalysisFailureCodeParams{Owner: owner, Source: book.Acquired.Source.ID})
 		if codeErr != nil {
@@ -624,6 +625,10 @@ func (s *PostgresStore) RemoveBookFromMyBooks(ctx context.Context, owner, bookID
 		return domain.ErrBookIsCurrentReading
 	}
 	if err := q.RemoveBookMembership(ctx, sqlcgen.RemoveBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
+		return err
+	}
+	// Leaving Reading ends the Book's Boosts in the same transaction (ADR 0141).
+	if err := q.EndStudyBoostsOfBook(ctx, sqlcgen.EndStudyBoostsOfBookParams{Owner: owner, Book: bookID}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

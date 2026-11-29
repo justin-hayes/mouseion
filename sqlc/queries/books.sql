@@ -74,6 +74,10 @@ SELECT e.*
        ))::boolean AS ever_current_reading
      , COALESCE(ru.definition_key, '')::text AS reading_unit_key
      , COALESCE(w.definition_key, '')::text AS work_key
+     , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
+     , COALESCE(pos.fraction, 0)::float8 AS position_fraction
+     , COALESCE(pos.source, '')::text AS position_source
+     , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
      , COALESCE(w.title, '')::text AS work_title
      , COALESCE(w.author, '')::text AS work_author
      , COALESCE(w.greek_title, '')::text AS greek_title
@@ -96,6 +100,13 @@ LEFT JOIN LATERAL (
     FROM reading_history h
     WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id
  ) history ON true
+LEFT JOIN LATERAL (
+    SELECT r.fraction, r.source, r.recorded_at
+    FROM reading_position_reports r
+    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
+    ORDER BY r.recorded_at DESC, r.id DESC
+    LIMIT 1
+ ) pos ON true
 WHERE e.book_owner_id = sqlc.arg('owner')
   AND (
     sqlc.arg('language')::text = ''
@@ -128,9 +139,33 @@ JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::te
 WHERE e.book_owner_id = sqlc.arg('owner');
 
 -- name: GetMyBookDetail :one
-SELECT e.*
+-- The Reading position and the remembered page count load here, in the same
+-- query, so a Book costs no extra read for them.
+SELECT sqlc.embed(e)
+     , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
+     , COALESCE(pos.fraction, 0)::float8 AS position_fraction
+     , COALESCE(pos.source, '')::text AS position_source
+     , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
+     , pos.page AS position_page
+     , pos.page_count AS position_page_count
+     , COALESCE(remembered.page_count, 0)::integer AS remembered_page_count
 FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
+LEFT JOIN LATERAL (
+    SELECT r.fraction, r.source, r.recorded_at, r.page, r.page_count
+    FROM reading_position_reports r
+    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
+    ORDER BY r.recorded_at DESC, r.id DESC
+    LIMIT 1
+ ) pos ON true
+LEFT JOIN LATERAL (
+    SELECT r.page_count
+    FROM reading_position_reports r
+    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
+      AND r.source = 'manual' AND r.page_count IS NOT NULL
+    ORDER BY r.recorded_at DESC, r.id DESC
+    LIMIT 1
+ ) remembered ON true
 WHERE e.book_owner_id = sqlc.arg('owner') AND (e.book_id = sqlc.arg('id') OR EXISTS (
   SELECT 1 FROM source_materials requested_source
   WHERE requested_source.owner_id::text = e.book_owner_id

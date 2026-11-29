@@ -78,76 +78,20 @@ func (i StudyItem) Headword() (string, bool) {
 	return i.CanonicalLemma, true
 }
 
-// StudyTargetCoverage is the Target coverage (ADR 0136 §2): the share of the
-// Current reading's analyzable tokens, counting Mature and in-study words, at
-// which its words stop coming first in New-word batches. It is one constant for
-// every language, not a learner setting.
-const StudyTargetCoverage = 0.98
-
-// StudyTargetCoveragePercent is StudyTargetCoverage as a whole percent, so the
-// comparison is exact integer math (an untyped constant: the product is 98).
-const StudyTargetCoveragePercent = int64(StudyTargetCoverage * 100)
-
-// StudyReadingCoverage is how far the Current reading is toward Target
-// coverage: its in-study-or-Mature tokens over its analyzable tokens. Active is
-// false when there is no Current reading, or its counts are not ready, and the
-// other fields are then zero.
-type StudyReadingCoverage struct {
-	Active                          bool
-	InStudyTokens, AnalyzableTokens int64
-}
-
-// NewStudyReadingCoverage is the Current reading's coverage from its projected
-// vocabulary and the learner's Study progress. A Book without persisted
-// statistics or ready counts has no coverage to speak of and no boost.
-func NewStudyReadingCoverage(vocabulary ProjectedCorpusVocabulary, progress []StudyProgress) StudyReadingCoverage {
-	if vocabulary.Statistics == nil || !vocabulary.Ready {
-		return StudyReadingCoverage{}
-	}
-	index := NewStudyCoverageIndex(progress)
-	var inStudy int64
-	for _, lemma := range vocabulary.Lemmas {
-		if studying, _ := index.Classify(lemma); studying {
-			inStudy += lemma.OccurrenceCount
-		}
-	}
-	analyzable := vocabulary.Statistics.AnalyzableTokenCount
-	return StudyReadingCoverage{Active: true, InStudyTokens: min(inStudy, analyzable), AnalyzableTokens: analyzable}
-}
-
-// BoostsCurrentReading reports whether the Current reading's words come first:
-// there is a Current reading and its coverage is below Target coverage. Exactly
-// at the target the boost is off, and it returns when coverage falls below.
-func (c StudyReadingCoverage) BoostsCurrentReading() bool {
-	return c.Active && c.InStudyTokens*100 < c.AnalyzableTokens*StudyTargetCoveragePercent
-}
-
 // StudyCandidate is one effective vocabulary identity that Study could offer
 // as a new word. PersonalOccurrences is its total across the Corpus: the
 // learner's currently analyzed Books in the study language, Read Books included.
-// CurrentReadingOccurrences is its count within the Current reading, and
-// ToReadOccurrences its sum over the To Read Books (the Current reading is one,
-// ADR 0136 §2); Read Books add nothing to either, so they set no priority. Known
-// and Reserved vocabulary are deliberately not part of a candidate: Study never
-// consults them (ADR 0134 §3).
+// ToReadOccurrences is its sum over the To Read Books; Read Books add nothing to
+// it, so they set no priority, and the Current reading is only one To Read Book
+// among them (ADR 0141). Known and Reserved vocabulary are deliberately not part
+// of a candidate: Study never consults them (ADR 0134 §3).
 type StudyCandidate struct {
 	StudyItem
-	InCurrentReading          bool
-	PersonalOccurrences       int64
-	CurrentReadingOccurrences int64
-	ToReadOccurrences         int64
+	PersonalOccurrences int64
+	ToReadOccurrences   int64
 }
 
-// boosted reports whether the candidate is in the boosted group while the
-// Current reading is below Target coverage: its words and its Idioms. Coverage
-// counts word tokens only, so an Idiom joins the group but never extends the
-// boost (ADR 0137).
-func (c StudyCandidate) boosted() bool { return c.InCurrentReading }
-
-// boostCount is the count a boosted candidate is ranked by.
-func (c StudyCandidate) boostCount() int64 { return c.CurrentReadingOccurrences }
-
-// frequency is the count a candidate is ranked by outside the boost: a word's
+// frequency is the count a candidate is ranked by outside the Boosts: a word's
 // occurrences summed over the To Read Books, and an Idiom's candidate count in
 // the Corpus.
 func (c StudyCandidate) frequency() int64 {
@@ -157,28 +101,89 @@ func (c StudyCandidate) frequency() int64 {
 	return c.ToReadOccurrences
 }
 
-// OrderStudyStream returns the candidates in stream order. While boost is set
-// (the Current reading is below Target coverage) its words come first, by their
-// occurrences within it; every other candidate follows by frequency across the
-// To Read Books (an Idiom's count is its candidate count in the Corpus), then
-// by kind (words before Idioms) and key, so the order is deterministic. Without
-// the boost every candidate is ranked by frequency. Words and Idioms share the
-// one stream, with no tier for a part of speech (ADR 0137 §4). The input is not
-// modified.
-func OrderStudyStream(candidates []StudyCandidate, boost bool) []StudyCandidate {
-	ordered := append([]StudyCandidate{}, candidates...)
-	sort.SliceStable(ordered, func(i, j int) bool { return studyStreamBefore(ordered[i], ordered[j], boost) })
+// StudyStream is what orders the Study stream: the candidates a store read and
+// the active Boosts. Every reader of the stream (preparation
+// targets, New-word batches, the fixture server) orders it through Ordered, so
+// the ordering input changes in one place.
+type StudyStream struct {
+	Candidates []StudyCandidate
+	// Boosts is each active Boost's remaining items in rank order, the most
+	// recent Boost first. An item in study or held by a report is already left
+	// out, so it takes no Boost's turn.
+	Boosts [][]StudyItem
+}
+
+// BoostedItems returns every item on the stream's Boosts, so a reader that
+// reads only some candidates can include them.
+func (s StudyStream) BoostedItems() []StudyItem {
+	var items []StudyItem
+	for _, boost := range s.Boosts {
+		items = append(items, boost...)
+	}
+	return items
+}
+
+// Ordered returns the stream's candidates, with the given Idiom candidates
+// ranked among them, in stream order. The stream is not modified.
+func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
+	all := make([]StudyCandidate, 0, len(s.Candidates)+len(idioms))
+	all = append(append(all, s.Candidates...), idioms...)
+	return OrderStudyStream(all, s.Boosts)
+}
+
+// OrderStudyStream returns the candidates in stream order. The active boosts
+// come first (ADR 0141): each is a ranked item list, the most recent first, and
+// they interleave round-robin, each taking its next remaining item in rank order
+// in turn. An item on several boosts appears once, at its earliest position, and
+// an item that is not a candidate is passed over. Every other candidate follows.
+// Every other candidate follows by frequency across the To Read Books (an
+// Idiom's count is its candidate count in the Corpus), then by kind (words before Idioms) and key, so
+// the order is deterministic. Words and Idioms share the one stream, with no
+// tier for a part of speech (ADR 0137 §4). The input is not modified.
+func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem) []StudyCandidate {
+	rest := append([]StudyCandidate{}, candidates...)
+	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j]) })
+	if len(boosts) == 0 {
+		return rest
+	}
+	ordered, placed := boostedFirst(rest, boosts)
+	for _, candidate := range rest {
+		if !placed[candidate.StudyItem] {
+			ordered = append(ordered, candidate)
+		}
+	}
 	return ordered
 }
 
+// boostedFirst returns the candidates the boosts place, interleaved round-robin:
+// each boost in turn takes its next item that is a candidate and not yet placed.
+// It also returns the set of items placed.
+func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) ([]StudyCandidate, map[StudyItem]bool) {
+	byItem := make(map[StudyItem]StudyCandidate, len(candidates))
+	for _, candidate := range candidates {
+		byItem[candidate.StudyItem] = candidate
+	}
+	var ordered []StudyCandidate
+	placed := make(map[StudyItem]bool)
+	next := make([]int, len(boosts))
+	for took := true; took; {
+		took = false
+		for i, items := range boosts {
+			for next[i] < len(items) {
+				item := items[next[i]]
+				next[i]++
+				if candidate, ok := byItem[item]; ok && !placed[item] {
+					ordered, placed[item], took = append(ordered, candidate), true, true
+					break
+				}
+			}
+		}
+	}
+	return ordered, placed
+}
+
 // studyStreamBefore reports whether a comes before b in stream order.
-func studyStreamBefore(a, b StudyCandidate, boost bool) bool {
-	if boost && a.boosted() != b.boosted() {
-		return a.boosted()
-	}
-	if boost && a.boosted() && a.boostCount() != b.boostCount() {
-		return a.boostCount() > b.boostCount()
-	}
+func studyStreamBefore(a, b StudyCandidate) bool {
 	if a.frequency() != b.frequency() {
 		return a.frequency() > b.frequency()
 	}
@@ -427,11 +432,6 @@ type IdiomCandidateCount struct {
 	Headword   string
 	Candidates int64
 	Books      int64
-	// InCurrentReading is set when the Current reading contains the headword.
-	InCurrentReading bool
-	// CurrentReadingCandidates is the headword's candidate count within the
-	// Current reading, zero when it is not there.
-	CurrentReadingCandidates int64
 }
 
 // IdiomStudyCandidates are the Idioms of a language as Study candidates: each
@@ -444,8 +444,7 @@ func IdiomStudyCandidates(language string, counts []IdiomCandidateCount) []Study
 			continue
 		}
 		candidates = append(candidates, StudyCandidate{
-			StudyItem: IdiomItem(language, count.Headword), InCurrentReading: count.InCurrentReading, PersonalOccurrences: count.Candidates,
-			CurrentReadingOccurrences: count.CurrentReadingCandidates,
+			StudyItem: IdiomItem(language, count.Headword), PersonalOccurrences: count.Candidates,
 		})
 	}
 	return candidates

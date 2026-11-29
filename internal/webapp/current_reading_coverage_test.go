@@ -8,17 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReadingCoverageToTargetText(t *testing.T) {
-	cover := func(target domain.CoverageThreshold) domain.AnalysisCoverage {
-		return domain.AnalysisCoverage{AnalyzableTokenCount: 1000, ToTarget: target}
-	}
-	assert.Equal(t, "About 1,234 more words to reach Target coverage (98%).",
-		readingCoverageToTargetText(cover(domain.CoverageThreshold{TargetPercent: 98, LemmaCount: 1234, Reachable: true})))
-	assert.Equal(t, "Target coverage (98%) reached.",
-		readingCoverageToTargetText(cover(domain.CoverageThreshold{TargetPercent: 98, Reachable: true})))
-	assert.Equal(t, "Target coverage (98%): not reachable with the words in this Book.",
-		readingCoverageToTargetText(cover(domain.CoverageThreshold{TargetPercent: 98, LemmaCount: 5})))
-	assert.Equal(t, "No words to compare for Target coverage.", readingCoverageToTargetText(domain.AnalysisCoverage{}))
+func TestReadingCoverageDisplayWithoutWords(t *testing.T) {
 	assert.Equal(t, "No words to compare", readingCoverageMatureDisplay(domain.AnalysisCoverage{}))
 }
 

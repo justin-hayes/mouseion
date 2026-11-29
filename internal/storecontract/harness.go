@@ -89,9 +89,11 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Catalogue() CatalogueStore
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
+	StudyBoosts() StudyBoostStore
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
 	StudyFluency() StudyFluencyStore
+	Positions() PositionStore
 	Seeds() Seeder
 }
 
@@ -131,6 +133,21 @@ type BookStateStore interface {
 	ClearEPUBAcquisitionFailure(owner, bookID string) error
 }
 
+// PositionStore is the Reading position surface under test. The position
+// itself is read from the Book detail (BookStateStore.GetBookDetail).
+type PositionStore interface {
+	// RecordManualPosition records the learner's own Position report at the
+	// given time. A Book outside the owner's Reading, or another owner's, is
+	// refused with the adapter's not-found error.
+	RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error
+	// WithdrawManualPosition deletes the Book's latest Position report when it
+	// is manual, so the previous report becomes the Reading position again. No
+	// report is domain.ErrNothingToUndo; a latest report that is not manual is
+	// domain.ErrLatestPositionNotManual; a Book outside the owner's Reading, or
+	// another owner's, is the adapter's not-found error.
+	WithdrawManualPosition(owner, bookID string) error
+}
+
 // ClassicalStore is the built-in Classical catalog membership surface under
 // test. Add creates one To Read Book per current Reading unit or restores the
 // learner's existing Book as To Read; the list is owner-scoped and resumes an
@@ -153,6 +170,8 @@ type ClassicalStore interface {
 type StudyStore interface {
 	ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error)
 	ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
+	GetStudyStream(owner, language string) (domain.StudyStream, error)
+	GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
 	GetStudyMaterial(owner, id string) (domain.StudyMaterial, error)
 	CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error)
@@ -164,6 +183,29 @@ type StudyStore interface {
 	// domain.ErrNotFound.
 	RecordStudyMaterialReady(owner, id string, content domain.StudyMaterialReadyContent) error
 	RecordStudyMaterialUnpreparable(owner, id, reason string) error
+}
+
+// StudyBoostStore is the Boost surface under test: starting a Book's Boost
+// listing its active ones and removing one.
+type StudyBoostStore interface {
+	// StartStudyBoost records a Boost of up to domain.BoostSize of the Book's
+	// most frequent items that are not in study, held or on the Book's other
+	// active Boosts, and returns it. A refusal is a domain.ErrBoost* error and
+	// records nothing. idiomIndexVersion is empty when the Boost lists words only.
+	StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error)
+	// ListStudyBoostsForBook returns the Book's active Boosts, most recent
+	// first, with how many of their items are in study.
+	ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error)
+	// GetStudyBoostBook is the Book of the most recent active Boost that lists
+	// the item, or "" when none does.
+	GetStudyBoostBook(owner string, item domain.StudyItem) (string, error)
+	// ListStudyBoosts returns the language's active Boosts, most recent first,
+	// each with its Book's title and how many of its items are in study.
+	ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error)
+	// EndStudyBoost ends the language's active Boost as removed. Study progress
+	// is untouched. A Boost that is not active, of another language or of
+	// another learner is domain.ErrNotFound.
+	EndStudyBoost(owner, language, boostID string, now time.Time) error
 }
 
 // StudyProgressStore is the Study progress, batch and review-log surface under
@@ -313,10 +355,12 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, classicalPreparationFailureScenarios()...)
 	scenarios = append(scenarios, catalogueScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
+	scenarios = append(scenarios, studyBoostScenarios()...)
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyFluencyScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
+	scenarios = append(scenarios, readingPositionScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

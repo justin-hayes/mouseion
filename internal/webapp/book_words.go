@@ -215,16 +215,26 @@ func bookDetailURL(bookID string) string {
 	return "/books/" + url.PathEscape(bookID)
 }
 
+// bookBoostURL is the action that boosts a Book.
+func bookBoostURL(bookID string) string {
+	return bookDetailURL(bookID) + "/boost"
+}
+
 // bookActionRedirect answers a Book action with its message or error. A form
 // posted from the Book's own detail page names it in return_to and returns
 // there; any other form returns to Reading, so return_to is never an open
 // redirect.
 func bookActionRedirect(w http.ResponseWriter, r *http.Request, bookID, key, text string) {
-	location := readingPagePath(r.Context())
+	redirect(w, r, bookActionPath(r, bookID)+"?"+key+"="+url.QueryEscape(text))
+}
+
+// bookActionPath is where a Book action returns: the Book's detail page when
+// the form came from it, otherwise Reading.
+func bookActionPath(r *http.Request, bookID string) string {
 	if r.FormValue("return_to") == bookDetailURL(bookID) {
-		location = bookDetailURL(bookID)
+		return bookDetailURL(bookID)
 	}
-	redirect(w, r, location+"?"+key+"="+url.QueryEscape(text))
+	return readingPagePath(r.Context())
 }
 
 // bookWordsURL is the Book detail page at one page and prefix of its word list.

@@ -3,8 +3,8 @@
 
 -- name: ListStudyCandidates :many
 -- Effective vocabulary identities of the owner's currently analyzed Books in
--- My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and whether
--- the Current reading contributes them. The counts are the Browse count
+-- My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and their
+-- To Read occurrences. The counts are the Browse count
 -- projection, which already applies confirmed Lemma corrections and Occurrence
 -- exclusions. A Book whose projection is not ready contributes nothing yet.
 -- Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
@@ -17,9 +17,8 @@ WITH eligible AS MATERIALIZED (
   -- The few Books that contribute: resolved once, so the count rows are not
   -- checked against each of them one by one.
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
-         COALESCE(cai.book_id = g.book_id, false) AS current_reading,
-         -- Only To Read Books set the priority of new words (ADR 0136 §2); the
-         -- Current reading stays To Read underneath. A Read Book adds none.
+         -- Only To Read Books set the priority of new words (ADR 0136 §2). A
+         -- Read Book adds none.
          EXISTS (
            SELECT 1 FROM book_dispositions d
             WHERE d.owner_id = cai.owner_id AND d.book_id = cai.book_id AND d.disposition = 'to_read'
@@ -31,31 +30,19 @@ WITH eligible AS MATERIALIZED (
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
-    LEFT JOIN primary_goals g ON g.owner_id = cai.owner_id AND g.language = sqlc.arg('language')::text
    WHERE cai.owner_id = sqlc.arg('owner')
 )
 SELECT c.canonical_lemma::text AS canonical_lemma,
        c.upos::text AS upos,
        c.lexical_discriminator::text AS lexical_discriminator,
        sum(c.occurrence_count)::bigint AS personal_occurrences,
-       COALESCE(sum(c.occurrence_count) FILTER (WHERE e.current_reading), 0)::bigint AS current_reading_occurrences,
-       COALESCE(sum(c.occurrence_count) FILTER (WHERE e.to_read), 0)::bigint AS to_read_occurrences,
-       COALESCE(bool_or(e.current_reading), false)::boolean AS in_current_reading
+       COALESCE(sum(c.occurrence_count) FILTER (WHERE e.to_read), 0)::bigint AS to_read_occurrences
   FROM eligible e
   JOIN vocabulary_browse_counts c ON c.owner_id = e.owner_id AND c.book_id = e.book_id
    AND c.analysis_run_id = e.analysis_run_id AND c.corpus_id = e.corpus_id
  WHERE c.owner_id = sqlc.arg('owner') AND c.language = sqlc.arg('language')::text
    AND (NOT sqlc.arg('only_lemmas')::boolean OR c.canonical_lemma = ANY(sqlc.arg('lemmas')::text[]))
  GROUP BY c.canonical_lemma, c.upos, c.lexical_discriminator;
-
--- name: GetStudyCurrentReadingCorpus :one
--- The corpus of the Current reading's current analysis: the evidence its
--- coverage toward Target coverage is read from. No row when there is no Current
--- reading or the Book has no current analysis.
-SELECT cai.corpus_id::text AS corpus_id
-  FROM primary_goals g
-  JOIN current_analysis_identity cai ON cai.owner_id = g.owner_id AND cai.book_id = g.book_id
- WHERE g.owner_id = sqlc.arg('owner') AND g.language = sqlc.arg('language')::text;
 
 -- name: ListCurrentStudyMaterial :many
 SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason,

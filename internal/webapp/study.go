@@ -63,8 +63,12 @@ type studyPageView struct {
 	// vocabulary wait for their first Study material.
 	FirstMaterial int
 	// Held is how many words are held by an open Wrong-word report.
-	Held      int
-	Withdrawn []string
+	Held int
+	// Boosts are the language's active Boosts, most recent first. BoostRemoved
+	// is true on the page a Remove returns to.
+	Boosts       []domain.BoostProgress
+	BoostRemoved bool
+	Withdrawn    []string
 	// NoSuitableContext names the words withdrawn because every context was
 	// reported as unsuitable or fails the sentence-quality gate (ADR 0135 §3).
 	// Their progress is kept, and they return when a new Book provides a context.
@@ -353,6 +357,10 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	if view.Held, err = h.studyHeldCount(ctx, owner, view.Language); err != nil {
 		return err
 	}
+	if err := h.loadStudyBoosts(ctx, owner, view); err != nil {
+		return err
+	}
+	view.BoostRemoved = r.URL.Query().Get("boost") == "removed"
 	if err := h.noteCorrections(ctx, owner, view, progress, now); err != nil {
 		return err
 	}
@@ -535,20 +543,15 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
 	lookup := domain.StudyBatchLookup(material, progress, held)
-	candidates, err := store.ListStudyCandidatesAmong(r.Context(), owner, language, lookup)
+	stream, err := store.GetStudyStreamAmong(r.Context(), owner, language, lookup)
 	if err != nil {
 		return nil, err
 	}
-	idioms, err := h.readyIdiomCandidates(r, owner, language, lookup)
+	idioms, err := h.readyIdiomCandidates(r, owner, language, append(lookup, stream.BoostedItems()...))
 	if err != nil {
 		return nil, err
 	}
-	candidates = append(candidates, idioms...)
-	coverage, err := store.GetStudyReadingCoverage(r.Context(), owner, language)
-	if err != nil {
-		return nil, err
-	}
-	return domain.NextStudyBatch(domain.OrderStudyStream(candidates, coverage.BoostsCurrentReading()), material, progress, held, now), nil
+	return domain.NextStudyBatch(stream.Ordered(idioms), material, progress, held, now), nil
 }
 
 // idiomMaterialCounts splits the Idioms out of the counts, so the page can
@@ -907,4 +910,31 @@ func (h *Handler) fluencyUnlocked(r *http.Request, owner, language string, progr
 		return false, err
 	}
 	return domain.FluencyUnlocked(today, offer.Ledger, len(offer.Batch) > 0), nil
+}
+
+// loadStudyBoosts reads the language's active Boosts for Today, each with its
+// Book's title.
+func (h *Handler) loadStudyBoosts(ctx context.Context, owner string, view *studyPageView) error {
+	boosts, err := h.services.Store.Study.ListStudyBoosts(ctx, owner, view.Language, h.idiomsActive)
+	if err != nil {
+		return err
+	}
+	view.Boosts = boosts
+	return h.titleBoosts(ctx, owner, boosts)
+}
+
+// titleBoosts gives each Boost its Book's title as Book detail shows it, which
+// names a constituent Book by its place in its Work.
+func (h *Handler) titleBoosts(ctx context.Context, owner string, boosts []domain.BoostProgress) error {
+	for i := range boosts {
+		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, boosts[i].BookID)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		boosts[i].BookTitle = myBookDisplayTitle(detail)
+	}
+	return nil
 }

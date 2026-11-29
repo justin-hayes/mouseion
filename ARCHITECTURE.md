@@ -170,7 +170,7 @@ snapshot, no Reserved or Known vocabulary and no Prepared deck.
 
 ```mermaid
 flowchart TD
-    corpus[Corpus<br/>analysed Books in Reading] --> order[Order new words<br/>Current reading until Target coverage,<br/>then To Read frequency]
+    corpus[Corpus<br/>analysed Books in Reading] --> order[Order new words<br/>Boosts first,<br/>then To Read frequency]
     order --> batch[New-word batch<br/>taken or declined on Today]
     batch --> plan[study_plan_preparation]
     plan --> mat[study_prepare_material<br/>one word at a time]
@@ -184,9 +184,10 @@ flowchart TD
 
 - **The Corpus** is the analysed Books in Reading in the study language. Study
   material and Fluency contexts draw on all of it, Read Books included. Only To
-  Read Books set the priority of new words, and the Current reading's words come
-  first until its coverage, counting Mature and in-study words, reaches Target
-  coverage (98%). The order is computed from current evidence each time.
+  Read Books set the priority of new words, after the words of any active Boost
+  ([ADR 0141](doc/adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md));
+  the Current reading orders nothing. The order is computed from current
+  evidence each time.
 - **Candidates** are effective vocabulary identities
   ([`internal/selection`](internal/selection) holds the eligibility rules) and
   Idioms ([ADR 0137](doc/adr/0137-idioms-are-study-items.md)) that are not in

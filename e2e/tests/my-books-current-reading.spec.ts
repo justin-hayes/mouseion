@@ -22,7 +22,7 @@ async function expectNoPageOverflow(page: Page) {
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Reading pins the Current reading', () => {
-  test('the Current reading is pinned above To Read with coverage and words left to Target coverage', async ({ page }) => {
+  test('the Current reading is pinned above To Read with its coverage', async ({ page }) => {
     await signIn(page);
     const pinned = page.locator('#primary-goal-section');
     await expect(pinned).toBeVisible();
@@ -37,7 +37,7 @@ test.describe('Reading pins the Current reading', () => {
     await expect(pinned.locator('[data-current-reading-in-study]')).toHaveText('42.1%');
     await expect(pinned.getByRole('img', { name: 'Mature 37.0%; with words in study 42.1%' })).toBeVisible();
     await expect(pinned).toContainText('45,678 of 123,456 word occurrences are Mature.');
-    await expect(pinned).toContainText('About 540 more words to reach Target coverage (98%).');
+    await expect(pinned).not.toContainText('Target coverage');
 
     // Pinned above the list, with Finish and End acting on this Book.
     expect(await pinned.evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);

@@ -53,6 +53,10 @@ func (h *postgresHarness) GetBookDetail(owner, bookID string) (domain.MyBook, er
 	return h.store.GetBookDetail(h.ctx, owner, bookID)
 }
 
+func (h *postgresHarness) WithdrawManualPosition(owner, bookID string) error {
+	return h.store.WithdrawManualPosition(h.ctx, owner, bookID)
+}
+
 func (h *postgresHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
 	return h.store.TransitionBookDisposition(h.ctx, owner, bookID, expectedRevision, disposition)
 }
@@ -71,6 +75,10 @@ func (h *postgresHarness) ImportPreviouslyRead(owner, bookID string) (domain.Rea
 
 func (h *postgresHarness) MarkBookPreviouslyRead(owner, bookID string) error {
 	return h.store.MarkBookPreviouslyRead(h.ctx, owner, bookID)
+}
+
+func (h *postgresHarness) RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
+	return h.store.RecordManualPosition(h.ctx, owner, bookID, entry, recordedAt)
 }
 
 func (h *postgresHarness) ResolveOrCreateBookForAcquisition(owner, sourceIdentifier, language, title string) (string, error) {
@@ -92,7 +100,9 @@ func (h *postgresHarness) Classical() storecontract.ClassicalStore         { ret
 func (h *postgresHarness) Catalogue() storecontract.CatalogueStore         { return h }
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
+func (h *postgresHarness) Positions() storecontract.PositionStore          { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
@@ -356,12 +366,40 @@ func (h *postgresHarness) PutLemmaDecisionProposal(proposal domain.LemmaReviewPr
 	return h.store.PutLemmaDecisionProposal(h.ctx, proposal, expectedFingerprint)
 }
 
+func (h *postgresHarness) GetStudyStream(owner, language string) (domain.StudyStream, error) {
+	return h.store.GetStudyStream(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error) {
+	return h.store.GetStudyStreamAmong(h.ctx, owner, language, identities)
+}
+
 func (h *postgresHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidatesAmong(h.ctx, owner, language, identities)
 }
 
 func (h *postgresHarness) ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidates(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error) {
+	return h.store.StartStudyBoost(h.ctx, owner, bookID, idiomIndexVersion, now)
+}
+
+func (h *postgresHarness) ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error) {
+	return h.store.ListStudyBoosts(h.ctx, owner, language, nil)
+}
+
+func (h *postgresHarness) EndStudyBoost(owner, language, boostID string, now time.Time) error {
+	return h.store.EndStudyBoost(h.ctx, owner, language, boostID, now)
+}
+
+func (h *postgresHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
+	return h.store.ListStudyBoostsForBook(h.ctx, owner, bookID, nil)
+}
+
+func (h *postgresHarness) GetStudyBoostBook(owner string, item domain.StudyItem) (string, error) {
+	return h.store.GetStudyBoostBook(h.ctx, owner, item)
 }
 
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
