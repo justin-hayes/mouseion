@@ -26,8 +26,8 @@ func TestKoreaderHighlightsRegisterTheirDocumentAsUnlinkedWithNoPosition(t *test
 	require.Equal(t, http.StatusOK, status, body)
 	page := getAs(t, s.h, "/devices", s.aliceCookies).Body.String()
 	assert.Contains(t, page, "Unlinked documents")
-	row := page[strings.Index(page, `data-unlinked-document="`+lookupsDigest+`"`):]
-	require.NotEqual(t, -1, strings.Index(page, `data-unlinked-document="`+lookupsDigest+`"`))
+	_, row, found := strings.Cut(page, `data-unlinked-document="`+lookupsDigest+`"`)
+	require.True(t, found, "the document is listed")
 	assert.Contains(t, row, "Faust")
 	assert.Contains(t, row, "J. W. Goethe")
 	assert.Contains(t, row, "No position yet")
