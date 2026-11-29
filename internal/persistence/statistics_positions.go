@@ -31,6 +31,15 @@ func replaceStatisticsPositions(ctx context.Context, q *sqlcgen.Queries, owner s
 		if err := lockDocumentAndBook(ctx, q, owner, touched.Digest, bookID, false); err != nil {
 			return err
 		}
+		// The link was read before the locks: an unlink that committed in
+		// between deleted the reports, so read it again and write only for a
+		// link that still stands. A relink to another Book made its own reports
+		// from the stored visits, this batch's included.
+		if again, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: touched.Digest}); errors.Is(err, pgx.ErrNoRows) || (err == nil && again != bookID) {
+			continue
+		} else if err != nil {
+			return err
+		}
 		if err := replaceStatisticsPosition(ctx, q, owner, touched.Digest, bookID, touched.Day); err != nil {
 			return err
 		}

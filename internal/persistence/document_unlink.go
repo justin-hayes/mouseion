@@ -27,7 +27,7 @@ func (s *PostgresStore) ListConfirmedDocumentLinks(ctx context.Context, owner st
 }
 
 // UnlinkDocument deletes the owner's confirmed link of the digest to the Book
-// and the Book's progress_sync reports of that digest, and returns the digest's
+// and the Book's progress_sync and statistics reports of that digest, and returns the digest's
 // Lookups to unresolved; it changes nothing else. An
 // automatic link, an unknown link and another owner's link are ErrNotFound.
 func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, digest string) (err error) {

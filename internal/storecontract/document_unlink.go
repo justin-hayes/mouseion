@@ -16,7 +16,7 @@ type DocumentUnlinkStore interface {
 	// oldest link first.
 	ListConfirmedDocumentLinks(owner string) ([]domain.ConfirmedDocumentLink, error)
 	// UnlinkDocument deletes the owner's confirmed link of the digest to the
-	// Book and every progress_sync report of that Book for the digest. An
+	// Book and every progress_sync and statistics report of that Book for the digest. An
 	// automatic link, an unknown link, a link of another Book and another
 	// owner's link are domain.ErrNotFound and change nothing.
 	UnlinkDocument(owner, bookID, digest string) error
@@ -52,6 +52,44 @@ func documentUnlinkScenarios() []Scenario {
 			links, err := h.Unlinks().ListConfirmedDocumentLinks(owner)
 			require.NoError(t, err)
 			assert.Empty(t, links)
+		},
+	}, {
+		Name: "unlinking deletes the digest's statistics reports and the Reading position falls back",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.2), positionEpoch.AddDate(0, 0, -30)))
+			recordVisits(t, h, owner, device, visitAt(40, 60, berlinTime(t, time.November, 20, 20, 0)))
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID))
+			requireStatisticsPosition(t, h, bookID, 0.4, berlinTime(t, time.November, 20, 20, 0).Add(time.Minute))
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, bookID, kosyncDigest))
+
+			assert.Equal(t, 1, h.Kosync().PositionReportCount(t, owner, bookID), "the manual report only")
+			requirePosition(t, h, bookID, 0.2)
+		},
+	}, {
+		Name: "relinking the digest creates the statistics reports again, on the Book it is relinked to",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := linkedStatisticsBook(t, h, owner, device)
+			otherBook := seedBook(t, h, BookSeed{})
+			at := berlinTime(t, time.November, 20, 20, 0)
+			recordVisits(t, h, owner, device, visitAt(40, 60, at))
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, bookID, kosyncDigest))
+			assert.Zero(t, h.Kosync().PositionReportCount(t, owner, bookID))
+
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, otherBook))
+
+			assert.Equal(t, 1, h.Kosync().PositionReportCount(t, owner, otherBook))
+			assert.Zero(t, h.Kosync().PositionReportCount(t, owner, bookID))
+			requireStatisticsPosition(t, h, otherBook, 0.4, at.Add(time.Minute))
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, otherBook, kosyncDigest))
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID))
+			requireStatisticsPosition(t, h, bookID, 0.4, at.Add(time.Minute))
 		},
 	}, {
 		Name: "unlinking leaves the Book's other digests and their reports",

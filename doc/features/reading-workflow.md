@@ -139,7 +139,10 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   it as the percentage, "from <Device> statistics, <age>" with the age in a
   `<time>` element, and no chapter (the visit's page is a page of KOReader's
   layout, not a place in the analysed text). **Undo last entry** is never
-  offered for it. A digest linked to no Book gets no report.
+  offered for it. A digest linked to no Book gets no report. Unlinking a
+  confirmed link deletes the Book's statistics reports of that digest with its
+  device reports, and the Reading position falls back to the latest remaining
+  report; linking the digest again creates them again.
 - **Chapter.** When the latest report is a device report, Book detail and the
   Current reading hero add "in <chapter>" between the percentage and the source
   wording ("43% · in Zweites Kapitel · from Palma, 2 hours ago"). The chapter

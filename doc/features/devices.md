@@ -429,8 +429,8 @@ link with its Book and last push (a CSRF-protected POST to
 `/library/books/<id>/links/<digest>/unlink`; the form returns to the page it
 came from).
 
-- Unlinking deletes the link and the Book's device reports for that digest, and
-  nothing else: manual entries, the Book's other digests, dispositions and
+- Unlinking deletes the link and the Book's device and statistics reports for
+  that digest, and nothing else: manual entries, the Book's other digests, dispositions and
   reading history stay. The Book's Reading position falls back to its latest
   remaining report.
 - The digest is listed under **Unlinked documents** again, with its stored push.
