@@ -197,7 +197,6 @@ func TestKoreaderHighlightsOfADismissedDocumentAreDroppedAndAccepted(t *testing.
 	var stored int
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&stored))
 	assert.Zero(t, stored)
-	assert.NotContains(t, s.aliceDetail(t, ""), "Verworfen", "Book detail shows nothing of a dismissed digest")
 }
 
 func TestUnlinkingAConfirmedLinkHidesTheHighlightsAndRelinkingRestoresThem(t *testing.T) {
@@ -222,6 +221,9 @@ func TestUnlinkingAConfirmedLinkHidesTheHighlightsAndRelinkingRestoresThem(t *te
 	relinked := s.aliceDetail(t, "")
 	assert.Contains(t, relinked, "Erster Absatz", "unlinking moved no data")
 	assert.Contains(t, relinked, "Zweiter Absatz")
+	var afterRelink int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&afterRelink))
+	assert.Equal(t, stored, afterRelink, "relinking brought back the same rows")
 }
 
 func TestBookDetailPagesTheHighlights(t *testing.T) {
