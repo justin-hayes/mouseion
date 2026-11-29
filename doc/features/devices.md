@@ -116,9 +116,9 @@ a lookup is never slowed.
 
 A few seconds after the last lookup, when the network is up, the plugin sends
 the queue in batches of 50 (`POST /koreader/v1/lookups`, with the Device
-credential). Events leave the queue only once Mouseion accepts their batch; a
-batch that fails stays queued for the next send. The plugin never turns Wi-Fi
-on. The body is JSON with `documents` (`digest`, `title`, `authors`) and
+credential). Events leave the queue only once Mouseion accepts their batch.
+The plugin never turns Wi-Fi on. The body is JSON with `documents` (`digest`,
+`title`, `authors`) and
 `lookups` (`digest`, `word`, `selection`, `context_before`, `context_after`,
 `looked_up_at` in Unix seconds). It is bounded: at most 200 lookups per batch,
 a word of at most 256 characters, a selection of at most 1,024, a context of at
@@ -128,6 +128,29 @@ body over the cap) and `401` without a valid credential. A Lookup with the same
 learner, digest, word and time as one stored is a duplicate, so a resend after a
 dropped connection records it once, while looking a word up again is a second
 Lookup.
+
+### Offline queue
+
+The queue file survives closing or restarting KOReader, so Lookups made offline
+are sent later. The plugin also sends when the device resumes and when Wi-Fi
+connects, each once the reader is idle, and never asks to turn Wi-Fi on. A send
+request waits at most 3 seconds per network step and 6 in all, and an
+automatic send stops after about 10 seconds and goes on when the reader is
+idle again, so an unreachable or slow Mouseion cannot hold up reading. After a network failure the automatic sends back off,
+from 1 minute doubling to 15, until a send succeeds or Wi-Fi reconnects. What
+happens to a queued Lookup depends on the answer:
+
+- `200`: removed from the queue.
+- Network failure, `5xx`, `408` or `429`: kept for the next send.
+- `401`: kept, and the menu reports that Mouseion refused the username or
+  password.
+- `400`, `413` or `422`: Mouseion will never accept it, so a refused batch is
+  split, and a Lookup refused on its own is dropped and written to KOReader's
+  log. Any other `4xx` keeps the Lookups.
+
+**Tools > Mouseion** shows how many Lookups are waiting. **Send now** sends them
+at once, ignoring the backoff, and says whether Mouseion accepted them, refused
+the credential or could not be reached.
 
 Lookups are kept under their Document digest, not a Book. A Book's Lookups are
 those of its linked digests, so a Lookup from a document that is not linked yet
