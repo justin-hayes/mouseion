@@ -162,15 +162,20 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, domain.ErrCalibreBookKnown):
-		respond(w, http.StatusConflict, answer{Error: "book already pushed"})
+		respond(w, http.StatusConflict, answer{Error: "book already pushed with a different file"})
 		return
 	case err != nil:
 		log.Printf("calibre push: create Book: %v", err)
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
 	}
-	s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID)
-	respond(w, http.StatusOK, answer{Result: "added", BookID: result.BookID})
+	// A new Book needs preparation, and so does a restored one whose earlier
+	// preparation never finished. Any other repeat push of its own file
+	// creates no content revision and no job.
+	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushRestored {
+		s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID, result.Outcome == domain.CalibrePushRestored)
+	}
+	respond(w, http.StatusOK, answer{Result: string(result.Outcome), BookID: result.BookID})
 }
 
 // discardUnreferenced removes a Library file this push placed when the push
@@ -367,13 +372,16 @@ func (s *Service) language(ctx context.Context, codes []string) (language, refus
 	return language, "", nil
 }
 
-// prepare submits the new Book's preparation through the reading-intent seam.
+// prepare submits the Book's preparation (only when it has no source yet, if onlyUnprepared) through the reading-intent seam.
 // The push is already accepted; a submission that could not start is logged and
 // recovered with Retry on the Book in Reading.
-func (s *Service) prepare(ctx context.Context, owner, bookID string) {
+func (s *Service) prepare(ctx context.Context, owner, bookID string, onlyUnprepared bool) {
 	book, err := s.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		log.Printf("calibre push: load Book owner=%s book=%s: %s", strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(err.Error()))
+		return
+	}
+	if onlyUnprepared && book.Acquired != nil {
 		return
 	}
 	if submission := s.Preparation.Prepare(ctx, owner, book); submission.Kind != readingintent.SubmissionQueued {

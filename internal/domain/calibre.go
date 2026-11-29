@@ -16,8 +16,8 @@ type CalibreLibrary struct {
 	RevokedAt  *time.Time
 }
 
-// ErrCalibreBookKnown reports a push for a Calibre book the owner already has a
-// Book for.
+// ErrCalibreBookKnown reports a push of different bytes for a Calibre book the
+// owner already has a Book for; a changed file is not yet accepted.
 var ErrCalibreBookKnown = errors.New("domain: Calibre book already has a Book")
 
 // LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
@@ -46,7 +46,22 @@ type CalibrePushBook struct {
 	File     LibraryFile
 }
 
-// CalibrePushResult names the Book a push created.
+// CalibrePushOutcome is what a push did, as the plugin is told.
+type CalibrePushOutcome string
+
+const (
+	// CalibrePushAdded created a new To Read Book.
+	CalibrePushAdded CalibrePushOutcome = "added"
+	// CalibrePushUpdated refreshed a known Book's metadata or provenance.
+	CalibrePushUpdated CalibrePushOutcome = "updated"
+	// CalibrePushUnchanged found nothing to change.
+	CalibrePushUnchanged CalibrePushOutcome = "unchanged"
+	// CalibrePushRestored brought a removed Book back as To Read.
+	CalibrePushRestored CalibrePushOutcome = "restored"
+)
+
+// CalibrePushResult names the Book a push reached and what it did.
 type CalibrePushResult struct {
-	BookID string
+	BookID  string
+	Outcome CalibrePushOutcome
 }

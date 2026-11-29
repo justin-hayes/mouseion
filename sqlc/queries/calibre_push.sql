@@ -36,10 +36,20 @@ VALUES (sqlc.arg('owner'), sqlc.arg('book'), sqlc.arg('calibre_library'), now())
 ON CONFLICT (owner_id, book_id) DO UPDATE
    SET calibre_library_id = excluded.calibre_library_id, pushed_at = excluded.pushed_at;
 
+-- name: GetBookPushProvenanceLibrary :one
+SELECT calibre_library_id::text AS calibre_library_id
+  FROM book_push_provenance
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book');
+
 -- name: TouchCalibreLibraryPush :exec
 UPDATE calibre_libraries
    SET last_push_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: BookHasLibraryFileSHA256 :one
+-- Whether the Book's current or pending Library file is the SHA-256.
+SELECT EXISTS (SELECT 1 FROM library_files
+                WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND sha256 = sqlc.arg('sha256'));
 
 -- name: LibraryFileSHA256Referenced :one
 SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = sqlc.arg('sha256'));
