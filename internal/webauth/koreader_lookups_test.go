@@ -71,6 +71,7 @@ func TestKoreaderLookupsRefuseAMalformedBatch(t *testing.T) {
 		"missing digest":      `{"lookups":[{"word":"w","looked_up_at":1790000000}]}`,
 		"blank word":          `{"lookups":[{"digest":"abc","word":"  ","looked_up_at":1790000000}]}`,
 		"missing time":        `{"lookups":[{"digest":"abc","word":"w"}]}`,
+		"far future time":     `{"lookups":[{"digest":"abc","word":"w","looked_up_at":9223372036854775807}]}`,
 		"negative time":       `{"lookups":[{"digest":"abc","word":"w","looked_up_at":-5}]}`,
 		"long word":           `{"lookups":[{"digest":"abc","word":"` + strings.Repeat("w", 257) + `","looked_up_at":1790000000}]}`,
 		"long context":        `{"lookups":[{"digest":"abc","word":"w","context_after":"` + strings.Repeat("c", 2049) + `","looked_up_at":1790000000}]}`,

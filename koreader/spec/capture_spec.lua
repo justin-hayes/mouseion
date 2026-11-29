@@ -199,6 +199,18 @@ describe("capturing and sending Lookups", function()
     end)
 
     describe("a lookup that is not sent", function()
+        it("shortens a very long selection to the bounds Mouseion accepts", function()
+            local ui = reader("/books/faust.epub", FAUST)
+            install(ui)
+            ui.select(string.rep("ü", 2000), "b", "a")
+
+            plugin:onWordLookedUp(string.rep("ü", 300))
+
+            local event = plugin.queue:peek(1)[1]
+            assert.equals(256, select(2, event.word:gsub("[^\128-\191]", "")))
+            assert.equals(1024, select(2, event.selection:gsub("[^\128-\191]", "")))
+        end)
+
         it("queues nothing in a PDF", function()
             local ui = reader("/books/faust.pdf", FAUST)
             install(ui)

@@ -139,6 +139,23 @@ function Mouseion:checkForUpdate()
     end
 end
 
+--- text cut to at most limit characters (UTF-8 aware), so a long selection is
+--- shortened instead of refused by the server's bounds.
+local function clip(text, limit)
+    local count, pos = 0, 1
+    while pos <= #text do
+        if count == limit then
+            return text:sub(1, pos - 1)
+        end
+        pos = pos + 1
+        while text:byte(pos) and text:byte(pos) >= 128 and text:byte(pos) < 192 do
+            pos = pos + 1
+        end
+        count = count + 1
+    end
+    return text
+end
+
 --- The event for the word the learner just looked up, or nil when it is not
 --- worth sending: not an EPUB, or no partial MD5 in the document settings.
 function Mouseion:captureLookup(word)
@@ -160,10 +177,10 @@ function Mouseion:captureLookup(word)
     local props = self.ui.doc_props or {}
     return {
         digest = digest,
-        word = word,
-        selection = selected and selected.text or "",
-        context_before = before or "",
-        context_after = after or "",
+        word = clip(word, 256),
+        selection = clip(selected and selected.text or "", 1024),
+        context_before = clip(before or "", 2048),
+        context_after = clip(after or "", 2048),
         looked_up_at = self.now(),
         title = props.display_title or props.title or "",
         authors = props.authors or "",

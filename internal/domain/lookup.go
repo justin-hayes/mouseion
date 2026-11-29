@@ -86,7 +86,7 @@ func (b LookupBatch) Validate() error {
 			!lookupText(l.Selection, MaxLookupSelection) ||
 			!lookupText(l.ContextBefore, MaxLookupContextLength) ||
 			!lookupText(l.ContextAfter, MaxLookupContextLength) ||
-			l.LookedUpAt.IsZero() || l.LookedUpAt.Unix() <= 0 {
+			l.LookedUpAt.IsZero() || l.LookedUpAt.Unix() <= 0 || l.LookedUpAt.Year() > 9999 {
 			return ErrInvalidLookupBatch
 		}
 	}
