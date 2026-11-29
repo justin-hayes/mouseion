@@ -122,10 +122,11 @@ func TestKosyncProgressAgainstPostgres(t *testing.T) {
 		assert.Equal(t, "Kobo", got.Device)
 	})
 
-	t.Run("a push without metadata keeps the stored title", func(t *testing.T) {
+	t.Run("a push with empty or no metadata keeps the stored metadata", func(t *testing.T) {
 		withMetadata := strings.TrimSuffix(kosyncPushBody("m", "0.2", "Kobo", "KB-1"), "}") + `,"metadata":{"title":"Faust","authors":"Goethe","filename":"faust.epub"}}`
 		require.Equal(t, http.StatusOK, put(kobo, koboKey, withMetadata).Code)
 		require.Equal(t, http.StatusOK, put(kobo, koboKey, strings.TrimSuffix(kosyncPushBody("n", "0.3", "Kobo", "KB-1"), "}")+`,"metadata":{"title":"","filename":"other.epub"}}`).Code)
+		require.Equal(t, http.StatusOK, put(kobo, koboKey, kosyncPushBody("o", "0.35", "Kobo", "KB-1")).Code)
 		var title, authors, filename string
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT title, authors, filename FROM kosync_documents WHERE document_digest = $1`, kosyncDocument).Scan(&title, &authors, &filename))
 		assert.Equal(t, "Faust", title)
@@ -135,13 +136,17 @@ func TestKosyncProgressAgainstPostgres(t *testing.T) {
 
 	t.Run("bad fields are refused with 403 and the reference bodies", func(t *testing.T) {
 		cases := map[string]struct{ body, want string }{
-			"no document":   {`{"progress":"p","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2004,"message":"Field 'document' not provided."}`},
-			"colon":         {`{"document":"a:b","progress":"p","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2004,"message":"Field 'document' not provided."}`},
-			"unservable":    {`{"document":"a/b","progress":"p","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2007,"message":"Field 'document' contains characters the read route cannot serve."}`},
-			"no progress":   {`{"document":"abc","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
-			"no percentage": {`{"document":"abc","progress":"p","device":"d","device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
-			"no device":     {`{"document":"abc","progress":"p","percentage":0.5,"device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
-			"no device_id":  {`{"document":"abc","progress":"p","percentage":0.5,"device":"d"}`, `{"code":2003,"message":"Invalid request"}`},
+			"no document":             {`{"progress":"p","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2004,"message":"Field 'document' not provided."}`},
+			"colon":                   {`{"document":"a:b","progress":"p","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2004,"message":"Field 'document' not provided."}`},
+			"unservable":              {`{"document":"a/b","progress":"p","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2007,"message":"Field 'document' contains characters the read route cannot serve."}`},
+			"no progress":             {`{"document":"abc","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
+			"no percentage":           {`{"document":"abc","progress":"p","device":"d","device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
+			"no device":               {`{"document":"abc","progress":"p","percentage":0.5,"device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
+			"no device_id":            {`{"document":"abc","progress":"p","percentage":0.5,"device":"d"}`, `{"code":2003,"message":"Invalid request"}`},
+			"percentage out of range": {`{"document":"abc","progress":"p","percentage":1.5,"device":"d","device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
+			"oversized progress":      {`{"document":"abc","progress":"` + strings.Repeat("x", 5000) + `","percentage":0.5,"device":"d","device_id":"i"}`, `{"code":2003,"message":"Invalid request"}`},
+			"body over the cap":       {`{"document":"abc","progress":"` + strings.Repeat("x", 20<<10) + `"}`, `{"code":2003,"message":"Invalid request"}`},
+			"not JSON":                {`nope`, `{"code":2003,"message":"Invalid request"}`},
 		}
 		for name, c := range cases {
 			t.Run(name, func(t *testing.T) {
@@ -173,6 +178,8 @@ func TestKosyncProgressAgainstPostgres(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(get(palma, palmaKey, kosyncDocument).Body.Bytes(), &got))
 		assert.NotEqual(t, "bobs", got.Progress)
+		require.NoError(t, json.Unmarshal(get(bobUser, bobKey, kosyncDocument).Body.Bytes(), &got))
+		assert.Equal(t, "bobs", got.Progress)
 	})
 
 	t.Run("a push survives revoking the Device that sent it", func(t *testing.T) {

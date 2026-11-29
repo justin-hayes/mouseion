@@ -88,6 +88,8 @@ KOReader computes from the file.
   `{document, percentage, progress, device, device_id, timestamp}`, or `{}`
   when nothing was pushed. The learner's own progress is the only thing it
   reads: another learner's push is never visible.
+- A pull for a digest that could never have been pushed (outside letters,
+  digits and `_`, or over 64 characters) answers `{}` too.
 - A bad field is refused with `403` and the reference server's body: `2003`
   "Invalid request" (a missing or empty `progress`, `device` or `device_id`, a
   `percentage` outside 0 to 1, or a value over its limit), `2004` "Field
