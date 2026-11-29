@@ -59,6 +59,11 @@ classify() {
     calibre-plugin/tests/* | calibre-plugin/pyproject.toml)
       mark python
       echo "calibre plugin checks: $path" >&2 ;;
+    # The shared push contract fixtures are replayed by the Go integration tests
+    # and checked by the plugin tests; they are not embedded.
+    calibre-plugin/contract/*)
+      mark python go
+      echo "calibre plugin contract fixtures: $path" >&2 ;;
     calibre-plugin/*_test.go)
       mark go
       echo "calibre plugin Go test: $path" >&2 ;;

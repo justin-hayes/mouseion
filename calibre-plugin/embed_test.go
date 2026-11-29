@@ -25,7 +25,7 @@ func TestZipHoldsTheEntriesCalibreLoads(t *testing.T) {
 	for _, f := range zr.File {
 		have[f.Name] = true
 	}
-	for _, want := range []string{"__init__.py", "plugin-import-name-mouseion_push.txt", "settings.py", "connection.py", "ui.py", "version.py"} {
+	for _, want := range []string{"__init__.py", "plugin-import-name-mouseion_push.txt", "settings.py", "connection.py", "push.py", "ui.py", "version.py"} {
 		if !have[want] {
 			t.Errorf("zip lacks %s; has %v", want, have)
 		}

@@ -29,7 +29,7 @@ def check_connection(settings, urlopen=urllib.request.urlopen) -> ConnectionResu
         return ConnectionResult(False, "Enter the Mouseion address, username and password first.")
     request = urllib.request.Request(  # noqa: S310 - the learner's own Mouseion address
         settings.address.rstrip("/") + VERSION_PATH,
-        headers={"X-Auth-User": settings.username, "X-Auth-Key": settings.password},
+        headers={"X-Auth-User": settings.username, "X-Auth-Key": settings.key},
     )
     try:
         with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
