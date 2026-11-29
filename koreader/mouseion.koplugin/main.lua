@@ -1,5 +1,7 @@
+local Backfill = require("mouseion_backfill")
 local Batch = require("mouseion_batch")
 local Client = require("mouseion_client")
+local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
@@ -115,6 +117,7 @@ function Mouseion:testConnection()
     if outcome == Client.OK then
         self.update_check:recordCheck()
         self:announceUpdate(expected)
+        self:backfillEarlierWords()
     end
 end
 
@@ -136,6 +139,43 @@ function Mouseion:checkForUpdate()
     local outcome, expected = self.client:checkConnection()
     if outcome == Client.OK then
         self:announceUpdate(expected)
+        self:backfillEarlierWords()
+    end
+end
+
+--- The setting that records the backfill as done for this server and username.
+function Mouseion:backfillKey()
+    return "backfill_done:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- On the first successful connection for a server and username, queues the
+--- words Vocabulary Builder already holds, once. A missing database or an
+--- unknown schema leaves it for a later connection. Never raises.
+function Mouseion:backfillEarlierWords()
+    local ok = pcall(function()
+        local key = self:backfillKey()
+        if self.settings:readNumber(key) then
+            return
+        end
+        local events, unmapped = Backfill.collect(DataStorage:getSettingsDir() .. "/vocabulary_builder.sqlite3")
+        if not events then
+            return
+        end
+        for _, event in ipairs(events) do
+            self.queue:push(event)
+        end
+        -- The words are in the persisted queue now; the server drops any it has.
+        self.settings:saveNumber(key, 1)
+        if #events > 0 then
+            self:scheduleFlush()
+        end
+        if unmapped > 0 then
+            UIManager:show(InfoMessage:new{ text = string.format(
+                _("Mouseion could not match %d earlier words to a book on this device, so they were not sent."), unmapped) })
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not backfill earlier words")
     end
 end
 
