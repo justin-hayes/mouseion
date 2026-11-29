@@ -89,7 +89,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 			<h3>Your Calibre libraries</h3>
 			<div class="catalog-list">
 				for _, library := range view.CalibreLibraries {
-					<article class="catalog-record" id={ "calibre-library-" + library.ID } aria-labelledby={ "calibre-library-name-" + library.ID }><header><h3 id={ "calibre-library-name-" + library.ID }>{ library.Name }</h3></header><div class="catalog-record__details"><p>Username: <code>{ library.Username }</code></p><p>Added: { completedAtLabel(&library.CreatedAt) }</p><p>Last push: { calibreLibraryLastPush(library) }</p>
+					<article class="catalog-record" id={ "calibre-library-" + library.ID } aria-labelledby={ "calibre-library-name-" + library.ID }><header><h4 id={ "calibre-library-name-" + library.ID }>{ library.Name }</h4></header><div class="catalog-record__details"><p>Username: <code>{ library.Username }</code></p><p>Added: { completedAtLabel(&library.CreatedAt) }</p><p>Last push: { calibreLibraryLastPush(library) }</p>
 					if library.RevokedAt != nil {
 						<p>Status: @StatusBadge("Revoked", StatusDanger)</p>
 					} else {
