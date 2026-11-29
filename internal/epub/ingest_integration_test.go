@@ -5,9 +5,12 @@ package epub
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -268,4 +271,37 @@ func mustExtractedUnits(t *testing.T, store *persistence.PostgresStore, owner, s
 	units, err := store.GetExtractedUnits(context.Background(), owner, source)
 	require.NoError(t, err)
 	return units
+}
+
+// TestImportLocalFileMatchesAcquisitionOfTheSameBytes calls the reusable step
+// directly with a fixture EPUB on disk.
+func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
+	ctx := context.Background()
+	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "epub store", store.Close)
+	owner, err := store.CreateUser(ctx, "local-file", false)
+	require.NoError(t, err)
+
+	data := fixtureDirectory(t, "testfixtures/faust-excerpt")
+	path := filepath.Join(t.TempDir(), "faust.epub")
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+
+	result, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data))})
+	require.NoError(t, err)
+	require.False(t, result.AlreadyPresent)
+
+	source, err := store.GetSourceMaterial(ctx, owner.ID, result.Source.ID)
+	require.NoError(t, err)
+	assert.Equal(t, data, source.Content)
+	assert.Equal(t, domain.EPUBContentDigest(data), source.ContentHash)
+
+	var documentDigest string
+	require.NoError(t, admin.QueryRow(ctx, `SELECT r.document_digest FROM source_materials s JOIN source_content_revisions r ON r.owner_id=s.owner_id AND r.revision_id=s.current_content_revision_id WHERE s.owner_id=$1 AND s.id=$2`, owner.ID, result.Source.ID).Scan(&documentDigest))
+	assert.Equal(t, download.PartialMD5Of(data), documentDigest)
+
+	again, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data))})
+	require.NoError(t, err)
+	assert.True(t, again.AlreadyPresent)
 }
