@@ -43,3 +43,9 @@ UPDATE calibre_libraries
 
 -- name: LibraryFileSHA256Referenced :one
 SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = sqlc.arg('sha256'));
+
+-- name: GetBookPushProvenance :one
+SELECT l.name AS library_name, p.pushed_at
+  FROM book_push_provenance p
+  JOIN calibre_libraries l ON l.id = p.calibre_library_id AND l.owner_id = p.owner_id
+ WHERE p.owner_id = sqlc.arg('owner') AND p.book_id = sqlc.arg('book');

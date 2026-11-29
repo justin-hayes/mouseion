@@ -148,6 +148,7 @@ type Querier interface {
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
 	GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error)
 	GetBookMetadata(ctx context.Context, arg GetBookMetadataParams) (GetBookMetadataRow, error)
+	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	// The pinned translation file a Book's reading unit imported its passage
 	// translations from, empty when it has none. Study reads it to freeze a
 	// representative sentence's passage with the word's material (ADR 0138).

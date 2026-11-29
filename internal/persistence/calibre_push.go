@@ -118,3 +118,41 @@ func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, fileID, 
 func (s *PostgresStore) LibraryFileReferenced(ctx context.Context, sha256 string) (bool, error) {
 	return s.queries().LibraryFileSHA256Referenced(ctx, sha256)
 }
+
+// BookPushProvenance reports which Calibre library last pushed the owner's
+// Book, and when. ok is false for a Book that was never pushed.
+func (s *PostgresStore) BookPushProvenance(ctx context.Context, owner, bookID string) (provenance domain.BookPushProvenance, ok bool, err error) {
+	row, err := sqlcgen.New(s.pool).GetBookPushProvenance(ctx, sqlcgen.GetBookPushProvenanceParams{Owner: owner, Book: bookID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.BookPushProvenance{}, false, nil
+	}
+	if err != nil {
+		return domain.BookPushProvenance{}, false, err
+	}
+	return domain.BookPushProvenance{LibraryName: row.LibraryName, PushedAt: row.PushedAt}, true, nil
+}
+
+// bookIsPushed reports whether pushes own the Book's title and author. Add from
+// the Catalog, I've read this and catalog sync consult it before refreshing
+// either from a Catalog entry.
+func bookIsPushed(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
+	_, err := q.GetBookPushProvenance(ctx, sqlcgen.GetBookPushProvenanceParams{Owner: owner, Book: bookID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// pushedMetadataOr returns the Book's own title and author when it was pushed,
+// and the Catalog entry's title and author otherwise.
+func pushedMetadataOr(ctx context.Context, q *sqlcgen.Queries, owner, bookID, title, author string) (string, string, error) {
+	pushed, err := bookIsPushed(ctx, q, owner, bookID)
+	if err != nil || !pushed {
+		return title, author, err
+	}
+	current, err := q.GetBookMetadata(ctx, sqlcgen.GetBookMetadataParams{OwnerID: owner, ID: bookID})
+	if err != nil {
+		return "", "", missing(err)
+	}
+	return current.Title, current.Author, nil
+}

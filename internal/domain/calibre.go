@@ -50,3 +50,10 @@ type CalibrePushBook struct {
 type CalibrePushResult struct {
 	BookID string
 }
+
+// BookPushProvenance records which Calibre library last pushed a Book and when.
+// A Book that has it takes its title and author from pushes alone.
+type BookPushProvenance struct {
+	LibraryName string
+	PushedAt    time.Time
+}

@@ -791,7 +791,11 @@ func (s *PostgresStore) UpdateCatalogueBookMetadata(ctx context.Context, owner, 
 		return CatalogueBookMetadataResult{}, err
 	}
 	result.Book = domain.Book(book)
-	if strings.TrimSpace(current.Title) == title && strings.TrimSpace(current.Author) == author {
+	keep, err := keepsBookMetadata(ctx, q, owner, bookID, current, title, author)
+	if err != nil {
+		return CatalogueBookMetadataResult{}, err
+	}
+	if keep {
 		if commitErr := tx.Commit(ctx); commitErr != nil {
 			return CatalogueBookMetadataResult{}, commitErr
 		}
@@ -809,6 +813,16 @@ func (s *PostgresStore) UpdateCatalogueBookMetadata(ctx context.Context, owner, 
 		return CatalogueBookMetadataResult{}, commitErr
 	}
 	return result, nil
+}
+
+// keepsBookMetadata reports whether sync leaves the Book's title and author as
+// they are: they already match the entry, or the Book was pushed and pushes
+// alone own them.
+func keepsBookMetadata(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookMetadataRow, title, author string) (bool, error) {
+	if strings.TrimSpace(current.Title) == title && strings.TrimSpace(current.Author) == author {
+		return true, nil
+	}
+	return bookIsPushed(ctx, q, owner, bookID)
 }
 
 func removeIncompatibleBookGoals(ctx context.Context, q *sqlcgen.Queries, owner, bookID, language string) error {
