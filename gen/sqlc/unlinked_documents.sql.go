@@ -8,7 +8,37 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const dismissKosyncDocument = `-- name: DismissKosyncDocument :execrows
+UPDATE kosync_documents k
+   SET dismissed_at = $1
+ WHERE k.owner_id = $2::uuid
+   AND k.document_digest = $3
+   AND k.dismissed_at IS NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM document_links l
+        WHERE l.owner_id = k.owner_id AND l.document_digest = k.document_digest)
+`
+
+type DismissKosyncDocumentParams struct {
+	At       pgtype.Timestamptz
+	Owner    string
+	Document string
+}
+
+// Dismisses the owner's pushed Document that no link joins to a Book. An
+// unknown digest, another owner's, a linked one and one already dismissed match
+// no row. The row stays, so pushes keep updating it and KOReader's sync works.
+func (q *Queries) DismissKosyncDocument(ctx context.Context, arg DismissKosyncDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissKosyncDocument, arg.At, arg.Owner, arg.Document)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const listUnlinkedDocuments = `-- name: ListUnlinkedDocuments :many
 

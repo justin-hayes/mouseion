@@ -36,3 +36,16 @@ SELECT document_digest
    AND document_digest = sqlc.arg('document')
    AND dismissed_at IS NULL
    FOR UPDATE;
+
+-- name: DismissKosyncDocument :execrows
+-- Dismisses the owner's pushed Document that no link joins to a Book. An
+-- unknown digest, another owner's, a linked one and one already dismissed match
+-- no row. The row stays, so pushes keep updating it and KOReader's sync works.
+UPDATE kosync_documents k
+   SET dismissed_at = sqlc.arg('at')
+ WHERE k.owner_id = sqlc.arg('owner')::uuid
+   AND k.document_digest = sqlc.arg('document')
+   AND k.dismissed_at IS NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM document_links l
+        WHERE l.owner_id = k.owner_id AND l.document_digest = k.document_digest);

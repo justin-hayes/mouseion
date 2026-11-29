@@ -456,6 +456,10 @@ func (h *contractHarness) ListUnlinkedDocuments(owner string) ([]domain.Unlinked
 	return h.store.ListUnlinkedDocuments(context.Background(), owner)
 }
 
+func (h *contractHarness) DismissUnlinkedDocument(owner, digest string, at time.Time) error {
+	return h.store.DismissUnlinkedDocument(context.Background(), owner, digest, at)
+}
+
 func (h *contractHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
 	return h.store.LinkUnlinkedDocument(context.Background(), owner, digest, bookID)
 }

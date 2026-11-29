@@ -21,6 +21,8 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 		view.Notice = deviceRevokedNotice
 	case documentLinkedNoticeKey:
 		view.Notice = documentLinkedNotice
+	case documentDismissedNoticeKey:
+		view.Notice = documentDismissedNotice
 	}
 	view.ErrorMessage = devicesRefusalCopy[r.URL.Query().Get("error")]
 	h.renderDevices(w, r, http.StatusOK, view)
