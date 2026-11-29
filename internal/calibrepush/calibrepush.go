@@ -155,6 +155,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Title:            strings.TrimSpace(meta.Title),
 		Author:           strings.Join(meta.Authors, authorSeparator),
 		Language:         language,
+		AsRead:           meta.AsRead,
 		File:             domain.LibraryFile{SHA256: file.sha256, DocumentDigest: file.documentDigest, Size: file.size},
 	})
 	if err != nil && !alreadyKept {

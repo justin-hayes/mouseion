@@ -659,3 +659,80 @@ func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
 	}
 	assert.Len(t, f.jobs.submitted, 1)
 }
+
+func asReadMetadata(uuid string) map[string]any {
+	metadata := goodMetadata(uuid)
+	metadata["as_read"] = true
+	return metadata
+}
+
+func (f *pushFixture) previouslyRead(t *testing.T, bookID string) int {
+	t.Helper()
+	var records int
+	require.NoError(t, f.store.Pool().QueryRow(context.Background(),
+		`SELECT count(*) FROM reading_history WHERE book_id = $1 AND completion_source = 'previously_read_import'`, bookID).Scan(&records))
+	return records
+}
+
+func TestANewBookPushedAsReadIsReadWithOnePreviouslyReadRecordAndIsPrepared(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+
+	answer := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+
+	assert.Equal(t, "added", answer.Result)
+	book, err := f.store.GetBookDetail(context.Background(), f.alice.ID, answer.BookID)
+	require.NoError(t, err)
+	assert.NotEqual(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, 1, f.previouslyRead(t, answer.BookID))
+	assert.Equal(t, [][2]string{{f.alice.ID, answer.BookID}}, f.jobs.submitted)
+}
+
+func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
+
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+
+	assert.Equal(t, "restored", second.Result)
+	assert.Equal(t, first.BookID, second.BookID)
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.NotEqual(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
+	assert.Len(t, f.jobs.submitted, 2, "a restored Book that was never prepared is prepared")
+}
+
+func TestABookInReadingPushedAsReadKeepsItsPlaceAndGainsNoRecord(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	before, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+
+	assert.Equal(t, "unchanged", second.Result)
+	after, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+	assert.Zero(t, f.previouslyRead(t, first.BookID))
+	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, first.BookID, goal.BookID)
+	assert.Len(t, f.jobs.submitted, 1)
+}
+
+func TestARepeatPushAsReadOfAReadBookAddsNoSecondRecordAndNoPreparation(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	first := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+
+	assert.Equal(t, "unchanged", second.Result)
+	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
+	assert.Len(t, f.jobs.submitted, 1, "unchanged bytes submit no preparation")
+}
