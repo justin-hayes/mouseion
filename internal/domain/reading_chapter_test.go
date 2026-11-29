@@ -1,0 +1,100 @@
+package domain
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestParseDocFragment(t *testing.T) {
+	cases := []struct {
+		name     string
+		progress string
+		index    uint64
+		refusal  ChapterRefusal
+	}{
+		{"the first fragment", "/body/DocFragment[1]/body/p[2]/text().0", 0, ""},
+		{"a later fragment with no path after it", "/body/DocFragment[12]", 11, ""},
+		{"fragment zero", "/body/DocFragment[0]/body", 0, ChapterMalformedXPointer},
+		{"a non-numeric fragment", "/body/DocFragment[x]/body", 0, ChapterMalformedXPointer},
+		{"an empty fragment", "/body/DocFragment[]/body", 0, ChapterMalformedXPointer},
+		{"a missing closing bracket", "/body/DocFragment[3", 0, ChapterMalformedXPointer},
+		{"text after the bracket", "/body/DocFragment[3]x", 0, ChapterMalformedXPointer},
+		{"an overlong number", "/body/DocFragment[1234567890]/a", 0, ChapterMalformedXPointer},
+		{"a signed number", "/body/DocFragment[-1]/a", 0, ChapterMalformedXPointer},
+		{"a page number", "120", 0, ChapterNotAnXPointer},
+		{"another xpointer", "/body/div[1]", 0, ChapterNotAnXPointer},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			index, err := ParseDocFragment(tc.progress)
+			if tc.refusal != "" {
+				assert.Equal(t, tc.refusal, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.index, index)
+		})
+	}
+}
+
+// chapterUnits is a Book whose spine items 2 and 4 (indexes 1 and 3) have no
+// unit: a navigation page and an empty one.
+func chapterUnits() []ExtractedUnit {
+	return []ExtractedUnit{
+		{ID: "u0", Order: 0, SpineIndex: 0, Title: "Vorwort", TitleSource: UnitTitleHeading},
+		{ID: "u2", Order: 1, SpineIndex: 2, Title: "chap-02", TitleSource: UnitTitleManifestID},
+		{ID: "u4", Order: 2, SpineIndex: 4, Title: "Zweites Kapitel", TitleSource: UnitTitleHeading},
+	}
+}
+
+const chapterDigest = "0123456789abcdef0123456789abcdef"
+
+func deviceReport(progress string) ChapterReport {
+	return ChapterReport{Source: PositionSourceProgressSync, Digest: chapterDigest, Progress: progress}
+}
+
+func TestAnchorChapter(t *testing.T) {
+	text := &ChapterText{DocumentDigest: chapterDigest, Units: chapterUnits()}
+	cases := []struct {
+		name     string
+		report   ChapterReport
+		analysis *ChapterText
+		want     ChapterAnchor
+		refusal  ChapterRefusal
+	}{
+		{"the first fragment", deviceReport("/body/DocFragment[1]/body/p[1]"), text, ChapterAnchor{UnitID: "u0", Title: "Vorwort", Ordinal: 1, UnitCount: 3}, ""},
+		{"the last fragment", deviceReport("/body/DocFragment[5]/body/p[1]"), text, ChapterAnchor{UnitID: "u4", Title: "Zweites Kapitel", Ordinal: 3, UnitCount: 3}, ""},
+		{"a manifest-ID title", deviceReport("/body/DocFragment[3]"), text, ChapterAnchor{UnitID: "u2", Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}, ""},
+		{"a navigation or non-linear spine item has no unit", deviceReport("/body/DocFragment[2]"), text, ChapterAnchor{}, ChapterOutsideText},
+		{"an empty spine item has no unit", deviceReport("/body/DocFragment[4]"), text, ChapterAnchor{}, ChapterOutsideText},
+		{"a fragment past the spine", deviceReport("/body/DocFragment[9]"), text, ChapterAnchor{}, ChapterOutsideText},
+		{"a manual report", ChapterReport{Source: PositionSourceManual}, text, ChapterAnchor{}, ChapterNoDeviceLocation},
+		{"a statistics-shaped report with no location", ChapterReport{Source: PositionSource("statistics"), Digest: chapterDigest}, text, ChapterAnchor{}, ChapterNoDeviceLocation},
+		{"a device report with no location", deviceReport(""), text, ChapterAnchor{}, ChapterNoDeviceLocation},
+		{"a page-number progress", deviceReport("120"), text, ChapterAnchor{}, ChapterNotAnXPointer},
+		{"a malformed xpointer", deviceReport("/body/DocFragment[x]"), text, ChapterAnchor{}, ChapterMalformedXPointer},
+		{"no analysis", deviceReport("/body/DocFragment[1]"), nil, ChapterAnchor{}, ChapterNoAnalysis},
+		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ChapterDifferentFile},
+		{"an analysis revision with no digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Units: chapterUnits()}, ChapterAnchor{}, ChapterDifferentFile},
+		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: chapterDigest}, ChapterAnchor{}, ChapterNoText},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := AnchorChapter(tc.report, tc.analysis)
+			if tc.refusal != "" {
+				assert.Equal(t, tc.refusal, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestChapterAnchorLabel(t *testing.T) {
+	assert.Equal(t, "Zweites Kapitel", ChapterAnchor{Title: "Zweites Kapitel", Ordinal: 3, UnitCount: 3}.Label())
+	assert.Equal(t, "section 2 of 3", ChapterAnchor{Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}.Label())
+	assert.Equal(t, "section 1 of 4", ChapterAnchor{Ordinal: 1, UnitCount: 4}.Label())
+}

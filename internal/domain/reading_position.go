@@ -32,6 +32,12 @@ type ReadingPosition struct {
 	// empty for a manual one.
 	DeviceName string
 	RecordedAt time.Time
+	// Chapter is the unit of the Book's analysed text a Device report points
+	// into, derived whenever the Book detail is read and never stored. Nil when
+	// there is none; ChapterRefusal then says why. Only the Book detail read
+	// loads either.
+	Chapter        *ChapterAnchor
+	ChapterRefusal ChapterRefusal
 }
 
 // PagePlace is a page of a Book's page count ("page 120 of 340"). The page

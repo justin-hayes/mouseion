@@ -448,6 +448,11 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 		book.LatestCompletionAt = completionTime(completion.LatestCompletedAt)
 	}
 	book.LatestCompletionSource = domain.ReadingCompletionSource(completion.LatestCompletionSource)
+	// The Book's classification is complete here, so the analysis in effect is
+	// the one the Reading position is anchored against.
+	if err = s.attachReadingChapter(ctx, owner, &book, row); err != nil {
+		return domain.MyBook{}, err
+	}
 	page := []domain.MyBook{book}
 	if err := s.populateMyBooksReadingUnits(ctx, owner, page); err != nil {
 		return domain.MyBook{}, err
