@@ -27,12 +27,8 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	// Registered in digest order, so two batches that overlap lock rows alike.
-	documents := slices.SortedFunc(slices.Values(batch.Documents), func(a, b domain.LookupDocument) int { return strings.Compare(a.Digest, b.Digest) })
-	for _, document := range documents {
-		if err := registerPluginDocument(ctx, q, ownerID, deviceID, document); err != nil {
-			return domain.LookupReceipt{}, err
-		}
+	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.Documents); err != nil {
+		return domain.LookupReceipt{}, err
 	}
 	dismissed := map[string]bool{}
 	for _, l := range batch.Lookups {
@@ -86,4 +82,16 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 		})
 	}
 	return page, nil
+}
+
+// registerPluginDocuments registers the batch's documents in digest order, so
+// two batches that overlap lock rows alike.
+func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, deviceID string, documents []domain.LookupDocument) error {
+	sorted := slices.SortedFunc(slices.Values(documents), func(a, b domain.LookupDocument) int { return strings.Compare(a.Digest, b.Digest) })
+	for _, document := range sorted {
+		if err := registerPluginDocument(ctx, q, owner, deviceID, document); err != nil {
+			return err
+		}
+	}
+	return nil
 }
