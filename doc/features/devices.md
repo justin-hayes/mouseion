@@ -121,8 +121,8 @@ newest push first, after the Devices. The section is absent when there are none.
   the last pushed percentage, the Mouseion Device that pushed it and how long
   ago (a `<time>` with the exact time as its title).
 - A document that more than one of the learner's Books carries (in any content
-  revision, current or superseded) is ambiguous and is not listed here. A
-  dismissed document is not listed either.
+  revision, current or superseded) is ambiguous and is not listed here; see
+  "Ambiguous documents" below. A dismissed document is not listed either.
 - Each row has a picker over the learner's Books in Reading, Previously read
   Books included, and a **Link** button (a CSRF-protected POST to
   `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
@@ -132,6 +132,21 @@ newest push first, after the Devices. The section is absent when there are none.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
   in Reading, and a digest nothing was pushed for, answer not found.
+
+### Ambiguous documents
+
+An ambiguous document stays unlinked, and its pushes create no Position reports,
+until the learner chooses a Book. Nothing links it automatically. The Devices
+page lists it under **Ambiguous documents** with the same details as an Unlinked
+document. Each row says "This document matches several of your Books", lists the
+matching Books and gives the remedy: reset this book's settings in KOReader
+(Book information → Reset settings) and open it again. It also offers a picker
+over the matching Books only, and a **Link** button (a CSRF-protected POST to
+`/devices/documents/<digest>/resolve`). Resolving makes a confirmed Document
+link and records the stored push as the Book's Reading position, in one
+transaction that also checks the chosen Book still carries the digest. A Book
+that does not carry the digest, another learner's Book, and a digest that is not
+ambiguous answer not found; a linked digest is refused and keeps its link.
 
 ## Revoking a Device
 

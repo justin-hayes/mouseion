@@ -85,6 +85,10 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		fail(w, err)
 		return
 	}
+	if view.Ambiguous, err = h.loadAmbiguousDocuments(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {
 		w.WriteHeader(status)

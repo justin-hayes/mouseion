@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -26,6 +27,13 @@ var devicesRefusalCopy = map[string]string{
 // chose. A digest nobody pushed, a Book outside their Reading and another
 // learner's Book are not found; a linked digest is refused with its reason.
 func (h *Handler) linkUnlinkedDocument(w http.ResponseWriter, r *http.Request) {
+	h.linkChosenBook(w, r, h.services.Store.UnlinkedDocuments.LinkUnlinkedDocument)
+}
+
+// linkChosenBook reads the Book the learner chose, links the digest in the path
+// to it with link and answers the way the Devices page expects: not found,
+// a refusal or the linked notice.
+func (h *Handler) linkChosenBook(w http.ResponseWriter, r *http.Request, link func(ctx context.Context, owner, digest, bookID string) error) {
 	if !h.checkCSRF(w, r) {
 		return
 	}
@@ -34,7 +42,7 @@ func (h *Handler) linkUnlinkedDocument(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/devices?"+url.Values{"error": {"no-book"}}.Encode())
 		return
 	}
-	err := h.services.Store.UnlinkedDocuments.LinkUnlinkedDocument(r.Context(), user(r).ID, r.PathValue("digest"), bookID)
+	err := link(r.Context(), user(r).ID, r.PathValue("digest"), bookID)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
