@@ -481,7 +481,7 @@ type Querier interface {
 	// The Books the owner's Document digests are linked to that have a linked
 	// Lookup with no resolution against the Book's current analysis, with how many
 	// such Lookups there are and when the latest arrived: a revision that changes
-	// when another Lookup arrives.
+	// when another Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]ListBooksWithLookupsToResolveOfDigestsRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)

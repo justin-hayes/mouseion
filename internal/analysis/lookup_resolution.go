@@ -24,8 +24,8 @@ const LookupResolutionQueue = "lookup_resolution"
 type LookupResolutionArgs struct {
 	OwnerID string `json:"owner_id" river:"unique"`
 	BookID  string `json:"book_id" river:"unique"`
-	// Revision is how many of the Book's Lookups were waiting and when the
-	// latest arrived. It only keys uniqueness: a Lookup that arrives while a job
+	// Revision is how many of the Book's Lookups were waiting, when the
+	// latest arrived and the analysis they wait for. It only keys uniqueness: a Lookup that arrives while a job
 	// runs is a new key, so the running job, which may have read its Lookups
 	// already, never absorbs it.
 	Revision string `json:"revision" river:"unique"`
