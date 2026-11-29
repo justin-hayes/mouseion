@@ -52,6 +52,7 @@ func main() {
 			PersonalOccurrences: int64(10 - i), ToReadOccurrences: int64(10 - i),
 		})
 	}
+	seedUnlinkedDocuments(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
@@ -60,7 +61,7 @@ func main() {
 	}
 	books := fixtureBooksStore{Store: store}
 	catalogueSync := fixtures.NewCatalogueSync(store)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore())}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -176,4 +177,20 @@ func seedFluencyWord(store *fixtures.Store) {
 			log.Fatalf("seed Fluency context: %v", err)
 		}
 	}
+}
+
+// seedUnlinkedDocuments gives the Devices page two Unlinked documents: one a
+// browser journey links to a Book, and one that stays, with no metadata, so
+// the list is never empty.
+func seedUnlinkedDocuments(store *fixtures.Store) {
+	pushedAt := time.Now().UTC().Add(-3 * time.Hour)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Progress: "/body/DocFragment[4]", Percentage: 0.42,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+		Metadata: domain.KosyncMetadata{Title: "Una storia da collegare", Authors: "Elena Riva", Filename: "storia.epub"},
+	}, pushedAt)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Progress: "/body/DocFragment[1]", Percentage: 0.07,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+	}, pushedAt.Add(-24*time.Hour))
 }

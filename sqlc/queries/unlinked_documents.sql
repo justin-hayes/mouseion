@@ -1,0 +1,38 @@
+-- Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
+-- Document link joins to a Book. Every query is scoped to the owner.
+
+-- name: ListUnlinkedDocuments :many
+-- The owner's undismissed pushed Documents with no link, newest push first,
+-- with the metadata the push sent, the Device that pushed and how many of the
+-- owner's Books carry the digest in any content revision. A digest that two or
+-- more Books carry is ambiguous and is left out here; the ambiguity ticket
+-- reads the same count.
+SELECT k.document_digest, k.title, k.authors, k.filename, k.percentage, k.device,
+       d.name AS device_name, k.pushed_at, c.carrying_books
+  FROM kosync_documents k
+  JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
+ CROSS JOIN LATERAL (
+       SELECT count(DISTINCT s.book_id)::int AS carrying_books
+         FROM source_materials s
+         JOIN source_content_revisions r ON r.owner_id = s.owner_id AND r.source_material_id = s.id
+        WHERE s.owner_id = k.owner_id
+          AND r.document_digest = k.document_digest
+          AND s.book_id IS NOT NULL
+       ) c
+ WHERE k.owner_id = sqlc.arg('owner')::uuid
+   AND k.dismissed_at IS NULL
+   AND c.carrying_books < 2
+   AND NOT EXISTS (
+       SELECT 1 FROM document_links l
+        WHERE l.owner_id = k.owner_id AND l.document_digest = k.document_digest)
+ ORDER BY k.pushed_at DESC, k.document_digest;
+
+-- name: LockUndismissedKosyncDocument :one
+-- Locks the owner's pushed, undismissed Document so a push or another link of
+-- the digest waits. No row means nothing to link.
+SELECT document_digest
+  FROM kosync_documents
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND document_digest = sqlc.arg('document')
+   AND dismissed_at IS NULL
+   FOR UPDATE;

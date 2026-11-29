@@ -3,6 +3,7 @@ package fixtures
 // Contract status: contractual. Held to internal/storecontract parity.
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -19,6 +20,9 @@ type kosyncKey struct{ owner, document string }
 type fixtureKosyncDocument struct {
 	progress  domain.KosyncProgress
 	deviceRef string
+	// metadata is the title, authors and filename the pushes sent; a push that
+	// sent none of a field keeps its stored value.
+	metadata domain.KosyncMetadata
 	// dismissed is set when the learner dismissed the Unlinked document; a push
 	// never links a dismissed digest.
 	dismissed bool
@@ -31,13 +35,21 @@ type fixtureKosyncDocument struct {
 func (s *Store) RecordKosyncPush(_ context.Context, owner, deviceID string, push domain.KosyncPush, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.recordKosyncPushLocked(owner, deviceID, push, at)
+	return nil
+}
+
+// recordKosyncPushLocked is RecordKosyncPush for callers holding s.mu.
+func (s *Store) recordKosyncPushLocked(owner, deviceID string, push domain.KosyncPush, at time.Time) {
 	if s.kosyncProgress == nil {
 		s.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{}
 	}
 	key := kosyncKey{owner, push.Document}
-	dismissed := s.kosyncProgress[key].dismissed
+	stored := s.kosyncProgress[key]
+	dismissed := stored.dismissed
 	s.kosyncProgress[key] = fixtureKosyncDocument{
 		dismissed: dismissed,
+		metadata:  mergeKosyncMetadata(stored.metadata, push.Metadata),
 		progress: domain.KosyncProgress{
 			Document: push.Document, Progress: push.Progress, Percentage: push.Percentage,
 			Device: push.Device, DeviceID: push.DeviceID, PushedAt: at,
@@ -46,15 +58,14 @@ func (s *Store) RecordKosyncPush(_ context.Context, owner, deviceID string, push
 	}
 	if book, linked := s.linkedBookLocked(owner, push.Document); linked {
 		s.addPushReportLocked(owner, book, key)
-		return nil
+		return
 	}
 	if dismissed {
-		return nil
+		return
 	}
 	if books := s.booksCarryingDigestLocked(owner, push.Document); len(books) == 1 {
 		s.linkDocumentLocked(owner, push.Document, books[0], domain.LinkAutomatic, at)
 	}
-	return nil
 }
 
 // KosyncProgress returns the owner's last push for the Document digest, or
@@ -96,4 +107,14 @@ func (s *Store) booksCarryingDigestLocked(owner, digest string) []string {
 	}
 	slices.Sort(books)
 	return books
+}
+
+// mergeKosyncMetadata keeps the stored value of every field the push left
+// empty, as the Postgres upsert does.
+func mergeKosyncMetadata(stored, pushed domain.KosyncMetadata) domain.KosyncMetadata {
+	return domain.KosyncMetadata{
+		Title:    cmp.Or(pushed.Title, stored.Title),
+		Authors:  cmp.Or(pushed.Authors, stored.Authors),
+		Filename: cmp.Or(pushed.Filename, stored.Filename),
+	}
 }

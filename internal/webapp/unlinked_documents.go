@@ -1,0 +1,88 @@
+package webapp
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// UnlinkedDocumentStore lists the learner's Unlinked documents and links one
+// to a Book they choose.
+type UnlinkedDocumentStore interface {
+	// ListUnlinkedDocuments lists the owner's undismissed pushed Documents that
+	// no Document link joins to a Book and that at most one of the owner's Books
+	// carries, newest push first.
+	ListUnlinkedDocuments(ctx context.Context, owner string) ([]domain.UnlinkedDocument, error)
+	// LinkUnlinkedDocument links a pushed Document to a Book in the owner's
+	// Reading as a confirmed link. domain.ErrNotFound refuses a Document nobody
+	// pushed or that was dismissed and a Book outside the owner's Reading;
+	// domain.ErrDocumentAlreadyLinked refuses a linked digest.
+	LinkUnlinkedDocument(ctx context.Context, owner, digest, bookID string) error
+}
+
+// shortDigestLength is how much of a Document digest names an untitled
+// document: enough to tell two apart, short enough for a compact layout.
+const shortDigestLength = 8
+
+// untitledDocument heads an Unlinked document whose push sent no title.
+const untitledDocument = "Untitled document"
+
+// UnlinkedDocumentsView is the Unlinked documents section of the Devices page.
+// Books are the Books in Reading a document can be linked to.
+type UnlinkedDocumentsView struct {
+	Rows  []UnlinkedDocumentRow
+	Books []UnlinkedBookOption
+}
+
+// UnlinkedDocumentRow is one Unlinked document as the page shows it.
+type UnlinkedDocumentRow struct {
+	Digest      string
+	Heading     string
+	ShortDigest string
+	// Authors and Filename are empty when the push sent no metadata.
+	Authors    string
+	Percent    string
+	DeviceName string
+	// PushedAt is the last push; Age is how long before the page was served.
+	PushedAt time.Time
+	Age      string
+}
+
+// UnlinkedBookOption is a Book in Reading offered in a Link picker.
+type UnlinkedBookOption struct {
+	ID, Title string
+}
+
+func unlinkedDocumentsView(documents []domain.UnlinkedDocument, books []domain.MyBook, now time.Time) UnlinkedDocumentsView {
+	view := UnlinkedDocumentsView{Rows: make([]UnlinkedDocumentRow, len(documents))}
+	for i, document := range documents {
+		view.Rows[i] = unlinkedDocumentRow(document, now)
+	}
+	if len(documents) > 0 {
+		for _, book := range books {
+			view.Books = append(view.Books, UnlinkedBookOption{ID: book.Book.ID, Title: myBookDisplayTitle(book)})
+		}
+	}
+	return view
+}
+
+func unlinkedDocumentRow(document domain.UnlinkedDocument, now time.Time) UnlinkedDocumentRow {
+	row := UnlinkedDocumentRow{
+		Digest: document.Digest, Heading: document.Title, ShortDigest: shortDigest(document.Digest),
+		Authors: document.Authors, Percent: fmt.Sprintf("%d%%", domain.ReadingPosition{Fraction: document.Percentage}.Percent()),
+		DeviceName: document.DeviceName, PushedAt: document.LastPushedAt, Age: positionAge(document.LastPushedAt, now),
+	}
+	if row.Heading == "" {
+		row.Heading = untitledDocument
+	}
+	return row
+}
+
+func shortDigest(digest string) string {
+	if len(digest) <= shortDigestLength {
+		return digest
+	}
+	return digest[:shortDigestLength]
+}

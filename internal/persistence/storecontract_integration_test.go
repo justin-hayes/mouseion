@@ -105,6 +105,7 @@ func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { ret
 func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *postgresHarness) Positions() storecontract.PositionStore          { return h }
 func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore       { return h }
+func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                     { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
@@ -522,4 +523,12 @@ func (h *postgresHarness) RecordKosyncPush(owner, deviceID string, push domain.K
 
 func (h *postgresHarness) KosyncProgress(owner, document string) (domain.KosyncProgress, error) {
 	return h.store.KosyncProgress(h.ctx, owner, document)
+}
+
+func (h *postgresHarness) ListUnlinkedDocuments(owner string) ([]domain.UnlinkedDocument, error) {
+	return h.store.ListUnlinkedDocuments(h.ctx, owner)
+}
+
+func (h *postgresHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
+	return h.store.LinkUnlinkedDocument(h.ctx, owner, digest, bookID)
 }

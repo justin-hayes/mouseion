@@ -109,6 +109,30 @@ KOReader computes from the file.
 - A push is a signal only (ADR 0143): it changes no Book's workflow disposition,
   Current reading or reading history.
 
+## Unlinked documents
+
+A push for a Document digest that is not linked to a Book (see "Document links"
+in [`reading-workflow.md`](reading-workflow.md#reading-position)) leaves an
+Unlinked document. The Devices page lists them under **Unlinked documents**,
+newest push first, after the Devices. The section is absent when there are none.
+
+- A row shows the title and authors when the push sent metadata, and "Untitled
+  document" with the first 8 characters of the digest when it did not. It shows
+  the last pushed percentage, the Mouseion Device that pushed it and how long
+  ago (a `<time>` with the exact time as its title).
+- A document that more than one of the learner's Books carries (in any content
+  revision, current or superseded) is ambiguous and is not listed here. A
+  dismissed document is not listed either.
+- Each row has a picker over the learner's Books in Reading, Previously read
+  Books included, and a **Link** button (a CSRF-protected POST to
+  `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
+  and records the stored push as the Book's Reading position, at the time of the
+  push. It changes no disposition, Current reading or reading history, so a
+  Previously read Book stays Previously read.
+- A digest links to one Book only. Linking an already linked digest is refused
+  with a message and keeps its link; a Book that is another learner's or is not
+  in Reading, and a digest nothing was pushed for, answer not found.
+
 ## Revoking a Device
 
 Press **Revoke** beside an active Device on the Devices page. Its credential

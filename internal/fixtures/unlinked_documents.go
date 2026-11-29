@@ -1,0 +1,77 @@
+package fixtures
+
+// Contract status: contractual. Held to internal/storecontract parity.
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// ListUnlinkedDocuments lists the owner's undismissed pushed Documents that no
+// Document link joins to a Book and that at most one of the owner's Books
+// carries, newest push first, as the Postgres store does.
+func (s *Store) ListUnlinkedDocuments(_ context.Context, owner string) ([]domain.UnlinkedDocument, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var documents []domain.UnlinkedDocument
+	for key, doc := range s.kosyncProgress {
+		if key.owner != owner || doc.dismissed {
+			continue
+		}
+		if _, linked := s.linkedBookLocked(owner, key.document); linked {
+			continue
+		}
+		carrying := len(s.booksCarryingDigestLocked(owner, key.document))
+		if carrying > 1 {
+			continue
+		}
+		documents = append(documents, domain.UnlinkedDocument{
+			Digest: key.document, Title: doc.metadata.Title, Authors: doc.metadata.Authors, Filename: doc.metadata.Filename,
+			Percentage: doc.progress.Percentage, Device: doc.progress.Device, DeviceName: s.deviceNames[doc.deviceRef],
+			LastPushedAt: doc.progress.PushedAt, CarryingBooks: carrying,
+		})
+	}
+	slices.SortFunc(documents, func(a, b domain.UnlinkedDocument) int {
+		if c := b.LastPushedAt.Compare(a.LastPushedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Digest, b.Digest)
+	})
+	return documents, nil
+}
+
+// LinkUnlinkedDocument links the owner's pushed Document to a Book in their
+// Reading as a confirmed link. A digest nothing was pushed for, a dismissed
+// one and a Book outside the owner's Reading are domain.ErrNotFound; a linked
+// digest is domain.ErrDocumentAlreadyLinked.
+func (s *Store) LinkUnlinkedDocument(_ context.Context, owner, digest, bookID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	doc, pushed := s.kosyncProgress[kosyncKey{owner, digest}]
+	if !pushed || doc.dismissed || !s.inReadingLocked(owner, bookID) {
+		return domain.ErrNotFound
+	}
+	if _, linked := s.linkedBookLocked(owner, digest); linked {
+		return domain.ErrDocumentAlreadyLinked
+	}
+	s.linkDocumentLocked(owner, digest, bookID, domain.LinkConfirmed, time.Now().UTC())
+	return nil
+}
+
+// SeedUnlinkedDocument stores a push from a Device named deviceName as the
+// owner's progress for its digest, for browser scenarios. It links nothing
+// itself; the digest is Unlinked unless a Book carries it.
+func (s *Store) SeedUnlinkedDocument(owner, deviceName string, push domain.KosyncPush, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.deviceNames == nil {
+		s.deviceNames = map[string]string{}
+	}
+	deviceID := "seeded-device-" + deviceName
+	s.deviceNames[deviceID] = deviceName
+	s.recordKosyncPushLocked(owner, deviceID, push, at)
+}
