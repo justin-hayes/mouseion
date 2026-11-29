@@ -9,7 +9,8 @@ FROM book_cover_states
 WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book');
 
 -- name: GetBookCoverResource :one
--- A pushed cover is preferred over the selected Catalog entry's image.
+-- A pushed cover is preferred over the selected Catalog entry's image; a pushed
+-- Book never reads a Catalog entry's image (ADR 0144).
 SELECT owner_id, book_id, media_type, content_hash, width, height, bytes
 FROM (
     SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, p.media_type::text AS media_type,
@@ -25,6 +26,7 @@ FROM (
      AND c.entry_identifier = bc.selected_source_identifier
      AND c.state = 'available'
     WHERE bc.owner_id = sqlc.arg('owner') AND bc.book_id = sqlc.arg('book')
+      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
 ) AS covers
 ORDER BY priority
 LIMIT 1;
@@ -48,6 +50,7 @@ FROM (
      AND c.entry_identifier = bc.selected_source_identifier
      AND c.state = 'available'
     WHERE bc.owner_id = sqlc.arg('owner') AND bc.book_id = sqlc.arg('book')
+      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
 ) AS covers
 ORDER BY priority
 LIMIT 1;
@@ -113,6 +116,7 @@ JOIN catalog_entry_covers AS c
 WHERE a.owner_id = sqlc.arg('owner')
   AND a.book_id = ANY (sqlc.arg('book_ids')::uuid[])
   AND a.namespace = 'source_identifier'
+  AND NOT EXISTS (SELECT 1 FROM book_push_provenance AS p WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id)
   AND NOT EXISTS (
       SELECT 1
       FROM catalogue_entries AS e

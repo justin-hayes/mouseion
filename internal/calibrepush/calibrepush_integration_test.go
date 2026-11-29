@@ -1110,3 +1110,21 @@ func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *
 	assert.Equal(t, bookID, goal.BookID)
 	assert.Len(t, f.jobs.submitted, 1)
 }
+
+func TestAddingACatalogEntryForAPushedCalibreBookReachesThatBook(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	pushed := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, pushed.BookID))
+
+	added := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+strings.ToUpper(uuidOne))
+
+	assert.Equal(t, pushed.BookID, added, "Add reaches the pushed Book")
+	_, books := f.aliasCount(t)
+	assert.Equal(t, 1, books, "no second Book")
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, pushed.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, "Faust", book.Book.Title, "pushes keep owning the title")
+	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	assert.Equal(t, pushed.BookID, again.BookID)
+}

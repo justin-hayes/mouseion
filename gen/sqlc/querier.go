@@ -146,7 +146,8 @@ type Querier interface {
 	// live in catalog_entry_covers. Cover bytes are read only by the authenticated
 	// cover endpoint; every other projection is byte-free.
 	GetBookCover(ctx context.Context, arg GetBookCoverParams) (GetBookCoverRow, error)
-	// A pushed cover is preferred over the selected Catalog entry's image.
+	// A pushed cover is preferred over the selected Catalog entry's image; a pushed
+	// Book never reads a Catalog entry's image (ADR 0144).
 	GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error)
 	// Book dispositions are owner-scoped learner intent. Legacy workflow
 	// mutations synchronize this row until the Journey cutover is complete.
