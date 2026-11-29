@@ -132,7 +132,7 @@ SELECT DISTINCT k.book_id::text AS book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE l.owner_id = sqlc.arg('owner')::uuid AND l.document_digest = ANY(sqlc.arg('digests')::text[])
    AND (r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id)
- ORDER BY k.book_id;
+ ORDER BY 1;
 
 -- name: ListBooksWithLookupsToResolve :many
 -- The Books with a linked Lookup that has no resolution against the Book's
@@ -143,4 +143,4 @@ SELECT DISTINCT k.owner_id::text AS owner_id, k.book_id::text AS book_id
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id
- ORDER BY k.owner_id, k.book_id;
+ ORDER BY 1, 2;

@@ -14,6 +14,7 @@ import (
 type fixtureLookup struct {
 	owner, deviceID string
 	lookup          domain.Lookup
+	resolution      domain.LookupResolution
 }
 
 // RecordLookups stores the batch's Lookups as the Postgres store does: one
@@ -52,7 +53,7 @@ func (s *Store) BookLookups(_ context.Context, owner, bookID string, offset, lim
 	var all []domain.BookLookup
 	for _, stored := range s.lookups {
 		if book, linked := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner == owner && linked && book == bookID {
-			all = append(all, domain.BookLookup{Lookup: stored.lookup, DeviceName: s.deviceNames[stored.deviceID]})
+			all = append(all, domain.BookLookup{Lookup: stored.lookup, DeviceName: s.deviceNames[stored.deviceID], Resolution: stored.resolution})
 		}
 	}
 	slices.SortStableFunc(all, func(a, b domain.BookLookup) int { return b.LookedUpAt.Compare(a.LookedUpAt) })
@@ -82,5 +83,62 @@ func (s *Store) SeedBookLookups(owner, bookID, digest, deviceName string, lookup
 	for _, l := range lookups {
 		l.Digest = digest
 		s.lookups = append(s.lookups, fixtureLookup{owner: owner, deviceID: deviceID, lookup: l})
+	}
+}
+
+// ResolveBookLookups resolves the Book's Lookups that are not resolved yet, as
+// the Postgres store does where the fixtures can: a Book with no text or no
+// analysis leaves them unresolved for that reason, and a context found in no
+// unit or in several leaves them not found or ambiguous. The fixtures hold no
+// analysed words, so a context found once is not found either, unless the
+// resolution was seeded.
+func (s *Store) ResolveBookLookups(_ context.Context, owner, bookID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	book, err := s.bookDetailLocked(owner, bookID)
+	if err != nil {
+		return err
+	}
+	var units []*domain.LookupText
+	for _, seeded := range s.bookTexts {
+		if seeded.owner == owner && seeded.bookID == bookID {
+			for _, unit := range seeded.units {
+				units = append(units, domain.NewLookupText(unit.Text))
+			}
+		}
+	}
+	for i, stored := range s.lookups {
+		if book, linked := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner != owner || !linked || book != bookID || stored.resolution.Resolved {
+			continue
+		}
+		reason := domain.LookupNotFound
+		switch {
+		case book.Acquired == nil:
+			reason = domain.LookupNoText
+		case !book.Classification().AnalysisInEffect():
+			reason = domain.LookupNoAnalysis
+		default:
+			matches := 0
+			for _, unit := range units {
+				matches += len(unit.Matches(stored.lookup.ContextBefore, stored.lookup.Surface(), stored.lookup.ContextAfter))
+			}
+			if matches > 1 {
+				reason = domain.LookupAmbiguous
+			}
+		}
+		s.lookups[i].resolution = domain.LookupResolution{Tried: true, Reason: reason}
+	}
+	return nil
+}
+
+// SeedLookupResolution stores the resolution of the owner's Lookup, as the
+// resolve job would, for browser scenarios.
+func (s *Store) SeedLookupResolution(owner, digest, word string, lookedUpAt time.Time, resolution domain.LookupResolution) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, stored := range s.lookups {
+		if stored.owner == owner && stored.lookup.Digest == digest && stored.lookup.Word == word && stored.lookup.LookedUpAt.Equal(lookedUpAt) {
+			s.lookups[i].resolution = resolution
+		}
 	}
 }

@@ -345,7 +345,7 @@ SELECT DISTINCT k.owner_id::text AS owner_id, k.book_id::text AS book_id
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id
- ORDER BY k.owner_id, k.book_id
+ ORDER BY 1, 2
 `
 
 type ListBooksWithLookupsToResolveRow struct {
@@ -383,7 +383,7 @@ SELECT DISTINCT k.book_id::text AS book_id
   LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
  WHERE l.owner_id = $1::uuid AND l.document_digest = ANY($2::text[])
    AND (r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id)
- ORDER BY k.book_id
+ ORDER BY 1
 `
 
 type ListBooksWithLookupsToResolveOfDigestsParams struct {
