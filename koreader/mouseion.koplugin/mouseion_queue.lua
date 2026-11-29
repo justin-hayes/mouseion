@@ -24,6 +24,19 @@ function Queue:push(event)
     self.store:flush()
 end
 
+--- Appends several events with one write of the file.
+function Queue:pushAll(new)
+    if #new == 0 then
+        return
+    end
+    local all = events(self)
+    for _, event in ipairs(new) do
+        table.insert(all, event)
+    end
+    self.store:saveSetting("events", all)
+    self.store:flush()
+end
+
 --- How many events are waiting.
 function Queue:count()
     return #events(self)

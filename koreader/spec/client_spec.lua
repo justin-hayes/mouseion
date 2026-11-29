@@ -41,6 +41,13 @@ describe("Client:checkConnection", function()
         assert.equals(Client.UNREACHABLE, (client:checkConnection()))
     end)
 
+    it("reports an unreachable server on a 200 that is not Mouseion's answer", function()
+        for _, body in ipairs({ "<html>Sign in to the Wi-Fi</html>", "{}", '{"expected_version":7}', "" }) do
+            stubs.response = { code = 200, body = body }
+            assert.equals(Client.UNREACHABLE, (client:checkConnection()), body)
+        end
+    end)
+
     it("reports an unreachable server on any other status", function()
         stubs.response = { code = 502, body = "bad gateway" }
         assert.equals(Client.UNREACHABLE, (client:checkConnection()))

@@ -245,4 +245,37 @@ describe("capturing and sending Lookups", function()
             assert.equals(0, plugin.queue:count())
         end)
     end)
+
+    describe("the malformed contract fixture", function()
+        local malformed = fixture("lookups_malformed")
+
+        it("holds a Lookup the plugin never builds: a digest that is not 32 hex characters", function()
+            local ui = reader("/books/faust.epub", FAUST)
+            install(ui)
+            ui.select("Gelehrte", "a", "b")
+            plugin:onWordLookedUp("Gelehrte")
+            for _, event in ipairs(plugin.queue:peek(10)) do
+                assert.matches("^%x+$", event.digest)
+                assert.equals(32, #event.digest)
+            end
+
+            local refused = 0
+            for _, lookup in ipairs(malformed.request.lookups) do
+                if not (lookup.digest:match("^%x+$") and #lookup.digest == 32) then refused = refused + 1 end
+            end
+            assert.equals(1, refused)
+        end)
+
+        it("is refused with Mouseion's error envelope, which the plugin drops for good", function()
+            install(reader("/books/faust.epub", FAUST))
+            assert.equals(400, malformed.status)
+            assert.is_number(malformed.answer.code)
+            assert.is_string(malformed.answer.message)
+            stubs.response = { code = malformed.status, body = json.encode(malformed.answer) }
+
+            local outcome = plugin.client:sendLookups(malformed.request)
+
+            assert.equals("rejected", outcome)
+        end)
+    end)
 end)
