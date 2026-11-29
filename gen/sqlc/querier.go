@@ -107,6 +107,9 @@ type Querier interface {
 	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
 	DeleteOccurrenceLemmaCorrection(ctx context.Context, arg DeleteOccurrenceLemmaCorrectionParams) (int64, error)
 	DeleteOpdsConnection(ctx context.Context, arg DeleteOpdsConnectionParams) (int64, error)
+	// Deletes one progress_sync report of the owner's Book, the replaced latest
+	// report of a thinned push. A manual report is never deleted here.
+	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
@@ -615,6 +618,9 @@ type Querier interface {
 	// a single transaction: upsert everything it saw, then delete what the
 	// complete run did not see. Ownership is checked through the connection.
 	LockCatalogueIndexConnection(ctx context.Context, arg LockCatalogueIndexConnectionParams) (string, error)
+	// The Book's latest report, locked so a concurrent push cannot replace the
+	// same one; the push path reads it to decide whether to replace it.
+	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
 	LockOpdsConnection(ctx context.Context, arg LockOpdsConnectionParams) (string, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)

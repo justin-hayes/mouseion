@@ -20,6 +20,9 @@ type KosyncProgressStore interface {
 	// KosyncProgress returns the owner's last push for the Document digest, or
 	// the adapter's not-found error (domain.ErrNotFound) when none was pushed.
 	KosyncProgress(owner, document string) (domain.KosyncProgress, error)
+	// PositionReportCount is the number of Position reports of the owner's Book,
+	// counting the ones the Reading position hides.
+	PositionReportCount(t *testing.T, owner, bookID string) int
 }
 
 const kosyncDigest = "0123456789abcdef0123456789abcdef"
