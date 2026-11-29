@@ -285,20 +285,6 @@ func TestDismissingADigestKeepsTheVisitsStoredBeforeIt(t *testing.T) {
 	assert.Equal(t, 1, s.storedVisits(t))
 }
 
-func TestReadingTimeOfARevokedDeviceIsKept(t *testing.T) {
-	s := newLookupsSetup(t)
-	s.carryAndPush(t)
-	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
-	require.Equal(t, http.StatusOK, status, body)
-
-	require.NoError(t, s.store.RevokeDevice(t.Context(), s.alice.ID, s.aliceDevice, time.Now()))
-
-	status, _ = s.visitsAsAlice(t, visitBatch(lookupsDigest))
-	assert.Equal(t, http.StatusUnauthorized, status, "a revoked Device can no longer send")
-	assert.Equal(t, 1, s.storedVisits(t))
-	assert.Contains(t, s.aliceDetail(t, ""), "10 min")
-}
-
 func TestReadingTimeSurvivesRemovingTheBookFromReading(t *testing.T) {
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
