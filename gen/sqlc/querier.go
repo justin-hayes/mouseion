@@ -37,6 +37,8 @@ type Querier interface {
 	// Remove refuses the Book a reading is on. A Book can be current in more than
 	// one study language, so this deliberately ignores the language.
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
+	// Whether the Book is the learner's Current reading in a language other than the given one.
+	BookIsCurrentReadingInOtherLanguage(ctx context.Context, arg BookIsCurrentReadingInOtherLanguageParams) (bool, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
 	CatalogueIndexBackfillBlocked(ctx context.Context) (bool, error)
 	// Replaces the Book of the language's current reading.

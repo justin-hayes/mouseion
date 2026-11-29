@@ -49,7 +49,7 @@ func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) 
 	require.Equal(t, http.StatusOK, before.Code)
 	require.Equal(t, []byte("entry cover"), before.Body.Bytes())
 
-	require.NoError(t, store.SaveBookPushedCover(ctx, alice.ID, book.ID, domain.PushedCover{MediaType: "image/jpeg", ContentHash: "pushed-v1", Bytes: []byte("pushed cover"), Width: 40, Height: 60}))
+	require.NoError(t, savePushedCover(ctx, store, alice.ID, book.ID, domain.PushedCover{MediaType: "image/jpeg", ContentHash: "pushed-v1", Bytes: []byte("pushed cover"), Width: 40, Height: 60}))
 
 	t.Run("the endpoint serves the pushed cover", func(t *testing.T) {
 		served := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
@@ -71,7 +71,7 @@ func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) 
 		assert.Equal(t, http.StatusNotFound, perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, bobCookies).Code)
 	})
 	t.Run("a later cover replaces it", func(t *testing.T) {
-		require.NoError(t, store.SaveBookPushedCover(ctx, alice.ID, book.ID, domain.PushedCover{MediaType: "image/png", ContentHash: "pushed-v2", Bytes: []byte("newer cover"), Width: 10, Height: 20}))
+		require.NoError(t, savePushedCover(ctx, store, alice.ID, book.ID, domain.PushedCover{MediaType: "image/png", ContentHash: "pushed-v2", Bytes: []byte("newer cover"), Width: 10, Height: 20}))
 		served := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
 		assert.Equal(t, []byte("newer cover"), served.Body.Bytes())
 		detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
@@ -82,4 +82,13 @@ func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) 
 		require.NoError(t, store.RemoveBookFromMyBooks(ctx, alice.ID, book.ID))
 		assert.Equal(t, http.StatusNotFound, perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies).Code)
 	})
+}
+
+// savePushedCover stores a Book's pushed cover as a push would.
+func savePushedCover(ctx context.Context, store *persistence.PostgresStore, owner, bookID string, cover domain.PushedCover) error {
+	_, err := store.Pool().Exec(ctx, `INSERT INTO book_pushed_covers (owner_id, book_id, media_type, width, height, content_hash, bytes)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (owner_id, book_id) DO UPDATE SET media_type = EXCLUDED.media_type, width = EXCLUDED.width, height = EXCLUDED.height, content_hash = EXCLUDED.content_hash, bytes = EXCLUDED.bytes`,
+		owner, bookID, cover.MediaType, cover.Width, cover.Height, cover.ContentHash, cover.Bytes)
+	return err
 }

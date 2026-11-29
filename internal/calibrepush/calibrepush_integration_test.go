@@ -854,7 +854,7 @@ func TestARepeatPushRestoresARemovedBookAsToReadWithItsHistory(t *testing.T) {
 
 	second := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 
-	assert.Equal(t, "restored", second.Result)
+	assert.Equal(t, "updated", second.Result, "the Book already holds the file, so restoring it is an update")
 	assert.Equal(t, first.BookID, second.BookID)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
@@ -933,7 +933,7 @@ func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
 
 	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
 
-	assert.Equal(t, "restored", second.Result)
+	assert.Equal(t, "updated", second.Result, "the Book already holds the file")
 	assert.Equal(t, first.BookID, second.BookID)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
@@ -1127,4 +1127,112 @@ func TestAddingACatalogEntryForAPushedCalibreBookReachesThatBook(t *testing.T) {
 	assert.Equal(t, "Faust", book.Book.Title, "pushes keep owning the title")
 	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	assert.Equal(t, pushed.BookID, again.BookID)
+}
+
+func TestRestoringAPreparedBookWithItsOwnFileIsUpdatedAndStartsNoJob(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	f.prepare(t, first.BookID)
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
+	jobs := len(f.jobs.submitted)
+
+	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, "updated", again.Result)
+	assert.Len(t, f.jobs.submitted, jobs, "an already-prepared Book gets no job")
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.BookDispositionToRead, book.Disposition, "the Book is restored")
+
+	retry := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	assert.Equal(t, "unchanged", retry.Result, "a retry with nothing changed")
+}
+
+func TestARemovedNeverPreparedBookPushedWithItsOwnFileIsStillPrepared(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
+	jobs := len(f.jobs.submitted)
+
+	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, "updated", again.Result)
+	assert.Len(t, f.jobs.submitted, jobs+1, "a never-prepared Book is not stranded")
+}
+
+func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsRefusedAndChangesNothing(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 300, 300)})
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	bookID := decode(t, first).BookID
+	f.prepare(t, bookID)
+	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, bookID)
+	require.NoError(t, err)
+	coverBefore, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	changed := goodMetadata(uuidOne)
+	changed["languages"] = []string{"ita"}
+	changed["title"] = "Faust, tradotto"
+	other := f.otherEPUB(t, "epub3-main-text")
+	filesBefore := libraryFilesOnDisk(t, f.libraryDir)
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: other, cover: pushCoverImage(t, 100, 100)})
+
+	require.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+	assert.Equal(t, "language_changed_current", decode(t, response).Reason)
+	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, bookID, goal.BookID, "the Current reading stays")
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, "Faust", book.Book.Title)
+	assert.Equal(t, "de", book.Book.LanguageTag)
+	assert.False(t, book.HasPendingLibraryFile, "the new file is not kept as pending")
+	assert.Equal(t, filesBefore, libraryFilesOnDisk(t, f.libraryDir), "the refused file is not kept")
+	coverAfter, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, coverBefore.ContentHash, coverAfter.ContentHash, "a refused push changes no cover")
+
+	// The same language still applies, and a Book that is not the Current
+	// reading takes the language change.
+	_, err = f.store.Pool().Exec(ctx, `DELETE FROM primary_goals WHERE owner_id = $1`, f.alice.ID)
+	require.NoError(t, err)
+	applied := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: f.epub})
+	require.Equal(t, http.StatusOK, applied.Code, applied.Body.String())
+}
+
+func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	f.service.MaxEPUBBytes = int64(len(f.epub)) - 1
+	server := httptest.NewServer(f.handler)
+	t.Cleanup(server.Close)
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	metadata, err := writer.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="metadata"`}, "Content-Type": {"application/json"}})
+	require.NoError(t, err)
+	require.NoError(t, json.NewEncoder(metadata).Encode(goodMetadata(uuidTwo)))
+	part, err := writer.CreateFormFile("epub", "book.epub")
+	require.NoError(t, err)
+	_, err = part.Write(f.epub)
+	require.NoError(t, err)
+	_, err = part.Write(bytes.Repeat([]byte{0}, 4<<20)) // well past the limit, still within the body bound
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+webauth.CalibrePrefix+"/books", &body)
+	require.NoError(t, err)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	request.Header.Set("X-Auth-User", f.aliceShelf.Library.Username)
+	request.Header.Set("X-Auth-Key", f.aliceShelf.Password)
+
+	response, err := server.Client().Do(request)
+
+	require.NoError(t, err, "the client reads the answer instead of a reset")
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusUnprocessableEntity, response.StatusCode)
+	var answer pushAnswer
+	require.NoError(t, json.NewDecoder(response.Body).Decode(&answer))
+	assert.Equal(t, "file_too_large", answer.Reason)
 }

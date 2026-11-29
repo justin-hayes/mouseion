@@ -4,12 +4,14 @@ package persistence
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -336,7 +338,7 @@ func TestAPushedBookShowsNoCatalogCoverItSelectedBeforeThePush(t *testing.T) {
 	f.save(connection.ID, "entry", generation.Add(CatalogEntryCoverFence), "later-catalog-image")
 	assert.Equal(t, "none", f.state(book), "a later sync's cover does not appear")
 
-	require.NoError(t, f.store.SaveBookPushedCover(f.ctx, f.owner, book, domain.PushedCover{MediaType: "image/png", ContentHash: "h", Bytes: []byte("pushed"), Width: 2, Height: 3}))
+	require.NoError(t, savePushedCover(f.ctx, f.store.queries(), f.owner, book, &domain.PushedCover{MediaType: "image/png", ContentHash: "h", Bytes: []byte("pushed"), Width: 2, Height: 3}))
 	assert.Equal(t, "available", f.state(book))
 	assert.Equal(t, "pushed", f.bytes(book))
 }
@@ -348,19 +350,19 @@ func TestTheCatalogUUIDLookupUsesAnIndex(t *testing.T) {
 	ctx := f.ctx
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
 	_, err = tx.Exec(ctx, `SET LOCAL enable_seqscan = off`)
 	require.NoError(t, err)
-	var plan string
+	var plan strings.Builder
 	rows, err := tx.Query(ctx, `EXPLAIN SELECT book_id FROM book_aliases
  WHERE owner_id = $1 AND alias_type = 'catalog_entry' AND namespace = 'source_identifier' AND lower(value) = 'urn:uuid:' || $2::text`, f.owner, "11111111-2222-3333-4444-555555555555")
 	require.NoError(t, err)
 	for rows.Next() {
 		var line string
 		require.NoError(t, rows.Scan(&line))
-		plan += line + "\n"
+		plan.WriteString(line + "\n")
 	}
 	rows.Close()
 	require.NoError(t, rows.Err())
-	assert.Contains(t, plan, "book_aliases_catalogue_entry_lower_value")
+	assert.Contains(t, plan.String(), "book_aliases_catalogue_entry_lower_value")
 }

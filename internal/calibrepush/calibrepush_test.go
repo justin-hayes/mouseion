@@ -44,10 +44,9 @@ func (oneLibrary) AuthenticateCalibreLibrary(_ context.Context, username, key st
 // fakeStore records pushes and fails where told.
 type fakeStore struct {
 	result                         domain.CalibrePushResult
-	pushErr, detailErr, coverErr   error
+	pushErr, detailErr             error
 	referencedErr                  error
 	pushes                         []domain.CalibrePushBook
-	covers                         int
 	detail                         domain.MyBook
 	referencedCalls, detailedCalls int
 }
@@ -65,11 +64,6 @@ func (s *fakeStore) GetBookDetail(context.Context, string, string) (domain.MyBoo
 func (s *fakeStore) LibraryFileReferenced(context.Context, string) (bool, error) {
 	s.referencedCalls++
 	return false, s.referencedErr
-}
-
-func (s *fakeStore) SaveBookPushedCover(context.Context, string, string, domain.PushedCover) error {
-	s.covers++
-	return s.coverErr
 }
 
 type fakePreparer struct {
@@ -284,6 +278,17 @@ func TestAPushAnswersServerErrorsWithoutLeavingItsFile(t *testing.T) {
 		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
 		assert.Equal(t, "ambiguous_book", decodeAnswer(t, w)["reason"])
 	})
+
+	t.Run("a language change of a Current reading", func(t *testing.T) {
+		f := newUnitFixture(t)
+		f.store.pushErr = domain.ErrCalibreLanguageChangedCurrent
+
+		w := f.send(t, metadataPart(t, nil), epub)
+		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+		assert.Equal(t, "language_changed_current", decodeAnswer(t, w)["reason"])
+		assert.Zero(t, f.preparer.prepared)
+		assert.Empty(t, keptFiles(t, f.files))
+	})
 }
 
 func keptFiles(t *testing.T, root string) []string {
@@ -302,16 +307,16 @@ func TestAnAcceptedPushSurvivesFailuresAfterItIsRecorded(t *testing.T) {
 	epub := part{"epub", unitEPUB(t, "mimetype")}
 	cover := part{"cover", unitCover(t)}
 
-	t.Run("the cover, the Book and the preparation", func(t *testing.T) {
+	t.Run("the Book and the preparation", func(t *testing.T) {
 		f := newUnitFixture(t)
-		f.store.coverErr = errors.New("cover store down")
 		f.store.detailErr = errors.New("detail down")
 
 		w := f.send(t, metadataPart(t, nil), epub, cover, part{"cover", []byte("ignored repeat")}, part{"note", []byte("ignored")})
 
 		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		assert.Equal(t, "added", decodeAnswer(t, w)["result"])
-		assert.Equal(t, 1, f.store.covers, "only the first cover part is kept")
+		require.Len(t, f.store.pushes, 1)
+		assert.NotNil(t, f.store.pushes[0].Cover, "the first cover part is kept")
 		assert.Equal(t, 1, f.store.detailedCalls)
 		assert.Zero(t, f.preparer.prepared)
 	})
@@ -337,6 +342,7 @@ func TestAnAcceptedPushSurvivesFailuresAfterItIsRecorded(t *testing.T) {
 		f := newUnitFixture(t)
 
 		assert.Equal(t, http.StatusOK, f.send(t, metadataPart(t, nil), epub, part{"cover", []byte("not an image")}).Code)
-		assert.Zero(t, f.store.covers)
+		require.Len(t, f.store.pushes, 1)
+		assert.Nil(t, f.store.pushes[0].Cover)
 	})
 }
