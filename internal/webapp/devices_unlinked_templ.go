@@ -10,8 +10,8 @@ import templruntime "github.com/a-h/templ/runtime"
 
 import "time"
 
-// UnlinkedDocumentsSection lists the documents a Device pushed progress for
-// that are not linked to a Book, each with a picker over the Books in Reading
+// UnlinkedDocumentsSection lists the documents a Device pushed progress for or
+// the KOReader plugin registered that are not linked to a Book, each with a picker over the Books in Reading
 // and a Link button. Nothing is shown when there are none.
 func UnlinkedDocumentsSection(view UnlinkedDocumentsView, csrf string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -35,7 +35,7 @@ func UnlinkedDocumentsSection(view UnlinkedDocumentsView, csrf string) templ.Com
 		}
 		ctx = templ.ClearChildren(ctx)
 		if len(view.Rows) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section id=\"unlinked-documents\" aria-labelledby=\"unlinked-documents-heading\"><h2 id=\"unlinked-documents-heading\">Unlinked documents</h2><p>KOReader sent progress for these documents, but no Book of yours matches them yet. Link one to a Book to see its position there.</p><div class=\"catalog-list\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section id=\"unlinked-documents\" aria-labelledby=\"unlinked-documents-heading\"><h2 id=\"unlinked-documents-heading\">Unlinked documents</h2><p>KOReader reported these documents, but no Book of yours matches them yet. Link one to a Book to see its position and Lookups there.</p><div class=\"catalog-list\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

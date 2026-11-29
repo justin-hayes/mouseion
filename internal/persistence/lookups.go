@@ -3,6 +3,8 @@ package persistence
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
@@ -23,7 +25,9 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	for _, document := range batch.Documents {
+	// Registered in digest order, so two batches that overlap lock rows alike.
+	documents := slices.SortedFunc(slices.Values(batch.Documents), func(a, b domain.LookupDocument) int { return strings.Compare(a.Digest, b.Digest) })
+	for _, document := range documents {
 		if err := registerPluginDocument(ctx, q, ownerID, deviceID, document); err != nil {
 			return domain.LookupReceipt{}, err
 		}

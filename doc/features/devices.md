@@ -212,7 +212,7 @@ newest push first, after the Devices. The section is absent when there are none.
   Previously read Book stays Previously read.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
-  in Reading, and a digest nothing was pushed for, answer not found.
+  in Reading, and a digest Mouseion has not seen, answer not found.
 - Each row also has a **Dismiss** button (a CSRF-protected POST to
   `/devices/documents/<digest>/dismiss`) that removes the document from the list
   with a notice. Dismissing marks the stored row; it deletes nothing. KOReader's
