@@ -212,7 +212,7 @@ count.
   last accepted batch, and a batch sent twice records each visit once, so years
   of earlier reading reach Mouseion without duplicates. The backfill waits for a
   readable statistics database and tries again on a later connection otherwise.
-- **Reset on the device.** Before each read the plugin checks that the row at its
+- **Reset on the device.** Before each send the plugin checks that the row at its
   cursor (rowid, digest, page and start) is still there. If the learner reset or
   deleted statistics in KOReader and the row is gone or another row reuses its
   rowid, the plugin starts again from rowid 0 and sends everything it finds; the

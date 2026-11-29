@@ -332,6 +332,18 @@ describe("sending KOReader's statistics", function()
             assert.equals(2, #sentVisits())
         end)
 
+        it("keeps the cursor when the database cannot be read", function()
+            statisticsDatabase()
+            visit(1, 1, 1789000000, 30)
+            connect()
+            stubs.response = { code = 200, body = ACCEPTED }
+            plugin:flushStatistics(true)
+            os.remove(db_path)
+
+            assert.is_nil(plugin:flushStatistics(true))
+            assert.equals(1, cursor().rowid)
+        end)
+
         it("sends a row KOReader wrote late, with an older start behind a higher rowid", function()
             statisticsDatabase()
             connect()
