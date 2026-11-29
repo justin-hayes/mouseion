@@ -16,7 +16,7 @@ test.describe('Devices', () => {
     await expect(page).toHaveURL(/\/devices$/);
     await expect(page.getByText('No devices yet')).toBeVisible();
 
-    await page.getByLabel('Name').fill('Palma');
+    await page.getByLabel('Device name').fill('Palma');
     await page.getByRole('button', { name: 'Add device' }).click();
 
     await expect(page.getByText('This password will not be shown again')).toBeVisible();
@@ -36,7 +36,7 @@ test.describe('Devices', () => {
   test('revokes a Device and keeps it listed as revoked', async ({ page }) => {
     await signIn(page);
     await page.goto('/devices');
-    await page.getByLabel('Name').fill('Kobo');
+    await page.getByLabel('Device name').fill('Kobo');
     await page.getByRole('button', { name: 'Add device' }).click();
     const username = (await page.locator('#device-username').textContent()) ?? '';
 
@@ -49,5 +49,28 @@ test.describe('Devices', () => {
     const revoked = page.locator('article.catalog-record').filter({ hasText: username });
     await expect(revoked.getByText('Revoked', { exact: true })).toBeVisible();
     await expect(revoked.getByRole('button', { name: /Revoke/ })).toHaveCount(0);
+  });
+
+  test('adds a Calibre library and shows its credential once', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/devices');
+    await expect(page.getByText('No Calibre libraries yet')).toBeVisible();
+
+    await page.getByLabel('Calibre library name').fill('Home library');
+    await page.getByRole('button', { name: 'Add Calibre library' }).click();
+
+    const credential = page.locator('#calibre-credential');
+    await expect(credential.getByText('This password will not be shown again')).toBeVisible();
+    const username = (await page.locator('#calibre-username').textContent()) ?? '';
+    const password = (await page.locator('#calibre-password').textContent()) ?? '';
+    expect(username).toMatch(/^home-library-[a-z0-9]{4}$/);
+    expect(password).toMatch(/^([a-z0-9]{4}-){3}[a-z0-9]{4}$/);
+    await expect(page.locator('#calibre-address')).toHaveText(/^http:\/\/.+/);
+    await expect(page.locator('#device-credential')).toHaveCount(0);
+
+    await page.goto('/devices');
+    const record = page.locator('article.catalog-record').filter({ hasText: username });
+    await expect(record.getByText('Last push: Never')).toBeVisible();
+    await expect(page.getByText(password)).toHaveCount(0);
   });
 });

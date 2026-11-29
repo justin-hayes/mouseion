@@ -52,7 +52,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 				<ol><li>Open Settings, then Progress sync.</li><li>Choose Custom sync server and enter the server address above.</li><li>Choose Login and enter the username and password above.</li></ol>
 			</article>
 		}
-		<article id="add-device"><h2>Add device</h2><form class="device-form" method="post" action="/devices"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Name<input class="input" name="name" value={ view.Name } maxlength="60" required/></label></div><button class="button" type="submit">Add device</button></form></article>
+		<article id="add-device"><h2>Add device</h2><form class="device-form" method="post" action="/devices"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Device name<input class="input" name="name" value={ view.Name } maxlength="60" required/></label></div><button class="button" type="submit">Add device</button></form></article>
 		if len(view.Devices) == 0 {
 			@EmptyState("No devices yet", "Add a device to get a username and password for it.")
 		} else {
@@ -92,7 +92,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 				</dl>
 			</article>
 		}
-		<article id="add-calibre-library"><h3>Add Calibre library</h3><form class="device-form" method="post" action="/devices/calibre-libraries"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Name<input class="input" name="name" value={ view.CalibreName } maxlength="60" required/></label></div><button class="button" type="submit">Add Calibre library</button></form></article>
+		<article id="add-calibre-library"><h3>Add Calibre library</h3><form class="device-form" method="post" action="/devices/calibre-libraries"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Calibre library name<input class="input" name="name" value={ view.CalibreName } maxlength="60" required/></label></div><button class="button" type="submit">Add Calibre library</button></form></article>
 		if len(view.CalibreLibraries) == 0 {
 			@EmptyState("No Calibre libraries yet", "Add a Calibre library to get a username and password for the plugin.")
 		} else {
