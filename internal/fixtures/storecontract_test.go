@@ -446,3 +446,7 @@ func (h *contractHarness) RecordKosyncPush(owner, deviceID string, push domain.K
 func (h *contractHarness) KosyncProgress(owner, document string) (domain.KosyncProgress, error) {
 	return h.store.KosyncProgress(context.Background(), owner, document)
 }
+
+func (h *contractHarness) PositionReportCount(_ *testing.T, owner, bookID string) int {
+	return h.store.PositionReportCount(owner, bookID)
+}

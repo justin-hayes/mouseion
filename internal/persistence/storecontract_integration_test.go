@@ -523,3 +523,10 @@ func (h *postgresHarness) RecordKosyncPush(owner, deviceID string, push domain.K
 func (h *postgresHarness) KosyncProgress(owner, document string) (domain.KosyncProgress, error) {
 	return h.store.KosyncProgress(h.ctx, owner, document)
 }
+
+func (h *postgresHarness) PositionReportCount(t *testing.T, owner, bookID string) int {
+	t.Helper()
+	var count int
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id = $1 AND book_id = $2`, owner, bookID).Scan(&count))
+	return count
+}

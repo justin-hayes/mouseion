@@ -83,7 +83,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		assert.NotContains(t, page, "linked by you")
 	})
 
-	t.Run("a later push adds a report and the learner's own entry keeps its Undo", func(t *testing.T) {
+	t.Run("a later push within the window replaces the report and the learner's own entry keeps its Undo", func(t *testing.T) {
 		push("/body/DocFragment[5]/body/p.0", "0.6")
 		assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String(), "<strong>60%</strong>")
 		reports := func() int {
@@ -91,7 +91,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 			require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync'`, alice.ID, book.ID).Scan(&n))
 			return n
 		}
-		assert.Equal(t, 2, reports())
+		assert.Equal(t, 1, reports(), "the second push thinned the first away")
 		var stored []string
 		rows, err := store.Pool().Query(ctx, `SELECT progress FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync' ORDER BY id`, alice.ID, book.ID)
 		require.NoError(t, err)
@@ -101,7 +101,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 			stored = append(stored, progress)
 		}
 		require.NoError(t, rows.Err())
-		assert.Equal(t, []string{"/body/DocFragment[3]/body/p.0", "/body/DocFragment[5]/body/p.0"}, stored, "each report keeps KOReader's progress string")
+		assert.Equal(t, []string{"/body/DocFragment[5]/body/p.0"}, stored, "the report keeps KOReader's progress string")
 
 		form := url.Values{"csrf_token": {aliceCSRF}, "return_to": {bookDetailURL(book.ID)}, "percent": {"10"}}
 		require.Equal(t, http.StatusSeeOther, perform(t, h, http.MethodPost, readingPositionURL(book.ID), form, aliceCookies).Code)
@@ -113,7 +113,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		assert.JSONEq(t, `{"document":"`+kosyncDocument+`","percentage":0.6,"progress":"/body/DocFragment[5]/body/p.0","device":"PocketBook","device_id":"PB-1","timestamp":`+strconv.FormatInt(lastPushUnix(t, ctx, store, alice.ID), 10)+`}`, pulled.Body.String(), "GET returns the push, never the newer manual entry")
 		require.Equal(t, http.StatusSeeOther, perform(t, h, http.MethodPost, withdrawReadingPositionURL(book.ID), url.Values{"csrf_token": {aliceCSRF}}, aliceCookies).Code)
 		assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String(), "from Palma", "undoing the entry returns to the device report")
-		assert.Equal(t, 2, reports(), "undo deleted only the manual entry")
+		assert.Equal(t, 1, reports(), "undo deleted only the manual entry")
 	})
 
 	t.Run("removing the Book keeps its links and reports, and later pushes still reach it", func(t *testing.T) {
@@ -124,7 +124,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM document_links WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&links))
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&reports))
 		assert.Equal(t, 1, links)
-		assert.Equal(t, 3, reports)
+		assert.Equal(t, 1, reports, "the push replaced the Device's report")
 	})
 
 	t.Run("another learner's Book and links are untouched", func(t *testing.T) {

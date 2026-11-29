@@ -45,6 +45,7 @@ func (s *Store) RecordKosyncPush(_ context.Context, owner, deviceID string, push
 		deviceRef: deviceID,
 	}
 	if book, linked := s.linkedBookLocked(owner, push.Document); linked {
+		s.thinPushReportLocked(owner, book, deviceID, at)
 		s.addPushReportLocked(owner, book, key)
 		return nil
 	}
@@ -67,6 +68,33 @@ func (s *Store) KosyncProgress(_ context.Context, owner, document string) (domai
 		return domain.KosyncProgress{}, domain.ErrNotFound
 	}
 	return doc.progress, nil
+}
+
+// thinPushReportLocked deletes the Book's latest report when the push from the
+// Device at the server time replaces it (domain.PushReplacesLatestReport), as
+// the Postgres store does before it adds the push's report. Callers hold s.mu.
+func (s *Store) thinPushReportLocked(owner, bookID, deviceID string, at time.Time) {
+	i := s.latestPositionReportLocked(owner, bookID, func(fixturePositionReport) bool { return true })
+	if i < 0 {
+		return
+	}
+	latest := s.positionReports[i]
+	if domain.PushReplacesLatestReport(domain.LatestPositionReport{Source: latest.source, DeviceID: latest.deviceRef, RecordedAt: latest.recordedAt}, deviceID, at) {
+		s.positionReports = slices.Delete(s.positionReports, i, i+1)
+	}
+}
+
+// PositionReportCount is the number of Position reports of the owner's Book.
+func (s *Store) PositionReportCount(owner, bookID string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for _, report := range s.positionReports {
+		if report.owner == owner && report.bookID == bookID {
+			count++
+		}
+	}
+	return count
 }
 
 // addPushReportLocked records the stored push as a progress_sync report of the

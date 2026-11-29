@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,13 +13,14 @@ import (
 
 // linkPushedDocument is the push path's link step, run in the same transaction
 // as the push so a concurrent push for the digest waits on its stored row. A
-// linked digest adds the push as a report of its Book. An unlinked, undismissed
+// linked digest adds the push as a report of its Book, thinned to one report
+// per Device reading session. An unlinked, undismissed
 // digest links automatically when exactly one of the owner's Books carries it;
 // none or several link nothing, and the digest stays Unlinked.
-func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest string) error {
+func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID, digest string, at time.Time) error {
 	bookID, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: digest})
 	if err == nil {
-		return addPushReport(ctx, q, owner, digest, bookID)
+		return addThinnedPushReport(ctx, q, owner, digest, bookID, deviceID, at)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err

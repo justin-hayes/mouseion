@@ -370,6 +370,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyFluencyScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
+	scenarios = append(scenarios, positionThinningScenarios()...)
 	scenarios = append(scenarios, kosyncProgressScenarios()...)
 	scenarios = append(scenarios, documentLinkScenarios()...)
 	return append(scenarios, bookStateScenarios()...)

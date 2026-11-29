@@ -39,7 +39,7 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 	}); err != nil {
 		return err
 	}
-	if err := linkPushedDocument(ctx, q, ownerID, push.Document); err != nil {
+	if err := linkPushedDocument(ctx, q, ownerID, deviceID, push.Document, at); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
