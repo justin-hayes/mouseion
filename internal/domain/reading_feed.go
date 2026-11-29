@@ -13,6 +13,8 @@ type ReadingFeedBook struct {
 	UpdatedAt time.Time
 	// Size is the current Library file's length in bytes.
 	Size int64
+	// HasCover is whether the Book has a Book cover to serve.
+	HasCover bool
 }
 
 // ReadingFeedFile is the current Library file the feed serves for a Book, with

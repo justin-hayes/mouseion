@@ -24,11 +24,13 @@ SELECT lf.sha256, lf.document_digest, lf.size_bytes, lf.received_at,
 -- Current reading, or a persisted To Read disposition.
 SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
        COALESCE(b.language_tag, '')::text AS language_tag,
-       lf.received_at, lf.size_bytes
+       lf.received_at, lf.size_bytes,
+       (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
   FROM books b
   JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
   JOIN library_files lf ON lf.owner_id = b.owner_id AND lf.book_id = b.id AND lf.state = 'current'
   LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
+  LEFT JOIN book_cover_states bcs ON bcs.owner_id = b.owner_id AND bcs.book_id = b.id
   LEFT JOIN LATERAL (
         SELECT min(g.language) AS language FROM primary_goals g
          WHERE g.owner_id = b.owner_id AND g.book_id = b.id
