@@ -184,7 +184,7 @@ func TestStudyTabAlwaysOpensTheStudyOverview(t *testing.T) {
 		return renderedPrimaryNavigation(t, output.String())
 	}
 	for _, view := range []*shellView{{LastLanguage: "de"}, {LastLanguage: "it", StudyDue: 3}, {}} {
-		for _, navContext := range []NavigationContext{NavigationReading, NavigationCorpus, NavigationStudy} {
+		for _, navContext := range []NavigationContext{NavigationReading, NavigationCorpus, NavigationStudy, NavigationCatalogs} {
 			navigation := render(t, navContext, view)
 			assert.Contains(t, navigation, `href="/study"`, "language %q on %s", view.LastLanguage, navContext)
 			assert.NotContains(t, navigation, `href="/de/study"`)

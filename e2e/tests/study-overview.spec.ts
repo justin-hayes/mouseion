@@ -13,7 +13,7 @@ test.describe('Study tab opens the Study overview', () => {
     await signIn(page);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await navigation.getByRole('link', { name: 'Study', exact: true }).click();
-    await expect(page).toHaveURL(/\/study$/);
+    await expect(page).toHaveURL(url => url.pathname === "/study");
     await expect(navigation.getByRole('link', { name: 'Study', exact: true })).toHaveAttribute('aria-current', 'page');
 
     await expect(page.locator('#study-overview .study-overview__row[data-language="de"]')).toHaveCount(1);
