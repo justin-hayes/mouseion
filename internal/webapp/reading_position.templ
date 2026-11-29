@@ -14,6 +14,9 @@ templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPosit
 	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
 		<h2 id="reading-position-heading">Reading position</h2>
 		@ReadingPositionSummary(book.ReadingPosition, now)
+		if needsBookText(book) {
+			<p class="reading-position__hint" data-needs-book-text>Needs the Book's text: add it to To Read.</p>
+		}
 		@ReadingPositionForm(book.Book.ID, csrf, input, "reading-position", bookDetailURL(book.Book.ID))
 		if book.ReadingPosition != nil && book.ReadingPosition.Source == domain.PositionSourceManual {
 			@ReadingPositionUndoForm(book.Book.ID, csrf)

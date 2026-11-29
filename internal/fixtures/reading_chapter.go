@@ -49,9 +49,9 @@ func (s *Store) attachReadingChapterLocked(book *domain.MyBook) {
 	latest := s.positionReports[i]
 	report := domain.ChapterReport{Source: latest.source, Digest: latest.digest, Progress: latest.progress}
 	var text *domain.ChapterText
-	if book.Acquired != nil && book.Classification().AnalysisInEffect() {
-		analysed := s.analysedTextLocked(book.Book.OwnerID, book.Book.ID, report.Digest)
-		text = &analysed
+	if book.Acquired != nil && book.Acquired.Source.ContentRevisionID != "" {
+		revisionText := s.chapterTextLocked(book.Book.OwnerID, book.Book.ID, report.Digest, book.Classification().AnalysisInEffect())
+		text = &revisionText
 	}
 	chapter, err := domain.AnchorChapter(report, text)
 	if err == nil {
@@ -63,19 +63,19 @@ func (s *Store) attachReadingChapterLocked(book *domain.MyBook) {
 	}
 }
 
-// analysedTextLocked is the Book's seeded text, carrying no units when the
-// report's digest is not the analysed revision's. A Book with no seeded text
-// has an analysed revision with no digest. Callers hold s.mu.
-func (s *Store) analysedTextLocked(owner, bookID, reportDigest string) domain.ChapterText {
+// chapterTextLocked is the Book's seeded text, carrying no units unless an
+// analysis is in effect and the report's digest is the revision's. A Book with
+// no seeded text has a revision with no digest. Callers hold s.mu.
+func (s *Store) chapterTextLocked(owner, bookID, reportDigest string, analysed bool) domain.ChapterText {
 	for _, seeded := range s.bookTexts {
 		if seeded.owner != owner || seeded.bookID != bookID {
 			continue
 		}
-		text := domain.ChapterText{DocumentDigest: seeded.digest}
-		if seeded.digest == reportDigest {
+		text := domain.ChapterText{Analysed: analysed, DocumentDigest: seeded.digest}
+		if analysed && seeded.digest == reportDigest {
 			text.Units = seeded.units
 		}
 		return text
 	}
-	return domain.ChapterText{}
+	return domain.ChapterText{Analysed: analysed}
 }
