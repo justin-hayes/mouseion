@@ -246,3 +246,55 @@ func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
 
 	assert.Contains(t, s.aliceDetail(t, ""), "2 h")
 }
+
+func (s *lookupsSetup) storedVisits(t *testing.T) int {
+	t.Helper()
+	var stored int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM page_visits WHERE owner_id=$1`, s.alice.ID).Scan(&stored))
+	return stored
+}
+
+func TestUnlinkingAConfirmedLinkKeepsItsVisitsUnderTheDigest(t *testing.T) {
+	s := newLookupsSetup(t)
+	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
+	s.pushUnlinked(t)
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
+	require.Equal(t, http.StatusOK, status, body)
+	require.Contains(t, s.aliceDetail(t, ""), "10 min")
+
+	require.NoError(t, s.store.UnlinkDocument(t.Context(), s.alice.ID, s.aliceBook.ID, lookupsDigest))
+
+	assert.NotContains(t, s.aliceDetail(t, ""), "book-detail-reading-time")
+	assert.Equal(t, 1, s.storedVisits(t), "the visits stay under the digest")
+	status, body = s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 2, 1790000700, 60)))
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, 2, s.storedVisits(t), "an unlinked, undismissed digest still stores new visits")
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+	assert.Contains(t, s.aliceDetail(t, ""), "11 min", "both visits count again once the digest is linked")
+}
+
+func TestDismissingADigestKeepsTheVisitsStoredBeforeIt(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.pushUnlinked(t)
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
+	require.Equal(t, http.StatusOK, status, body)
+
+	require.NoError(t, s.store.DismissUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, time.Now()))
+
+	assert.Equal(t, 1, s.storedVisits(t))
+}
+
+func TestReadingTimeSurvivesRemovingTheBookFromReading(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.carryAndPush(t)
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
+	require.Equal(t, http.StatusOK, status, body)
+
+	require.NoError(t, s.store.RemoveBookFromMyBooks(t.Context(), s.alice.ID, s.aliceBook.ID))
+
+	assert.Equal(t, 1, s.storedVisits(t))
+	got, err := s.store.BookReadingTime(t.Context(), s.alice.ID, s.aliceBook.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 10*time.Minute, got.Total)
+}
