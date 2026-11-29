@@ -62,6 +62,10 @@ it, and before the reviews are finished it is the figure on offer after them.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
 
+The Study tab opens the overview from every page, including pages without a
+study language, and is the current destination on the overview, on each Today and
+on Study reports and remediation pages.
+
 The overview is only a list. Opening it prepares no Study material, reconciles
 nothing, records no batch offer and does not change the Last study language. It
 is not a shared Today: each language's reviews, batches and Fluency stay on its
