@@ -20,12 +20,6 @@ func highlightsDeleteBody(upserts []string, keys ...string) string {
 	return `{"upserts":[` + strings.Join(upserts, ",") + `],"deletes":[` + strings.Join(deletes, ",") + `]}`
 }
 
-func TestKoreaderHighlightDeleteContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
-	// The replay of the highlights directory runs every fixture, the delete ones
-	// included; this keeps a failing delete fixture named as such.
-	replayContractFixtures(t, "highlights", (*lookupsSetup).highlightsAsAlice)
-}
-
 func TestKoreaderHighlightDeleteRemovesTheHighlightFromBookDetail(t *testing.T) {
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
