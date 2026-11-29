@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"io/fs"
 	"mime/multipart"
 	"net/http"
@@ -174,7 +177,7 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 
-	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: []byte("ignored")})
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: []byte("not an image")})
 
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
@@ -405,4 +408,64 @@ func libraryFilesOnDisk(t *testing.T, root string) []string {
 		return err
 	}))
 	return files
+}
+
+func pushCoverImage(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for x := range width {
+		for y := range height {
+			img.Set(x, y, color.RGBA{R: 200, G: 30, B: 30, A: 255})
+		}
+	}
+	var out bytes.Buffer
+	require.NoError(t, png.Encode(&out, img))
+	return out.Bytes()
+}
+
+func TestPushStoresTheCoverNormalizedAndKeepsItWhenALaterPushHasNone(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 1200, 1800)})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	bookID := decode(t, response).BookID
+
+	stored, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, "image/png", stored.MediaType)
+	assert.Equal(t, 600, stored.Width, "the cover is bounded like a Catalog cover")
+	assert.Equal(t, 900, stored.Height)
+	detail, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, detail.Cover)
+
+	// The same Book arrives through a second push path: the handler only saves
+	// a cover it received, so a push without one leaves this one.
+	require.NoError(t, f.store.SaveBookPushedCover(ctx, f.alice.ID, bookID, domain.PushedCover{MediaType: "image/png", ContentHash: "replacement", Bytes: []byte("x"), Width: 1, Height: 1}))
+	replaced, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, "replacement", replaced.ContentHash)
+}
+
+func TestAnUnusableCoverIsDroppedAndThePushStillSucceeds(t *testing.T) {
+	large := make([]byte, 10<<20+1)
+	for name, cover := range map[string][]byte{
+		"undecodable": []byte("definitely not an image"),
+		"oversize":    large,
+		"over 40 MP":  pushCoverImage(t, 7000, 6000),
+		"empty bytes": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+			response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: cover})
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			bookID := decode(t, response).BookID
+			_, err := f.store.GetBookCoverResource(context.Background(), f.alice.ID, bookID)
+			require.ErrorIs(t, err, persistence.ErrNotFound)
+			detail, err := f.store.GetBookDetail(context.Background(), f.alice.ID, bookID)
+			require.NoError(t, err)
+			assert.Equal(t, domain.BookCover{State: domain.BookCoverNone}, detail.Cover, "the Book keeps its Title plate")
+		})
+	}
 }

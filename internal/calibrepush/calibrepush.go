@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/bookcover"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
@@ -33,6 +34,9 @@ const (
 	MaxEPUBBytes = int64(512 << 20)
 	// maxMetadataBytes bounds the JSON metadata part on its own.
 	maxMetadataBytes = int64(1 << 20)
+	// maxCoverBytes bounds the cover part before normalization (ADR 0077); a
+	// larger cover is dropped.
+	maxCoverBytes = int64(10 << 20)
 	// maxBodyBytes is the EPUB limit plus a margin for the other parts.
 	maxBodyBytes = MaxEPUBBytes + 8<<20
 	epubMimetype = "application/epub+zip"
@@ -60,6 +64,8 @@ type Store interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	// LibraryFileReferenced reports whether any Library file row names the SHA-256.
 	LibraryFileReferenced(context.Context, string) (bool, error)
+	// SaveBookPushedCover stores the Book's pushed cover, replacing any earlier one.
+	SaveBookPushedCover(context.Context, string, string, domain.PushedCover) error
 }
 
 // Preparer submits a Book's preparation: the reading-intent seam.
@@ -110,7 +116,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	meta, file, status, refusal := s.receive(r)
+	meta, file, cover, status, refusal := s.receive(r)
 	if file.path != "" {
 		defer removeQuietly(file.path)
 	}
@@ -159,7 +165,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
 	}
-	s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID)
+	detached := context.WithoutCancel(r.Context())
+	s.saveCover(detached, identity.OwnerID, result.BookID, cover)
+	s.prepare(detached, identity.OwnerID, result.BookID)
 	respond(w, http.StatusOK, answer{Result: "added", BookID: result.BookID})
 }
 
@@ -185,16 +193,20 @@ type received struct {
 	meta     metadata
 	haveMeta bool
 	file     pushed
+	cover    *domain.PushedCover
+	// coverSeen is set by the first cover part; a repeated part is ignored.
+	coverSeen bool
 }
 
 // receive reads the multipart body: the metadata part first, then the EPUB
-// streamed to a temporary file, and discards any cover part. It returns an
-// HTTP status for a malformed request or a refusal reason; the returned file
-// names a temporary file the caller removes.
-func (s *Service) receive(r *http.Request) (meta metadata, file pushed, status int, refusal string) {
+// streamed to a temporary file, and the optional cover, which is normalized
+// and dropped when unusable. It returns an HTTP status for a malformed request
+// or a refusal reason; the returned file names a temporary file the caller
+// removes.
+func (s *Service) receive(r *http.Request) (meta metadata, file pushed, cover *domain.PushedCover, status int, refusal string) {
 	reader, err := r.MultipartReader()
 	if err != nil {
-		return meta, file, http.StatusBadRequest, ""
+		return meta, file, nil, http.StatusBadRequest, ""
 	}
 	var got received
 	for {
@@ -206,16 +218,16 @@ func (s *Service) receive(r *http.Request) (meta metadata, file pushed, status i
 			status, err = s.readPart(part, &got)
 		}
 		if err != nil {
-			return got.meta, got.file, bodyErrorStatus(err), bodyErrorRefusal(err)
+			return got.meta, got.file, nil, bodyErrorStatus(err), bodyErrorRefusal(err)
 		}
 		if status != 0 {
-			return got.meta, got.file, status, ""
+			return got.meta, got.file, nil, status, ""
 		}
 	}
 	if !got.haveMeta || got.file.path == "" {
-		return got.meta, got.file, http.StatusBadRequest, ""
+		return got.meta, got.file, nil, http.StatusBadRequest, ""
 	}
-	return got.meta, got.file, 0, checkEPUB(got.file.path)
+	return got.meta, got.file, got.cover, 0, checkEPUB(got.file.path)
 }
 
 // readPart takes one part into got. A non-zero status rejects the request; an
@@ -235,10 +247,49 @@ func (s *Service) readPart(part *multipart.Part, got *received) (status int, err
 		}
 		got.file, err = s.stream(part)
 		return 0, err
+	case "cover":
+		if got.coverSeen {
+			_, err = io.Copy(io.Discard, part)
+			return 0, err
+		}
+		got.coverSeen = true
+		got.cover, err = readCover(part)
+		return 0, err
 	default:
-		// The optional cover part is ignored until the cover ticket.
 		_, err = io.Copy(io.Discard, part)
 		return 0, err
+	}
+}
+
+// readCover reads and normalizes the cover part under the Catalog cover bounds
+// (ADR 0077, ADR 0130). An oversize, undecodable or unsupported image yields
+// nil: the push still succeeds without a cover. A failed read of the body is
+// an error.
+func readCover(part *multipart.Part) (*domain.PushedCover, error) {
+	raw, err := io.ReadAll(io.LimitReader(part, maxCoverBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > maxCoverBytes {
+		_, err = io.Copy(io.Discard, part)
+		return nil, err
+	}
+	normalized, mediaType, width, height, contentHash, err := bookcover.Normalize(raw)
+	if err != nil {
+		return nil, nil //nolint:nilerr // an unusable cover is dropped, not a failed push
+	}
+	return &domain.PushedCover{MediaType: mediaType, ContentHash: contentHash, Bytes: normalized, Width: width, Height: height}, nil
+}
+
+// saveCover keeps the pushed cover. A push is already accepted, so a failure
+// is logged and the Book keeps whatever cover it had; a push without a usable
+// cover leaves an existing one in place.
+func (s *Service) saveCover(ctx context.Context, owner, bookID string, cover *domain.PushedCover) {
+	if cover == nil {
+		return
+	}
+	if err := s.Store.SaveBookPushedCover(ctx, owner, bookID, *cover); err != nil {
+		log.Printf("calibre push: save cover owner=%s book=%s: %s", strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(err.Error()))
 	}
 }
 
