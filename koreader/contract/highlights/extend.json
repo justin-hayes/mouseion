@@ -1,0 +1,59 @@
+{
+  "setup": [
+    {
+      "documents": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "title": "Faust",
+          "authors": "Johann Wolfgang von Goethe"
+        }
+      ],
+      "upserts": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "key": "2026-11-01 10:00:00",
+          "created_at": "2026-11-01T10:00:00+01:00",
+          "updated_at": "2026-11-01T10:00:00+01:00",
+          "pos0": "/body/DocFragment[3]/body/div/p[2]/text().12",
+          "pos1": "/body/DocFragment[3]/body/div/p[2]/text().47",
+          "text": "Habe nun, ach! Philosophie, Juristerei und Medizin",
+          "text_edited": false,
+          "note": "Der berühmte Anfang",
+          "chapter": "Nacht",
+          "drawer": "lighten",
+          "color": "yellow"
+        }
+      ]
+    }
+  ],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      }
+    ],
+    "upserts": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "key": "2026-11-01 10:00:00",
+        "created_at": "2026-11-01T10:00:00+01:00",
+        "updated_at": "2026-11-02T08:30:00+01:00",
+        "pos0": "/body/DocFragment[3]/body/div/p[2]/text().12",
+        "pos1": "/body/DocFragment[3]/body/div/p[2]/text().92",
+        "text": "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch Theologie",
+        "text_edited": false,
+        "note": "Der berühmte Anfang",
+        "chapter": "Nacht",
+        "drawer": "lighten",
+        "color": "yellow"
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "upserted": 1,
+    "deleted": 0
+  }
+}

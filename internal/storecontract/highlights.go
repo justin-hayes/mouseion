@@ -103,6 +103,37 @@ func highlightScenarios() []Scenario {
 			assert.True(t, page.Highlights[0].TextEdited)
 		},
 	}, {
+		Name: "an edited Highlight (extended, note edited, text edited) updates the one stored and keeps its created time and Device",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			other := h.Kosync().SeedDevice(t, owner, "Another device")
+			bookID := seedBook(t, h, BookSeed{})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			original := highlightAt("k", 1, positionEpoch)
+			recordHighlights(t, h, owner, device, original)
+			edit := original
+			edit.UpdatedAt = positionEpoch.Add(time.Hour)
+			edit.CreatedAt = positionEpoch.Add(time.Minute)
+			edit.Pos1 = "/body/DocFragment[1]/body/p[1]/text().40"
+			edit.Note = "Notiz"
+			edit.Text, edit.TextEdited = "korrigiert", true
+			recordHighlights(t, h, owner, other, edit)
+
+			page, err := h.Highlights().BookHighlights(owner, bookID, 0, 10)
+
+			require.NoError(t, err)
+			require.Len(t, page.Highlights, 1, "no second Highlight")
+			got := page.Highlights[0]
+			assert.Equal(t, edit.Pos1, got.Pos1)
+			assert.Equal(t, "Notiz", got.Note)
+			assert.Equal(t, "korrigiert", got.Text)
+			assert.True(t, got.TextEdited)
+			assert.True(t, got.UpdatedAt.Equal(edit.UpdatedAt))
+			assert.True(t, got.CreatedAt.Equal(original.CreatedAt))
+			assert.Equal(t, kosyncDeviceName, got.DeviceName)
+		},
+	}, {
 		Name: "Highlights follow the Document link: kept before it, gone when it is removed",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

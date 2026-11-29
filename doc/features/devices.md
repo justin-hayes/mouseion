@@ -231,6 +231,20 @@ are validated here and applied by the delete capability (#2899). A Highlight of
 a dismissed digest is dropped and counted as upserted, as a Lookup is. The batch's
 documents are registered as for Lookups.
 
+### Edits sync
+
+An edit made on the device updates the stored Highlight; it never adds a second
+one. The plugin compares each annotation with the snapshot (its key and a hash of
+the fields it sends) on `AnnotationsModified`, when a document closes and when
+the device suspends, and queues an upsert with the same key for each one that
+changed: an extended or shrunk range (`pos1`), an edited note, or edited text
+(`text_edited`). KOReader does not broadcast a text edit, so the close and
+suspend checks are what find it. A Highlight already queued in the same state is
+not queued again, and the snapshot moves to the new hash only once the server
+accepts the upsert, so after a failed send the next check queues it again. The
+upsert replaces the range, text, note, `text_edited` and updated time, and keeps
+the created time and the Device that first sent the Highlight.
+
 A Book's Highlights are those of its linked digests, so linking or unlinking
 moves no data. **Book detail** shows them in a **Highlights** section below
 Lookups, paged 20 to a page, in reading order: by the spine item `pos0` points
