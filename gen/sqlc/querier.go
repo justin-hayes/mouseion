@@ -66,17 +66,21 @@ type Querier interface {
 	// sum as zero candidates while this is above zero.
 	CountCorpusIdiomCountsPending(ctx context.Context, arg CountCorpusIdiomCountsPendingParams) (int64, error)
 	CountCurrentStudyMaterial(ctx context.Context, arg CountCurrentStudyMaterialParams) ([]CountCurrentStudyMaterialRow, error)
+	// How many of the owner's Books carry the digest, and whether the chosen Book
+	// is one of them, read in one statement.
+	CountDigestCarryingBooks(ctx context.Context, arg CountDigestCarryingBooksParams) (CountDigestCarryingBooksRow, error)
 	// Counts only chosen Books, the same rule BrowseMyBooksEvidence lists by.
 	CountMyBooksAll(ctx context.Context, owner string) (int64, error)
 	CountMyBooksScope(ctx context.Context, arg CountMyBooksScopeParams) (int64, error)
-	// The reviews still due on one Study day, for the Study tab's due chip. It is
-	// domain.StudyCountsToday as one count: a review whose due time falls before
+	// The reviews still due on one Study day, per language, for the Study tab's due
+	// chip and the Study overview. It is
+	// domain.StudyCountsToday as one count per language: a review whose due time falls before
 	// next_day_start and that was not answered since day_start, or a relearning
 	// word; never a withdrawn word, a held one (open Wrong-word report), one whose
 	// material was superseded, or one whose context was reported since day_start.
 	// The caller passes domain.StudyDayStart and domain.NextStudyDayStart of now,
 	// so SQL needs no time zone.
-	CountStudyReviewsDue(ctx context.Context, arg CountStudyReviewsDueParams) (int64, error)
+	CountStudyReviewsDueByLanguage(ctx context.Context, arg CountStudyReviewsDueByLanguageParams) ([]CountStudyReviewsDueByLanguageRow, error)
 	CreateFirstUserAndSession(ctx context.Context, arg CreateFirstUserAndSessionParams) (CreateFirstUserAndSessionRow, error)
 	// OPDS connection queries. Credential decryption stays in Go; these queries
 	// own the row iteration and RETURNING composition.
@@ -101,6 +105,9 @@ type Querier interface {
 	DeleteCatalogEntryCoversNotAdvertised(ctx context.Context, arg DeleteCatalogEntryCoversNotAdvertisedParams) (int64, error)
 	DeleteCatalogueEntriesNotSeen(ctx context.Context, arg DeleteCatalogueEntriesNotSeenParams) (int64, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
+	// Deletes the owner's confirmed link of the digest to the Book. An automatic
+	// link, a link of another Book and another owner's link match no row.
+	DeleteConfirmedDocumentLink(ctx context.Context, arg DeleteConfirmedDocumentLinkParams) (int64, error)
 	DeleteConstructionOccurrences(ctx context.Context, arg DeleteConstructionOccurrencesParams) error
 	// Drops the Book's current Library file row, which the file just imported is
 	// about to replace. The content revision it names is not touched.
@@ -114,6 +121,12 @@ type Querier interface {
 	DeleteOpdsConnection(ctx context.Context, arg DeleteOpdsConnectionParams) (int64, error)
 	// Drops the Book's pending Library file row, which a newer push replaces.
 	DeletePendingLibraryFile(ctx context.Context, arg DeletePendingLibraryFileParams) (string, error)
+	// Deletes one progress_sync report of the owner's Book, the replaced latest
+	// report of a thinned push. A manual report is never deleted here.
+	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
+	// Deletes the Book's progress_sync reports of the digest. Manual reports carry
+	// no digest and other digests' reports differ, so neither matches.
+	DeleteProgressSyncReportsForDocument(ctx context.Context, arg DeleteProgressSyncReportsForDocumentParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
@@ -127,6 +140,10 @@ type Querier interface {
 	// Explicit absence (ADR 0077): the entry is in the index but advertises no
 	// image, so every Book that selected it gives the selection up.
 	DemoteBookCoversForAbsentEntries(ctx context.Context, arg DemoteBookCoversForAbsentEntriesParams) ([]string, error)
+	// Dismisses the owner's pushed Document that no link joins to a Book. An
+	// unknown digest, another owner's, a linked one and one already dismissed match
+	// no row. The row stays, so pushes keep updating it and KOReader's sync works.
+	DismissKosyncDocument(ctx context.Context, arg DismissKosyncDocumentParams) (int64, error)
 	// Ends the learner's active Boost of the language as removed; nothing else changes.
 	EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error)
 	// Ends every active Boost of a Book that left Reading. A later Add leaves them
@@ -224,10 +241,21 @@ type Querier interface {
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
 	// Any Device with the username, revoked ones included; the auth service decides.
 	GetDeviceByUsername(ctx context.Context, username string) (GetDeviceByUsernameRow, error)
+	// Document links (ADR 0143, spec #2873): a learner's Document digest joined to
+	// one of their Books. Every query is scoped to the owner.
+	// "Books carrying this digest" (source_materials joined to
+	// source_content_revisions on the digest, book_id not null) is written out in
+	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+	// sqlc has no way to share a fragment between queries short of a view, which
+	// needs a migration, so the three copies stay and must change together.
+	// The Book the owner's Document digest is linked to.
+	GetDocumentLinkBook(ctx context.Context, arg GetDocumentLinkBookParams) (string, error)
 	// Legacy enrichment reads used by the immediate card-export path. Exact
 	// prepared-deck enrichment is resolved separately from its manifest keys.
 	GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error)
 	GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetExtractedUnitSnapshotIdentityParams) (GetExtractedUnitSnapshotIdentityRow, error)
+	// The owner's last push for a Document digest.
+	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
 	// The Book's Reading position: its latest report by recorded time, the later
 	// insertion winning a tie.
@@ -332,6 +360,8 @@ type Querier interface {
 	// to the owner; the key hash never leaves the database in a list.
 	// Stores a new Device. A taken username violates devices_username_key.
 	InsertDevice(ctx context.Context, arg InsertDeviceParams) (InsertDeviceRow, error)
+	// Links the digest to the Book. A digest already linked keeps its link.
+	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
@@ -339,6 +369,9 @@ type Querier interface {
 	InsertPreviouslyReadImport(ctx context.Context, arg InsertPreviouslyReadImportParams) (InsertPreviouslyReadImportRow, error)
 	InsertProcessingHistory(ctx context.Context, arg InsertProcessingHistoryParams) error
 	InsertProcessingHistoryWithoutCorpus(ctx context.Context, arg InsertProcessingHistoryWithoutCorpusParams) error
+	// Records the owner's stored push for the digest as a progress_sync Position
+	// report of the Book, at the time of the push.
+	InsertProgressSyncReportFromPush(ctx context.Context, arg InsertProgressSyncReportFromPushParams) (int64, error)
 	// Finish appends one completion with no snapshot and no vocabulary counts
 	// (ADR 0136 §4). Every Finish is a new row, so a Book can be completed again.
 	InsertReadingCompletion(ctx context.Context, arg InsertReadingCompletionParams) error
@@ -366,6 +399,8 @@ type Querier interface {
 	// Wrong-word report, or whose material is not ready and current, returns no
 	// row.
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
+	// Whether the learner dismissed the pushed Document, so a push never links it.
+	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
@@ -373,9 +408,28 @@ type Querier interface {
 	// sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
 	ListAllOpdsConnectionIDs(ctx context.Context) ([]ListAllOpdsConnectionIDsRow, error)
+	// Ambiguous documents (ADR 0143, spec #2873): a pushed Document digest that
+	// two or more of the owner's Books carry in a content revision, current or
+	// superseded. Ambiguity is computed here, never stored. Every query is scoped
+	// to the owner.
+	// "Books carrying this digest" (source_materials joined to
+	// source_content_revisions on the digest, book_id not null) is written out in
+	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+	// sqlc has no way to share a fragment between queries short of a view, which
+	// needs a migration, so the three copies stay and must change together.
+	// The owner's undismissed, unlinked pushed digests that several Books carry,
+	// one row per carrying Book, newest push first.
+	ListAmbiguousDocumentCandidates(ctx context.Context, owner string) ([]ListAmbiguousDocumentCandidatesRow, error)
 	ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error)
 	ListBookDispositions(ctx context.Context, ownerID string) ([]ListBookDispositionsRow, error)
+	// The Book's Document links with the Device of the digest's last push and when
+	// it was pushed, oldest link first.
+	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
+	// Up to two distinct Books of the owner with a content revision, current or
+	// superseded, that carries the digest, in or out of Reading. Two are enough to
+	// tell one Book from several.
+	ListBooksCarryingDocumentDigest(ctx context.Context, arg ListBooksCarryingDocumentDigestParams) ([]string, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)
@@ -387,6 +441,9 @@ type Querier interface {
 	// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
 	// connection, locked. A Book appears once per connection that names it.
 	ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error)
+	// The owner's confirmed Document links with the Book's title and the Device of
+	// the digest's last push, oldest link first.
+	ListConfirmedDocumentLinks(ctx context.Context, owner string) ([]ListConfirmedDocumentLinksRow, error)
 	// One page of construction parallels (ADR 0125), read in fenced stages like
 	// ListVocabularyConcordance:
 	//   candidates  the owner's rows for one construction and optional subtype,
@@ -598,6 +655,19 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
+	// Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
+	// Document link joins to a Book. Every query is scoped to the owner.
+	// "Books carrying this digest" (source_materials joined to
+	// source_content_revisions on the digest, book_id not null) is written out in
+	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+	// sqlc has no way to share a fragment between queries short of a view, which
+	// needs a migration, so the three copies stay and must change together.
+	// The owner's undismissed pushed Documents with no link, newest push first,
+	// with the metadata the push sent, the Device that pushed and how many of the
+	// owner's Books carry the digest in any content revision. A digest that two or
+	// more Books carry is ambiguous and is left out here; the ambiguity ticket
+	// reads the same count.
+	ListUnlinkedDocuments(ctx context.Context, owner string) ([]ListUnlinkedDocumentsRow, error)
 	// One page of the concordance_occurrences model, read selectively (#2595).
 	// Filtering the view's output joins and sorts the whole corpus before the
 	// lemma or form filter applies. This query states the view's eligibility over
@@ -630,9 +700,18 @@ type Querier interface {
 	// a single transaction: upsert everything it saw, then delete what the
 	// complete run did not see. Ownership is checked through the connection.
 	LockCatalogueIndexConnection(ctx context.Context, arg LockCatalogueIndexConnectionParams) (string, error)
+	// Locks the owner's stored push for the digest, dismissed or not, so a
+	// concurrent push waits. No row means no push is in flight to wait for.
+	LockKosyncDocuments(ctx context.Context, arg LockKosyncDocumentsParams) ([]string, error)
+	// The Book's latest report, locked so a concurrent push cannot replace the
+	// same one; the push path reads it to decide whether to replace it.
+	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
 	LockOpdsConnection(ctx context.Context, arg LockOpdsConnectionParams) (string, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
+	// Locks the owner's pushed, undismissed Document so a push or another link of
+	// the digest waits. No row means nothing to link.
+	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
 	// A failed retrieval keeps any retained image and records the reason.
 	MarkCatalogEntryCoverUnavailable(ctx context.Context, arg MarkCatalogEntryCoverUnavailableParams) (int64, error)
 	// A source-evidence word the dictionary has no entry for, with the pin of the
@@ -758,6 +837,11 @@ type Querier interface {
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)
 	UpsertEdition(ctx context.Context, arg UpsertEditionParams) (UpsertEditionRow, error)
 	UpsertEnrichmentCache(ctx context.Context, arg UpsertEnrichmentCacheParams) error
+	// Kosync progress (ADR 0143, spec #2873). One row per owner and Document
+	// digest; every query is scoped to the owner.
+	// Last write wins. The metadata columns change only when the push sent a
+	// non-empty value, so a push without metadata never erases a stored title.
+	UpsertKosyncDocument(ctx context.Context, arg UpsertKosyncDocumentParams) error
 	UpsertReadingUnit(ctx context.Context, arg UpsertReadingUnitParams) (UpsertReadingUnitRow, error)
 	// Installation-wide reference translations (ADR 0116, ticket #2412). A pinned
 	// English translation file is parsed once per installation; its cited sections

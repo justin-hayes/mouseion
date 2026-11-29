@@ -60,7 +60,7 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
 	// The outer mux of cmd/server: both device surfaces beside the session-authenticated web app.
 	h := http.NewServeMux()
-	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices))
+	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
 	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries, nil))
 	h.Handle("/", web)
 

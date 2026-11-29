@@ -314,6 +314,7 @@ func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) domain.MyBook {
 		book.ReadingPosition = &domain.ReadingPosition{
 			Fraction:   row.PositionFraction,
 			Source:     domain.PositionSource(row.PositionSource),
+			DeviceName: row.PositionDeviceName,
 			RecordedAt: row.PositionRecordedAt,
 		}
 	}

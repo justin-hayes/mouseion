@@ -309,19 +309,33 @@ func studyIdiomsOf(batch []domain.StudyBatchItem) int {
 
 // studyFinishLine is where the learner stands on Today's finish line. One count
 // is Today's remaining reviews and the Study tab's chip, read after
-// reconciliation, so they cannot disagree; the chip takes this value and reads
-// nothing more.
+// reconciliation, so they cannot disagree; the chip takes this value for the
+// language instead of the grouped count's figure.
 func (h *Handler) studyFinishLine(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (domain.StudyToday, error) {
-	due, err := h.services.Store.Study.CountStudyReviewsDue(ctx, owner, language, now)
+	shell := shellViewFromContext(ctx)
+	due, err := h.studyDueIn(ctx, shell, owner, language, now)
 	if err != nil {
 		return domain.StudyToday{}, err
 	}
 	today := domain.StudyFinishLine(progress, now)
 	today.Remaining, today.Finished = due, due == 0
-	if shell := shellViewFromContext(ctx); shell != nil && shell.LastLanguage == language {
-		shell.setStudyDue(due)
+	if shell != nil {
+		shell.setStudyDue(language, due)
 	}
 	return today, nil
+}
+
+// studyDueIn is the language's count from the render's one grouped read, so the
+// chip and Today share it. Without a shell, or when the grouped read failed, it
+// reads the language's own count: Today still has its count and the chip decides
+// what a failed grouped read hides.
+func (h *Handler) studyDueIn(ctx context.Context, shell *shellView, owner, language string, now time.Time) (int, error) {
+	if shell != nil {
+		if due, err := shell.dueCounts(ctx); err == nil && shell.due.load != nil {
+			return due[canonicalization.NormalizeLanguage(language)], nil
+		}
+	}
+	return h.services.Store.Study.CountStudyReviewsDue(ctx, owner, language, now)
 }
 
 // loadStudyCounts reads the learner's Study progress and the material counts

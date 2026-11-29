@@ -58,6 +58,30 @@ func (q *Queries) DeleteLatestManualPositionReport(ctx context.Context, arg Dele
 	return result.RowsAffected(), nil
 }
 
+const deletePositionReport = `-- name: DeletePositionReport :execrows
+DELETE FROM reading_position_reports
+WHERE id = $1::bigint
+  AND owner_id = $2::uuid
+  AND book_id = $3::uuid
+  AND source = 'progress_sync'
+`
+
+type DeletePositionReportParams struct {
+	ID    int64
+	Owner string
+	Book  string
+}
+
+// Deletes one progress_sync report of the owner's Book, the replaced latest
+// report of a thinned push. A manual report is never deleted here.
+func (q *Queries) DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePositionReport, arg.ID, arg.Owner, arg.Book)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getLatestPositionReport = `-- name: GetLatestPositionReport :one
 SELECT fraction, source, page, page_count, recorded_at
 FROM reading_position_reports
@@ -126,4 +150,39 @@ func (q *Queries) InsertManualPositionReport(ctx context.Context, arg InsertManu
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lockLatestPositionReport = `-- name: LockLatestPositionReport :one
+SELECT id, source, COALESCE(device_id::text, '')::text AS device_id, recorded_at
+FROM reading_position_reports
+WHERE owner_id = $1::uuid AND book_id = $2::uuid
+ORDER BY recorded_at DESC, id DESC
+LIMIT 1
+FOR UPDATE
+`
+
+type LockLatestPositionReportParams struct {
+	Owner string
+	Book  string
+}
+
+type LockLatestPositionReportRow struct {
+	ID         int64
+	Source     string
+	DeviceID   string
+	RecordedAt time.Time
+}
+
+// The Book's latest report, locked so a concurrent push cannot replace the
+// same one; the push path reads it to decide whether to replace it.
+func (q *Queries) LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error) {
+	row := q.db.QueryRow(ctx, lockLatestPositionReport, arg.Owner, arg.Book)
+	var i LockLatestPositionReportRow
+	err := row.Scan(
+		&i.ID,
+		&i.Source,
+		&i.DeviceID,
+		&i.RecordedAt,
+	)
+	return i, err
 }

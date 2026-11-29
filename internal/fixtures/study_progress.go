@@ -7,6 +7,7 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -52,8 +53,13 @@ func (s *Store) ListStudyProgress(_ context.Context, owner, language string) ([]
 // the day before now and were not answered since, for a browser fixture that
 // needs a due count.
 func (s *Store) SeedDueStudyReviews(owner string, count int, now time.Time) {
+	s.SeedDueStudyReviewsIn(owner, "de", count, now)
+}
+
+// SeedDueStudyReviewsIn is SeedDueStudyReviews for a language.
+func (s *Store) SeedDueStudyReviewsIn(owner, language string, count int, now time.Time) {
 	for i := range count {
-		identity := domain.StudyItem{Language: "de", CanonicalLemma: fmt.Sprintf("fixture-due-%d", i), UPOS: "NOUN"}
+		identity := domain.StudyItem{Language: language, CanonicalLemma: fmt.Sprintf("fixture-due-%d", i), UPOS: "NOUN"}
 		id := s.SeedMatureStudyWord(owner, identity, domain.StudyMaterialReadyContent{
 			BookID: BookID, AnalysisRunID: ResultRunID, CorpusID: "fixture-corpus",
 			SentenceOrdinal: 1, TokenOrdinal: 1, Sentence: "Hier steht ein Wort.", TargetWord: "Wort",
@@ -78,6 +84,30 @@ func (s *Store) CountStudyReviewsDue(ctx context.Context, owner, language string
 		return 0, err
 	}
 	return domain.StudyFinishLine(progress, now).Remaining, nil
+}
+
+// CountStudyReviewsDueByLanguage counts the reviews still due on the Study day
+// containing now for every language with some.
+func (s *Store) CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error) {
+	s.mu.Lock()
+	var languages []string
+	for _, item := range s.studyProgress {
+		if item.OwnerID == owner && !slices.Contains(languages, item.Language) {
+			languages = append(languages, item.Language)
+		}
+	}
+	s.mu.Unlock()
+	due := map[string]int{}
+	for _, language := range languages {
+		count, err := s.CountStudyReviewsDue(ctx, owner, language, now)
+		if err != nil {
+			return nil, err
+		}
+		if count > 0 {
+			due[language] = count
+		}
+	}
+	return due, nil
 }
 
 // StudyBatchLedger reports the batches taken and declined on a Study day.

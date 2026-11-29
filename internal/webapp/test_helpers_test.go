@@ -28,20 +28,26 @@ type allStoreCapabilities interface { //nolint:interfacebloat // one fake suppli
 	JobsStore
 	StudyStore
 	ReadingPositionStore
+	UnlinkedDocumentStore
+	AmbiguousDocumentStore
+	DocumentUnlinkStore
 }
 
 func storeDependencies(store allStoreCapabilities) StoreDependencies {
 	return StoreDependencies{
-		Shell:         store,
-		MyBooks:       store,
-		Positions:     store,
-		Reading:       store,
-		Vocabulary:    store,
-		Catalogs:      store,
-		CatalogCovers: store,
-		CatalogueAdd:  store,
-		CatalogueRead: store,
-		Jobs:          store,
-		Study:         store,
+		Shell:              store,
+		MyBooks:            store,
+		Positions:          store,
+		Reading:            store,
+		Vocabulary:         store,
+		Catalogs:           store,
+		CatalogCovers:      store,
+		CatalogueAdd:       store,
+		CatalogueRead:      store,
+		Jobs:               store,
+		Study:              store,
+		UnlinkedDocuments:  store,
+		AmbiguousDocuments: store,
+		DocumentUnlinks:    store,
 	}
 }

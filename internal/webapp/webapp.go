@@ -171,18 +171,26 @@ type JobsStore interface {
 // application, one interface per learner surface. Production supplies one
 // persistence store to every field; overlapping method sets are intentional.
 type StoreDependencies struct {
-	Shell            ShellStore
-	MyBooks          MyBooksStore
-	Positions        ReadingPositionStore
-	Reading          ReadingStore
-	Vocabulary       VocabularyStore
-	Catalogs         CatalogsStore
-	CatalogCovers    CatalogEntryCoverStore
-	CatalogueAdd     CatalogueAddStore
-	CatalogueRead    CatalogueReadStore
-	Jobs             JobsStore
-	Study            StudyStore
-	Devices          DevicesStore
+	Shell         ShellStore
+	MyBooks       MyBooksStore
+	Positions     ReadingPositionStore
+	Reading       ReadingStore
+	Vocabulary    VocabularyStore
+	Catalogs      CatalogsStore
+	CatalogCovers CatalogEntryCoverStore
+	CatalogueAdd  CatalogueAddStore
+	CatalogueRead CatalogueReadStore
+	Jobs          JobsStore
+	Study         StudyStore
+	Devices       DevicesStore
+	// UnlinkedDocuments lists and links the Documents Devices pushed that no
+	// Book is linked to.
+	UnlinkedDocuments UnlinkedDocumentStore
+	// AmbiguousDocuments lists and resolves the pushed Documents that several
+	// Books carry.
+	AmbiguousDocuments AmbiguousDocumentStore
+	// DocumentUnlinks lists the confirmed Document links and unlinks one.
+	DocumentUnlinks  DocumentUnlinkStore
 	CalibreLibraries CalibreLibrariesStore
 	PushProvenance   BookPushProvenanceStore
 }
@@ -347,7 +355,8 @@ func NewWithError(s Services) (*Handler, error) {
 	h.perLanguage(pageKindReading, h.library)
 	h.perLanguageRetired(pageKindLegacyLibrary)
 	h.perLanguage(pageKindReadingSwitch, h.switchReadingPage)
-	h.perLanguage(pageKindStudy, h.study)
+	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
+	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.takeStudyBatch)))
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.declineStudyBatch)))
@@ -388,6 +397,10 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /devices/calibre-plugin.zip", h.user(http.HandlerFunc(h.calibrePluginZip)))
 	h.mux.Handle("POST /devices/calibre-libraries", h.user(http.HandlerFunc(h.addCalibreLibrary)))
 	h.mux.Handle("POST /devices/calibre-libraries/{id}/revoke", h.user(http.HandlerFunc(h.revokeCalibreLibrary)))
+	h.mux.Handle("POST /devices/documents/{digest}/link", h.user(http.HandlerFunc(h.linkUnlinkedDocument)))
+	h.mux.Handle("POST /devices/documents/{digest}/resolve", h.user(http.HandlerFunc(h.resolveAmbiguousDocument)))
+	h.mux.Handle("POST /library/books/{id}/links/{digest}/unlink", h.user(http.HandlerFunc(h.unlinkDocument)))
+	h.mux.Handle("POST /devices/documents/{digest}/dismiss", h.user(http.HandlerFunc(h.dismissUnlinkedDocument)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
 	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))
 	h.mux.Handle("POST /catalogs/sources", h.user(http.HandlerFunc(h.createConnection)))
@@ -440,7 +453,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 			return
 		}
 		if view != nil {
-			view.dueLoader = h.studyDueLoader(view, u.ID)
+			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

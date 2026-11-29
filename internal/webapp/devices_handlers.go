@@ -28,7 +28,14 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 		view.Notice = deviceRevokedNotice
 	case "calibre-revoked":
 		view.Notice = calibreLibraryRevokedNotice
+	case documentLinkedNoticeKey:
+		view.Notice = documentLinkedNotice
+	case documentUnlinkedNoticeKey:
+		view.Notice = documentUnlinkedNotice
+	case documentDismissedNoticeKey:
+		view.Notice = documentDismissedNotice
 	}
+	view.ErrorMessage = devicesRefusalCopy[r.URL.Query().Get("error")]
 	h.renderDevices(w, r, http.StatusOK, view)
 }
 
@@ -157,6 +164,18 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 	view.Devices = devices
 	view.CalibreLibraries = libraries
 	view.PluginVersion = webauth.CalibrePluginVersion
+	if view.Unlinked, err = h.loadUnlinkedDocuments(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.Ambiguous, err = h.loadAmbiguousDocuments(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.Confirmed, err = h.loadConfirmedLinks(r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {
 		w.WriteHeader(status)

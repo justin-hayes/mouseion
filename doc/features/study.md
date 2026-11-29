@@ -32,7 +32,8 @@ vocabulary from their reading, on their phone, as material becomes ready.
 
 ## What Study is
 
-Study is a phone-first page for each study language, at `/{language}/study`, laid out
+Study is a phone-first page for each study language, at `/{language}/study`
+(`/study` is the overview of every language, below), laid out
 for a compact screen with large tap targets so it can be used one-handed. It
 is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
@@ -46,6 +47,33 @@ The work has two milestones. Milestone 1 is Today: reviews and New-word
 batches. Milestone 2 is Fluency, built during the pilot's first month, because
 a word that never lapses first becomes mature about four weeks after it is
 introduced. The pilot runs for about eight weeks on German.
+
+## The Study overview
+
+`/study` lists every study language the learner has, in language-name order for
+now, each a link to that language's Today at `/{language}/study`. A row shows the
+reviews still due today in that language, counted by the rule Today and the
+Study tab's due chip count by (the chip is the sum of these rows), or **Done** when none are. A language Study does
+not serve yet comes last, with no count and no link, marked "Study not
+available yet". A served row also shows the New-word batches still on offer
+today, such as "2 batches left", or "None today" when the daily cap is reached
+or the backlog brake allows no more. Batches taken or declined count against
+it, and before the reviews are finished it is the figure on offer after them.
+Until Study status and priority arrive, every language behaves as Acquiring and
+the order is by name; then the overview follows the order and status in the
+Study glossary entry. When the due counts cannot be read, the rows and links
+stay and each says its count is unavailable.
+The same languages as the language picker appear: those with
+Books, and those with Study progress but no Books.
+
+The Study tab opens the overview from every page, including pages without a
+study language, and is the current destination on the overview, on each Today and
+on Study reports and remediation pages.
+
+The overview is only a list. Opening it prepares no Study material, reconciles
+nothing, records no batch offer and does not change the Last study language. It
+is not a shared Today: each language's reviews, batches and Fluency stay on its
+own page.
 
 ## Today
 

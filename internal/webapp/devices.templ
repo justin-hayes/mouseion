@@ -23,6 +23,9 @@ type DevicesView struct {
 	CalibreErrorMessage string
 	CalibreName         string
 	PluginVersion       string
+	Unlinked      UnlinkedDocumentsView
+	Ambiguous     AmbiguousDocumentsView
+	Confirmed     ConfirmedLinksView
 }
 
 // DevicesPage lists the learner's Devices and adds new ones. It is linked from
@@ -70,6 +73,9 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 				}
 			</div>
 		}
+		@UnlinkedDocumentsSection(view.Unlinked, csrf)
+		@AmbiguousDocumentsSection(view.Ambiguous, csrf)
+		@ConfirmedLinksSection(view.Confirmed, csrf)
 		<h2>Calibre libraries</h2>
 		<p>Give each Calibre library that pushes books to Mouseion its own credential. It is separate from a Device and never holds your account password.</p>
 		<article id="calibre-plugin">

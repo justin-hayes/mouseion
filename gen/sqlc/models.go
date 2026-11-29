@@ -671,6 +671,14 @@ type Device struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
+type DocumentLink struct {
+	OwnerID        string
+	DocumentDigest string
+	BookID         string
+	How            string
+	CreatedAt      time.Time
+}
+
 type Edition struct {
 	ID            string
 	WorkID        string
@@ -803,6 +811,21 @@ type KnownVocabulary struct {
 	GeneratedFirstAt               pgtype.Timestamptz
 	LexicalDiscriminator           string
 	Headword                       string
+}
+
+type KosyncDocument struct {
+	OwnerID        string
+	DocumentDigest string
+	Progress       string
+	Percentage     float64
+	Device         string
+	DeviceID       string
+	DeviceRef      string
+	PushedAt       time.Time
+	Title          string
+	Authors        string
+	Filename       string
+	DismissedAt    pgtype.Timestamptz
 }
 
 type LatestAnalysisFailure struct {
@@ -986,14 +1009,17 @@ type ReadingHistory struct {
 }
 
 type ReadingPositionReport struct {
-	ID         int64
-	OwnerID    string
-	BookID     string
-	Source     string
-	Fraction   float64
-	Page       pgtype.Int4
-	PageCount  pgtype.Int4
-	RecordedAt time.Time
+	ID             int64
+	OwnerID        string
+	BookID         string
+	Source         string
+	Fraction       float64
+	Page           pgtype.Int4
+	PageCount      pgtype.Int4
+	RecordedAt     time.Time
+	DeviceID       pgtype.UUID
+	DocumentDigest pgtype.Text
+	Progress       pgtype.Text
 }
 
 type ReadingUnit struct {

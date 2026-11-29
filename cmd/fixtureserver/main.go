@@ -52,6 +52,7 @@ func main() {
 			PersonalOccurrences: int64(10 - i), ToReadOccurrences: int64(10 - i),
 		})
 	}
+	seedUnlinkedDocuments(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
@@ -60,7 +61,7 @@ func main() {
 	}
 	books := fixtureBooksStore{Store: store}
 	catalogueSync := fixtures.NewCatalogueSync(store)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore())}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore())}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -145,12 +146,15 @@ func seedFluencyWordIfRequested(store *fixtures.Store) {
 	}
 }
 
-// seedDueReviewsIfRequested seeds German reviews that are due today when the
-// browser spec asks for them (MOUSEION_FIXTURE_STUDY_DUE is their number), so
-// every other spec keeps its usual Study state and an empty due chip.
+// seedDueReviewsIfRequested seeds reviews that are due today when the browser
+// spec asks for them (MOUSEION_FIXTURE_STUDY_DUE German ones and
+// MOUSEION_FIXTURE_STUDY_DUE_IT Italian ones, each a number), so every other
+// spec keeps its usual Study state and an empty due chip.
 func seedDueReviewsIfRequested(store *fixtures.Store) {
-	if count, err := strconv.Atoi(os.Getenv("MOUSEION_FIXTURE_STUDY_DUE")); err == nil {
-		store.SeedDueStudyReviews(fixtures.OwnerID, count, time.Now())
+	for variable, language := range map[string]string{"MOUSEION_FIXTURE_STUDY_DUE": "de", "MOUSEION_FIXTURE_STUDY_DUE_IT": "it"} {
+		if count, err := strconv.Atoi(os.Getenv(variable)); err == nil {
+			store.SeedDueStudyReviewsIn(fixtures.OwnerID, language, count, time.Now())
+		}
 	}
 }
 
@@ -176,4 +180,27 @@ func seedFluencyWord(store *fixtures.Store) {
 			log.Fatalf("seed Fluency context: %v", err)
 		}
 	}
+}
+
+// seedUnlinkedDocuments gives the Devices page three Unlinked documents: one a
+// browser journey links to a Book, one with a title matching a Book, and one
+// that stays, with no metadata, so the list is never empty.
+func seedUnlinkedDocuments(store *fixtures.Store) {
+	pushedAt := time.Now().UTC().Add(-3 * time.Hour)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Progress: "/body/DocFragment[4]", Percentage: 0.42,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+		Metadata: domain.KosyncMetadata{Title: "Una storia da collegare", Authors: "Elena Riva", Filename: "storia.epub"},
+	}, pushedAt)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Progress: "/body/DocFragment[1]", Percentage: 0.07,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+	}, pushedAt.Add(-24*time.Hour))
+	// Its title matches the fixture Book "Route differs: new German", so the
+	// row suggests that Book.
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: "cccccccccccccccccccccccccccccccc", Progress: "/body/DocFragment[9]", Percentage: 0.64,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+		Metadata: domain.KosyncMetadata{Title: "ROUTE DIFFERS (German Edition)", Filename: "differs.epub"},
+	}, pushedAt.Add(-2*time.Hour))
 }

@@ -22,6 +22,20 @@ func requirePosition(t *testing.T, h Harness, bookID string, fraction float64) *
 	return detail.ReadingPosition
 }
 
+// requireDevicePosition asserts the Book's Reading position is a report a
+// Device pushed, with the fraction, the Device's name (kosyncDeviceName) and
+// the push time.
+func requireDevicePosition(t *testing.T, h Harness, bookID string, fraction float64, at time.Time) {
+	t.Helper()
+	detail := requireDetail(t, h, h.Seeds().Owner(), bookID)
+	require.NotNil(t, detail.ReadingPosition, "the Book has a Reading position")
+	assert.InDelta(t, fraction, detail.ReadingPosition.Fraction, 1e-9)
+	assert.Equal(t, domain.PositionSourceProgressSync, detail.ReadingPosition.Source)
+	assert.Equal(t, kosyncDeviceName, detail.ReadingPosition.DeviceName)
+	assert.Nil(t, detail.ReadingPosition.Place)
+	assert.True(t, detail.ReadingPosition.RecordedAt.Equal(at), "recorded at %v, want %v", detail.ReadingPosition.RecordedAt, at)
+}
+
 // fractionEntry is a percentage entry: a fraction with no page.
 func fractionEntry(fraction float64) domain.PositionEntry {
 	return domain.PositionEntry{Fraction: fraction}

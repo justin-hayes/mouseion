@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -27,37 +28,83 @@ type shellView struct {
 	PageLanguage string
 	PageKind     studyLanguagePageKind
 	Options      []activeStudyLanguageOption
-	// StudyDue is the reviews still due today in the Last study language: the
-	// Study tab's due chip. Zero hides the chip. Read it with studyDue.
+	// StudyDue is the reviews still due today across every listed language
+	// Study serves: the Study tab's due chip. Zero hides the chip. Read it with
+	// studyDue.
 	StudyDue int
-	// dueLoader reads the count on first use, so it is read once per render and
-	// for the language the page renders. dueLoaded is true once StudyDue is set.
-	dueLoader func(ctx context.Context) (int, error)
-	dueLoaded bool
+	// due is the grouped due count, read at most once per render.
+	due dueRead
+	// pageDue is the counts pages have already read and reconciled, by language.
+	// They replace the grouped count's figure for that language.
+	pageDue map[string]int
 }
 
-// studyDue is the Study tab's due count, read once on first use. A failed read
-// is logged and hides the chip: the shell degrades, the page keeps serving.
+// dueRead is the grouped due count of one render: every language's count from
+// one query at one instant, read on first use. Its failure is its error.
+type dueRead struct {
+	// load reads every language's count in one query at now.
+	load func(ctx context.Context, now time.Time) (map[string]int, error)
+	// now is the instant the one read counts at.
+	now        time.Time
+	done       bool
+	byLanguage map[string]int
+	err        error
+}
+
+func (v *shellView) failed() bool { return v.due.err != nil }
+
+// studyDue is the Study tab's due count: the sum over the listed languages
+// Study serves, each taken from the page's own reconciled count when it has one
+// and from the grouped read otherwise. The grouped read happens once, on first
+// use. When it fails the error is logged and the count is shown only if every
+// served language has a page count, so the total is still complete; otherwise
+// the chip is hidden: the shell degrades, the page keeps serving.
 func (v *shellView) studyDue(ctx context.Context) int {
 	if v == nil {
 		return 0
 	}
-	if !v.dueLoaded && v.dueLoader != nil {
-		due, err := v.dueLoader(ctx)
-		if err != nil {
-			log.Printf("mouseion: count study reviews due: %v", err)
-			due = 0
-		}
-		v.StudyDue = due
+	if v.due.load == nil && len(v.pageDue) == 0 {
+		return v.StudyDue
 	}
-	v.dueLoaded = true
+	if _, err := v.dueCounts(ctx); err != nil {
+		log.Printf("mouseion: count study reviews due: %v", err)
+	}
+	v.StudyDue = 0
+	for _, option := range v.Options {
+		if !study.Available(option.Language) {
+			continue
+		}
+		if due, ok := v.pageDue[option.Language]; ok {
+			v.StudyDue += due
+			continue
+		}
+		if v.failed() {
+			v.StudyDue = 0
+			return 0
+		}
+		v.StudyDue += v.due.byLanguage[option.Language]
+	}
 	return v.StudyDue
 }
 
-// setStudyDue records a count a page has already read, so the chip shows the
-// page's own value and reads nothing more.
-func (v *shellView) setStudyDue(due int) {
-	v.StudyDue, v.dueLoaded = due, true
+// dueCounts is the grouped due count, read once per render on first use and
+// shared by the chip, Today and the Study overview's rows, so they cannot
+// disagree. A failed read is remembered and returned again.
+func (v *shellView) dueCounts(ctx context.Context) (map[string]int, error) {
+	if !v.due.done && v.due.load != nil {
+		v.due.byLanguage, v.due.err = v.due.load(ctx, v.due.now)
+		v.due.done = true
+	}
+	return v.due.byLanguage, v.due.err
+}
+
+// setStudyDue records the count a page has already read for its language, so
+// the chip shows the page's own value for that language.
+func (v *shellView) setStudyDue(language string, due int) {
+	if v.pageDue == nil {
+		v.pageDue = map[string]int{}
+	}
+	v.pageDue[language] = due
 }
 
 // hasLanguage reports whether language is one of the learner's study or known
@@ -201,14 +248,13 @@ func (h *Handler) loadShellView(ctx context.Context, owner string) (*shellView, 
 	return view, nil
 }
 
-// studyDueLoader reads the due count of the view's Last study language. The
-// chip is absent, the count zero, when there is no such language, when Study
-// does not serve it, or when the handler has no Study store.
-func (h *Handler) studyDueLoader(view *shellView, owner string) func(context.Context) (int, error) {
-	return func(ctx context.Context) (int, error) {
-		if view.LastLanguage == "" || !study.Available(view.LastLanguage) || h.services.Store.Study == nil {
-			return 0, nil
+// studyDueLoader reads the due count of every language in one query. The chip
+// is absent, the counts empty, when the handler has no Study store.
+func (h *Handler) studyDueLoader(owner string) func(context.Context, time.Time) (map[string]int, error) {
+	return func(ctx context.Context, now time.Time) (map[string]int, error) {
+		if h.services.Store.Study == nil {
+			return nil, nil
 		}
-		return h.services.Store.Study.CountStudyReviewsDue(ctx, owner, view.LastLanguage, h.now())
+		return h.services.Store.Study.CountStudyReviewsDueByLanguage(ctx, owner, now)
 	}
 }

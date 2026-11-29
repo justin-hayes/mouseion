@@ -404,6 +404,9 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 	}
 	book := myBookFromEvidence(row.MyBooksEvidence, "")
 	attachReadingPosition(&book, row)
+	if book.DocumentLinks, err = s.bookDocumentLinks(ctx, owner, book.Book.ID); err != nil {
+		return domain.MyBook{}, err
+	}
 	if book.Acquired != nil {
 		failureCode, codeErr := s.queries().GetLatestAnalysisFailureCode(ctx, sqlcgen.GetLatestAnalysisFailureCodeParams{Owner: owner, Source: book.Acquired.Source.ID})
 		if codeErr != nil {

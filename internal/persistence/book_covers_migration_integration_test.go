@@ -19,7 +19,7 @@ const (
 	catalogEntryCoversMigration  = 64
 	catalogEntryCoverBackfill    = 65
 	bookCoversContractMigration  = 66
-	bookPushedCoversMigration    = 91
+	bookPushedCoversMigration    = 93
 	bookCoverMigrationOwnerLabel = "cover-migration-owner"
 )
 
@@ -68,7 +68,7 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 	assert.Equal(t, availableRows, availableAgain)
 
 	moveApplicationMigrationsTo(t, databaseURL, bookCoversContractMigration)
-	// The store's cover queries also read the pushed-cover table (000091).
+	// The store's cover queries also read the pushed-cover table (000093).
 	moveApplicationMigrationsTo(t, databaseURL, bookPushedCoversMigration)
 	cover, err := store.GetBookCover(ctx, owner.ID, available)
 	require.NoError(t, err)

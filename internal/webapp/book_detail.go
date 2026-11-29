@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -28,6 +29,8 @@ type bookDetailView struct {
 	// Pushed names the Calibre library that pushed the Book and when. It is nil
 	// for a Book that was never pushed.
 	Pushed *domain.BookPushProvenance
+	// Now is the time a device position's age counts from.
+	Now time.Time
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
@@ -53,7 +56,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount)}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount), Now: h.now()}
 	if h.services.Store.PushProvenance != nil {
 		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)
 		if err != nil {

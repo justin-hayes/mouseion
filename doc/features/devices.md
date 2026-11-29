@@ -1,6 +1,6 @@
 # Devices
 
-Status: **Implemented (adding, listing, KOReader login and revoking)** · Date: 2026-11-28
+Status: **Implemented (adding, listing, KOReader login, revoking and progress sync)** · Date: 2026-11-28
 
 ## Motivation
 
@@ -47,7 +47,8 @@ In KOReader open **Progress sync**, choose **Custom sync server** and enter
 `http://<host>/kosync`, then choose **Login**. Enter the Device's username and
 password exactly as shown when it was added, and press Login. KOReader sends
 the username and the MD5 hex of the password in `x-auth-user` and `x-auth-key`
-on every request.
+on every request. To let Mouseion suggest a Book for an unlinked document, also
+turn on **Progress sync** > **Send document metadata** (off by default).
 
 - `GET /kosync/users/auth` answers `200 {"authorized":"OK"}` for a valid
   credential. An unknown username, a revoked Device and a wrong password all
@@ -69,6 +70,125 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
   host stops tailnet names from resolving.
 - Exempt Tailscale from battery optimisation so Android does not stop it in
   the background.
+
+## Progress sync
+
+A push for a Document digest linked to one of the learner's Books also becomes
+that Book's Reading position; see "Device position" and "Document links" in
+[`reading-workflow.md`](reading-workflow.md#reading-position).
+
+Once a Device is logged in (see above), KOReader's **Progress sync** pushes and
+pulls the reading position of each book through Mouseion's kosync, at
+`http://<host>/kosync`. A book is named by its Document digest, the partial MD5
+KOReader computes from the file.
+
+- `PUT /kosync/syncs/progress` takes `{document, progress, percentage, device,
+  device_id}` and an optional `metadata` object (`title`, `authors`,
+  `filename`, sent only when KOReader's "Send document metadata" is on). It
+  stores the push as the learner's last progress for that digest, last write
+  wins, and answers `200 {"document", "timestamp"}` with the server time in
+  Unix seconds. `device_id` is required, which the reference server does not
+  require.
+- `GET /kosync/syncs/progress/<document>` answers the last push as
+  `{document, percentage, progress, device, device_id, timestamp}`, or `{}`
+  when nothing was pushed. The learner's own progress is the only thing it
+  reads: another learner's push is never visible.
+- A pull for a digest that could never have been pushed (outside letters,
+  digits and `_`, or over 64 characters) is refused with `403` and error `2004`,
+  as the reference server's `get_progress` refuses a document that is not a
+  valid key.
+- A bad field is refused with `403` and the reference server's body: `2003`
+  "Invalid request" (a missing or empty `progress`, `device` or `device_id`, a
+  `percentage` outside 0 to 1, or a value over its limit), `2004` "Field
+  'document' not provided." (an empty digest or one containing `:`) and `2007`
+  "Field 'document' contains characters the read route cannot serve." (a digest
+  that is not letters, digits and `_`, or is over 64 characters).
+- Limits: the body is at most 16 KiB; `progress` at most 4096 bytes; `device`
+  and `device_id` at most 256 bytes; `title`, `authors` and `filename` at most
+  1024 bytes each. A push without metadata, or with an empty field, keeps the
+  title, authors and filename already stored.
+- The push records which Device sent it. That reference stays when the Device is
+  revoked, and a revoked Device's last push still answers a pull.
+- A push is a signal only (ADR 0143): it changes no Book's workflow disposition,
+  Current reading or reading history.
+
+## Unlinked documents
+
+A push for a Document digest that is not linked to a Book (see "Document links"
+in [`reading-workflow.md`](reading-workflow.md#reading-position)) leaves an
+Unlinked document. The Devices page lists them under **Unlinked documents**,
+newest push first, after the Devices. The section is absent when there are none.
+
+- A row shows the title and authors when the push sent metadata, and "Untitled
+  document" with the first 8 characters of the digest when it did not. It shows
+  the last pushed percentage, the Mouseion Device that pushed it and how long
+  ago (a `<time>` with the exact time as its title).
+- A document that more than one of the learner's Books carries (in any content
+  revision, current or superseded) is ambiguous and is not listed here; see
+  "Ambiguous documents" below. A dismissed document is not listed either.
+- Each row has a picker over the learner's Books in Reading, Previously read
+  Books included, and a **Link** button (a CSRF-protected POST to
+  `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
+  and records the stored push as the Book's Reading position, at the time of the
+  push. It changes no disposition, Current reading or reading history, so a
+  Previously read Book stays Previously read.
+- A digest links to one Book only. Linking an already linked digest is refused
+  with a message and keeps its link; a Book that is another learner's or is not
+  in Reading, and a digest nothing was pushed for, answer not found.
+- Each row also has a **Dismiss** button (a CSRF-protected POST to
+  `/devices/documents/<digest>/dismiss`) that removes the document from the list
+  with a notice. Dismissing marks the stored row; it deletes nothing. KOReader's
+  progress sync keeps working: later pushes still update the stored progress and
+  read back, but a dismissed document is never linked automatically, even if a
+  Book that carries the digest arrives later, and later pushes create no
+  Position reports. Dismissal is one-way; there is no way to undo it. A digest
+  nothing was pushed for, another learner's, a linked one and one already
+  dismissed answer not found.
+- When the push sent a title, the row suggests the one Book in Reading whose
+  title matches it, with its own **Link** button beside the picker. Titles
+  match after Unicode NFC normalisation, case folding (so the Greek final
+  sigma `ς` equals `σ`) and ignoring accents (so it can suggest a Book whose
+  title differs from the document's only in accents), with collapsed
+  whitespace, dropping a trailing parenthetical
+  that ends in "Edition" (for example "(German Edition)"), and dropping a
+  subtitle after the first `:` or `·`. A document with no title, no matching
+  Book or several matching Books gets no suggestion. A suggestion links
+  nothing: only pressing Link does, so nothing links without the learner.
+- KOReader sends a title only when **Progress sync** > **Send document
+  metadata** is on, and that is off by default. Turn it on to get titles,
+  authors and suggestions; without it a row shows only the digest.
+
+### Ambiguous documents
+
+An ambiguous document stays unlinked, and its pushes create no Position reports,
+until the learner chooses a Book. Nothing links it automatically. The Devices
+page lists it under **Ambiguous documents** with the same details as an Unlinked
+document. Each row says "This document matches several of your Books", lists the
+matching Books and gives the remedy: reset this book's settings in KOReader
+(Book information → Reset settings) and open it again. It also offers a picker
+over the matching Books only, and a **Link** button (a CSRF-protected POST to
+`/devices/documents/<digest>/resolve`). Resolving makes a confirmed Document
+link and records the stored push as the Book's Reading position, in one
+transaction that also checks the chosen Book still carries the digest. A Book
+that does not carry the digest, another learner's Book, and a digest that is not
+ambiguous answer not found; a linked digest is refused and keeps its link.
+
+## Unlinking a document
+
+A confirmed Document link, one the learner made with **Link**, can be undone
+with **Unlink**. It shows beside the link in the Book detail's Document links
+list and in **Linked documents** on the Devices page, which lists each confirmed
+link with its Book and last push (a CSRF-protected POST to
+`/library/books/<id>/links/<digest>/unlink`; the form returns to the page it
+came from).
+
+- Unlinking deletes the link and the Book's device reports for that digest, and
+  nothing else: manual entries, the Book's other digests, dispositions and
+  reading history stay. The Book's Reading position falls back to its latest
+  remaining report.
+- The digest is listed under **Unlinked documents** again, with its stored push.
+- An automatic link has no Unlink button, and a request to unlink one answers
+  not found, as does another learner's link or a link of a different Book.
 
 ## Revoking a Device
 

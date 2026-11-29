@@ -23,8 +23,9 @@ const (
 
 // contractHarness runs the shared store contracts against the in-memory store.
 type contractHarness struct {
-	store *Store
-	books int
+	store   *Store
+	books   int
+	devices int
 }
 
 func newContractHarness(*testing.T) storecontract.Harness {
@@ -79,6 +80,12 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 		BookID:  bookID,
 		Signals: analyzedSignals, AnalysisRunID: bookID + "-run", CorpusID: bookID + "-corpus",
 	})
+	if seed.SourceIdentifier != "" {
+		h.store.aliases = append(h.store.aliases, domain.BookAlias{
+			ID: "contract-source-alias-" + bookID, OwnerID: owner, BookID: bookID,
+			AliasType: domain.AliasStrongBibliographic, Namespace: domain.NamespaceSourceIdentifier, Value: seed.SourceIdentifier,
+		})
+	}
 	if !seed.Inbox {
 		h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 	}
@@ -196,6 +203,9 @@ func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { ret
 func (h *contractHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore   { return h }
 func (h *contractHarness) Positions() storecontract.PositionStore          { return h }
+func (h *contractHarness) Kosync() storecontract.KosyncProgressStore       { return h }
+func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore   { return h }
+func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore      { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)
@@ -402,4 +412,71 @@ func (h *contractHarness) RecordStudyFluencyResponse(owner string, record domain
 func (h *contractHarness) CountStudyFluencyResponses(owner, contextID string) (int, error) {
 	responses, err := h.store.ListStudyFluencyResponses(context.Background(), owner, contextID)
 	return len(responses), err
+}
+
+func (h *contractHarness) SeedDevice(_ *testing.T, _, name string) string {
+	h.devices++
+	id := fmt.Sprintf("contract-device-%d", h.devices)
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	if h.store.deviceNames == nil {
+		h.store.deviceNames = map[string]string{}
+	}
+	h.store.deviceNames[id] = name
+	return id
+}
+
+func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	key := kosyncKey{owner, digest}
+	doc := h.store.kosyncProgress[key]
+	doc.dismissed = true
+	h.store.kosyncProgress[key] = doc
+}
+
+func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.store.bookDocumentDigests = append(h.store.bookDocumentDigests, fixtureBookDigest{owner: owner, bookID: bookID, digest: digest})
+}
+
+func (h *contractHarness) RecordKosyncPush(owner, deviceID string, push domain.KosyncPush, at time.Time) error {
+	return h.store.RecordKosyncPush(context.Background(), owner, deviceID, push, at)
+}
+
+func (h *contractHarness) KosyncProgress(owner, document string) (domain.KosyncProgress, error) {
+	return h.store.KosyncProgress(context.Background(), owner, document)
+}
+
+func (h *contractHarness) PositionReportCount(_ *testing.T, owner, bookID string) int {
+	return h.store.PositionReportCount(owner, bookID)
+}
+
+func (h *contractHarness) ListUnlinkedDocuments(owner string) ([]domain.UnlinkedDocument, error) {
+	return h.store.ListUnlinkedDocuments(context.Background(), owner)
+}
+
+func (h *contractHarness) ListConfirmedDocumentLinks(owner string) ([]domain.ConfirmedDocumentLink, error) {
+	return h.store.ListConfirmedDocumentLinks(context.Background(), owner)
+}
+
+func (h *contractHarness) UnlinkDocument(owner, bookID, digest string) error {
+	return h.store.UnlinkDocument(context.Background(), owner, bookID, digest)
+}
+
+func (h *contractHarness) DismissUnlinkedDocument(owner, digest string, at time.Time) error {
+	return h.store.DismissUnlinkedDocument(context.Background(), owner, digest, at)
+}
+
+func (h *contractHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
+	return h.store.LinkUnlinkedDocument(context.Background(), owner, digest, bookID)
+}
+
+func (h *contractHarness) ListAmbiguousDocuments(owner string) ([]domain.AmbiguousDocument, error) {
+	return h.store.ListAmbiguousDocuments(context.Background(), owner)
+}
+
+func (h *contractHarness) ResolveAmbiguousDocument(owner, digest, bookID string) error {
+	return h.store.ResolveAmbiguousDocument(context.Background(), owner, digest, bookID)
 }

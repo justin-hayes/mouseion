@@ -29,7 +29,7 @@ test.describe('Study', () => {
     await signIn(page);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await navigation.getByRole('link', { name: 'Study', exact: true }).click();
-    await expect(page).toHaveURL(/\/de\/study$/);
+    await expect(page).toHaveURL(url => url.pathname === "/study");
     await expect(navigation.getByRole('link', { name: 'Study', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(navigation.getByRole('link', { name: 'Reading', exact: true })).not.toHaveAttribute('aria-current', 'page');
   });
@@ -77,10 +77,13 @@ test.describe('Study', () => {
     await noOverflow();
   });
 
-  test('is reached from the language-prefixed address only', async ({ page }) => {
+  test('serves Today at the language-prefixed address and the overview at /study', async ({ page }) => {
     await signIn(page);
     await page.goto('/study');
-    await expect(page).toHaveURL(/\/[a-z]{2,3}\/study$/);
+    await expect(page).toHaveURL(url => url.pathname === "/study");
+    await expect(page.locator('#study-overview')).toBeVisible();
+    await page.getByRole('link', { name: /Deutsch/ }).click();
+    await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Study' })).toBeVisible();
   });
 });
