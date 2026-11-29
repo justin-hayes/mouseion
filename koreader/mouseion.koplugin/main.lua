@@ -2,6 +2,7 @@ local Backfill = require("mouseion_backfill")
 local Batch = require("mouseion_batch")
 local Client = require("mouseion_client")
 local Highlights = require("mouseion_highlights")
+local HighlightsBackfill = require("mouseion_highlights_backfill")
 local Limits = require("mouseion_limits")
 local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
@@ -148,6 +149,7 @@ function Mouseion:testConnection()
         self.update_check:recordCheck()
         self:announceUpdate(expected)
         self:backfillEarlierWords()
+        self:backfillHighlights()
         self:startStatisticsCursor()
     end
 end
@@ -171,6 +173,7 @@ function Mouseion:checkForUpdate()
     if outcome == Client.OK then
         self:announceUpdate(expected)
         self:backfillEarlierWords()
+        self:backfillHighlights()
         self:startStatisticsCursor()
     end
 end
@@ -206,6 +209,38 @@ function Mouseion:backfillEarlierWords()
     end)
     if not ok then
         require("logger").warn("Mouseion: could not backfill earlier words")
+    end
+end
+
+--- The setting that records the Highlights backfill as done for this server and
+--- username.
+function Mouseion:highlightsBackfillKey()
+    return "highlights_backfill_done:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- On the first successful connection for a server and username, queues the
+--- Highlights in the settings files of the EPUBs KOReader remembers, once. The
+--- files are read as data, never run. Never raises.
+function Mouseion:backfillHighlights()
+    local ok = pcall(function()
+        local key = self:highlightsBackfillKey()
+        if self.settings:readNumber(key) then
+            return
+        end
+        local snapshot = self.settings:readTable(self:highlightsKey()) or {}
+        local events = HighlightsBackfill.collect(snapshot, Highlights.queuedKeys(self.queue:peek(self.queue:count())))
+        if not events then
+            return
+        end
+        self.queue:pushAll(events)
+        -- The Highlights are in the persisted queue now; the server upserts by key.
+        self.settings:saveNumber(key, 1)
+        if #events > 0 then
+            self:scheduleFlush()
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not backfill earlier Highlights")
     end
 end
 
@@ -679,6 +714,9 @@ end
 function Mouseion:onReaderReady()
     -- After the book is on screen: the request can wait on a slow network.
     UIManager:nextTick(function()
+        -- A book opened for the first time since install has no snapshot, so all
+        -- of its Highlights are new.
+        self:queueHighlights()
         self:checkForUpdate()
     end)
 end
