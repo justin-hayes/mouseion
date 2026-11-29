@@ -623,8 +623,8 @@ marks the current context while compatibility routes redirect without exposing
 Learning as a peer destination.
 
 **Study due chip.** The Study tab alone carries a count: the reviews still due
-today across every listed language Study serves, the sum of the Study
-overview's rows. On a language's Today, that language's part is Today's
+today across every listed language Study serves that is not Paused, the sum
+of the Study overview's rows outside the Paused group. On a language's Today, that language's part is Today's
 reconciled count, the value Today shows as remaining reviews. It is read once
 per page, on the server. It is a small outlined number after the label.
 
