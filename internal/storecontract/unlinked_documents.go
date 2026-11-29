@@ -99,19 +99,23 @@ func unlinkedDocumentScenarios() []Scenario {
 			h.Seeds().SeedBookDocumentDigest(t, owner, linked, kosyncDigest)
 			h.Seeds().SeedBookDocumentDigest(t, owner, first, ambiguous)
 			h.Seeds().SeedBookDocumentDigest(t, owner, second, ambiguous)
-			h.Seeds().SeedBookDocumentDigest(t, owner, first, carried)
 			for _, digest := range []string{kosyncDigest, dismissed, ambiguous, otherKosyncDigest} {
 				pushDigest(t, h, owner, device, digest, 0.1, domain.KosyncMetadata{}, positionEpoch)
 			}
-			// A digest one Book carries was linked by its push; carried only
-			// arrives later, so it is listed with its one carrying Book.
 			pushDigest(t, h, other, otherDevice, theirs, 0.1, domain.KosyncMetadata{}, positionEpoch)
 			h.Seeds().SeedDismissedDocument(t, owner, dismissed)
 
 			assert.Equal(t, []string{otherKosyncDigest}, unlinkedDigests(t, h, owner))
 			assert.Equal(t, []string{theirs}, unlinkedDigests(t, h, other))
-			pushDigest(t, h, owner, device, carried, 0.1, domain.KosyncMetadata{}, positionEpoch)
-			assert.Equal(t, []string{otherKosyncDigest}, unlinkedDigests(t, h, owner), "a push links a digest one Book carries")
+			// A Book that comes to carry a pushed digest later leaves it Unlinked
+			// until the next push, and it is listed, not ambiguous.
+			pushDigest(t, h, owner, device, carried, 0.1, domain.KosyncMetadata{}, positionEpoch.Add(-time.Hour))
+			h.Seeds().SeedBookDocumentDigest(t, owner, first, carried)
+			documents, err := h.Unlinked().ListUnlinkedDocuments(owner)
+			require.NoError(t, err)
+			require.Len(t, documents, 2)
+			assert.Equal(t, carried, documents[1].Digest)
+			assert.Equal(t, 1, documents[1].CarryingBooks)
 		},
 	}, {
 		Name: "linking confirms the link, records the stored push as the Book's report and leaves the list",

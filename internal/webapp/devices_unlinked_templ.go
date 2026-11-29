@@ -165,7 +165,7 @@ func UnlinkedDocumentRowView(row UnlinkedDocumentRow, books []UnlinkedBookOption
 				return templ_7745c5c3_Err
 			}
 		}
-		if row.Authors == "" && row.Heading == untitledDocument {
+		if row.Untitled {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<p>Document: <code>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

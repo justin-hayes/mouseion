@@ -42,7 +42,10 @@ type UnlinkedDocumentRow struct {
 	Heading     string
 	ShortDigest string
 	// Authors and Filename are empty when the push sent no metadata.
-	Authors    string
+	Authors string
+	// Untitled is set when the push sent no title; the row then shows the
+	// shortened digest.
+	Untitled   bool
 	Percent    string
 	DeviceName string
 	// PushedAt is the last push; Age is how long before the page was served.
@@ -75,6 +78,7 @@ func unlinkedDocumentRow(document domain.UnlinkedDocument, now time.Time) Unlink
 		DeviceName: document.DeviceName, PushedAt: document.LastPushedAt, Age: positionAge(document.LastPushedAt, now),
 	}
 	if row.Heading == "" {
+		row.Untitled = true
 		row.Heading = untitledDocument
 	}
 	return row

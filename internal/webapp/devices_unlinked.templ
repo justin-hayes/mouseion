@@ -28,7 +28,7 @@ templ UnlinkedDocumentRowView(row UnlinkedDocumentRow, books []UnlinkedBookOptio
 			if row.Authors != "" {
 				<p>Authors: { row.Authors }</p>
 			}
-			if row.Authors == "" && row.Heading == untitledDocument {
+			if row.Untitled {
 				<p>Document: <code>{ row.ShortDigest }</code></p>
 			}
 			<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>

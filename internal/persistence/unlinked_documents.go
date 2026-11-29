@@ -36,6 +36,9 @@ func (s *PostgresStore) ListUnlinkedDocuments(ctx context.Context, owner string)
 // Reading and another owner's Book are ErrNotFound; a digest that is already
 // linked is domain.ErrDocumentAlreadyLinked and keeps its link.
 func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest, bookID string) (err error) {
+	if !validUUID(bookID) {
+		return ErrNotFound
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
