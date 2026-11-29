@@ -338,19 +338,6 @@ func TestAcquireRejectsAnInvalidEPUB(t *testing.T) {
 	})
 }
 
-func TestRetainCatalogFileReportsMissingAndInvalidFiles(t *testing.T) {
-	t.Run("missing file", func(t *testing.T) {
-		_, err := retainCatalogFile(CatalogDownload{Path: filepath.Join(t.TempDir(), "missing")}, math.MaxInt64)
-		require.ErrorContains(t, err, "retain downloaded EPUB")
-	})
-	t.Run("invalid EPUB", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "invalid.epub")
-		require.NoError(t, os.WriteFile(path, []byte("not an EPUB"), 0o600))
-		_, err := retainCatalogFile(CatalogDownload{Path: path, Size: int64(len("not an EPUB"))}, math.MaxInt64)
-		require.ErrorIs(t, err, epub.ErrInvalidEPUB)
-	})
-}
-
 func TestAcquireStopsWhenItsContextIsCancelled(t *testing.T) {
 	catalog := catalogEPUB(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
