@@ -46,6 +46,32 @@ func TestStudyTodayListsTheLanguagesActiveBoosts(t *testing.T) {
 	assert.Less(t, indexOf(t, page, "Study second"), indexOf(t, page, "Study first"), "most recent first")
 }
 
+// A Boost in a language that is not Acquiring is marked as waiting beside its
+// progress and Remove; under Acquiring there is no mark. Remove still works.
+func TestStudyTodayMarksBoostsWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.nameGerman()
+	_, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	assert.NotContains(t, s.page(), "Waiting:")
+
+	for _, chosen := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+		s.setStatus(chosen)
+		page := s.page()
+		assert.Contains(t, page, "Waiting: German is "+chosen.Label())
+		assert.Contains(t, page, "0 of 1")
+		assert.Contains(t, page, "data-study-boost-remove")
+	}
+
+	boosts := s.boosts(book)
+	require.Len(t, boosts, 1)
+	location, status := s.removeBoost(boosts[0].ID)
+	assert.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/de/study?boost=removed", location)
+	assert.Empty(t, s.boosts(book))
+}
+
 func indexOf(t *testing.T, page, needle string) int {
 	t.Helper()
 	index := len(page)

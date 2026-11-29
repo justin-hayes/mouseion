@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -51,8 +52,57 @@ func (h *Handler) boostBook(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		fail(w, err)
 	default:
-		bookActionRedirect(w, r, bookID, "message", boostedMessage(len(boost.Items)))
+		h.boostedRedirect(w, r, owner, bookID, boost)
 	}
+}
+
+// boostedRedirect confirms a new Boost. A Boost is allowed in any Study status,
+// but one in a language that is not Acquiring waits (ADR 0145), and the message
+// says so.
+func (h *Handler) boostedRedirect(w http.ResponseWriter, r *http.Request, owner, bookID string, boost domain.Boost) {
+	message := boostedMessage(len(boost.Items))
+	if boost.Language != "" {
+		status, err := h.studyStatus(r.Context(), owner, boost.Language)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if status != domain.StudyStatusAcquiring {
+			name, err := h.languageDisplayName(r.Context(), owner, boost.Language)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			message = boostedWaitingMessage(len(boost.Items), boostWaitingText(name, status))
+		}
+	}
+	bookActionRedirect(w, r, bookID, "message", message)
+}
+
+// languageDisplayName is the language's name as the learner's study languages
+// list it, or its code when it is not listed.
+func (h *Handler) languageDisplayName(ctx context.Context, owner, language string) (string, error) {
+	languages, err := h.services.Store.Shell.ListStudyLanguages(ctx, owner)
+	if err != nil {
+		return language, err
+	}
+	for _, studyLanguage := range languages {
+		if studyLanguage.Language == language && studyLanguage.DisplayName != "" {
+			return studyLanguage.DisplayName, nil
+		}
+	}
+	return language, nil
+}
+
+// boostWaitingText says a Boost waits because its language is not Acquiring,
+// for example "Waiting: German is Maintaining".
+func boostWaitingText(languageLabel string, status domain.StudyStatus) string {
+	return fmt.Sprintf("Waiting: %s is %s", languageLabel, status.Label())
+}
+
+// boostedWaitingMessage is boostedMessage for a Boost that waits.
+func boostedWaitingMessage(count int, waiting string) string {
+	return boostedMessage(count) + " " + waiting + "."
 }
 
 // isBoostRefusal reports whether err is one of the reasons a Boost is refused.

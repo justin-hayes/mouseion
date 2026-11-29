@@ -171,3 +171,25 @@ func TestBoostBookShowsTheReasonForABookWithoutACurrentAnalysis(t *testing.T) {
 	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "This Book has no completed analysis yet.")
 	assert.Empty(t, s.boosts(book))
 }
+
+// Boosting is allowed in a language that is not Acquiring; the message says the
+// Boost is waiting.
+func TestBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("waiting", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.nameGerman()
+	s.setStatus(domain.StudyStatusMaintaining)
+
+	location, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/books/"+book.ID+"?message=Boosted+1+word.+Waiting%3A+German+is+Maintaining.", location)
+	require.Len(t, s.boosts(book), 1)
+}
+
+// nameGerman gives German its display name, as a deployment's supported
+// languages do.
+func (s *studyHarness) nameGerman() {
+	s.t.Helper()
+	_, err := s.store.PutSupportedLanguage(s.ctx, "de", "German")
+	require.NoError(s.t, err)
+}

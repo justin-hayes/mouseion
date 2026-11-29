@@ -178,6 +178,12 @@ first (ADR 0141). It is offered on a Book's detail page for any Book in Reading
 that has a Book language and a current completed analysis, whether it is To
 Read, the Current reading or Read.
 
+- **Boosts wait in a language that is not Acquiring.** Boosting stays allowed
+  in any Study status. Under Maintaining or Paused the Boost's words are not
+  prepared and no New-word batch is offered, so the Boost waits: Today marks it
+  "Waiting: German is Maintaining" beside its progress and Remove, and the
+  Boost's confirmation message says it is waiting. Switching the language to
+  Acquiring prepares its words and offers them in Boost order.
 - **Taking a Boost.** Boosting takes no confirmation. It records a fixed list of
   up to 50 of the Book's most frequent words and Idioms that are not yet in
   study, ranked by occurrences in that Book with the usual deterministic

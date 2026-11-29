@@ -668,6 +668,9 @@ templ StudyBoosts(csrf string, view studyPageView) {
 					<li data-study-boost>
 						<a href={ templ.SafeURL(bookDetailURL(boost.BookID)) }>{ boost.BookTitle }</a>
 						<span data-study-boost-progress>{ boostProgressText(boost) }</span>
+						if view.Status != domain.StudyStatusAcquiring {
+							<span data-study-boost-waiting>{ boostWaitingText(view.LanguageLabel, view.Status) }</span>
+						}
 						<form method="post" action={ templ.SafeURL(studyBoostRemoveURL(boost.ID)) }>
 							<input type="hidden" name="csrf_token" value={ csrf }/>
 							<input type="hidden" name="language" value={ view.Language }/>
