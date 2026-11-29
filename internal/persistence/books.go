@@ -755,7 +755,8 @@ type CatalogueBookMetadataResult struct {
 // to the learner's Book linked to that entry by catalog-entry alias. It never
 // creates a Book, activates membership, writes a disposition, or changes the
 // Book's language: entering My Books remains the learner's Add action. Source
-// materials and acquired content are never touched.
+// materials and acquired content are never touched. A pushed Book keeps the
+// title and author its pushes gave it.
 func (s *PostgresStore) UpdateCatalogueBookMetadata(ctx context.Context, owner, connectionID, sourceIdentifier, title, author string) (result CatalogueBookMetadataResult, err error) {
 	owner, connectionID, sourceIdentifier, title, author = strings.TrimSpace(owner), strings.TrimSpace(connectionID), strings.TrimSpace(sourceIdentifier), strings.TrimSpace(title), strings.TrimSpace(author)
 	if owner == "" || connectionID == "" || sourceIdentifier == "" || title == "" {

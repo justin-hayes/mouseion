@@ -33,6 +33,8 @@ type Querier interface {
 	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
+	// Whether the Book's current or pending Library file is the SHA-256.
+	BookHasLibraryFileSHA256(ctx context.Context, arg BookHasLibraryFileSHA256Params) (bool, error)
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
 	// Remove refuses the Book a reading is on. A Book can be current in more than
 	// one study language, so this deliberately ignores the language.
@@ -149,6 +151,7 @@ type Querier interface {
 	GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error)
 	GetBookMetadata(ctx context.Context, arg GetBookMetadataParams) (GetBookMetadataRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
+	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)
 	// The pinned translation file a Book's reading unit imported its passage
 	// translations from, empty when it has none. Study reads it to freeze a
 	// representative sentence's passage with the word's material (ADR 0138).

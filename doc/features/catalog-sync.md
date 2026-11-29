@@ -129,7 +129,7 @@ bibliographic Book surface. Its metadata-first and non-destructive behavior is g
   updates that Book's title, author, and advertised cover. Language, identity,
   membership, and disposition stay as the learner's Add left them.
 - A Book with push provenance (it was pushed from a Calibre library) is the
-  exception: pushes alone own its title, author, and cover. Sync leaves them as
+  exception: pushes alone own its title and author. Sync leaves them as
   pushed, and so do Add from the Catalog and I've read this on the Catalog entry
   of such a Book, which otherwise refresh title and author. Membership and
   disposition behave as they do for any other Book.
