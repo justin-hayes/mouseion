@@ -32,13 +32,9 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	}
 	dismissed := map[string]bool{}
 	for _, l := range batch.Lookups {
-		drop, known := dismissed[l.Digest]
-		if !known {
-			drop, err = q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: ownerID, Document: l.Digest})
-			if err != nil {
-				return domain.LookupReceipt{}, err
-			}
-			dismissed[l.Digest] = drop
+		drop, err := digestDismissed(ctx, q, dismissed, ownerID, l.Digest)
+		if err != nil {
+			return domain.LookupReceipt{}, err
 		}
 		if drop {
 			receipt.Accepted++
@@ -94,4 +90,18 @@ func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, dev
 		}
 	}
 	return nil
+}
+
+// digestDismissed reports whether the owner dismissed the digest, asking the
+// database once per digest and remembering the answer in cache.
+func digestDismissed(ctx context.Context, q *sqlcgen.Queries, cache map[string]bool, owner, digest string) (bool, error) {
+	if dismissed, known := cache[digest]; known {
+		return dismissed, nil
+	}
+	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: digest})
+	if err != nil {
+		return false, err
+	}
+	cache[digest] = dismissed
+	return dismissed, nil
 }
