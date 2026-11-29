@@ -161,6 +161,9 @@ func run() (err error) {
 	defer stopRiverClient(deps.riverClient, &err)
 	mux := newServerMux()
 	mux.Handle("/static/", webapp.StaticHandler())
+	// Device protocols sit outside the session-authenticated web handler: they
+	// take a Device credential in headers and never the session cookie.
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store)))
 	handler, err := buildWebHandler(ctx, cfg, store, dictionaryIndex, hasDictionaryIndex, deps)
 	if err != nil {
 		return err
@@ -527,7 +530,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if err := catalogueSyncService.RegisterAll(ctx); err != nil {
 		return nil, err
 	}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Positions: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Positions: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store)}
 	lemmaReview := lemmareview.New(lemmareview.Config{Store: store, BrowseCounts: analysisService})
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{
 		Classical:       analysisService,

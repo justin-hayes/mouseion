@@ -203,6 +203,8 @@ type Querier interface {
 	GetCurrentReadingForUpdate(ctx context.Context, arg GetCurrentReadingForUpdateParams) (GetCurrentReadingForUpdateRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
+	// Any Device with the username, revoked ones included; the auth service decides.
+	GetDeviceByUsername(ctx context.Context, username string) (GetDeviceByUsernameRow, error)
 	// Legacy enrichment reads used by the immediate card-export path. Exact
 	// prepared-deck enrichment is resolved separately from its manifest keys.
 	GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error)
@@ -298,6 +300,10 @@ type Querier interface {
 	// Read next never freezes a vocabulary snapshot (ADR 0136 §4), so the row names
 	// none.
 	InsertCurrentReading(ctx context.Context, arg InsertCurrentReadingParams) (InsertCurrentReadingRow, error)
+	// Devices and their credentials (ADR 0143, spec #2868). Every query is scoped
+	// to the owner; the key hash never leaves the database in a list.
+	// Stores a new Device. A taken username violates devices_username_key.
+	InsertDevice(ctx context.Context, arg InsertDeviceParams) (InsertDeviceRow, error)
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
@@ -394,6 +400,8 @@ type Querier interface {
 	ListCorpusLemmaReviewOccurrences(ctx context.Context, arg ListCorpusLemmaReviewOccurrencesParams) ([]ListCorpusLemmaReviewOccurrencesRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
+	// The owner's Devices, revoked ones included, oldest first.
+	ListDevices(ctx context.Context, owner string) ([]ListDevicesRow, error)
 	ListEPUBAcquisitionFailures(ctx context.Context, arg ListEPUBAcquisitionFailuresParams) ([]ListEPUBAcquisitionFailuresRow, error)
 	ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExtractedUnitsForSnapshotParams) ([]ListExtractedUnitsForSnapshotRow, error)
 	ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error)
@@ -639,6 +647,8 @@ type Querier interface {
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
 	RestoreStudyProgressMaterial(ctx context.Context, arg RestoreStudyProgressMaterialParams) error
+	// Revokes the owner's active Device; a foreign, unknown or already revoked id matches no row.
+	RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int64, error)
 	// Fenced by the advertisement generation: a stale completion changes nothing.
 	SaveCatalogEntryCover(ctx context.Context, arg SaveCatalogEntryCoverParams) (int64, error)
 	// First success selects (ADR 0077): every Book aliasing the entry selects it
@@ -685,6 +695,8 @@ type Querier interface {
 	// consumes no other. No row means none is left. Mirrors
 	// domain.StudyBatchLedger.Take.
 	TakeStudyBatchSlot(ctx context.Context, arg TakeStudyBatchSlotParams) (int, error)
+	// Records last seen at most once a minute: a newer write inside the minute is a no-op.
+	TouchDeviceLastSeen(ctx context.Context, arg TouchDeviceLastSeenParams) error
 	TransitionBookDisposition(ctx context.Context, arg TransitionBookDispositionParams) (int64, error)
 	// Returns a replaced Study material record to be the word's current one.
 	UnsupersedeStudyMaterial(ctx context.Context, arg UnsupersedeStudyMaterialParams) (int64, error)
