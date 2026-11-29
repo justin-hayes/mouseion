@@ -385,7 +385,7 @@ type LemmaReviewStore interface {
 }
 
 // Seeder builds the learner, Book, and preparation facts a scenario starts from.
-type Seeder interface {
+type Seeder interface { //nolint:interfacebloat // the seeder builds every fact a contract scenario starts from, in one place
 	// Owner is the learner under test. OtherOwner is a second learner in the
 	// same store whose learner state must never affect Owner.
 	Owner() string
