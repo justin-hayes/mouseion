@@ -31,9 +31,11 @@ type PageVisitDocument struct {
 }
 
 // PageVisit is one stay on a page: the page, the page count of the layout at
-// the time, when the reader arrived and how many seconds they stayed.
+// the time, when the reader arrived and how many seconds they stayed. DeviceID
+// is the Mouseion Device that sent a stored visit; a batch leaves it empty.
 type PageVisit struct {
 	Digest     string
+	DeviceID   string
 	Page       int
 	TotalPages int
 	Start      time.Time

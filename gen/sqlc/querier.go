@@ -147,6 +147,9 @@ type Querier interface {
 	DeleteProgressSyncReportsForDocument(ctx context.Context, arg DeleteProgressSyncReportsForDocumentParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
+	// Deletes the Book's statistics report of the digest for the Reading day, the
+	// one a fuller day's visits replace.
+	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
 	// (ADR 0135 §2): its Study progress goes, and the report keeps naming the word
 	// (study_report.progress_id is set to null). A word with a graded review is
@@ -428,6 +431,9 @@ type Querier interface {
 	InsertSourceMaterialUnitRoleSpan(ctx context.Context, arg InsertSourceMaterialUnitRoleSpanParams) error
 	InsertSourceMaterialUnitSnapshot(ctx context.Context, arg InsertSourceMaterialUnitSnapshotParams) (string, error)
 	InsertSourceStructureCheck(ctx context.Context, arg InsertSourceStructureCheckParams) error
+	// Records the Reading day's statistics Position report of the Book, from the
+	// Device that sent the day's last Page visit.
+	InsertStatisticsPositionReport(ctx context.Context, arg InsertStatisticsPositionReportParams) error
 	// An Already-known answer or backfilled word: an event, never a grade. The
 	// item identity is copied from the word's progress, so the event is keyed like
 	// Study progress.
@@ -564,6 +570,9 @@ type Querier interface {
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.
 	ListDevices(ctx context.Context, owner string) ([]ListDevicesRow, error)
+	// The owner's stored Page visits of the digest that started on the Reading day
+	// (the day as BookReadingDaySummary names it), with the Device that sent each.
+	ListDigestDayPageVisits(ctx context.Context, arg ListDigestDayPageVisitsParams) ([]ListDigestDayPageVisitsRow, error)
 	ListEPUBAcquisitionFailures(ctx context.Context, arg ListEPUBAcquisitionFailuresParams) ([]ListEPUBAcquisitionFailuresRow, error)
 	ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExtractedUnitsForSnapshotParams) ([]ListExtractedUnitsForSnapshotRow, error)
 	ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error)

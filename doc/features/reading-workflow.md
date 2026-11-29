@@ -125,6 +125,21 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   (a manual entry is cut off instead), and it keeps KOReader's progress string.
   A device report never supplies the remembered page count.
   Nothing here changes disposition, the Current reading or Reading history.
+- **Statistics position.** The Page visits the KOReader plugin sends (see
+  [`devices.md`](devices.md)) also place the learner. For each Reading day a
+  batch touches, a Document digest linked to the Book gets one Position report
+  with the source statistics: its fraction is the page of the day's last visit
+  over that visit's page count (rounded to six decimals, held within 0 to 1),
+  it is recorded at the time that visit ended, and it carries the Device that
+  sent it. The day's last visit is the one that started last, the greater page
+  winning a tie. Later visits of the same day replace the report, computed over
+  all the day's stored visits, so a late upload of an earlier visit changes
+  nothing. A statistics report competes like any other: the latest by recorded
+  time is the Reading position. Book detail and the Current reading hero show
+  it as the percentage, "from <Device> statistics, <age>" with the age in a
+  `<time>` element, and no chapter (the visit's page is a page of KOReader's
+  layout, not a place in the analysed text). **Undo last entry** is never
+  offered for it. A digest linked to no Book gets no report.
 - **Chapter.** When the latest report is a device report, Book detail and the
   Current reading hero add "in <chapter>" between the percentage and the source
   wording ("43% · in Zweites Kapitel · from Palma, 2 hours ago"). The chapter
@@ -190,7 +205,8 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   undo says why. No other report is ever removed.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept except the latest manual one, which Undo last entry can
-  withdraw.
+  withdraw, and a statistics report, which only a later batch of its Reading
+  day replaces.
 
 ## Lookups resolve to a word in the Book's text
 
