@@ -177,3 +177,32 @@ func TestStudyRunDropsInvalidParametersAndLeavesLanguagesStudyDoesNotServe(t *te
 	response := s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "run": {"nope"}})
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
 }
+
+func TestStudyRunStatusChangeAppliesAtTheNextStep(t *testing.T) {
+	s := withItalianReview(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "Next: Italiano")
+	s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}})
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "All done for today")
+}
+
+func TestStudyRunTurnEndsAfterReviewsWhenMaintainingAndAfterTheBatchWhenAcquiring(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
+	assert.NotContains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "study-run-handoff", "reviews are due")
+	s.gradeAll()
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "study-run-handoff", "Maintaining ends after its reviews")
+
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}})
+	s.clock.Set(berlinTime(t, 27, 9, 0))
+	s.gradeAll()
+	page := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	if strings.Contains(page, "Take these words") {
+		s.runPost("/study/batches/take", url.Values{"language": {"de"}})
+		s.gradeAll()
+		page = getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	}
+	assert.Contains(t, page, "study-run-handoff", "Acquiring ends once its batches are taken")
+}
