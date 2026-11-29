@@ -464,6 +464,16 @@ func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest stri
 	h.store.kosyncProgress[key] = doc
 }
 
+func (h *contractHarness) SeedBookAnalysis(_ *testing.T, _, bookID string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	for i, book := range h.store.books {
+		if book.BookID == bookID {
+			h.store.books[i].Signals = analyzedSignals
+		}
+	}
+}
+
 func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()

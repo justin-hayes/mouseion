@@ -226,6 +226,25 @@ func lookupScenarios() []Scenario {
 			assert.Equal(t, map[string]domain.LookupUnresolvedReason{"fehlt": domain.LookupNotFound, "Text": domain.LookupAmbiguous}, reasons)
 		},
 	}, {
+		Name: "a Lookup resolved before the Book was analysed is stale once it is, and resolves again against the analysis",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{Unanalysed: true})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch))
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+			require.Equal(t, domain.LookupResolution{Tried: true, Reason: domain.LookupNoAnalysis}, bookLookup(t, h, owner, bookID).Resolution)
+
+			h.Seeds().SeedBookAnalysis(t, owner, bookID)
+
+			assert.Equal(t, domain.LookupResolution{}, bookLookup(t, h, owner, bookID).Resolution, "a resolution made without the analysis is not shown")
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+			// The context is not in the Book's text, so the Lookup is now not found
+			// rather than kept as it was.
+			assert.Equal(t, domain.LookupResolution{Tried: true, Reason: domain.LookupNotFound}, bookLookup(t, h, owner, bookID).Resolution)
+		},
+	}, {
 		Name: "a Book's Lookups are resolved on their own and another learner's are untouched",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()

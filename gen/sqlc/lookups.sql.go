@@ -32,6 +32,36 @@ func (q *Queries) BookHasSourceText(ctx context.Context, arg BookHasSourceTextPa
 	return has_text, err
 }
 
+const countBookLookupsToResolve = `-- name: CountBookLookupsToResolve :one
+SELECT count(*)::bigint AS pending, coalesce(max(l.received_at), 'epoch')::timestamptz AS latest
+  FROM lookups l
+  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
+ WHERE l.owner_id = $1::uuid AND k.book_id = $2::uuid
+   AND (r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id)
+`
+
+type CountBookLookupsToResolveParams struct {
+	Owner string
+	Book  string
+}
+
+type CountBookLookupsToResolveRow struct {
+	Pending int64
+	Latest  time.Time
+}
+
+// How many of one Book's linked Lookups have no resolution against the Book's
+// current analysis, and when the latest arrived: the revision the publication
+// of an analysis queues the Book's resolution under.
+func (q *Queries) CountBookLookupsToResolve(ctx context.Context, arg CountBookLookupsToResolveParams) (CountBookLookupsToResolveRow, error) {
+	row := q.db.QueryRow(ctx, countBookLookupsToResolve, arg.Owner, arg.Book)
+	var i CountBookLookupsToResolveRow
+	err := row.Scan(&i.Pending, &i.Latest)
+	return i, err
+}
+
 const findLookupOccurrence = `-- name: FindLookupOccurrence :one
 SELECT s.sentence_ordinal, t.token_ordinal
   FROM corpus_sentences s

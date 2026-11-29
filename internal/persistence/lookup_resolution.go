@@ -97,6 +97,20 @@ func lookupResolutionRevision(pending int64, latest time.Time) string {
 	return fmt.Sprintf("%d@%d", pending, latest.UnixNano())
 }
 
+// BookLookupResolutionTargetTx is the Book's resolution target in the caller's
+// transaction, and whether it has Lookups to resolve against its current
+// analysis. Analysis publication calls it after promoting the new run.
+func BookLookupResolutionTargetTx(ctx context.Context, tx pgx.Tx, owner, bookID string) (LookupResolutionTarget, bool, error) {
+	row, err := sqlcgen.New(tx).CountBookLookupsToResolve(ctx, sqlcgen.CountBookLookupsToResolveParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return LookupResolutionTarget{}, false, fmt.Errorf("count the Lookups of Book %s to resolve: %w", bookID, err)
+	}
+	if row.Pending == 0 {
+		return LookupResolutionTarget{}, false, nil
+	}
+	return LookupResolutionTarget{OwnerID: owner, BookID: bookID, Revision: lookupResolutionRevision(row.Pending, row.Latest)}, true, nil
+}
+
 // ListBooksWithLookupsToResolveOfDigests lists the Books the owner's Document
 // digests are linked to that have a linked Lookup with no resolution against the
 // Book's current analysis.

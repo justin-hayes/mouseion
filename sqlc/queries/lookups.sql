@@ -148,3 +148,15 @@ SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id, count(*)::bigin
  WHERE r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id
  GROUP BY k.owner_id, k.book_id
  ORDER BY k.owner_id, k.book_id;
+
+-- name: CountBookLookupsToResolve :one
+-- How many of one Book's linked Lookups have no resolution against the Book's
+-- current analysis, and when the latest arrived: the revision the publication
+-- of an analysis queues the Book's resolution under.
+SELECT count(*)::bigint AS pending, coalesce(max(l.received_at), 'epoch')::timestamptz AS latest
+  FROM lookups l
+  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
+ WHERE l.owner_id = sqlc.arg('owner')::uuid AND k.book_id = sqlc.arg('book')::uuid
+   AND (r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id);

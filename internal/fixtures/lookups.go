@@ -15,6 +15,9 @@ type fixtureLookup struct {
 	owner, deviceID string
 	lookup          domain.Lookup
 	resolution      domain.LookupResolution
+	// analysed is whether the Book had an analysis in effect when the Lookup was
+	// resolved. A resolution made without one is stale once the Book is analysed.
+	analysed bool
 }
 
 // RecordLookups stores the batch's Lookups as the Postgres store does: one
@@ -53,7 +56,7 @@ func (s *Store) BookLookups(_ context.Context, owner, bookID string, offset, lim
 	var all []domain.BookLookup
 	for _, stored := range s.lookups {
 		if book, linked := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner == owner && linked && book == bookID {
-			all = append(all, domain.BookLookup{Lookup: stored.lookup, DeviceName: s.deviceNames[stored.deviceID], Resolution: stored.resolution})
+			all = append(all, domain.BookLookup{Lookup: stored.lookup, DeviceName: s.deviceNames[stored.deviceID], Resolution: s.currentResolutionLocked(owner, bookID, stored)})
 		}
 	}
 	slices.SortStableFunc(all, func(a, b domain.BookLookup) int { return b.LookedUpAt.Compare(a.LookedUpAt) })
@@ -67,6 +70,21 @@ func (s *Store) BookLookups(_ context.Context, owner, bookID string, offset, lim
 	}
 	page.Lookups = all
 	return page, nil
+}
+
+// currentResolutionLocked is the stored resolution, or none when it was made
+// against another analysis of the Book than the one in effect now.
+func (s *Store) currentResolutionLocked(owner, bookID string, stored fixtureLookup) domain.LookupResolution {
+	if stored.resolution.Tried && stored.analysed != s.analysisInEffectLocked(owner, bookID) {
+		return domain.LookupResolution{}
+	}
+	return stored.resolution
+}
+
+// analysisInEffectLocked reports whether the Book has a published analysis.
+func (s *Store) analysisInEffectLocked(owner, bookID string) bool {
+	book, err := s.bookDetailLocked(owner, bookID)
+	return err == nil && book.Classification().AnalysisInEffect()
 }
 
 // SeedBookLookups links the Document digest to the Book and stores the Lookups
@@ -108,10 +126,11 @@ func (s *Store) ResolveBookLookups(_ context.Context, owner, bookID string) erro
 		}
 	}
 	for i, stored := range s.lookups {
-		if linked, ok := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner != owner || !ok || linked != bookID || stored.resolution.Resolved {
+		if linked, ok := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner != owner || !ok || linked != bookID || s.currentResolutionLocked(owner, bookID, stored).Tried {
 			continue
 		}
 		s.lookups[i].resolution = domain.LookupResolution{Tried: true, Reason: unresolvedReason(book, units, stored.lookup)}
+		s.lookups[i].analysed = book.Classification().AnalysisInEffect()
 	}
 	return nil
 }
@@ -142,6 +161,8 @@ func (s *Store) SeedLookupResolution(owner, digest, word string, lookedUpAt time
 	for i, stored := range s.lookups {
 		if stored.owner == owner && stored.lookup.Digest == digest && stored.lookup.Word == word && stored.lookup.LookedUpAt.Equal(lookedUpAt) {
 			s.lookups[i].resolution = resolution
+			bookID, _ := s.linkedBookLocked(owner, digest)
+			s.lookups[i].analysed = s.analysisInEffectLocked(owner, bookID)
 		}
 	}
 }

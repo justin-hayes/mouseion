@@ -1783,6 +1783,11 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 	if err := EnqueueIdiomCountsTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
 		return err
 	}
+	// Lookups that arrived before this analysis, or that a previous one resolved,
+	// are resolved against it by their own durable job.
+	if err := EnqueueLookupResolutionTx(ctx, tx, a.OwnerID, bookID); err != nil {
+		return err
+	}
 	// Study material is prepared as soon as the analysis is published, so the
 	// first open of Study finds the first words ready.
 	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language)
