@@ -374,6 +374,8 @@ func TestReadListsReadBooksInTitleOrderAndExcludesTheRest(t *testing.T) {
 	}
 	hidden := map[string]string{}
 	f.seed(f.owner, bookSpec{title: "To read", language: "de", disposition: "to_read", file: "current"})
+	again, _ := f.seed(f.owner, bookSpec{title: "Read again", language: "de", disposition: "to_read", file: "current"})
+	f.finished(f.owner, again, "de")
 	hidden["not finished"], _ = f.seed(f.owner, bookSpec{title: "Not finished", language: "de", disposition: "inbox", file: "current"})
 	current, _ := f.seed(f.owner, bookSpec{title: "Current", language: "de", disposition: "inbox", current: "de", file: "current"})
 	f.finished(f.owner, current, "de")
@@ -394,7 +396,7 @@ func TestReadListsReadBooksInTitleOrderAndExcludesTheRest(t *testing.T) {
 	assert.Equal(t, "/opds/read", feed.link("self"))
 	assert.Equal(t, "/opds", feed.link("up"))
 	assert.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", f.as("/opds/read").Header().Get("Content-Type"))
-	assert.NotContains(t, f.feed("/opds/to-read").titles(), "apple")
+	assert.Equal(t, []string{"Read again", "To read"}, f.feed("/opds/to-read").titles())
 	for name, id := range hidden {
 		assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code, name)
 	}
