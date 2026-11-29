@@ -75,3 +75,22 @@ func (s *Store) SeedUnlinkedDocument(owner, deviceName string, push domain.Kosyn
 	s.deviceNames[deviceID] = deviceName
 	s.recordKosyncPushLocked(owner, deviceID, push, at)
 }
+
+// DismissUnlinkedDocument hides the owner's Unlinked document for good. A
+// digest nothing was pushed for, a linked one and one already dismissed are
+// domain.ErrNotFound. The stored progress stays and later pushes still update it.
+func (s *Store) DismissUnlinkedDocument(_ context.Context, owner, digest string, _ time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := kosyncKey{owner, digest}
+	doc, pushed := s.kosyncProgress[key]
+	if !pushed || doc.dismissed {
+		return domain.ErrNotFound
+	}
+	if _, linked := s.linkedBookLocked(owner, digest); linked {
+		return domain.ErrNotFound
+	}
+	doc.dismissed = true
+	s.kosyncProgress[key] = doc
+	return nil
+}

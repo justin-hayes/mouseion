@@ -545,6 +545,10 @@ func (h *postgresHarness) UnlinkDocument(owner, bookID, digest string) error {
 	return h.store.UnlinkDocument(h.ctx, owner, bookID, digest)
 }
 
+func (h *postgresHarness) DismissUnlinkedDocument(owner, digest string, at time.Time) error {
+	return h.store.DismissUnlinkedDocument(h.ctx, owner, digest, at)
+}
+
 func (h *postgresHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
 	return h.store.LinkUnlinkedDocument(h.ctx, owner, digest, bookID)
 }
