@@ -110,6 +110,19 @@ EPUB, and it leaves a pass-through OPDS proxy as a later option.
 - Mouseion gains a second embedded plugin, built, tested and distributed like
   the KOReader plugin (#2882).
 
+## Amendment (2026-11-29): the Calibre library credential sends the password
+
+Decision 1 says a Calibre library credential is "built like a Device
+credential". A Device sends KOReader's MD5 of its password because KOReader's
+wire format requires it (ADR 0143). The Mouseion plugin has no such constraint,
+so a Calibre library credential does not send an MD5: the plugin sends the
+username and the password itself in `x-auth-user` and `x-auth-key`, and Mouseion
+stores only the SHA-256 of the password and compares the SHA-256 of the received
+key in constant time. Devices keep ADR 0143's MD5 key unchanged. The password
+crosses the tailnet as a Device's MD5 key does (ADR 0009). A Device credential
+is never accepted as a Calibre library credential, in either form, and the
+reverse.
+
 ## Alternatives considered
 
 - **Mouseion as a pass-through OPDS proxy of Calibre-Web.** Matches would be

@@ -66,9 +66,41 @@ class Signal:
     def connect(self, slot):
         self._slots.append(slot)
 
-    def emit(self):
+    def emit(self, *args):
         for slot in self._slots:
-            slot()
+            slot(*args)
+
+
+class _pyqtSignal:
+    """A signal declared on a class; each instance gets its own Signal."""
+
+    def __init__(self, *types):
+        self._name = None
+
+    def __set_name__(self, owner, name):
+        self._name = "_signal_" + name
+
+    def __get__(self, instance, owner=None):
+        if instance is None:
+            return self
+        if self._name not in instance.__dict__:
+            instance.__dict__[self._name] = Signal()
+        return instance.__dict__[self._name]
+
+
+class _QThread:
+    """Runs on start() unless a test sets ``deferred``, then the test calls run()."""
+
+    deferred = False
+
+    def __init__(self, parent=None):
+        self.parent = parent
+        self.started = False
+
+    def start(self):
+        self.started = True
+        if not self.deferred:
+            self.run()
 
 
 class _QWidget:
@@ -114,9 +146,14 @@ class _QLineEdit(_QLabel):
 
 
 class _QPushButton(_QLabel):
+    enabled = True
+
     def __init__(self, text=""):
         super().__init__(text)
         self.clicked = Signal()
+
+    def setEnabled(self, enabled):
+        self.enabled = enabled
 
 
 _customize = _module("calibre.customize", InterfaceActionBase=_InterfaceActionBase)
@@ -135,7 +172,9 @@ _qt_core = _module(
     QLineEdit=_QLineEdit,
     QMenu=_QMenu,
     QPushButton=_QPushButton,
+    QThread=_QThread,
     QWidget=_QWidget,
+    pyqtSignal=_pyqtSignal,
 )
 _module("qt", core=_qt_core)
 

@@ -67,6 +67,7 @@ FROM (
      AND c.entry_identifier = bc.selected_source_identifier
      AND c.state = 'available'
     WHERE bc.owner_id = $1 AND bc.book_id = $2
+      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
 ) AS covers
 ORDER BY priority
 LIMIT 1
@@ -148,6 +149,7 @@ FROM (
      AND c.entry_identifier = bc.selected_source_identifier
      AND c.state = 'available'
     WHERE bc.owner_id = $1 AND bc.book_id = $2
+      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
 ) AS covers
 ORDER BY priority
 LIMIT 1
@@ -168,7 +170,8 @@ type GetBookCoverResourceRow struct {
 	Bytes       []byte
 }
 
-// A pushed cover is preferred over the selected Catalog entry's image.
+// A pushed cover is preferred over the selected Catalog entry's image; a pushed
+// Book never reads a Catalog entry's image (ADR 0144).
 func (q *Queries) GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error) {
 	row := q.db.QueryRow(ctx, getBookCoverResource, arg.Owner, arg.Book)
 	var i GetBookCoverResourceRow
@@ -236,6 +239,7 @@ JOIN catalog_entry_covers AS c
 WHERE a.owner_id = $1
   AND a.book_id = ANY ($2::uuid[])
   AND a.namespace = 'source_identifier'
+  AND NOT EXISTS (SELECT 1 FROM book_push_provenance AS p WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id)
   AND NOT EXISTS (
       SELECT 1
       FROM catalogue_entries AS e

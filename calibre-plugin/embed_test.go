@@ -10,44 +10,38 @@ import (
 
 	calibreplugin "github.com/justin-hayes/mouseion/calibre-plugin"
 	"github.com/justin-hayes/mouseion/internal/webauth"
+	"github.com/stretchr/testify/require"
 )
 
 func TestZipHoldsTheEntriesCalibreLoads(t *testing.T) {
 	data, err := calibreplugin.Zip()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	have := map[string]bool{}
 	for _, f := range zr.File {
 		have[f.Name] = true
 	}
-	for _, want := range []string{"__init__.py", "plugin-import-name-mouseion_push.txt", "settings.py", "connection.py", "push.py", "ui.py", "version.py"} {
-		if !have[want] {
-			t.Errorf("zip lacks %s; has %v", want, have)
+
+	t.Run("the plugin files are present", func(t *testing.T) {
+		for _, want := range []string{"__init__.py", "plugin-import-name-mouseion_push.txt", "settings.py", "connection.py", "push.py", "ui.py", "version.py"} {
+			require.Truef(t, have[want], "zip lacks %s; has %v", want, have)
 		}
-	}
-	for name := range have {
-		if strings.Contains(name, "/") || strings.Contains(name, "__pycache__") {
-			t.Errorf("unexpected entry %s", name)
+	})
+	t.Run("no entry is nested or compiled", func(t *testing.T) {
+		for name := range have {
+			require.Falsef(t, strings.Contains(name, "/") || strings.Contains(name, "__pycache__"), "unexpected entry %s", name)
 		}
-	}
+	})
 }
 
 func TestPluginVersionMatchesTheServer(t *testing.T) {
 	src, err := os.ReadFile("mouseion_push/version.py")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	m := regexp.MustCompile(`PLUGIN_VERSION = \((\d+), (\d+), (\d+)\)`).FindSubmatch(src)
-	if m == nil {
-		t.Fatal("version.py has no PLUGIN_VERSION")
-	}
+	require.NotNil(t, m, "version.py has no PLUGIN_VERSION")
+
 	got := string(m[1]) + "." + string(m[2]) + "." + string(m[3])
-	if got != webauth.CalibrePluginVersion {
-		t.Fatalf("plugin version %s, server expects %s", got, webauth.CalibrePluginVersion)
-	}
+
+	require.Equal(t, webauth.CalibrePluginVersion, got, "plugin version against the server's expected one")
 }

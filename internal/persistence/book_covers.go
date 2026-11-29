@@ -57,14 +57,17 @@ func bookCoverResource(err error, ownerID, bookID, mediaType, contentHash string
 	}, nil
 }
 
-// SaveBookPushedCover stores the Book's pushed cover, replacing an earlier one.
-// A push that carries no usable cover does not call it, so the Book keeps the
-// cover it has.
-func (s *PostgresStore) SaveBookPushedCover(ctx context.Context, owner, bookID string, cover domain.PushedCover) error {
-	if owner == "" || bookID == "" || len(cover.Bytes) == 0 || cover.MediaType == "" || cover.ContentHash == "" {
+// savePushedCover stores the Book's pushed cover inside the push transaction,
+// replacing an earlier one. A push that carries no usable cover passes nil and
+// the Book keeps the cover it has.
+func savePushedCover(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, cover *domain.PushedCover) error {
+	if cover == nil {
+		return nil
+	}
+	if len(cover.Bytes) == 0 || cover.MediaType == "" || cover.ContentHash == "" {
 		return errors.New("persistence: pushed cover is incomplete")
 	}
-	return s.queries().UpsertBookPushedCover(ctx, sqlcgen.UpsertBookPushedCoverParams{
+	return q.UpsertBookPushedCover(ctx, sqlcgen.UpsertBookPushedCoverParams{
 		Owner: owner, Book: bookID, MediaType: cover.MediaType, Width: cover.Width,
 		Height: cover.Height, ContentHash: cover.ContentHash, Bytes: cover.Bytes,
 	})

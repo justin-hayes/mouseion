@@ -58,6 +58,9 @@ const (
 	reasonLanguageEnglish  = "language_english"
 	reasonLanguageNotReady = "language_not_ready"
 	reasonLanguageUnknown  = "language_unknown"
+	// reasonLanguageChangedCurrent refuses a push that would change the language
+	// of the Book the learner is currently reading.
+	reasonLanguageChangedCurrent = "language_changed_current"
 )
 
 var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -68,8 +71,6 @@ type Store interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	// LibraryFileReferenced reports whether any Library file row names the SHA-256.
 	LibraryFileReferenced(context.Context, string) (bool, error)
-	// SaveBookPushedCover stores the Book's pushed cover, replacing any earlier one.
-	SaveBookPushedCover(context.Context, string, string, domain.PushedCover) error
 }
 
 // Preparer submits a Book's preparation: the reading-intent seam.
@@ -135,6 +136,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case refusal != "":
+		if refusal == reasonFileTooLarge {
+			drain(r)
+		}
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
 		return
 	case status != 0:
@@ -151,7 +155,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
 		return
 	}
-	result, alreadyKept, err := s.keepAndRecord(r.Context(), identity, meta, language, file)
+	result, alreadyKept, err := s.keepAndRecord(r.Context(), identity, meta, language, file, cover)
 	switch {
 	case errors.Is(err, errKeepFile):
 		log.Printf("calibre push: keep Library file: %v", err)
@@ -160,8 +164,12 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err != nil && !alreadyKept:
 		s.discardUnreferenced(context.WithoutCancel(r.Context()), file.sha256)
 	}
-	if errors.Is(err, domain.ErrCalibreBookAmbiguous) {
+	switch {
+	case errors.Is(err, domain.ErrCalibreBookAmbiguous):
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: reasonAmbiguousBook})
+		return
+	case errors.Is(err, domain.ErrCalibreLanguageChangedCurrent):
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: reasonLanguageChangedCurrent})
 		return
 	}
 	if err != nil {
@@ -173,14 +181,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if result.SupersededSHA256 != "" {
 		s.discardUnreferenced(detached, result.SupersededSHA256)
 	}
-	// A cover that came with an accepted push becomes (or replaces) the Book's
-	// cover; a push without a usable one leaves it as it was.
-	s.saveCover(detached, identity.OwnerID, result.BookID, cover)
-	// A new Book needs preparation, a restored one whose earlier preparation
-	// never finished does too, and so does a Book with a new file. Any other
-	// repeat push of its own file creates no content revision and no job.
-	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushRestored || result.Outcome == domain.CalibrePushNewFile {
-		s.prepare(detached, identity.OwnerID, result.BookID, result.Outcome == domain.CalibrePushRestored)
+	// A new Book needs preparation, a Book with a new file does too, and so does
+	// a restored one whose earlier preparation never finished. Any other repeat
+	// push of its own file creates no content revision and no job.
+	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushNewFile || result.Restored {
+		s.prepare(detached, identity.OwnerID, result.BookID, result.Restored, result.Outcome != domain.CalibrePushRestored)
 	}
 	respond(w, http.StatusOK, answer{Result: string(result.Outcome), BookID: result.BookID})
 }
@@ -190,7 +195,7 @@ var errKeepFile = errors.New("keep Library file")
 // keepAndRecord keeps the pushed file and records the push that references it.
 // Deletions of Library files wait until the row is committed, so a file another
 // push found already kept is never removed before this push references it.
-func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed) (result domain.CalibrePushResult, alreadyKept bool, err error) {
+func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover) (result domain.CalibrePushResult, alreadyKept bool, err error) {
 	defer s.Files.HoldForPush()()
 	alreadyKept = s.Files.Has(file.sha256)
 	if err := s.Files.Keep(file.path, file.sha256); err != nil {
@@ -204,6 +209,7 @@ func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdenti
 		Author:           strings.Join(meta.Authors, authorSeparator),
 		Language:         language,
 		AsRead:           meta.AsRead,
+		Cover:            cover,
 		File:             domain.LibraryFile{SHA256: file.sha256, DocumentDigest: file.documentDigest, Size: file.size},
 	})
 	return result, alreadyKept, err
@@ -310,18 +316,6 @@ func readCover(part *multipart.Part) (cover *domain.PushedCover, err error) {
 		cover = &domain.PushedCover{MediaType: mediaType, ContentHash: contentHash, Bytes: normalized, Width: width, Height: height}
 	}
 	return cover, nil
-}
-
-// saveCover keeps the pushed cover. A push is already accepted, so a failure
-// is logged and the Book keeps whatever cover it had; a push without a usable
-// cover leaves an existing one in place.
-func (s *Service) saveCover(ctx context.Context, owner, bookID string, cover *domain.PushedCover) {
-	if cover == nil {
-		return
-	}
-	if err := s.Store.SaveBookPushedCover(ctx, owner, bookID, *cover); err != nil {
-		log.Printf("calibre push: save cover owner=%s book=%s: %s", strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(err.Error()))
-	}
 }
 
 var errFileTooLarge = errors.New("calibrepush: EPUB over the size limit")
@@ -439,21 +433,32 @@ func (s *Service) language(ctx context.Context, codes []string) (language, refus
 	return language, "", nil
 }
 
-// prepare submits the Book's preparation through the reading-intent seam; with
-// onlyUnprepared, only for a Book with no source yet or a new file waiting.
-// The push is already accepted; a submission that could not start is logged and
-// recovered with Retry on the Book in Reading.
-func (s *Service) prepare(ctx context.Context, owner, bookID string, onlyUnprepared bool) {
+// prepare submits the Book's preparation through the reading-intent seam. With
+// onlyUnprepared, a Book that already has a source is left alone unless a new
+// file is waiting; with sameFile (the restoring push brought no new file), a
+// prepared Book is left alone whatever waits. The push is already accepted; a
+// submission that could not start is logged and recovered with Retry on the
+// Book in Reading.
+func (s *Service) prepare(ctx context.Context, owner, bookID string, onlyUnprepared, sameFile bool) {
 	book, err := s.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		log.Printf("calibre push: load Book owner=%s book=%s: %s", strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(err.Error()))
 		return
 	}
-	if onlyUnprepared && book.Acquired != nil && !book.HasPendingLibraryFile {
+	if onlyUnprepared && book.Acquired != nil && (sameFile || !book.HasPendingLibraryFile) {
 		return
 	}
 	if submission := s.Preparation.Prepare(ctx, owner, book); submission.Kind != readingintent.SubmissionQueued {
 		log.Printf("calibre push: preparation not queued owner=%s book=%s kind=%d", strconv.Quote(owner), strconv.Quote(bookID), submission.Kind)
+	}
+}
+
+// drain discards the rest of the request body, up to the body bound, so a
+// client still sending the refused file reads the answer instead of a reset
+// connection.
+func drain(r *http.Request) {
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		log.Printf("calibre push: discard the refused upload: %v", err)
 	}
 }
 

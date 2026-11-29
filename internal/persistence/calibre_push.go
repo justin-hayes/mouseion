@@ -127,16 +127,16 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 	}); err != nil {
 		return domain.CalibrePushResult{}, aliasConflictError(err)
 	}
-	if _, err := q.InsertPendingLibraryFile(ctx, sqlcgen.InsertPendingLibraryFileParams{
-		Owner: owner, Book: book.ID, Sha256: push.File.SHA256, DocumentDigest: push.File.DocumentDigest,
-		SizeBytes: push.File.Size, CalibreLibrary: push.CalibreLibraryID,
-	}); err != nil {
+	if err := insertPendingLibraryFile(ctx, q, owner, book.ID, push); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	if err := q.UpsertBookPushProvenance(ctx, sqlcgen.UpsertBookPushProvenanceParams{Owner: owner, Book: book.ID, CalibreLibrary: push.CalibreLibraryID}); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	if err := q.TouchCalibreLibraryPush(ctx, sqlcgen.TouchCalibreLibraryPushParams{Owner: owner, ID: push.CalibreLibraryID}); err != nil {
+		return domain.CalibrePushResult{}, err
+	}
+	if err := savePushedCover(ctx, q, owner, book.ID, push.Cover); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	return domain.CalibrePushResult{BookID: book.ID, Outcome: domain.CalibrePushAdded}, nil
@@ -146,6 +146,12 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 // already names. Disposition and Current reading are written only for a
 // removed Book, which returns as To Read, or as Read when sent as read.
 func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
+	// A Current reading in another language is not changed under the learner.
+	if movesCurrentReading, err := q.BookIsCurrentReadingInOtherLanguage(ctx, sqlcgen.BookIsCurrentReadingInOtherLanguageParams{Owner: owner, Book: bookID, Language: push.Language}); err != nil {
+		return domain.CalibrePushResult{}, err
+	} else if movesCurrentReading {
+		return domain.CalibrePushResult{}, domain.ErrCalibreLanguageChangedCurrent
+	}
 	files, err := applyPushedLibraryFile(ctx, q, owner, bookID, push)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
@@ -171,16 +177,21 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 		return domain.CalibrePushResult{}, err
 	}
 	changed = changed || moved || cancelled
+	if err := savePushedCover(ctx, q, owner, bookID, push.Cover); err != nil {
+		return domain.CalibrePushResult{}, err
+	}
+	// A file the Book already holds is not new, even when the push restores the
+	// Book: that is an update, and Preparation sees the Book's own state.
 	outcome := domain.CalibrePushUnchanged
 	switch {
-	case restored:
+	case !sameFile && restored:
 		outcome = domain.CalibrePushRestored
 	case !sameFile:
 		outcome = domain.CalibrePushNewFile
-	case changed:
+	case changed || restored:
 		outcome = domain.CalibrePushUpdated
 	}
-	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome, SupersededSHA256: superseded}, nil
+	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome, Restored: restored, SupersededSHA256: superseded}, nil
 }
 
 // replacePendingLibraryFile makes the pushed file the Book's pending Library
@@ -191,13 +202,19 @@ func replacePendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, b
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
-	if _, err := q.InsertPendingLibraryFile(ctx, sqlcgen.InsertPendingLibraryFileParams{
-		Owner: owner, Book: bookID, Sha256: push.File.SHA256, DocumentDigest: push.File.DocumentDigest,
-		SizeBytes: push.File.Size, CalibreLibrary: push.CalibreLibraryID,
-	}); err != nil {
+	if err := insertPendingLibraryFile(ctx, q, owner, bookID, push); err != nil {
 		return "", err
 	}
 	return replaced, nil
+}
+
+// insertPendingLibraryFile records the pushed file as the Book's pending Library file.
+func insertPendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) error {
+	_, err := q.InsertPendingLibraryFile(ctx, sqlcgen.InsertPendingLibraryFileParams{
+		Owner: owner, Book: bookID, Sha256: push.File.SHA256, DocumentDigest: push.File.DocumentDigest,
+		SizeBytes: push.File.Size, CalibreLibrary: push.CalibreLibraryID,
+	})
+	return err
 }
 
 // pushedLibraryFile is what a push of a known Book did to its Library files.

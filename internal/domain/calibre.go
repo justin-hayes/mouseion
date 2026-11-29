@@ -20,6 +20,11 @@ type CalibreLibrary struct {
 // owner's Books carries as a Catalog entry identifier.
 var ErrCalibreBookAmbiguous = errors.New("domain: Calibre book matches more than one Book")
 
+// ErrCalibreLanguageChangedCurrent reports a push whose language differs from
+// the Book's while that Book is the learner's Current reading; the push changes
+// nothing.
+var ErrCalibreLanguageChangedCurrent = errors.New("domain: Calibre push changes the language of a Current reading")
+
 // LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
 type LibraryFile struct {
 	ID string
@@ -47,6 +52,9 @@ type CalibrePushBook struct {
 	// restored by the push is Read, with a Previously read record.
 	AsRead bool
 	File   LibraryFile
+	// Cover is the normalized cover the push carried, or nil. It is stored in
+	// the push's transaction.
+	Cover *PushedCover
 }
 
 // CalibrePushOutcome is what a push did, as the plugin is told.
@@ -70,6 +78,9 @@ const (
 type CalibrePushResult struct {
 	BookID  string
 	Outcome CalibrePushOutcome
+	// Restored reports that the push brought a removed Book back, whatever
+	// Outcome says: a file the Book already held makes it updated, not restored.
+	Restored bool
 	// SupersededSHA256 names the pending Library file this push replaced, if
 	// any. The caller deletes its bytes once no Library file row references them.
 	SupersededSHA256 string
