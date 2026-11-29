@@ -44,59 +44,72 @@ func studyStatusOwnerScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, other, store := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyLanguageSettings()
 	require.NoError(t, store.SetStudyLanguageStatus(owner, "fr", domain.StudyStatusPaused, studyStatusDay))
-	statuses, err := store.StudyLanguageStatuses(other)
-	require.NoError(t, err)
-	assert.Empty(t, statuses, "another learner's statuses are not visible")
-
-	languages, err := h.Classical().ListStudyLanguages(owner)
-	require.NoError(t, err)
-	for _, language := range languages {
-		assert.NotEqual(t, "fr", language.Language, "a status row never adds a study language")
-	}
+	t.Run("another learner's statuses are not visible", func(t *testing.T) {
+		statuses, err := store.StudyLanguageStatuses(other)
+		require.NoError(t, err)
+		assert.Empty(t, statuses)
+	})
+	t.Run("a status row never adds a study language", func(t *testing.T) {
+		languages, err := h.Classical().ListStudyLanguages(owner)
+		require.NoError(t, err)
+		for _, language := range languages {
+			assert.NotEqual(t, "fr", language.Language)
+		}
+	})
 }
 
 func studyPriorityScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, store := h.Seeds().Owner(), h.StudyLanguageSettings()
-	positions, err := store.StudyLanguagePriorities(owner)
-	require.NoError(t, err)
-	assert.Empty(t, positions, "nothing placed has no row")
-
+	t.Run("nothing placed has no row", func(t *testing.T) {
+		positions, err := store.StudyLanguagePriorities(owner)
+		require.NoError(t, err)
+		assert.Empty(t, positions)
+	})
 	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusPaused, studyStatusDay))
 	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"de": 2, "it": 1}, studyStatusDay))
-	positions, err = store.StudyLanguagePriorities(owner)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]int{"de": 2, "it": 1}, positions)
-
+	t.Run("a placed position is read back", func(t *testing.T) {
+		positions, err := store.StudyLanguagePriorities(owner)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{"de": 2, "it": 1}, positions)
+	})
 	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"it": 5}, studyStatusDay.Add(time.Minute)))
-	positions, err = store.StudyLanguagePriorities(owner)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]int{"de": 2, "it": 5}, positions, "a language not named keeps its place")
-
-	statuses, err := store.StudyLanguageStatuses(owner)
-	require.NoError(t, err)
-	assert.Equal(t, domain.StudyStatusPaused, domain.StudyStatusOf(statuses, "de"), "placing keeps an existing status")
-	assert.Equal(t, domain.StudyStatusAcquiring, domain.StudyStatusOf(statuses, "it"), "a language placed with no status is Acquiring")
-
+	t.Run("a language not named keeps its place", func(t *testing.T) {
+		positions, err := store.StudyLanguagePriorities(owner)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{"de": 2, "it": 5}, positions)
+	})
+	t.Run("placing keeps an existing status and gives a new one Acquiring", func(t *testing.T) {
+		statuses, err := store.StudyLanguageStatuses(owner)
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyStatusPaused, domain.StudyStatusOf(statuses, "de"))
+		assert.Equal(t, domain.StudyStatusAcquiring, domain.StudyStatusOf(statuses, "it"))
+	})
 	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusAcquiring, studyStatusDay.Add(2*time.Minute)))
-	positions, err = store.StudyLanguagePriorities(owner)
-	require.NoError(t, err)
-	assert.Equal(t, 2, positions["de"], "choosing a status never rewrites a position")
-
-	assert.Error(t, store.SetStudyLanguagePriorities(owner, map[string]int{"de": 0}, studyStatusDay), "a position is positive")
+	t.Run("choosing a status never rewrites a position", func(t *testing.T) {
+		positions, err := store.StudyLanguagePriorities(owner)
+		require.NoError(t, err)
+		assert.Equal(t, 2, positions["de"])
+	})
+	t.Run("a position is positive", func(t *testing.T) {
+		assert.Error(t, store.SetStudyLanguagePriorities(owner, map[string]int{"de": 0}, studyStatusDay))
+	})
 }
 
 func studyPriorityOwnerScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, other, store := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyLanguageSettings()
 	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"fr": 1}, studyStatusDay))
-	positions, err := store.StudyLanguagePriorities(other)
-	require.NoError(t, err)
-	assert.Empty(t, positions, "another learner's positions are not visible")
-
-	languages, err := h.Classical().ListStudyLanguages(owner)
-	require.NoError(t, err)
-	for _, language := range languages {
-		assert.NotEqual(t, "fr", language.Language, "a position row never adds a study language")
-	}
+	t.Run("another learner's positions are not visible", func(t *testing.T) {
+		positions, err := store.StudyLanguagePriorities(other)
+		require.NoError(t, err)
+		assert.Empty(t, positions)
+	})
+	t.Run("a position row never adds a study language", func(t *testing.T) {
+		languages, err := h.Classical().ListStudyLanguages(owner)
+		require.NoError(t, err)
+		for _, language := range languages {
+			assert.NotEqual(t, "fr", language.Language)
+		}
+	})
 }

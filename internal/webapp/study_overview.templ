@@ -74,10 +74,10 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ row.Language }/>
 					if row.CanMoveUp {
-						<button class="button button--outline" type="submit" name="direction" value="up" aria-label={ "Move " + row.Label + " up" }>Up</button>
+						<button class="button button--outline" type="submit" name="direction" value="up" aria-label={ "Move " + row.Label + " up" }>Move up</button>
 					}
 					if row.CanMoveDown {
-						<button class="button button--outline" type="submit" name="direction" value="down" aria-label={ "Move " + row.Label + " down" }>Down</button>
+						<button class="button button--outline" type="submit" name="direction" value="down" aria-label={ "Move " + row.Label + " down" }>Move down</button>
 					}
 				</form>
 			}
@@ -86,4 +86,14 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 			<span class="study-overview__due">Study not available yet</span>
 		}
 	</li>
+}
+
+// StudyPriorityRefusedPage explains a Study priority move that was refused and
+// offers the way back to the overview.
+templ StudyPriorityRefusedPage(user domain.User, csrf, message string) {
+	@ShellLayout("Study order not changed", &user, csrf, NavigationStudy) {
+		@PageHeader("Study order not changed", message, nil)
+		<p id="study-priority-refused">Nothing was changed. Go back to Study and use the Move up or Move down buttons beside a language.</p>
+		<p><a class="button" href="/study">Back to Study</a></p>
+	}
 }

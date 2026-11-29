@@ -24,11 +24,11 @@ func (h *Handler) setStudyPriority(w http.ResponseWriter, r *http.Request) {
 	language := canonicalization.NormalizeLanguage(r.FormValue("language"))
 	direction, valid := domain.ParseStudyMove(r.FormValue("direction"))
 	if language == "" {
-		http.NotFound(w, r)
+		h.refuseStudyPriority(w, r, http.StatusNotFound, "That language is not one of your study languages.")
 		return
 	}
 	if !valid {
-		http.Error(w, "unknown direction", http.StatusBadRequest)
+		h.refuseStudyPriority(w, r, http.StatusBadRequest, "The direction to move the language in was not recognised.")
 		return
 	}
 	shell, err := h.loadShellView(r.Context(), owner)
@@ -48,15 +48,15 @@ func (h *Handler) setStudyPriority(w http.ResponseWriter, r *http.Request) {
 	}
 	ordered := domain.OrderStudyPriority(studyPriorityLanguages(shell.Options, statuses, positions))
 	result, err := domain.MoveStudyPriority(ordered, language, direction)
-	outcome := "moved"
+	outcome := studyPriorityMoved
 	switch {
 	case errors.Is(err, domain.ErrStudyMoveNotListed), errors.Is(err, domain.ErrStudyMoveUnserved):
-		http.Error(w, "Study priority applies only to the study languages Study serves.", http.StatusNotFound)
+		h.refuseStudyPriority(w, r, http.StatusNotFound, "Study priority applies only to the study languages Study serves.")
 		return
 	case errors.Is(err, domain.ErrStudyMoveAtEnd):
-		outcome = "first"
+		outcome = studyPriorityFirst
 		if direction == domain.StudyMoveDown {
-			outcome = "last"
+			outcome = studyPriorityLast
 		}
 	case err != nil:
 		fail(w, err)
@@ -67,8 +67,35 @@ func (h *Handler) setStudyPriority(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	query := url.Values{"priority_language": {language}, "priority": {outcome}}
+	query := url.Values{"priority_language": {language}, "priority": {string(outcome)}}
 	redirect(w, r, "/study?"+query.Encode()+"#"+url.PathEscape(studyOverviewRowID(language)))
+}
+
+// refuseStudyPriority answers a refused move with the error status and a page
+// that says what happened and the way back to Study.
+func (h *Handler) refuseStudyPriority(w http.ResponseWriter, r *http.Request, status int, message string) {
+	renderStatus(w, r, status, StudyPriorityRefusedPage(user(r), h.csrf(w, r), message))
+}
+
+// studyPriorityOutcome is what a move did, carried to the overview in the
+// redirect's query.
+type studyPriorityOutcome string
+
+const (
+	studyPriorityMoved studyPriorityOutcome = "moved"
+	studyPriorityFirst studyPriorityOutcome = "first"
+	studyPriorityLast  studyPriorityOutcome = "last"
+)
+
+// parseStudyPriorityOutcome reads the redirect's outcome; ok is false for any
+// other value.
+func parseStudyPriorityOutcome(value string) (outcome studyPriorityOutcome, ok bool) {
+	switch studyPriorityOutcome(value) {
+	case studyPriorityMoved, studyPriorityFirst, studyPriorityLast:
+		return studyPriorityOutcome(value), true
+	default:
+		return "", false
+	}
 }
 
 // studyOverviewRowID is the anchor of a language's row on the Study overview.
@@ -82,21 +109,22 @@ func studyOverviewRowID(language string) string {
 // language on the overview.
 func studyPriorityNotice(query url.Values, rows []studyOverviewRow) string {
 	row, ok := studyPriorityRow(query, rows)
-	if !ok {
+	outcome, outcomeOK := parseStudyPriorityOutcome(query.Get("priority"))
+	if !ok || !outcomeOK {
 		return ""
 	}
-	switch query.Get("priority") {
-	case "moved":
+	switch outcome {
+	case studyPriorityMoved:
 		noun := "study languages"
-		if row.Status == domain.StudyStatusPaused {
+		if row.Group == domain.StudyPriorityPaused {
 			noun = "paused languages"
 		}
 		return row.Label + " is now number " + strconv.Itoa(row.Place) + " of " + strconv.Itoa(row.GroupSize) + " of your " + noun + "."
-	case "first":
+	case studyPriorityFirst:
 		if !row.CanMoveUp {
 			return row.Label + " is already first."
 		}
-	case "last":
+	case studyPriorityLast:
 		if !row.CanMoveDown {
 			return row.Label + " is already last."
 		}
@@ -108,7 +136,7 @@ func studyPriorityNotice(query url.Values, rows []studyOverviewRow) string {
 // language just moved is in it, so its anchor shows the row.
 func studyPriorityPausedOpen(query url.Values, rows []studyOverviewRow) bool {
 	row, ok := studyPriorityRow(query, rows)
-	return ok && row.Status == domain.StudyStatusPaused
+	return ok && row.Group == domain.StudyPriorityPaused
 }
 
 func studyPriorityRow(query url.Values, rows []studyOverviewRow) (studyOverviewRow, bool) {
