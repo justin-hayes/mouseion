@@ -228,13 +228,13 @@ duplicate, so a resend after a dropped connection records it once. The batch's
 documents are registered as for Lookups, so a document seen only through
 statistics appears in Unlinked documents and links automatically when its digest
 matches a Book. Visits for a dismissed document are not stored and count as
-accepted.
+accepted; ones sent before the dismissal stay stored but count towards no Book.
 
 Page visits and the statistics documents (title, authors, language and page
 count, one per digest, title and authors) are kept under the Document digest,
 not a Book, so a Book's statistics are those of its linked digests: linking
 brings them onto the Book, unlinking takes them off without moving data, and a
-revoked Device's visits stay. Book detail shows the Book's **Reading time**: the
+revoked Device's visits stay, as do a Book's when it is removed from Reading. Book detail shows the Book's **Reading time**: the
 sum of its Page visits' durations over all its linked digests, as hours and
 minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
