@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
 
 // LookupResolutionQueue is the River queue of Lookup resolutions. Resolution
@@ -21,8 +24,8 @@ const LookupResolutionQueue = "lookup_resolution"
 type LookupResolutionArgs struct {
 	OwnerID string `json:"owner_id" river:"unique"`
 	BookID  string `json:"book_id" river:"unique"`
-	// Revision is how many of the Book's Lookups were waiting and when the
-	// latest arrived. It only keys uniqueness: a Lookup that arrives while a job
+	// Revision is how many of the Book's Lookups were waiting, when the
+	// latest arrived and the analysis they wait for. It only keys uniqueness: a Lookup that arrives while a job
 	// runs is a new key, so the running job, which may have read its Lookups
 	// already, never absorbs it.
 	Revision string `json:"revision" river:"unique"`
@@ -65,6 +68,32 @@ func (s *Service) EnqueueLookupResolution(ctx context.Context, owner string, dig
 		return err
 	}
 	return s.enqueueLookupResolutions(ctx, targets)
+}
+
+// lookupResolutionInserter is the insert-only River client that queues a
+// resolution from inside another transaction. It has no workers.
+var lookupResolutionInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
+	return river.NewClient(riverpgxv5.New(nil), &river.Config{})
+})
+
+// EnqueueLookupResolutionTx queues the resolution of the Book's Lookups in the
+// caller's transaction, when it has any without a resolution against the Book's
+// current analysis. Publishing an analysis calls it, so the Lookups that arrived
+// before the analysis, and those a reanalysis made stale, are resolved against
+// the new analysis exactly when it is published.
+func EnqueueLookupResolutionTx(ctx context.Context, tx pgx.Tx, owner, book string) error {
+	target, pending, err := persistence.BookLookupResolutionTargetTx(ctx, tx, owner, book)
+	if err != nil || !pending {
+		return err
+	}
+	client, err := lookupResolutionInserter()
+	if err != nil {
+		return fmt.Errorf("create Lookup resolution inserter: %w", err)
+	}
+	if _, err := client.InsertTx(ctx, tx, LookupResolutionArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}, nil); err != nil {
+		return fmt.Errorf("enqueue Lookup resolution for Book %s: %w", book, err)
+	}
+	return nil
 }
 
 // EnqueueMissingLookupResolutions queues the resolution of every Book with a

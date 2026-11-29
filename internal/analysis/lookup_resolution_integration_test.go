@@ -90,6 +90,90 @@ func TestMissingLookupResolutionsAreQueuedAtStartup(t *testing.T) {
 	require.Zero(t, f.lookupJobs(t), "nothing is missing once they are resolved")
 }
 
+// publish republishes the fixture's run through the real publication path.
+func (f *idiomCountFixture) publish(t *testing.T) {
+	t.Helper()
+	var source string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, f.owner, f.run).Scan(&source))
+	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: f.run, Language: "de"}, 0))
+}
+
+func TestPublishingAnAnalysisQueuesTheResolutionOfLookupsThatArrivedFirst(t *testing.T) {
+	f := newLookupFixture(t)
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
+	require.NoError(t, err)
+	require.Zero(t, f.lookupJobs(t))
+
+	f.publish(t)
+
+	require.Equal(t, 1, f.lookupJobs(t), "the Lookup that arrived before the analysis is queued by its publication")
+	var queue string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT queue FROM river_job WHERE kind=$1`, (LookupResolutionArgs{}).Kind()).Scan(&queue))
+	require.Equal(t, LookupResolutionQueue, queue)
+	require.NoError(t, (&LookupResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	var run string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT analysis_run_id::text FROM lookup_resolutions`).Scan(&run))
+	require.Equal(t, f.run, run, "it resolves against the published analysis")
+}
+
+func TestPublishingAnAnalysisQueuesNothingForABookWithoutLookups(t *testing.T) {
+	f := newIdiomCountFixture(t)
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
+	require.NoError(t, err)
+
+	f.publish(t)
+
+	require.Zero(t, f.lookupJobs(t))
+}
+
+func TestReanalysisMakesResolutionsStaleAndPublishingItResolvesThemAgain(t *testing.T) {
+	f := newLookupFixture(t)
+	worker := &LookupResolutionWorker{Pool: f.pool}
+	job := &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}
+	require.NoError(t, worker.Work(f.ctx, job))
+	// The Lookup was resolved to an occurrence of the first analysis.
+	_, err := f.pool.Exec(f.ctx, `UPDATE lookup_resolutions SET reason=NULL,unit_id='unit',span_start=0,span_end=4,sentence_ordinal=0,token_ordinal=0`)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(f.ctx, `UPDATE river_job SET state='completed',finalized_at=now() WHERE kind=$1`, (LookupResolutionArgs{}).Kind())
+	require.NoError(t, err)
+	require.Zero(t, f.lookupJobs(t))
+
+	// The Book is analysed again, and the new run is published.
+	var newRun string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at)
+		SELECT owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,'2','second','completed',now() FROM analysis_runs WHERE owner_id=$1 AND id=$2 RETURNING id::text`, f.owner, f.run).Scan(&newRun))
+	_, err = f.pool.Exec(f.ctx, `WITH c AS (INSERT INTO corpora(owner_id,source_material_id,artifact_hash,status,analysis_run_id)
+		SELECT owner_id,source_material_id,artifact_hash,'complete',$2::uuid FROM corpora WHERE owner_id=$1 AND id=$3 RETURNING id)
+		UPDATE analysis_runs SET corpus_id=(SELECT id FROM c) WHERE owner_id=$1 AND id=$2`, f.owner, newRun, f.corpus)
+	require.NoError(t, err)
+	var source string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE id=$1`, newRun).Scan(&source))
+	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
+	require.Equal(t, 1, f.lookupJobs(t), "publishing the new analysis queues the Lookup the previous one resolved")
+
+	require.NoError(t, worker.Work(f.ctx, job))
+
+	var run, reason string
+	var unit *string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT analysis_run_id::text, coalesce(reason,''), unit_id FROM lookup_resolutions`).Scan(&run, &reason, &unit))
+	require.Equal(t, newRun, run, "the resolution is made again against the new analysis")
+	require.Equal(t, "not_found", reason, "the context is not in the new analysis, so the old occurrence is not kept")
+	require.Nil(t, unit)
+}
+
+func TestAnAnalysisPublishedWhileTheLookupsAreBeingResolvedQueuesItsOwnResolution(t *testing.T) {
+	f := newLookupFixture(t)
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
+	require.NoError(t, err)
+	require.NoError(t, f.service.EnqueueLookupResolution(f.ctx, f.owner, []string{"abc123"}))
+	_, err = f.pool.Exec(f.ctx, `UPDATE river_job SET state='running',attempted_at=now() WHERE kind=$1`, (LookupResolutionArgs{}).Kind())
+	require.NoError(t, err)
+
+	f.publish(t)
+
+	require.Equal(t, 1, f.lookupJobs(t), "the running job, which stores nothing once the analysis changes, does not absorb the new analysis's resolution")
+}
+
 func TestUnlinkingClearsLookupResolutionsAndRelinkingToAnotherBookResolvesThemThere(t *testing.T) {
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)

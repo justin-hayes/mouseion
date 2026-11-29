@@ -126,8 +126,9 @@ ON CONFLICT (lookup_id) DO UPDATE
 -- The Books the owner's Document digests are linked to that have a linked
 -- Lookup with no resolution against the Book's current analysis, with how many
 -- such Lookups there are and when the latest arrived: a revision that changes
--- when another Lookup arrives.
-SELECT k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest
+-- when another Lookup arrives or the Book's analysis changes.
+SELECT k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest,
+       coalesce(max(cai.analysis_run_id::text), '')::text AS analysis_run
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
@@ -140,7 +141,8 @@ SELECT k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_a
 -- name: ListBooksWithLookupsToResolve :many
 -- The Books with a linked Lookup that has no resolution against the Book's
 -- current analysis: the work the resolve job has not done yet.
-SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest
+SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id, count(*)::bigint AS pending, max(l.received_at)::timestamptz AS latest,
+       coalesce(max(cai.analysis_run_id::text), '')::text AS analysis_run
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
@@ -173,6 +175,19 @@ SELECT t.language::text AS language,
    AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
  WHERE l.owner_id = sqlc.arg('owner')::uuid
    AND k.book_id = sqlc.arg('book')::uuid;
+
+-- name: CountBookLookupsToResolve :one
+-- How many of one Book's linked Lookups have no resolution against the Book's
+-- current analysis, and when the latest arrived: the revision the publication
+-- of an analysis queues the Book's resolution under.
+SELECT count(*)::bigint AS pending, coalesce(max(l.received_at), 'epoch')::timestamptz AS latest,
+       coalesce(max(cai.analysis_run_id::text), '')::text AS analysis_run
+  FROM lookups l
+  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
+  LEFT JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN lookup_resolutions r ON r.lookup_id = l.id
+ WHERE l.owner_id = sqlc.arg('owner')::uuid AND k.book_id = sqlc.arg('book')::uuid
+   AND (r.lookup_id IS NULL OR r.analysis_run_id IS DISTINCT FROM cai.analysis_run_id);
 
 -- name: ClearDocumentLookupResolutions :exec
 -- Returns the resolutions of the digest's Lookups to unresolved for want of a

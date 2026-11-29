@@ -93,8 +93,25 @@ type LookupResolutionTarget struct {
 	Revision        string
 }
 
-func lookupResolutionRevision(pending int64, latest time.Time) string {
-	return fmt.Sprintf("%d@%d", pending, latest.UnixNano())
+// lookupResolutionRevision keys a resolution on the analysis it is for too, so
+// one queued while a job resolves against the previous analysis is not absorbed
+// by that job, which stores nothing once the analysis has changed.
+func lookupResolutionRevision(pending int64, latest time.Time, analysisRun string) string {
+	return fmt.Sprintf("%d@%d@%s", pending, latest.UnixNano(), analysisRun)
+}
+
+// BookLookupResolutionTargetTx is the Book's resolution target in the caller's
+// transaction, and whether it has Lookups to resolve against its current
+// analysis. Analysis publication calls it after promoting the new run.
+func BookLookupResolutionTargetTx(ctx context.Context, tx pgx.Tx, owner, bookID string) (LookupResolutionTarget, bool, error) {
+	row, err := sqlcgen.New(tx).CountBookLookupsToResolve(ctx, sqlcgen.CountBookLookupsToResolveParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return LookupResolutionTarget{}, false, fmt.Errorf("count the Lookups of Book %s to resolve: %w", bookID, err)
+	}
+	if row.Pending == 0 {
+		return LookupResolutionTarget{}, false, nil
+	}
+	return LookupResolutionTarget{OwnerID: owner, BookID: bookID, Revision: lookupResolutionRevision(row.Pending, row.Latest, row.AnalysisRun)}, true, nil
 }
 
 // ListBooksWithLookupsToResolveOfDigests lists the Books the owner's Document
@@ -107,7 +124,7 @@ func ListBooksWithLookupsToResolveOfDigests(ctx context.Context, pool *pgxpool.P
 	}
 	targets := make([]LookupResolutionTarget, len(rows))
 	for i, row := range rows {
-		targets[i] = LookupResolutionTarget{OwnerID: owner, BookID: row.BookID, Revision: lookupResolutionRevision(row.Pending, row.Latest)}
+		targets[i] = LookupResolutionTarget{OwnerID: owner, BookID: row.BookID, Revision: lookupResolutionRevision(row.Pending, row.Latest, row.AnalysisRun)}
 	}
 	return targets, nil
 }
@@ -121,7 +138,7 @@ func ListBooksWithLookupsToResolve(ctx context.Context, pool *pgxpool.Pool) ([]L
 	}
 	targets := make([]LookupResolutionTarget, len(rows))
 	for i, row := range rows {
-		targets[i] = LookupResolutionTarget{OwnerID: row.OwnerID, BookID: row.BookID, Revision: lookupResolutionRevision(row.Pending, row.Latest)}
+		targets[i] = LookupResolutionTarget{OwnerID: row.OwnerID, BookID: row.BookID, Revision: lookupResolutionRevision(row.Pending, row.Latest, row.AnalysisRun)}
 	}
 	return targets, nil
 }

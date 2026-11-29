@@ -66,6 +66,10 @@ type Querier interface {
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
 	CorpusOwned(ctx context.Context, arg CorpusOwnedParams) (bool, error)
+	// How many of one Book's linked Lookups have no resolution against the Book's
+	// current analysis, and when the latest arrived: the revision the publication
+	// of an analysis queues the Book's resolution under.
+	CountBookLookupsToResolve(ctx context.Context, arg CountBookLookupsToResolveParams) (CountBookLookupsToResolveRow, error)
 	// The Books in the Corpus whose Idiom counts are not ready for their current
 	// analysis, the builder version and the idiom index version, so they add
 	// nothing to the sum yet. A reader must not take a Headword's absence from the
@@ -482,7 +486,7 @@ type Querier interface {
 	// The Books the owner's Document digests are linked to that have a linked
 	// Lookup with no resolution against the Book's current analysis, with how many
 	// such Lookups there are and when the latest arrived: a revision that changes
-	// when another Lookup arrives.
+	// when another Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolveOfDigests(ctx context.Context, arg ListBooksWithLookupsToResolveOfDigestsParams) ([]ListBooksWithLookupsToResolveOfDigestsRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)

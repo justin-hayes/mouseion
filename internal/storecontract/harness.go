@@ -385,7 +385,7 @@ type LemmaReviewStore interface {
 }
 
 // Seeder builds the learner, Book, and preparation facts a scenario starts from.
-type Seeder interface {
+type Seeder interface { //nolint:interfacebloat // the seeder builds every fact a contract scenario starts from, in one place
 	// Owner is the learner under test. OtherOwner is a second learner in the
 	// same store whose learner state must never affect Owner.
 	Owner() string
@@ -414,6 +414,9 @@ type Seeder interface {
 	// Document digest. The revision is not the Book's current one, so the Book's
 	// other revisions and digests are untouched.
 	SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string)
+	// SeedBookAnalysis completes an analysis for a Book seeded Unanalysed, as a
+	// worker publishing one would: it becomes the Book's current analysis.
+	SeedBookAnalysis(t *testing.T, owner, bookID string)
 	// SeedDismissedDocument marks the owner's already pushed Document digest
 	// dismissed, as dismissing an Unlinked document will.
 	SeedDismissedDocument(t *testing.T, owner, digest string)

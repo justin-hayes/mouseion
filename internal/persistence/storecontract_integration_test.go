@@ -563,6 +563,15 @@ func (h *postgresHarness) SeedDismissedDocument(t *testing.T, owner, digest stri
 	require.EqualValues(t, 1, tag.RowsAffected(), "the digest was pushed before it was dismissed")
 }
 
+// SeedBookAnalysis completes an analysis for the Book's source and publishes it.
+func (h *postgresHarness) SeedBookAnalysis(t *testing.T, owner, bookID string) {
+	t.Helper()
+	h.books++
+	var sourceID, language string
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT s.id::text, s.language FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2`, owner, bookID).Scan(&sourceID, &language))
+	h.completeAnalysis(t, owner, bookID, sourceID, fmt.Sprintf("contract-reanalysis-%d", h.books), language, false)
+}
+
 // SeedBookDocumentDigest adds a content revision carrying the digest to the
 // Book's source, as a superseded file would leave behind.
 func (h *postgresHarness) SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string) {
