@@ -104,6 +104,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 						<p>Status: @StatusBadge("Revoked", StatusDanger)</p>
 					} else {
 						<p>Status: @StatusBadge("Active", StatusSuccess)</p>
+						<form method="post" action={ templ.SafeURL("/devices/calibre-libraries/" + library.ID + "/revoke") }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--danger" type="submit">Revoke<span class="sr-only"> { library.Name }</span></button></form>
 					}
 					</div></article>
 				}

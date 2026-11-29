@@ -153,6 +153,7 @@ type DevicesStore interface {
 type CalibreLibrariesStore interface {
 	IssueCalibreLibrary(context.Context, string, string) (auth.CalibreCredential, error)
 	ListCalibreLibraries(context.Context, string) ([]domain.CalibreLibrary, error)
+	RevokeCalibreLibrary(context.Context, string, string) error
 }
 
 // JobsStore provides the one Book preparation list the jobs surface shows.
@@ -379,6 +380,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
 	h.mux.Handle("GET /devices/calibre-plugin.zip", h.user(http.HandlerFunc(h.calibrePluginZip)))
 	h.mux.Handle("POST /devices/calibre-libraries", h.user(http.HandlerFunc(h.addCalibreLibrary)))
+	h.mux.Handle("POST /devices/calibre-libraries/{id}/revoke", h.user(http.HandlerFunc(h.revokeCalibreLibrary)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
 	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))
 	h.mux.Handle("POST /catalogs/sources", h.user(http.HandlerFunc(h.createConnection)))

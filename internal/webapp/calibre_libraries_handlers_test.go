@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -20,7 +21,7 @@ var errCalibreStoreDown = errors.New("calibre store unavailable")
 
 type failingCalibreStore struct {
 	*fixtures.CalibreLibraryStore
-	failCreate, failList bool
+	failCreate, failList, failRevoke bool
 }
 
 func (s *failingCalibreStore) CreateCalibreLibrary(ctx context.Context, ownerID, name, username, keyHash string) (domain.CalibreLibrary, error) {
@@ -35,6 +36,13 @@ func (s *failingCalibreStore) ListCalibreLibraries(ctx context.Context, ownerID 
 		return nil, errCalibreStoreDown
 	}
 	return s.CalibreLibraryStore.ListCalibreLibraries(ctx, ownerID)
+}
+
+func (s *failingCalibreStore) RevokeCalibreLibrary(ctx context.Context, ownerID, id string, at time.Time) error {
+	if s.failRevoke {
+		return errCalibreStoreDown
+	}
+	return s.CalibreLibraryStore.RevokeCalibreLibrary(ctx, ownerID, id, at)
 }
 
 func calibreFixtureSession(t *testing.T, store auth.CalibreLibraryStore) (http.Handler, []*http.Cookie, string) {
@@ -111,4 +119,31 @@ func TestCalibreLibraryStoreFailuresAreServerErrors(t *testing.T) {
 			assert.NotContains(t, response.Body.String(), "will not be shown again")
 		})
 	}
+}
+
+func TestCalibreLibraryRevokeRedirectsWithNoticeAndRefusesARepeat(t *testing.T) {
+	store := fixtures.NewCalibreLibraryStore()
+	h, cookies, csrf := calibreFixtureSession(t, store)
+	added := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {csrf}, "name": {"Shelf"}}, cookies)
+	require.Equal(t, http.StatusOK, added.Code)
+	username := regexp.MustCompile(`id="calibre-username">([^<]+)<`).FindStringSubmatch(added.Body.String())[1]
+	path := "/devices/calibre-libraries/" + username + "/revoke"
+
+	assert.Equal(t, http.StatusForbidden, performReadingRequest(t, h, http.MethodPost, path, url.Values{"csrf_token": {"wrong"}}, cookies).Code)
+	response := performReadingRequest(t, h, http.MethodPost, path, url.Values{"csrf_token": {csrf}}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/devices?notice=calibre-revoked", response.Header().Get("Location"))
+
+	page := performReadingRequest(t, h, http.MethodGet, "/devices?notice=calibre-revoked", nil, cookies).Body.String()
+	assert.Contains(t, page, "Calibre library revoked.")
+	assert.NotContains(t, page, path)
+	assert.Equal(t, http.StatusNotFound, performReadingRequest(t, h, http.MethodPost, path, url.Values{"csrf_token": {csrf}}, cookies).Code)
+	assert.Equal(t, http.StatusNotFound, performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries/nope/revoke", url.Values{"csrf_token": {csrf}}, cookies).Code)
+}
+
+func TestCalibreLibraryRevokeStoreFailureIsAServerError(t *testing.T) {
+	store := &failingCalibreStore{CalibreLibraryStore: fixtures.NewCalibreLibraryStore(), failRevoke: true}
+	h, cookies, csrf := calibreFixtureSession(t, store)
+	response := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries/any/revoke", url.Values{"csrf_token": {csrf}}, cookies)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
 }

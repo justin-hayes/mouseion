@@ -62,3 +62,20 @@ func (s *PostgresStore) CalibreLibraryByUsername(ctx context.Context, username s
 func toCalibreLibrary(id, name, username string, createdAt time.Time, lastPushAt, revokedAt pgtype.Timestamptz) domain.CalibreLibrary {
 	return domain.CalibreLibrary{ID: id, Name: name, Username: username, CreatedAt: createdAt, LastPushAt: pgTimePtr(lastPushAt), RevokedAt: pgTimePtr(revokedAt)}
 }
+
+// RevokeCalibreLibrary sets the revocation time of the owner's active Calibre
+// library, or returns auth.ErrCalibreLibraryNotFound when no row matches.
+func (s *PostgresStore) RevokeCalibreLibrary(ctx context.Context, ownerID, id string, at time.Time) error {
+	affected, err := s.queries().RevokeCalibreLibrary(ctx, sqlcgen.RevokeCalibreLibraryParams{RevokedAt: pgtype.Timestamptz{Time: at, Valid: true}, Owner: ownerID, ID: id})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "22P02" { // invalid_text_representation: not a uuid, so no such library
+		return auth.ErrCalibreLibraryNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return auth.ErrCalibreLibraryNotFound
+	}
+	return nil
+}

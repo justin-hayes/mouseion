@@ -14,6 +14,8 @@ import (
 
 const deviceRevokedNotice = "Device revoked. Its credential no longer works; add a new Device to sync again."
 
+const calibreLibraryRevokedNotice = "Calibre library revoked. Its credential no longer works; add a new Calibre library to push again."
+
 const calibreLibraryNameError = "Enter a Calibre library name of 1 to 60 characters."
 
 const deviceNameError = "Enter a Device name of 1 to 60 characters."
@@ -21,8 +23,11 @@ const deviceNameError = "Enter a Device name of 1 to 60 characters."
 // devices lists the learner's Devices with the form to add one.
 func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 	view := DevicesView{}
-	if r.URL.Query().Get("notice") == "revoked" {
+	switch r.URL.Query().Get("notice") {
+	case "revoked":
 		view.Notice = deviceRevokedNotice
+	case "calibre-revoked":
+		view.Notice = calibreLibraryRevokedNotice
 	}
 	h.renderDevices(w, r, http.StatusOK, view)
 }
@@ -43,6 +48,24 @@ func (h *Handler) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/devices?notice=revoked")
+}
+
+// revokeCalibreLibrary revokes the learner's Calibre library and redirects back
+// to the list. An unknown, foreign or already revoked library is not found.
+func (h *Handler) revokeCalibreLibrary(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	err := h.services.Store.CalibreLibraries.RevokeCalibreLibrary(r.Context(), user(r).ID, r.PathValue("id"))
+	if errors.Is(err, auth.ErrCalibreLibraryNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	redirect(w, r, "/devices?notice=calibre-revoked")
 }
 
 // addDevice issues a Device credential and renders it in the response itself:
