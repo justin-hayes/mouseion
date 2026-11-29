@@ -131,6 +131,7 @@ type Querier interface {
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
 	FindSourceMaterialForAcquisition(ctx context.Context, arg FindSourceMaterialForAcquisitionParams) (FindSourceMaterialForAcquisitionRow, error)
+	// As GetBookCoverResource, for an active member only.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
@@ -142,6 +143,7 @@ type Querier interface {
 	// live in catalog_entry_covers. Cover bytes are read only by the authenticated
 	// cover endpoint; every other projection is byte-free.
 	GetBookCover(ctx context.Context, arg GetBookCoverParams) (GetBookCoverRow, error)
+	// A pushed cover is preferred over the selected Catalog entry's image.
 	GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error)
 	// Book dispositions are owner-scoped learner intent. Legacy workflow
 	// mutations synchronize this row until the Journey cutover is complete.
@@ -679,6 +681,7 @@ type Querier interface {
 	// First success selects (ADR 0077): every Book aliasing the entry selects it
 	// once its image is available, unless it already selects an available image.
 	// A selection whose entry has no image yet gives way to an available one.
+	// A pushed Book is skipped: pushes alone own its cover (ADR 0144).
 	SelectBookCoversFromEntry(ctx context.Context, arg SelectBookCoversFromEntryParams) error
 	// Another alias with an available image becomes the demoted Books' fallback.
 	SelectFallbackBookCovers(ctx context.Context, arg SelectFallbackBookCoversParams) error
@@ -734,6 +737,8 @@ type Querier interface {
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error
 	UpsertBookDisposition(ctx context.Context, arg UpsertBookDispositionParams) error
 	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error
+	// A pushed cover replaces the Book's earlier one.
+	UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushedCoverParams) error
 	UpsertCatalogueEntry(ctx context.Context, arg UpsertCatalogueEntryParams) error
 	UpsertConstructionRunMarker(ctx context.Context, arg UpsertConstructionRunMarkerParams) error
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)

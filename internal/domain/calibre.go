@@ -72,3 +72,11 @@ type BookPushProvenance struct {
 	LibraryName string
 	PushedAt    time.Time
 }
+
+// PushedCover is the normalized cover a push carried: the Book's own cover,
+// preferred over any Catalog-entry cover.
+type PushedCover struct {
+	MediaType, ContentHash string
+	Bytes                  []byte
+	Width, Height          int
+}
