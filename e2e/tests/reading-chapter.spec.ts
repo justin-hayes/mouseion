@@ -22,8 +22,10 @@ test('Book detail shows the chapter a Device position points into', async ({ pag
 });
 
 test('a long unbroken chapter heading wraps on Book detail and the Current reading', async ({ page }) => {
+  // The fixture server gives the Italian Current reading, which no other spec
+  // reads, a Device position in a chapter with a long unbroken heading.
   await signIn(page);
-  await page.goto('/books/fixture-route-differs');
+  await page.goto('/books/fixture-italian-goal');
   const heading = 'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung';
   await expect(page.locator('#reading-position [data-reading-chapter]')).toHaveText(heading);
 
@@ -33,8 +35,7 @@ test('a long unbroken chapter heading wraps on Book detail and the Current readi
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 
-  await readNext(page, 'Route differs: new German');
-  await page.goto('/de/reading');
+  await page.goto('/it/reading');
   await expect(page.locator('[data-reading-chapter]')).toHaveText(heading);
   for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
