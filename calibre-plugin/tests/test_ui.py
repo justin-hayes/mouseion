@@ -6,7 +6,7 @@ import mouseion_push
 from mouseion_push import ui
 from mouseion_push.connection import ConnectionResult
 from mouseion_push.push import NO_EPUB, BookToSend, Outcome
-from mouseion_push.settings import Preferences, Settings
+from mouseion_push.settings import Preferences, Settings, system_keyring
 
 COMPLETE = Settings("http://mouseion.example", "library", "secret")
 
@@ -68,6 +68,7 @@ def test_preferences_keep_the_password_in_its_own_config_file():
 
     assert prefs._prefs.name == "plugins/mouseion_push"
     assert prefs._credentials.name == "plugins/mouseion_push_credentials"
+    assert prefs._keyring is system_keyring()
 
 
 def test_the_toolbar_button_and_menu_send_or_send_as_read(monkeypatch):
@@ -176,3 +177,27 @@ def test_the_plugin_is_customised_through_the_settings_widget(stored):
     assert plugin.is_customizable()
     assert isinstance(widget, ui.ConfigWidget)
     assert saved == [True]
+
+
+def test_the_connection_test_runs_off_the_gui_thread_and_reports_when_done(stored, monkeypatch):
+    stored(COMPLETE)
+    slow = ConnectionResult(False, "Could not reach Mouseion: slow")
+    monkeypatch.setattr(ui, "check_connection", lambda settings: slow)
+    monkeypatch.setattr(ui.QThread, "deferred", True)
+    widget = ui.ConfigWidget()
+    test_button, result = widget.form.rows[-1]
+
+    test_button.clicked.emit()
+
+    worker = widget._worker
+    assert worker.started, "the check starts on a worker thread"
+    assert not test_button.enabled
+    assert result.text() == "Testing the connection..."
+    test_button.clicked.emit()
+    assert widget._worker is worker, "a second click while testing starts nothing"
+
+    worker.run()
+
+    assert result.text() == "Could not reach Mouseion: slow"
+    assert test_button.enabled
+    assert widget._worker is None

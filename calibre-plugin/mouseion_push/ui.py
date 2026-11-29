@@ -4,15 +4,17 @@ from calibre.gui2 import error_dialog, info_dialog
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.utils.config import JSONConfig
-from qt.core import QFormLayout, QLabel, QLineEdit, QMenu, QPushButton, QWidget
+from qt.core import QFormLayout, QLabel, QLineEdit, QMenu, QPushButton, QThread, QWidget, pyqtSignal
 
 from .connection import check_connection
 from .push import BookToSend, run_push, summarize
-from .settings import Preferences, Settings
+from .settings import Preferences, Settings, system_keyring
 
 
 def preferences() -> Preferences:
-    return Preferences(JSONConfig("plugins/mouseion_push"), JSONConfig("plugins/mouseion_push_credentials"))
+    return Preferences(
+        JSONConfig("plugins/mouseion_push"), JSONConfig("plugins/mouseion_push_credentials"), system_keyring()
+    )
 
 
 SEND_LABEL = "Send to Mouseion"
@@ -79,6 +81,19 @@ def _send_job(settings, books, as_read, notifications=None, abort=None, log=None
     return run_push(settings, books, as_read, notifications=notifications, abort=abort)
 
 
+class ConnectionTest(QThread):
+    """Checks the connection off the GUI thread, so Calibre never freezes on a slow address."""
+
+    tested = pyqtSignal(object)
+
+    def __init__(self, settings, parent=None):
+        super().__init__(parent)
+        self._settings = settings
+
+    def run(self):
+        self.tested.emit(check_connection(self._settings))
+
+
 class ConfigWidget(QWidget):
     def __init__(self):
         super().__init__()
@@ -90,18 +105,30 @@ class ConfigWidget(QWidget):
         self._password = QLineEdit(current.password)
         self._password.setEchoMode(QLineEdit.EchoMode.Password)
         self._result = QLabel("")
-        test = QPushButton("Test connection")
-        test.clicked.connect(self._test)
+        self._test_button = QPushButton("Test connection")
+        self._test_button.clicked.connect(self._test)
+        self._worker = None
         layout.addRow("Mouseion address", self._address)
         layout.addRow("Username", self._username)
         layout.addRow("Password", self._password)
-        layout.addRow(test, self._result)
+        layout.addRow(self._test_button, self._result)
 
     def _settings(self) -> Settings:
         return Settings(self._address.text().strip(), self._username.text().strip(), self._password.text())
 
     def _test(self):
-        self._result.setText(check_connection(self._settings()).message)
+        if self._worker is not None:
+            return
+        self._test_button.setEnabled(False)
+        self._result.setText("Testing the connection...")
+        self._worker = ConnectionTest(self._settings(), self)
+        self._worker.tested.connect(self._tested)
+        self._worker.start()
+
+    def _tested(self, result):
+        self._result.setText(result.message)
+        self._test_button.setEnabled(True)
+        self._worker = None
 
     def save_settings(self):
         self._preferences.save(self._settings())
