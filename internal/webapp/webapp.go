@@ -422,7 +422,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 			return
 		}
 		if view != nil {
-			view.dueLoader = h.studyDueLoader(u.ID)
+			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

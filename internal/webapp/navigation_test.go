@@ -3,6 +3,7 @@ package webapp
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -185,14 +186,16 @@ func TestStudyTabAlwaysOpensTheStudyOverview(t *testing.T) {
 	}
 	for _, view := range []*shellView{{LastLanguage: "de"}, {LastLanguage: "it", StudyDue: 3}, {}} {
 		for _, navContext := range []NavigationContext{NavigationReading, NavigationCorpus, NavigationStudy, NavigationCatalogs} {
-			navigation := render(t, navContext, view)
-			assert.Contains(t, navigation, `href="/study"`, "language %q on %s", view.LastLanguage, navContext)
-			assert.NotContains(t, navigation, `href="/de/study"`)
-			assert.NotContains(t, navigation, `href="/it/study"`)
-			assert.Equal(t, 1, strings.Count(navigation, `aria-current="page"`), "exactly one current destination")
-			if navContext == NavigationStudy {
-				assert.Contains(t, navigation, `href="/study" aria-current="page"`)
-			}
+			t.Run(fmt.Sprintf("%q on %s", view.LastLanguage, navContext), func(t *testing.T) {
+				navigation := render(t, navContext, view)
+				assert.Contains(t, navigation, `href="/study"`)
+				assert.NotContains(t, navigation, `href="/de/study"`)
+				assert.NotContains(t, navigation, `href="/it/study"`)
+				require.Equal(t, 1, strings.Count(navigation, `aria-current="page"`), "exactly one current destination")
+				if navContext == NavigationStudy {
+					assert.Contains(t, navigation, `href="/study" aria-current="page"`)
+				}
+			})
 		}
 	}
 }

@@ -37,7 +37,9 @@ func TestStudyBatchOfferableCapsTheDayByBatchesOffered(t *testing.T) {
 		{"one batch at 99 leaves two more", StudyBatchLedger{Taken: 1}, 99, true},
 	}
 	for _, tc := range cases {
-		assert.Equal(t, tc.want, StudyBatchOfferable(tc.ledger, tc.forecast), tc.name)
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, StudyBatchOfferable(tc.ledger, tc.forecast))
+		})
 	}
 }
 
@@ -241,12 +243,15 @@ func TestStudyBatchesLeftCountsTakenAndDeclinedAgainstTheLimit(t *testing.T) {
 		{"150 forecast leaves none", StudyBatchLedger{}, 150, 0},
 	}
 	for _, tc := range cases {
-		assert.Equal(t, tc.want, StudyBatchesLeft(tc.ledger, tc.forecast), tc.name)
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, StudyBatchesLeft(tc.ledger, tc.forecast))
+		})
 	}
 }
 
-// A batch left is always offerable. The converse fails by design: a declined
-// batch is no longer left, yet it stays takeable from inside Fluency.
+// Offerable is exactly "a batch is left, or a declined one is still takeable":
+// a batch left is always offerable, and the converse fails by design, since a
+// declined batch is no longer left yet stays takeable from inside Fluency.
 func TestStudyBatchesLeftImpliesOfferableAndOnlyADeclinedBatchIsTakeableWithNoneLeft(t *testing.T) {
 	for _, forecast := range []int{0, 99, 100, 149, 150} {
 		for taken := range 4 {
@@ -254,6 +259,8 @@ func TestStudyBatchesLeftImpliesOfferableAndOnlyADeclinedBatchIsTakeableWithNone
 				ledger := StudyBatchLedger{Taken: taken, Declined: declined}
 				left := StudyBatchesLeft(ledger, forecast)
 				offerable := StudyBatchOfferable(ledger, forecast)
+				retakeable := declined > 0 && taken < StudyBatchesAllowed(forecast)
+				assert.Equal(t, left > 0 || retakeable, offerable, "%+v at %d", ledger, forecast)
 				if left > 0 {
 					assert.True(t, offerable, "%+v at %d", ledger, forecast)
 				}

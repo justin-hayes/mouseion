@@ -6,7 +6,11 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow) 
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and the reviews due in each today.", nil)
 		if len(rows) == 0 {
-			<p id="study-overview-empty" class="study-status">No study languages yet. Add a Book to start.</p>
+			<div id="study-overview-empty">
+				@EmptyState("No study languages yet", "Add or sync a Book with a chosen language to start studying it.") {
+					<a href="/catalogs">Connect a catalog</a>
+				}
+			</div>
 		} else {
 			<ul id="study-overview" class="study-overview" role="list">
 				for _, row := range rows {
@@ -14,7 +18,7 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow) 
 						if row.Available {
 							<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
 								<span class="study-overview__language">{ row.Label }</span>
-								<span class="study-overview__due">{ studyOverviewDue(row.Due) }</span>
+								<span class="study-overview__due">{ studyOverviewDue(row) }</span>
 								<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft) }</span>
 							</a>
 						} else {
