@@ -1,0 +1,72 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
+)
+
+// RecordHighlights stores the batch's Highlights under the owner's Document
+// digests on behalf of the Device, in one transaction. A Highlight with the
+// same digest and key as one already stored replaces it. The batch's documents
+// are registered first, so a document seen only through the plugin is listed as
+// Unlinked. A Highlight of a dismissed digest is dropped and counted as
+// accepted, so the plugin does not resend it. Highlights need no Document
+// link: they follow the digest, so unlinking moves no data. The batch's
+// deletes are applied by #2899; until then they are validated and ignored.
+func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID string, batch domain.HighlightBatch, at time.Time) (receipt domain.HighlightReceipt, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return domain.HighlightReceipt{}, err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.Documents); err != nil {
+		return domain.HighlightReceipt{}, err
+	}
+	dismissed := map[string]bool{}
+	for _, h := range batch.Upserts {
+		drop, err := digestDismissed(ctx, q, dismissed, ownerID, h.Digest)
+		if err != nil {
+			return domain.HighlightReceipt{}, err
+		}
+		if !drop {
+			if err := q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
+				Owner: ownerID, Document: h.Digest, Key: h.Key, Device: deviceID,
+				CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, Pos0: h.Pos0, Pos1: h.Pos1,
+				Text: h.Text, TextEdited: h.TextEdited, Note: h.Note, Chapter: h.Chapter,
+				Drawer: h.Drawer, Color: h.Color, ReceivedAt: at,
+			}); err != nil {
+				return domain.HighlightReceipt{}, err
+			}
+		}
+		receipt.Upserted++
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.HighlightReceipt{}, err
+	}
+	return receipt, nil
+}
+
+// BookHighlights lists the Highlights of the owner's Book's linked digests in
+// reading order: limit of them after skipping offset, and whether more follow.
+func (s *PostgresStore) BookHighlights(ctx context.Context, ownerID, bookID string, offset, limit int) (domain.BookHighlightsPage, error) {
+	rows, err := s.queries().ListBookHighlights(ctx, sqlcgen.ListBookHighlightsParams{Owner: ownerID, Book: bookID})
+	if err != nil {
+		return domain.BookHighlightsPage{}, err
+	}
+	all := make([]domain.BookHighlight, 0, len(rows))
+	for _, row := range rows {
+		all = append(all, domain.BookHighlight{
+			Digest: row.DocumentDigest, Key: row.Key, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			Pos0: row.Pos0, Pos1: row.Pos1, Text: row.Text, TextEdited: row.TextEdited,
+			Note: row.Note, Chapter: row.Chapter, Drawer: row.Drawer, Color: row.Color,
+			DeviceName: row.DeviceName,
+		})
+	}
+	return domain.PageBookHighlights(all, offset, limit), nil
+}

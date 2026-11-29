@@ -1,0 +1,92 @@
+package webapp
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// highlightsStub answers BookHighlights with its page and error and records the
+// offset it was asked for.
+type highlightsStub struct {
+	page   domain.BookHighlightsPage
+	err    error
+	offset int
+}
+
+func (s *highlightsStub) BookHighlights(_ context.Context, _, _ string, offset, _ int) (domain.BookHighlightsPage, error) {
+	s.offset = offset
+	return s.page, s.err
+}
+
+func TestBookHighlightsPageNumberClampsTheQuery(t *testing.T) {
+	tests := []struct {
+		name, value string
+		want        int
+	}{
+		{"missing", "", 1},
+		{"malformed", "two", 1},
+		{"zero", "0", 1},
+		{"negative", "-4", 1},
+		{"a page", "3", 3},
+		{"beyond int64", "99999999999999999999", 1},
+		{"huge", "9223372036854775807", maxBookHighlightsPage},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, bookHighlightsPageNumber(tt.value))
+		})
+	}
+}
+
+func TestBookDetailKeepsServingWhenTheHighlightsCannotBeRead(t *testing.T) {
+	stub := &highlightsStub{err: errors.New("database down")}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Highlights = stub })
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	assert.Contains(t, body, `id="book-detail-highlights"`)
+	assert.Contains(t, body, "The Highlights could not be loaded")
+	assert.Contains(t, body, `id="book-detail-analysis"`, "the rest of the Book page is served")
+}
+
+func TestBookDetailBoundsTheHighlightsOffset(t *testing.T) {
+	stub := &highlightsStub{}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Highlights = stub })
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?highlights=9223372036854775807", nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Equal(t, (maxBookHighlightsPage-1)*bookHighlightsPageSize, stub.offset)
+	assert.Contains(t, response.Body.String(), "There are no Highlights on this page")
+	assert.NotContains(t, performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies).Body.String(), `id="book-detail-highlights"`, "a Book with no Highlights shows no section")
+}
+
+func TestBookHighlightsShowThePassageAsAQuotationWithItsNoteChapterDeviceAndDate(t *testing.T) {
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	full := domain.BookHighlight{DeviceName: "Palma", Text: "Habe nun, ach!", Note: "Der Anfang", Chapter: "Nacht", CreatedAt: at}
+	bare := domain.BookHighlight{DeviceName: "Palma", Text: "Ohne Kapitel", CreatedAt: at}
+	stub := &highlightsStub{page: domain.BookHighlightsPage{Highlights: []domain.BookHighlight{full, bare}}}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Highlights = stub })
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	assert.Contains(t, body, `<blockquote data-highlight-text>Habe nun, ach!</blockquote>`)
+	assert.Contains(t, body, `Note: Der Anfang`)
+	assert.Contains(t, body, `data-highlight-chapter>Nacht<`)
+	assert.Contains(t, body, `<time datetime="2026-11-01">November 1, 2026</time>`)
+	assert.Equal(t, 1, strings.Count(body, "data-highlight-chapter"), "a Highlight with no chapter lists none")
+	assert.Equal(t, 1, strings.Count(body, "data-highlight-note"), "a Highlight with no note lists none")
+}

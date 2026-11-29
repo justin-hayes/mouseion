@@ -769,6 +769,25 @@ type GeneratedVocabulary struct {
 	Headword              string
 }
 
+type Highlight struct {
+	ID             string
+	OwnerID        string
+	DocumentDigest string
+	Key            string
+	DeviceID       string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Pos0           string
+	Pos1           string
+	Text           string
+	TextEdited     bool
+	Note           string
+	Chapter        string
+	Drawer         string
+	Color          string
+	ReceivedAt     time.Time
+}
+
 type IdiomCandidateCount struct {
 	OwnerID        string
 	BookID         string

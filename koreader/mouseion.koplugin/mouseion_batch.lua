@@ -44,4 +44,38 @@ function Batch.buildPageVisits(visits)
     return { documents = documents, visits = sent }
 end
 
+--- The batch POST /koreader/v1/highlights takes from queued Highlight events,
+--- oldest first: the upserts and deletes in queue order, and each document they
+--- name once with its title and authors. An empty list is left out, so the
+--- JSON never holds an ambiguous empty table.
+function Batch.buildHighlights(events)
+    local documents, upserts, deletes, seen = {}, {}, {}, {}
+    for _, event in ipairs(events) do
+        if not seen[event.digest] then
+            seen[event.digest] = true
+            table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
+        end
+        if event.kind == "highlight_delete" then
+            table.insert(deletes, { digest = event.digest, key = event.key })
+        else
+            table.insert(upserts, {
+                digest = event.digest, key = event.key,
+                created_at = event.created_at, updated_at = event.updated_at,
+                pos0 = event.pos0, pos1 = event.pos1,
+                text = event.text, text_edited = event.text_edited == true,
+                note = event.note or "", chapter = event.chapter or "",
+                drawer = event.drawer or "", color = event.color or "",
+            })
+        end
+    end
+    local batch = { documents = documents }
+    if #upserts > 0 then
+        batch.upserts = upserts
+    end
+    if #deletes > 0 then
+        batch.deletes = deletes
+    end
+    return batch
+end
+
 return Batch

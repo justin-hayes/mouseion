@@ -88,6 +88,8 @@ type Store struct {
 	documentLinks []fixtureDocumentLink
 	// lookups is the Lookup log in order of arrival.
 	lookups []fixtureLookup
+	// highlights are the Highlights, one per owner, digest and key.
+	highlights []fixtureHighlight
 	// pageVisits are the Page visits in order of arrival; statisticsDocuments
 	// what statistics know of each document.
 	pageVisits          []fixturePageVisit

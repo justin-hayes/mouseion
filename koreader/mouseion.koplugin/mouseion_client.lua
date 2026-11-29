@@ -79,7 +79,7 @@ end
 --- 401, 408 or 429 that carries Mouseion's error envelope, or a batch that cannot
 --- be encoded: a resend cannot fix it), and UNREACHABLE for anything else, which
 --- keeps the batch queued.
-local function sendBatch(self, path, batch)
+local function sendBatch(self, path, batch, isReceipt)
     local body = Codec.encode(batch)
     if not body then
         return Client.REJECTED
@@ -95,7 +95,7 @@ local function sendBatch(self, path, batch)
     if code == 200 then
         -- A captive portal answers 200 too; only Mouseion's answer settles the batch.
         local decoded = Codec.decode(answer)
-        if type(decoded) == "table" and type(decoded.accepted) == "number" and type(decoded.duplicates) == "number" then
+        if isReceipt(decoded) then
             return Client.OK
         end
         return Client.UNREACHABLE
@@ -111,12 +111,23 @@ end
 
 --- Sends a batch of Lookups: see sendBatch for the outcomes.
 function Client:sendLookups(batch)
-    return sendBatch(self, "lookups", batch)
+    return sendBatch(self, "lookups", batch, function(decoded)
+        return type(decoded) == "table" and type(decoded.accepted) == "number" and type(decoded.duplicates) == "number"
+    end)
 end
 
 --- Sends a batch of Page visits: see sendBatch for the outcomes.
 function Client:sendPageVisits(batch)
-    return sendBatch(self, "page-visits", batch)
+    return sendBatch(self, "page-visits", batch, function(decoded)
+        return type(decoded) == "table" and type(decoded.accepted) == "number" and type(decoded.duplicates) == "number"
+    end)
+end
+
+--- Sends a batch of Highlight upserts and deletes: see sendBatch for the outcomes.
+function Client:sendHighlights(batch)
+    return sendBatch(self, "highlights", batch, function(decoded)
+        return type(decoded) == "table" and type(decoded.upserted) == "number" and type(decoded.deleted) == "number"
+    end)
 end
 
 return Client

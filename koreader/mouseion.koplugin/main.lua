@@ -1,6 +1,7 @@
 local Backfill = require("mouseion_backfill")
 local Batch = require("mouseion_batch")
 local Client = require("mouseion_client")
+local Highlights = require("mouseion_highlights")
 local Limits = require("mouseion_limits")
 local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
@@ -24,6 +25,9 @@ local Mouseion = WidgetContainer:extend{
 local BATCH_SIZE = 50
 --- Seconds after the last lookup before the queue is sent: the reader is idle.
 local IDLE_SECONDS = 5
+--- Highlights go out in batches of this many events, so a batch of long
+--- passages stays within the server's body cap.
+local HIGHLIGHT_BATCH_SIZE = 25
 --- Page visits go out in batches of this many.
 local STATISTICS_BATCH_SIZE = 500
 
@@ -284,6 +288,49 @@ function Mouseion:captureLookup(word)
     }
 end
 
+--- The Highlight events a document's annotations make, or nil when the open
+--- document is not an EPUB with a partial MD5 in its settings.
+function Mouseion:captureHighlights()
+    local document = self.ui.document
+    local file = document and document.file
+    if type(file) ~= "string" or not file:lower():match("%.epub$") then
+        return nil
+    end
+    local digest = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
+    if type(digest) ~= "string" or digest == "" then
+        return nil
+    end
+    local props = self.ui.doc_props or {}
+    local info = { digest = digest, title = props.display_title or props.title or "", authors = props.authors or "" }
+    local annotations = self.ui.annotation and self.ui.annotation.annotations
+    local snapshot = (self.settings:readTable(self:highlightsKey()) or {})[digest]
+    local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
+    return Highlights.newEvents(annotations, info, snapshot, queued)
+end
+
+--- The key the snapshot of sent Highlights is kept under: per server and
+--- username, as the statistics cursor is.
+function Mouseion:highlightsKey()
+    return "highlights_snapshot:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- A Highlight was made, edited or removed. It only appends the new Highlights
+--- to the persisted queue and schedules a send for when the reader is idle; it
+--- never touches the network and never raises, so highlighting is never slowed.
+--- It does not consume the event.
+function Mouseion:onAnnotationsModified()
+    local ok = pcall(function()
+        local events = self:captureHighlights()
+        if events and #events > 0 then
+            self.queue:pushAll(events)
+            self:scheduleFlush()
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not queue a highlight")
+    end
+end
+
 --- KOReader's dictionary lookup. It only appends to the persisted queue and
 --- schedules a send for when the reader is idle; it never touches the network
 --- and never raises, so a lookup is never slowed or interrupted. It does not
@@ -321,7 +368,13 @@ end
 --- Lookup was dropped), UNAUTHORIZED or UNREACHABLE. Splitting stops once
 --- over_budget() says so, leaving the rest of the events queued.
 local function deliver(self, events, over_budget)
-    local outcome = self.client:sendLookups(Batch.build(events))
+    local highlights = Highlights.isHighlightEvent(events[1])
+    local outcome
+    if highlights then
+        outcome = self.client:sendHighlights(Batch.buildHighlights(events))
+    else
+        outcome = self.client:sendLookups(Batch.build(events))
+    end
     if outcome == Client.REJECTED and #events > 1 then
         for i, event in ipairs(events) do
             local single = deliver(self, { event }, over_budget)
@@ -335,13 +388,33 @@ local function deliver(self, events, over_budget)
         return Client.OK
     end
     if outcome == Client.REJECTED then
-        require("logger").warn("Mouseion: dropped a lookup the server refused:", tostring(events[1].word))
+        require("logger").warn("Mouseion: dropped an event the server refused:", tostring(events[1].word or events[1].key))
         self.dropped = (self.dropped or 0) + 1
+    end
+    if highlights and outcome == Client.OK then
+        -- The snapshot moves only for what Mouseion accepted.
+        local key = self:highlightsKey()
+        self.settings:saveTable(key, Highlights.accept(self.settings:readTable(key) or {}, events))
     end
     if outcome == Client.OK or outcome == Client.REJECTED then
         self.queue:remove(#events)
     end
     return outcome
+end
+
+--- The first events of the queue that go to one endpoint: Lookups, or Highlight
+--- upserts and deletes (mixed, in queue order), at most a batch of them.
+local function nextRun(queue)
+    local first = queue:peek(BATCH_SIZE)
+    local run = {}
+    local highlights = first[1] and Highlights.isHighlightEvent(first[1])
+    for _, event in ipairs(first) do
+        if Highlights.isHighlightEvent(event) ~= highlights or (highlights and #run >= HIGHLIGHT_BATCH_SIZE) then
+            break
+        end
+        table.insert(run, event)
+    end
+    return run
 end
 
 --- Seconds to wait before the next automatic send after a network failure:
@@ -373,7 +446,7 @@ function Mouseion:flush(force)
     local outcome = Client.OK
     local ok = pcall(function()
         while self.queue:count() > 0 do
-            outcome = deliver(self, self.queue:peek(BATCH_SIZE), over_budget)
+            outcome = deliver(self, nextRun(self.queue), over_budget)
             if outcome ~= Client.OK and outcome ~= Client.REJECTED then
                 return
             end

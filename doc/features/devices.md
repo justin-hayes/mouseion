@@ -98,7 +98,7 @@ last ask. When it is older, KOReader shows **Mouseion plugin update available**,
 at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
-0.2.0 or later sends reading statistics.
+0.2.0 or later sends reading statistics and only 0.3.0 or later sends Highlights.
 
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
@@ -194,6 +194,49 @@ fields, never changes Study, and is skipped when the database is missing or its
 schema is newer than the plugin knows (it tries again on a later connection). It runs when Test connection succeeds or
 the daily version check does, so it may wait up to a day after an upgrade. A
 word also sent live with the same time is stored once.
+
+## Highlights
+
+The Mouseion KOReader plugin (version 0.3.0 or later) sends the passages the
+learner highlights in an EPUB (spec #2895). A Highlight is a signal only: it is
+kept under its Document digest and changes nothing in Study, the Current
+reading or Reading history.
+
+In a document reader the plugin handles KOReader's `AnnotationsModified` event
+for EPUB documents only and reads the document's annotations in memory. It
+queues an upsert for each Highlight it has not sent: an annotation with no
+`pos0`/`pos1` range (a page bookmark) is skipped, as is a document with no
+partial MD5. The handler only appends to the same persisted queue as Lookups
+(each event carries a `kind`; an event with none is a Lookup, so a queue
+written before 0.3.0 still drains) and makes no network call, so highlighting
+is never slowed. Each upsert carries the digest, the key (KOReader's `datetime`
+for the annotation), the created and updated times as RFC 3339 with the
+device's UTC offset, `pos0`, `pos1`, the text, `text_edited`, the note, the
+chapter, `drawer` and `color`. The plugin keeps, per digest, a snapshot of the
+Highlights Mouseion accepted: each key and a hash of the fields sent. It moves
+only once the server accepts the event, so a failed send leaves it alone.
+
+The plugin sends a run of Highlight events (at most 25, upserts and deletes in
+queue order) to `POST /koreader/v1/highlights` with the Device credential,
+through the same idle trigger, backoff and budget as Lookups. The body is JSON
+with `documents` (`digest`, `title`, `authors`), `upserts` and `deletes`
+(`digest`, `key`). Bounds: a body of at most 1 MiB, 200 documents, 500 upserts
+plus deletes, a key of 64 characters, `pos0` and `pos1` of 2048, text and note of
+16384, chapter of 1024, `drawer` and `color` of 32. A batch outside them, or with
+a digest that is not 1 to 64 letters, digits or underscores, is refused whole
+with `400` and the error envelope. The answer is `200 {"upserted": n,
+"deleted": n}`, `401` without a valid credential. An upsert replaces the
+Highlight with the same owner, digest and key, so a resend is idempotent. Deletes
+are validated here and applied by the delete capability (#2899). A Highlight of
+a dismissed digest is dropped and counted as upserted, as a Lookup is. The batch's
+documents are registered as for Lookups.
+
+A Book's Highlights are those of its linked digests, so linking or unlinking
+moves no data. **Book detail** shows them in a **Highlights** section below
+Lookups, paged 20 to a page, in reading order: by the spine item `pos0` points
+into, then by creation time. Each shows the text as a quotation, the note, the
+chapter, the Device and the date. The section is absent when the Book has none.
+A revoked Device's Highlights are kept under its name.
 
 ## Reading statistics
 
