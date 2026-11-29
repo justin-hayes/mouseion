@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +17,17 @@ import (
 // readingTimeStub answers BookReadingTime with its time and error.
 type readingTimeStub struct {
 	time domain.BookReadingTime
+	days domain.BookReadingDays
 	err  error
+	// daysErr fails only the Reading days; lastOffset and lastLimit are the
+	// paging of the latest Reading days read.
+	daysErr               error
+	lastOffset, lastLimit int
+}
+
+func (s *readingTimeStub) BookReadingDays(_ context.Context, _, _ string, offset, limit int) (domain.BookReadingDays, error) {
+	s.lastOffset, s.lastLimit = offset, limit
+	return s.days, s.daysErr
 }
 
 func (s *readingTimeStub) BookReadingTime(context.Context, string, string) (domain.BookReadingTime, error) {
@@ -67,4 +78,58 @@ func TestBookDetailKeepsServingWhenTheReadingTimeCannotBeRead(t *testing.T) {
 	body := response.Body.String()
 	assert.Contains(t, body, "The Reading time could not be loaded")
 	assert.Contains(t, body, `id="book-detail-analysis"`, "the rest of the Book page is served")
+}
+
+func TestBookDetailListsTheReadingDaysAndPagesThem(t *testing.T) {
+	stub := &readingTimeStub{
+		time: domain.BookReadingTime{Total: 3 * time.Hour, Visits: 4},
+		days: domain.BookReadingDays{Count: 12, Last: "2026-03-10", More: true, Days: []domain.ReadingDayTime{
+			{Day: "2026-03-10", Total: 95 * time.Minute}, {Day: "2026-03-09", Total: 30 * time.Second},
+		}},
+	}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.ReadingTime = stub })
+
+	first := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+	require.Equal(t, http.StatusOK, first.Code)
+	body := first.Body.String()
+	assert.Contains(t, body, `<strong data-reading-days-count>12</strong>`)
+	assert.Contains(t, body, `<time data-reading-days-last datetime="2026-03-10">March 10, 2026</time>`)
+	assert.Contains(t, body, "1 h 35 min")
+	assert.Contains(t, body, "under 1 min")
+	assert.Less(t, strings.Index(body, "March 10, 2026"), strings.Index(body, "March 9, 2026"), "newest first")
+	assert.Contains(t, body, bookReadingDaysPageURL(fixtures.BookID, 2), "a next page link")
+	assert.NotContains(t, body, ">Previous<", "no previous link on the first page")
+	assert.Equal(t, 0, stub.lastOffset)
+	assert.Equal(t, bookReadingDaysPageSize, stub.lastLimit)
+
+	stub.days.More = false
+	second := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?reading_days=2", nil, cookies)
+	require.Equal(t, http.StatusOK, second.Code)
+	assert.Equal(t, bookReadingDaysPageSize, stub.lastOffset)
+	assert.Contains(t, second.Body.String(), bookReadingDaysPageURL(fixtures.BookID, 1), "a previous page link")
+	assert.NotContains(t, second.Body.String(), ">Next<")
+
+	stub.days.Days = nil
+	past := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?reading_days=9", nil, cookies)
+	assert.Contains(t, past.Body.String(), "There are no Reading days on this page")
+}
+
+func TestBookReadingDaysPageNumberIsBounded(t *testing.T) {
+	assert.Equal(t, 1, bookReadingDaysPageNumber(""))
+	assert.Equal(t, 1, bookReadingDaysPageNumber("abc"))
+	assert.Equal(t, 1, bookReadingDaysPageNumber("-4"))
+	assert.Equal(t, 3, bookReadingDaysPageNumber("3"))
+	assert.Equal(t, maxBookReadingDaysPage, bookReadingDaysPageNumber("99999999999"))
+}
+
+func TestBookDetailKeepsServingWhenTheReadingDaysCannotBeRead(t *testing.T) {
+	stub := &readingTimeStub{time: domain.BookReadingTime{Total: time.Hour, Visits: 1}, daysErr: errors.New("database down")}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.ReadingTime = stub })
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	assert.Contains(t, body, "The Reading days could not be loaded")
+	assert.Contains(t, body, "1 h", "the Reading time still shows")
 }

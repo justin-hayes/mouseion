@@ -4,6 +4,7 @@ package fixtures
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -82,6 +83,40 @@ func (s *Store) BookReadingTime(_ context.Context, owner, bookID string) (domain
 		}
 	}
 	return domain.BookReadingTime{Total: domain.ReadingTime(visits), Visits: len(visits)}, nil
+}
+
+// BookReadingDays is the owner's Book's Reading days over its linked digests,
+// as the Postgres store reads them: limit days after skipping offset, newest
+// first.
+func (s *Store) BookReadingDays(_ context.Context, owner, bookID string, offset, limit int) (domain.BookReadingDays, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	totals := map[string]time.Duration{}
+	for _, stored := range s.pageVisits {
+		if book, linked := s.linkedBookLocked(owner, stored.visit.Digest); stored.owner == owner && linked && book == bookID {
+			totals[domain.ReadingDay(stored.visit.Start)] += domain.ReadingTime([]domain.PageVisit{stored.visit})
+		}
+	}
+	names := slices.Sorted(func(yield func(string) bool) {
+		for day := range totals {
+			if !yield(day) {
+				return
+			}
+		}
+	})
+	slices.Reverse(names)
+	days := domain.BookReadingDays{Count: len(names)}
+	if len(names) > 0 {
+		days.Last = names[0]
+	}
+	if offset < len(names) {
+		page := names[offset:min(len(names), offset+limit)]
+		days.More = offset+limit < len(names)
+		for _, day := range page {
+			days.Days = append(days.Days, domain.ReadingDayTime{Day: day, Total: totals[day]})
+		}
+	}
+	return days, nil
 }
 
 // SeedBookPageVisits links the Document digest to the Book and stores the Page

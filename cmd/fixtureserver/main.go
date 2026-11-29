@@ -287,10 +287,16 @@ func seedNeedsTextPosition(store *fixtures.Store) {
 // so Book detail shows its Reading time as hours and minutes. It is the Book
 // that has the Lookups, so the sections are seen together.
 func seedBookReadingTime(store *fixtures.Store) {
-	now := time.Now().UTC().Truncate(time.Second)
-	visits := make([]domain.PageVisit, 0, 3)
+	// Fixed days, so the Reading days list reads the same on every run: 1 March
+	// before 05:00 Berlin time counts for 28 February.
+	starts := []time.Time{
+		time.Date(2026, time.March, 1, 3, 30, 0, 0, time.UTC),
+		time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
+		time.Date(2026, time.March, 2, 18, 0, 0, 0, time.UTC),
+	}
+	visits := make([]domain.PageVisit, 0, len(starts))
 	for i, seconds := range []int{3000, 1800, 900} {
-		visits = append(visits, domain.PageVisit{Page: i + 1, TotalPages: 300, Start: now.Add(-time.Duration(i+1) * time.Hour), Duration: seconds})
+		visits = append(visits, domain.PageVisit{Page: i + 1, TotalPages: 300, Start: starts[i], Duration: seconds})
 	}
 	store.SeedBookPageVisits(fixtures.OwnerID, fixtures.LemmaFlagBookID, "22222222222222222222222222222222", "Fixture Boox", visits)
 }

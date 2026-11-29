@@ -11,10 +11,14 @@ import (
 // begins. It is a pilot constant (spec #2691).
 const StudyDayStartHour = 5
 
+// StudyTimeZone is the zone the Study day, and so the Reading day, is
+// computed in.
+const StudyTimeZone = "Europe/Berlin"
+
 var studyLocation = mustLoadStudyLocation()
 
 func mustLoadStudyLocation() *time.Location {
-	location, err := time.LoadLocation("Europe/Berlin")
+	location, err := time.LoadLocation(StudyTimeZone)
 	if err != nil {
 		panic("domain: load Europe/Berlin: " + err.Error())
 	}
