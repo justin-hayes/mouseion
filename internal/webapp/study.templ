@@ -724,7 +724,7 @@ templ StudyRunHandoff(view studyPageView) {
 						<input type="hidden" name={ studyRunSkipParam } value={ skip }/>
 					}
 					<input type="hidden" name={ studyRunSkipParam } value={ view.RunNext.Language }/>
-					<button type="submit" class="button button--outline" aria-label={ "Skip " + view.RunNext.Label }>Skip</button>
+					<button type="submit" class="button button--outline">Skip { view.RunNext.Label }</button>
 				</form>
 				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
 			}

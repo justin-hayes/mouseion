@@ -236,14 +236,15 @@ func TestStudyRunSkipPassesOverTheNextLanguageAndSkipsBuildUp(t *testing.T) {
 
 	handoff := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
 	assert.Contains(t, handoff, "Next: Italiano")
-	assert.Contains(t, handoff, `aria-label="Skip Italiano"`, "the Skip button names the language")
+	assert.Regexp(t, `>Skip Italiano</button>`, handoff, "the Skip button names the language")
 	skip := skipHandoff(t, handoff)
 	assert.Equal(t, "/de/study?run=1&skip=it", skip)
 
 	handoff = getAs(t, s.h, skip, s.cookies).Body.String()
 	assert.Contains(t, handoff, "Next: ", "the run offers the language after the skipped one")
 	assert.NotContains(t, handoff, "Next: Italiano")
-	assert.Contains(t, handoff, `aria-label="Skip `)
+	assert.Contains(t, handoff, "Next: Ελληνικά")
+	assert.Contains(t, handoff, ">Skip Ελληνικά</button>")
 	assert.Contains(t, handoff, `name="skip" value="it"`)
 	continueTo := regexp.MustCompile(`id="study-run-continue" class="button" href="([^"]+)"`).FindStringSubmatch(handoff)
 	require.NotNil(t, continueTo)
