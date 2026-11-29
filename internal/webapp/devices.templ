@@ -14,6 +14,15 @@ type DevicesView struct {
 	ErrorMessage  string
 	Name          string
 	Notice        string
+
+	// The Calibre libraries section. IssuedLibrary is set only on the response
+	// to adding one, the one time its password is displayed.
+	CalibreLibraries    []domain.CalibreLibrary
+	IssuedLibrary       *auth.CalibreCredential
+	MouseionAddress     string
+	CalibreErrorMessage string
+	CalibreName         string
+	PluginVersion       string
 	Unlinked      UnlinkedDocumentsView
 	Ambiguous     AmbiguousDocumentsView
 	Confirmed     ConfirmedLinksView
@@ -26,6 +35,9 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		@PageHeader("Devices", "Give each device that syncs with Mouseion, such as a KOReader e-reader, its own credential. A Device never holds your account password.", nil)
 		if view.ErrorMessage != "" {
 			@Feedback(FeedbackError, "", view.ErrorMessage)
+		}
+		if view.CalibreErrorMessage != "" {
+			@Feedback(FeedbackError, "", view.CalibreErrorMessage)
 		}
 		if view.Notice != "" {
 			@Feedback(FeedbackSuccess, "", view.Notice)
@@ -43,7 +55,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 				<ol><li>Open Settings, then Progress sync.</li><li>Choose Custom sync server and enter the server address above.</li><li>Choose Login and enter the username and password above.</li></ol>
 			</article>
 		}
-		<article id="add-device"><h2>Add device</h2><form class="device-form" method="post" action="/devices"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Name<input class="input" name="name" value={ view.Name } maxlength="60" required/></label></div><button class="button" type="submit">Add device</button></form></article>
+		<article id="add-device"><h2>Add device</h2><form class="device-form" method="post" action="/devices"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Device name<input class="input" name="name" value={ view.Name } maxlength="60" required/></label></div><button class="button" type="submit">Add device</button></form></article>
 		if len(view.Devices) == 0 {
 			@EmptyState("No devices yet", "Add a device to get a username and password for it.")
 		} else {
@@ -64,5 +76,45 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		@UnlinkedDocumentsSection(view.Unlinked, csrf)
 		@AmbiguousDocumentsSection(view.Ambiguous, csrf)
 		@ConfirmedLinksSection(view.Confirmed, csrf)
+		<h2>Calibre libraries</h2>
+		<p>Give each Calibre library that pushes books to Mouseion its own credential. It is separate from a Device and never holds your account password.</p>
+		<article id="calibre-plugin">
+			<h3>Calibre plugin</h3>
+			<p><a class="button" href="/devices/calibre-plugin.zip" download>Download the Mouseion plugin</a> (version { view.PluginVersion })</p>
+			<ol>
+				<li>In Calibre, open Preferences, then Plugins, then Load plugin from file, and choose the downloaded zip.</li>
+				<li>Restart Calibre, then open the plugin's settings from Preferences, Plugins.</li>
+				<li>Enter the Mouseion address, username and password of a Calibre library below, then choose Test connection.</li>
+			</ol>
+		</article>
+		if view.IssuedLibrary != nil {
+			<article class="device-credential" id="calibre-credential" role="status" aria-labelledby="calibre-credential-title">
+				<h3 id="calibre-credential-title">{ view.IssuedLibrary.Library.Name } is ready</h3>
+				<p><strong>This password will not be shown again.</strong> Copy it into the Mouseion plugin in Calibre now.</p>
+				<dl>
+					<dt>Username</dt><dd><code id="calibre-username">{ view.IssuedLibrary.Library.Username }</code></dd>
+					<dt>Password</dt><dd><code id="calibre-password">{ view.IssuedLibrary.Password }</code></dd>
+					<dt>Mouseion address</dt><dd><code id="calibre-address">{ view.MouseionAddress }</code></dd>
+				</dl>
+			</article>
+		}
+		<article id="add-calibre-library"><h3>Add Calibre library</h3><form class="device-form" method="post" action="/devices/calibre-libraries"><input type="hidden" name="csrf_token" value={ csrf }/><div class="form-grid"><label>Calibre library name<input class="input" name="name" value={ view.CalibreName } maxlength="60" required/></label></div><button class="button" type="submit">Add Calibre library</button></form></article>
+		if len(view.CalibreLibraries) == 0 {
+			@EmptyState("No Calibre libraries yet", "Add a Calibre library to get a username and password for the plugin.")
+		} else {
+			<h3>Your Calibre libraries</h3>
+			<div class="catalog-list">
+				for _, library := range view.CalibreLibraries {
+					<article class="catalog-record" id={ "calibre-library-" + library.ID } aria-labelledby={ "calibre-library-name-" + library.ID }><header><h4 id={ "calibre-library-name-" + library.ID }>{ library.Name }</h4></header><div class="catalog-record__details"><p>Username: <code>{ library.Username }</code></p><p>Added: { completedAtLabel(&library.CreatedAt) }</p><p>Last push: { calibreLibraryLastPush(library) }</p>
+					if library.RevokedAt != nil {
+						<p>Status: @StatusBadge("Revoked", StatusDanger)</p>
+					} else {
+						<p>Status: @StatusBadge("Active", StatusSuccess)</p>
+						<form method="post" action={ templ.SafeURL("/devices/calibre-libraries/" + library.ID + "/revoke") }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--danger" type="submit">Revoke<span class="sr-only"> { library.Name }</span></button></form>
+					}
+					</div></article>
+				}
+			</div>
+		}
 	}
 }

@@ -1,0 +1,23 @@
+# Settings for the Calibre plugin's own ruff and pytest; the plugin runs inside
+# Calibre's bundled interpreter, not the NLP environment.
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+# make coverage runs the plugin tests from the repository root, with the NLP
+# environment's pytest-cov. Relative filenames keep the Cobertura report paths
+# resolvable from there, as in nlp/pyproject.toml; branch coverage gives
+# SonarQube Cloud the condition attributes.
+relative_files = true
+include = ["calibre-plugin/mouseion_push/*"]
+branch = true

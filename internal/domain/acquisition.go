@@ -34,6 +34,7 @@ const (
 	AcquisitionInProgress          AcquisitionState = "in-progress"
 	AcquisitionEntryMissing        AcquisitionState = "entry-missing"
 	AcquisitionFetchFailed         AcquisitionState = "fetch-failed"
+	AcquisitionLibraryFileMissing  AcquisitionState = "library-file-missing"
 	AcquisitionSourceOversize      AcquisitionState = "source-oversize"
 	AcquisitionSourceFormatUnknown AcquisitionState = "source-format-unknown"
 	AcquisitionSourceRefused       AcquisitionState = "source-refused"
@@ -75,7 +76,11 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 	case BookPreparationStageEntry:
 		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionEntryMissing}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
 	case BookPreparationStageFetch:
-		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionFetchFailed}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
+		state := AcquisitionFetchFailed
+		if status.Code == BookPreparationCodeLibraryFileMissing {
+			state = AcquisitionLibraryFileMissing
+		}
+		return acquisitionEvidence{AcquisitionClassification{State: state}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
 	case BookPreparationStageSource:
 		state := AcquisitionSourceRefused
 		switch status.Code {
@@ -94,4 +99,21 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 		// Not an EPUB acquisition failure stage.
 	}
 	return acquisitionEvidence{}
+}
+
+// PendingLibraryFileAcquisition classifies the preparation of a pushed Book's
+// pending Library file, with its one recovery. A pushed file is prepared
+// whatever the Book's disposition and whatever analysis is in effect, so its
+// failure presents on a Read Book, the Current reading and an analysed Book
+// alike. A Book with no pending Library file classifies as no failure, and its
+// acquisition evidence is read from Classification as before.
+func (m MyBook) PendingLibraryFileAcquisition() (AcquisitionClassification, BookEvidenceRecovery) {
+	if !m.HasPendingLibraryFile {
+		return AcquisitionClassification{}, RecoveryNone
+	}
+	acquisition := classifyEPUBAcquisition(m.EPUBAcquisition)
+	if !acquisition.classification.Applies() {
+		return AcquisitionClassification{}, RecoveryNone
+	}
+	return acquisition.classification, acquisition.recovery
 }

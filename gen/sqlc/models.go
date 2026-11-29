@@ -146,6 +146,24 @@ type BookPreparationFailure struct {
 	FailedAt           time.Time
 }
 
+type BookPushProvenance struct {
+	OwnerID          string
+	BookID           string
+	CalibreLibraryID string
+	PushedAt         time.Time
+}
+
+type BookPushedCover struct {
+	OwnerID     string
+	BookID      string
+	MediaType   string
+	Width       int
+	Height      int
+	ContentHash string
+	Bytes       []byte
+	UpdatedAt   time.Time
+}
+
 type BookReadingUnit struct {
 	OwnerID       string
 	BookID        string
@@ -159,6 +177,17 @@ type BookVisibility struct {
 	Hidden    bool
 	Revision  int64
 	UpdatedAt time.Time
+}
+
+type CalibreLibrary struct {
+	ID         string
+	OwnerID    string
+	Name       string
+	Username   string
+	KeyHash    string
+	CreatedAt  time.Time
+	LastPushAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
 }
 
 type Card struct {
@@ -803,6 +832,19 @@ type LatestAnalysisFailure struct {
 	OwnerID          string
 	SourceMaterialID string
 	FailureCode      pgtype.Text
+}
+
+type LibraryFile struct {
+	ID                string
+	OwnerID           string
+	BookID            string
+	State             string
+	Sha256            string
+	DocumentDigest    string
+	SizeBytes         int64
+	ReceivedAt        time.Time
+	CalibreLibraryID  string
+	ContentRevisionID pgtype.UUID
 }
 
 type LsjSenseSummary struct {

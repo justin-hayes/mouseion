@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -93,10 +95,46 @@ type EPUBAcquisitionTargetFinder func(context.Context, string, string) (catalogu
 // EPUBAcquisitionAcquirer downloads and imports one Catalog entry.
 type EPUBAcquisitionAcquirer func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error)
 
+// LibraryFiles is the persistence a Book with a pushed Library file needs;
+// *persistence.PostgresStore implements it.
+type LibraryFiles interface {
+	// GetPendingLibraryFile returns the Book's pending file, or
+	// domain.ErrNotFound when it has none.
+	GetPendingLibraryFile(ctx context.Context, owner, bookID string) (domain.LibraryFile, error)
+	// CompleteLibraryFile makes the imported file current, recording the
+	// content revision imported from it, even when a newer push replaced its
+	// pending row meanwhile, and returns the SHA-256 of the current file it
+	// replaced, or "" when there was none.
+	CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error)
+}
+
+// ErrLibraryFileMissing reports a Library file the server no longer holds on
+// its volume.
+var ErrLibraryFileMissing = errors.New("analysis: Library file is missing from the Library file directory")
+
+// LibraryFileImporter prepares a Book from a local EPUB file: the Retained EPUB
+// derivation and the import every acquisition shares.
+type LibraryFileImporter func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error)
+
+// LibraryFileAcquisition lets the worker prepare a Book from the Library file a
+// push kept, never through OPDS. A Book with no pending Library file is
+// acquired from its Catalog entry as before.
+type LibraryFileAcquisition struct {
+	Files LibraryFiles
+	// Path returns where the Library file with a SHA-256 is kept.
+	Path   func(sha256 string) (string, error)
+	Import LibraryFileImporter
+	// Discard deletes a superseded file's bytes unless a Library file row, of
+	// any owner, still references them.
+	Discard func(ctx context.Context, sha256 string) error
+}
+
 // EPUBAcquisitionSubmission submits the existing analysis job after an EPUB is
-// acquired.
+// acquired. A Catalog acquisition follows To Read intent; a pushed Library
+// file is analysed whatever the Book's disposition.
 type EPUBAcquisitionSubmission interface {
 	SubmitToReadBookAnalysis(context.Context, string, string, string) (Handle, error)
+	SubmitAnalysis(context.Context, string, string) (Handle, error)
 }
 
 // EPUBAcquisitionWorker acquires one Book's Catalog file and then submits the
@@ -110,6 +148,15 @@ type EPUBAcquisitionWorker struct {
 	FindTarget EPUBAcquisitionTargetFinder
 	Acquire    EPUBAcquisitionAcquirer
 	Analysis   EPUBAcquisitionSubmission
+	// Library is optional; without it every Book is acquired through OPDS.
+	Library *LibraryFileAcquisition
+}
+
+// WithLibraryFiles lets the worker prepare Books with a pending Library file
+// from that file.
+func (w *EPUBAcquisitionWorker) WithLibraryFiles(library LibraryFileAcquisition) *EPUBAcquisitionWorker {
+	w.Library = &library
+	return w
 }
 
 // Timeout bounds one acquisition job.
@@ -146,7 +193,9 @@ func (w *EPUBAcquisitionWorker) validate() error {
 
 // skip re-checks the learner's intent at work time. A Book removed from My
 // Books, no longer To Read, or already current is not downloaded and records no
-// failure.
+// failure. A Book with a pushed Library file waiting is prepared whatever its
+// disposition, the Current reading and a Read Book included: the learner
+// already reads it, and the new file is what they now read.
 func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) (bool, error) {
 	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -155,6 +204,9 @@ func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) 
 	}
 	if err != nil {
 		return false, err
+	}
+	if book.HasPendingLibraryFile && w.Library != nil {
+		return false, nil
 	}
 	if book.Disposition != domain.BookDispositionToRead {
 		logEPUBAcquisitionSkip(owner, bookID, "not-to-read")
@@ -177,6 +229,16 @@ func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) 
 // acquireAndSubmit resolves the indexed target, acquires it, clears the old
 // failure, and submits analysis against the reloaded current source.
 func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, bookID string) error {
+	if w.Library != nil {
+		file, err := w.Library.Files.GetPendingLibraryFile(ctx, owner, bookID)
+		switch {
+		case err == nil:
+			return w.acquireFromLibraryFile(ctx, owner, bookID, file)
+		case !errors.Is(err, domain.ErrNotFound):
+			logAcquisitionStepFailure(owner, bookID, "library file lookup", err)
+			return err
+		}
+	}
 	target, err := w.FindTarget(ctx, owner, bookID)
 	if err != nil {
 		if unresolvedCatalogEntry(err) {
@@ -191,12 +253,106 @@ func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, boo
 		return err
 	}
 	w.clearFailure(ctx, owner, bookID)
-	return w.submitAnalysis(ctx, owner, bookID)
+	return w.submitAnalysis(ctx, owner, bookID, toReadAnalysis)
 }
+
+// acquireFromLibraryFile prepares the Book from its pending Library file on
+// disk, with no Catalog entry and no download. On success the file becomes
+// current, recording the content revision imported from it. A newer file
+// pushed during the import is imported next in the same job, so the learner
+// never has to retry it. The newest revision is then analysed, whatever the
+// Book's disposition: a Book sent as read joins the Corpus, and the Current
+// reading stays in place.
+func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) error {
+	for {
+		if err := w.importLibraryFile(ctx, owner, bookID, file); err != nil {
+			return err
+		}
+		next, err := w.Library.Files.GetPendingLibraryFile(ctx, owner, bookID)
+		if errors.Is(err, domain.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			logAcquisitionStepFailure(owner, bookID, "library file lookup", err)
+			return err
+		}
+		file = next
+	}
+	w.clearFailure(ctx, owner, bookID)
+	return w.submitAnalysis(ctx, owner, bookID, pushedFileAnalysis)
+}
+
+// importLibraryFile imports one Library file and makes it the Book's current
+// file, deleting the bytes of the file it replaced.
+func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) error {
+	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
+	if err != nil {
+		logAcquisitionStepFailure(owner, bookID, "reload", err)
+		return err
+	}
+	path, err := w.Library.Path(file.SHA256)
+	if err != nil {
+		w.recordFailure(ctx, owner, bookID, cataloguesync.AcquisitionTarget{}, err)
+		return err
+	}
+	if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
+		w.recordFailure(ctx, owner, bookID, cataloguesync.AcquisitionTarget{}, ErrLibraryFileMissing)
+		return ErrLibraryFileMissing
+	}
+	local := epub.LocalFile{Path: path, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest}
+	if _, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local); err != nil {
+		w.recordFailure(ctx, owner, bookID, cataloguesync.AcquisitionTarget{}, err)
+		return err
+	}
+	imported, err := w.Store.GetBookDetail(ctx, owner, bookID)
+	if err != nil {
+		logAcquisitionStepFailure(owner, bookID, "reload", err)
+		return err
+	}
+	if imported.Acquired == nil || imported.Acquired.Source.ContentRevisionID == "" {
+		err = errors.New("analysis: Library file import produced no current content revision")
+		logAcquisitionStepFailure(owner, bookID, "reload", err)
+		return err
+	}
+	superseded, err := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, imported.Acquired.Source.ContentRevisionID)
+	if err != nil {
+		// The Book has a source but its file is still pending: fail the job so
+		// the learner sees a retryable import failure.
+		logAcquisitionStepFailure(owner, bookID, "library file completion", err)
+		err = epub.ImportError{Err: err}
+		w.recordFailure(ctx, owner, bookID, cataloguesync.AcquisitionTarget{}, err)
+		return err
+	}
+	w.discardSuperseded(ctx, owner, bookID, superseded)
+	return nil
+}
+
+// discardSuperseded deletes the file the new current file replaced from the
+// volume. Its content revision keeps its Document digest. A failure is logged,
+// never the acquisition's: the leftover file is only unreferenced bytes.
+func (w *EPUBAcquisitionWorker) discardSuperseded(ctx context.Context, owner, bookID, sha256 string) {
+	if sha256 == "" || w.Library.Discard == nil {
+		return
+	}
+	if err := w.Library.Discard(context.WithoutCancel(ctx), sha256); err != nil {
+		logAcquisitionStepFailure(owner, bookID, "superseded Library file removal", err)
+	}
+}
+
+// analysisAdmission says which intent an analysis submission waits for.
+type analysisAdmission int
+
+const (
+	// toReadAnalysis follows To Read intent, as a Catalog acquisition does.
+	toReadAnalysis analysisAdmission = iota
+	// pushedFileAnalysis analyses a pushed Library file whatever the Book's
+	// disposition, leaving the Current reading in place.
+	pushedFileAnalysis
+)
 
 // submitAnalysis submits the existing analysis job against the source the
 // import just made current.
-func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookID string) error {
+func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookID string, admission analysisAdmission) error {
 	reloaded, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
@@ -207,7 +363,12 @@ func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookI
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
 		return err
 	}
-	if _, err := w.Analysis.SubmitToReadBookAnalysis(ctx, owner, bookID, reloaded.Acquired.Source.ID); err != nil {
+	if admission == pushedFileAnalysis {
+		_, err = w.Analysis.SubmitAnalysis(ctx, owner, reloaded.Acquired.Source.ID)
+	} else {
+		_, err = w.Analysis.SubmitToReadBookAnalysis(ctx, owner, bookID, reloaded.Acquired.Source.ID)
+	}
+	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "analysis submission", err)
 		return err
 	}
@@ -265,15 +426,17 @@ func unresolvedCatalogEntry(err error) bool {
 // stable stage and code the domain vocabulary defines.
 func classifyAcquisitionFailure(err error) (domain.BookPreparationStage, domain.BookPreparationCode) {
 	switch {
+	case errors.Is(err, ErrLibraryFileMissing):
+		return domain.BookPreparationStageFetch, domain.BookPreparationCodeLibraryFileMissing
 	case unresolvedCatalogEntry(err):
 		return domain.BookPreparationStageEntry, domain.BookPreparationCodeCatalogEntryMissing
-	case errors.Is(err, opds.ErrDownloadTooLarge), errors.Is(err, opds.ErrRetainedEPUBTooLarge):
+	case errors.Is(err, opds.ErrDownloadTooLarge), errors.Is(err, opds.ErrRetainedEPUBTooLarge), errors.Is(err, epub.ErrRetainedSizeLimit):
 		return domain.BookPreparationStageSource, domain.BookPreparationCodeSourceOversize
 	case errors.Is(err, opds.ErrNoEPUB),
 		errors.Is(err, epub.ErrInvalidEPUB),
 		errors.Is(err, opds.ErrIncompatibleMediaType):
 		return domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
-	case errors.Is(err, opds.ErrImportFailed):
+	case errors.Is(err, opds.ErrImportFailed), errors.As(err, new(epub.ImportError)):
 		return domain.BookPreparationStageImport, domain.BookPreparationCodeEPUBImportFailed
 	default:
 		// A refused or failed download is retryable, including a catalog that

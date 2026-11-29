@@ -121,6 +121,13 @@ section records the shape settled under ADR 0038 before any SQL.
 - **Catalog cards.** The OPDS Catalog card shows the retained image through an
   owner-scoped endpoint, or the Title plate while none is retained. The upstream
   image URL never reaches the browser.
+- **Pushed covers.** A push from Calibre may carry the book's cover (ADR 0144).
+  It is normalized under the same bounds as a Catalog cover and stored per Book
+  in `book_pushed_covers`, keyed `(owner_id, book_id)`. A Book with a pushed
+  cover presents it ahead of any Catalog-entry cover, in Reading, Book detail
+  and the cover endpoint. A later push with a cover replaces it; a push without
+  one, or with an oversize or undecodable one, leaves the Book's cover as it
+  was and still succeeds.
 
 ## Retrieval and persistence
 

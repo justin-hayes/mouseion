@@ -1,0 +1,103 @@
+-- Push from Calibre (ADR 0144, spec #2934). Every query is scoped to the owner.
+
+-- name: GetCalibreBookAliasForUpdate :one
+-- The owner's Book for a Calibre book UUID, locked.
+SELECT book_id::text AS book_id
+  FROM book_aliases
+ WHERE owner_id = sqlc.arg('owner')
+   AND alias_type = 'calibre_book'
+   AND value = sqlc.arg('uuid')
+ FOR UPDATE;
+
+-- name: ListCatalogueUUIDAliasBooksForUpdate :many
+-- The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
+-- connection, locked. A Book appears once per connection that names it.
+SELECT book_id::text AS book_id
+  FROM book_aliases
+ WHERE owner_id = sqlc.arg('owner')
+   AND alias_type = 'catalog_entry'
+   AND namespace = 'source_identifier'
+   AND lower(value) = 'urn:uuid:' || sqlc.arg('uuid')::text
+ ORDER BY book_id
+ FOR UPDATE;
+
+-- name: InsertCalibreBookAlias :exec
+INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'calibre_book', sqlc.arg('namespace'), sqlc.arg('uuid'));
+
+-- name: InsertPendingLibraryFile :one
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'pending', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'), sqlc.arg('calibre_library'))
+RETURNING id::text AS id;
+
+-- name: GetPendingLibraryFile :one
+SELECT id::text AS id, book_id::text AS book_id, sha256, document_digest, size_bytes, received_at, calibre_library_id::text AS calibre_library_id
+  FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending';
+
+-- name: DeletePendingLibraryFile :one
+-- Drops the Book's pending Library file row, which a newer push replaces.
+DELETE FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending'
+RETURNING sha256;
+
+-- name: DeleteCurrentLibraryFile :one
+-- Drops the Book's current Library file row, which the file just imported is
+-- about to replace. The content revision it names is not touched.
+DELETE FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'current'
+RETURNING sha256;
+
+-- name: InsertCurrentLibraryFile :exec
+-- Records an imported file as the Book's current Library file when a newer
+-- push replaced its pending row during the import.
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, calibre_library_id, content_revision_id)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
+        sqlc.arg('received_at'), sqlc.arg('calibre_library'), sqlc.arg('revision'));
+
+-- name: PromoteLibraryFile :execrows
+-- Makes the Book's pending Library file current, recording the content revision
+-- imported from it. A file already current, or replaced, matches nothing.
+UPDATE library_files
+   SET state = 'current', content_revision_id = sqlc.arg('revision')
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND id = sqlc.arg('id') AND state = 'pending';
+
+-- name: UpsertBookPushProvenance :exec
+INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id, pushed_at)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), sqlc.arg('calibre_library'), now())
+ON CONFLICT (owner_id, book_id) DO UPDATE
+   SET calibre_library_id = excluded.calibre_library_id, pushed_at = excluded.pushed_at;
+
+-- name: GetBookPushProvenanceLibrary :one
+SELECT calibre_library_id::text AS calibre_library_id
+  FROM book_push_provenance
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book');
+
+-- name: TouchCalibreLibraryPush :exec
+UPDATE calibre_libraries
+   SET last_push_at = now()
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: GetBookLibraryFileStateBySHA256 :one
+-- Whether the Book's current or pending Library file is the SHA-256, and which.
+SELECT state
+  FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND sha256 = sqlc.arg('sha256')
+ ORDER BY state
+ LIMIT 1;
+
+-- name: LibraryFileSHA256Referenced :one
+SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = sqlc.arg('sha256'));
+
+-- name: GetBookPushProvenance :one
+SELECT l.name AS library_name, p.pushed_at
+  FROM book_push_provenance p
+  JOIN calibre_libraries l ON l.id = p.calibre_library_id AND l.owner_id = p.owner_id
+ WHERE p.owner_id = sqlc.arg('owner') AND p.book_id = sqlc.arg('book');
+
+-- name: BookIsCurrentReadingInOtherLanguage :one
+-- Whether the Book is the learner's Current reading in a language other than the given one.
+SELECT EXISTS (
+    SELECT 1 FROM primary_goals
+     WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND language <> sqlc.arg('language')
+);

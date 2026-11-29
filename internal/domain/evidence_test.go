@@ -622,3 +622,21 @@ func TestClassificationCarriesContentAndCompletedAnalysis(t *testing.T) {
 	assert.False(t, noContent.CompletedAnalysis(), "analysis without current content is unavailable evidence")
 	assert.Equal(t, ContentNoCurrentRevision, noContent.Content)
 }
+
+func TestPendingLibraryFileAcquisitionPresentsForEveryDisposition(t *testing.T) {
+	t.Parallel()
+	failed := &EPUBAcquisitionStatus{Stage: BookPreparationStageImport, Code: BookPreparationCodeEPUBImportFailed}
+	for _, disposition := range []BookDisposition{BookDispositionToRead, BookDispositionInbox} {
+		book := MyBook{HasPendingLibraryFile: true, EPUBAcquisition: failed, Disposition: disposition, IsCurrentReading: disposition == BookDispositionToRead}
+		acquisition, recovery := book.PendingLibraryFileAcquisition()
+		assert.Equal(t, AcquisitionImportFailed, acquisition.State, disposition)
+		assert.Equal(t, RecoveryRetryAcquisition, recovery, disposition)
+	}
+
+	acquisition, recovery := MyBook{EPUBAcquisition: failed, Disposition: BookDispositionInbox}.PendingLibraryFileAcquisition()
+	assert.False(t, acquisition.Applies(), "a Book with no pending Library file classifies as before")
+	assert.Equal(t, RecoveryNone, recovery)
+
+	acquisition, _ = MyBook{HasPendingLibraryFile: true}.PendingLibraryFileAcquisition()
+	assert.False(t, acquisition.Applies(), "a pending file with no failure presents nothing")
+}

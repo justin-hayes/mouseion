@@ -106,6 +106,52 @@ func TestCatalogueMetadataUpdatePreservesAcquiredEvidence(t *testing.T) {
 	})
 }
 
+// A pushed Book keeps the title and author its pushes gave it, while an
+// unpushed Book beside it still follows its entry.
+func TestCatalogueMetadataUpdateLeavesAPushedBookAlone(t *testing.T) {
+	ctx := context.Background()
+	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
+	store := openIntegrationStore(t, ctx, databaseURL)
+	owner, err := store.CreateUser(ctx, "pushed-refresh-owner", false)
+	require.NoError(t, err)
+	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{Name: "Pushed catalog", URL: "https://catalog.example/opds"})
+	require.NoError(t, err)
+	pushed, err := seedCatalogueBook(t, ctx, store, owner.ID, connection.ID, "pushed-entry", "Catalog title", "Catalog author", "de")
+	require.NoError(t, err)
+	plain, err := seedCatalogueBook(t, ctx, store, owner.ID, connection.ID, "plain-entry", "Catalog title", "Catalog author", "de")
+	require.NoError(t, err)
+	library, err := store.CreateCalibreLibrary(ctx, owner.ID, "Study Calibre", "pushed-refresh", "key-hash")
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `UPDATE books SET title='Pushed title', author='Pushed author' WHERE owner_id=$1 AND id=$2`, owner.ID, pushed.Book.ID)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id) VALUES ($1,$2,$3)`, owner.ID, pushed.Book.ID, library.ID)
+	require.NoError(t, err)
+
+	result, err := store.UpdateCatalogueBookMetadata(ctx, owner.ID, connection.ID, "pushed-entry", "New catalog title", "New catalog author")
+	require.NoError(t, err)
+	assert.False(t, result.Updated)
+	assert.Equal(t, "Pushed title", result.Book.Title)
+	assert.Equal(t, "Pushed author", result.Book.Author)
+	stored, err := store.GetBook(ctx, owner.ID, pushed.Book.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Pushed title", stored.Title)
+	assert.Equal(t, "Pushed author", stored.Author)
+
+	result, err = store.UpdateCatalogueBookMetadata(ctx, owner.ID, connection.ID, "plain-entry", "New catalog title", "New catalog author")
+	require.NoError(t, err)
+	assert.True(t, result.Updated)
+	assert.Equal(t, "New catalog title", result.Book.Title)
+	assert.Equal(t, plain.Book.ID, result.Book.ID)
+
+	provenance, ok, err := store.BookPushProvenance(ctx, owner.ID, pushed.Book.ID)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "Study Calibre", provenance.LibraryName)
+	_, ok, err = store.BookPushProvenance(ctx, owner.ID, plain.Book.ID)
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
 func TestUpdateCatalogueBookMetadataRejectsIncompleteIdentity(t *testing.T) {
 	ctx := context.Background()
 	store, _ := newFailureStore(t, ctx, "catalogue-metadata-identity-owner")

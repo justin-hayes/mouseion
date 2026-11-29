@@ -34,6 +34,7 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 	createAccount(t, ctx, store, "devices-bob", "bob-password")
 	deps := storeDependencies(store)
 	deps.Devices = auth.NewDeviceService(store)
+	deps.CalibreLibraries = auth.NewCalibreService(store)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")
 	bobCookies, bobCSRF := loginCookies(t, h, "devices-bob", "bob-password")

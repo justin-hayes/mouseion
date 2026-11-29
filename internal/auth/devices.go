@@ -109,7 +109,7 @@ func (s *DeviceService) IssueDevice(ctx context.Context, ownerID, name string) (
 	if err != nil {
 		return DeviceCredential{}, err
 	}
-	password, err := generateDevicePassword()
+	password, err := generateCredentialSecret()
 	if err != nil {
 		return DeviceCredential{}, err
 	}
@@ -189,9 +189,12 @@ func DeviceKeyHash(key string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// deviceSlug lower-cases name to ASCII letters and digits joined by single
-// hyphens, at most deviceSlugLength characters, falling back to "device".
-func deviceSlug(name string) string {
+// deviceSlug is credentialSlug with the fallback "device".
+func deviceSlug(name string) string { return credentialSlug(name, "device") }
+
+// credentialSlug lower-cases name to ASCII letters and digits joined by single
+// hyphens, at most deviceSlugLength characters, falling back to fallback.
+func credentialSlug(name, fallback string) string {
 	var b strings.Builder
 	pendingHyphen := false
 	for _, r := range strings.ToLower(name) {
@@ -210,14 +213,14 @@ func deviceSlug(name string) string {
 		slug = strings.TrimRight(slug[:deviceSlugLength], "-")
 	}
 	if slug == "" {
-		return "device"
+		return fallback
 	}
 	return slug
 }
 
-// generateDevicePassword returns four groups of four characters joined by
-// hyphens, for example "k3f9-m2xq-7bnd-hw4t".
-func generateDevicePassword() (string, error) {
+// generateCredentialSecret returns a Device or Calibre library password: four
+// groups of four characters joined by hyphens, for example "k3f9-m2xq-7bnd-hw4t".
+func generateCredentialSecret() (string, error) {
 	groups := make([]string, devicePasswordParts)
 	for i := range groups {
 		group, err := randomDeviceString(devicePasswordGroup)

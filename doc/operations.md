@@ -76,6 +76,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_HTTP_ADDR` | Web listen address. |
 | `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where acquisition streams catalog EPUB files before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
+| `MOUSEION_LIBRARY_FILE_DIR` | Directory where Library files, the EPUBs Calibre pushes, are kept (required). It must exist and be writable, or the server refuses to start. Compose sets it to the `library-files` named volume; back that volume up (see below). |
 | `MOUSEION_NLP_ADDR` | Address of the NLP gRPC service; defaults to `localhost:50051`. |
 | `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, preload, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
 | `MOUSEION_ANALYSIS_JOB_TIMEOUT` | Maximum duration of one analysis job. |
@@ -109,6 +110,28 @@ on the container's writable layer unless you mount a `tmpfs` there. On a manual
 install, check `findmnt /tmp`; if it reports `tmpfs`, create a directory on
 disk and set the variable to it. A configured directory that is missing or not
 a directory stops startup.
+
+### Library file directory
+
+A push from Calibre keeps the EPUB exactly as sent, a Library file, on
+`MOUSEION_LIBRARY_FILE_DIR` rather than in the database
+([ADR 0144](adr/0144-push-from-calibre-and-serve-a-reading-feed.md)), so the
+database and its dumps do not grow with whole EPUBs. Each file is named by its
+SHA-256 and placed in a directory named by the first two hex digits of that
+digest. It is written to a temporary name and renamed into place, so a reader
+never sees a partial file.
+
+The variable has no default. The server checks at startup that the directory
+exists and is writable, and refuses to start otherwise, so a push never fails
+later for a configuration mistake. Under Compose the directory is the
+`library-files` named volume, and the image creates it owned by the `nonroot`
+user. On a manual install, create a directory the server's user can write.
+
+**Back up this directory together with the database.** The database records
+which file each Book has; a restore without the files leaves Books whose
+Library files are gone, and a Book pushed from Calibre cannot be prepared again
+until it is pushed again. Leave the directory alone otherwise: never edit or
+rename files in it.
 
 ### Classical catalog preparation
 

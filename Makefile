@@ -38,7 +38,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
+.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -131,14 +131,16 @@ test-integration-shared: go-tmp
 	if test "$$ready" -ne 1; then docker logs "$$container"; exit 1; fi; \
 	MOUSEION_TEST_DATABASE_URL="$$database_url" go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES)
 
-# Python and Go coverage reports in .tmp/coverage (gitignored). The Python
-# report runs first so it is written before the Go integration run, which needs
+# Python and Go coverage reports in .tmp/coverage (gitignored). The Calibre
+# plugin's tests need only the standard library and their stubs, so they run
+# here under the NLP environment's pytest-cov. The Python reports run first so it is written before the Go integration run, which needs
 # a database. Fails before any test runs when the Python environment is missing.
 COVERAGE_DIR := .tmp/coverage
 
 coverage: python-test-preflight go-tmp
 	mkdir -p $(COVERAGE_DIR)
 	PYTHONPATH=nlp/src:gen/python COVERAGE_FILE=$(COVERAGE_DIR)/python.coverage $(VENV_BIN)/pytest -q nlp/tests --cov --cov-config=nlp/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/python.xml
+	COVERAGE_FILE=$(COVERAGE_DIR)/calibre-plugin.coverage $(VENV_BIN)/pytest -q -c calibre-plugin/pyproject.toml calibre-plugin/tests --cov --cov-config=calibre-plugin/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/calibre-plugin.xml
 	tools/go-coverage.sh
 
 # Previews SonarQube Cloud's 80% new-code coverage gate for the lines changed
@@ -163,7 +165,19 @@ lint-go: go-tmp
 	esac
 	"$(GOLANGCI_LINT)" run ./...
 
-lint: lint-go
+# The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
+# ruff and pytest, run by uv without touching the NLP environment. CI runs the
+# same target when plugin files change.
+CALIBRE_PLUGIN_RUFF := 0.17.5
+CALIBRE_PLUGIN_PYTEST := 9.2.0
+CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
+
+calibre-plugin-check:
+	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .
+	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff format --check .
+	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
+
+lint: lint-go calibre-plugin-check
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src

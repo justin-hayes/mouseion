@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -15,6 +17,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,6 +56,7 @@ func devicesFixtureSession(t *testing.T, store auth.DeviceStore) (http.Handler, 
 	t.Helper()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
 		s.Store.Devices = auth.NewDeviceService(store)
+		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore())
 	})
 	return h, cookies, csrf
 }
@@ -122,4 +126,36 @@ func TestDevicesStoreFailuresAreServerErrors(t *testing.T) {
 			assert.NotContains(t, response.Body.String(), "will not be shown again")
 		})
 	}
+}
+
+func TestCalibrePluginZipDownloadNeedsASession(t *testing.T) {
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+
+	anonymous := performReadingRequest(t, h, http.MethodGet, "/devices/calibre-plugin.zip", nil, nil)
+	assert.NotEqual(t, http.StatusOK, anonymous.Code)
+	assert.NotContains(t, anonymous.Header().Get("Content-Type"), "zip")
+
+	response := performReadingRequest(t, h, http.MethodGet, "/devices/calibre-plugin.zip", nil, cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Equal(t, "application/zip", response.Header().Get("Content-Type"))
+	assert.Contains(t, response.Header().Get("Content-Disposition"), "mouseion-calibre-plugin.zip")
+	body := response.Body.Bytes()
+	archive, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	require.NoError(t, err)
+	names := make([]string, 0, len(archive.File))
+	for _, f := range archive.File {
+		names = append(names, f.Name)
+	}
+	assert.Contains(t, names, "__init__.py")
+	assert.Contains(t, names, "plugin-import-name-mouseion_push.txt")
+}
+
+func TestDevicesPageLinksTheCalibrePluginAndItsVersion(t *testing.T) {
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+
+	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
+
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `href="/devices/calibre-plugin.zip"`)
+	assert.Contains(t, page.Body.String(), "version "+webauth.CalibrePluginVersion)
 }

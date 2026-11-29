@@ -48,6 +48,12 @@ func TestEPUBAcquisitionFailurePresentation(t *testing.T) {
 			recovery: epubAcquisitionRetryLabel,
 		},
 		{
+			name:     "library file missing",
+			status:   domain.EPUBAcquisitionStatus{Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeLibraryFileMissing},
+			evidence: epubAcquisitionFileMissingLabel,
+			recovery: epubAcquisitionRetryLabel,
+		},
+		{
 			name:     "oversize source",
 			status:   domain.EPUBAcquisitionStatus{Stage: domain.BookPreparationStageSource, Code: domain.BookPreparationCodeSourceOversize},
 			evidence: epubAcquisitionOversizeLabel,

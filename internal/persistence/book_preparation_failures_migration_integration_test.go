@@ -241,8 +241,10 @@ func TestBookPreparationFailureConstraintsRejectProvenanceAmbiguity(t *testing.T
 	}{
 		{name: "both kinds' provenance", stage: "source", unitKey: f.readingUnitKey, revision: f.revision,
 			connection: f.connectionID, entry: "entry-1", book: f.epubBookID, wantErr: true},
-		{name: "neither kind's provenance outside the entry stage", stage: "fetch",
+		{name: "neither kind's provenance at a stage that needs a Catalog entry", stage: "catalog",
 			book: f.epubBookID, wantErr: true},
+		{name: "a Library file's failure, which has no Catalog entry", stage: "fetch",
+			book: f.classicalBookID},
 		{name: "an incomplete Classical provenance", stage: "source", unitKey: f.readingUnitKey,
 			book: f.classicalBookID, wantErr: true},
 		{name: "an entry without its connection", stage: "fetch", entry: "entry-1",

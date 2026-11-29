@@ -38,6 +38,7 @@ func TestKosyncPushesWithinFiveMinutesLeaveOneReport(t *testing.T) {
 	alice := createAccount(t, ctx, store, "thin-alice", "alice-password")
 	deps := storeDependencies(store)
 	deps.Devices = devices
+	deps.CalibreLibraries = auth.NewCalibreService(store)
 	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))

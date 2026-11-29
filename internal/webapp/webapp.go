@@ -148,6 +148,20 @@ type DevicesStore interface {
 	RevokeDevice(context.Context, string, string) error
 }
 
+// CalibreLibrariesStore issues and lists the learner's Calibre libraries;
+// *auth.CalibreService satisfies it.
+type CalibreLibrariesStore interface {
+	IssueCalibreLibrary(context.Context, string, string) (auth.CalibreCredential, error)
+	ListCalibreLibraries(context.Context, string) ([]domain.CalibreLibrary, error)
+	RevokeCalibreLibrary(context.Context, string, string) error
+}
+
+// BookPushProvenanceStore reads which Calibre library pushed a Book. A nil
+// store leaves Book detail without the Pushed from line.
+type BookPushProvenanceStore interface {
+	BookPushProvenance(ctx context.Context, owner, bookID string) (domain.BookPushProvenance, bool, error)
+}
+
 // JobsStore provides the one Book preparation list the jobs surface shows.
 type JobsStore interface {
 	ListBookPreparationJobs(context.Context, string) ([]domain.BookPreparationJob, error)
@@ -176,7 +190,9 @@ type StoreDependencies struct {
 	// Books carry.
 	AmbiguousDocuments AmbiguousDocumentStore
 	// DocumentUnlinks lists the confirmed Document links and unlinks one.
-	DocumentUnlinks DocumentUnlinkStore
+	DocumentUnlinks  DocumentUnlinkStore
+	CalibreLibraries CalibreLibrariesStore
+	PushProvenance   BookPushProvenanceStore
 }
 
 type csrfFailureContextKey struct{}
@@ -378,6 +394,9 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /devices", h.user(http.HandlerFunc(h.devices)))
 	h.mux.Handle("POST /devices", h.user(http.HandlerFunc(h.addDevice)))
 	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
+	h.mux.Handle("GET /devices/calibre-plugin.zip", h.user(http.HandlerFunc(h.calibrePluginZip)))
+	h.mux.Handle("POST /devices/calibre-libraries", h.user(http.HandlerFunc(h.addCalibreLibrary)))
+	h.mux.Handle("POST /devices/calibre-libraries/{id}/revoke", h.user(http.HandlerFunc(h.revokeCalibreLibrary)))
 	h.mux.Handle("POST /devices/documents/{digest}/link", h.user(http.HandlerFunc(h.linkUnlinkedDocument)))
 	h.mux.Handle("POST /devices/documents/{digest}/resolve", h.user(http.HandlerFunc(h.resolveAmbiguousDocument)))
 	h.mux.Handle("POST /library/books/{id}/links/{digest}/unlink", h.user(http.HandlerFunc(h.unlinkDocument)))

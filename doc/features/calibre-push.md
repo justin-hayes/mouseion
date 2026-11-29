@@ -1,0 +1,157 @@
+# Calibre push
+
+Status: **Implemented (the plugin's Send to Mouseion and Send as read)** · Date: 2026-11-29
+
+## Motivation
+
+The learner keeps their books in Calibre and wants them in Mouseion without
+exporting files by hand. The Mouseion Calibre plugin pushes selected books to
+the server with the learner's Calibre library credential (ADR 0144, spec #2934).
+
+## Behaviour
+
+- The plugin adds **Send to Mouseion** and **Send as read** to Calibre's
+  toolbar menu, acting on the selected books. Settings (address, username,
+  password) come from the plugin's configuration. The plugin sends the username
+  and the password itself in `x-auth-user` and `x-auth-key`. Mouseion stores
+  only the SHA-256 of the password and compares the SHA-256 of the received key
+  in constant time.
+- Unlike a Device, a Calibre library sends no MD5: a Device's MD5 key is
+  KOReader's wire format (ADR 0143), and the plugin has no such constraint. The
+  password crosses the tailnet as a Device's MD5 key does (ADR 0009). A Device
+  credential is never accepted as a Calibre library credential, in either form,
+  and the reverse.
+- **Where the plugin keeps the password.** The plugin stores it in the
+  operating system's keyring through the `keyring` module Calibre bundles, when
+  that module can be imported and the keyring works. When it cannot, the
+  password falls back to the plugin's own config file in Calibre's config
+  directory (`plugins/mouseion_push_credentials.json`), which is plaintext
+  JSON readable by the learner's own account. A password saved to the keyring is
+  cleared from that file. The address and username are plain plugin preferences.
+- **Test connection** in the plugin's settings runs on a background thread, so a
+  slow or unreachable address never freezes Calibre. It reports whether Mouseion
+  answered, whether the credential was accepted, and whether a newer plugin is
+  available.
+- Sending runs as one Calibre background job, so the GUI stays usable; the job
+  can be cancelled from Calibre's jobs list.
+- For each book the plugin sends its UUID, title, authors, languages, the
+  EPUB format file **unchanged** (no metadata embedding, no conversion) and the
+  cover when there is one.
+- A network error, or a 502/503/504 answer, is retried after 1, 2 and then 4
+  seconds. Rejected credentials stop the job; the rest are reported as not sent.
+- A book with no EPUB format is skipped as `no_epub`. The server never sees it.
+- When the job ends, one summary dialog lists every book as added, restored,
+  updated, new file or unchanged, or refused with its reason.
+
+## Identity
+
+A pushed book is identified by the learner plus Calibre's book UUID, whichever
+Calibre library sends it, so a second Calibre library of the same learner
+reaches the same Book. The first push records a **Calibre-book alias** for the
+UUID.
+
+A Book added from a Catalog entry whose identifier is `urn:uuid:<that UUID>`
+(Calibre-Web uses this form) is the same Book: the push finds it by that match,
+ignoring the case of the UUID, adds the Calibre-book alias to it, and creates no
+duplicate. If the UUID names different Books through different connections, the
+push is refused as `ambiguous_book`. The reverse holds too: adding a Catalog
+entry whose `urn:uuid:` identifier matches a pushed Book reaches that Book
+instead of creating a second one. Another learner's Books are never matched.
+
+## Placement
+
+- A book Mouseion has not seen becomes a **To Read** Book; **Send as read**
+  makes it **Read** with a Previously read record, and prepares it too.
+- A removed Book is restored: as To Read, or as Read when sent as read (a
+  Previously read record is added only when it has no history). Its analysis,
+  corrections and reading history are untouched.
+- A Book in Reading **keeps its place**, whatever its disposition, including
+  being the Current reading: only its metadata and file change.
+- **A language change on the Current reading is refused.** A push whose
+  language differs from the Book's while that Book is the Current reading is
+  refused as `language_changed_current` and changes nothing: no metadata, file
+  or cover. A Book that is not the Current reading takes the new language.
+
+## Results and refusals
+
+A push answers `200` with `{"result", "book_id"}`:
+
+| Result | Meaning |
+|---|---|
+| `added` | A new Book was created. |
+| `restored` | A removed Book came back, and the push brought a new file. |
+| `new_file` | A known Book gained a changed file, kept as its pending Library file. |
+| `updated` | The Book already held the file, and its metadata, provenance or placement changed (including a removed Book restored with its own file). |
+| `unchanged` | Nothing changed (a retry). |
+
+Pushes are idempotent on the Calibre UUID and the file's SHA-256: a file equal
+to the Book's current or pending Library file is never new. Preparation is
+submitted for a new Book, a new file, and a restored Book that was never
+prepared; a repeat push of an already-prepared Book starts no job.
+
+A push answers `422` with `{"reason"}` when it is refused; `reason` is
+`language_missing`, `language_multiple`, `language_english`,
+`language_not_ready`, `language_unknown`, `language_changed_current`,
+`file_too_large`, `not_epub` or `ambiguous_book`. A refused push creates and
+changes nothing: no Book, file, metadata or cover. When the EPUB is over the
+limit (512 MiB) the server discards the rest of the upload, up to a fixed
+bound, before answering, so the plugin reads the reason.
+
+## Library files
+
+Mouseion keeps the EPUB exactly as pushed, the **Library file**, on the file
+volume `MOUSEION_LIBRARY_FILE_DIR`, named by its SHA-256 and not in PostgreSQL;
+backups must cover the volume as well as the database. A Book has at most one
+**current** Library file (the one its content revision was prepared from) and
+one **pending** one (a pushed file not yet prepared). A new file replaces any
+pending file; pushing the current file back cancels a pending one. Preparation
+imports the pending file, which then becomes current and **supersedes** the
+previous one. A superseded or cancelled file's bytes are deleted once no Library
+file row, of any learner, names its SHA-256; its Document digest stays recorded
+on the content revision, so a copy already on a device still links.
+
+## Metadata ownership
+
+Once a Book has been pushed, pushes alone own its title, author and cover:
+catalog sync, Add from the Catalog and I've read this no longer change them.
+Calibre's title, authors (joined with " & ") and language are the Book's on
+every push. The cover is normalized under the Catalog cover bounds and stored
+with the push, in the same transaction, so a refused or failed push changes no
+cover. **A push without a usable cover keeps the previous pushed cover**; it
+does not clear it. A pushed Book never shows a Catalog entry's cover: with no
+pushed cover it shows its Title plate, and a later sync's cover does not appear.
+
+## Preparation and Retry
+
+A push is accepted once the file is kept and the Book exists. EPUB preparation
+then runs in the background from the Library file; its failures are Book
+preparation failures in Reading, and **Retry** works from the kept file. A
+missing file on the volume is recorded as `library_file_missing`.
+
+## In Mouseion
+
+- The **Devices** page has a **Calibre libraries** section: a plugin download
+  link with its version, the setup steps (install the zip through Preferences,
+  Plugins, Load plugin from file; restart Calibre; enter the address, username
+  and password; Test connection), an **Add Calibre library** form that shows the
+  username, password and Mouseion address once, and the list of libraries with
+  their last push and a Revoke button. Revoking stops that library's pushes and
+  changes nothing else.
+- The **Book detail** page shows "Pushed from <Calibre library>, <date>" for a
+  pushed Book.
+
+## The shared contract fixtures
+
+`calibre-plugin/contract/*.json` is one file per result and refusal: the
+`setup` pushes that put the server in the right state, the `request`
+(metadata and a named test EPUB), and the expected `status` and `answer`. The
+plugin's tests (`calibre-plugin/tests/test_push.py`) check that the request the
+plugin builds equals the fixture's request and that the answer is read as that
+result or refusal. The Go integration test
+(`internal/calibrepush/contract_integration_test.go`) replays every fixture
+against the push handler. A change to the wire format must change the fixtures,
+which fails whichever side was not updated.
+
+## Non-goals
+
+No format conversion, no non-EPUB formats, no metadata embedding.

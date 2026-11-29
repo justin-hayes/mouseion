@@ -542,7 +542,7 @@ func MyBookEvidenceRecovery(book domain.MyBook, csrf, returnTo string) templ.Com
 					return templ_7745c5c3_Err
 				}
 			}
-			if book.Disposition != domain.BookDispositionToRead {
+			if book.Disposition != domain.BookDispositionToRead && !pendingLibraryFileRetry(book) {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<input type=\"hidden\" name=\"expected_revision\" value=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

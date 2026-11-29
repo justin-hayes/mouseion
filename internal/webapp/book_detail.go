@@ -26,6 +26,9 @@ type bookDetailView struct {
 	// PositionInput fills the Reading position form: what the learner typed
 	// before a refusal, or the remembered page count.
 	PositionInput readingPositionInput
+	// Pushed names the Calibre library that pushed the Book and when. It is nil
+	// for a Book that was never pushed.
+	Pushed *domain.BookPushProvenance
 	// Now is the time a device position's age counts from.
 	Now time.Time
 }
@@ -54,6 +57,16 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount), Now: h.now()}
+	if h.services.Store.PushProvenance != nil {
+		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if pushed {
+			view.Pushed = &provenance
+		}
+	}
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

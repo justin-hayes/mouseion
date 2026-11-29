@@ -50,21 +50,27 @@ func (q *Queries) DemoteBookCoversForAbsentEntries(ctx context.Context, arg Demo
 }
 
 const getActiveBookCoverResource = `-- name: GetActiveBookCoverResource :one
-SELECT bc.owner_id::text AS owner_id,
-       bc.book_id::text AS book_id,
-       c.media_type,
-       c.content_hash,
-       c.width,
-       c.height,
-       c.bytes
-FROM book_covers bc
-JOIN book_membership m ON m.owner_id = bc.owner_id AND m.book_id = bc.book_id AND m.state = 'active'
-JOIN catalog_entry_covers c
-  ON c.owner_id = bc.owner_id
- AND c.connection_id = bc.selected_connection_id
- AND c.entry_identifier = bc.selected_source_identifier
- AND c.state = 'available'
-WHERE bc.owner_id = $1 AND bc.book_id = $2
+SELECT owner_id, book_id, media_type, content_hash, width, height, bytes
+FROM (
+    SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, p.media_type::text AS media_type,
+           p.content_hash::text AS content_hash, p.width::int4 AS width, p.height::int4 AS height, p.bytes AS bytes, 0 AS priority
+    FROM book_pushed_covers p
+    JOIN book_membership m ON m.owner_id = p.owner_id AND m.book_id = p.book_id AND m.state = 'active'
+    WHERE p.owner_id = $1 AND p.book_id = $2
+    UNION ALL
+    SELECT bc.owner_id::text, bc.book_id::text, c.media_type, c.content_hash, c.width, c.height, c.bytes, 1
+    FROM book_covers bc
+    JOIN book_membership m ON m.owner_id = bc.owner_id AND m.book_id = bc.book_id AND m.state = 'active'
+    JOIN catalog_entry_covers c
+      ON c.owner_id = bc.owner_id
+     AND c.connection_id = bc.selected_connection_id
+     AND c.entry_identifier = bc.selected_source_identifier
+     AND c.state = 'available'
+    WHERE bc.owner_id = $1 AND bc.book_id = $2
+      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
+) AS covers
+ORDER BY priority
+LIMIT 1
 `
 
 type GetActiveBookCoverResourceParams struct {
@@ -75,13 +81,14 @@ type GetActiveBookCoverResourceParams struct {
 type GetActiveBookCoverResourceRow struct {
 	OwnerID     string
 	BookID      string
-	MediaType   pgtype.Text
-	ContentHash pgtype.Text
-	Width       pgtype.Int4
-	Height      pgtype.Int4
+	MediaType   string
+	ContentHash string
+	Width       int32
+	Height      int32
 	Bytes       []byte
 }
 
+// As GetBookCoverResource, for an active member only.
 func (q *Queries) GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error) {
 	row := q.db.QueryRow(ctx, getActiveBookCoverResource, arg.Owner, arg.Book)
 	var i GetActiveBookCoverResourceRow
@@ -127,20 +134,25 @@ func (q *Queries) GetBookCover(ctx context.Context, arg GetBookCoverParams) (Get
 }
 
 const getBookCoverResource = `-- name: GetBookCoverResource :one
-SELECT bc.owner_id::text AS owner_id,
-       bc.book_id::text AS book_id,
-       c.media_type,
-       c.content_hash,
-       c.width,
-       c.height,
-       c.bytes
-FROM book_covers bc
-JOIN catalog_entry_covers c
-  ON c.owner_id = bc.owner_id
- AND c.connection_id = bc.selected_connection_id
- AND c.entry_identifier = bc.selected_source_identifier
- AND c.state = 'available'
-WHERE bc.owner_id = $1 AND bc.book_id = $2
+SELECT owner_id, book_id, media_type, content_hash, width, height, bytes
+FROM (
+    SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, p.media_type::text AS media_type,
+           p.content_hash::text AS content_hash, p.width::int4 AS width, p.height::int4 AS height, p.bytes AS bytes, 0 AS priority
+    FROM book_pushed_covers p
+    WHERE p.owner_id = $1 AND p.book_id = $2
+    UNION ALL
+    SELECT bc.owner_id::text, bc.book_id::text, c.media_type, c.content_hash, c.width, c.height, c.bytes, 1
+    FROM book_covers bc
+    JOIN catalog_entry_covers c
+      ON c.owner_id = bc.owner_id
+     AND c.connection_id = bc.selected_connection_id
+     AND c.entry_identifier = bc.selected_source_identifier
+     AND c.state = 'available'
+    WHERE bc.owner_id = $1 AND bc.book_id = $2
+      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
+) AS covers
+ORDER BY priority
+LIMIT 1
 `
 
 type GetBookCoverResourceParams struct {
@@ -151,13 +163,15 @@ type GetBookCoverResourceParams struct {
 type GetBookCoverResourceRow struct {
 	OwnerID     string
 	BookID      string
-	MediaType   pgtype.Text
-	ContentHash pgtype.Text
-	Width       pgtype.Int4
-	Height      pgtype.Int4
+	MediaType   string
+	ContentHash string
+	Width       int32
+	Height      int32
 	Bytes       []byte
 }
 
+// A pushed cover is preferred over the selected Catalog entry's image; a pushed
+// Book never reads a Catalog entry's image (ADR 0144).
 func (q *Queries) GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error) {
 	row := q.db.QueryRow(ctx, getBookCoverResource, arg.Owner, arg.Book)
 	var i GetBookCoverResourceRow
@@ -183,6 +197,10 @@ WHERE a.owner_id = $1
   AND a.connection_id = $2
   AND a.namespace = 'source_identifier'
   AND a.value = $3
+  AND NOT EXISTS (
+    SELECT 1 FROM book_push_provenance AS p
+    WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id
+  )
 ON CONFLICT (owner_id, book_id) DO UPDATE
 SET selected_connection_id = EXCLUDED.selected_connection_id,
     selected_source_identifier = EXCLUDED.selected_source_identifier,
@@ -206,6 +224,7 @@ type SelectBookCoversFromEntryParams struct {
 // First success selects (ADR 0077): every Book aliasing the entry selects it
 // once its image is available, unless it already selects an available image.
 // A selection whose entry has no image yet gives way to an available one.
+// A pushed Book is skipped: pushes alone own its cover (ADR 0144).
 func (q *Queries) SelectBookCoversFromEntry(ctx context.Context, arg SelectBookCoversFromEntryParams) error {
 	_, err := q.db.Exec(ctx, selectBookCoversFromEntry, arg.Owner, arg.Connection, arg.EntryIdentifier)
 	return err
@@ -220,6 +239,7 @@ JOIN catalog_entry_covers AS c
 WHERE a.owner_id = $1
   AND a.book_id = ANY ($2::uuid[])
   AND a.namespace = 'source_identifier'
+  AND NOT EXISTS (SELECT 1 FROM book_push_provenance AS p WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id)
   AND NOT EXISTS (
       SELECT 1
       FROM catalogue_entries AS e
@@ -237,5 +257,37 @@ type SelectFallbackBookCoversParams struct {
 // Another alias with an available image becomes the demoted Books' fallback.
 func (q *Queries) SelectFallbackBookCovers(ctx context.Context, arg SelectFallbackBookCoversParams) error {
 	_, err := q.db.Exec(ctx, selectFallbackBookCovers, arg.Owner, arg.BookIds)
+	return err
+}
+
+const upsertBookPushedCover = `-- name: UpsertBookPushedCover :exec
+INSERT INTO book_pushed_covers (owner_id, book_id, media_type, width, height, content_hash, bytes, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+ON CONFLICT (owner_id, book_id) DO UPDATE
+SET media_type = EXCLUDED.media_type, width = EXCLUDED.width, height = EXCLUDED.height,
+    content_hash = EXCLUDED.content_hash, bytes = EXCLUDED.bytes, updated_at = now()
+`
+
+type UpsertBookPushedCoverParams struct {
+	Owner       string
+	Book        string
+	MediaType   string
+	Width       int
+	Height      int
+	ContentHash string
+	Bytes       []byte
+}
+
+// A pushed cover replaces the Book's earlier one.
+func (q *Queries) UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushedCoverParams) error {
+	_, err := q.db.Exec(ctx, upsertBookPushedCover,
+		arg.Owner,
+		arg.Book,
+		arg.MediaType,
+		arg.Width,
+		arg.Height,
+		arg.ContentHash,
+		arg.Bytes,
+	)
 	return err
 }

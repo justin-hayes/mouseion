@@ -80,6 +80,24 @@ func TestCataloguePreviouslyReadRestoresTheSameBookAsRead(t *testing.T) {
 	assert.Empty(t, fixture.requests.snapshot(), "restoring a read Book requested the EPUB")
 }
 
+func TestCataloguePreviouslyReadKeepsAPushedBooksTitleAndAuthor(t *testing.T) {
+	fixture := newCatalogueAddFixture(t)
+	ctx := context.Background()
+	added, err := fixture.store.AddCatalogueEntry(ctx, fixture.owner.ID, fixture.connection.ID, "add-entry")
+	require.NoError(t, err)
+	fixture.markPushed(t, added.Book.ID, "Study Calibre", "Pushed Title", "Pushed Author")
+	fixture.removeBook(t, added.Book.ID)
+
+	read := fixture.previouslyRead(t)
+	require.Equal(t, http.StatusSeeOther, read.Code, read.Body.String())
+
+	detail, err := fixture.store.GetBookDetail(ctx, fixture.owner.ID, added.Book.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Pushed Title", detail.Book.Title)
+	assert.Equal(t, "Pushed Author", detail.Book.Author)
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "I've read this still records the Book as read")
+}
+
 func TestClassicalPreviouslyReadRecordsAReadBookWithoutPreparing(t *testing.T) {
 	ctx, store, pool, h, layerRequests := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-read-learner", "learner-password")

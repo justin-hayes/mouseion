@@ -12,7 +12,8 @@ import (
 
 // A Book's cover resolves through the Catalog entry it selected (ADR 0130).
 // book_covers holds only that selection; the retained image and its retrieval
-// state live in catalog_entry_covers (catalog_entry_covers.go).
+// state live in catalog_entry_covers (catalog_entry_covers.go). A pushed Book's
+// own cover (book_pushed_covers, ADR 0144) is preferred over that selection.
 
 // GetBookCover returns only byte-free metadata for a collection projection.
 func (s *PostgresStore) GetBookCover(ctx context.Context, owner, bookID string) (domain.BookCover, error) {
@@ -40,7 +41,7 @@ func (s *PostgresStore) GetActiveBookCoverResource(ctx context.Context, owner, b
 	return bookCoverResource(err, row.OwnerID, row.BookID, row.MediaType, row.ContentHash, row.Width, row.Height, row.Bytes)
 }
 
-func bookCoverResource(err error, ownerID, bookID string, mediaType, contentHash pgtype.Text, width, height pgtype.Int4, bytes []byte) (domain.BookCoverResource, error) {
+func bookCoverResource(err error, ownerID, bookID, mediaType, contentHash string, width, height int32, bytes []byte) (domain.BookCoverResource, error) {
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.BookCoverResource{}, ErrNotFound
@@ -51,9 +52,25 @@ func bookCoverResource(err error, ownerID, bookID string, mediaType, contentHash
 		return domain.BookCoverResource{}, ErrNotFound
 	}
 	return domain.BookCoverResource{
-		OwnerID: ownerID, BookID: bookID, MediaType: pgText(mediaType), ContentHash: pgText(contentHash),
-		Bytes: bytes, Width: pgInt4(width), Height: pgInt4(height),
+		OwnerID: ownerID, BookID: bookID, MediaType: mediaType, ContentHash: contentHash,
+		Bytes: bytes, Width: int(width), Height: int(height),
 	}, nil
+}
+
+// savePushedCover stores the Book's pushed cover inside the push transaction,
+// replacing an earlier one. A push that carries no usable cover passes nil and
+// the Book keeps the cover it has.
+func savePushedCover(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, cover *domain.PushedCover) error {
+	if cover == nil {
+		return nil
+	}
+	if len(cover.Bytes) == 0 || cover.MediaType == "" || cover.ContentHash == "" {
+		return errors.New("persistence: pushed cover is incomplete")
+	}
+	return q.UpsertBookPushedCover(ctx, sqlcgen.UpsertBookPushedCoverParams{
+		Owner: owner, Book: bookID, MediaType: cover.MediaType, Width: cover.Width,
+		Height: cover.Height, ContentHash: cover.ContentHash, Bytes: cover.Bytes,
+	})
 }
 
 // selectBookCoversFromEntry makes every Book aliasing the entry select its

@@ -2,14 +2,21 @@ package webapp
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 
+	calibreplugin "github.com/justin-hayes/mouseion/calibre-plugin"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
 const deviceRevokedNotice = "Device revoked. Its credential no longer works; add a new Device to sync again."
+
+const calibreLibraryRevokedNotice = "Calibre library revoked. Its credential no longer works; add a new Calibre library to push again."
+
+const calibreLibraryNameError = "Enter a Calibre library name of 1 to 60 characters."
 
 const deviceNameError = "Enter a Device name of 1 to 60 characters."
 
@@ -19,6 +26,8 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get("notice") {
 	case "revoked":
 		view.Notice = deviceRevokedNotice
+	case "calibre-revoked":
+		view.Notice = calibreLibraryRevokedNotice
 	case documentLinkedNoticeKey:
 		view.Notice = documentLinkedNotice
 	case documentUnlinkedNoticeKey:
@@ -48,6 +57,24 @@ func (h *Handler) revokeDevice(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/devices?notice=revoked")
 }
 
+// revokeCalibreLibrary revokes the learner's Calibre library and redirects back
+// to the list. An unknown, foreign or already revoked library is not found.
+func (h *Handler) revokeCalibreLibrary(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	err := h.services.Store.CalibreLibraries.RevokeCalibreLibrary(r.Context(), user(r).ID, r.PathValue("id"))
+	if errors.Is(err, auth.ErrCalibreLibraryNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	redirect(w, r, "/devices?notice=calibre-revoked")
+}
+
 // addDevice issues a Device credential and renders it in the response itself:
 // there is no redirect, so the password never reaches a URL or a later load.
 func (h *Handler) addDevice(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +94,51 @@ func (h *Handler) addDevice(w http.ResponseWriter, r *http.Request) {
 	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: kosyncAddress(r)})
 }
 
+// addCalibreLibrary issues a Calibre library credential and renders it in the
+// response itself, like addDevice: no redirect, so the password never reaches
+// a URL or a later load.
+func (h *Handler) addCalibreLibrary(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	name := r.FormValue("name")
+	credential, err := h.services.Store.CalibreLibraries.IssueCalibreLibrary(r.Context(), user(r).ID, name)
+	if errors.Is(err, auth.ErrInvalidCalibreLibraryName) {
+		h.renderDevices(w, r, http.StatusUnprocessableEntity, DevicesView{CalibreErrorMessage: calibreLibraryNameError, CalibreName: name})
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	h.renderDevices(w, r, http.StatusOK, DevicesView{IssuedLibrary: &credential, MouseionAddress: mouseionAddress(r)})
+}
+
+// calibrePluginZip serves the Calibre plugin, packed from the files embedded in
+// the server so the download always matches the version it expects.
+func (h *Handler) calibrePluginZip(w http.ResponseWriter, _ *http.Request) {
+	data, err := calibreplugin.Zip()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+calibreplugin.Filename+`"`)
+	if _, err := w.Write(data); err != nil {
+		log.Printf("mouseion: write Calibre plugin zip: %v", err)
+	}
+}
+
+// mouseionAddress is this server's address as the Calibre plugin is given it:
+// the host, over the scheme the request arrived on.
+func mouseionAddress(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return (&url.URL{Scheme: scheme, Host: r.Host}).String()
+}
+
 // kosyncAddress is the kosync server address a learner enters in KOReader:
 // this server's host, over the scheme the request arrived on.
 func kosyncAddress(r *http.Request) string {
@@ -84,7 +156,14 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		fail(w, err)
 		return
 	}
+	libraries, err := h.services.Store.CalibreLibraries.ListCalibreLibraries(r.Context(), u.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	view.Devices = devices
+	view.CalibreLibraries = libraries
+	view.PluginVersion = webauth.CalibrePluginVersion
 	if view.Unlinked, err = h.loadUnlinkedDocuments(r, u.ID); err != nil {
 		fail(w, err)
 		return
@@ -109,4 +188,11 @@ func deviceLastSeen(device domain.Device) string {
 		return "Never"
 	}
 	return completedAtLabel(device.LastSeenAt)
+}
+
+func calibreLibraryLastPush(library domain.CalibreLibrary) string {
+	if library.LastPushAt == nil || library.LastPushAt.IsZero() {
+		return "Never"
+	}
+	return completedAtLabel(library.LastPushAt)
 }

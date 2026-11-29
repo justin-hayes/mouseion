@@ -58,23 +58,21 @@ func validateEPUBAcquisitionFailure(record domain.EPUBAcquisitionFailureRecord) 
 		return errors.New("persistence: EPUB acquisition failure code is required")
 	case (record.ConnectionID == "") != (record.EntryIdentifier == ""):
 		return errors.New("persistence: EPUB acquisition failure connection and entry are recorded together")
-	case record.Stage != domain.BookPreparationStageEntry && record.ConnectionID == "":
-		// Only an entry-stage failure may omit the catalog identity; it is
-		// recorded when acquisition could not resolve an entry at all.
-		return errors.New("persistence: EPUB acquisition failure outside the entry stage requires a catalog entry")
 	}
 	return nil
 }
 
 // populateEPUBAcquisitionStatuses attaches each Book's live acquisition job or
-// latest failed EPUB acquisition. The status is evidence only while no analysis
-// is in effect, which the domain classification decides. A live job supersedes
-// a failure recorded by an earlier attempt.
+// latest failed EPUB acquisition, and whether a pushed Library file is waiting
+// to be imported. The status is evidence only while no analysis is in effect,
+// or while a pending Library file is prepared, which the domain classification
+// decides. A live job supersedes a failure recorded by an earlier attempt.
 func (s *PostgresStore) populateEPUBAcquisitionStatuses(ctx context.Context, owner string, books []*domain.MyBook) error {
 	ids := make([]string, 0, len(books))
 	byID := make(map[string]*domain.MyBook, len(books))
 	for _, book := range books {
 		book.EPUBAcquisition = nil
+		book.HasPendingLibraryFile = false
 		ids = append(ids, book.Book.ID)
 		byID[book.Book.ID] = book
 	}
@@ -85,7 +83,9 @@ func (s *PostgresStore) populateEPUBAcquisitionStatuses(ctx context.Context, own
 		SELECT b.id::text,
 		       COALESCE(job.state::text, ''),
 		       COALESCE(failure.stage, ''),
-		       COALESCE(failure.code, '')
+		       COALESCE(failure.code, ''),
+		       EXISTS (SELECT 1 FROM library_files pending
+		                WHERE pending.owner_id = b.owner_id AND pending.book_id = b.id AND pending.state = 'pending')
 		FROM books b
 		LEFT JOIN LATERAL (
 		    SELECT j.state
@@ -106,13 +106,15 @@ func (s *PostgresStore) populateEPUBAcquisitionStatuses(ctx context.Context, own
 	defer rows.Close()
 	for rows.Next() {
 		var bookID, jobState, stage, code string
-		if err := rows.Scan(&bookID, &jobState, &stage, &code); err != nil {
+		var pending bool
+		if err := rows.Scan(&bookID, &jobState, &stage, &code, &pending); err != nil {
 			return fmt.Errorf("scan EPUB acquisition status: %w", err)
 		}
 		book := byID[bookID]
 		if book == nil {
 			continue
 		}
+		book.HasPendingLibraryFile = pending
 		lifecycle := domain.JobLifecycleForRiverState(jobState)
 		switch {
 		case jobState != "" && lifecycle.Active():

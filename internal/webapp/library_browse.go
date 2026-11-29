@@ -39,6 +39,11 @@ func myBookEditionLabel(book domain.MyBook) string {
 // myBookMarginEvidence summarizes facts for the current source analysis only.
 // Empty evidence stays empty; it is never converted into a failure or 0%.
 func myBookMarginEvidence(book domain.MyBook) string {
+	if acquisition, ok := pendingLibraryFileAcquisitionFor(book); ok {
+		// A Read Book's new pushed file presents its failure ahead of the
+		// finished date, so its Retry has a reason beside it.
+		return acquisition.note()
+	}
 	if book.WorkflowBucket() == domain.MyBookBucketRead && book.LatestCompletionAt != nil {
 		return "Finished " + myBooksCompletionDateLabel(book.LatestCompletionAt) + "."
 	}
@@ -46,10 +51,7 @@ func myBookMarginEvidence(book domain.MyBook) string {
 		return preparation.Label + "."
 	}
 	if acquisition, ok := epubAcquisitionFor(book); ok {
-		if acquisition.InProgress {
-			return acquisition.Label + "."
-		}
-		return acquisition.Label
+		return acquisition.note()
 	}
 	if book.AwaitingPreparation() {
 		return notPreparedYetNote
@@ -137,6 +139,11 @@ func reanalysisMarginNote(classification domain.BookEvidenceClassification) stri
 }
 
 func myBookEvidenceRecovery(book domain.MyBook) string {
+	if pendingLibraryFileRetry(book) {
+		// The kept file is retried in place: the Book keeps its disposition
+		// and stays the Current reading.
+		return epubAcquisitionRetryLabel
+	}
 	if book.IsCurrentReading {
 		return ""
 	}
@@ -175,7 +182,7 @@ func myBookActionableRecovery(book domain.MyBook) string {
 }
 
 func myBookEvidenceRecoveryURL(book domain.MyBook) string {
-	if book.Disposition == domain.BookDispositionToRead {
+	if book.Disposition == domain.BookDispositionToRead || pendingLibraryFileRetry(book) {
 		return readingReanalyzeURL(book.Book.ID)
 	}
 	if book.CompletionCount > 0 {

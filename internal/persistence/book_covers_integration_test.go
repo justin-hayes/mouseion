@@ -4,12 +4,14 @@ package persistence
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -282,4 +284,85 @@ func TestSaveCatalogEntryCoverPropagatesSelectionFailure(t *testing.T) {
 
 	err := f.store.SaveCatalogEntryCover(f.ctx, domain.CatalogEntryKey{OwnerID: f.owner, ConnectionID: conn.ID, EntryIdentifier: "entry-1"}, gen, "image/png", 4, 6, "hash", []byte("image"))
 	require.Error(t, err)
+}
+
+// A Book with push provenance never starts showing a Catalog cover that
+// arrives later (ADR 0144): the sync that saves the entry's image, Add and I've
+// read this select nothing for it, while an unpushed Book still selects it.
+func TestPushedBookNeverSelectsACatalogCover(t *testing.T) {
+	f := newCoverStoreFixture(t, "pushed-cover-owner")
+	connection := f.connection("Pushed cover catalog")
+	generation := f.reconcile(connection.ID, coverEntry{id: "pushed-entry", cover: "https://catalog.example/p.png"}, coverEntry{id: "plain-entry", cover: "https://catalog.example/q.png"})
+	pushed, plain := f.book(connection.ID, "pushed-entry"), f.book(connection.ID, "plain-entry")
+	library, err := f.store.CreateCalibreLibrary(f.ctx, f.owner, "Study Calibre", "pushed-cover", "key-hash")
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id) VALUES ($1,$2,$3)`, f.owner, pushed, library.ID)
+	require.NoError(t, err)
+
+	f.save(connection.ID, "pushed-entry", generation, "pushed-image")
+	f.save(connection.ID, "plain-entry", generation, "plain-image")
+	assert.Empty(t, f.selected(pushed), "sync gave a pushed Book a Catalog cover")
+	assert.NotEqual(t, "available", f.state(pushed))
+	assert.Equal(t, "plain-entry", f.selected(plain), "an unpushed Book still selects its entry's cover")
+
+	require.NoError(t, f.store.RemoveBookFromMyBooks(f.ctx, f.owner, pushed))
+	_, err = f.store.AddCatalogueEntry(f.ctx, f.owner, connection.ID, "pushed-entry")
+	require.NoError(t, err)
+	assert.Empty(t, f.selected(pushed), "Add gave a pushed Book a Catalog cover")
+	_, err = f.store.MarkCatalogueEntryPreviouslyRead(f.ctx, f.owner, connection.ID, "pushed-entry")
+	require.NoError(t, err)
+	assert.Empty(t, f.selected(pushed), "I've read this gave a pushed Book a Catalog cover")
+}
+
+// A Book that selected a Catalog cover and is then pushed shows no Catalog
+// cover: not its state, not its image. Its own pushed cover is the only one it
+// shows, and a later sync's image never appears (ADR 0144).
+func TestAPushedBookShowsNoCatalogCoverItSelectedBeforeThePush(t *testing.T) {
+	f := newCoverStoreFixture(t, "pushed-after-cover-owner")
+	connection := f.connection("Catalog first")
+	generation := f.reconcile(connection.ID, coverEntry{id: "entry", cover: "https://catalog.example/e.png"})
+	book := f.book(connection.ID, "entry")
+	f.save(connection.ID, "entry", generation, "catalog-image")
+	require.Equal(t, "available", f.state(book))
+	library, err := f.store.CreateCalibreLibrary(f.ctx, f.owner, "Shelf", "pushed-after", "key-hash")
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id) VALUES ($1,$2,$3)`, f.owner, book, library.ID)
+	require.NoError(t, err)
+
+	assert.Equal(t, "none", f.state(book), "a pushed Book with no pushed cover shows none")
+	_, err = f.store.GetBookCoverResource(f.ctx, f.owner, book)
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = f.store.GetActiveBookCoverResource(f.ctx, f.owner, book)
+	require.ErrorIs(t, err, ErrNotFound)
+
+	f.save(connection.ID, "entry", generation.Add(CatalogEntryCoverFence), "later-catalog-image")
+	assert.Equal(t, "none", f.state(book), "a later sync's cover does not appear")
+
+	require.NoError(t, savePushedCover(f.ctx, f.store.queries(), f.owner, book, &domain.PushedCover{MediaType: "image/png", ContentHash: "h", Bytes: []byte("pushed"), Width: 2, Height: 3}))
+	assert.Equal(t, "available", f.state(book))
+	assert.Equal(t, "pushed", f.bytes(book))
+}
+
+// The Calibre-Web UUID lookup is answered by an index, not a scan of every
+// alias.
+func TestTheCatalogUUIDLookupUsesAnIndex(t *testing.T) {
+	f := newCoverStoreFixture(t, "uuid-index-owner")
+	ctx := f.ctx
+	tx, err := f.store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
+	_, err = tx.Exec(ctx, `SET LOCAL enable_seqscan = off`)
+	require.NoError(t, err)
+	var plan strings.Builder
+	rows, err := tx.Query(ctx, `EXPLAIN SELECT book_id FROM book_aliases
+ WHERE owner_id = $1 AND alias_type = 'catalog_entry' AND namespace = 'source_identifier' AND lower(value) = 'urn:uuid:' || $2::text`, f.owner, "11111111-2222-3333-4444-555555555555")
+	require.NoError(t, err)
+	for rows.Next() {
+		var line string
+		require.NoError(t, rows.Scan(&line))
+		plan.WriteString(line + "\n")
+	}
+	rows.Close()
+	require.NoError(t, rows.Err())
+	assert.Contains(t, plan.String(), "book_aliases_catalogue_entry_lower_value")
 }

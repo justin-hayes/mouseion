@@ -56,6 +56,9 @@ func (s *PostgresStore) AddCatalogueEntry(ctx context.Context, owner, connection
 	bookID, err := q.GetCatalogueAliasBookForUpdate(ctx, sqlcgen.GetCatalogueAliasBookForUpdateParams{
 		OwnerID: owner, ConnectionID: uuidArg(connectionID), Namespace: domain.NamespaceSourceIdentifier, Value: entryIdentifier,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		bookID, err = calibreBookForEntry(ctx, q, owner, connectionID, entryIdentifier)
+	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		result, err = createCatalogueBookTx(ctx, q, owner, connectionID, entryIdentifier, entry.Title, entry.Author, language)
@@ -71,6 +74,38 @@ func (s *PostgresStore) AddCatalogueEntry(ctx context.Context, owner, connection
 		return domain.CatalogueAddResult{}, err
 	}
 	return result, nil
+}
+
+// calibreBookForEntry finds the Book a Calibre push already made for an entry
+// whose identifier is urn:uuid:<uuid> (ADR 0144), so Add reaches it instead of
+// creating a second Book, and gives that Book the entry's alias so a later sync
+// and Add find it directly. It returns pgx.ErrNoRows when the entry names no
+// pushed Calibre book.
+func calibreBookForEntry(ctx context.Context, q *sqlcgen.Queries, owner, connectionID, entryIdentifier string) (string, error) {
+	uuid, ok := calibreUUIDOfEntry(entryIdentifier)
+	if !ok {
+		return "", pgx.ErrNoRows
+	}
+	bookID, err := q.GetCalibreBookAliasForUpdate(ctx, sqlcgen.GetCalibreBookAliasForUpdateParams{Owner: owner, Uuid: uuid})
+	if err != nil {
+		return "", err
+	}
+	if err := q.InsertCatalogueEntryAlias(ctx, sqlcgen.InsertCatalogueEntryAliasParams{
+		OwnerID: owner, BookID: bookID, ConnectionID: uuidArg(connectionID),
+		AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: entryIdentifier,
+	}); err != nil {
+		return "", aliasConflictError(err)
+	}
+	return bookID, nil
+}
+
+// calibreUUIDOfEntry returns the lower-case UUID of a urn:uuid: entry identifier.
+func calibreUUIDOfEntry(entryIdentifier string) (string, bool) {
+	const prefix = "urn:uuid:"
+	if len(entryIdentifier) <= len(prefix) || !strings.EqualFold(entryIdentifier[:len(prefix)], prefix) {
+		return "", false
+	}
+	return strings.ToLower(entryIdentifier[len(prefix):]), true
 }
 
 // createCatalogueBookTx creates the metadata-only Book, its active membership,
@@ -109,7 +144,8 @@ func createCatalogueBookTx(ctx context.Context, q *sqlcgen.Queries, owner, conne
 // restoreCatalogueBookTx makes an existing Book reachable again and restores
 // the To Read intent Add expresses. Analysis, corrections, exclusions, reading
 // history and every other piece of evidence stay untouched. The entry's current
-// title and author refresh the Book, exactly as the next sync would.
+// title and author refresh the Book, exactly as the next sync would, unless the
+// Book was pushed: then pushes own its title and author.
 func restoreCatalogueBookTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID, title, author, language string) (domain.CatalogueAddResult, error) {
 	changed := false
 	membership, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
@@ -142,6 +178,10 @@ func restoreCatalogueBookTx(ctx context.Context, q *sqlcgen.Queries, owner, book
 		if err := removeIncompatibleBookGoals(ctx, q, owner, bookID, language); err != nil {
 			return domain.CatalogueAddResult{}, err
 		}
+	}
+	title, author, err = pushedMetadataOr(ctx, q, owner, bookID, title, author)
+	if err != nil {
+		return domain.CatalogueAddResult{}, err
 	}
 	book, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
 		OwnerID: owner, ID: bookID, Title: title, Author: author,
