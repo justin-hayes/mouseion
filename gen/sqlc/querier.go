@@ -225,7 +225,8 @@ type Querier interface {
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
-	// filename. A Book outside Reading has no row: the feed serves members only.
+	// filename. Only a Book the feed lists has a row: a To Read Book (a Current
+	// reading or a To Read disposition) in Reading, not Classical.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
 	GetCurrentReading(ctx context.Context, arg GetCurrentReadingParams) (GetCurrentReadingRow, error)
 	// Reading Journey and Primary Goal queries. Current analysis eligibility comes

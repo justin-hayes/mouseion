@@ -24,6 +24,8 @@ import (
 // PageSize is how many Books one acquisition page lists.
 const PageSize = 50
 
+const maxPage = 100000 // keeps the offset within an int32
+
 const (
 	rootPath   = webauth.OPDSPrefix
 	toReadPath = webauth.OPDSPrefix + "/to-read"
@@ -60,6 +62,8 @@ func newHandler(store Store, files Files, now func() time.Time) http.Handler {
 	mux.HandleFunc("GET "+rootPath+"/{$}", h.root)
 	mux.HandleFunc("GET "+toReadPath, h.toRead)
 	mux.HandleFunc("GET "+rootPath+"/books/{id}/file", h.file)
+	// Anything else, whatever its method, is outside the feed.
+	mux.Handle(rootPath+"/", http.NotFoundHandler())
 	return mux
 }
 
@@ -132,7 +136,7 @@ func pageNumber(r *http.Request) (int, bool) {
 		return 1, true
 	}
 	n, err := strconv.Atoi(raw)
-	return n, err == nil && n >= 1
+	return n, err == nil && n >= 1 && n <= maxPage
 }
 
 // newest is the latest update among the Books, or fallback for an empty page.

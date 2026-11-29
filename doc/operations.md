@@ -171,8 +171,8 @@ and both using a **Device** from the Devices page ([ADR 0143](adr/0143-device-cr
   and add a catalog with the feed address from the Devices page's **Reading
   feed** section and the same Device username and password (HTTP Basic). Open
   **To Read** to browse the books that have a Library file, Current readings
-  first, and tap one to download it. The feed lists only Books in Reading with
-  a Library file pushed from Calibre; a Classical Book or a Book with no file is
+  first, and tap one to download it. The feed lists only To Read Books with a
+  current Library file pushed from Calibre; a Classical Book or a Book with no file is
   never listed, and a wrong, revoked or Calibre library credential is refused
   with `401`.
 

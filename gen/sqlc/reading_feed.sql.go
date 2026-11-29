@@ -17,7 +17,9 @@ SELECT lf.sha256, lf.document_digest, lf.size_bytes, lf.received_at,
   FROM library_files lf
   JOIN books b ON b.owner_id = lf.owner_id AND b.id = lf.book_id
   JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
+  LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
  WHERE lf.owner_id = $1 AND lf.book_id = $2 AND lf.state = 'current'
+   AND (d.disposition = 'to_read' OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id))
    AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
 `
 
@@ -37,7 +39,8 @@ type GetCurrentLibraryFileRow struct {
 
 // Reading feed queries (ADR 0144). Every read is owner-scoped.
 // The Book's current Library file, joined to its metadata for the download
-// filename. A Book outside Reading has no row: the feed serves members only.
+// filename. Only a Book the feed lists has a row: a To Read Book (a Current
+// reading or a To Read disposition) in Reading, not Classical.
 func (q *Queries) GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error) {
 	row := q.db.QueryRow(ctx, getCurrentLibraryFile, arg.Owner, arg.Book)
 	var i GetCurrentLibraryFileRow

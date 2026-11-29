@@ -287,6 +287,7 @@ func TestToReadPagesAcrossMoreThanFiftyBooks(t *testing.T) {
 	assert.Empty(t, second.link("next"))
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/to-read?page=3").Code)
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/to-read?page=x").Code)
+	assert.Equal(t, http.StatusNotFound, f.as("/opds/to-read?page=50000000").Code)
 }
 
 func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
@@ -298,6 +299,7 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de", disposition: "to_read"})
 	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending only", language: "de", disposition: "to_read", file: "pending"})
 	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", disposition: "to_read", file: "current", classical: true})
+	hidden["read"], _ = f.seed(f.owner, bookSpec{title: "Read", language: "de", disposition: "inbox", file: "current"})
 	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", disposition: "to_read", file: "current", removed: true})
 	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", disposition: "to_read", file: "current"})
 
@@ -307,6 +309,11 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code, name)
 	}
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/books/not-a-uuid/file").Code)
+	post := httptest.NewRequestWithContext(f.ctx, http.MethodPost, "/opds/to-read", nil)
+	post.SetBasicAuth(f.device.Device.Username, f.device.Password)
+	postResponse := httptest.NewRecorder()
+	f.handler.ServeHTTP(postResponse, post)
+	assert.Equal(t, http.StatusNotFound, postResponse.Code)
 }
 
 func TestFileDownloadStreamsTheCurrentFileUnchanged(t *testing.T) {
