@@ -369,6 +369,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(h.setStudyStatus)))
 	h.mux.Handle("POST "+studyRunStartPath, h.user(http.HandlerFunc(h.startStudyRun)))
+	h.mux.Handle("GET "+studyRunContinuePath, h.user(http.HandlerFunc(h.continueStudyRun)))
 	h.mux.Handle("GET "+studyRunDonePath, h.user(http.HandlerFunc(h.studyRunDone)))
 	h.mux.Handle("POST /study/priority", h.user(http.HandlerFunc(h.setStudyPriority)))
 	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.takeStudyBatch)))

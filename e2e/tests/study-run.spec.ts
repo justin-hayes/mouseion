@@ -35,7 +35,7 @@ test.describe('Study run', () => {
     await expect(page.locator('#study-nothing-mature')).toBeVisible();
 
     await page.goBack();
-    await page.getByRole('link', { name: 'Continue' }).click();
+    await page.getByRole('link', { name: 'Continue to Italiano' }).click();
     await expect(page).toHaveURL(url => url.pathname === '/it/study' && url.searchParams.get('run') === '1');
     await expect(page.locator('#study-run')).toHaveText('Start all: Italiano');
     await page.getByRole('button', { name: 'Not today' }).click();

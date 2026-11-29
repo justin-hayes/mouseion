@@ -17,7 +17,7 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 				<a class="button button--outline" href={ templ.SafeURL(readingPagePath(ctx)) }>Open Reading</a>
 			</section>
 		} else {
-			if view.Run {
+			if view.Run.On {
 				<p id="study-run" class="study-status" role="status">{ studyRunText(view) }</p>
 			}
 			if view.Finished {
@@ -48,7 +48,7 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 				</section>
 			} else if view.Offer > 0 && !view.FluencyUnlocked {
 				@StudyBatchOffer(csrf, view)
-			} else if view.Run && view.FluencyUnlocked {
+			} else if view.Run.On && view.FluencyUnlocked {
 				@StudyRunHandoff(view)
 			} else {
 				@StudyStatusLine(view)
@@ -700,9 +700,9 @@ templ StudyBoosts(csrf string, view studyPageView) {
 // studyRunFields keeps a Study run through a Today form: the form's redirect
 // returns to Today with it. Every form of Today includes it.
 templ studyRunFields(view studyPageView) {
-	if view.Run {
+	if view.Run.On {
 		<input type="hidden" name={ studyRunParam } value={ studyRunOn }/>
-		for _, skip := range view.RunSkips {
+		for _, skip := range view.Run.Skips {
 			<input type="hidden" name={ studyRunSkipParam } value={ skip }/>
 		}
 	}
@@ -713,24 +713,28 @@ templ studyRunFields(view studyPageView) {
 // the ways on. Without a next language the run is done.
 templ StudyRunHandoff(view studyPageView) {
 	<section class="study-run-handoff" aria-labelledby="study-run-handoff-heading">
-		if view.RunNext != nil {
-			<h2 id="study-run-handoff-heading">{ view.RunLabel } done</h2>
+		if view.RunDegraded {
+			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-degraded">{ view.RunLabel } done</h2>
+			<p id="study-run-degraded">Today's review counts could not be read, so the next language cannot be chosen. Reload to try again, or go back to Study.</p>
+			@ActionGroup() {
+				<a id="study-run-reload" class="button" href={ templ.SafeURL(view.Run.todayPath(view.Language)) }>Reload</a>
+				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
+			}
+		} else if view.RunNext != nil {
+			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-next">{ view.RunLabel } done</h2>
 			<p id="study-run-next">Next: { view.RunNext.Label }, { fmt.Sprint(view.RunNext.Due) } due</p>
 			@ActionGroup() {
-				<a id="study-run-continue" class="button" href={ templ.SafeURL(studyBackWith(studyLanguagePath(pageKindStudy, view.RunNext.Language), studyRunQuery(true, view.RunSkips))) }>Continue</a>
+				<a id="study-run-continue" class="button" href={ templ.SafeURL(view.Run.ContinueFrom(view.Language)) }>Continue to { view.RunNext.Label }</a>
 				<form id="study-run-skip" method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
-					<input type="hidden" name={ studyRunParam } value={ studyRunOn }/>
-					for _, skip := range view.RunSkips {
-						<input type="hidden" name={ studyRunSkipParam } value={ skip }/>
-					}
+					@studyRunFields(view)
 					<input type="hidden" name={ studyRunSkipParam } value={ view.RunNext.Language }/>
 					<button type="submit" class="button button--outline">Skip { view.RunNext.Label }</button>
 				</form>
 				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
 			}
 		} else {
-			<h2 id="study-run-handoff-heading">All done for today</h2>
-			<p id="study-run-done">{ view.RunLabel } is done, and no language has work left.</p>
+			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-done">All done for today</h2>
+			<p id="study-run-done">{ view.RunLabel } is done, and the run has no more turns.</p>
 			@StudyRunSkipped(view.RunSkipped)
 			@ActionGroup() {
 				<a id="study-run-stop" class="button" href="/study">Back to Study</a>

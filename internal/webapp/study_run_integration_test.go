@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,7 +64,9 @@ func TestStudyRunGoesThroughTheLanguagesInPriorityOrder(t *testing.T) {
 	handoff := getAs(t, s.h, location, s.cookies).Body.String()
 	assert.Contains(t, handoff, "Deutsch done")
 	assert.Contains(t, handoff, "Next: Italiano, 1 due")
-	assert.Contains(t, handoff, `href="/it/study?run=1"`, "Continue goes on in the run")
+	assert.Contains(t, handoff, `href="/study/run/continue?from=de"`, "Continue goes through the run's entry point")
+	assert.Contains(t, handoff, ">Continue to Italiano</a>", "Continue names the language it goes to")
+	assert.Contains(t, handoff, `id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-next"`, "the handoff takes focus and is described by the next language")
 	assert.Contains(t, handoff, `id="study-run-stop"`)
 	assert.Contains(t, handoff, `id="study-run-stay" href="/de/study"`, "Stay for Fluency leaves the run")
 	assert.NotContains(t, handoff, "Nothing is mature yet", "the handoff replaces Fluency")
@@ -81,6 +84,7 @@ func TestStudyRunEndsWhenNothingIsLeftAndStartAllIsHidden(t *testing.T) {
 	done := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
 	assert.Contains(t, done, "All done for today")
 	assert.Contains(t, done, `href="/study"`)
+	assert.Contains(t, done, "the run has no more turns", "it claims nothing about languages outside the run")
 	assert.NotContains(t, done, "Next:")
 
 	assert.NotContains(t, s.overview(), `id="study-run-start"`, "no language has work left")
@@ -159,24 +163,48 @@ func TestStudyRunIsKeptByARefusedTakeAndBoostRemove(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, status)
 	boosts := s.boosts(book)
 	require.Len(t, boosts, 1)
-	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), runField, "Remove carries the run")
-	assert.Equal(t, "/de/study?run=1&boost=removed", s.runPost("/study/boosts/"+boosts[0].ID+"/remove", url.Values{"language": {"de"}}))
-
-	s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
-	assert.Equal(t, "/de/study?run=1&take=refused", s.runPost("/study/batches/take", url.Values{"language": {"de"}}))
+	t.Run("boost remove", func(t *testing.T) {
+		require.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), runField, "Remove carries the run")
+		require.Equal(t, "/de/study?run=1&boost=removed", s.runPost("/study/boosts/"+boosts[0].ID+"/remove", url.Values{"language": {"de"}}))
+	})
+	t.Run("refused take", func(t *testing.T) {
+		s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
+		require.Equal(t, "/de/study?run=1&take=refused", s.runPost("/study/batches/take", url.Values{"language": {"de"}}))
+	})
 }
 
-func TestStudyRunDropsInvalidParametersAndLeavesLanguagesStudyDoesNotServe(t *testing.T) {
+func TestStudyRunDropsInvalidParameters(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
 	for _, query := range []string{"run=2", "run=", "run=true", "run=1x"} {
-		page := getAs(t, s.h, "/de/study?"+query, s.cookies).Body.String()
-		assert.NotContains(t, page, `id="study-run"`, query)
-		assert.NotContains(t, page, runField, query)
+		t.Run(query, func(t *testing.T) {
+			page := getAs(t, s.h, "/de/study?"+query, s.cookies).Body.String()
+			require.NotContains(t, page, `id="study-run"`)
+			require.NotContains(t, page, runField)
+		})
 	}
-	// A forged run on a post is read the same way: only run=1 is a run.
-	response := s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "run": {"nope"}})
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	t.Run("a forged run on a post", func(t *testing.T) {
+		// Only run=1 is a run.
+		response := s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "run": {"nope"}})
+		require.Equal(t, "/de/study", response.Header().Get("Location"))
+	})
+}
+
+func TestStudyRunLeavesLanguagesStudyDoesNotServe(t *testing.T) {
+	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
+	s := newStudyHarness(t)
+	s.seedWord("la", "domus", "review", berlinTime(t, 25, 8, 0), nil)
+	page := getAs(t, s.h, "/la/study?run=1", s.cookies).Body.String()
+	assert.NotContains(t, page, `id="study-run"`, "a language Study does not serve has no run")
+	assert.NotContains(t, page, runField)
+}
+
+func TestStudyRunHasWorkLeftWhileTakenWordsAreNotIntroduced(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.runPost("/study/batches/take", url.Values{"language": {"de"}})
+	assert.Equal(t, "/de/study?run=1", s.startAll(), "words taken and not yet introduced are work Today still shows")
+	assert.NotContains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "study-run-handoff")
 }
 
 func TestStudyRunStatusChangeAppliesAtTheNextStep(t *testing.T) {
@@ -236,7 +264,7 @@ func TestStudyRunSkipPassesOverTheNextLanguageAndSkipsBuildUp(t *testing.T) {
 
 	handoff := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
 	assert.Contains(t, handoff, "Next: Italiano")
-	assert.Regexp(t, `>Skip Italiano</button>`, handoff, "the Skip button names the language")
+	assert.Contains(t, handoff, `>Skip Italiano</button>`, "the Skip button names the language")
 	skip := skipHandoff(t, handoff)
 	assert.Equal(t, "/de/study?run=1&skip=it", skip)
 
@@ -248,7 +276,7 @@ func TestStudyRunSkipPassesOverTheNextLanguageAndSkipsBuildUp(t *testing.T) {
 	assert.Contains(t, handoff, `name="skip" value="it"`)
 	continueTo := regexp.MustCompile(`id="study-run-continue" class="button" href="([^"]+)"`).FindStringSubmatch(handoff)
 	require.NotNil(t, continueTo)
-	assert.Equal(t, "/el/study?run=1&amp;skip=it", continueTo[1], "Continue keeps the skips")
+	assert.Equal(t, "/study/run/continue?from=de&amp;skip=it", continueTo[1], "Continue keeps the skips")
 
 	skip = skipHandoff(t, handoff)
 	assert.Equal(t, "/de/study?run=1&skip=it&skip=el", skip, "skips build up across handoffs")
@@ -265,29 +293,40 @@ func TestStudyRunAllDoneListsSkippedLanguagesLinkedOutsideTheRun(t *testing.T) {
 	assert.Contains(t, done, `<a href="/it/study">Italiano</a>`, "each skipped language links to its Today, outside the run")
 	assert.Contains(t, done, `<a href="/el/study">`)
 
-	page := getAs(t, s.h, "/study/run/done?skip=it&skip=el", s.cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), `<a href="/it/study">Italiano</a>`)
-	assert.NotContains(t, getAs(t, s.h, "/study/run/done", s.cookies).Body.String(), "study-run-skipped", "nothing skipped lists nothing")
+	t.Run("the done page lists them", func(t *testing.T) {
+		page := getAs(t, s.h, "/study/run/done?skip=it&skip=el", s.cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		require.Contains(t, page.Body.String(), `<a href="/it/study">Italiano</a>`)
+	})
+	t.Run("nothing skipped lists nothing", func(t *testing.T) {
+		require.NotContains(t, getAs(t, s.h, "/study/run/done", s.cookies).Body.String(), "study-run-skipped")
+	})
 }
 
 func TestStudyRunSkipsAreKeptByEveryTodayFormAndLastOnlyForTheRun(t *testing.T) {
 	s := withThreeLanguages(t)
 	field := `name="skip" value="it"`
-	assert.Contains(t, getAs(t, s.h, "/de/study?run=1&skip=it", s.cookies).Body.String(), field, "a Today form carries the skips")
-	assert.Equal(t, "/de/study?run=1", s.startAll(), "Start all begins with none")
-	response := s.post("/study/run", url.Values{"skip": {"de"}})
-	assert.Equal(t, "/de/study?run=1", response.Header().Get("Location"), "even when the request carries skips")
-	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "skip": {"it"}})
-	assert.Equal(t, "/de/study?run=1&skip=it", location, "a redirect keeps the skips")
+	t.Run("a Today form carries the skips", func(t *testing.T) {
+		require.Contains(t, getAs(t, s.h, "/de/study?run=1&skip=it", s.cookies).Body.String(), field)
+	})
+	t.Run("Start all begins with none", func(t *testing.T) {
+		require.Equal(t, "/de/study?run=1", s.startAll())
+		response := s.post("/study/run", url.Values{"skip": {"de"}})
+		require.Equal(t, "/de/study?run=1", response.Header().Get("Location"), "even when the request carries skips")
+	})
+	t.Run("a redirect keeps the skips", func(t *testing.T) {
+		location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "skip": {"it"}})
+		require.Equal(t, "/de/study?run=1&skip=it", location)
+	})
 }
 
 func TestStudyRunDropsInvalidSkips(t *testing.T) {
 	s := withThreeLanguages(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
-	// Unknown, not studied (French) and not served (Latin) skips, and a repeat.
+	// Unknown, not studied (French) skips, and a repeat.
 	page := getAs(t, s.h, "/de/study?run=1&skip=zz&skip=fr&skip=la&skip=it&skip=it&skip=", s.cookies).Body.String()
-	assert.Contains(t, page, `<input type="hidden" name="skip" value="it"> <input type="hidden" name="skip" value="el">`, "only it is kept, once, before the skip being added")
+	assert.Equal(t, 1, strings.Count(page, `name="skip" value="it"`), "only it is kept, once")
+	assert.Equal(t, 1, strings.Count(page, `name="skip" value="el"`), "el is the skip being added")
 	for _, bad := range []string{"zz", "fr", "la"} {
 		assert.NotContains(t, page, `name="skip" value="`+bad+`"`)
 	}
@@ -295,4 +334,43 @@ func TestStudyRunDropsInvalidSkips(t *testing.T) {
 
 	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "skip": {"zz", "it", "fr"}})
 	assert.Equal(t, "/de/study?run=1&skip=it", location)
+}
+
+func TestStudyRunContinueReevaluatesFromTheCurrentState(t *testing.T) {
+	s := withThreeLanguages(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	handoff := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	require.Contains(t, handoff, "Next: Italiano")
+
+	t.Run("a status changed after the handoff", func(t *testing.T) {
+		s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}})
+		response := getAs(t, s.h, "/study/run/continue?from=de", s.cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		require.Equal(t, "/el/study?run=1", response.Header().Get("Location"), "Italian is Paused now, so Continue goes to Greek")
+	})
+	t.Run("skips are kept and a skip naming the language left is dropped", func(t *testing.T) {
+		response := getAs(t, s.h, "/study/run/continue?from=de&skip=el&skip=de", s.cookies)
+		require.Equal(t, "/study/run/done?skip=el", response.Header().Get("Location"))
+	})
+	t.Run("an unknown language", func(t *testing.T) {
+		require.Equal(t, http.StatusNotFound, getAs(t, s.h, "/study/run/continue?from=zz", s.cookies).Code)
+		require.Equal(t, http.StatusNotFound, getAs(t, s.h, "/study/run/continue", s.cookies).Code)
+	})
+}
+
+func TestStudyRunDropsASkipNamingTheLanguageShown(t *testing.T) {
+	s := withThreeLanguages(t)
+	page := getAs(t, s.h, "/de/study?run=1&skip=de&skip=it", s.cookies).Body.String()
+	assert.NotContains(t, page, `name="skip" value="de"`)
+	assert.Contains(t, page, `name="skip" value="it"`)
+	assert.Equal(t, "/de/study?run=1&skip=it", s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "skip": {"de", "it"}}))
+}
+
+func TestStudyRunSkippingEverythingLeavesStartAllToRestartWithNoSkips(t *testing.T) {
+	s := withThreeLanguages(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	done := getAs(t, s.h, "/de/study?run=1&skip=it&skip=el", s.cookies).Body.String()
+	require.Contains(t, done, "All done for today")
+	assert.Contains(t, s.overview(), `id="study-run-start"`, "skipped languages still have work left")
+	assert.Equal(t, "/it/study?run=1", s.startAll(), "Start all restarts with no skips")
 }
