@@ -229,6 +229,14 @@ func (h *contractHarness) StudyLanguageStatuses(owner string) (map[string]domain
 func (h *contractHarness) SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error {
 	return h.store.SetStudyLanguageStatus(context.Background(), owner, language, status, now)
 }
+
+func (h *contractHarness) StudyLanguagePriorities(owner string) (map[string]int, error) {
+	return h.store.StudyLanguagePriorities(context.Background(), owner)
+}
+
+func (h *contractHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
+	return h.store.SetStudyLanguagePriorities(context.Background(), owner, positions, now)
+}
 func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
 func (h *contractHarness) Positions() storecontract.PositionStore        { return h }
 func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { return h }

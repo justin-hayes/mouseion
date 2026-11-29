@@ -662,6 +662,8 @@ type Querier interface {
 	// cost follows the Books that hold the Idiom, not the Corpus. words are the distinct, lower-case component
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
+	// Every position the learner has placed; a language with none is not placed.
+	ListStudyLanguagePriorities(ctx context.Context, owner string) ([]ListStudyLanguagePrioritiesRow, error)
 	// Study status per study language (ADR 0145, spec #2958).
 	// Every status the learner has chosen; a language with no row is Acquiring.
 	ListStudyLanguageStatuses(ctx context.Context, owner string) ([]ListStudyLanguageStatusesRow, error)
@@ -916,6 +918,9 @@ type Querier interface {
 	// Records that a scan of the word found no unassessed candidate. A later scan
 	// replaces the time; a word that is not the owner's records nothing.
 	UpsertStudyFluencyScan(ctx context.Context, arg UpsertStudyFluencyScanParams) error
+	// Records one position. A language with no row gets one with the Acquiring
+	// status; an existing row keeps its status.
+	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
 	// Classical reading units and their Book association. Definitions are shared
 	// reference data upserted from reviewed application values; the association is
