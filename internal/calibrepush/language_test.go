@@ -9,6 +9,7 @@ import (
 func TestLanguageForCodeMapsBibliographicAndTerminologyForms(t *testing.T) {
 	for code, want := range map[string]string{
 		"deu": "de", "ger": "de", "ita": "it", "ell": "el", "gre": "el", "eng": "en",
+		"fra": "fr", "fre": "fr", "nld": "nl", "dut": "nl",
 	} {
 		got, ok := languageForCode(code)
 		assert.True(t, ok, code)
