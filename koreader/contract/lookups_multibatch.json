@@ -1,0 +1,98 @@
+{
+  "setup": [
+    {
+      "documents": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "title": "Faust",
+          "authors": "Johann Wolfgang von Goethe"
+        }
+      ],
+      "lookups": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "word": "Gelehrte",
+          "selection": "Gelehrte",
+          "context_before": "",
+          "context_after": "",
+          "looked_up_at": 1790000000
+        },
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "word": "Bemühn",
+          "selection": "Bemühn",
+          "context_before": "",
+          "context_after": "",
+          "looked_up_at": 1790000060
+        }
+      ]
+    },
+    {
+      "documents": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "title": "Faust",
+          "authors": "Johann Wolfgang von Goethe"
+        }
+      ],
+      "lookups": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "word": "Magister",
+          "selection": "Magister",
+          "context_before": "",
+          "context_after": "",
+          "looked_up_at": 1790000120
+        },
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "word": "Doktor",
+          "selection": "Doktor",
+          "context_before": "",
+          "context_after": "",
+          "looked_up_at": 1790000180
+        }
+      ]
+    }
+  ],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      }
+    ],
+    "lookups": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "word": "Magister",
+        "selection": "Magister",
+        "context_before": "",
+        "context_after": "",
+        "looked_up_at": 1790000120
+      },
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "word": "Doktor",
+        "selection": "Doktor",
+        "context_before": "",
+        "context_after": "",
+        "looked_up_at": 1790000180
+      },
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "word": "Jahr",
+        "selection": "Jahr",
+        "context_before": "",
+        "context_after": "",
+        "looked_up_at": 1790000240
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "accepted": 1,
+    "duplicates": 2
+  }
+}

@@ -11,10 +11,12 @@ import (
 )
 
 const getKosyncDocument = `-- name: GetKosyncDocument :one
-SELECT document_digest, progress, percentage, device, device_id, pushed_at
+SELECT document_digest, progress::text AS progress, percentage::float8 AS percentage,
+       device::text AS device, device_id::text AS device_id, pushed_at::timestamptz AS pushed_at
   FROM kosync_documents
  WHERE owner_id = $1
    AND document_digest = $2
+   AND pushed_at IS NOT NULL
 `
 
 type GetKosyncDocumentParams struct {
@@ -31,7 +33,8 @@ type GetKosyncDocumentRow struct {
 	PushedAt       time.Time
 }
 
-// The owner's last push for a Document digest.
+// The owner's last push for a Document digest. A document only the plugin
+// registered has no push and matches no row.
 func (q *Queries) GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error) {
 	row := q.db.QueryRow(ctx, getKosyncDocument, arg.Owner, arg.Document)
 	var i GetKosyncDocumentRow
@@ -46,11 +49,42 @@ func (q *Queries) GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentPa
 	return i, err
 }
 
+const registerKosyncDocument = `-- name: RegisterKosyncDocument :exec
+INSERT INTO kosync_documents (owner_id, document_digest, device_ref, title, authors)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (owner_id, document_digest) DO UPDATE
+   SET title = COALESCE(NULLIF(kosync_documents.title, ''), EXCLUDED.title),
+       authors = COALESCE(NULLIF(kosync_documents.authors, ''), EXCLUDED.authors)
+`
+
+type RegisterKosyncDocumentParams struct {
+	Owner     string
+	Document  string
+	DeviceRef string
+	Title     string
+	Authors   string
+}
+
+// Registers a document the KOReader plugin saw, without a push. A new row holds
+// the plugin's title and authors and the registering Device; an existing row
+// (pushed or not) keeps everything and takes the plugin's title or authors only
+// where kosync sent none.
+func (q *Queries) RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error {
+	_, err := q.db.Exec(ctx, registerKosyncDocument,
+		arg.Owner,
+		arg.Document,
+		arg.DeviceRef,
+		arg.Title,
+		arg.Authors,
+	)
+	return err
+}
+
 const upsertKosyncDocument = `-- name: UpsertKosyncDocument :exec
 
 INSERT INTO kosync_documents (owner_id, document_digest, progress, percentage, device, device_id, device_ref, pushed_at, title, authors, filename)
-VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11)
+VALUES ($1, $2, $3::text, $4::float8, $5::text, $6::text,
+        $7, $8::timestamptz, $9, $10, $11)
 ON CONFLICT (owner_id, document_digest) DO UPDATE
    SET progress = EXCLUDED.progress,
        percentage = EXCLUDED.percentage,

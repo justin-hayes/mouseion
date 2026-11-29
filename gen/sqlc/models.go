@@ -816,12 +816,12 @@ type KnownVocabulary struct {
 type KosyncDocument struct {
 	OwnerID        string
 	DocumentDigest string
-	Progress       string
-	Percentage     float64
-	Device         string
-	DeviceID       string
+	Progress       pgtype.Text
+	Percentage     pgtype.Float8
+	Device         pgtype.Text
+	DeviceID       pgtype.Text
 	DeviceRef      string
-	PushedAt       time.Time
+	PushedAt       pgtype.Timestamptz
 	Title          string
 	Authors        string
 	Filename       string
@@ -845,6 +845,19 @@ type LibraryFile struct {
 	ReceivedAt        time.Time
 	CalibreLibraryID  string
 	ContentRevisionID pgtype.UUID
+}
+
+type Lookup struct {
+	ID             string
+	OwnerID        string
+	DocumentDigest string
+	DeviceID       string
+	Word           string
+	Selection      string
+	ContextBefore  string
+	ContextAfter   string
+	LookedUpAt     time.Time
+	ReceivedAt     time.Time
 }
 
 type LsjSenseSummary struct {

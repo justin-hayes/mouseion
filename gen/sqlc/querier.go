@@ -264,7 +264,8 @@ type Querier interface {
 	// prepared-deck enrichment is resolved separately from its manifest keys.
 	GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error)
 	GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetExtractedUnitSnapshotIdentityParams) (GetExtractedUnitSnapshotIdentityRow, error)
-	// The owner's last push for a Document digest.
+	// The owner's last push for a Document digest. A document only the plugin
+	// registered has no push and matches no row.
 	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
 	// The Book's Reading position: its latest report by recorded time, the later
@@ -372,6 +373,11 @@ type Querier interface {
 	InsertDevice(ctx context.Context, arg InsertDeviceParams) (InsertDeviceRow, error)
 	// Links the digest to the Book. A digest already linked keeps its link.
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
+	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader
+	// plugin sends, keyed by Document digest. Every query is scoped to the owner.
+	// Stores one Lookup. The same owner, digest, word and looked-up time is a
+	// duplicate and stores nothing, so zero rows affected means a duplicate.
+	InsertLookup(ctx context.Context, arg InsertLookupParams) (int64, error)
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
@@ -380,7 +386,8 @@ type Querier interface {
 	InsertProcessingHistory(ctx context.Context, arg InsertProcessingHistoryParams) error
 	InsertProcessingHistoryWithoutCorpus(ctx context.Context, arg InsertProcessingHistoryWithoutCorpusParams) error
 	// Records the owner's stored push for the digest as a progress_sync Position
-	// report of the Book, at the time of the push.
+	// report of the Book, at the time of the push. A document only the plugin
+	// registered has no push and records nothing.
 	InsertProgressSyncReportFromPush(ctx context.Context, arg InsertProgressSyncReportFromPushParams) (int64, error)
 	// Finish appends one completion with no snapshot and no vocabulary counts
 	// (ADR 0136 §4). Every Finish is a new row, so a Book can be completed again.
@@ -435,6 +442,10 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
+	// The Lookups of the Book's linked digests with the sending Device's name,
+	// newest first. The caller asks for one row more than a page to know whether
+	// another page follows.
+	ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// Up to two distinct Books of the owner with a content revision, current or
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
@@ -686,7 +697,8 @@ type Querier interface {
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 	// sqlc has no way to share a fragment between queries short of a view, which
 	// needs a migration, so the three copies stay and must change together.
-	// The owner's undismissed pushed Documents with no link, newest push first,
+	// The owner's undismissed Documents (pushed or only registered by the plugin)
+	// with no link, newest push first, plugin-only ones after the pushed ones,
 	// with the metadata the push sent, the Device that pushed and how many of the
 	// owner's Books carry the digest in any content revision. A digest that two or
 	// more Books carry is ambiguous and is left out here; the ambiguity ticket
@@ -770,6 +782,11 @@ type Querier interface {
 	// the time of the last batch taken or declined, alone (a new row starts at the
 	// epoch).
 	RecordStudyBatchOffer(ctx context.Context, arg RecordStudyBatchOfferParams) error
+	// Registers a document the KOReader plugin saw, without a push. A new row holds
+	// the plugin's title and authors and the registering Device; an existing row
+	// (pushed or not) keeps everything and takes the plugin's title or authors only
+	// where kosync sent none.
+	RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error
 	// An Analysis update re-published the word's introducing occurrence in a new
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.

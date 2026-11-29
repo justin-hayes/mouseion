@@ -10,6 +10,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/webauth"
+	koreaderplugin "github.com/justin-hayes/mouseion/koreader"
 )
 
 const deviceRevokedNotice = "Device revoked. Its credential no longer works; add a new Device to sync again."
@@ -129,6 +130,21 @@ func (h *Handler) calibrePluginZip(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
+// koreaderPluginZip serves the KOReader plugin, packed from the files embedded
+// in the server so the download always matches the version it expects.
+func (h *Handler) koreaderPluginZip(w http.ResponseWriter, _ *http.Request) {
+	data, err := koreaderplugin.Zip()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+koreaderplugin.Filename+`"`)
+	if _, err := w.Write(data); err != nil {
+		log.Printf("mouseion: write KOReader plugin zip: %v", err)
+	}
+}
+
 // requestAddress is this server's address at path, over the scheme the
 // request arrived on.
 func requestAddress(r *http.Request, path string) string {
@@ -164,6 +180,7 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 	view.Devices = devices
 	view.CalibreLibraries = libraries
 	view.PluginVersion = webauth.CalibrePluginVersion
+	view.KoreaderPluginVersion = webauth.KoreaderPluginVersion
 	view.ReadingFeedAddress = opdsAddress(r)
 	if view.Unlinked, err = h.loadUnlinkedDocuments(r, u.ID); err != nil {
 		fail(w, err)

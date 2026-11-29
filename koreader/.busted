@@ -1,0 +1,7 @@
+return {
+    default = {
+        lpath = "./mouseion.koplugin/?.lua;./spec/?.lua",
+        ROOT = { "spec" },
+        pattern = "_spec",
+    },
+}

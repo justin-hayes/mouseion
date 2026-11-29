@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
@@ -53,6 +54,7 @@ func main() {
 		})
 	}
 	seedUnlinkedDocuments(store)
+	seedBookLookups(store)
 	seedChapterPosition(store)
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
@@ -63,7 +65,7 @@ func main() {
 	}
 	books := fixtureBooksStore{Store: store}
 	catalogueSync := fixtures.NewCatalogueSync(store)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore())}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -205,6 +207,29 @@ func seedUnlinkedDocuments(store *fixtures.Store) {
 		Device: "Kobo Libra", DeviceID: "kobo-1",
 		Metadata: domain.KosyncMetadata{Title: "ROUTE DIFFERS (German Edition)", Filename: "differs.epub"},
 	}, pushedAt.Add(-2*time.Hour))
+}
+
+// seedBookLookups gives the lemma-flag fixture Book 22 Lookups from a linked
+// Document, so Book detail shows a first page, a second page and the selection
+// emphasised in its context. No other fixture Book has any.
+func seedBookLookups(store *fixtures.Store) {
+	now := time.Now().UTC().Truncate(time.Second)
+	lookups := make([]domain.Lookup, 0, 22)
+	for i := range 22 {
+		lookups = append(lookups, domain.Lookup{
+			Word:          fmt.Sprintf("Wort%02d", i),
+			Selection:     fmt.Sprintf("Wörter%02d", i),
+			ContextBefore: "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch Theologie durchaus studiert, mit heißem Bemühn und",
+			ContextAfter:  "und bin so klug als wie zuvor.",
+			LookedUpAt:    now.Add(-time.Duration(i) * time.Hour),
+		})
+	}
+	// One Lookup with no selection shows its word in the context.
+	lookups[0].Selection = ""
+	lookups[0].Word = "Gelehrte"
+	// One Lookup's context is a single unbroken run, which must wrap.
+	lookups[1].ContextBefore = strings.Repeat("Donaudampfschifffahrt", 20)
+	store.SeedBookLookups(fixtures.OwnerID, fixtures.LemmaFlagBookID, "11111111111111111111111111111111", "Fixture Boox", lookups)
 }
 
 // chapterDocument is the Document digest of the analysed file of the fixture

@@ -3632,6 +3632,10 @@
       font-size: 0.8125rem;
     }
   }
+  .book-lookups {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
 @layer components {
   body:is(.corpus-shell, .reading-shell) :is(.vocabulary-action-link, .vocabulary-lemma-link) {

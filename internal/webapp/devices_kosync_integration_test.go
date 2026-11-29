@@ -67,6 +67,7 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 	// The outer mux of cmd/server: /kosync/ beside the session-authenticated web app.
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
+	h.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store))
 	h.Handle("/", web)
 
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")
@@ -110,6 +111,20 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 				assert.Equal(t, "application/json", response.Header().Get("Content-Type"))
 			})
 		}
+	})
+
+	t.Run("the plugin version endpoint takes the same credential and no session", func(t *testing.T) {
+		good := kosyncRequest(t, h, http.MethodGet, "/koreader/v1/plugin", username, key, "")
+		assert.Equal(t, http.StatusOK, good.Code)
+		assert.JSONEq(t, `{"expected_version":"`+webauth.KoreaderPluginVersion+`"}`, good.Body.String())
+		assert.Empty(t, good.Result().Cookies())
+
+		bad := kosyncRequest(t, h, http.MethodGet, "/koreader/v1/plugin", username, auth.DeviceKey("wrong"), "")
+		assert.Equal(t, http.StatusUnauthorized, bad.Code)
+		assert.JSONEq(t, kosyncUnauthorized, bad.Body.String())
+
+		anonymous := kosyncRequest(t, h, http.MethodGet, "/koreader/v1/plugin", "", "", "")
+		assert.Equal(t, http.StatusUnauthorized, anonymous.Code)
 	})
 
 	t.Run("a revoked Device is refused like an unknown one", func(t *testing.T) {

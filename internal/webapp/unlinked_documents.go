@@ -49,9 +49,12 @@ type UnlinkedDocumentRow struct {
 	Authors string
 	// Untitled is set when the push sent no title; the row then shows the
 	// shortened digest.
-	Untitled   bool
-	Percent    string
-	DeviceName string
+	Untitled bool
+	// HasPosition is false for a document only the KOReader plugin registered:
+	// nothing was pushed, so the row shows no position.
+	HasPosition bool
+	Percent     string
+	DeviceName  string
 	// PushedAt is the last push; Age is how long before the page was served.
 	PushedAt time.Time
 	Age      string
@@ -101,7 +104,8 @@ func unlinkedDocumentRow(document domain.UnlinkedDocument, now time.Time) Unlink
 	row := UnlinkedDocumentRow{
 		Digest: document.Digest, Heading: document.Title, ShortDigest: shortDigest(document.Digest),
 		Authors: document.Authors, Percent: fmt.Sprintf("%d%%", domain.ReadingPosition{Fraction: document.Percentage}.Percent()),
-		DeviceName: document.DeviceName, PushedAt: document.LastPushedAt, Age: positionAge(document.LastPushedAt, now),
+		HasPosition: document.HasPosition,
+		DeviceName:  document.DeviceName, PushedAt: document.LastPushedAt, Age: positionAge(document.LastPushedAt, now),
 	}
 	if row.Heading == "" {
 		row.Untitled = true

@@ -1,0 +1,107 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
+)
+
+// RecordLookups stores the batch's Lookups under the owner's Document digests
+// on behalf of the Device, in one transaction. A Lookup with the same digest,
+// word and looked-up time as one already stored is a duplicate and stores
+// nothing. The batch's documents are registered first, so a document seen only
+// through the plugin is listed as Unlinked. A Lookup of a digest the owner
+// dismissed is dropped and counted as accepted, so the plugin does not resend
+// it. Lookups need no Document link: they follow the digest, so unlinking moves
+// no data.
+func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID string, batch domain.LookupBatch, at time.Time) (receipt domain.LookupReceipt, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return domain.LookupReceipt{}, err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.Documents); err != nil {
+		return domain.LookupReceipt{}, err
+	}
+	dismissed := map[string]bool{}
+	for _, l := range batch.Lookups {
+		drop, err := digestDismissed(ctx, q, dismissed, ownerID, l.Digest)
+		if err != nil {
+			return domain.LookupReceipt{}, err
+		}
+		if drop {
+			receipt.Accepted++
+			continue
+		}
+		stored, err := q.InsertLookup(ctx, sqlcgen.InsertLookupParams{
+			Owner: ownerID, Document: l.Digest, Device: deviceID, Word: l.Word, Selection: l.Selection,
+			ContextBefore: l.ContextBefore, ContextAfter: l.ContextAfter, LookedUpAt: l.LookedUpAt, ReceivedAt: at,
+		})
+		if err != nil {
+			return domain.LookupReceipt{}, err
+		}
+		if stored == 0 {
+			receipt.Duplicates++
+		} else {
+			receipt.Accepted++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.LookupReceipt{}, err
+	}
+	return receipt, nil
+}
+
+// BookLookups lists the Lookups of the owner's Book's linked digests, newest
+// first: limit of them after skipping offset, and whether more follow.
+func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
+	rows, err := s.queries().ListBookLookups(ctx, sqlcgen.ListBookLookupsParams{Owner: ownerID, Book: bookID, RowLimit: limit + 1, RowOffset: offset})
+	if err != nil {
+		return domain.BookLookupsPage{}, err
+	}
+	page := domain.BookLookupsPage{More: len(rows) > limit}
+	if page.More {
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
+		page.Lookups = append(page.Lookups, domain.BookLookup{
+			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
+			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
+			DeviceName: row.DeviceName,
+		})
+	}
+	return page, nil
+}
+
+// registerPluginDocuments registers the batch's documents in digest order, so
+// two batches that overlap lock rows alike.
+func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, deviceID string, documents []domain.LookupDocument) error {
+	sorted := slices.SortedFunc(slices.Values(documents), func(a, b domain.LookupDocument) int { return strings.Compare(a.Digest, b.Digest) })
+	for _, document := range sorted {
+		if err := registerPluginDocument(ctx, q, owner, deviceID, document); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// digestDismissed reports whether the owner dismissed the digest, asking the
+// database once per digest and remembering the answer in cache.
+func digestDismissed(ctx context.Context, q *sqlcgen.Queries, cache map[string]bool, owner, digest string) (bool, error) {
+	if dismissed, known := cache[digest]; known {
+		return dismissed, nil
+	}
+	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: digest})
+	if err != nil {
+		return false, err
+	}
+	cache[digest] = dismissed
+	return dismissed, nil
+}

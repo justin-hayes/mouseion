@@ -234,6 +234,7 @@ func (h *contractHarness) Positions() storecontract.PositionStore        { retur
 func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { return h }
 func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
 func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
+func (h *contractHarness) Lookups() storecontract.LookupStore            { return h }
 
 func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)
@@ -507,4 +508,12 @@ func (h *contractHarness) ListAmbiguousDocuments(owner string) ([]domain.Ambiguo
 
 func (h *contractHarness) ResolveAmbiguousDocument(owner, digest, bookID string) error {
 	return h.store.ResolveAmbiguousDocument(context.Background(), owner, digest, bookID)
+}
+
+func (h *contractHarness) RecordLookups(owner, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, error) {
+	return h.store.RecordLookups(context.Background(), owner, deviceID, batch, at)
+}
+
+func (h *contractHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
+	return h.store.BookLookups(context.Background(), owner, bookID, offset, limit)
 }

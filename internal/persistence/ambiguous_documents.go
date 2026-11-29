@@ -29,7 +29,7 @@ func (s *PostgresStore) ListAmbiguousDocuments(ctx context.Context, owner string
 		var document domain.AmbiguousDocument
 		document.UnlinkedDocument = domain.UnlinkedDocument{
 			Digest: row.DocumentDigest, Title: row.Title, Authors: row.Authors, Filename: row.Filename,
-			Percentage: row.Percentage, Device: row.Device, DeviceName: row.DeviceName, LastPushedAt: row.PushedAt,
+			Percentage: row.Percentage, Device: row.Device, DeviceName: row.DeviceName, LastPushedAt: row.PushedAt.Time, HasPosition: row.HasPosition,
 		}
 		document.Candidates = []domain.AmbiguousCandidate{candidate}
 		documents = append(documents, document)

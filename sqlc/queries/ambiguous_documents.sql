@@ -12,8 +12,9 @@
 -- name: ListAmbiguousDocumentCandidates :many
 -- The owner's undismissed, unlinked pushed digests that several Books carry,
 -- one row per carrying Book, newest push first.
-SELECT k.document_digest, k.title, k.authors, k.filename, k.percentage, k.device,
-       d.name AS device_name, k.pushed_at,
+SELECT k.document_digest, k.title, k.authors, k.filename,
+       COALESCE(k.percentage, 0)::float8 AS percentage, COALESCE(k.device, '')::text AS device,
+       d.name AS device_name, k.pushed_at, (k.pushed_at IS NOT NULL)::boolean AS has_position,
        b.id::text AS book_id, b.title AS book_title
   FROM kosync_documents k
   JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
@@ -32,7 +33,7 @@ SELECT k.document_digest, k.title, k.authors, k.filename, k.percentage, k.device
    AND NOT EXISTS (
        SELECT 1 FROM document_links l
         WHERE l.owner_id = k.owner_id AND l.document_digest = k.document_digest)
- ORDER BY k.pushed_at DESC, k.document_digest, b.title, b.id;
+ ORDER BY k.pushed_at DESC NULLS LAST, k.document_digest, b.title, b.id;
 
 -- name: CountDigestCarryingBooks :one
 -- How many of the owner's Books carry the digest, and whether the chosen Book

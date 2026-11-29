@@ -26,6 +26,7 @@ jobs:
       build: ${{ steps.classify.outputs.build }}
       go: ${{ steps.classify.outputs.go }}
       python: ${{ steps.classify.outputs.python }}
+      lua: ${{ steps.classify.outputs.lua }}
       generated: ${{ steps.classify.outputs.generated }}
       frontend: ${{ steps.classify.outputs.frontend }}
       browser: ${{ steps.classify.outputs.browser }}
@@ -252,6 +253,45 @@ jobs:
           tar -xzf "$RUNNER_TEMP/golangci-lint-2.14.0-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/golangci-lint-2.14.0-linux-amd64:$PATH"
           make lint-go
+
+  # The KOReader plugin is plain Lua, so its linter and tests need only a
+  # LuaJIT 2.1 and the pinned rocks: no uv, Go, or database.
+  koreader-plugin:
+    name: KOReader plugin lint and test
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.lua == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # A commit on LuaJIT's v2.1 branch; keep it equal to the Makefile's.
+      KOREADER_LUAJIT_COMMIT: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+
+    steps:
+      - name: Fail when change detection failed
+        if: needs.changes.result != 'success'
+        run: exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # hererocks builds LuaJIT 2.1 and LuaRocks into one directory, the same
+      # runtime KOReader ships. LuaJIT has no 2.1 release tags (it rolls on
+      # branch v2.1), so both are pinned to Git refs: a fixed v2.1 commit and
+      # the LuaRocks v3.12.2 tag. The rocks are pinned to the versions the
+      # Makefile's koreader-plugin-check target asks for.
+      - name: Install LuaJIT, busted, and luacheck
+        run: |
+          pipx run --spec hererocks==0.25.1 hererocks "$RUNNER_TEMP/lua" -j @$KOREADER_LUAJIT_COMMIT -r @v3.12.2
+          export PATH="$RUNNER_TEMP/lua/bin:$PATH"
+          luarocks install busted 2.3.0-1
+          luarocks install luacheck 1.2.0-1
+          luarocks install dkjson 2.8-1
+          echo "$RUNNER_TEMP/lua/bin" >> "$GITHUB_PATH"
+
+      - name: KOReader plugin lint and test
+        run: make koreader-plugin-check
 
   integration:
     name: Integration tests

@@ -29,6 +29,8 @@ type bookDetailView struct {
 	// Pushed names the Calibre library that pushed the Book and when. It is nil
 	// for a Book that was never pushed.
 	Pushed *domain.BookPushProvenance
+	// Lookups is one page of the Book's Lookups; empty when it has none.
+	Lookups bookLookupsView
 	// Now is the time a device position's age counts from.
 	Now time.Time
 }
@@ -67,6 +69,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 			view.Pushed = &provenance
 		}
 	}
+	view.Lookups = h.loadBookLookups(r, owner.ID, detail.Book.ID)
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

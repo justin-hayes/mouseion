@@ -124,6 +124,7 @@ func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore     { retur
 func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
 func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
 func (h *postgresHarness) Seeds() storecontract.Seeder                   { return h }
+func (h *postgresHarness) Lookups() storecontract.LookupStore            { return h }
 
 func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
 	return h.store.BrowseCatalogueEntries(h.ctx, owner, connectionID, query)
@@ -615,4 +616,12 @@ func (h *postgresHarness) ListAmbiguousDocuments(owner string) ([]domain.Ambiguo
 
 func (h *postgresHarness) ResolveAmbiguousDocument(owner, digest, bookID string) error {
 	return h.store.ResolveAmbiguousDocument(h.ctx, owner, digest, bookID)
+}
+
+func (h *postgresHarness) RecordLookups(owner, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, error) {
+	return h.store.RecordLookups(h.ctx, owner, deviceID, batch, at)
+}
+
+func (h *postgresHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
+	return h.store.BookLookups(h.ctx, owner, bookID, offset, limit)
 }
