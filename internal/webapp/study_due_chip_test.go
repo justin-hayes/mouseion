@@ -50,6 +50,18 @@ func TestPagesKeepServingWhenTheDueCountCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestStudyOverviewKeepsItsRowsWhenTheDueCountCannotBeRead(t *testing.T) {
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
+	})
+	response := getAs(t, h, "/study", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `href="/de/study"`)
+	assert.Contains(t, page, "Reviews due unavailable")
+	assert.NotContains(t, page, "Done")
+}
+
 // dueCountSpy counts the grouped due reads and the per-language ones.
 type dueCountSpy struct {
 	StudyStore
@@ -95,8 +107,8 @@ func TestTodayChipTakesItsOwnCountForItsLanguage(t *testing.T) {
 		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
 	})
 	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
-	assert.Equal(t, 1, grouped)
-	assert.Equal(t, []string{"de"}, languages, "Today reads its own count once; the chip reuses it")
+	assert.Equal(t, 1, grouped, "Today and the chip share the render's one grouped read")
+	assert.Empty(t, languages, "Today takes its count from the grouped read")
 }
 
 func languageOption(language string) activeStudyLanguageOption {
@@ -109,13 +121,33 @@ func TestShellDueTotalSumsServedLanguages(t *testing.T) {
 	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
 	view := &shellView{
 		Options: []activeStudyLanguageOption{languageOption("de"), languageOption("it"), languageOption("xx")},
-		dueLoader: func(context.Context) (map[string]int, error) {
+		due: dueRead{load: func(context.Context, time.Time) (map[string]int, error) {
 			return map[string]int{"de": 5, "it": 2, "xx": 9}, nil
-		},
+		}},
 	}
 	assert.Equal(t, 7, view.studyDue(t.Context()), "a language Study does not serve is left out")
 	view.setStudyDue("de", 1)
 	assert.Equal(t, 3, view.studyDue(t.Context()), "a page's own count replaces its language's figure")
+}
+
+func TestShellDueTotalAfterAFailedGroupedRead(t *testing.T) {
+	failing := func() *shellView {
+		return &shellView{due: dueRead{load: func(context.Context, time.Time) (map[string]int, error) {
+			return nil, errors.New("due count unavailable")
+		}}}
+	}
+	t.Run("a known page count is kept when it is the only served language", func(t *testing.T) {
+		view := failing()
+		view.Options = []activeStudyLanguageOption{languageOption("de")}
+		view.setStudyDue("de", 4)
+		assert.Equal(t, 4, view.studyDue(t.Context()))
+	})
+	t.Run("the chip is hidden while another served language is unknown", func(t *testing.T) {
+		view := failing()
+		view.Options = []activeStudyLanguageOption{languageOption("de"), languageOption("it")}
+		view.setStudyDue("de", 4)
+		assert.Zero(t, view.studyDue(t.Context()))
+	})
 }
 
 func TestNavigationContextForTitle(t *testing.T) {

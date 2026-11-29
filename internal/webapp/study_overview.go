@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"cmp"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -21,6 +22,9 @@ type studyOverviewRow struct {
 	Available bool
 	// Due is the reviews still due today; zero is Done.
 	Due int
+	// DueUnavailable is true when the due count could not be read: the row
+	// keeps its link and says so instead of a count.
+	DueUnavailable bool
 	// BatchesLeft is the New-word batches the cap and the backlog brake still
 	// allow in the language today, less those taken or declined; zero is "None
 	// today".
@@ -38,17 +42,18 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	now := h.now()
 	due, err := shell.dueCounts(r.Context())
 	if err != nil {
-		fail(w, err)
-		return
+		// A degraded capability, not a failed page: the rows and links stay.
+		log.Printf("mouseion: count study reviews due: %v", err)
 	}
 	rows := make([]studyOverviewRow, 0, len(options))
 	for _, option := range options {
 		available := study.Available(option.Language)
 		row := studyOverviewRow{Language: option.Language, Label: studyOverviewLabel(option), Available: available}
 		if available {
-			row.Due = due[option.Language]
-			if row.BatchesLeft, err = h.studyOverviewBatchesLeft(r, owner, option.Language, now); err != nil {
-				fail(w, err)
+			row.Due, row.DueUnavailable = due[option.Language], err != nil
+			var batchesErr error
+			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, now); batchesErr != nil {
+				fail(w, batchesErr)
 				return
 			}
 		}
@@ -92,9 +97,13 @@ func studyOverviewBatches(left int) string {
 	}
 }
 
-// studyOverviewDue is a served language's status: its count, or Done.
-func studyOverviewDue(due int) string {
-	switch due {
+// studyOverviewDue is a served language's status: its count, Done, or that the
+// count is unavailable.
+func studyOverviewDue(row studyOverviewRow) string {
+	if row.DueUnavailable {
+		return "Reviews due unavailable"
+	}
+	switch due := row.Due; due {
 	case 0:
 		return "Done"
 	case 1:

@@ -1,12 +1,4 @@
-import { expect, Page, test } from '../support/test';
-
-async function signIn(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('Username').fill('fixture-learner');
-  await page.getByLabel('Password').fill('fixture-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/reading/);
-}
+import { expect, signIn, test } from '../support/test';
 
 test.describe('Study tab opens the Study overview', () => {
   test('lists both languages and follows a row to its Today', async ({ page }) => {

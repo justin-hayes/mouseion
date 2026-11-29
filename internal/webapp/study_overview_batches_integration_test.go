@@ -3,11 +3,13 @@
 package webapp
 
 import (
+	"fmt"
 	"net/url"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func (s *studyHarness) overviewDeRow() string {
@@ -63,11 +65,13 @@ func TestStudyOverviewShowsBatchesLeftUnderEachBrakeThreshold(t *testing.T) {
 		{150, "None today"},
 	}
 	for _, tc := range cases {
-		s := newStudyHarness(t)
-		s.preparedTwelve()
-		s.clock.Set(berlinTime(t, 25, 9, 0))
-		s.seedReviews(tc.reviews, berlinTime(t, 26, 9, 0))
-		assert.Contains(t, s.overviewDeRow(), tc.want, "%d forecast reviews", tc.reviews)
+		t.Run(fmt.Sprintf("%d forecast reviews", tc.reviews), func(t *testing.T) {
+			s := newStudyHarness(t)
+			s.preparedTwelve()
+			s.clock.Set(berlinTime(t, 25, 9, 0))
+			s.seedReviews(tc.reviews, berlinTime(t, 26, 9, 0))
+			require.Contains(t, s.overviewDeRow(), tc.want)
+		})
 	}
 }
 

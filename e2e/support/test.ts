@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 
 async function availableLoopbackPort(): Promise<number> {
   const server = net.createServer();
@@ -91,7 +91,7 @@ export const test = base.extend<{}, { fixtureServer: WorkerFixtureServer }>({
         const binary = process.env.MOUSEION_FIXTURE_BIN;
         activeProcess = spawn(binary ?? 'go', binary ? [] : ['run', '../cmd/fixtureserver'], {
           cwd: process.cwd(),
-          env: { ...process.env, MOUSEION_FIXTURE_ADDR: addr, ...(file.endsWith('study-fluency.spec.ts') ? { MOUSEION_FIXTURE_STUDY_FLUENCY: '1' } : {}), ...(file.endsWith('study-due-chip.spec.ts') ? { MOUSEION_FIXTURE_STUDY_DUE: '12' } : {}) },
+          env: { ...process.env, MOUSEION_FIXTURE_ADDR: addr, ...(file.endsWith('study-fluency.spec.ts') ? { MOUSEION_FIXTURE_STUDY_FLUENCY: '1' } : {}), ...(file.endsWith('study-due-chip.spec.ts') ? { MOUSEION_FIXTURE_STUDY_DUE: '12', MOUSEION_FIXTURE_STUDY_DUE_IT: '5' } : {}) },
           stdio: ['ignore', 'ignore', 'inherit'],
           detached: true,
         });
@@ -116,3 +116,12 @@ export const test = base.extend<{}, { fixtureServer: WorkerFixtureServer }>({
 });
 
 export { expect };
+
+// signIn signs the fixture learner in and waits for the Reading page.
+export async function signIn(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('fixture-learner');
+  await page.getByLabel('Password').fill('fixture-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/reading/);
+}

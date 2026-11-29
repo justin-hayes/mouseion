@@ -53,8 +53,13 @@ func (s *Store) ListStudyProgress(_ context.Context, owner, language string) ([]
 // the day before now and were not answered since, for a browser fixture that
 // needs a due count.
 func (s *Store) SeedDueStudyReviews(owner string, count int, now time.Time) {
+	s.SeedDueStudyReviewsIn(owner, "de", count, now)
+}
+
+// SeedDueStudyReviewsIn is SeedDueStudyReviews for a language.
+func (s *Store) SeedDueStudyReviewsIn(owner, language string, count int, now time.Time) {
 	for i := range count {
-		identity := domain.StudyItem{Language: "de", CanonicalLemma: fmt.Sprintf("fixture-due-%d", i), UPOS: "NOUN"}
+		identity := domain.StudyItem{Language: language, CanonicalLemma: fmt.Sprintf("fixture-due-%d", i), UPOS: "NOUN"}
 		id := s.SeedMatureStudyWord(owner, identity, domain.StudyMaterialReadyContent{
 			BookID: BookID, AnalysisRunID: ResultRunID, CorpusID: "fixture-corpus",
 			SentenceOrdinal: 1, TokenOrdinal: 1, Sentence: "Hier steht ein Wort.", TargetWord: "Wort",

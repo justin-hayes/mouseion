@@ -50,8 +50,8 @@ introduced. The pilot runs for about eight weeks on German.
 
 ## The Study overview
 
-`/study` lists every study language the learner has, in language-name order,
-each a link to that language's Today at `/{language}/study`. A row shows the
+`/study` lists every study language the learner has, in language-name order for
+now, each a link to that language's Today at `/{language}/study`. A row shows the
 reviews still due today in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows), or **Done** when none are. A language Study does
 not serve yet comes last, with no count and no link, marked "Study not
@@ -59,6 +59,10 @@ available yet". A served row also shows the New-word batches still on offer
 today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
 it, and before the reviews are finished it is the figure on offer after them.
+Until Study status and priority arrive, every language behaves as Acquiring and
+the order is by name; then the overview follows the order and status in the
+Study glossary entry. When the due counts cannot be read, the rows and links
+stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
 

@@ -182,9 +182,11 @@ func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
 	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
 
 	for _, path := range []string{"/de/reading", "/it/reading", "/study"} {
-		count, ok := dueChip(t, getAs(t, s.h, path, s.cookies).Body.String())
-		require.True(t, ok, path)
-		assert.Equal(t, 4, count, "%s: the total across languages, whichever page is open", path)
+		t.Run(path, func(t *testing.T) {
+			count, ok := dueChip(t, getAs(t, s.h, path, s.cookies).Body.String())
+			require.True(t, ok)
+			require.Equal(t, 4, count, "the total across languages, whichever page is open")
+		})
 	}
 
 	// On a language's Today, that language's part is Today's reconciled count;
@@ -214,4 +216,20 @@ func TestStudyDueChipFollowsTodayAfterAContextReportedYesterday(t *testing.T) {
 	// Today then counts, the chip counts.
 	s.clock.Set(berlinTime(t, 27, 9, 0))
 	s.assertChipIsTodaysCount("the next Study day")
+}
+
+func TestStudyDueChipOnTodayAfterAnAnswerIsTodaysCountPlusTheOtherLanguages(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	s.seedWord("it", "casa", "review", s.clock.Now().Add(-time.Hour), nil)
+	s.seedWord("it", "gatto", "review", s.clock.Now().Add(-time.Hour), nil)
+	s.grade(s.currentCard(), "got-it")
+
+	today := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	remaining := todayRemaining(t, today)
+	require.Equal(t, 1, remaining, "one of the two German reviews is left")
+	count, ok := dueChip(t, today)
+	require.True(t, ok)
+	assert.Equal(t, remaining+2, count, "Today's reconciled remaining count plus Italian's grouped count")
 }
