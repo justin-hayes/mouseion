@@ -12,59 +12,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const bookHasLibraryFileSHA256 = `-- name: BookHasLibraryFileSHA256 :one
-SELECT EXISTS (SELECT 1 FROM library_files
-                WHERE owner_id = $1 AND book_id = $2 AND sha256 = $3)
+const deleteCurrentLibraryFile = `-- name: DeleteCurrentLibraryFile :one
+DELETE FROM library_files
+ WHERE owner_id = $1 AND book_id = $2 AND state = 'current'
+RETURNING sha256
 `
 
-type BookHasLibraryFileSHA256Params struct {
-	Owner  string
-	Book   string
-	Sha256 string
-}
-
-// Whether the Book's current or pending Library file is the SHA-256.
-func (q *Queries) BookHasLibraryFileSHA256(ctx context.Context, arg BookHasLibraryFileSHA256Params) (bool, error) {
-	row := q.db.QueryRow(ctx, bookHasLibraryFileSHA256, arg.Owner, arg.Book, arg.Sha256)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const bookHasPendingLibraryFile = `-- name: BookHasPendingLibraryFile :one
-SELECT EXISTS (SELECT 1 FROM library_files
-                WHERE owner_id = $1 AND book_id = $2 AND state = 'pending')
-`
-
-type BookHasPendingLibraryFileParams struct {
+type DeleteCurrentLibraryFileParams struct {
 	Owner string
 	Book  string
 }
 
-func (q *Queries) BookHasPendingLibraryFile(ctx context.Context, arg BookHasPendingLibraryFileParams) (bool, error) {
-	row := q.db.QueryRow(ctx, bookHasPendingLibraryFile, arg.Owner, arg.Book)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const deleteCurrentLibraryFileOfPending = `-- name: DeleteCurrentLibraryFileOfPending :one
-DELETE FROM library_files superseded
- WHERE superseded.owner_id = $1 AND superseded.state = 'current'
-   AND superseded.book_id = (SELECT pending.book_id FROM library_files pending WHERE pending.owner_id = $1 AND pending.id = $2 AND pending.state = 'pending')
-RETURNING sha256
-`
-
-type DeleteCurrentLibraryFileOfPendingParams struct {
-	Owner string
-	ID    string
-}
-
-// Drops the current Library file row of the Book the pending file belongs to,
-// which the pending file is about to replace. The content revision it names is
-// not touched.
-func (q *Queries) DeleteCurrentLibraryFileOfPending(ctx context.Context, arg DeleteCurrentLibraryFileOfPendingParams) (string, error) {
-	row := q.db.QueryRow(ctx, deleteCurrentLibraryFileOfPending, arg.Owner, arg.ID)
+// Drops the Book's current Library file row, which the file just imported is
+// about to replace. The content revision it names is not touched.
+func (q *Queries) DeleteCurrentLibraryFile(ctx context.Context, arg DeleteCurrentLibraryFileParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteCurrentLibraryFile, arg.Owner, arg.Book)
 	var sha256 string
 	err := row.Scan(&sha256)
 	return sha256, err
@@ -87,6 +49,28 @@ func (q *Queries) DeletePendingLibraryFile(ctx context.Context, arg DeletePendin
 	var sha256 string
 	err := row.Scan(&sha256)
 	return sha256, err
+}
+
+const getBookLibraryFileStateBySHA256 = `-- name: GetBookLibraryFileStateBySHA256 :one
+SELECT state
+  FROM library_files
+ WHERE owner_id = $1 AND book_id = $2 AND sha256 = $3
+ ORDER BY state
+ LIMIT 1
+`
+
+type GetBookLibraryFileStateBySHA256Params struct {
+	Owner  string
+	Book   string
+	Sha256 string
+}
+
+// Whether the Book's current or pending Library file is the SHA-256, and which.
+func (q *Queries) GetBookLibraryFileStateBySHA256(ctx context.Context, arg GetBookLibraryFileStateBySHA256Params) (string, error) {
+	row := q.db.QueryRow(ctx, getBookLibraryFileStateBySHA256, arg.Owner, arg.Book, arg.Sha256)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const getBookPushProvenance = `-- name: GetBookPushProvenance :one
@@ -213,6 +197,39 @@ func (q *Queries) InsertCalibreBookAlias(ctx context.Context, arg InsertCalibreB
 	return err
 }
 
+const insertCurrentLibraryFile = `-- name: InsertCurrentLibraryFile :exec
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, calibre_library_id, content_revision_id)
+VALUES ($1, $2, 'current', $3, $4, $5,
+        $6, $7, $8)
+`
+
+type InsertCurrentLibraryFileParams struct {
+	Owner          string
+	Book           string
+	Sha256         string
+	DocumentDigest string
+	SizeBytes      int64
+	ReceivedAt     time.Time
+	CalibreLibrary string
+	Revision       pgtype.UUID
+}
+
+// Records an imported file as the Book's current Library file when a newer
+// push replaced its pending row during the import.
+func (q *Queries) InsertCurrentLibraryFile(ctx context.Context, arg InsertCurrentLibraryFileParams) error {
+	_, err := q.db.Exec(ctx, insertCurrentLibraryFile,
+		arg.Owner,
+		arg.Book,
+		arg.Sha256,
+		arg.DocumentDigest,
+		arg.SizeBytes,
+		arg.ReceivedAt,
+		arg.CalibreLibrary,
+		arg.Revision,
+	)
+	return err
+}
+
 const insertPendingLibraryFile = `-- name: InsertPendingLibraryFile :one
 INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id)
 VALUES ($1, $2, 'pending', $3, $4, $5, $6)
@@ -256,19 +273,25 @@ func (q *Queries) LibraryFileSHA256Referenced(ctx context.Context, sha256 string
 const promoteLibraryFile = `-- name: PromoteLibraryFile :execrows
 UPDATE library_files
    SET state = 'current', content_revision_id = $1
- WHERE owner_id = $2 AND id = $3 AND state = 'pending'
+ WHERE owner_id = $2 AND book_id = $3 AND id = $4 AND state = 'pending'
 `
 
 type PromoteLibraryFileParams struct {
 	Revision pgtype.UUID
 	Owner    string
+	Book     string
 	ID       string
 }
 
 // Makes the Book's pending Library file current, recording the content revision
-// imported from it. A file already current matches nothing.
+// imported from it. A file already current, or replaced, matches nothing.
 func (q *Queries) PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error) {
-	result, err := q.db.Exec(ctx, promoteLibraryFile, arg.Revision, arg.Owner, arg.ID)
+	result, err := q.db.Exec(ctx, promoteLibraryFile,
+		arg.Revision,
+		arg.Owner,
+		arg.Book,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

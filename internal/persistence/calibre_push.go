@@ -25,7 +25,8 @@ const calibrePushLockSalt = 471
 // push refreshes title, author, language and provenance and restores a removed
 // Book as To Read (as Read when sent as read), leaving a Book in Reading where
 // it is. A file that is not the Book's current or pending Library file becomes
-// its pending one, replacing any pending file already there.
+// its pending one, replacing any pending file already there; pushing back the
+// current file cancels a pending one.
 func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.CalibrePushBook) (result domain.CalibrePushResult, err error) {
 	owner, uuid := strings.TrimSpace(push.OwnerID), strings.TrimSpace(push.CalibreUUID)
 	if owner == "" || uuid == "" || push.CalibreLibraryID == "" || push.Language == "" || push.File.SHA256 == "" {
@@ -109,16 +110,11 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 // already names. Disposition and Current reading are written only for a
 // removed Book, which returns as To Read, or as Read when sent as read.
 func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
-	sameFile, err := q.BookHasLibraryFileSHA256(ctx, sqlcgen.BookHasLibraryFileSHA256Params{Owner: owner, Book: bookID, Sha256: push.File.SHA256})
+	files, err := applyPushedLibraryFile(ctx, q, owner, bookID, push)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	superseded := ""
-	if !sameFile {
-		if superseded, err = replacePendingLibraryFile(ctx, q, owner, bookID, push); err != nil {
-			return domain.CalibrePushResult{}, err
-		}
-	}
+	sameFile, superseded, cancelled := files.sameFile, files.superseded, files.cancelled
 	current, err := q.GetBookMetadata(ctx, sqlcgen.GetBookMetadataParams{OwnerID: owner, ID: bookID})
 	if err != nil {
 		return domain.CalibrePushResult{}, missing(err)
@@ -138,7 +134,7 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	changed = changed || moved
+	changed = changed || moved || cancelled
 	outcome := domain.CalibrePushUnchanged
 	switch {
 	case restored:
@@ -166,6 +162,49 @@ func replacePendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, b
 		return "", err
 	}
 	return replaced, nil
+}
+
+// pushedLibraryFile is what a push of a known Book did to its Library files.
+type pushedLibraryFile struct {
+	// sameFile reports a file that is already the Book's current or pending one.
+	sameFile bool
+	// cancelled reports a pending file the current file pushed back dropped.
+	cancelled bool
+	// superseded is the SHA-256 of a pending file the push dropped, or "".
+	superseded string
+}
+
+// applyPushedLibraryFile makes a new file the Book's pending Library file, and
+// lets the current file pushed back cancel a pending newer one.
+func applyPushedLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (pushedLibraryFile, error) {
+	state, err := q.GetBookLibraryFileStateBySHA256(ctx, sqlcgen.GetBookLibraryFileStateBySHA256Params{Owner: owner, Book: bookID, Sha256: push.File.SHA256})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		superseded, err := replacePendingLibraryFile(ctx, q, owner, bookID, push)
+		return pushedLibraryFile{superseded: superseded}, err
+	case err != nil:
+		return pushedLibraryFile{}, err
+	case state == libraryFileCurrent:
+		superseded, cancelled, err := cancelPendingLibraryFile(ctx, q, owner, bookID)
+		return pushedLibraryFile{sameFile: true, cancelled: cancelled, superseded: superseded}, err
+	}
+	return pushedLibraryFile{sameFile: true}, nil
+}
+
+// libraryFileCurrent is the state of the Library file a Book was last prepared from.
+const libraryFileCurrent = "current"
+
+// cancelPendingLibraryFile drops the Book's pending Library file, reporting its
+// SHA-256 for deletion and whether there was one.
+func cancelPendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (string, bool, error) {
+	cancelled, err := q.DeletePendingLibraryFile(ctx, sqlcgen.DeletePendingLibraryFileParams{Owner: owner, Book: bookID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return cancelled, true, nil
 }
 
 // updateCalibreBookMetadata makes Calibre's title, author and language the Book's.
@@ -249,30 +288,36 @@ func (s *PostgresStore) GetPendingLibraryFile(ctx context.Context, owner, bookID
 	}, nil
 }
 
-// CompleteLibraryFile makes a pending Library file current and records the
-// content revision imported from it, replacing the Book's previous current
-// file. It returns the replaced file's SHA-256, or "" when there was none; the
-// caller deletes those bytes once no Library file row references them. The
+// CompleteLibraryFile makes the Library file the worker imported the Book's
+// current one, recording the content revision imported from it and replacing
+// the Book's previous current file. A newer push may have replaced the file's
+// pending row during the import; the imported file still becomes current, and
+// the newer pending file stays for the worker to import next. It returns the
+// replaced current file's SHA-256, or "" when there was none; the caller
+// deletes those bytes once no Library file row references them. The
 // superseded content revision is not touched, so it keeps its Document digest.
-// A file that is not pending is domain.ErrNotFound, so a completion that
-// changed nothing is never mistaken for one that worked.
-func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, fileID, revisionID string) (superseded string, err error) {
+func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	superseded, err = q.DeleteCurrentLibraryFileOfPending(ctx, sqlcgen.DeleteCurrentLibraryFileOfPendingParams{Owner: owner, ID: fileID})
+	superseded, err = q.DeleteCurrentLibraryFile(ctx, sqlcgen.DeleteCurrentLibraryFileParams{Owner: owner, Book: bookID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
-	rows, err := q.PromoteLibraryFile(ctx, sqlcgen.PromoteLibraryFileParams{Owner: owner, ID: fileID, Revision: uuidArg(revisionID)})
+	rows, err := q.PromoteLibraryFile(ctx, sqlcgen.PromoteLibraryFileParams{Owner: owner, Book: bookID, ID: file.ID, Revision: uuidArg(revisionID)})
 	if err != nil {
 		return "", err
 	}
 	if rows == 0 {
-		return "", domain.ErrNotFound
+		if err := q.InsertCurrentLibraryFile(ctx, sqlcgen.InsertCurrentLibraryFileParams{
+			Owner: owner, Book: bookID, Sha256: file.SHA256, DocumentDigest: file.DocumentDigest, SizeBytes: file.Size,
+			ReceivedAt: file.ReceivedAt, CalibreLibrary: file.CalibreLibraryID, Revision: uuidArg(revisionID),
+		}); err != nil {
+			return "", err
+		}
 	}
 	return superseded, tx.Commit(ctx)
 }

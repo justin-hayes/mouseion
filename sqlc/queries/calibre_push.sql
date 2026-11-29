@@ -29,25 +29,26 @@ DELETE FROM library_files
  WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending'
 RETURNING sha256;
 
--- name: BookHasPendingLibraryFile :one
-SELECT EXISTS (SELECT 1 FROM library_files
-                WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending');
-
--- name: DeleteCurrentLibraryFileOfPending :one
--- Drops the current Library file row of the Book the pending file belongs to,
--- which the pending file is about to replace. The content revision it names is
--- not touched.
-DELETE FROM library_files superseded
- WHERE superseded.owner_id = sqlc.arg('owner') AND superseded.state = 'current'
-   AND superseded.book_id = (SELECT pending.book_id FROM library_files pending WHERE pending.owner_id = sqlc.arg('owner') AND pending.id = sqlc.arg('id') AND pending.state = 'pending')
+-- name: DeleteCurrentLibraryFile :one
+-- Drops the Book's current Library file row, which the file just imported is
+-- about to replace. The content revision it names is not touched.
+DELETE FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'current'
 RETURNING sha256;
+
+-- name: InsertCurrentLibraryFile :exec
+-- Records an imported file as the Book's current Library file when a newer
+-- push replaced its pending row during the import.
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, calibre_library_id, content_revision_id)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
+        sqlc.arg('received_at'), sqlc.arg('calibre_library'), sqlc.arg('revision'));
 
 -- name: PromoteLibraryFile :execrows
 -- Makes the Book's pending Library file current, recording the content revision
--- imported from it. A file already current matches nothing.
+-- imported from it. A file already current, or replaced, matches nothing.
 UPDATE library_files
    SET state = 'current', content_revision_id = sqlc.arg('revision')
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND state = 'pending';
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND id = sqlc.arg('id') AND state = 'pending';
 
 -- name: UpsertBookPushProvenance :exec
 INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id, pushed_at)
@@ -65,10 +66,13 @@ UPDATE calibre_libraries
    SET last_push_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
--- name: BookHasLibraryFileSHA256 :one
--- Whether the Book's current or pending Library file is the SHA-256.
-SELECT EXISTS (SELECT 1 FROM library_files
-                WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND sha256 = sqlc.arg('sha256'));
+-- name: GetBookLibraryFileStateBySHA256 :one
+-- Whether the Book's current or pending Library file is the SHA-256, and which.
+SELECT state
+  FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND sha256 = sqlc.arg('sha256')
+ ORDER BY state
+ LIMIT 1;
 
 -- name: LibraryFileSHA256Referenced :one
 SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = sqlc.arg('sha256'));
