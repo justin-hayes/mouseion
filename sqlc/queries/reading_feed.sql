@@ -2,8 +2,9 @@
 
 -- name: GetCurrentLibraryFile :one
 -- The Book's current Library file, joined to its metadata for the download
--- filename. Only a Book the feed lists has a row: a To Read Book (a Current
--- reading or a To Read disposition) in Reading, not Classical.
+-- filename. Only a Book either feed lists has a row: a To Read Book (a Current
+-- reading or a To Read disposition) or a Read Book (finished at least once),
+-- in Reading, not Classical.
 SELECT lf.sha256, lf.document_digest, lf.size_bytes, lf.received_at,
        b.title, COALESCE(b.author, '')::text AS author
   FROM library_files lf
@@ -11,7 +12,9 @@ SELECT lf.sha256, lf.document_digest, lf.size_bytes, lf.received_at,
   JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
   LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
  WHERE lf.owner_id = sqlc.arg('owner') AND lf.book_id = sqlc.arg('book') AND lf.state = 'current'
-   AND (d.disposition = 'to_read' OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id))
+   AND (d.disposition = 'to_read'
+        OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id)
+        OR EXISTS (SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id))
    AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id);
 
 -- name: ListToReadFeedBooks :many
@@ -36,4 +39,25 @@ SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
    AND (cur.language IS NOT NULL OR d.disposition = 'to_read')
    AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
  ORDER BY (cur.language IS NULL), cur.language, lower(b.title), b.title, b.id
+ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
+
+-- name: ListReadFeedBooks :many
+-- Read Books with a current Library file in Reading's title order: not a
+-- Current reading, not To Read, finished at least once. Classical Books (those
+-- with a reading unit) are left out.
+SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
+       COALESCE(b.language_tag, '')::text AS language_tag,
+       lf.received_at, lf.size_bytes,
+       (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
+  FROM books b
+  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
+  JOIN library_files lf ON lf.owner_id = b.owner_id AND lf.book_id = b.id AND lf.state = 'current'
+  LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
+  LEFT JOIN book_cover_states bcs ON bcs.owner_id = b.owner_id AND bcs.book_id = b.id
+ WHERE b.owner_id = sqlc.arg('owner')
+   AND d.disposition IS DISTINCT FROM 'to_read'
+   AND NOT EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id)
+   AND EXISTS (SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id)
+   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+ ORDER BY lower(b.title), b.title, b.id
  LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');

@@ -19,7 +19,9 @@ SELECT lf.sha256, lf.document_digest, lf.size_bytes, lf.received_at,
   JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
   LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
  WHERE lf.owner_id = $1 AND lf.book_id = $2 AND lf.state = 'current'
-   AND (d.disposition = 'to_read' OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id))
+   AND (d.disposition = 'to_read'
+        OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id)
+        OR EXISTS (SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id))
    AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
 `
 
@@ -39,8 +41,9 @@ type GetCurrentLibraryFileRow struct {
 
 // Reading feed queries (ADR 0144). Every read is owner-scoped.
 // The Book's current Library file, joined to its metadata for the download
-// filename. Only a Book the feed lists has a row: a To Read Book (a Current
-// reading or a To Read disposition) in Reading, not Classical.
+// filename. Only a Book either feed lists has a row: a To Read Book (a Current
+// reading or a To Read disposition) or a Read Book (finished at least once),
+// in Reading, not Classical.
 func (q *Queries) GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error) {
 	row := q.db.QueryRow(ctx, getCurrentLibraryFile, arg.Owner, arg.Book)
 	var i GetCurrentLibraryFileRow
@@ -53,6 +56,72 @@ func (q *Queries) GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibra
 		&i.Author,
 	)
 	return i, err
+}
+
+const listReadFeedBooks = `-- name: ListReadFeedBooks :many
+SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
+       COALESCE(b.language_tag, '')::text AS language_tag,
+       lf.received_at, lf.size_bytes,
+       (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
+  FROM books b
+  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
+  JOIN library_files lf ON lf.owner_id = b.owner_id AND lf.book_id = b.id AND lf.state = 'current'
+  LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
+  LEFT JOIN book_cover_states bcs ON bcs.owner_id = b.owner_id AND bcs.book_id = b.id
+ WHERE b.owner_id = $1
+   AND d.disposition IS DISTINCT FROM 'to_read'
+   AND NOT EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id)
+   AND EXISTS (SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id)
+   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+ ORDER BY lower(b.title), b.title, b.id
+ LIMIT $3 OFFSET $2
+`
+
+type ListReadFeedBooksParams struct {
+	Owner  string
+	Offset int32
+	Limit  int32
+}
+
+type ListReadFeedBooksRow struct {
+	BookID      string
+	Title       string
+	Author      string
+	LanguageTag string
+	ReceivedAt  time.Time
+	SizeBytes   int64
+	HasCover    bool
+}
+
+// Read Books with a current Library file in Reading's title order: not a
+// Current reading, not To Read, finished at least once. Classical Books (those
+// with a reading unit) are left out.
+func (q *Queries) ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksParams) ([]ListReadFeedBooksRow, error) {
+	rows, err := q.db.Query(ctx, listReadFeedBooks, arg.Owner, arg.Offset, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadFeedBooksRow{}
+	for rows.Next() {
+		var i ListReadFeedBooksRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.Title,
+			&i.Author,
+			&i.LanguageTag,
+			&i.ReceivedAt,
+			&i.SizeBytes,
+			&i.HasCover,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listToReadFeedBooks = `-- name: ListToReadFeedBooks :many
