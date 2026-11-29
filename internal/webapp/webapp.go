@@ -358,6 +358,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
+	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(h.setStudyStatus)))
 	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.takeStudyBatch)))
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.declineStudyBatch)))
 	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(h.gradeStudyCard)))
@@ -454,6 +455,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 		}
 		if view != nil {
 			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
+			view.status = statusRead{load: h.studyStatusLoader(u.ID)}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

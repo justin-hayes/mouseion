@@ -46,6 +46,11 @@ type studyPageView struct {
 	// batches. Declining presents it back, so a stale tap on a batch that is no
 	// longer the one offered is ignored.
 	OfferNumber int
+	// Status is the language's Study status (ADR 0145). Under Maintaining or
+	// Paused Today offers no New-word batch and says so; TakeRefused is true on
+	// the page a refused take returns to.
+	Status      domain.StudyStatus
+	TakeRefused bool
 	// Repeating is how many words are in learning and come back later today.
 	Repeating int
 	// RepeatingIdioms is how many of the Repeating are Idioms.
@@ -338,8 +343,8 @@ func (h *Handler) studyDueIn(ctx context.Context, shell *shellView, owner, langu
 	return h.services.Store.Study.CountStudyReviewsDue(ctx, owner, language, now)
 }
 
-// loadStudyCounts reads the learner's Study progress and the material counts
-// the page shows, Idioms included.
+// loadStudyCounts reads the learner's Study progress, the material counts the
+// page shows, Idioms included, and the language's Study status.
 func (h *Handler) loadStudyCounts(r *http.Request, owner string, view *studyPageView) ([]domain.StudyProgress, domain.StudyMaterialCounts, error) {
 	ctx, store := r.Context(), h.services.Store.Study
 	counts, err := store.CountStudyMaterial(ctx, owner, view.Language)
@@ -354,6 +359,9 @@ func (h *Handler) loadStudyCounts(r *http.Request, owner string, view *studyPage
 		return nil, counts, err
 	}
 	view.Counts = counts
+	if err := h.loadStudyStatus(r, owner, view); err != nil {
+		return nil, counts, err
+	}
 	return progress, counts, nil
 }
 
@@ -397,7 +405,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		// New words come only after the due reviews are answered.
 		return nil
 	}
-	offer, err := h.studyBatchOffer(r, owner, view.Language, progress, now)
+	offer, err := h.studyBatchOffer(r, owner, view.Language, view.Status, progress, now)
 	if err != nil {
 		return err
 	}
@@ -506,6 +514,30 @@ func newFluencyCardView(language string, card domain.FluencyCard, showAnswer boo
 	return &fluencyCardView{ContextID: card.Context.ID, cardFace: face}
 }
 
+// studyTakeRefused is the query value a refused take-batch POST returns with,
+// so Today can say why no batch was taken.
+const studyTakeRefused = "refused"
+
+// loadStudyStatus reads the language's Study status into the view, with whether
+// the page follows a refused take.
+func (h *Handler) loadStudyStatus(r *http.Request, owner string, view *studyPageView) error {
+	status, err := h.studyStatus(r.Context(), owner, view.Language)
+	view.Status = status
+	view.TakeRefused = r.URL.Query().Get("take") == studyTakeRefused
+	return err
+}
+
+// studyStatus is the language's Study status: Acquiring when none was chosen.
+// It is read once per request and passed to the batch rules, which never read
+// it themselves.
+func (h *Handler) studyStatus(ctx context.Context, owner, language string) (domain.StudyStatus, error) {
+	statuses, err := h.services.Store.Study.StudyLanguageStatuses(ctx, owner)
+	if err != nil {
+		return domain.StudyStatusAcquiring, err
+	}
+	return domain.StudyStatusOf(statuses, language), nil
+}
+
 // studyBatchOffer is what Today offers now: the batch, and the day's ledger
 // and batch limit it was decided under. The batch is empty when none is on
 // offer: the due reviews are not all answered, words taken earlier are not yet
@@ -520,16 +552,16 @@ type studyBatchOffer struct {
 	Limit  int
 }
 
-func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, error) {
+func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, error) {
 	ledger, err := h.services.Store.Study.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
 	if err != nil {
 		return studyBatchOffer{}, err
 	}
 	forecast := domain.StudyForecast(progress, now)
-	offer := studyBatchOffer{Ledger: ledger, Limit: domain.StudyBatchesAllowed(forecast)}
+	offer := studyBatchOffer{Ledger: ledger, Limit: domain.StudyBatchesAllowed(status, forecast)}
 	// New words come only after the due reviews are answered, and the words
 	// already taken lead them.
-	if !domain.StudyFinishLine(progress, now).Finished || len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyBatchOfferable(ledger, forecast) {
+	if !domain.StudyFinishLine(progress, now).Finished || len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyBatchOfferable(ledger, status, forecast) {
 		return offer, nil
 	}
 	offer.Open = true
@@ -715,7 +747,18 @@ func (h *Handler) takeStudyBatch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	offer, err := h.studyBatchOffer(r, owner, language, progress, now)
+	status, err := h.studyStatus(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if status != domain.StudyStatusAcquiring {
+		// Under Maintaining or Paused no batch is taken, from Today or from
+		// Fluency; say so rather than redirecting silently.
+		redirect(w, r, back+"?take="+studyTakeRefused)
+		return
+	}
+	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -756,7 +799,12 @@ func (h *Handler) declineStudyBatch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	offer, err := h.studyBatchOffer(r, owner, language, progress, now)
+	status, err := h.studyStatus(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -919,7 +967,11 @@ func (h *Handler) fluencyUnlocked(r *http.Request, owner, language string, progr
 	if !today.Finished {
 		return false, nil
 	}
-	offer, err := h.studyBatchOffer(r, owner, language, progress, now)
+	status, err := h.studyStatus(r.Context(), owner, language)
+	if err != nil {
+		return false, err
+	}
+	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)
 	if err != nil {
 		return false, err
 	}

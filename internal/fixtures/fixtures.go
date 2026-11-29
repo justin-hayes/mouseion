@@ -128,6 +128,8 @@ type Store struct {
 	// studyBoosts is every Boost of a Book, in order of creation, ended or not;
 	// studyBoostSeq numbers Boost IDs, which are never reused. endedStudyBoosts
 	// holds when each ended Boost ended and why, by ID.
+	// studyStatuses is the Study status chosen per owner and language.
+	studyStatuses    map[string]map[string]domain.StudyStatus
 	studyBoosts      []domain.Boost
 	studyBoostSeq    int
 	endedStudyBoosts map[string]studyBoostEnd

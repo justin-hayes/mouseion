@@ -53,15 +53,16 @@ introduced. The pilot runs for about eight weeks on German.
 `/study` lists every study language the learner has, in language-name order for
 now, each a link to that language's Today at `/{language}/study`. A row shows the
 reviews still due today in that language, counted by the rule Today and the
-Study tab's due chip count by (the chip is the sum of these rows), or **Done** when none are. A language Study does
-not serve yet comes last, with no count and no link, marked "Study not
+Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
+not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
 available yet". A served row also shows the New-word batches still on offer
 today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
 it, and before the reviews are finished it is the figure on offer after them.
-Until Study status and priority arrive, every language behaves as Acquiring and
-the order is by name; then the overview follows the order and status in the
-Study glossary entry. When the due counts cannot be read, the rows and links
+A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
+words (Paused)" instead.
+Each served row shows the language's Study status and a control to change it
+(see Study status below); the order is by name until Study priority arrives, except that Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
@@ -74,6 +75,26 @@ The overview is only a list. Opening it prepares no Study material, reconciles
 nothing, records no batch offer and does not change the Last study language. It
 is not a shared Today: each language's reviews, batches and Fluency stay on its
 own page.
+
+### Study status
+
+Each study language Study serves has a **Study status**: Acquiring, Maintaining
+or Paused ([ADR 0145](../adr/0145-each-study-language-has-a-study-status-and-priority.md)).
+The learner chooses it from the language's row on the overview, and a message
+names the language and its new status. A language never chosen is Acquiring, so
+nothing changes until the learner chooses. A status is the learner's own and
+never adds a study language: the set stays derived from Books and Study progress,
+and a chosen status is kept when the language's last Book is removed and is there
+when a Book of that language returns. A language Study does not serve has no
+control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once.
+
+A **Paused** language moves into a group at the end of the overview, after the
+other served languages and before those Study does not serve. The group is
+collapsed and says how many languages it holds; each Paused row inside it still
+shows its own due count and status control. A Paused language's reviews still
+fall due, its Today still opens and serves them, and the Study tab's due chip
+leaves it out: the chip is the total over Acquiring and Maintaining languages,
+and is absent when only Paused languages have reviews due.
 
 ## Today
 
@@ -116,6 +137,15 @@ finish line and are never part of it.
 - **Backlog brake.** Mouseion forecasts the reviews due on the next Study day.
   At 100 or more, at most one batch is offered; at 150 or more, none. These
   thresholds are starting values for the pilot to tune.
+- **Study status.** Only an Acquiring language is offered batches. Under
+  Maintaining or Paused no batch is offered, whatever the cap or brake: Today
+  serves the due reviews, then a line naming the status with a link to the
+  overview to change it, then Fluency once the reviews are done. The finish
+  line is unchanged. Taking a batch is refused with a message, from Today and
+  from inside Fluency. A batch already taken that day still introduces its
+  words; words carried over from earlier days wait at the front of the stream,
+  as under the brake; and switching back to Acquiring the same day leaves the
+  day's earlier batches counting against the cap.
 - A new word's first appearance is graded: Got it makes it due on the next
   Study day, and Again repeats it the same day.
 - Words from a taken batch that are not yet introduced return to the front of
@@ -148,6 +178,12 @@ first (ADR 0141). It is offered on a Book's detail page for any Book in Reading
 that has a Book language and a current completed analysis, whether it is To
 Read, the Current reading or Read.
 
+- **Boosts wait in a language that is not Acquiring.** Boosting stays allowed
+  in any Study status. Under Maintaining or Paused the Boost's words are not
+  prepared and no New-word batch is offered, so the Boost waits: Today marks it
+  "Waiting: German is Maintaining" beside its progress and Remove, and the
+  Boost's confirmation message says it is waiting. Switching the language to
+  Acquiring prepares its words and offers them in Boost order.
 - **Taking a Boost.** Boosting takes no confirmation. It records a fixed list of
   up to 50 of the Book's most frequent words and Idioms that are not yet in
   study, ranked by occurrences in that Book with the usual deterministic
@@ -203,6 +239,10 @@ word.
   opened Study for it yet. The first open is then usually instant. The window
   is the same, so a trigger costs at most about one day's maximum offer of
   provider calls, and nothing is sent without configuration and consent.
+- Preparation follows the language's Study status. Under Maintaining or Paused
+  no new-word material is prepared, Boosted words included; re-introduction and
+  Fluency material still are. Every trigger still queues planning, and planning
+  decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.

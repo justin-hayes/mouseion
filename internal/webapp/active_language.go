@@ -34,6 +34,9 @@ type shellView struct {
 	StudyDue int
 	// due is the grouped due count, read at most once per render.
 	due dueRead
+	// status is the Study status of each language, read at most once per render:
+	// the chip leaves out Paused languages.
+	status statusRead
 	// pageDue is the counts pages have already read and reconciled, by language.
 	// They replace the grouped count's figure for that language.
 	pageDue map[string]int
@@ -51,13 +54,36 @@ type dueRead struct {
 	err        error
 }
 
+// statusRead is the Study status of every language, read on first use. A
+// failed read is logged, remembered and returned again; the due chip is hidden
+// then, since the non-Paused total is unavailable.
+type statusRead struct {
+	load       func(ctx context.Context) (map[string]domain.StudyStatus, error)
+	done       bool
+	byLanguage map[string]domain.StudyStatus
+	err        error
+}
+
+// statuses is the Study status of every language, read once per request on
+// first use and shared by the chip and the Study overview.
+func (v *shellView) statuses(ctx context.Context) (map[string]domain.StudyStatus, error) {
+	if !v.status.done && v.status.load != nil {
+		if v.status.byLanguage, v.status.err = v.status.load(ctx); v.status.err != nil {
+			log.Printf("mouseion: read study statuses: %v", v.status.err)
+			v.status.byLanguage = nil
+		}
+		v.status.done = true
+	}
+	return v.status.byLanguage, v.status.err
+}
+
 func (v *shellView) failed() bool { return v.due.err != nil }
 
 // studyDue is the Study tab's due count: the sum over the listed languages
-// Study serves, each taken from the page's own reconciled count when it has one
+// Study serves that are not Paused (Maintaining counts), each taken from the page's own reconciled count when it has one
 // and from the grouped read otherwise. The grouped read happens once, on first
-// use. When it fails the error is logged and the count is shown only if every
-// served language has a page count, so the total is still complete; otherwise
+// use. When it fails, or the status read does, the error is logged and the count is shown only if every
+// served language has a page count, so the total is still complete (a failed status read always hides the chip, as Paused languages cannot be told apart); otherwise
 // the chip is hidden: the shell degrades, the page keeps serving.
 func (v *shellView) studyDue(ctx context.Context) int {
 	if v == nil {
@@ -70,8 +96,12 @@ func (v *shellView) studyDue(ctx context.Context) int {
 		log.Printf("mouseion: count study reviews due: %v", err)
 	}
 	v.StudyDue = 0
+	statuses, statusErr := v.statuses(ctx)
+	if statusErr != nil {
+		return 0
+	}
 	for _, option := range v.Options {
-		if !study.Available(option.Language) {
+		if !study.Available(option.Language) || domain.StudyStatusOf(statuses, option.Language) == domain.StudyStatusPaused {
 			continue
 		}
 		if due, ok := v.pageDue[option.Language]; ok {
@@ -246,6 +276,17 @@ func (h *Handler) loadShellView(ctx context.Context, owner string) (*shellView, 
 		view.Options = append(view.Options, activeStudyLanguageOption{StudyLanguage: language})
 	}
 	return view, nil
+}
+
+// studyStatusLoader reads the Study status of every language the learner chose
+// one for. The chip is unaffected when the handler has no Study store.
+func (h *Handler) studyStatusLoader(owner string) func(context.Context) (map[string]domain.StudyStatus, error) {
+	return func(ctx context.Context) (map[string]domain.StudyStatus, error) {
+		if h.services.Store.Study == nil {
+			return nil, nil
+		}
+		return h.services.Store.Study.StudyLanguageStatuses(ctx, owner)
+	}
 }
 
 // studyDueLoader reads the due count of every language in one query. The chip

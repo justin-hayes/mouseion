@@ -204,7 +204,8 @@ func (s *Service) IdiomCandidates(ctx context.Context, owner, language string) (
 // stream: the first domain.StudyPreparationWindow words in stream order that
 // are not in study and not unpreparable each get a pending record and a durable job. A word
 // whose material is ready is left alone, and one whose job is still live is not
-// enqueued twice.
+// enqueued twice. Only an Acquiring language plans new words; every status
+// still prepares re-introductions.
 func (s *Service) PlanPreparation(ctx context.Context, owner, language string) error {
 	// A publication may have repaired a reported word's occurrence; a held word
 	// is never due, so Today alone would not notice.
@@ -250,9 +251,19 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 			states[item.StudyItem] = domain.StudyMaterialPending
 		}
 	}
-	targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, domain.StudyHeldIdentities(reports)), states)
-	if err := s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }); err != nil {
+	// Only an Acquiring language takes new words (ADR 0145): under Maintaining
+	// or Paused no new-word target is planned, Boosted ones included, so no
+	// provider is paid for a word that will not be offered. Re-introductions
+	// below still run.
+	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
+	if err != nil {
 		return err
+	}
+	if domain.StudyStatusOf(statuses, language) == domain.StudyStatusAcquiring {
+		targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, domain.StudyHeldIdentities(reports)), states)
+		if err := s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }); err != nil {
+			return err
+		}
 	}
 	return s.enqueueReintroductions(ctx, owner, progress, current, s.now())
 }

@@ -43,6 +43,8 @@ func TestBoostBookRefusesAForgedRequestAndAnUnknownBook(t *testing.T) {
 func TestBoostMessages(t *testing.T) {
 	assert.Equal(t, "Boosted 1 word.", boostedMessage(1))
 	assert.Equal(t, "Boosted 14 words.", boostedMessage(14))
+	assert.Equal(t, "Boosted 1 word. Waiting: German is Maintaining.", boostedWaitingMessage(1, boostWaitingText("German", domain.StudyStatusMaintaining)))
+	assert.Equal(t, "Boosted 14 words. Waiting: German is Paused.", boostedWaitingMessage(14, boostWaitingText("German", domain.StudyStatusPaused)))
 }
 
 func TestBoostProgressTextIsDoneOfTotal(t *testing.T) {
