@@ -660,8 +660,8 @@ func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
 	assert.Len(t, f.jobs.submitted, 1)
 }
 
-func asReadMetadata(uuid string) map[string]any {
-	metadata := goodMetadata(uuid)
+func asReadMetadata() map[string]any {
+	metadata := goodMetadata(uuidOne)
 	metadata["as_read"] = true
 	return metadata
 }
@@ -677,7 +677,7 @@ func (f *pushFixture) previouslyRead(t *testing.T, bookID string) int {
 func TestANewBookPushedAsReadIsReadWithOnePreviouslyReadRecordAndIsPrepared(t *testing.T) {
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 
-	answer := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+	answer := f.pushOK(t, f.aliceShelf, asReadMetadata())
 
 	assert.Equal(t, "added", answer.Result)
 	book, err := f.store.GetBookDetail(context.Background(), f.alice.ID, answer.BookID)
@@ -693,7 +693,7 @@ func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
 
-	second := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
 
 	assert.Equal(t, "restored", second.Result)
 	assert.Equal(t, first.BookID, second.BookID)
@@ -713,7 +713,7 @@ func TestABookInReadingPushedAsReadKeepsItsPlaceAndGainsNoRecord(t *testing.T) {
 	before, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
 
-	second := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
 
 	assert.Equal(t, "unchanged", second.Result)
 	after, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
@@ -728,9 +728,9 @@ func TestABookInReadingPushedAsReadKeepsItsPlaceAndGainsNoRecord(t *testing.T) {
 
 func TestARepeatPushAsReadOfAReadBookAddsNoSecondRecordAndNoPreparation(t *testing.T) {
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	first := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+	first := f.pushOK(t, f.aliceShelf, asReadMetadata())
 
-	second := f.pushOK(t, f.aliceShelf, asReadMetadata(uuidOne))
+	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
 
 	assert.Equal(t, "unchanged", second.Result)
 	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
