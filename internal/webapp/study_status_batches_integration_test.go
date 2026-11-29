@@ -12,11 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func (s *studyHarness) setStatus(status domain.StudyStatus) {
-	s.t.Helper()
-	require.Equal(s.t, http.StatusSeeOther, s.post("/study/status", url.Values{"language": {"de"}, "status": {string(status)}}).Code)
-}
-
 func TestStudyTodayOffersNoBatchUnderMaintainingOrPaused(t *testing.T) {
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
