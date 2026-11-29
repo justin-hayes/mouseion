@@ -33,7 +33,7 @@ func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domai
 		ambiguous.UnlinkedDocument = domain.UnlinkedDocument{
 			Digest: key.document, Title: doc.metadata.Title, Authors: doc.metadata.Authors, Filename: doc.metadata.Filename,
 			Percentage: doc.progress.Percentage, Device: doc.progress.Device, DeviceName: s.deviceNames[doc.deviceRef],
-			LastPushedAt: doc.progress.PushedAt, CarryingBooks: len(carrying),
+			LastPushedAt: doc.progress.PushedAt, HasPosition: doc.pushed(), CarryingBooks: len(carrying),
 		}
 		for _, id := range carrying {
 			ambiguous.Candidates = append(ambiguous.Candidates, domain.AmbiguousCandidate{BookID: id, Title: s.bookTitleLocked(owner, id)})

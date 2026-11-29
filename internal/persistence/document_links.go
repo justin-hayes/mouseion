@@ -41,6 +41,34 @@ func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID
 	return linkDocument(ctx, q, owner, digest, books[0], domain.LinkAutomatic)
 }
 
+// registerPluginDocument registers a document the KOReader plugin saw, in the
+// caller's transaction: the row holds no push, takes the plugin's title and
+// authors where kosync sent none, and keeps its row locked until commit. An
+// unlinked, undismissed digest that exactly one of the owner's Books carries
+// links automatically, as on a push; it adds no report because nothing was
+// pushed, and a linked or dismissed digest changes nothing more.
+func registerPluginDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID string, document domain.LookupDocument) error {
+	if err := q.RegisterKosyncDocument(ctx, sqlcgen.RegisterKosyncDocumentParams{
+		Owner: owner, Document: document.Digest, DeviceRef: deviceID, Title: document.Title, Authors: document.Authors,
+	}); err != nil {
+		return err
+	}
+	if _, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: document.Digest}); err == nil {
+		return nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: document.Digest})
+	if err != nil || dismissed {
+		return err
+	}
+	books, err := q.ListBooksCarryingDocumentDigest(ctx, sqlcgen.ListBooksCarryingDocumentDigestParams{Owner: owner, Document: document.Digest})
+	if err != nil || len(books) != 1 {
+		return err
+	}
+	return linkDocument(ctx, q, owner, document.Digest, books[0], domain.LinkAutomatic)
+}
+
 // lockDocumentAndBook takes the row locks every writer of a Document link
 // takes, in one order: the pushed kosync_documents row first, then the Book
 // row. A push already holds its Document row when it adds a report of the

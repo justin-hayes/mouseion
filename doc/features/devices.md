@@ -232,6 +232,16 @@ newest push first, after the Devices. The section is absent when there are none.
   document" with the first 8 characters of the digest when it did not. It shows
   the last pushed percentage, the Mouseion Device that pushed it and how long
   ago (a `<time>` with the exact time as its title).
+- The KOReader plugin alone is enough for a document to be listed, with no
+  progress sync. Each Lookups batch registers its documents with the title and
+  authors the plugin sent (kosync's metadata wins when it sent any). A document
+  nothing was pushed for shows "No position yet" instead of a percentage and
+  sorts after the pushed ones; kosync's `GET /kosync/syncs/progress/<digest>`
+  still answers `{}` for it. Registering follows the same automatic-linking
+  rules as a push: a digest that exactly one of the learner's Books carries
+  links to it, a dismissed one stays hidden. Linking a plugin-only document
+  records no Reading position, since nothing was pushed, and puts its Lookups on
+  the Book.
 - A document that more than one of the learner's Books carries (in any content
   revision, current or superseded) is ambiguous and is not listed here; see
   "Ambiguous documents" below. A dismissed document is not listed either.
@@ -243,7 +253,7 @@ newest push first, after the Devices. The section is absent when there are none.
   Previously read Book stays Previously read.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
-  in Reading, and a digest nothing was pushed for, answer not found.
+  in Reading, and a digest Mouseion has not seen, answer not found.
 - Each row also has a **Dismiss** button (a CSRF-protected POST to
   `/devices/documents/<digest>/dismiss`) that removes the document from the list
   with a notice. Dismissing marks the stored row; it deletes nothing. Lookups the plugin sends

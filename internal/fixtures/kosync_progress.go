@@ -28,6 +28,10 @@ type fixtureKosyncDocument struct {
 	dismissed bool
 }
 
+// pushed is true once a push stored progress; a document only the KOReader
+// plugin registered has none.
+func (d fixtureKosyncDocument) pushed() bool { return !d.progress.PushedAt.IsZero() }
+
 // RecordKosyncPush stores a push as the owner's last progress for its Document
 // digest. Last write wins, as in the Postgres store. The push then reaches the
 // Book the digest is linked to as a report; an unlinked digest that exactly one
@@ -70,13 +74,37 @@ func (s *Store) recordKosyncPushLocked(owner, deviceID string, push domain.Kosyn
 	}
 }
 
+// registerKosyncDocumentLocked registers a document the KOReader plugin saw, as
+// the Postgres store does: no progress, the plugin's title and authors where
+// kosync sent none, and the registering Device on a new row. A document that is
+// not linked and not dismissed, and that exactly one of the owner's Books
+// carries, is linked to it. Callers hold s.mu.
+func (s *Store) registerKosyncDocumentLocked(owner, deviceID string, document domain.LookupDocument, at time.Time) {
+	if s.kosyncProgress == nil {
+		s.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{}
+	}
+	key := kosyncKey{owner, document.Digest}
+	stored, exists := s.kosyncProgress[key]
+	if !exists {
+		stored.deviceRef = deviceID
+	}
+	stored.metadata = mergeKosyncMetadata(domain.KosyncMetadata{Title: document.Title, Authors: document.Authors}, stored.metadata)
+	s.kosyncProgress[key] = stored
+	if _, linked := s.linkedBookLocked(owner, document.Digest); linked || stored.dismissed {
+		return
+	}
+	if books := s.booksCarryingDigestLocked(owner, document.Digest); len(books) == 1 {
+		s.linkDocumentLocked(owner, document.Digest, books[0], domain.LinkAutomatic, at)
+	}
+}
+
 // KosyncProgress returns the owner's last push for the Document digest, or
 // domain.ErrNotFound when nothing was pushed.
 func (s *Store) KosyncProgress(_ context.Context, owner, document string) (domain.KosyncProgress, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc, ok := s.kosyncProgress[kosyncKey{owner, document}]
-	if !ok {
+	if !ok || !doc.pushed() {
 		return domain.KosyncProgress{}, domain.ErrNotFound
 	}
 	return doc.progress, nil
@@ -114,7 +142,7 @@ func (s *Store) PositionReportCount(owner, bookID string) int {
 // Postgres column holds it. Callers hold s.mu.
 func (s *Store) addPushReportLocked(owner, bookID string, key kosyncKey) {
 	doc, ok := s.kosyncProgress[key]
-	if !ok {
+	if !ok || !doc.pushed() {
 		return
 	}
 	fraction := math.Round(doc.progress.Percentage*1e6) / 1e6

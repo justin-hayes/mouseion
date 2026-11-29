@@ -2,14 +2,14 @@ package webapp
 
 import "time"
 
-// UnlinkedDocumentsSection lists the documents a Device pushed progress for
-// that are not linked to a Book, each with a picker over the Books in Reading
+// UnlinkedDocumentsSection lists the documents a Device pushed progress for or
+// the KOReader plugin registered that are not linked to a Book, each with a picker over the Books in Reading
 // and a Link button. Nothing is shown when there are none.
 templ UnlinkedDocumentsSection(view UnlinkedDocumentsView, csrf string) {
 	if len(view.Rows) > 0 {
 		<section id="unlinked-documents" aria-labelledby="unlinked-documents-heading">
 			<h2 id="unlinked-documents-heading">Unlinked documents</h2>
-			<p>KOReader sent progress for these documents, but no Book of yours matches them yet. Link one to a Book to see its position there.</p>
+			<p>KOReader reported these documents, but no Book of yours matches them yet. Link one to a Book to see its position and Lookups there.</p>
 			<div class="catalog-list">
 				for _, row := range view.Rows {
 					@UnlinkedDocumentRowView(row, view.Books, csrf)
@@ -31,7 +31,11 @@ templ UnlinkedDocumentRowView(row UnlinkedDocumentRow, books []UnlinkedBookOptio
 			if row.Untitled {
 				<p>Document: <code>{ row.ShortDigest }</code></p>
 			}
-			<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
+			if row.HasPosition {
+				<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
+			} else {
+				<p>No position yet</p>
+			}
 			@UnlinkedDocumentSuggestion(row, csrf)
 			@UnlinkedDocumentLinkForm(row, books, csrf)
 			@UnlinkedDocumentDismissForm(row, csrf)

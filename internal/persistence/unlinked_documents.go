@@ -26,7 +26,7 @@ func (s *PostgresStore) ListUnlinkedDocuments(ctx context.Context, owner string)
 		documents[i] = domain.UnlinkedDocument{
 			Digest: row.DocumentDigest, Title: row.Title, Authors: row.Authors, Filename: row.Filename,
 			Percentage: row.Percentage, Device: row.Device, DeviceName: row.DeviceName,
-			LastPushedAt: row.PushedAt, CarryingBooks: row.CarryingBooks,
+			LastPushedAt: row.PushedAt.Time, HasPosition: row.HasPosition, CarryingBooks: row.CarryingBooks,
 		}
 	}
 	return documents, nil

@@ -122,6 +122,7 @@ SELECT k.owner_id, $1::uuid, 'progress_sync', k.percentage::numeric(7,6), k.push
   FROM kosync_documents k
  WHERE k.owner_id = $2::uuid
    AND k.document_digest = $3
+   AND k.pushed_at IS NOT NULL
 `
 
 type InsertProgressSyncReportFromPushParams struct {
@@ -131,7 +132,8 @@ type InsertProgressSyncReportFromPushParams struct {
 }
 
 // Records the owner's stored push for the digest as a progress_sync Position
-// report of the Book, at the time of the push.
+// report of the Book, at the time of the push. A document only the plugin
+// registered has no push and records nothing.
 func (q *Queries) InsertProgressSyncReportFromPush(ctx context.Context, arg InsertProgressSyncReportFromPushParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertProgressSyncReportFromPush, arg.Book, arg.Owner, arg.Document)
 	if err != nil {
