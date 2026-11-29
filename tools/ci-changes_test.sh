@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 
 CLASSIFIER=tools/ci-changes.sh
 GATE=tools/ci-gate.sh
-ALL="browser build frontend generated go python"
+ALL="browser build frontend generated go lua python"
 failures=0
 
 # normalize prints the words of its argument sorted and space-separated, so
@@ -60,6 +60,14 @@ expect "calibre plugin contract fixtures run python and Go" "build python go" \
   calibre-plugin/contract/added.json
 expect "calibre plugin Go test runs Go only" "build go" \
   calibre-plugin/embed_test.go
+expect "koreader plugin specs run lua only" "lua" \
+  koreader/spec/client_spec.lua koreader/.busted koreader/.luacheckrc
+expect "koreader plugin source is embedded, so it runs lua, Go, and browser" "build lua go browser" \
+  koreader/mouseion.koplugin/main.lua koreader/embed.go
+expect "koreader plugin contract fixtures run lua and Go" "build lua go" \
+  koreader/contract/lookup.json
+expect "koreader plugin Go test runs Go only" "build go" \
+  koreader/embed_test.go
 expect "screenshot-only change runs no check" "" \
   e2e/screenshot/run.mjs e2e/screenshot/manifest.json e2e/screenshot/known-vocabulary.ts
 expect "shared npm dependency runs browser" "browser" \
@@ -140,7 +148,7 @@ fi
 
 echo "== workflow wiring"
 workflow=.github/workflows/ci.yml
-classes="build go python generated frontend browser"
+classes="build go python lua generated frontend browser"
 
 for class in $classes; do
   if grep -q "^      $class: \${{ steps.classify.outputs.$class }}\$" "$workflow"; then
@@ -188,16 +196,17 @@ gated() {
 
 gated ci build yes
 gated golangci go yes
+gated koreader-plugin lua yes
 gated integration go yes
 gated govulncheck go yes
 gated browser-fixture browser yes
 gated browser-smoke-shard browser no
 
 guards=$(grep -c 'Fail when change detection failed' "$workflow" || true)
-if [[ "$guards" -eq 5 ]]; then
-  echo "ok   five guarded jobs fail when change detection failed"
+if [[ "$guards" -eq 6 ]]; then
+  echo "ok   six guarded jobs fail when change detection failed"
 else
-  echo "FAIL expected 5 change-detection guard steps, found $guards"
+  echo "FAIL expected 6 change-detection guard steps, found $guards"
   failures=$((failures + 1))
 fi
 

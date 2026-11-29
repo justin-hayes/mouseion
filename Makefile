@@ -38,7 +38,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
+.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -177,7 +177,24 @@ calibre-plugin-check:
 	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff format --check .
 	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
 
-lint: lint-go calibre-plugin-check
+# The KOReader plugin is plain Lua run by KOReader's LuaJIT, so it has its own
+# pinned luacheck and busted (luarocks, on any LuaJIT 2.1 and Lua 5.1 rocks).
+# They are not installed by make setup: install them with
+#   luarocks install busted 2.3.0-1 && luarocks install luacheck 1.2.0-1 && luarocks install dkjson 2.8-1
+# CI runs the same target when plugin files change.
+KOREADER_PLUGIN_BUSTED := 2.3.0-1
+KOREADER_PLUGIN_LUACHECK := 1.2.0-1
+
+koreader-plugin-check:
+	@for tool in busted luacheck; do \
+		command -v $$tool >/dev/null || { echo "$$tool is required: see the koreader-plugin-check comment in the Makefile" >&2; exit 1; }; \
+	done
+	@busted --version | grep -qx "$(word 1,$(subst -, ,$(KOREADER_PLUGIN_BUSTED)))" || { echo "busted $(KOREADER_PLUGIN_BUSTED) is required" >&2; exit 1; }
+	@luacheck --version | head -1 | grep -q "Luacheck: $(word 1,$(subst -, ,$(KOREADER_PLUGIN_LUACHECK)))" || { echo "luacheck $(KOREADER_PLUGIN_LUACHECK) is required" >&2; exit 1; }
+	cd koreader && luacheck .
+	cd koreader && busted
+
+lint: lint-go calibre-plugin-check koreader-plugin-check
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src

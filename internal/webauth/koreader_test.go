@@ -1,0 +1,50 @@
+package webauth
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func koreaderGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, KoreaderPrefix+"/plugin", nil)
+	r.Header.Set("X-Auth-User", user)
+	r.Header.Set("X-Auth-Key", key)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestKoreaderPluginAnswersTheExpectedVersion(t *testing.T) {
+	w := koreaderGet(NewKoreader(fakeDevices{}), "palma-k3f9", "good")
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"expected_version":"`+KoreaderPluginVersion+`"}`, w.Body.String())
+}
+
+func TestKoreaderPluginRefusesWithoutAValidCredential(t *testing.T) {
+	h := NewKoreader(fakeDevices{})
+
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"wrong key":  koreaderGet(h, "palma-k3f9", "bad"),
+		"no headers": koreaderGet(h, "", ""),
+	} {
+		assert.Equal(t, http.StatusUnauthorized, w.Code, name)
+		assert.JSONEq(t, `{"code":2001,"message":"Unauthorized"}`, w.Body.String(), name)
+	}
+}
+
+func TestKoreaderPluginNeedsNeitherSessionNorCSRF(t *testing.T) {
+	// A credential alone is enough: the request carries no cookie and no token.
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, KoreaderPrefix+"/plugin", nil)
+	r.Header.Set("X-Auth-User", "palma-k3f9")
+	r.Header.Set("X-Auth-Key", "good")
+	w := httptest.NewRecorder()
+
+	NewKoreader(fakeDevices{}).ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+}

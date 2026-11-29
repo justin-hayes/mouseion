@@ -23,6 +23,9 @@ type DevicesView struct {
 	CalibreErrorMessage string
 	CalibreName         string
 	PluginVersion       string
+
+	// The KOReader plugin section.
+	KoreaderPluginVersion string
 	Unlinked      UnlinkedDocumentsView
 	Ambiguous     AmbiguousDocumentsView
 	Confirmed     ConfirmedLinksView
@@ -76,6 +79,18 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		@UnlinkedDocumentsSection(view.Unlinked, csrf)
 		@AmbiguousDocumentsSection(view.Ambiguous, csrf)
 		@ConfirmedLinksSection(view.Confirmed, csrf)
+		<h2>KOReader plugin</h2>
+		<p>The Mouseion plugin connects KOReader to Mouseion with the credential of a Device above.</p>
+		<article id="koreader-plugin">
+			<h3>KOReader plugin</h3>
+			<p><a class="button" href="/devices/koreader-plugin.zip" download>Download the Mouseion KOReader plugin</a> (version { view.KoreaderPluginVersion })</p>
+			<ol>
+				<li>Unzip the download and copy the mouseion.koplugin folder into koreader/plugins/ on your device.</li>
+				<li>Restart KOReader.</li>
+				<li>Open Tools, then Mouseion, and enter the Mouseion address, and the username and password of a Device above.</li>
+				<li>Choose Test connection to see KOReader reach Mouseion.</li>
+			</ol>
+		</article>
 		<h2>Calibre libraries</h2>
 		<p>Give each Calibre library that pushes books to Mouseion its own credential. It is separate from a Device and never holds your account password.</p>
 		<article id="calibre-plugin">

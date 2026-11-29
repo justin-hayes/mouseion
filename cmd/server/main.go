@@ -169,6 +169,8 @@ func run() (err error) {
 	// Device protocols sit outside the session-authenticated web handler: they
 	// take a Device credential in headers and never the session cookie.
 	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store), store))
+	// The KOReader plugin's own surface takes the same Device credential.
+	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store)))
 	// The Calibre push surface sits beside it for the same reason: it takes a
 	// Calibre library credential in headers, never the session cookie or CSRF.
 	// It is mounted below, once the reading-intent preparation it submits exists.

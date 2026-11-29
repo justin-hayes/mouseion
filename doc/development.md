@@ -65,6 +65,7 @@ a justified `# noqa` rather than a raised limit.
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
+| `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
 | `make vuln` | govulncheck over the whole module: fails on call-reachable vulnerabilities in dependencies or in the Go standard library and toolchain. CI runs it on Go changes |
 | `make browser-smoke` | Playwright suite against the in-memory fixture server |
@@ -376,6 +377,10 @@ stylesheet check.
 | Screenshot project (`e2e/screenshot/**`) | skipped | skipped | skipped |
 | NLP code (`nlp/**`) | Python | skipped | skipped |
 | NLP expectations read by Go tests (`nlp/tests/testdata/**`, `nlp/testdata/**`) | Go and Python | run | skipped |
+| KOReader plugin specs and linter settings (`koreader/spec/**`, `koreader/.busted`, `koreader/.luacheckrc`) | skipped | skipped | skipped |
+| KOReader plugin contract fixtures (`koreader/contract/**`) | Go | run | skipped |
+| KOReader plugin source and its embed package (`koreader/**`, embedded into the server) | Go | run | run |
+| KOReader plugin Go test (`koreader/*_test.go`) | Go | run | skipped |
 | Calibre plugin tests and settings (`calibre-plugin/tests/**`, `calibre-plugin/pyproject.toml`) | Python (includes the plugin's lint and tests) | skipped | skipped |
 | Calibre plugin contract fixtures (`calibre-plugin/contract/**`) | Go and Python | run | skipped |
 | Calibre plugin source and its embed package (`calibre-plugin/**`, embedded into the server) | Go and Python | run | run |
@@ -395,6 +400,11 @@ stylesheet check.
 | Go dependencies (`go.mod`, `go.sum`) | Go and regeneration | run | run |
 | Python dependencies (`nlp/pyproject.toml`, `nlp/uv.lock`) | Python and regeneration | skipped | skipped |
 | Build tooling, workflow, unmatched paths, manual dispatch | every check | run | run |
+
+The `lua` class gates its own job, "KOReader plugin lint and test", which runs
+`make koreader-plugin-check` (pinned `luacheck` and `busted` on LuaJIT 2.1). It
+runs for every `koreader/` path except the embed package's Go test, for build
+tooling, unmatched paths, and manual dispatch.
 
 Browser smoke is a single required check. It passes when its four shards
 succeed, or when they are skipped because the classification did not require
