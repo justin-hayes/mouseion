@@ -3,9 +3,11 @@
 package calibrepush_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"mime/multipart"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,6 +64,8 @@ type pushFixture struct {
 	handler     http.Handler
 	jobs        *recordedPreparation
 	libraryDir  string
+	tempDir     string
+	service     *calibrepush.Service
 	epub        []byte
 	alice, bob  domain.User
 	aliceShelf  auth.CalibreCredential
@@ -88,13 +93,13 @@ func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pus
 	jobs := &recordedPreparation{}
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{Classical: unusedPreparation{}, Analysis: unusedPreparation{}, EPUBAcquisition: jobs})
 	require.NoError(t, err)
-	libraryDir := t.TempDir()
+	libraryDir, tempDir := t.TempDir(), t.TempDir()
 	push := &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: capabilities,
-		Files: libraryfile.NewDir(libraryDir), TempDir: t.TempDir(),
+		Files: libraryfile.NewDir(libraryDir), TempDir: tempDir,
 	}
 	return &pushFixture{
-		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, libraryDir: libraryDir,
+		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, libraryDir: libraryDir, tempDir: tempDir, service: push,
 		epub:  testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")),
 		alice: alice, bob: bob, aliceShelf: aliceShelf, bobShelf: bobShelf, libraryAuth: libraries,
 	}
@@ -300,6 +305,11 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 		return metadata
 	}
 	notZip := []byte("this is not a zip file")
+	zipWithout := zipOf(t, [][2]string{{"readme.txt", "x"}, {"mimetype", "application/epub+zip"}})
+	zipOther := zipOf(t, [][2]string{{"mimetype", "text/plain"}})
+	zipJunk := zipOf(t, [][2]string{{"mimetype", "application/epub+zipX"}})
+	oversized := goodMetadata(uuidTwo)
+	oversized["title"] = strings.Repeat("x", 2<<20)
 	tests := []struct {
 		name    string
 		request pushRequest
@@ -310,8 +320,13 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 		{"several languages", pushRequest{metadata: with("deu", "ita"), epub: f.epub}, http.StatusUnprocessableEntity, "language_multiple"},
 		{"English", pushRequest{metadata: with("eng"), epub: f.epub}, http.StatusUnprocessableEntity, "language_english"},
 		{"a language not ready", pushRequest{metadata: with("fra"), epub: f.epub}, http.StatusUnprocessableEntity, "language_not_ready"},
+		{"a terminology code of a language not ready", pushRequest{metadata: with("fre"), epub: f.epub}, http.StatusUnprocessableEntity, "language_not_ready"},
 		{"an unknown code", pushRequest{metadata: with("zzz"), epub: f.epub}, http.StatusUnprocessableEntity, "language_unknown"},
 		{"not an EPUB", pushRequest{metadata: goodMetadata(uuidTwo), epub: notZip}, http.StatusUnprocessableEntity, "not_epub"},
+		{"an oversized metadata part", pushRequest{metadata: oversized, epub: f.epub}, http.StatusBadRequest, ""},
+		{"a ZIP whose first entry is not mimetype", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipWithout}, http.StatusUnprocessableEntity, "not_epub"},
+		{"a mimetype of another type", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipOther}, http.StatusUnprocessableEntity, "not_epub"},
+		{"a mimetype with trailing content", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipJunk}, http.StatusUnprocessableEntity, "not_epub"},
 		{"no EPUB part", pushRequest{metadata: goodMetadata(uuidTwo)}, http.StatusBadRequest, ""},
 		{"EPUB before metadata", pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub, epubFirst: true}, http.StatusBadRequest, ""},
 		{"no UUID", pushRequest{metadata: map[string]any{"title": "x", "languages": []string{"deu"}}, epub: f.epub}, http.StatusBadRequest, ""},
@@ -338,6 +353,80 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Nil(t, libraries[0].LastPushAt)
+	for _, table := range []string{"books", "book_aliases", "library_files", "book_push_provenance"} {
+		var rows int
+		require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
+		assert.Zero(t, rows, table)
+	}
+	assert.Empty(t, f.tempFiles(t), "a refused push leaves no temporary file")
+}
+
+func zipOf(t *testing.T, entries [][2]string) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	writer := zip.NewWriter(&out)
+	for _, entry := range entries {
+		part, err := writer.Create(entry[0])
+		require.NoError(t, err)
+		_, err = part.Write([]byte(entry[1]))
+		require.NoError(t, err)
+	}
+	require.NoError(t, writer.Close())
+	return out.Bytes()
+}
+
+func (f *pushFixture) tempFiles(t *testing.T) []os.DirEntry {
+	t.Helper()
+	entries, err := os.ReadDir(f.tempDir)
+	require.NoError(t, err)
+	return entries
+}
+
+func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	f.service.MaxEPUBBytes = int64(len(f.epub)) - 1
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
+
+	assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+	assert.Equal(t, "file_too_large", decode(t, response).Reason)
+	books, err := f.store.ListMyBooks(context.Background(), f.alice.ID)
+	require.NoError(t, err)
+	assert.Empty(t, books)
+	assert.Empty(t, f.tempFiles(t))
+	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir))
+}
+
+func TestAnEPUBAtTheSizeLimitIsAccepted(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	f.service.MaxEPUBBytes = int64(len(f.epub))
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
+
+	assert.Equal(t, http.StatusOK, response.Code, response.Body.String())
+}
+
+func TestAnUnavailableCapabilityProviderFailsThePushWithoutCreatingAnything(t *testing.T) {
+	f := newPushFixture(t, analyzertest.CapabilityProvider{Err: errors.New("nlp down")})
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
+
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+	books, err := f.store.ListMyBooks(context.Background(), f.alice.ID)
+	require.NoError(t, err)
+	assert.Empty(t, books)
+	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir))
+}
+
+func TestALanguageTheNLPServiceListsAsNotReadyIsRefused(t *testing.T) {
+	f := newPushFixture(t, analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{
+		{Language: "de", Ready: false},
+	}}})
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
+
+	assert.Equal(t, http.StatusUnprocessableEntity, response.Code)
+	assert.Equal(t, "language_not_ready", decode(t, response).Reason)
 }
 
 func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testing.T) {

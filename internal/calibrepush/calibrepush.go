@@ -33,9 +33,10 @@ const (
 	MaxEPUBBytes = int64(512 << 20)
 	// maxMetadataBytes bounds the JSON metadata part on its own.
 	maxMetadataBytes = int64(1 << 20)
-	// maxBodyBytes is the EPUB limit plus a margin for the other parts.
-	maxBodyBytes = MaxEPUBBytes + 8<<20
-	epubMimetype = "application/epub+zip"
+	// maxBodyMargin is added to the EPUB limit to bound the whole body, for the
+	// other parts.
+	maxBodyMargin = int64(8 << 20)
+	epubMimetype  = "application/epub+zip"
 
 	// authorSeparator joins Calibre's authors into the Book's author display value.
 	authorSeparator = " & "
@@ -76,6 +77,15 @@ type Service struct {
 	// TempDir is where the pushed EPUB streams before it is accepted. Empty
 	// uses the system temporary directory.
 	TempDir string
+	// MaxEPUBBytes overrides the EPUB size limit; zero keeps MaxEPUBBytes.
+	MaxEPUBBytes int64
+}
+
+func (s *Service) epubLimit() int64 {
+	if s.MaxEPUBBytes > 0 {
+		return s.MaxEPUBBytes
+	}
+	return MaxEPUBBytes
 }
 
 type metadata struct {
@@ -109,7 +119,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusUnauthorized, answer{Error: "unauthorized"})
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	r.Body = http.MaxBytesReader(w, r.Body, s.epubLimit()+maxBodyMargin)
 	meta, file, status, refusal := s.receive(r)
 	if file.path != "" {
 		defer removeQuietly(file.path)
@@ -277,20 +287,21 @@ func readMetadata(part *multipart.Part) (metadata, int) {
 // stream writes the EPUB part to a temporary file, hashing it as it goes. The
 // returned file names the temporary file even on error, so the caller removes it.
 func (s *Service) stream(part *multipart.Part) (file pushed, err error) {
+	limit := s.epubLimit()
 	out, err := os.CreateTemp(s.TempDir, "calibre-push-*.epub")
 	if err != nil {
 		return file, err
 	}
 	file.path = out.Name()
 	sum, partial := sha256.New(), download.NewPartialMD5()
-	written, copyErr := io.Copy(io.MultiWriter(out, sum, partial), io.LimitReader(part, MaxEPUBBytes+1))
+	written, copyErr := io.Copy(io.MultiWriter(out, sum, partial), io.LimitReader(part, limit+1))
 	if closeErr := out.Close(); copyErr == nil {
 		copyErr = closeErr
 	}
 	if copyErr != nil {
 		return file, copyErr
 	}
-	if written > MaxEPUBBytes {
+	if written > limit {
 		return file, errFileTooLarge
 	}
 	file.sha256 = hex.EncodeToString(sum.Sum(nil))
