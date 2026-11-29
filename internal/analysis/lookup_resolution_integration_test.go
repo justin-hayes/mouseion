@@ -155,6 +155,7 @@ func TestReanalysisMakesResolutionsStaleAndTheNextPublicationResolvesThemAgain(t
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*), coalesce(max(analysis_run_id::text),'') FROM lookup_resolutions`).Scan(&n, &run))
 	require.Equal(t, 1, n, "the Lookup's resolution is replaced, not duplicated")
 	require.Equal(t, newRun, run)
+}
 
 func TestUnlinkingClearsLookupResolutionsAndRelinkingToAnotherBookResolvesThemThere(t *testing.T) {
 	f := newLookupFixture(t)
