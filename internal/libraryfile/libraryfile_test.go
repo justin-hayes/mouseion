@@ -77,3 +77,17 @@ func TestCheckUsableRefusesAReadOnlyDirectory(t *testing.T) {
 
 	assert.ErrorContains(t, CheckUsable(dir), "not writable")
 }
+
+func TestHasAndRemoveFollowTheKeptFile(t *testing.T) {
+	dir := NewDir(t.TempDir())
+	source := filepath.Join(t.TempDir(), "in.epub")
+	require.NoError(t, os.WriteFile(source, []byte("epub"), 0o600))
+	assert.False(t, dir.Has(digest))
+
+	require.NoError(t, dir.Keep(source, digest))
+	assert.True(t, dir.Has(digest))
+
+	require.NoError(t, dir.Remove(digest))
+	assert.False(t, dir.Has(digest))
+	require.NoError(t, dir.Remove(digest), "removing a file already gone is not an error")
+}

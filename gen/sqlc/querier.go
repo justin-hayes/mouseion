@@ -350,6 +350,7 @@ type Querier interface {
 	// row.
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
+	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
 	// The occurrences of one word's agreeing contexts, to count those a retired
 	// sentence hides.

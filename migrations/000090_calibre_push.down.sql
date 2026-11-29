@@ -7,6 +7,7 @@ ALTER TABLE public.book_preparation_failures
         CHECK ((((reading_unit_key IS NOT NULL) AND (definition_revision IS NOT NULL) AND (connection_id IS NULL) AND (entry_identifier IS NULL)) OR ((reading_unit_key IS NULL) AND (definition_revision IS NULL) AND (((connection_id IS NOT NULL) AND (entry_identifier IS NOT NULL)) OR ((connection_id IS NULL) AND (entry_identifier IS NULL) AND (stage = 'entry'::text))))));
 DROP TABLE public.book_push_provenance;
 DROP TABLE public.library_files;
+ALTER TABLE public.calibre_libraries DROP CONSTRAINT calibre_libraries_id_owner_key;
 DROP INDEX public.book_aliases_calibre_book_identity;
 DELETE FROM public.book_aliases WHERE alias_type = 'calibre_book';
 ALTER TABLE public.book_aliases

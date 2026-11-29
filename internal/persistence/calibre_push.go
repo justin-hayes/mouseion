@@ -99,9 +99,22 @@ func (s *PostgresStore) GetPendingLibraryFile(ctx context.Context, owner, bookID
 }
 
 // CompleteLibraryFile makes a pending Library file current and records the
-// content revision imported from it. Completing a file that is not pending is
-// a no-op, so a retried job is harmless.
+// content revision imported from it. A file that is not pending is
+// domain.ErrNotFound, so a completion that changed nothing is never mistaken
+// for one that worked.
 func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, fileID, revisionID string) error {
-	_, err := s.queries().PromoteLibraryFile(ctx, sqlcgen.PromoteLibraryFileParams{Owner: owner, ID: fileID, Revision: uuidArg(revisionID)})
-	return err
+	rows, err := s.queries().PromoteLibraryFile(ctx, sqlcgen.PromoteLibraryFileParams{Owner: owner, ID: fileID, Revision: uuidArg(revisionID)})
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+// LibraryFileReferenced reports whether any Library file row, of any owner,
+// names the SHA-256.
+func (s *PostgresStore) LibraryFileReferenced(ctx context.Context, sha256 string) (bool, error) {
+	return s.queries().LibraryFileSHA256Referenced(ctx, sha256)
 }

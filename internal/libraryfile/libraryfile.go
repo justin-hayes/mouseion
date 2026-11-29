@@ -60,6 +60,28 @@ func (d Dir) Path(sha256 string) (string, error) {
 	return filepath.Join(d.root, sha256[:shardLength], sha256+".epub"), nil
 }
 
+// Has reports whether the file with the given SHA-256 is kept.
+func (d Dir) Has(sha256 string) bool {
+	path, err := d.Path(sha256)
+	if err != nil {
+		return false
+	}
+	_, statErr := os.Stat(path)
+	return statErr == nil
+}
+
+// Remove deletes the file with the given SHA-256; one already gone is not an error.
+func (d Dir) Remove(sha256 string) error {
+	path, err := d.Path(sha256)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("libraryfile: remove file: %w", err)
+	}
+	return nil
+}
+
 // Keep copies the file at source to its place under its SHA-256. It writes a
 // temporary name beside the destination and renames it into place, so a reader
 // never sees a partial file; a file already there is left as it is, because the

@@ -268,7 +268,11 @@ func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owne
 		return err
 	}
 	if err := w.Library.Files.CompleteLibraryFile(ctx, owner, file.ID, imported.Acquired.Source.ContentRevisionID); err != nil {
+		// The Book has a source but its file is still pending: fail the job so
+		// it runs again and the learner sees a retryable import failure.
 		logAcquisitionStepFailure(owner, bookID, "library file completion", err)
+		err = epub.ImportError{Err: err}
+		w.recordFailure(ctx, owner, bookID, cataloguesync.AcquisitionTarget{}, err)
 		return err
 	}
 	w.clearFailure(ctx, owner, bookID)

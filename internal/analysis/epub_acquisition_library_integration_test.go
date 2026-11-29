@@ -141,3 +141,61 @@ func TestEPUBAcquisitionWorkerRecordsAMissingLibraryFileAsAFetchFailure(t *testi
 	require.NoError(t, err, "a failed preparation leaves the file pending so Retry can resubmit it")
 	assert.Equal(t, h.fileID, pending.ID)
 }
+
+// failingCompletion makes the completion of the Library file fail while the
+// import itself succeeds.
+type failingCompletion struct {
+	LibraryFiles
+	fail bool
+}
+
+func (f *failingCompletion) CompleteLibraryFile(ctx context.Context, owner, fileID, revisionID string) error {
+	if f.fail {
+		return errors.New("completion refused")
+	}
+	return f.LibraryFiles.CompleteLibraryFile(ctx, owner, fileID, revisionID)
+}
+
+func TestEPUBAcquisitionWorkerFailsWhenTheLibraryFileCannotBeCompleted(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	files := &failingCompletion{LibraryFiles: h.store, fail: true}
+	worker := h.worker()
+	worker.Library.Files = files
+
+	require.Error(t, h.work(worker), "the job fails rather than succeeding with a pending file")
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, detail.EPUBAcquisition, "the failure is recorded for Retry")
+	assert.Zero(t, h.analysis.calls)
+	_, err = h.store.GetPendingLibraryFile(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err, "the file is still pending")
+
+	files.fail = false
+	require.NoError(t, h.work(worker), "the rerun completes the file")
+	_, err = h.store.GetPendingLibraryFile(ctx, h.owner.ID, h.bookID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	assert.Equal(t, 1, h.analysis.calls)
+}
+
+func TestRetryAfterARestoredLibraryFilePreparesTheBookAndPromotesTheFile(t *testing.T) {
+	h := newLibraryHarness(t, false)
+	ctx := context.Background()
+	worker := h.worker()
+	require.Error(t, h.work(worker), "the first run finds the file missing")
+
+	source := filepath.Join(t.TempDir(), "restored.epub")
+	require.NoError(t, os.WriteFile(source, h.epub, 0o600))
+	require.NoError(t, h.dir.Keep(source, h.digest))
+	require.NoError(t, h.work(worker), "Retry runs the job again")
+
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, detail.Acquired, "the Book is prepared from the kept file")
+	assert.Nil(t, detail.EPUBAcquisition, "the failure is cleared")
+	assert.Equal(t, 1, h.analysis.calls)
+	var state string
+	require.NoError(t, h.store.Pool().QueryRow(ctx,
+		`SELECT state FROM library_files WHERE owner_id = $1 AND book_id = $2`, h.owner.ID, h.bookID).Scan(&state))
+	assert.Equal(t, "current", state, "the pending file is promoted")
+}

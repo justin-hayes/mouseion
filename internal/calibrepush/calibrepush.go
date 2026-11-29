@@ -58,6 +58,8 @@ var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 type Store interface {
 	PushCalibreBook(context.Context, domain.CalibrePushBook) (domain.CalibrePushResult, error)
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
+	// LibraryFileReferenced reports whether any Library file row names the SHA-256.
+	LibraryFileReferenced(context.Context, string) (bool, error)
 }
 
 // Preparer submits a Book's preparation: the reading-intent seam.
@@ -130,6 +132,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
 		return
 	}
+	alreadyKept := s.Files.Has(file.sha256)
 	if err := s.Files.Keep(file.path, file.sha256); err != nil {
 		log.Printf("calibre push: keep Library file: %v", err)
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
@@ -144,6 +147,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Language:         language,
 		File:             domain.LibraryFile{SHA256: file.sha256, DocumentDigest: file.documentDigest, Size: file.size},
 	})
+	if err != nil && !alreadyKept {
+		s.discardUnreferenced(context.WithoutCancel(r.Context()), file.sha256)
+	}
 	switch {
 	case errors.Is(err, domain.ErrCalibreBookKnown):
 		respond(w, http.StatusConflict, answer{Error: "book already pushed"})
@@ -155,6 +161,23 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.prepare(context.WithoutCancel(r.Context()), identity.OwnerID, result.BookID)
 	respond(w, http.StatusOK, answer{Result: "added", BookID: result.BookID})
+}
+
+// discardUnreferenced removes a Library file this push placed when the push
+// was refused or failed, unless a Library file row (another Book, or another
+// learner's, since files are shared by SHA-256) references it.
+func (s *Service) discardUnreferenced(ctx context.Context, sha256 string) {
+	referenced, err := s.Store.LibraryFileReferenced(ctx, sha256)
+	if err != nil {
+		log.Printf("calibre push: check Library file references: %v", err)
+		return
+	}
+	if referenced {
+		return
+	}
+	if err := s.Files.Remove(sha256); err != nil {
+		log.Printf("calibre push: discard Library file: %v", err)
+	}
 }
 
 // received is what the multipart body held.

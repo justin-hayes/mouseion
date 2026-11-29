@@ -40,3 +40,6 @@ ON CONFLICT (owner_id, book_id) DO UPDATE
 UPDATE calibre_libraries
    SET last_push_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: LibraryFileSHA256Referenced :one
+SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = sqlc.arg('sha256'));

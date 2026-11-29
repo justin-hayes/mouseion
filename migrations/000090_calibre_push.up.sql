@@ -48,6 +48,11 @@ ALTER TABLE public.book_aliases
 CREATE UNIQUE INDEX book_aliases_calibre_book_identity
     ON public.book_aliases USING btree (owner_id, value) WHERE (alias_type = 'calibre_book'::text);
 
+-- A Library file and a push provenance row name a Calibre library of their own
+-- owner: the foreign keys are composite on (id, owner_id).
+ALTER TABLE public.calibre_libraries
+    ADD CONSTRAINT calibre_libraries_id_owner_key UNIQUE (id, owner_id);
+
 CREATE TABLE public.library_files (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     owner_id uuid NOT NULL,
@@ -66,7 +71,7 @@ CREATE TABLE public.library_files (
     CONSTRAINT library_files_size_check CHECK (size_bytes > 0),
     CONSTRAINT library_files_revision_check CHECK ((state = 'pending'::text) = (content_revision_id IS NULL)),
     CONSTRAINT library_files_book_fkey FOREIGN KEY (owner_id, book_id) REFERENCES public.books(owner_id, id) ON DELETE CASCADE,
-    CONSTRAINT library_files_calibre_library_fkey FOREIGN KEY (calibre_library_id) REFERENCES public.calibre_libraries(id),
+    CONSTRAINT library_files_calibre_library_fkey FOREIGN KEY (calibre_library_id, owner_id) REFERENCES public.calibre_libraries(id, owner_id),
     CONSTRAINT library_files_revision_fkey FOREIGN KEY (owner_id, content_revision_id) REFERENCES public.source_content_revisions(owner_id, revision_id)
 );
 CREATE UNIQUE INDEX library_files_book_state_key ON public.library_files USING btree (book_id, state);
@@ -79,7 +84,7 @@ CREATE TABLE public.book_push_provenance (
     pushed_at timestamptz DEFAULT now() NOT NULL,
     CONSTRAINT book_push_provenance_pkey PRIMARY KEY (owner_id, book_id),
     CONSTRAINT book_push_provenance_book_fkey FOREIGN KEY (owner_id, book_id) REFERENCES public.books(owner_id, id) ON DELETE CASCADE,
-    CONSTRAINT book_push_provenance_calibre_library_fkey FOREIGN KEY (calibre_library_id) REFERENCES public.calibre_libraries(id)
+    CONSTRAINT book_push_provenance_calibre_library_fkey FOREIGN KEY (calibre_library_id, owner_id) REFERENCES public.calibre_libraries(id, owner_id)
 );
 
 ALTER TABLE public.book_preparation_failures

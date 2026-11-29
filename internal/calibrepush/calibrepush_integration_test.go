@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -366,4 +367,42 @@ func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testin
 	require.NoError(t, err, "revoking keeps the Library file on disk")
 	assert.Equal(t, f.epub, onDisk)
 	assert.Len(t, f.jobs.submitted, 1)
+}
+
+func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+	require.Equal(t, http.StatusOK, first.Code)
+	before := libraryFilesOnDisk(t, f.libraryDir)
+	require.Len(t, before, 1)
+
+	other := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+	require.NotEqual(t, f.epub, other)
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: other})
+
+	require.Equal(t, http.StatusConflict, again.Code)
+	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "a refused push keeps no file")
+}
+
+func TestARefusedPushKeepsAFileAnotherBookAlreadyReferences(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub}).Code)
+	before := libraryFilesOnDisk(t, f.libraryDir)
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+
+	require.Equal(t, http.StatusConflict, again.Code)
+	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "the shared file stays for the Book that references it")
+}
+
+func libraryFilesOnDisk(t *testing.T, root string) []string {
+	t.Helper()
+	var files []string
+	require.NoError(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			files = append(files, path)
+		}
+		return err
+	}))
+	return files
 }

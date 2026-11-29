@@ -123,6 +123,17 @@ func (q *Queries) InsertPendingLibraryFile(ctx context.Context, arg InsertPendin
 	return id, err
 }
 
+const libraryFileSHA256Referenced = `-- name: LibraryFileSHA256Referenced :one
+SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = $1)
+`
+
+func (q *Queries) LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error) {
+	row := q.db.QueryRow(ctx, libraryFileSHA256Referenced, sha256)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const promoteLibraryFile = `-- name: PromoteLibraryFile :execrows
 UPDATE library_files
    SET state = 'current', content_revision_id = $1
