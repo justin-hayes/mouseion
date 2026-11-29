@@ -33,6 +33,7 @@ type Querier interface {
 	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
+	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
 	// Remove refuses the Book a reading is on. A Book can be current in more than
 	// one study language, so this deliberately ignores the language.
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
@@ -101,6 +102,9 @@ type Querier interface {
 	DeleteConstructionOccurrences(ctx context.Context, arg DeleteConstructionOccurrencesParams) error
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
+	// Withdraws the Book's latest Position report when it is manual, in one
+	// statement so a concurrent entry cannot make it delete an older report.
+	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
 	DeleteOccurrenceLemmaCorrection(ctx context.Context, arg DeleteOccurrenceLemmaCorrectionParams) (int64, error)
 	DeleteOpdsConnection(ctx context.Context, arg DeleteOpdsConnectionParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
@@ -199,9 +203,14 @@ type Querier interface {
 	GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error)
 	GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetExtractedUnitSnapshotIdentityParams) (GetExtractedUnitSnapshotIdentityRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
+	// The Book's Reading position: its latest report by recorded time, the later
+	// insertion winning a tie.
+	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
-	GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (MyBooksEvidence, error)
+	// The Reading position and the remembered page count load here, in the same
+	// query, so a Book costs no extra read for them.
+	GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (GetMyBookDetailRow, error)
 	GetNormalizedCorpusArtifact(ctx context.Context, contentHash string) (NormalizedCorpusArtifact, error)
 	GetOpdsConnection(ctx context.Context, arg GetOpdsConnectionParams) (GetOpdsConnectionRow, error)
 	GetOpenStudyReport(ctx context.Context, arg GetOpenStudyReportParams) (StudyReport, error)
@@ -279,6 +288,9 @@ type Querier interface {
 	// Read next never freezes a vocabulary snapshot (ADR 0136 §4), so the row names
 	// none.
 	InsertCurrentReading(ctx context.Context, arg InsertCurrentReadingParams) (InsertCurrentReadingRow, error)
+	// Records a manual Position report for a Book still in the owner's Reading. A
+	// Book outside Reading inserts nothing.
+	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
 	InsertPreviouslyReadImport(ctx context.Context, arg InsertPreviouslyReadImportParams) (InsertPreviouslyReadImportRow, error)
 	InsertProcessingHistory(ctx context.Context, arg InsertProcessingHistoryParams) error
 	InsertProcessingHistoryWithoutCorpus(ctx context.Context, arg InsertProcessingHistoryWithoutCorpusParams) error

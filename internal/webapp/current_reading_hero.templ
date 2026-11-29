@@ -34,6 +34,7 @@ templ CurrentReadingHero(item readingBookView, csrf string) {
 				<a class="button current-hero__open" href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>Open Book</a>
 				@CurrentReadingLifecycleActions(item, csrf)
 			</div>
+			@CurrentReadingPosition(item, csrf)
 		</div>
 	</article>
 }
