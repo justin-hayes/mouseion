@@ -193,6 +193,8 @@ type StoreDependencies struct {
 	DocumentUnlinks  DocumentUnlinkStore
 	CalibreLibraries CalibreLibrariesStore
 	PushProvenance   BookPushProvenanceStore
+	// Lookups lists the Lookups of a Book's linked digests on Book detail.
+	Lookups BookLookupsStore
 }
 
 type csrfFailureContextKey struct{}

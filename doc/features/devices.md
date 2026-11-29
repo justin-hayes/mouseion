@@ -103,6 +103,42 @@ an older plugin keeps capturing and sending Lookups.
 valid Device credential and the same `401` envelope as kosync otherwise. It
 takes no session and no CSRF token, and a Device credential opens no web page.
 
+## Lookups
+
+The Mouseion KOReader plugin sends every dictionary lookup the learner makes in
+an EPUB. In a document reader it handles KOReader's `WordLookedUp` event for
+EPUB documents only, and reads the document's partial MD5 from the document
+settings (a lookup in a document without one is skipped), the selected text and
+its 15-word context either side from the highlight module, and the document's
+title and authors. The handler only appends the event to a queue kept in the
+plugin's settings directory (`mouseion_queue.lua`) and makes no network call, so
+a lookup is never slowed.
+
+A few seconds after the last lookup, when the network is up, the plugin sends
+the queue in batches of 50 (`POST /koreader/v1/lookups`, with the Device
+credential). Events leave the queue only once Mouseion accepts their batch; a
+batch that fails stays queued for the next send. The plugin never turns Wi-Fi
+on. The body is JSON with `documents` (`digest`, `title`, `authors`) and
+`lookups` (`digest`, `word`, `selection`, `context_before`, `context_after`,
+`looked_up_at` in Unix seconds). It is bounded: at most 200 lookups per batch,
+a word of at most 256 characters, a selection of at most 1,024, a context of at
+most 2,048 each side, and a body of at most 1 MiB. Mouseion answers
+`200 {"accepted": n, "duplicates": n}`, `400` for a malformed batch (413 for a
+body over the cap) and `401` without a valid credential. A Lookup with the same
+learner, digest, word and time as one stored is a duplicate, so a resend after a
+dropped connection records it once, while looking a word up again is a second
+Lookup.
+
+Lookups are kept under their Document digest, not a Book. A Book's Lookups are
+those of its linked digests, so a Lookup from a document that is not linked yet
+is kept and appears on Book detail once the document is linked, and
+unlinking a confirmed link takes its Lookups off the Book without moving data. A
+revoked Device's Lookups stay, under its name. Book detail lists them in a
+**Lookups** section, newest first and 20 to a page: the selection (or the word)
+emphasised in its context, the word when it differs, the Device and the date.
+The section is absent when the Book has none. A Lookup is a signal only: it
+never adds a word to Study or changes any order.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes

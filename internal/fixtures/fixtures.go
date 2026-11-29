@@ -85,7 +85,9 @@ type Store struct {
 	// documentLinks are the Document links, bookDocumentDigests the digests the
 	// owners' Books carry (every revision, current or superseded) and
 	// deviceNames the Device names a report shows, keyed by Device ID.
-	documentLinks        []fixtureDocumentLink
+	documentLinks []fixtureDocumentLink
+	// lookups is the Lookup log in order of arrival.
+	lookups              []fixtureLookup
 	bookDocumentDigests  []fixtureBookDigest
 	deviceNames          map[string]string
 	currentReadings      map[string]domain.CurrentReading

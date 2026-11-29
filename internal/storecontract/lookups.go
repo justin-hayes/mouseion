@@ -1,0 +1,158 @@
+package storecontract
+
+import (
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// LookupStore is the Lookup log surface under test: Lookups kept under a
+// Document digest, idempotent on owner, digest, word and looked-up time, and
+// listed for a Book through its linked digests.
+type LookupStore interface {
+	// RecordLookups stores the batch's Lookups under the owner's Document
+	// digests on behalf of the Device and counts the new and duplicate ones.
+	RecordLookups(owner, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, error)
+	// BookLookups lists the Lookups of the owner's Book's linked digests, newest
+	// first: limit of them after skipping offset, and whether more follow.
+	BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error)
+}
+
+func lookupAt(word string, at time.Time) domain.Lookup {
+	return domain.Lookup{Digest: kosyncDigest, Word: word, Selection: word, ContextBefore: "before", ContextAfter: "after", LookedUpAt: at}
+}
+
+func lookupWords(page domain.BookLookupsPage) []string {
+	var words []string
+	for _, l := range page.Lookups {
+		words = append(words, l.Word)
+	}
+	return words
+}
+
+func recordLookups(t *testing.T, h Harness, owner, device string, lookups ...domain.Lookup) domain.LookupReceipt {
+	t.Helper()
+	receipt, err := h.Lookups().RecordLookups(owner, device, domain.LookupBatch{Lookups: lookups}, positionEpoch)
+	require.NoError(t, err)
+	return receipt
+}
+
+// lookupScenarios pin the Lookup log: every event kept, a resend idempotent,
+// and a Book's Lookups those of its linked digests.
+func lookupScenarios() []Scenario {
+	return []Scenario{{
+		Name: "a Book's Lookups are listed newest first with the Device and the text",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			first := lookupAt("alt", positionEpoch.Add(time.Minute))
+			first.Selection = "alten"
+			receipt := recordLookups(t, h, owner, device, first, lookupAt("neu", positionEpoch.Add(time.Hour)))
+			assert.Equal(t, domain.LookupReceipt{Accepted: 2}, receipt)
+
+			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"neu", "alt"}, lookupWords(page))
+			assert.False(t, page.More)
+			got := page.Lookups[1]
+			assert.Equal(t, kosyncDeviceName, got.DeviceName)
+			assert.Equal(t, "alten", got.Selection)
+			assert.Equal(t, "before", got.ContextBefore)
+			assert.Equal(t, "after", got.ContextAfter)
+			assert.Equal(t, kosyncDigest, got.Digest)
+			assert.True(t, got.LookedUpAt.Equal(positionEpoch.Add(time.Minute)))
+		},
+	}, {
+		Name: "resending a Lookup is a duplicate and a repeat lookup of the word is a second Lookup",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			lookup := lookupAt("alt", positionEpoch)
+			require.Equal(t, domain.LookupReceipt{Accepted: 1}, recordLookups(t, h, owner, device, lookup))
+
+			assert.Equal(t, domain.LookupReceipt{Duplicates: 1}, recordLookups(t, h, owner, device, lookup), "the same event again")
+			assert.Equal(t, domain.LookupReceipt{Accepted: 1}, recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch.Add(time.Minute))), "the same word later")
+			assert.Equal(t, domain.LookupReceipt{Accepted: 1, Duplicates: 1}, recordLookups(t, h, owner, device, lookup, lookupAt("neu", positionEpoch)), "a mixed batch")
+
+			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Len(t, page.Lookups, 3)
+		},
+	}, {
+		Name: "Lookups follow the Document link: kept before it, gone when it is removed",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch))
+			before, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Empty(t, before.Lookups, "an unlinked digest's Lookups belong to no Book")
+
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			linked, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"alt"}, lookupWords(linked))
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, bookID, kosyncDigest))
+			unlinked, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Empty(t, unlinked.Lookups)
+
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID))
+			relinked, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"alt"}, lookupWords(relinked), "unlinking moved no data")
+		},
+	}, {
+		Name: "Lookups are the owner's own",
+		Run: func(t *testing.T, h Harness) {
+			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			otherDevice := h.Kosync().SeedDevice(t, other, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			otherBook := h.Seeds().SeedBook(t, other, BookSeed{})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			confirmDocumentLink(t, h, other, otherDevice, otherBook, kosyncDigest, 0.5, positionEpoch)
+			recordLookups(t, h, owner, device, lookupAt("mine", positionEpoch))
+			receipt := recordLookups(t, h, other, otherDevice, lookupAt("mine", positionEpoch))
+			assert.Equal(t, domain.LookupReceipt{Accepted: 1}, receipt, "another owner's identical Lookup is not a duplicate")
+
+			mine, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"mine"}, lookupWords(mine))
+			cross, err := h.Lookups().BookLookups(other, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Empty(t, cross.Lookups, "another owner cannot list the Book's Lookups")
+		},
+	}, {
+		Name: "a Book's Lookups are paged",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			recordLookups(t, h, owner, device,
+				lookupAt("a", positionEpoch.Add(time.Minute)),
+				lookupAt("b", positionEpoch.Add(2*time.Minute)),
+				lookupAt("c", positionEpoch.Add(3*time.Minute)))
+
+			first, err := h.Lookups().BookLookups(owner, bookID, 0, 2)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"c", "b"}, lookupWords(first))
+			assert.True(t, first.More)
+			second, err := h.Lookups().BookLookups(owner, bookID, 2, 2)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"a"}, lookupWords(second))
+			assert.False(t, second.More)
+		},
+	}}
+}

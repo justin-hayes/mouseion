@@ -847,6 +847,19 @@ type LibraryFile struct {
 	ContentRevisionID pgtype.UUID
 }
 
+type Lookup struct {
+	ID             string
+	OwnerID        string
+	DocumentDigest string
+	DeviceID       string
+	Word           string
+	Selection      string
+	ContextBefore  string
+	ContextAfter   string
+	LookedUpAt     time.Time
+	ReceivedAt     time.Time
+}
+
 type LsjSenseSummary struct {
 	LsjPin        string
 	LsjEntryID    string

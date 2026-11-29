@@ -1,0 +1,37 @@
+package webapp
+
+// BookLookups lists the Book's Lookups, newest first: each dictionary lookup
+// KOReader sent for one of the Book's linked documents, with the text looked up
+// emphasised in its context. It shows nothing when the Book has none. A Lookup
+// is a signal only: nothing here changes Study.
+templ BookLookups(view bookLookupsView) {
+	if len(view.Page.Lookups) > 0 {
+		<section id="book-detail-lookups" class="reading-note" aria-labelledby="book-detail-lookups-heading">
+			<h2 id="book-detail-lookups-heading">Lookups</h2>
+			<ol class="reading-position__links">
+				for _, lookup := range view.Page.Lookups {
+					<li data-lookup>
+						<span data-lookup-context>{ lookup.ContextBefore } <strong>{ lookupEmphasis(lookup) }</strong> { lookup.ContextAfter }</span>
+						<br/>
+						if lookupShowsWord(lookup) {
+							<span data-lookup-word>Word: { lookup.Word }</span>
+							·
+						}
+						{ lookup.DeviceName }
+						· <time datetime={ lookup.LookedUpAt.UTC().Format("2006-01-02") }>{ lookup.LookedUpAt.UTC().Format("January 2, 2006") }</time>
+					</li>
+				}
+			</ol>
+			if view.Number > 1 || view.Page.More {
+				<nav aria-label="Lookup pages">
+					if view.Number > 1 {
+						<a class="btn btn-outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number-1)) }>Previous</a>
+					}
+					if view.Page.More {
+						<a class="btn btn-outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number+1)) }>Next</a>
+					}
+				</nav>
+			}
+		</section>
+	}
+}

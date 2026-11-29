@@ -1,0 +1,64 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
+)
+
+// RecordLookups stores the batch's Lookups under the owner's Document digests
+// on behalf of the Device, in one transaction. A Lookup with the same digest,
+// word and looked-up time as one already stored is a duplicate and stores
+// nothing. Lookups need no Document link or document row: they follow the
+// digest.
+func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID string, batch domain.LookupBatch, at time.Time) (receipt domain.LookupReceipt, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return domain.LookupReceipt{}, err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	for _, l := range batch.Lookups {
+		stored, err := q.InsertLookup(ctx, sqlcgen.InsertLookupParams{
+			Owner: ownerID, Document: l.Digest, Device: deviceID, Word: l.Word, Selection: l.Selection,
+			ContextBefore: l.ContextBefore, ContextAfter: l.ContextAfter, LookedUpAt: l.LookedUpAt, ReceivedAt: at,
+		})
+		if err != nil {
+			return domain.LookupReceipt{}, err
+		}
+		if stored == 0 {
+			receipt.Duplicates++
+		} else {
+			receipt.Accepted++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.LookupReceipt{}, err
+	}
+	return receipt, nil
+}
+
+// BookLookups lists the Lookups of the owner's Book's linked digests, newest
+// first: limit of them after skipping offset, and whether more follow.
+func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
+	rows, err := s.queries().ListBookLookups(ctx, sqlcgen.ListBookLookupsParams{Owner: ownerID, Book: bookID, RowLimit: limit + 1, RowOffset: offset})
+	if err != nil {
+		return domain.BookLookupsPage{}, err
+	}
+	page := domain.BookLookupsPage{More: len(rows) > limit}
+	if page.More {
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
+		page.Lookups = append(page.Lookups, domain.BookLookup{
+			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
+			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
+			DeviceName: row.DeviceName,
+		})
+	}
+	return page, nil
+}
