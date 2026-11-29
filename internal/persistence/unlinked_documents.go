@@ -67,6 +67,14 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	// A digest several Books carry is ambiguous and is resolved, not linked.
+	carrying, err := q.CountDigestCarryingBooks(ctx, sqlcgen.CountDigestCarryingBooksParams{Owner: owner, Document: digest, Book: bookID})
+	if err != nil {
+		return err
+	}
+	if carrying.CarryingBooks >= 2 {
+		return ErrNotFound
+	}
 	if err := linkDocument(ctx, q, owner, digest, bookID, domain.LinkConfirmed); err != nil {
 		return err
 	}
