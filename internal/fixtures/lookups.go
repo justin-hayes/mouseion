@@ -17,10 +17,14 @@ type fixtureLookup struct {
 }
 
 // RecordLookups stores the batch's Lookups as the Postgres store does: one
-// Lookup per owner, digest, word and looked-up time, the rest duplicates.
-func (s *Store) RecordLookups(_ context.Context, owner, deviceID string, batch domain.LookupBatch, _ time.Time) (domain.LookupReceipt, error) {
+// Lookup per owner, digest, word and looked-up time, the rest duplicates. The
+// batch's documents are registered first.
+func (s *Store) RecordLookups(_ context.Context, owner, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, document := range batch.Documents {
+		s.registerKosyncDocumentLocked(owner, deviceID, document, at)
+	}
 	var receipt domain.LookupReceipt
 	for _, l := range batch.Lookups {
 		if slices.ContainsFunc(s.lookups, func(stored fixtureLookup) bool {

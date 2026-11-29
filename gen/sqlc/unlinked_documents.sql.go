@@ -7,7 +7,6 @@ package sqlc
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -43,8 +42,9 @@ func (q *Queries) DismissKosyncDocument(ctx context.Context, arg DismissKosyncDo
 const listUnlinkedDocuments = `-- name: ListUnlinkedDocuments :many
 
 
-SELECT k.document_digest, k.title, k.authors, k.filename, k.percentage, k.device,
-       d.name AS device_name, k.pushed_at, c.carrying_books
+SELECT k.document_digest, k.title, k.authors, k.filename,
+       COALESCE(k.percentage, 0)::float8 AS percentage, COALESCE(k.device, '')::text AS device,
+       d.name AS device_name, k.pushed_at, (k.pushed_at IS NOT NULL)::boolean AS has_position, c.carrying_books
   FROM kosync_documents k
   JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
  CROSS JOIN LATERAL (
@@ -61,7 +61,7 @@ SELECT k.document_digest, k.title, k.authors, k.filename, k.percentage, k.device
    AND NOT EXISTS (
        SELECT 1 FROM document_links l
         WHERE l.owner_id = k.owner_id AND l.document_digest = k.document_digest)
- ORDER BY k.pushed_at DESC, k.document_digest
+ ORDER BY k.pushed_at DESC NULLS LAST, k.document_digest
 `
 
 type ListUnlinkedDocumentsRow struct {
@@ -72,7 +72,8 @@ type ListUnlinkedDocumentsRow struct {
 	Percentage     float64
 	Device         string
 	DeviceName     string
-	PushedAt       time.Time
+	PushedAt       pgtype.Timestamptz
+	HasPosition    bool
 	CarryingBooks  int
 }
 
@@ -83,7 +84,8 @@ type ListUnlinkedDocumentsRow struct {
 // ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 // sqlc has no way to share a fragment between queries short of a view, which
 // needs a migration, so the three copies stay and must change together.
-// The owner's undismissed pushed Documents with no link, newest push first,
+// The owner's undismissed Documents (pushed or only registered by the plugin)
+// with no link, newest push first, plugin-only ones after the pushed ones,
 // with the metadata the push sent, the Device that pushed and how many of the
 // owner's Books carry the digest in any content revision. A digest that two or
 // more Books carry is ambiguous and is left out here; the ambiguity ticket
@@ -106,6 +108,7 @@ func (q *Queries) ListUnlinkedDocuments(ctx context.Context, owner string) ([]Li
 			&i.Device,
 			&i.DeviceName,
 			&i.PushedAt,
+			&i.HasPosition,
 			&i.CarryingBooks,
 		); err != nil {
 			return nil, err

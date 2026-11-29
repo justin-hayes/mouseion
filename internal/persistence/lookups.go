@@ -13,8 +13,9 @@ import (
 // RecordLookups stores the batch's Lookups under the owner's Document digests
 // on behalf of the Device, in one transaction. A Lookup with the same digest,
 // word and looked-up time as one already stored is a duplicate and stores
-// nothing. Lookups need no Document link or document row: they follow the
-// digest.
+// nothing. The batch's documents are registered first, so a document seen only
+// through the plugin is listed as Unlinked. Lookups need no Document link: they
+// follow the digest.
 func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID string, batch domain.LookupBatch, at time.Time) (receipt domain.LookupReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -22,6 +23,11 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
+	for _, document := range batch.Documents {
+		if err := registerPluginDocument(ctx, q, ownerID, deviceID, document); err != nil {
+			return domain.LookupReceipt{}, err
+		}
+	}
 	for _, l := range batch.Lookups {
 		stored, err := q.InsertLookup(ctx, sqlcgen.InsertLookupParams{
 			Owner: ownerID, Document: l.Digest, Device: deviceID, Word: l.Word, Selection: l.Selection,

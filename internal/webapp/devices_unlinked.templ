@@ -31,7 +31,11 @@ templ UnlinkedDocumentRowView(row UnlinkedDocumentRow, books []UnlinkedBookOptio
 			if row.Untitled {
 				<p>Document: <code>{ row.ShortDigest }</code></p>
 			}
-			<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
+			if row.HasPosition {
+				<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
+			} else {
+				<p>No position yet</p>
+			}
 			@UnlinkedDocumentSuggestion(row, csrf)
 			@UnlinkedDocumentLinkForm(row, books, csrf)
 			@UnlinkedDocumentDismissForm(row, csrf)

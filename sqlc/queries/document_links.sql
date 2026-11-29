@@ -44,12 +44,14 @@ ON CONFLICT (owner_id, document_digest) DO NOTHING;
 
 -- name: InsertProgressSyncReportFromPush :execrows
 -- Records the owner's stored push for the digest as a progress_sync Position
--- report of the Book, at the time of the push.
+-- report of the Book, at the time of the push. A document only the plugin
+-- registered has no push and records nothing.
 INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
 SELECT k.owner_id, sqlc.arg('book')::uuid, 'progress_sync', k.percentage::numeric(7,6), k.pushed_at, k.device_ref, k.document_digest, k.progress
   FROM kosync_documents k
  WHERE k.owner_id = sqlc.arg('owner')::uuid
-   AND k.document_digest = sqlc.arg('document');
+   AND k.document_digest = sqlc.arg('document')
+   AND k.pushed_at IS NOT NULL;
 
 -- name: ListBookDocumentLinks :many
 -- The Book's Document links with the Device of the digest's last push and when

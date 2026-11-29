@@ -816,12 +816,12 @@ type KnownVocabulary struct {
 type KosyncDocument struct {
 	OwnerID        string
 	DocumentDigest string
-	Progress       string
-	Percentage     float64
-	Device         string
-	DeviceID       string
+	Progress       pgtype.Text
+	Percentage     pgtype.Float8
+	Device         pgtype.Text
+	DeviceID       pgtype.Text
 	DeviceRef      string
-	PushedAt       time.Time
+	PushedAt       pgtype.Timestamptz
 	Title          string
 	Authors        string
 	Filename       string
