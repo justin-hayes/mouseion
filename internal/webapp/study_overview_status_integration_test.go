@@ -58,14 +58,41 @@ func TestStudyStatusRefusesForgedRequests(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
 	response := perform(t, s.h, http.MethodPost, "/study/status", url.Values{"language": {"de"}, "status": {"paused"}}, s.cookies)
-	assert.Equal(t, http.StatusForbidden, response.Code, "a missing CSRF token is refused")
+	require.Equal(t, http.StatusForbidden, response.Code, "a missing CSRF token is refused")
 
 	restore := cardpolicy.OverrideStudyForTest("xx", false)
 	t.Cleanup(restore)
-	assert.Equal(t, http.StatusNotFound, s.post("/study/status", url.Values{"language": {"xx"}, "status": {"paused"}}).Code, "a language Study does not serve")
-	assert.Equal(t, http.StatusNotFound, s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}}).Code, "a language that is not one of the learner's")
-	assert.Equal(t, http.StatusBadRequest, s.post("/study/status", url.Values{"language": {"de"}, "status": {"asleep"}}).Code)
-	assert.Empty(t, s.studyStatuses(), "a refusal records nothing")
+	for name, form := range map[string]struct {
+		values url.Values
+		code   int
+	}{
+		"a language Study does not serve":             {url.Values{"language": {"xx"}, "status": {"paused"}}, http.StatusNotFound},
+		"a language that is not one of the learner's": {url.Values{"language": {"it"}, "status": {"paused"}}, http.StatusNotFound},
+		"a status that does not exist":                {url.Values{"language": {"de"}, "status": {"asleep"}}, http.StatusBadRequest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, form.code, s.post("/study/status", form.values).Code)
+		})
+	}
+	t.Run("a refusal records nothing", func(t *testing.T) {
+		require.Empty(t, s.studyStatuses())
+	})
+}
+
+func TestStudyStatusNoticeNamesTheSavedStatusAndOnlyForServedLanguages(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.setStatus(domain.StudyStatusPaused)
+
+	page := getAs(t, s.h, "/study?status_language=de&status=acquiring", s.cookies).Body.String()
+	assert.Contains(t, page, "Deutsch is now Paused.", "the notice follows the saved status, not the query")
+	assert.NotContains(t, page, "is now Acquiring")
+
+	restore := cardpolicy.OverrideStudyForTest("xx", false)
+	t.Cleanup(restore)
+	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
+	page = getAs(t, s.h, "/study?status_language=xx&status=paused", s.cookies).Body.String()
+	assert.NotContains(t, page, "is now")
 }
 
 func TestStudyStatusIsOfferedOnlyForServedLanguages(t *testing.T) {

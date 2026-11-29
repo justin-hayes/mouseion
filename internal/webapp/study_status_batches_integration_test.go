@@ -52,21 +52,40 @@ func TestStudyTakeBatchIsRefusedWithAMessageUnderMaintainingAndPaused(t *testing
 	}
 }
 
-func TestStudyTakeBatchIsRefusedFromFluencyUnderMaintaining(t *testing.T) {
+func TestStudyTakeBatchIsRefusedFromFluencyUnderMaintainingOrPaused(t *testing.T) {
+	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+		t.Run(string(status), func(t *testing.T) {
+			s := newStudyHarness(t)
+			s.matureHaus()
+			s.openFluency()
+			s.setStatus(status)
+			before := s.ledger()
+
+			page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+			assert.Contains(t, page, `id="fluency-card-heading"`, "Fluency is open once the reviews are done")
+			assert.Contains(t, page, `id="study-status-line"`)
+			assert.NotContains(t, page, "Take these words")
+
+			response := s.post("/study/batches/take", url.Values{"language": {"de"}})
+			location := response.Header().Get("Location")
+			assert.Equal(t, "/de/study?take=refused", location)
+			assert.Equal(t, before, s.ledger())
+			assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "No batch was taken.")
+		})
+	}
+}
+
+func TestStudyTakeRefusedMessageShowsWhileAReviewIsDue(t *testing.T) {
 	s := newStudyHarness(t)
-	s.matureHaus()
-	s.openFluency()
+	s.preparedTwelve()
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.page()
+	s.take()
 	s.setStatus(domain.StudyStatusMaintaining)
-	before := s.ledger()
 
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, `id="fluency-card-heading"`, "Fluency is open once the reviews are done")
-	assert.Contains(t, page, `id="study-status-line"`)
-	assert.NotContains(t, page, "Take these words")
-
-	response := s.post("/study/batches/take", url.Values{"language": {"de"}})
-	assert.Equal(t, "/de/study?take=refused", response.Header().Get("Location"))
-	assert.Equal(t, before, s.ledger())
+	page := getAs(t, s.h, "/de/study?take=refused", s.cookies).Body.String()
+	assert.Contains(t, page, `id="study-card-heading"`, "a card is due")
+	assert.Contains(t, page, "No batch was taken.")
 }
 
 func TestStudyABatchTakenBeforeMaintainingStillIntroducesItsWords(t *testing.T) {

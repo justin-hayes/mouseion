@@ -55,24 +55,26 @@ type dueRead struct {
 }
 
 // statusRead is the Study status of every language, read on first use. A
-// failed read is logged and every language counts as Acquiring.
+// failed read is logged, remembered and returned again; the due chip is hidden
+// then, since the non-Paused total is unavailable.
 type statusRead struct {
 	load       func(ctx context.Context) (map[string]domain.StudyStatus, error)
 	done       bool
 	byLanguage map[string]domain.StudyStatus
+	err        error
 }
 
-// paused reports whether the language's Study status is Paused.
-func (v *shellView) paused(ctx context.Context, language string) bool {
+// statuses is the Study status of every language, read once per request on
+// first use and shared by the chip and the Study overview.
+func (v *shellView) statuses(ctx context.Context) (map[string]domain.StudyStatus, error) {
 	if !v.status.done && v.status.load != nil {
-		var err error
-		if v.status.byLanguage, err = v.status.load(ctx); err != nil {
-			log.Printf("mouseion: read study statuses: %v", err)
+		if v.status.byLanguage, v.status.err = v.status.load(ctx); v.status.err != nil {
+			log.Printf("mouseion: read study statuses: %v", v.status.err)
 			v.status.byLanguage = nil
 		}
 		v.status.done = true
 	}
-	return domain.StudyStatusOf(v.status.byLanguage, language) == domain.StudyStatusPaused
+	return v.status.byLanguage, v.status.err
 }
 
 func (v *shellView) failed() bool { return v.due.err != nil }
@@ -80,8 +82,8 @@ func (v *shellView) failed() bool { return v.due.err != nil }
 // studyDue is the Study tab's due count: the sum over the listed languages
 // Study serves that are not Paused (Maintaining counts), each taken from the page's own reconciled count when it has one
 // and from the grouped read otherwise. The grouped read happens once, on first
-// use. When it fails the error is logged and the count is shown only if every
-// served language has a page count, so the total is still complete; otherwise
+// use. When it fails, or the status read does, the error is logged and the count is shown only if every
+// served language has a page count, so the total is still complete (a failed status read always hides the chip, as Paused languages cannot be told apart); otherwise
 // the chip is hidden: the shell degrades, the page keeps serving.
 func (v *shellView) studyDue(ctx context.Context) int {
 	if v == nil {
@@ -94,8 +96,12 @@ func (v *shellView) studyDue(ctx context.Context) int {
 		log.Printf("mouseion: count study reviews due: %v", err)
 	}
 	v.StudyDue = 0
+	statuses, statusErr := v.statuses(ctx)
+	if statusErr != nil {
+		return 0
+	}
 	for _, option := range v.Options {
-		if !study.Available(option.Language) || v.paused(ctx, option.Language) {
+		if !study.Available(option.Language) || domain.StudyStatusOf(statuses, option.Language) == domain.StudyStatusPaused {
 			continue
 		}
 		if due, ok := v.pageDue[option.Language]; ok {

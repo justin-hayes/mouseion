@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -62,16 +63,14 @@ func (h *Handler) boostBook(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) boostedRedirect(w http.ResponseWriter, r *http.Request, owner, bookID string, boost domain.Boost) {
 	message := boostedMessage(len(boost.Items))
 	if boost.Language != "" {
+		// The Boost is saved: a failed lookup only drops the waiting detail.
 		status, err := h.studyStatus(r.Context(), owner, boost.Language)
 		if err != nil {
-			fail(w, err)
-			return
-		}
-		if status != domain.StudyStatusAcquiring {
+			log.Printf("mouseion: read study status for the Boost confirmation: %v", err)
+		} else if status != domain.StudyStatusAcquiring {
 			name, err := h.languageDisplayName(r.Context(), owner, boost.Language)
 			if err != nil {
-				fail(w, err)
-				return
+				log.Printf("mouseion: read language name for the Boost confirmation: %v", err)
 			}
 			message = boostedWaitingMessage(len(boost.Items), boostWaitingText(name, status))
 		}

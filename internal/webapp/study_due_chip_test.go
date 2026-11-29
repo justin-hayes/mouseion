@@ -150,7 +150,7 @@ func TestShellDueTotalLeavesOutPausedLanguages(t *testing.T) {
 	failed := view(func(context.Context) (map[string]domain.StudyStatus, error) {
 		return nil, errors.New("statuses unavailable")
 	})
-	assert.Equal(t, 10, failed.studyDue(t.Context()), "an unreadable status counts as Acquiring")
+	assert.Zero(t, failed.studyDue(t.Context()), "the chip is hidden while the non-Paused total is unavailable")
 }
 
 func TestShellDueTotalAfterAFailedGroupedRead(t *testing.T) {

@@ -48,7 +48,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		// A degraded capability, not a failed page: the rows and links stay.
 		log.Printf("mouseion: count study reviews due: %v", dueErr)
 	}
-	statuses, err := h.services.Store.Study.StudyLanguageStatuses(r.Context(), owner)
+	statuses, err := shell.statuses(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
