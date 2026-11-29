@@ -25,6 +25,9 @@ const chapterOtherDigest = "fedcba9876543210fedcba9876543210"
 // chapterSetup is a server with two learners, each with a Device and an
 // analysed Book whose text has a titled first and last unit and an untitled
 // middle one, with no unit for spine items 2 and 4.
+// credential is a Device's kosync login.
+type credential struct{ username, key string }
+
 type chapterSetup struct {
 	h                        http.Handler
 	store                    *persistence.PostgresStore
@@ -33,7 +36,7 @@ type chapterSetup struct {
 	alice, bob               domain.User
 	aliceBook, bobBook       domain.Book
 	aliceSource              domain.SourceMaterial
-	aliceDevice, bobDevice   string
+	aliceDevice, bobDevice   credential
 }
 
 // seedChapterBook acquires and analyses a Book from the text, as ingest and the
@@ -83,27 +86,35 @@ func newChapterSetup(t *testing.T) *chapterSetup {
 	s.bob = createAccount(t, ctx, store, "chapter-bob", "bob-password")
 	s.aliceBook, s.aliceSource = seedChapterBook(t, ctx, store, s.alice.ID, "alice", chapterTextSeed(kosyncDocument))
 	s.bobBook, _ = seedChapterBook(t, ctx, store, s.bob.ID, "bob", chapterTextSeed(kosyncDocument))
-	aliceDevice, err := store.CreateDevice(ctx, s.alice.ID, "Palma", "palma-chapter", "key-hash")
-	require.NoError(t, err)
-	bobDevice, err := store.CreateDevice(ctx, s.bob.ID, "Bob's Kindle", "kindle-chapter", "key-hash")
-	require.NoError(t, err)
-	s.aliceDevice, s.bobDevice = aliceDevice.ID, bobDevice.ID
+	devices := auth.NewDeviceService(store)
+	issue := func(owner, name string) credential {
+		issued, err := devices.IssueDevice(ctx, owner, name)
+		require.NoError(t, err)
+		return credential{issued.Device.Username, auth.DeviceKey(issued.Password)}
+	}
+	s.aliceDevice, s.bobDevice = issue(s.alice.ID, "Palma"), issue(s.bob.ID, "Bob's Kindle")
 
 	authService := auth.New(store, time.Hour)
 	deps := storeDependencies(store)
-	deps.Devices = auth.NewDeviceService(store)
+	deps.Devices = devices
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	s.h = New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	mux := http.NewServeMux()
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
+	mux.Handle("/", web)
+	s.h = mux
 	s.aliceCookies, s.aliceCSRF = loginCookies(t, s.h, "chapter-alice", "alice-password")
 	s.bobCookies, _ = loginCookies(t, s.h, "chapter-bob", "bob-password")
 	return s
 }
 
-// pushAs records the Device's progress for the digest as KOReader's kosync does.
-func (s *chapterSetup) pushAs(t *testing.T, owner, device, digest, progress string, at time.Time) {
+// pushAs sends the Device's progress for the digest through /kosync, as
+// KOReader does. The report is recorded at the time of the push.
+func (s *chapterSetup) pushAs(t *testing.T, device credential, digest, progress string) {
 	t.Helper()
-	push := domain.KosyncPush{Document: digest, Progress: progress, Percentage: 0.43, Device: "Palma", DeviceID: "palma-1"}
-	require.NoError(t, s.store.RecordKosyncPush(t.Context(), owner, device, push, at))
+	body := `{"document":"` + digest + `","progress":"` + progress + `","percentage":0.43,"device":"Palma","device_id":"palma-1"}`
+	response := kosyncRequest(t, s.h, http.MethodPut, "/kosync/syncs/progress", device.username, device.key, body)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 }
 
 func (s *chapterSetup) alicePage(t *testing.T) string {
@@ -115,14 +126,14 @@ func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
 	s := newChapterSetup(t)
 	assert.NotContains(t, s.alicePage(t), "data-reading-chapter")
 
-	s.pushAs(t, s.alice.ID, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]/text().0", time.Now().Add(-2*time.Hour))
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]/text().0")
 	page := s.alicePage(t)
 	assert.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, page)
 
-	s.pushAs(t, s.alice.ID, s.aliceDevice, kosyncDocument, "/body/DocFragment[3]/body/p[1]", time.Now().Add(-time.Hour))
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[3]/body/p[1]")
 	assert.Contains(t, s.alicePage(t), "in <span data-reading-chapter>section 2 of 3</span>")
 
-	s.pushAs(t, s.alice.ID, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]", time.Now().Add(-30*time.Minute))
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")
 	page = s.alicePage(t)
 	assert.Contains(t, page, "<strong>43%</strong>", "a position outside the text still shows")
 	assert.NotContains(t, page, "data-reading-chapter")
@@ -130,7 +141,7 @@ func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
 
 func TestTheChapterIsDerivedOnBookDetailOnly(t *testing.T) {
 	s := newChapterSetup(t)
-	s.pushAs(t, s.alice.ID, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]", time.Now().Add(-time.Hour))
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]")
 
 	require.Contains(t, s.alicePage(t), "Zweites Kapitel")
 	books, err := s.store.ListMyBooksWithEvidence(t.Context(), s.alice.ID)
@@ -143,7 +154,7 @@ func TestTheChapterIsDerivedOnBookDetailOnly(t *testing.T) {
 
 func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
 	s := newChapterSetup(t)
-	s.pushAs(t, s.alice.ID, s.aliceDevice, chapterOtherDigest, "/body/DocFragment[1]/body/p[1]", time.Now().Add(-time.Hour))
+	s.pushAs(t, s.aliceDevice, chapterOtherDigest, "/body/DocFragment[1]/body/p[1]")
 	form := url.Values{"csrf_token": {s.aliceCSRF}, "book_id": {s.aliceBook.ID}}
 	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, "/devices/documents/"+chapterOtherDigest+"/link", form, s.aliceCookies).Code)
 
@@ -154,7 +165,7 @@ func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
 
 func TestANewerManualEntryShowsNoChapter(t *testing.T) {
 	s := newChapterSetup(t)
-	s.pushAs(t, s.alice.ID, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]", time.Now().Add(-time.Hour))
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
 	require.Contains(t, s.alicePage(t), "Vorwort")
 
 	form := url.Values{"csrf_token": {s.aliceCSRF}, "return_to": {bookDetailURL(s.aliceBook.ID)}, "percent": {"10"}}
@@ -167,7 +178,7 @@ func TestANewerManualEntryShowsNoChapter(t *testing.T) {
 func TestReanalysisToANewSnapshotKeepsTheRightChapter(t *testing.T) {
 	s := newChapterSetup(t)
 	ctx := t.Context()
-	s.pushAs(t, s.alice.ID, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]", time.Now().Add(-time.Hour))
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]")
 	require.Contains(t, s.alicePage(t), "Zweites Kapitel")
 
 	// The same revision is extracted again, now with a retitled last unit, and
@@ -206,7 +217,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '', $12, '', '', 'applicat
 func TestAnotherLearnersDigestAnchorsNothingOnThisBook(t *testing.T) {
 	s := newChapterSetup(t)
 	// Both learners' Books carry the digest, and only Bob pushed.
-	s.pushAs(t, s.bob.ID, s.bobDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]", time.Now().Add(-time.Hour))
+	s.pushAs(t, s.bobDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]")
 
 	assert.NotContains(t, s.alicePage(t), "data-reading-chapter", "Alice has no position of her own")
 	assert.Contains(t, s.alicePage(t), "No position yet")
