@@ -80,7 +80,7 @@ cleanup_run() {
 trap cleanup_run EXIT
 
 if [[ "$mode" == integration ]]; then
-	GOTMPDIR="$run_dir" go test -count=1 -tags=integration ${race[@]+"${race[@]}"} "${packages[@]}"
+	GOTMPDIR="$run_dir" go test -count=1 -timeout=20m -tags=integration ${race[@]+"${race[@]}"} "${packages[@]}"
 else
 	GOTMPDIR="$run_dir" go test ${race[@]+"${race[@]}"} "${packages[@]}"
 fi

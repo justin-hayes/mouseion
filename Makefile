@@ -99,13 +99,18 @@ test-go-integration: templ-if-installed
 go-test-clean:
 	tools/go-test.sh clean
 
+# internal/webapp's integration tests take close to Go's default 10-minute
+# per-binary test timeout under the race detector in CI, so integration runs
+# set a longer one.
+INTEGRATION_TIMEOUT := 20m
+
 test-integration: go-tmp
-	go test -count=1 -tags=integration $(RACE_FLAG) ./cmd/... ./internal/...
+	go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) ./cmd/... ./internal/...
 
 test-integration-shared: go-tmp
 	@set -eu; \
 	if test -n "$${MOUSEION_TEST_DATABASE_URL:-}"; then \
-		go test -count=1 -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES); \
+		go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES); \
 		exit; \
 	fi; \
 	container="mouseion-test-postgres-$$$$"; \
@@ -124,7 +129,7 @@ test-integration-shared: go-tmp
 		sleep 1; \
 	done; \
 	if test "$$ready" -ne 1; then docker logs "$$container"; exit 1; fi; \
-	MOUSEION_TEST_DATABASE_URL="$$database_url" go test -count=1 -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES)
+	MOUSEION_TEST_DATABASE_URL="$$database_url" go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES)
 
 # Python and Go coverage reports in .tmp/coverage (gitignored). The Python
 # report runs first so it is written before the Go integration run, which needs
