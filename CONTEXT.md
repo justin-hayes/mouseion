@@ -613,7 +613,10 @@ The Book preparation failure of a Book added from a Catalog entry: the per-Book
 evidence of the latest failed attempt to fetch and import its Catalog file,
 classified by the stage that failed: the entry, fetch, a refused source, or
 import. It is recorded per Book and cleared when an
-acquisition succeeds.
+acquisition succeeds. A Book pushed from Calibre is prepared from its Library
+file rather than a Catalog entry, so its fetch stage can fail with
+`library_file_missing`, a file the server no longer holds on its volume;
+Retry succeeds once the file is restored.
 _Avoid_: download error, acquisition flash.
 
 **Annotation occurrence**:

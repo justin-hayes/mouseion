@@ -144,9 +144,10 @@ func (p epubPreparation) Prepare(ctx context.Context, owner string, book domain.
 	return Submission{Kind: SubmissionQueued, Route: RouteEPUB, JobNumber: handle.DisplayNumber, Book: book}
 }
 
-// needsAcquisition reports a Book with no current EPUB source.
+// needsAcquisition reports a Book with no current EPUB source, or one with a
+// pushed Library file waiting to be imported.
 func needsAcquisition(book domain.MyBook) bool {
-	return book.Acquired == nil || book.Acquired.EvidenceState() == domain.BookUnavailable
+	return book.HasPendingLibraryFile || book.Acquired == nil || book.Acquired.EvidenceState() == domain.BookUnavailable
 }
 
 // logClassicalFailure writes the stable stage and code only: raw error text can

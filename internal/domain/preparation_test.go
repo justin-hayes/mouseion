@@ -37,6 +37,7 @@ func TestBookPreparationCodeValuesAreStable(t *testing.T) {
 		BookPreparationCodeSourceLayerUnknown:           "source_layer_unknown",
 		BookPreparationCodeSourceFormatUnknown:          "source_format_unknown",
 		BookPreparationCodeSourceAdapterRefused:         "source_adapter_refused",
+		BookPreparationCodeLibraryFileMissing:           "library_file_missing",
 		BookPreparationCodeEPUBImportFailed:             "epub_import_failed",
 		BookPreparationCodeClassicalWithdrawn:           "classical_definition_withdrawn",
 		BookPreparationCodeClassicalCatalogLegacyRows:   "classical_catalog_legacy_rows",

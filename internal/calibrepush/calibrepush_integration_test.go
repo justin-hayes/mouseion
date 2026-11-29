@@ -6,6 +6,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"image"
@@ -29,6 +31,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/calibrepush"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
@@ -462,18 +465,175 @@ func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testin
 	assert.Len(t, f.jobs.submitted, 1)
 }
 
+func (f *pushFixture) otherEPUB(t *testing.T, directory string) []byte {
+	t.Helper()
+	content := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", directory))
+	require.NotEqual(t, f.epub, content)
+	return content
+}
+
+func (f *pushFixture) libraryFiles(t *testing.T, bookID string) map[string]string {
+	t.Helper()
+	rows, err := f.store.Pool().Query(context.Background(), `SELECT state, sha256 FROM library_files WHERE book_id = $1`, bookID)
+	require.NoError(t, err)
+	defer rows.Close()
+	states := map[string]string{}
+	for rows.Next() {
+		var state, sha string
+		require.NoError(t, rows.Scan(&state, &sha))
+		states[state] = sha
+	}
+	require.NoError(t, rows.Err())
+	return states
+}
+
+func sha256Hex(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}
+
+func (f *pushFixture) onDisk(t *testing.T, content []byte) bool {
+	t.Helper()
+	return libraryfile.NewDir(f.libraryDir).Has(sha256Hex(content))
+}
+
+// prepare imports the Book's pending Library file, as the acquisition worker
+// does, so the Book is in Reading with a current Library file.
+func (f *pushFixture) prepare(t *testing.T, bookID string) {
+	t.Helper()
+	ctx := context.Background()
+	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
+	require.NoError(t, err)
+	imported, err := epub.ImportLocalFile(ctx, epub.NewService(f.store), f.alice.ID, "de", bookID, epub.LocalFile{
+		Path: path, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest,
+	})
+	require.NoError(t, err)
+	_, err = f.store.CompleteLibraryFile(ctx, f.alice.ID, bookID, pending, imported.Source.ContentRevisionID)
+	require.NoError(t, err)
+}
+
+func TestAPushOfNewBytesForAKnownBookIsItsPendingFileAndPreparesIt(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	f.prepare(t, first.BookID)
+	other := f.otherEPUB(t, "epub3-main-text")
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: other})
+
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	answer := decode(t, again)
+	assert.Equal(t, "new_file", answer.Result)
+	assert.Equal(t, first.BookID, answer.BookID)
+	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub), "pending": sha256Hex(other)}, f.libraryFiles(t, first.BookID),
+		"the current file keeps serving until the import succeeds")
+	assert.True(t, f.onDisk(t, f.epub))
+	assert.True(t, f.onDisk(t, other))
+	assert.Len(t, f.jobs.submitted, 2, "the new file's preparation is submitted for a Book already in Reading")
+}
+
+func TestASecondNewFileReplacesThePendingOneAndDeletesItsBytes(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	f.prepare(t, first.BookID)
+	second := f.otherEPUB(t, "epub3-main-text")
+	third := f.otherEPUB(t, "epub3-reimport")
+	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: second}).Code)
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: third})
+
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	assert.Equal(t, "new_file", decode(t, again).Result)
+	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub), "pending": sha256Hex(third)}, f.libraryFiles(t, first.BookID))
+	assert.False(t, f.onDisk(t, second), "the replaced pending file is deleted")
+	assert.True(t, f.onDisk(t, third))
+	assert.True(t, f.onDisk(t, f.epub))
+}
+
+func TestAReplacedPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	shared := f.otherEPUB(t, "epub3-main-text")
+	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: shared}).Code)
+	require.Equal(t, http.StatusOK, f.push(t, f.bobShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: shared}).Code)
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.otherEPUB(t, "epub3-reimport")})
+
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	assert.Equal(t, "new_file", decode(t, again).Result)
+	assert.True(t, f.onDisk(t, shared), "Bob's Book still names the file")
+}
+
+func TestPushingBackTheCurrentFileCancelsThePendingOneAndDeletesItsBytes(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	f.prepare(t, first.BookID)
+	other := f.otherEPUB(t, "epub3-main-text")
+	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: other}).Code)
+	jobs := len(f.jobs.submitted)
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	assert.Equal(t, "updated", decode(t, again).Result)
+	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub)}, f.libraryFiles(t, first.BookID), "the pending file is cancelled")
+	assert.False(t, f.onDisk(t, other), "the cancelled file's bytes are deleted")
+	assert.True(t, f.onDisk(t, f.epub))
+	assert.Len(t, f.jobs.submitted, jobs, "the current file needs no preparation")
+}
+
+func TestACancelledPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	f.prepare(t, first.BookID)
+	shared := f.otherEPUB(t, "epub3-main-text")
+	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: shared}).Code)
+	require.Equal(t, http.StatusOK, f.push(t, f.bobShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: shared}).Code)
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	assert.Equal(t, "updated", decode(t, again).Result)
+	assert.True(t, f.onDisk(t, shared), "Bob's Book still names the file")
+}
+
+func TestARestoredBookPushedWithNewBytesIsRestoredWithItsNewFilePending(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	f.prepare(t, first.BookID)
+	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
+	other := f.otherEPUB(t, "epub3-main-text")
+	jobs := len(f.jobs.submitted)
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: other})
+
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	answer := decode(t, again)
+	assert.Equal(t, "restored", answer.Result)
+	assert.Equal(t, first.BookID, answer.BookID)
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	assert.True(t, book.HasPendingLibraryFile)
+	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub), "pending": sha256Hex(other)}, f.libraryFiles(t, first.BookID))
+	assert.True(t, f.onDisk(t, f.epub))
+	assert.True(t, f.onDisk(t, other))
+	assert.Len(t, f.jobs.submitted, jobs+1, "the restored Book's new file is prepared")
+}
+
 func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testing.T) {
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
-	require.Equal(t, http.StatusOK, first.Code)
+	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub}).Code)
 	before := libraryFilesOnDisk(t, f.libraryDir)
 	require.Len(t, before, 1)
 
-	other := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
-	require.NotEqual(t, f.epub, other)
-	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: other})
+	german := goodMetadata(uuidOne)
+	german["languages"] = []string{"eng"}
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: german, epub: f.otherEPUB(t, "epub3-main-text")})
 
-	require.Equal(t, http.StatusConflict, again.Code)
+	require.Equal(t, http.StatusUnprocessableEntity, again.Code)
 	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "a refused push keeps no file")
 }
 

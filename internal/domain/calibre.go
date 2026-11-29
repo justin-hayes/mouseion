@@ -16,10 +16,6 @@ type CalibreLibrary struct {
 	RevokedAt  *time.Time
 }
 
-// ErrCalibreBookKnown reports a push of different bytes for a Calibre book the
-// owner already has a Book for; a changed file is not yet accepted.
-var ErrCalibreBookKnown = errors.New("domain: Calibre book already has a Book")
-
 // ErrCalibreBookAmbiguous reports a Calibre-Web UUID that more than one of the
 // owner's Books carries as a Catalog entry identifier.
 var ErrCalibreBookAmbiguous = errors.New("domain: Calibre book matches more than one Book")
@@ -59,20 +55,24 @@ type CalibrePushOutcome string
 const (
 	// CalibrePushAdded created a new To Read Book.
 	CalibrePushAdded CalibrePushOutcome = "added"
+	// CalibrePushNewFile kept a changed file as the Book's pending Library file,
+	// including the first file of a known Book that had none.
+	CalibrePushNewFile CalibrePushOutcome = "new_file"
 	// CalibrePushUpdated refreshed a known Book's metadata or provenance.
 	CalibrePushUpdated CalibrePushOutcome = "updated"
 	// CalibrePushUnchanged found nothing to change.
 	CalibrePushUnchanged CalibrePushOutcome = "unchanged"
 	// CalibrePushRestored brought a removed Book back as To Read.
 	CalibrePushRestored CalibrePushOutcome = "restored"
-	// CalibrePushNewFile kept a pending Library file for a known Book that had none.
-	CalibrePushNewFile CalibrePushOutcome = "new_file"
 )
 
 // CalibrePushResult names the Book a push reached and what it did.
 type CalibrePushResult struct {
 	BookID  string
 	Outcome CalibrePushOutcome
+	// SupersededSHA256 names the pending Library file this push replaced, if
+	// any. The caller deletes its bytes once no Library file row references them.
+	SupersededSHA256 string
 }
 
 // BookPushProvenance records which Calibre library last pushed a Book and when.

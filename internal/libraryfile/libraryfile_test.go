@@ -1,10 +1,13 @@
 package libraryfile
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -78,16 +81,63 @@ func TestCheckUsableRefusesAReadOnlyDirectory(t *testing.T) {
 	assert.ErrorContains(t, CheckUsable(dir), "not writable")
 }
 
-func TestHasAndRemoveFollowTheKeptFile(t *testing.T) {
+func keptFile(t *testing.T) Dir {
+	t.Helper()
 	dir := NewDir(t.TempDir())
 	source := filepath.Join(t.TempDir(), "in.epub")
 	require.NoError(t, os.WriteFile(source, []byte("epub"), 0o600))
 	assert.False(t, dir.Has(digest))
-
 	require.NoError(t, dir.Keep(source, digest))
 	assert.True(t, dir.Has(digest))
+	return dir
+}
 
-	require.NoError(t, dir.Remove(digest))
+func referenced(answer bool) func(context.Context, string) (bool, error) {
+	return func(context.Context, string) (bool, error) { return answer, nil }
+}
+
+func TestRemoveUnreferencedRemovesAnUnreferencedFileAndToleratesAGoneOne(t *testing.T) {
+	dir := keptFile(t)
+
+	require.NoError(t, dir.RemoveUnreferenced(t.Context(), digest, referenced(false)))
 	assert.False(t, dir.Has(digest))
-	require.NoError(t, dir.Remove(digest), "removing a file already gone is not an error")
+	require.NoError(t, dir.RemoveUnreferenced(t.Context(), digest, referenced(false)), "removing a file already gone is not an error")
+}
+
+func TestRemoveUnreferencedKeepsAReferencedFile(t *testing.T) {
+	dir := keptFile(t)
+
+	require.NoError(t, dir.RemoveUnreferenced(t.Context(), digest, referenced(true)))
+	assert.True(t, dir.Has(digest), "another Library file row, of any owner, still names it")
+}
+
+func TestRemoveUnreferencedKeepsTheFileWhenReferencesCannotBeChecked(t *testing.T) {
+	dir := keptFile(t)
+
+	err := dir.RemoveUnreferenced(t.Context(), digest, func(context.Context, string) (bool, error) { return false, errors.New("database down") })
+	require.Error(t, err)
+	assert.True(t, dir.Has(digest))
+}
+
+func TestRemoveUnreferencedWaitsForAPushInFlight(t *testing.T) {
+	dir := keptFile(t)
+	release := dir.HoldForPush()
+	checked := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- dir.RemoveUnreferenced(t.Context(), digest, func(context.Context, string) (bool, error) {
+			close(checked)
+			return true, nil
+		})
+	}()
+	select {
+	case <-checked:
+		t.Fatal("the references were checked while a push was in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	release()
+
+	require.NoError(t, <-done)
+	assert.True(t, dir.Has(digest))
 }
