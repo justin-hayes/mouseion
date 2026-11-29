@@ -60,6 +60,7 @@ func main() {
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
+	seedRunLanguagesIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -160,6 +161,21 @@ func seedDueReviewsIfRequested(store *fixtures.Store) {
 		if count, err := strconv.Atoi(os.Getenv(variable)); err == nil {
 			store.SeedDueStudyReviewsIn(fixtures.OwnerID, language, count, time.Now())
 		}
+	}
+}
+
+// seedRunLanguagesIfRequested gives Italian new words when the Study run spec
+// asks for them (MOUSEION_FIXTURE_STUDY_RUN), so German and Italian each have a
+// batch to answer and every other spec keeps Italian with no work left.
+func seedRunLanguagesIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_RUN") != "1" {
+		return
+	}
+	for i, lemma := range []string{"casa", "cane"} {
+		store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
+			Language: "it", CanonicalLemma: lemma, UPOS: "NOUN",
+			PersonalOccurrences: int64(10 - i), ToReadOccurrences: int64(10 - i),
+		})
 	}
 }
 

@@ -1,0 +1,208 @@
+//go:build integration
+
+package webapp
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const runField = `name="run" value="1"`
+
+// runPost is post with the run a Today form carries.
+func (s *studyHarness) runPost(path string, form url.Values) string {
+	s.t.Helper()
+	form.Set("run", "1")
+	response := s.post(path, form)
+	require.Equal(s.t, http.StatusSeeOther, response.Code)
+	return response.Header().Get("Location")
+}
+
+func (s *studyHarness) startAll() string {
+	s.t.Helper()
+	response := s.post("/study/run", url.Values{})
+	require.Equal(s.t, http.StatusSeeOther, response.Code)
+	return response.Header().Get("Location")
+}
+
+// withItalianReview is German with its batch on offer and Italian with one
+// review due, so both have work left. The clock is the Study day after.
+func withItalianReview(t *testing.T) *studyHarness {
+	t.Helper()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
+	return s
+}
+
+func (s *studyHarness) overview() string {
+	s.t.Helper()
+	return getAs(s.t, s.h, "/study", s.cookies).Body.String()
+}
+
+func TestStudyRunGoesThroughTheLanguagesInPriorityOrder(t *testing.T) {
+	s := withItalianReview(t)
+	assert.Contains(t, s.overview(), `id="study-run-start"`)
+	assert.Equal(t, "/de/study?run=1", s.startAll(), "German is first in the order and has its batch on offer")
+
+	page := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	assert.Contains(t, page, "Start all: Deutsch, then Italiano")
+	assert.Contains(t, page, "Take these words")
+
+	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	assert.Equal(t, "/de/study?run=1", location)
+	handoff := getAs(t, s.h, location, s.cookies).Body.String()
+	assert.Contains(t, handoff, "Deutsch done")
+	assert.Contains(t, handoff, "Next: Italiano, 1 due")
+	assert.Contains(t, handoff, `href="/it/study?run=1"`, "Continue goes on in the run")
+	assert.Contains(t, handoff, `id="study-run-stop"`)
+	assert.Contains(t, handoff, `id="study-run-stay" href="/de/study"`, "Stay for Fluency leaves the run")
+	assert.NotContains(t, handoff, "Nothing is mature yet", "the handoff replaces Fluency")
+
+	plain := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, plain, "Nothing is mature yet", "outside a run Today is as it was")
+	assert.NotContains(t, plain, "study-run-handoff")
+}
+
+func TestStudyRunEndsWhenNothingIsLeftAndStartAllIsHidden(t *testing.T) {
+	s := withItalianReview(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	s.exec(`UPDATE study_progress SET due=$2 WHERE owner_id=$1 AND language='it'`, s.owner.ID, berlinTime(t, 27, 9, 0))
+
+	done := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	assert.Contains(t, done, "All done for today")
+	assert.Contains(t, done, `href="/study"`)
+	assert.NotContains(t, done, "Next:")
+
+	assert.NotContains(t, s.overview(), `id="study-run-start"`, "no language has work left")
+	assert.Equal(t, "/study/run/done", s.startAll())
+	page := getAs(t, s.h, "/study/run/done", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "All done for today")
+}
+
+func TestStudyRunLeavesOutPausedLanguagesAndThoseDoneOutsideTheRun(t *testing.T) {
+	s := withItalianReview(t)
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"paused"}})
+	assert.Equal(t, "/it/study?run=1", s.startAll(), "a Paused language has no turn")
+
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}})
+	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	assert.Equal(t, "/it/study?run=1", s.startAll(), "German was finished outside the run, so it starts at Italian")
+}
+
+func TestStudyRunMaintainingTurnEndsAfterItsReviews(t *testing.T) {
+	s := withItalianReview(t)
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
+	assert.Equal(t, "/it/study?run=1", s.startAll(), "Maintaining offers no batch, so German has no work left")
+	s.post("/study/status", url.Values{"language": {"it"}, "status": {"maintaining"}})
+	s.exec(`UPDATE study_progress SET due=$2 WHERE owner_id=$1 AND language='it'`, s.owner.ID, berlinTime(t, 27, 9, 0))
+	assert.Equal(t, "/study/run/done", s.startAll(), "a status change applies at the next step")
+}
+
+func TestStudyRunIsKeptByEveryTodayForm(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), runField, "the Take form carries the run")
+	assert.Equal(t, "/de/study?run=1", s.runPost("/study/batches/take", url.Values{"language": {"de"}}))
+
+	card := s.currentCard()
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), runField, "Show answer carries the run")
+	answer := getAs(t, s.h, "/de/study?run=1&answer=1", s.cookies).Body.String()
+	assert.GreaterOrEqual(t, strings.Count(answer, runField), 4, "Again, Got it, Already known and Report carry the run")
+	assert.NotContains(t, getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String(), runField, "a plain Today carries none")
+
+	reps := strconv.FormatInt(card.Memory.Reps, 10)
+	assert.Equal(t, "/de/study?run=1", s.runPost("/study/grades", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {reps}, "grade": {"got-it"}}))
+	assert.Equal(t, "/de/study?run=1", s.runPost("/study/grades", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {reps}, "grade": {"got-it"}}), "a stale grade keeps it too")
+
+	card = s.currentCard()
+	reps = strconv.FormatInt(card.Memory.Reps, 10)
+	assert.Equal(t, "/de/study?run=1", s.runPost("/study/already-known", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {reps}}))
+}
+
+func TestStudyRunIsKeptThroughReportsUndoAndNext(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	card := s.currentCard()
+
+	form := s.reportForm(card, "unsuitable_context", "")
+	location := s.runPost("/study/reports", form)
+	report := s.unsuitableReports()[0]
+	assert.Equal(t, "/de/study?run=1&reported="+report.ID, location)
+	reported := getAs(t, s.h, location, s.cookies).Body.String()
+	assert.GreaterOrEqual(t, strings.Count(reported, runField), 2, "Undo and Next carry the run")
+
+	assert.Equal(t, "/de/study?run=1&answer=1", s.runPost("/study/reports/"+report.ID+"/undo", url.Values{"language": {"de"}}))
+	s.report(s.currentCard(), "unsuitable_context", "")
+	report = s.unsuitableReports()[0]
+	assert.Equal(t, "/de/study?run=1", s.runPost("/study/reports/"+report.ID+"/next", url.Values{"language": {"de"}}))
+
+	wrong := s.reportForm(s.currentCard(), "wrong_word", "")
+	assert.Equal(t, "/de/study?run=1", s.runPost("/study/reports", wrong))
+}
+
+func TestStudyRunIsKeptByARefusedTakeAndBoostRemove(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("boosted", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	_, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	boosts := s.boosts(book)
+	require.Len(t, boosts, 1)
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), runField, "Remove carries the run")
+	assert.Equal(t, "/de/study?run=1&boost=removed", s.runPost("/study/boosts/"+boosts[0].ID+"/remove", url.Values{"language": {"de"}}))
+
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
+	assert.Equal(t, "/de/study?run=1&take=refused", s.runPost("/study/batches/take", url.Values{"language": {"de"}}))
+}
+
+func TestStudyRunDropsInvalidParametersAndLeavesLanguagesStudyDoesNotServe(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	for _, query := range []string{"run=2", "run=", "run=true", "run=1x"} {
+		page := getAs(t, s.h, "/de/study?"+query, s.cookies).Body.String()
+		assert.NotContains(t, page, `id="study-run"`, query)
+		assert.NotContains(t, page, runField, query)
+	}
+	// A forged run on a post is read the same way: only run=1 is a run.
+	response := s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "run": {"nope"}})
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
+func TestStudyRunStatusChangeAppliesAtTheNextStep(t *testing.T) {
+	s := withItalianReview(t)
+	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "Next: Italiano")
+	s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}})
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "All done for today")
+}
+
+func TestStudyRunTurnEndsAfterReviewsWhenMaintainingAndAfterTheBatchWhenAcquiring(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
+	assert.NotContains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "study-run-handoff", "reviews are due")
+	s.gradeAll()
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "study-run-handoff", "Maintaining ends after its reviews")
+
+	s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}})
+	s.clock.Set(berlinTime(t, 27, 9, 0))
+	s.gradeAll()
+	page := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	if strings.Contains(page, "Take these words") {
+		s.runPost("/study/batches/take", url.Values{"language": {"de"}})
+		s.gradeAll()
+		page = getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	}
+	assert.Contains(t, page, "study-run-handoff", "Acquiring ends once its batches are taken")
+}

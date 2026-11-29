@@ -50,32 +50,26 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	due, dueErr := shell.dueCounts(r.Context())
-	if dueErr != nil {
+	plan, err := h.studyRunPlanFor(r, owner, now)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if plan.DueErr != nil {
 		// A degraded capability, not a failed page: the rows and links stay.
-		log.Printf("mouseion: count study reviews due: %v", dueErr)
-	}
-	statuses, err := shell.statuses(r.Context())
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	positions, err := h.services.Store.Study.StudyLanguagePriorities(r.Context(), owner)
-	if err != nil {
-		fail(w, err)
-		return
+		log.Printf("mouseion: count study reviews due: %v", plan.DueErr)
 	}
 	byLanguage := make(map[string]activeStudyLanguageOption, len(options))
 	for _, option := range options {
 		byLanguage[option.Language] = option
 	}
-	ordered := domain.OrderStudyPriority(studyPriorityLanguages(options, statuses, positions))
+	ordered := plan.Ordered
 	rows := make([]studyOverviewRow, 0, len(ordered))
 	for _, entry := range ordered {
 		option := byLanguage[entry.Language]
 		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Group: entry.Group(), Position: entry.Position}
 		if row.Available {
-			row.Due, row.DueUnavailable = due[option.Language], dueErr != nil
+			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
 			var batchesErr error
 			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, row.Status, now); batchesErr != nil {
@@ -87,7 +81,8 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	_, startAll := plan.next("")
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), startAll, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
 }
 
 // studyPriorityLanguages is every listed language as the ordering rule sees it.

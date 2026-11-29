@@ -24,7 +24,7 @@ func (h *Handler) removeStudyBoost(w http.ResponseWriter, r *http.Request) {
 	err := h.services.Store.Study.EndStudyBoost(r.Context(), user(r).ID, language, r.PathValue("id"), h.now())
 	switch {
 	case err == nil:
-		redirect(w, r, back+"?boost=removed")
+		redirect(w, r, studyBackWith(back, "boost=removed"))
 	case errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:

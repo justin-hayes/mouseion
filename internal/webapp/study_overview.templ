@@ -2,7 +2,7 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
+templ StudyOverviewPage(user domain.User, csrf string, startAll bool, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and the reviews due in each today.", nil)
 		if notice != "" {
@@ -10,6 +10,14 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, 
 		}
 		if priorityNotice != "" {
 			<p id="study-priority-notice" class="study-status" role="status">{ priorityNotice }</p>
+		}
+		if startAll {
+			<form id="study-run-start" method="post" action={ templ.SafeURL(studyRunStartPath) }>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				@ActionGroup() {
+					<button class="button" type="submit">Start all</button>
+				}
+			</form>
 		}
 		if len(rows) == 0 {
 			<div id="study-overview-empty">
@@ -95,5 +103,13 @@ templ StudyPriorityRefusedPage(user domain.User, csrf, message string) {
 		@PageHeader("Study order not changed", message, nil)
 		<p id="study-priority-refused">Nothing was changed. Go back to Study and use the Move up or Move down buttons beside a language.</p>
 		<p><a class="button" href="/study">Back to Study</a></p>
+	}
+}
+
+// StudyRunDonePage is where a Study run ends when no language has work left.
+templ StudyRunDonePage(user domain.User, csrf string) {
+	@ShellLayout("All done for today", &user, csrf, NavigationStudy) {
+		@PageHeader("All done for today", "Every language's reviews and new words are done.", nil)
+		<p id="study-run-done"><a class="button" href="/study">Back to Study</a></p>
 	}
 }
