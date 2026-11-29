@@ -142,6 +142,43 @@ func TestKoreaderHighlightsAreIdempotentAndAnUpsertReplaces(t *testing.T) {
 	assert.Contains(t, detail, "Note: ergänzt")
 }
 
+func TestKoreaderEditedHighlightsAppearOnBookDetailOnce(t *testing.T) {
+	for _, name := range []string{"extend", "note_edit", "text_edit"} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "highlights", name+".json")) //nolint:gosec // a repository fixture.
+			require.NoError(t, err)
+			var fixture struct {
+				Setup   []json.RawMessage `json:"setup"`
+				Request json.RawMessage   `json:"request"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &fixture))
+			var request struct {
+				Upserts []struct {
+					Text string `json:"text"`
+					Note string `json:"note"`
+				} `json:"upserts"`
+			}
+			require.NoError(t, json.Unmarshal(fixture.Request, &request))
+			s := newLookupsSetup(t)
+			s.carryAndPush(t)
+			for _, earlier := range fixture.Setup {
+				status, body := s.highlightsAsAlice(t, string(earlier))
+				require.Equal(t, http.StatusOK, status, body)
+			}
+			require.Equal(t, 1, strings.Count(s.aliceDetail(t, ""), "Note: "), "the earlier Highlight is listed")
+
+			status, body := s.highlightsAsAlice(t, string(fixture.Request))
+			require.Equal(t, http.StatusOK, status, body)
+
+			detail := s.aliceDetail(t, "")
+			edited := request.Upserts[0]
+			assert.Equal(t, 1, strings.Count(detail, "Note: "), "no second Highlight")
+			assert.Equal(t, 1, strings.Count(detail, "Note: "+edited.Note+"<"), "the edited note")
+			assert.Equal(t, 1, strings.Count(detail, edited.Text), "the edited text")
+		})
+	}
+}
+
 func TestKoreaderHighlightsAreEscapedOnBookDetail(t *testing.T) {
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)

@@ -84,27 +84,34 @@ local function upsertEvent(annotation, document)
     return event
 end
 
---- The upsert events for the annotations that are new: Highlights whose key is
---- in neither the snapshot of the document nor the events already queued.
---- document is {digest, title, authors}; snapshot maps key -> hash for the
---- digest; queued is a set of "digest\0key" for events still waiting.
+--- The upsert events for the annotations that are new or changed: Highlights
+--- whose key is not in the snapshot of the document, or whose hash differs from
+--- the snapshot's (an extend, a shrink, a note edit or a text edit keeps the
+--- key). document is {digest, title, authors}; snapshot maps key -> hash for the
+--- digest; queued maps "digest\0key" to the hash of the newest event still
+--- waiting, so a Highlight is not queued twice for the same state.
 function Highlights.newEvents(annotations, document, snapshot, queued)
     local events = {}
     for _, annotation in ipairs(annotations or {}) do
         local event = type(annotation) == "table" and upsertEvent(annotation, document)
-        if event and not (snapshot and snapshot[event.key]) and not queued[event.digest .. "\0" .. event.key] then
-            table.insert(events, event)
+        if event then
+            local waiting = queued[event.digest .. "\0" .. event.key]
+            local known = waiting or (snapshot and snapshot[event.key])
+            if known ~= event.hash then
+                table.insert(events, event)
+            end
         end
     end
     return events
 end
 
---- The set of "digest\0key" for the Highlight events waiting in the queue.
+--- The "digest\0key" -> hash map for the Highlight upserts waiting in the queue,
+--- the newest of a key winning. A waiting delete is no entry.
 function Highlights.queuedKeys(events)
     local set = {}
     for _, event in ipairs(events) do
-        if Highlights.isHighlightEvent(event) then
-            set[event.digest .. "\0" .. event.key] = true
+        if event.kind == Highlights.UPSERT then
+            set[event.digest .. "\0" .. event.key] = event.hash
         end
     end
     return set
