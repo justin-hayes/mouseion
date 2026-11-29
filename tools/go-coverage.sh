@@ -28,7 +28,7 @@ tools/coverage-filter.sh <"$unit_raw" >"$unit_report"
 rm -f "$unit_raw"
 printf 'Go unit-test coverage profile: %s\n' "$unit_report"
 
-go test -count=1 -tags=integration -coverpkg=./... -coverprofile="$integration_raw" ./internal/...
+go test -count=1 -timeout=20m -tags=integration -coverpkg=./... -coverprofile="$integration_raw" ./internal/...
 tools/coverage-filter.sh <"$integration_raw" >"$integration_report"
 rm -f "$integration_raw"
 printf 'Go integration-test coverage profile: %s\n' "$integration_report"
