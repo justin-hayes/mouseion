@@ -24,7 +24,7 @@ func TestZipHoldsThePluginFolderKOReaderLoads(t *testing.T) {
 	}
 
 	t.Run("the plugin files are present", func(t *testing.T) {
-		for _, want := range []string{"_meta.lua", "main.lua", "mouseion_client.lua", "mouseion_settings.lua", "mouseion_version.lua"} {
+		for _, want := range []string{"_meta.lua", "main.lua", "mouseion_client.lua", "mouseion_settings.lua", "mouseion_update_check.lua", "mouseion_version.lua"} {
 			require.Truef(t, have["mouseion.koplugin/"+want], "zip lacks %s; has %v", want, have)
 		}
 	})

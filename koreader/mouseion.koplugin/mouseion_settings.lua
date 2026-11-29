@@ -33,6 +33,17 @@ function Settings:save(server_url, username, password)
     self.store:flush()
 end
 
+--- A number kept under key (nil when never saved).
+function Settings:readNumber(key)
+    return self.store:readSetting(key)
+end
+
+--- Saves a number under key and writes the file.
+function Settings:saveNumber(key, value)
+    self.store:saveSetting(key, value)
+    self.store:flush()
+end
+
 --- True when the address and the credential are all filled in.
 function Settings:isConfigured()
     return self:serverUrl() ~= "" and self:username() ~= "" and self:password() ~= ""

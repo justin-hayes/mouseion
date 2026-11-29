@@ -88,6 +88,17 @@ embedded in the server so it always matches the version the server expects.
    and reports that it connected, that Mouseion refused the credential, or that
    Mouseion could not be reached.
 
+### Updating the plugin
+
+The Devices page shows the plugin version beside the download. The plugin
+compares its own version (`MAJOR.MINOR.PATCH`, compared number by number) with
+the `expected_version` from `GET /koreader/v1/plugin`. It asks on **Test
+connection** and, otherwise, when a book opens and a day has passed since the
+last ask. When it is older, KOReader shows **Mouseion plugin update available**,
+at most once a day. To update, download the zip again, replace the
+`mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
+an older plugin keeps capturing and sending Lookups.
+
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
 takes no session and no CSRF token, and a Device credential opens no web page.
