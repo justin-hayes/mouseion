@@ -171,3 +171,41 @@ func TestBoostBookShowsTheReasonForABookWithoutACurrentAnalysis(t *testing.T) {
 	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "This Book has no completed analysis yet.")
 	assert.Empty(t, s.boosts(book))
 }
+
+// Boosting is allowed in a language that is not Acquiring; the message says the
+// Boost is waiting.
+func TestBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("waiting", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.nameGerman()
+	s.setStatus(domain.StudyStatusMaintaining)
+
+	location, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/books/"+book.ID+"?message=Boosted+1+word.+Waiting%3A+German+is+Maintaining.", location)
+	require.Len(t, s.boosts(book), 1)
+}
+
+// nameGerman gives German its display name, as a deployment's supported
+// languages do.
+func (s *studyHarness) nameGerman() {
+	s.t.Helper()
+	_, err := s.store.PutSupportedLanguage(s.ctx, "de", "German")
+	require.NoError(s.t, err)
+}
+
+// The Current reading hero's Boost returns to Reading with the same waiting
+// message.
+func TestReadingHeroBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("hero", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+book.ID+"/start", url.Values{}).Code)
+	s.nameGerman()
+	s.setStatus(domain.StudyStatusPaused)
+
+	boosted := s.post("/books/"+book.ID+"/boost", url.Values{})
+	require.Equal(t, http.StatusSeeOther, boosted.Code)
+	location := boosted.Header().Get("Location")
+	assert.Equal(t, "/de/reading?message=Boosted+1+word.+Waiting%3A+German+is+Paused.", location)
+	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "Waiting: German is Paused.")
+}
