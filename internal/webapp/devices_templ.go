@@ -393,7 +393,7 @@ func DevicesPage(user domain.User, csrf string, view DevicesView) templ.Componen
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<h2>Reading feed</h2><article id=\"reading-feed\"><p>Browse the books you want to read on a KOReader e-reader and download them straight from Mouseion. It uses a Device's username and password.</p><dl><dt>Feed address</dt><dd><code id=\"reading-feed-address\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<h2>Reading feed</h2><article class=\"reading-feed\" id=\"reading-feed\"><p>Browse the books you want to read on a KOReader e-reader and download them straight from Mouseion. It uses a Device's username and password.</p><dl><dt>Feed address</dt><dd><code id=\"reading-feed-address\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

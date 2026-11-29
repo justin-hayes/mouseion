@@ -2756,7 +2756,7 @@
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
     }
   }
-  .device-credential code {
+  .device-credential code, .reading-feed code {
     overflow-wrap: anywhere;
   }
 }
