@@ -35,6 +35,7 @@ type Querier interface {
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
 	// Whether the Book's current or pending Library file is the SHA-256.
 	BookHasLibraryFileSHA256(ctx context.Context, arg BookHasLibraryFileSHA256Params) (bool, error)
+	BookHasPendingLibraryFile(ctx context.Context, arg BookHasPendingLibraryFileParams) (bool, error)
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
 	// Remove refuses the Book a reading is on. A Book can be current in more than
 	// one study language, so this deliberately ignores the language.
@@ -102,6 +103,10 @@ type Querier interface {
 	DeleteCatalogueEntriesNotSeen(ctx context.Context, arg DeleteCatalogueEntriesNotSeenParams) (int64, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
 	DeleteConstructionOccurrences(ctx context.Context, arg DeleteConstructionOccurrencesParams) error
+	// Drops the current Library file row of the Book the pending file belongs to,
+	// which the pending file is about to replace. The content revision it names is
+	// not touched.
+	DeleteCurrentLibraryFileOfPending(ctx context.Context, arg DeleteCurrentLibraryFileOfPendingParams) (string, error)
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
 	// Withdraws the Book's latest Position report when it is manual, in one
@@ -109,6 +114,8 @@ type Querier interface {
 	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
 	DeleteOccurrenceLemmaCorrection(ctx context.Context, arg DeleteOccurrenceLemmaCorrectionParams) (int64, error)
 	DeleteOpdsConnection(ctx context.Context, arg DeleteOpdsConnectionParams) (int64, error)
+	// Drops the Book's pending Library file row, which a newer push replaces.
+	DeletePendingLibraryFile(ctx context.Context, arg DeletePendingLibraryFileParams) (string, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
 	// A Wrong-word report of a word with no graded review leaves it unintroduced

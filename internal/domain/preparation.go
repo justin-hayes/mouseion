@@ -39,14 +39,17 @@ const (
 type BookPreparationCode string
 
 const (
-	BookPreparationCodeNone                       BookPreparationCode = ""
-	BookPreparationCodeCatalogEntryMissing        BookPreparationCode = "catalog_entry_missing"
-	BookPreparationCodeSourceDownloadFailed       BookPreparationCode = "source_download_failed"
-	BookPreparationCodeSourcePinMismatch          BookPreparationCode = "source_pin_mismatch"
-	BookPreparationCodeSourceOversize             BookPreparationCode = "source_oversize"
-	BookPreparationCodeSourceLayerUnknown         BookPreparationCode = "source_layer_unknown"
-	BookPreparationCodeSourceFormatUnknown        BookPreparationCode = "source_format_unknown"
-	BookPreparationCodeSourceAdapterRefused       BookPreparationCode = "source_adapter_refused"
+	BookPreparationCodeNone                 BookPreparationCode = ""
+	BookPreparationCodeCatalogEntryMissing  BookPreparationCode = "catalog_entry_missing"
+	BookPreparationCodeSourceDownloadFailed BookPreparationCode = "source_download_failed"
+	BookPreparationCodeSourcePinMismatch    BookPreparationCode = "source_pin_mismatch"
+	BookPreparationCodeSourceOversize       BookPreparationCode = "source_oversize"
+	BookPreparationCodeSourceLayerUnknown   BookPreparationCode = "source_layer_unknown"
+	BookPreparationCodeSourceFormatUnknown  BookPreparationCode = "source_format_unknown"
+	BookPreparationCodeSourceAdapterRefused BookPreparationCode = "source_adapter_refused"
+	// BookPreparationCodeLibraryFileMissing is a Library file the server no
+	// longer holds on its volume, failed at the fetch stage.
+	BookPreparationCodeLibraryFileMissing         BookPreparationCode = "library_file_missing"
 	BookPreparationCodeEPUBImportFailed           BookPreparationCode = "epub_import_failed"
 	BookPreparationCodeClassicalWithdrawn         BookPreparationCode = "classical_definition_withdrawn"
 	BookPreparationCodeClassicalCatalogLegacyRows BookPreparationCode = "classical_catalog_legacy_rows"
@@ -78,7 +81,7 @@ func ClassicalPreparationStageForCode(code BookPreparationCode) BookPreparationS
 	switch code {
 	case BookPreparationCodeNone:
 		return BookPreparationStageNone
-	case BookPreparationCodeSourceDownloadFailed:
+	case BookPreparationCodeSourceDownloadFailed, BookPreparationCodeLibraryFileMissing:
 		return BookPreparationStageFetch
 	case BookPreparationCodeSourceOversize, BookPreparationCodeSourceFormatUnknown:
 		return BookPreparationStageSource

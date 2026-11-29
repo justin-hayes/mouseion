@@ -34,6 +34,7 @@ const (
 	AcquisitionInProgress          AcquisitionState = "in-progress"
 	AcquisitionEntryMissing        AcquisitionState = "entry-missing"
 	AcquisitionFetchFailed         AcquisitionState = "fetch-failed"
+	AcquisitionLibraryFileMissing  AcquisitionState = "library-file-missing"
 	AcquisitionSourceOversize      AcquisitionState = "source-oversize"
 	AcquisitionSourceFormatUnknown AcquisitionState = "source-format-unknown"
 	AcquisitionSourceRefused       AcquisitionState = "source-refused"
@@ -75,7 +76,11 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 	case BookPreparationStageEntry:
 		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionEntryMissing}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
 	case BookPreparationStageFetch:
-		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionFetchFailed}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
+		state := AcquisitionFetchFailed
+		if status.Code == BookPreparationCodeLibraryFileMissing {
+			state = AcquisitionLibraryFileMissing
+		}
+		return acquisitionEvidence{AcquisitionClassification{State: state}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
 	case BookPreparationStageSource:
 		state := AcquisitionSourceRefused
 		switch status.Code {

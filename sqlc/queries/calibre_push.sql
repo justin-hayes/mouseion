@@ -23,6 +23,25 @@ SELECT id::text AS id, book_id::text AS book_id, sha256, document_digest, size_b
   FROM library_files
  WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending';
 
+-- name: DeletePendingLibraryFile :one
+-- Drops the Book's pending Library file row, which a newer push replaces.
+DELETE FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending'
+RETURNING sha256;
+
+-- name: BookHasPendingLibraryFile :one
+SELECT EXISTS (SELECT 1 FROM library_files
+                WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending');
+
+-- name: DeleteCurrentLibraryFileOfPending :one
+-- Drops the current Library file row of the Book the pending file belongs to,
+-- which the pending file is about to replace. The content revision it names is
+-- not touched.
+DELETE FROM library_files superseded
+ WHERE superseded.owner_id = sqlc.arg('owner') AND superseded.state = 'current'
+   AND superseded.book_id = (SELECT pending.book_id FROM library_files pending WHERE pending.owner_id = sqlc.arg('owner') AND pending.id = sqlc.arg('id') AND pending.state = 'pending')
+RETURNING sha256;
+
 -- name: PromoteLibraryFile :execrows
 -- Makes the Book's pending Library file current, recording the content revision
 -- imported from it. A file already current matches nothing.

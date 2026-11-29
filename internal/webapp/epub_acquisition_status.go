@@ -8,6 +8,7 @@ const (
 	epubAcquisitionInProgressLabel     = classicalAnalysisIncompleteLabel
 	epubAcquisitionEntryMissingLabel   = "The catalog no longer offers this Book."
 	epubAcquisitionDownloadFailedLabel = "The EPUB could not be downloaded."
+	epubAcquisitionFileMissingLabel    = "The pushed file is no longer on this server."
 	epubAcquisitionOversizeLabel       = "The EPUB is too large to store."
 	epubAcquisitionFormatLabel         = "The catalog file is not a usable EPUB."
 	epubAcquisitionImportFailedLabel   = "The EPUB could not be imported."
@@ -59,6 +60,8 @@ func epubAcquisitionViewFor(classification domain.BookEvidenceClassification) ep
 		view.Label = epubAcquisitionEntryMissingLabel
 	case domain.AcquisitionFetchFailed:
 		view.Label = epubAcquisitionDownloadFailedLabel
+	case domain.AcquisitionLibraryFileMissing:
+		view.Label = epubAcquisitionFileMissingLabel
 	case domain.AcquisitionSourceOversize:
 		view.Label = epubAcquisitionOversizeLabel
 	case domain.AcquisitionSourceFormatUnknown, domain.AcquisitionSourceRefused:

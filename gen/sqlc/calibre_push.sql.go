@@ -31,6 +31,64 @@ func (q *Queries) BookHasLibraryFileSHA256(ctx context.Context, arg BookHasLibra
 	return exists, err
 }
 
+const bookHasPendingLibraryFile = `-- name: BookHasPendingLibraryFile :one
+SELECT EXISTS (SELECT 1 FROM library_files
+                WHERE owner_id = $1 AND book_id = $2 AND state = 'pending')
+`
+
+type BookHasPendingLibraryFileParams struct {
+	Owner string
+	Book  string
+}
+
+func (q *Queries) BookHasPendingLibraryFile(ctx context.Context, arg BookHasPendingLibraryFileParams) (bool, error) {
+	row := q.db.QueryRow(ctx, bookHasPendingLibraryFile, arg.Owner, arg.Book)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const deleteCurrentLibraryFileOfPending = `-- name: DeleteCurrentLibraryFileOfPending :one
+DELETE FROM library_files superseded
+ WHERE superseded.owner_id = $1 AND superseded.state = 'current'
+   AND superseded.book_id = (SELECT pending.book_id FROM library_files pending WHERE pending.owner_id = $1 AND pending.id = $2 AND pending.state = 'pending')
+RETURNING sha256
+`
+
+type DeleteCurrentLibraryFileOfPendingParams struct {
+	Owner string
+	ID    string
+}
+
+// Drops the current Library file row of the Book the pending file belongs to,
+// which the pending file is about to replace. The content revision it names is
+// not touched.
+func (q *Queries) DeleteCurrentLibraryFileOfPending(ctx context.Context, arg DeleteCurrentLibraryFileOfPendingParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteCurrentLibraryFileOfPending, arg.Owner, arg.ID)
+	var sha256 string
+	err := row.Scan(&sha256)
+	return sha256, err
+}
+
+const deletePendingLibraryFile = `-- name: DeletePendingLibraryFile :one
+DELETE FROM library_files
+ WHERE owner_id = $1 AND book_id = $2 AND state = 'pending'
+RETURNING sha256
+`
+
+type DeletePendingLibraryFileParams struct {
+	Owner string
+	Book  string
+}
+
+// Drops the Book's pending Library file row, which a newer push replaces.
+func (q *Queries) DeletePendingLibraryFile(ctx context.Context, arg DeletePendingLibraryFileParams) (string, error) {
+	row := q.db.QueryRow(ctx, deletePendingLibraryFile, arg.Owner, arg.Book)
+	var sha256 string
+	err := row.Scan(&sha256)
+	return sha256, err
+}
+
 const getBookPushProvenanceLibrary = `-- name: GetBookPushProvenanceLibrary :one
 SELECT calibre_library_id::text AS calibre_library_id
   FROM book_push_provenance

@@ -439,6 +439,35 @@ func TestRetryRefusesCurrentBook(t *testing.T) {
 	}
 }
 
+func TestRetryPreparesABookWithAPendingLibraryFileWhateverItsDisposition(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		current bool
+	}{
+		{name: "not To Read"},
+		{name: "Current reading", current: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			book := classicalBook()
+			book.HasPendingLibraryFile = true
+			h := newHarness(t, book)
+			if tt.current {
+				h.current.current = domain.CurrentReading{BookID: "book-1"}
+			}
+
+			outcome := retry(t, h)
+
+			assert.NotEqual(t, OutcomeCurrentBookRefused, outcome.Kind)
+			assert.NotEqual(t, OutcomeNotToRead, outcome.Kind)
+			assert.Equal(t, 1, h.preparation.calls, "Retry resubmits from the kept file")
+			assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
+		})
+	}
+}
+
 func TestRetryRefusesBookNotToRead(t *testing.T) {
 	t.Parallel()
 	book := classicalBook()
@@ -688,6 +717,23 @@ func TestEPUBPreparationSubmitsAnalysisForABookThatAlreadyHasItsEPUB(t *testing.
 	assert.EqualValues(t, 12, got.JobNumber)
 	assert.Equal(t, "source-1", analysisSubmission.sourceID)
 	assert.Zero(t, acquisition.calls, "a current source is not acquired again")
+}
+
+func TestEPUBPreparationAcquiresAPendingLibraryFileEvenWhenTheBookHasItsEPUB(t *testing.T) {
+	t.Parallel()
+	acquisition := &fakeEPUBAcquisition{handle: analysis.EPUBAcquisitionHandle{JobID: 92}}
+	analysisSubmission := &fakeAnalysis{}
+	preparation := epubPreparation{analysis: analysisSubmission, acquisition: acquisition}
+	book := epubBook("source-1")
+	book.HasPendingLibraryFile = true
+
+	got := preparation.Prepare(context.Background(), "owner", book)
+
+	assert.Equal(t, SubmissionQueued, got.Kind)
+	assert.EqualValues(t, 92, got.JobNumber)
+	assert.True(t, got.Acquisition)
+	assert.Equal(t, 1, acquisition.calls, "Retry and a new file resubmit from the kept file")
+	assert.Zero(t, analysisSubmission.calls)
 }
 
 func TestEPUBPreparationWithoutAnAcquisitionSeamCouldNotStart(t *testing.T) {

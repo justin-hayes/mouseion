@@ -181,10 +181,13 @@ type MyBook struct {
 	ClassicalPreparation *ClassicalPreparationStatus
 	EPUBAcquisition      *EPUBAcquisitionStatus
 	Acquired             *SourceMaterialSummary
-	Disposition          BookDisposition
-	DispositionRevision  int64
-	IsToRead             bool
-	IsCurrentReading     bool
+	// HasPendingLibraryFile reports a pushed Library file waiting to be
+	// imported. Only the Book detail read carries it.
+	HasPendingLibraryFile bool
+	Disposition           BookDisposition
+	DispositionRevision   int64
+	IsToRead              bool
+	IsCurrentReading      bool
 	// EverCurrentReading reports that the Book holds the Current reading role.
 	// An ended reading leaves no trace; its history proves a finished one
 	// (ADR 0136 §4).

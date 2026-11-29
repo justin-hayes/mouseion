@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"errors"
-	"time"
-)
+import "time"
 
 // CalibreLibrary is a named credential a learner issues for the Mouseion
 // plugin in one Calibre library. It is not a Device.
@@ -15,10 +12,6 @@ type CalibreLibrary struct {
 	LastPushAt *time.Time
 	RevokedAt  *time.Time
 }
-
-// ErrCalibreBookKnown reports a push of different bytes for a Calibre book the
-// owner already has a Book for; a changed file is not yet accepted.
-var ErrCalibreBookKnown = errors.New("domain: Calibre book already has a Book")
 
 // LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
 type LibraryFile struct {
@@ -52,6 +45,8 @@ type CalibrePushOutcome string
 const (
 	// CalibrePushAdded created a new To Read Book.
 	CalibrePushAdded CalibrePushOutcome = "added"
+	// CalibrePushNewFile kept a changed file as the Book's pending Library file.
+	CalibrePushNewFile CalibrePushOutcome = "new_file"
 	// CalibrePushUpdated refreshed a known Book's metadata or provenance.
 	CalibrePushUpdated CalibrePushOutcome = "updated"
 	// CalibrePushUnchanged found nothing to change.
@@ -64,4 +59,7 @@ const (
 type CalibrePushResult struct {
 	BookID  string
 	Outcome CalibrePushOutcome
+	// SupersededSHA256 names the pending Library file this push replaced, if
+	// any. The caller deletes its bytes once no Library file row references them.
+	SupersededSHA256 string
 }

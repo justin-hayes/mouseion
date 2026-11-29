@@ -21,11 +21,11 @@ const calibrePushLockSalt = 471
 // Mouseion has not seen gets the learner's To Read Book with its membership,
 // To Read intent and Calibre-book alias, its pending Library file, its push
 // provenance and the Calibre library's last-push time. A Calibre book that
-// already has a Book, whichever Calibre library pushed it, keeps that Book:
-// when the file is the Book's current or pending Library file, the push
-// refreshes title, author, language and provenance and restores a removed Book
-// as To Read, leaving a Book in Reading where it is. Any other file is
-// domain.ErrCalibreBookKnown and writes nothing.
+// already has a Book, whichever Calibre library pushed it, keeps that Book: the
+// push refreshes title, author, language and provenance and restores a removed
+// Book as To Read, leaving a Book in Reading where it is. A file that is not
+// the Book's current or pending Library file becomes its pending one, replacing
+// any pending file already there.
 func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.CalibrePushBook) (result domain.CalibrePushResult, err error) {
 	owner, uuid := strings.TrimSpace(push.OwnerID), strings.TrimSpace(push.CalibreUUID)
 	if owner == "" || uuid == "" || push.CalibreLibraryID == "" || push.Language == "" || push.File.SHA256 == "" {
@@ -108,8 +108,11 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
+	superseded := ""
 	if !sameFile {
-		return domain.CalibrePushResult{}, domain.ErrCalibreBookKnown
+		if superseded, err = replacePendingLibraryFile(ctx, q, owner, bookID, push); err != nil {
+			return domain.CalibrePushResult{}, err
+		}
 	}
 	current, err := q.GetBookMetadata(ctx, sqlcgen.GetBookMetadataParams{OwnerID: owner, ID: bookID})
 	if err != nil {
@@ -135,10 +138,29 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 	switch {
 	case restored:
 		outcome = domain.CalibrePushRestored
+	case !sameFile:
+		outcome = domain.CalibrePushNewFile
 	case changed:
 		outcome = domain.CalibrePushUpdated
 	}
-	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome}, nil
+	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome, SupersededSHA256: superseded}, nil
+}
+
+// replacePendingLibraryFile makes the pushed file the Book's pending Library
+// file, dropping the pending file a second new file replaces. It returns the
+// replaced file's SHA-256, or "" when there was none.
+func replacePendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (string, error) {
+	replaced, err := q.DeletePendingLibraryFile(ctx, sqlcgen.DeletePendingLibraryFileParams{Owner: owner, Book: bookID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if _, err := q.InsertPendingLibraryFile(ctx, sqlcgen.InsertPendingLibraryFileParams{
+		Owner: owner, Book: bookID, Sha256: push.File.SHA256, DocumentDigest: push.File.DocumentDigest,
+		SizeBytes: push.File.Size, CalibreLibrary: push.CalibreLibraryID,
+	}); err != nil {
+		return "", err
+	}
+	return replaced, nil
 }
 
 // updateCalibreBookMetadata makes Calibre's title, author and language the Book's.
@@ -207,18 +229,31 @@ func (s *PostgresStore) GetPendingLibraryFile(ctx context.Context, owner, bookID
 }
 
 // CompleteLibraryFile makes a pending Library file current and records the
-// content revision imported from it. A file that is not pending is
-// domain.ErrNotFound, so a completion that changed nothing is never mistaken
-// for one that worked.
-func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, fileID, revisionID string) error {
-	rows, err := s.queries().PromoteLibraryFile(ctx, sqlcgen.PromoteLibraryFileParams{Owner: owner, ID: fileID, Revision: uuidArg(revisionID)})
+// content revision imported from it, replacing the Book's previous current
+// file. It returns the replaced file's SHA-256, or "" when there was none; the
+// caller deletes those bytes once no Library file row references them. The
+// superseded content revision is not touched, so it keeps its Document digest.
+// A file that is not pending is domain.ErrNotFound, so a completion that
+// changed nothing is never mistaken for one that worked.
+func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, fileID, revisionID string) (superseded string, err error) {
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return "", err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	superseded, err = q.DeleteCurrentLibraryFileOfPending(ctx, sqlcgen.DeleteCurrentLibraryFileOfPendingParams{Owner: owner, ID: fileID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	rows, err := q.PromoteLibraryFile(ctx, sqlcgen.PromoteLibraryFileParams{Owner: owner, ID: fileID, Revision: uuidArg(revisionID)})
+	if err != nil {
+		return "", err
 	}
 	if rows == 0 {
-		return domain.ErrNotFound
+		return "", domain.ErrNotFound
 	}
-	return nil
+	return superseded, tx.Commit(ctx)
 }
 
 // LibraryFileReferenced reports whether any Library file row, of any owner,

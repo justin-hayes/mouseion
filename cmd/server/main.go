@@ -398,9 +398,13 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	if err != nil {
 		return nil, err
 	}
+	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	acquisitionWorker.WithLibraryFiles(analysis.LibraryFileAcquisition{
 		Files: store,
-		Path:  libraryfile.NewDir(cfg.libraryFileDir).Path,
+		Path:  libraryFiles.Path,
+		Discard: func(ctx context.Context, sha256 string) error {
+			return libraryFiles.RemoveUnreferenced(ctx, sha256, store.LibraryFileReferenced)
+		},
 		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
 			return epub.ImportLocalFile(ctx, epubService, owner, language, bookID, file)
 		},

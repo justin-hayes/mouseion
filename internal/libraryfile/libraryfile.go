@@ -3,12 +3,14 @@
 package libraryfile
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 )
 
 // shardLength is how many leading hex digits of the SHA-256 name a shard
@@ -70,11 +72,38 @@ func (d Dir) Has(sha256 string) bool {
 	return statErr == nil
 }
 
-// Remove deletes the file with the given SHA-256; one already gone is not an error.
-func (d Dir) Remove(sha256 string) error {
+// pushes orders a push against the deletion of a file. A push keeps a file and
+// then records the row that references it; a deletion checks for references and
+// then removes the file. Without this ordering a deletion could remove a file a
+// concurrent identical push has just found already kept. Files are named by
+// content and shared across learners, so the order must hold across all of them.
+var pushes sync.RWMutex
+
+// HoldForPush marks a push in flight until the returned release is called.
+// Call it before Keep and release it after the push's row is committed or the
+// push has failed. Deletions wait for every push in flight.
+func (d Dir) HoldForPush() (release func()) {
+	pushes.RLock()
+	return pushes.RUnlock
+}
+
+// RemoveUnreferenced deletes the file with the given SHA-256 unless referenced
+// reports a Library file row, of any owner, that names it. A file already gone
+// is not an error. It waits for every push in flight, so a reference that push
+// is about to record is seen.
+func (d Dir) RemoveUnreferenced(ctx context.Context, sha256 string, referenced func(context.Context, string) (bool, error)) error {
 	path, err := d.Path(sha256)
 	if err != nil {
 		return err
+	}
+	pushes.Lock()
+	defer pushes.Unlock()
+	inUse, err := referenced(ctx, sha256)
+	if err != nil {
+		return fmt.Errorf("libraryfile: check references: %w", err)
+	}
+	if inUse {
+		return nil
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("libraryfile: remove file: %w", err)
