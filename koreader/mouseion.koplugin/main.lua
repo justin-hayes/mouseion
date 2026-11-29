@@ -63,7 +63,7 @@ function Mouseion:addToMainMenu(menu_items)
             },
             {
                 text_func = function()
-                    local waiting = string.format(_("Lookups waiting: %d"), self.queue:count())
+                    local waiting = string.format(_("Waiting to send: %d"), self.queue:count())
                     if self.auth_refused then
                         return waiting .. _(" (username or password refused)")
                     end
@@ -277,6 +277,7 @@ function Mouseion:captureLookup(word)
     local selected = highlight and highlight.selected_text
     local props = self.ui.doc_props or {}
     return {
+        kind = "lookup",
         digest = digest,
         word = clip(word, Limits.WORD),
         selection = clip(selected and selected.text or "", Limits.SELECTION),

@@ -124,22 +124,6 @@ func PageBookHighlights(all []BookHighlight, offset, limit int) BookHighlightsPa
 	return page
 }
 
-// Digests lists the Document digests the batch names. A document that links may
-// free data that waited for it.
-func (b HighlightBatch) Digests() []string {
-	digests := make([]string, 0, len(b.Upserts)+len(b.Deletes)+len(b.Documents))
-	for _, h := range b.Upserts {
-		digests = append(digests, h.Digest)
-	}
-	for _, d := range b.Deletes {
-		digests = append(digests, d.Digest)
-	}
-	for _, d := range b.Documents {
-		digests = append(digests, d.Digest)
-	}
-	return digests
-}
-
 // Validate reports why the batch is refused, or nil: ErrInvalidHighlightBatch
 // when a bound, a digest, a time or a text is wrong.
 func (b HighlightBatch) Validate() error {

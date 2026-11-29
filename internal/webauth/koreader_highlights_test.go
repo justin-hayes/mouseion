@@ -85,7 +85,7 @@ func TestKoreaderHighlightsRefuseAMalformedBatch(t *testing.T) {
 		"NUL in note":      `{"upserts":[` + upsert(`"note":"n"`, `"note":"n\u0000"`) + `]}`,
 		"bad delete":       `{"deletes":[{"digest":"abc","key":""}]}`,
 		"bad document":     `{"documents":[{"digest":"no way","title":"t","authors":"a"}]}`,
-		"too many upserts": `{"upserts":[` + strings.TrimSuffix(strings.Repeat(`{"digest":"abc","key":"k"},`, domain.MaxHighlightChanges+1), ",") + `]}`,
+		"too many upserts": `{"upserts":[` + strings.TrimSuffix(strings.Repeat(highlightUpsert+",", domain.MaxHighlightChanges+1), ",") + `]}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
