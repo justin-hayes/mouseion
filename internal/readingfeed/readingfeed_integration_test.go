@@ -396,7 +396,7 @@ func TestReadListsReadBooksInTitleOrderAndExcludesTheRest(t *testing.T) {
 	assert.Equal(t, "/opds/read", feed.link("self"))
 	assert.Equal(t, "/opds", feed.link("up"))
 	assert.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", f.as("/opds/read").Header().Get("Content-Type"))
-	assert.Equal(t, []string{"Read again", "To read"}, f.feed("/opds/to-read").titles())
+	assert.Equal(t, []string{"Current", "Read again", "To read"}, f.feed("/opds/to-read").titles())
 	for name, id := range hidden {
 		assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code, name)
 	}
@@ -445,4 +445,25 @@ func TestReadPagesAcrossMoreThanFiftyBooks(t *testing.T) {
 	assert.Equal(t, "/opds/read", second.link("previous"))
 	assert.Empty(t, second.link("next"))
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/read?page=3").Code)
+}
+
+func TestReadBooksListAndServeTheirPushedCover(t *testing.T) {
+	f := newFixture(t)
+	id, _ := f.seed(f.owner, bookSpec{title: "Done", language: "de", disposition: "inbox", file: "current"})
+	f.finished(f.owner, id, "de")
+	f.pushCover(id, "image/png", "v1", []byte("cover bytes"))
+
+	feed := f.feed("/opds/read")
+
+	require.Len(t, feed.Entries, 1)
+	var images []string
+	for _, l := range feed.Entries[0].Links {
+		if l.Rel == "http://opds-spec.org/image" {
+			images = append(images, l.Href)
+		}
+	}
+	assert.Equal(t, []string{"/opds/books/" + id + "/cover"}, images)
+	w := f.as("/opds/books/" + id + "/cover")
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, []byte("cover bytes"), w.Body.Bytes())
 }
