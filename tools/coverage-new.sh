@@ -6,7 +6,7 @@
 #
 # Reads the reports `make coverage` writes to .tmp/coverage. The Go profiles are
 # converted to Cobertura XML with gocover-cobertura (a go.mod tool) and checked
-# together with the Python report by diff-cover (the dev group in
+# together with the NLP and Calibre plugin Python reports by diff-cover (the dev group in
 # nlp/pyproject.toml). A line counts as covered when any report covers it, as in
 # SonarQube Cloud.
 #
@@ -28,7 +28,7 @@ report_dir=.tmp/coverage
 min_coverage=80
 min_new_lines=20
 
-for report in go-unit.out go-integration.out python.xml; do
+for report in go-unit.out go-integration.out python.xml calibre-plugin.xml; do
   if [[ ! -f "$report_dir/$report" ]]; then
     echo "coverage-new: $report_dir/$report is missing; run make coverage first." >&2
     exit 2
@@ -47,6 +47,7 @@ new_lines=$(tools/new-code-lines.sh "$merge_base")
 
 args=(
   "$report_dir/go-unit.xml" "$report_dir/go-integration.xml" "$report_dir/python.xml"
+  "$report_dir/calibre-plugin.xml"
   --compare-branch="$merge_base"
 )
 

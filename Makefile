@@ -126,14 +126,16 @@ test-integration-shared: go-tmp
 	if test "$$ready" -ne 1; then docker logs "$$container"; exit 1; fi; \
 	MOUSEION_TEST_DATABASE_URL="$$database_url" go test -count=1 -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES)
 
-# Python and Go coverage reports in .tmp/coverage (gitignored). The Python
-# report runs first so it is written before the Go integration run, which needs
+# Python and Go coverage reports in .tmp/coverage (gitignored). The Calibre
+# plugin's tests need only the standard library and their stubs, so they run
+# here under the NLP environment's pytest-cov. The Python reports run first so it is written before the Go integration run, which needs
 # a database. Fails before any test runs when the Python environment is missing.
 COVERAGE_DIR := .tmp/coverage
 
 coverage: python-test-preflight go-tmp
 	mkdir -p $(COVERAGE_DIR)
 	PYTHONPATH=nlp/src:gen/python COVERAGE_FILE=$(COVERAGE_DIR)/python.coverage $(VENV_BIN)/pytest -q nlp/tests --cov --cov-config=nlp/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/python.xml
+	COVERAGE_FILE=$(COVERAGE_DIR)/calibre-plugin.coverage $(VENV_BIN)/pytest -q -c calibre-plugin/pyproject.toml calibre-plugin/tests --cov --cov-config=calibre-plugin/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/calibre-plugin.xml
 	tools/go-coverage.sh
 
 # Previews SonarQube Cloud's 80% new-code coverage gate for the lines changed

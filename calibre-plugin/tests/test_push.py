@@ -218,7 +218,7 @@ def test_the_job_sends_each_book_reports_progress_and_stops_on_abort(tmp_path):
 
     assert [o.kind for o in outcomes] == ["added", "cancelled", "cancelled"]
     assert len(seen) == 1
-    assert progress[0][0] == pytest.approx(1 / 3)
+    assert progress == [(pytest.approx(1 / 3), "Faust")]
 
 
 def test_rejected_credentials_stop_the_remaining_books(tmp_path):
@@ -254,3 +254,21 @@ def test_the_summary_lists_every_result_and_refusal_with_its_reason(tmp_path):
     assert "F: refused (" in text
     assert "G: refused (" in text
     assert "I: Could not reach Mouseion: down" in text
+
+
+def test_an_error_body_that_is_not_json_still_reports_the_status(tmp_path):
+    urlopen, _ = _answering(_http_error(500, b"<html>oops</html>"))
+
+    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "error"
+    assert "500" in outcome.detail
+
+
+def test_the_summary_counts_books_left_unsent():
+    text = summarize(
+        [Outcome("A", "unauthorized", "Mouseion rejected the username or password."), Outcome("B", "cancelled")]
+    )
+
+    assert text.splitlines()[0] == "2 books: 1 failed, 1 not sent"
+    assert "B: not sent" in text
