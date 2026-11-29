@@ -339,6 +339,10 @@ type Seeder interface {
 	// links each seeded entry to its Book through an active catalog-entry
 	// alias.
 	SeedCatalogueEntries(t *testing.T, owner, connectionID string, entries []CatalogueEntrySeed)
+	// SeedBookDocumentDigest gives the Book a content revision that carries the
+	// Document digest. The revision is not the Book's current one, so the Book's
+	// other revisions and digests are untouched.
+	SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string)
 }
 
 // Scenario is one behavior every adapter must hold.
@@ -363,6 +367,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
 	scenarios = append(scenarios, kosyncProgressScenarios()...)
+	scenarios = append(scenarios, documentLinkScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

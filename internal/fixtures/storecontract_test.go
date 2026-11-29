@@ -406,9 +406,22 @@ func (h *contractHarness) CountStudyFluencyResponses(owner, contextID string) (i
 	return len(responses), err
 }
 
-func (h *contractHarness) SeedDevice(*testing.T, string) string {
+func (h *contractHarness) SeedDevice(_ *testing.T, _, name string) string {
 	h.devices++
-	return fmt.Sprintf("contract-device-%d", h.devices)
+	id := fmt.Sprintf("contract-device-%d", h.devices)
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	if h.store.deviceNames == nil {
+		h.store.deviceNames = map[string]string{}
+	}
+	h.store.deviceNames[id] = name
+	return id
+}
+
+func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.store.bookDocumentDigests = append(h.store.bookDocumentDigests, fixtureBookDigest{owner: owner, bookID: bookID, digest: digest})
 }
 
 func (h *contractHarness) RecordKosyncPush(owner, deviceID string, push domain.KosyncPush, at time.Time) error {

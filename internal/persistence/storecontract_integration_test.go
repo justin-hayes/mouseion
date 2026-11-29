@@ -5,6 +5,7 @@ package persistence_test
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -484,12 +485,24 @@ func (h *postgresHarness) CountStudyFluencyResponses(owner, contextID string) (i
 	return len(responses), err
 }
 
-func (h *postgresHarness) SeedDevice(t *testing.T, owner string) string {
+func (h *postgresHarness) SeedDevice(t *testing.T, owner, name string) string {
 	t.Helper()
 	h.books++
-	device, err := h.store.CreateDevice(h.ctx, owner, "Contract device", fmt.Sprintf("contract-device-%d", h.books), "key-hash")
+	device, err := h.store.CreateDevice(h.ctx, owner, name, fmt.Sprintf("contract-device-%d", h.books), "key-hash")
 	require.NoError(t, err)
 	return device.ID
+}
+
+// SeedBookDocumentDigest adds a content revision carrying the digest to the
+// Book's source, as a superseded file would leave behind.
+func (h *postgresHarness) SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string) {
+	t.Helper()
+	h.books++
+	_, err := h.store.Pool().Exec(h.ctx, `
+INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content, full_text, document_digest)
+SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, ''::bytea, '', $3
+  FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2`, owner, bookID, digest, strconv.Itoa(h.books))
+	require.NoError(t, err)
 }
 
 func (h *postgresHarness) RecordKosyncPush(owner, deviceID string, push domain.KosyncPush, at time.Time) error {

@@ -758,8 +758,8 @@ One recorded place in a Book: a fraction of the whole Book, where it came from
 with an optional text anchor (a readable unit, or a sentence) in the Book's
 current analysis. Reports are never edited, so together they are the Book's
 reading history over time; frequent device reports are thinned. The learner may
-withdraw a manual report entered by mistake, which deletes it; a device report
-is never removed.
+withdraw a manual report entered by mistake, which deletes it; the learner
+cannot remove a device report.
 _Avoid_: progress update, sync, checkpoint.
 
 **Page visit**:

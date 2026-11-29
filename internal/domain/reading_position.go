@@ -9,11 +9,14 @@ import (
 	"time"
 )
 
-// PositionSource is where a Position report came from. Manual entry is the only
-// source so far; device sources arrive with their own specs.
+// PositionSource is where a Position report came from: the learner's own entry,
+// or the progress a Device pushed through KOReader's kosync.
 type PositionSource string
 
-const PositionSourceManual PositionSource = "manual"
+const (
+	PositionSourceManual       PositionSource = "manual"
+	PositionSourceProgressSync PositionSource = "progress_sync"
+)
 
 // ReadingPosition is a Book's latest known place in it: its latest Position
 // report. Fraction is the fraction of the whole Book from 0 to 1, held to six
@@ -23,8 +26,11 @@ type ReadingPosition struct {
 	Fraction float64
 	// Place is the page and page count the learner entered, nil for a
 	// percentage entry.
-	Place      *PagePlace
-	Source     PositionSource
+	Place  *PagePlace
+	Source PositionSource
+	// DeviceName is the name of the Device that pushed a progress_sync report,
+	// empty for a manual one.
+	DeviceName string
 	RecordedAt time.Time
 }
 

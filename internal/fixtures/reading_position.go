@@ -16,6 +16,10 @@ type fixturePositionReport struct {
 	owner, bookID string
 	entry         domain.PositionEntry
 	recordedAt    time.Time
+	// source is manual unless a Device pushed the report; deviceRef is the
+	// Device that did.
+	source    domain.PositionSource
+	deviceRef string
 }
 
 // RecordManualPosition records the learner's own Position report for a Book in
@@ -26,11 +30,12 @@ func (s *Store) RecordManualPosition(_ context.Context, owner, bookID string, en
 	if !s.inReadingLocked(owner, bookID) {
 		return domain.ErrNotFound
 	}
-	s.positionReports = append(s.positionReports, fixturePositionReport{owner: owner, bookID: bookID, entry: entry, recordedAt: recordedAt})
+	s.positionReports = append(s.positionReports, fixturePositionReport{owner: owner, bookID: bookID, entry: entry, recordedAt: recordedAt, source: domain.PositionSourceManual})
 	return nil
 }
 
-// WithdrawManualPosition deletes the Book's latest report when it is manual.
+// WithdrawManualPosition deletes the Book's latest report when it is manual. A
+// report a Device pushed is domain.ErrLatestPositionNotManual.
 func (s *Store) WithdrawManualPosition(_ context.Context, owner, bookID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -41,7 +46,9 @@ func (s *Store) WithdrawManualPosition(_ context.Context, owner, bookID string) 
 	if latest < 0 {
 		return domain.ErrNothingToUndo
 	}
-	// Every fixture report is manual today; a device source would refuse here.
+	if s.positionReports[latest].source != domain.PositionSourceManual {
+		return domain.ErrLatestPositionNotManual
+	}
 	s.positionReports = slices.Delete(s.positionReports, latest, latest+1)
 	return nil
 }
@@ -80,7 +87,7 @@ func (s *Store) readingPositionLocked(owner, bookID string) *domain.ReadingPosit
 		return nil
 	}
 	latest := s.positionReports[i]
-	position := &domain.ReadingPosition{Fraction: latest.entry.Fraction, Source: domain.PositionSourceManual, RecordedAt: latest.recordedAt}
+	position := &domain.ReadingPosition{Fraction: latest.entry.Fraction, Source: latest.source, DeviceName: s.deviceNames[latest.deviceRef], RecordedAt: latest.recordedAt}
 	if latest.entry.Place != nil {
 		place := *latest.entry.Place
 		position.Place = &place
@@ -91,7 +98,9 @@ func (s *Store) readingPositionLocked(owner, bookID string) *domain.ReadingPosit
 // rememberedPageCountLocked is the page count of the Book's latest report that
 // has one, or zero. Callers hold s.mu.
 func (s *Store) rememberedPageCountLocked(owner, bookID string) int {
-	i := s.latestPositionReportLocked(owner, bookID, func(r fixturePositionReport) bool { return r.entry.Place != nil })
+	i := s.latestPositionReportLocked(owner, bookID, func(r fixturePositionReport) bool {
+		return r.source == domain.PositionSourceManual && r.entry.Place != nil
+	})
 	if i < 0 {
 		return 0
 	}

@@ -97,6 +97,28 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   return target, so a success message or a refusal reason, with the input kept,
   comes back on Reading. Entering a position there changes neither the role
   nor the disposition.
+- **Device position.** KOReader's progress sync (see
+  [`devices.md`](devices.md)) also reports a place. A push for a Document digest
+  linked to the Book is recorded as a Position report with the source progress
+  sync, at the time of the push, carrying the Device that pushed it. It joins
+  the manual entries on the same rule: the latest report wins, so a later push
+  replaces an earlier manual entry and a later manual entry replaces a push.
+  Book detail shows a device position as the percentage, "from <Device>, <age>"
+  with the age in a `<time>` element, and no **Undo last entry**: the learner
+  cannot remove a device report, and **Undo** is offered only when the latest
+  report is manual. A device report never supplies the remembered page count.
+  Nothing here changes disposition, the Current reading or Reading history.
+- **Document links.** A Document link joins a Document digest to one of the
+  learner's Books. A push for a digest with no link links it automatically when
+  exactly one of the learner's Books carries it, in any content revision
+  (current or superseded) and whether or not the Book is in Reading. Several
+  Books carrying it is ambiguous and links nothing; none leaves it an Unlinked
+  document. A Book acquired after the push is matched on the next push, with no
+  background job. A dismissed document is never linked by a push. The link's
+  first report is the push that made it. Book detail lists the Book's links
+  under the position: the digest, the Device that last pushed it, whether it was
+  linked automatically or by the learner, and the last push. Removing a Book
+  from Reading keeps its links and reports, and a later push still reaches it.
 - **Remembered page count.** The form offers the page count of the Book's latest
   manual report that has one, which is not necessarily the latest report, so
   after a percentage entry the earlier count is still offered. The learner can
