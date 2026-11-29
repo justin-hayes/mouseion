@@ -280,6 +280,23 @@ describe("capturing and sending Highlights", function()
             end)
         end
 
+        it("queues a shrink as an upsert with the same key and the shorter range", function()
+            local edit = installWithSent("extend")
+            -- the extend fixture's edit is the longer one: start from it, then shrink back
+            annotations[1] = annotationOf(edit.request.upserts[1])
+            plugin:onAnnotationsModified({})
+            stubs.response = { code = 200, body = '{"upserted":1,"deleted":0}' }
+            runScheduled()
+            annotations[1] = annotationOf(edit.setup[1].upserts[1])
+
+            plugin:onAnnotationsModified({})
+
+            local events = plugin.queue:peek(50)
+            assert.equals(1, #events)
+            assert.equals("2026-11-01 10:00:00", events[1].key)
+            assert.equals(edit.setup[1].upserts[1].pos1, events[1].pos1)
+        end)
+
         it("finds a text edit, which KOReader does not broadcast, when the document closes", function()
             local edit = installWithSent("text_edit")
             edited(edit)
