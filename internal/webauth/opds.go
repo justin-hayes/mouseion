@@ -42,10 +42,3 @@ func challenge(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
 }
-
-// NewOPDS returns the Reading feed behind Device Basic authentication. It is
-// mounted outside the session-authenticated mux: it carries no CSRF token and
-// no cookie. The feed handler reads the owner with DeviceFromContext.
-func NewOPDS(devices DeviceAuthenticator, feed http.Handler) http.Handler {
-	return RequireDeviceBasic(devices, feed)
-}

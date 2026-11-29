@@ -103,14 +103,14 @@ func newFixture(t *testing.T) *fixture {
 	files := libraryfile.NewDir(t.TempDir())
 	return &fixture{
 		t: t, ctx: ctx, store: store, files: files, devices: devices, library: library, owner: owner.ID, device: device,
-		handler: webauth.NewOPDS(devices, readingfeed.New(store, files)),
+		handler: webauth.RequireDeviceBasic(devices, readingfeed.New(store, files)),
 		libs:    map[string]string{owner.ID: library.Library.ID},
 	}
 }
 
 type bookSpec struct {
 	title, author, language string
-	disposition             string // "to_read" or "inbox"
+	disposition             string // "to_read", "inbox", or "" for none
 	current                 string // language it is the Current reading of, or ""
 	file                    string // "current", "pending", "both" or ""
 	classical, removed      bool
@@ -142,7 +142,9 @@ func (f *fixture) seed(owner string, spec bookSpec) (string, []byte) {
 	} else {
 		exec(`INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, id)
 	}
-	exec(`INSERT INTO book_dispositions(owner_id, book_id, disposition) VALUES ($1, $2, $3)`, owner, id, spec.disposition)
+	if spec.disposition != "" {
+		exec(`INSERT INTO book_dispositions(owner_id, book_id, disposition) VALUES ($1, $2, $3)`, owner, id, spec.disposition)
+	}
 	if spec.current != "" {
 		exec(`INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, owner, id, spec.current)
 	}
@@ -213,8 +215,10 @@ func TestDeviceCredentialsAuthenticateAndEverythingElseGetsAChallenge(t *testing
 		"session cookie only": sessionResponse,
 		"no credentials":      f.get("/opds", "", ""),
 	} {
-		assert.Equal(t, http.StatusUnauthorized, w.Code, name)
-		assert.Equal(t, `Basic realm="Mouseion"`, w.Header().Get("WWW-Authenticate"), name)
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusUnauthorized, w.Code)
+			require.Equal(t, `Basic realm="Mouseion"`, w.Header().Get("WWW-Authenticate"))
+		})
 	}
 }
 
@@ -306,7 +310,9 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 	assert.Equal(t, []string{"Listed"}, f.feed("/opds/to-read").titles())
 	assert.Equal(t, http.StatusOK, f.as("/opds/books/"+listed+"/file").Code)
 	for name, id := range hidden {
-		assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code, name)
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code)
+		})
 	}
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/books/not-a-uuid/file").Code)
 	post := httptest.NewRequestWithContext(f.ctx, http.MethodPost, "/opds/to-read", nil)
@@ -398,7 +404,24 @@ func TestReadListsReadBooksInTitleOrderAndExcludesTheRest(t *testing.T) {
 	assert.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", f.as("/opds/read").Header().Get("Content-Type"))
 	assert.Equal(t, []string{"Current", "Read again", "To read"}, f.feed("/opds/to-read").titles())
 	for name, id := range hidden {
-		assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code, name)
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code)
+		})
+	}
+}
+
+func TestABookWithNoDispositionIsInNeitherFeedAndItsRoutesAnswer404(t *testing.T) {
+	f := newFixture(t)
+	id, _ := f.seed(f.owner, bookSpec{title: "Undisposed", language: "de", file: "current"})
+	f.finished(f.owner, id, "de")
+	f.pushCover(id, "image/png", "v", []byte("cover"))
+
+	require.Empty(t, f.feed("/opds/to-read").titles())
+	require.Empty(t, f.feed("/opds/read").titles())
+	for _, route := range []string{"file", "cover"} {
+		t.Run(route, func(t *testing.T) {
+			require.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/"+route).Code)
+		})
 	}
 }
 
@@ -413,7 +436,7 @@ func TestReadBooksAreDownloadable(t *testing.T) {
 	assert.Equal(t, content, w.Body.Bytes())
 }
 
-func TestFinishingABookMovesItFromToReadToRead(t *testing.T) {
+func TestFinishingABookMovesItIntoTheReadFeed(t *testing.T) {
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Moving", language: "de", disposition: "to_read", current: "de", file: "current"})
 	require.Equal(t, []string{"Moving"}, f.feed("/opds/to-read").titles())

@@ -99,7 +99,9 @@ func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T
 	}
 
 	for name, id := range hidden {
-		assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/cover").Code, name)
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/cover").Code)
+		})
 	}
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/books/not-a-uuid/cover").Code)
 }
@@ -121,8 +123,10 @@ func TestCoverRouteWantsADeviceCredential(t *testing.T) {
 		"calibre credential": f.get(path, f.library.Library.Username, f.library.Password),
 		"session cookie":     sessionResponse,
 	} {
-		assert.Equal(t, http.StatusUnauthorized, w.Code, name)
-		assert.Equal(t, `Basic realm="Mouseion"`, w.Header().Get("WWW-Authenticate"), name)
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusUnauthorized, w.Code)
+			require.Equal(t, `Basic realm="Mouseion"`, w.Header().Get("WWW-Authenticate"))
+		})
 	}
 }
 

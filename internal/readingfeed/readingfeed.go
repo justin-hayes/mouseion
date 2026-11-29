@@ -1,6 +1,6 @@
 // Package readingfeed serves the Reading feed: an OPDS 1.2 catalog of the
 // learner's Reading Books that have a Library file, and those files, for
-// KOReader on a Device (ADR 0144). It sits behind webauth.NewOPDS, which puts
+// KOReader on a Device (ADR 0144). It sits behind webauth.RequireDeviceBasic, which puts
 // the owner in the request context.
 package readingfeed
 
@@ -226,13 +226,8 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	file, err := h.store.GetCurrentLibraryFile(r.Context(), owner, r.PathValue("id"))
-	if errors.Is(err, persistence.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	}
 	if err != nil {
-		log.Printf("opds: get library file: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		h.notFoundOrFail(w, r, "get library file", err)
 		return
 	}
 	f, err := h.open(file.SHA256)

@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/justin-hayes/mouseion/internal/auth"
 )
 
@@ -36,7 +38,7 @@ func opdsGet(h http.Handler, user, password string, basic bool) *httptest.Respon
 
 func opdsHandler(t *testing.T, devices DeviceAuthenticator) http.Handler {
 	t.Helper()
-	return NewOPDS(devices, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return RequireDeviceBasic(devices, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if d, ok := DeviceFromContext(r.Context()); !ok || d.OwnerID != "owner" {
 			t.Errorf("device in context = %+v, %v", d, ok)
 		}
@@ -58,9 +60,10 @@ func TestOPDSRefusesEveryFailureWithABasicChallenge(t *testing.T) {
 		"wrong user":     opdsGet(h, "other", "secret", true),
 	}
 	for name, w := range cases {
-		if w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") != `Basic realm="Mouseion"` {
-			t.Errorf("%s = %d %q", name, w.Code, w.Header().Get("WWW-Authenticate"))
-		}
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusUnauthorized, w.Code)
+			require.Equal(t, `Basic realm="Mouseion"`, w.Header().Get("WWW-Authenticate"))
+		})
 	}
 }
 

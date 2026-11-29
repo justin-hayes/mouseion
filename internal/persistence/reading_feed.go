@@ -63,7 +63,6 @@ func (s *PostgresStore) GetCurrentLibraryFile(ctx context.Context, owner, bookID
 		return domain.ReadingFeedFile{}, missing(err)
 	}
 	return domain.ReadingFeedFile{
-		SHA256: row.Sha256, DocumentDigest: row.DocumentDigest, Size: row.SizeBytes,
-		ReceivedAt: row.ReceivedAt, Title: row.Title, Author: row.Author,
+		SHA256: row.Sha256, Title: row.Title, Author: row.Author,
 	}, nil
 }

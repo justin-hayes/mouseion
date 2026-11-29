@@ -166,9 +166,9 @@ func TestDevicesPageShowsTheReadingFeedAddressAndKOReaderSteps(t *testing.T) {
 	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
 
 	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), "Reading feed")
-	assert.Contains(t, page.Body.String(), `<code id="reading-feed-address">http://example.com/opds</code>`)
-	assert.Contains(t, page.Body.String(), "OPDS catalog")
+	require.Contains(t, page.Body.String(), "Reading feed")
+	require.Contains(t, page.Body.String(), `<code id="reading-feed-address">http://example.com/opds</code>`)
+	require.Contains(t, page.Body.String(), "OPDS catalog")
 }
 
 func TestDevicesPageShowsAnHTTPSReadingFeedAddressOverTLS(t *testing.T) {
