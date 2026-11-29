@@ -16,8 +16,10 @@ import (
 // on behalf of the Device, in one transaction. A Lookup with the same digest,
 // word and looked-up time as one already stored is a duplicate and stores
 // nothing. The batch's documents are registered first, so a document seen only
-// through the plugin is listed as Unlinked. Lookups need no Document link: they
-// follow the digest.
+// through the plugin is listed as Unlinked. A Lookup of a digest the owner
+// dismissed is dropped and counted as accepted, so the plugin does not resend
+// it. Lookups need no Document link: they follow the digest, so unlinking moves
+// no data.
 func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID string, batch domain.LookupBatch, at time.Time) (receipt domain.LookupReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -32,7 +34,20 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 			return domain.LookupReceipt{}, err
 		}
 	}
+	dismissed := map[string]bool{}
 	for _, l := range batch.Lookups {
+		drop, known := dismissed[l.Digest]
+		if !known {
+			drop, err = q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: ownerID, Document: l.Digest})
+			if err != nil {
+				return domain.LookupReceipt{}, err
+			}
+			dismissed[l.Digest] = drop
+		}
+		if drop {
+			receipt.Accepted++
+			continue
+		}
 		stored, err := q.InsertLookup(ctx, sqlcgen.InsertLookupParams{
 			Owner: ownerID, Document: l.Digest, Device: deviceID, Word: l.Word, Selection: l.Selection,
 			ContextBefore: l.ContextBefore, ContextAfter: l.ContextAfter, LookedUpAt: l.LookedUpAt, ReceivedAt: at,

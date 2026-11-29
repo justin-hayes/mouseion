@@ -264,6 +264,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    env:
+      # A commit on LuaJIT's v2.1 branch; keep it equal to the Makefile's.
+      KOREADER_LUAJIT_COMMIT: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
 
     steps:
       - name: Fail when change detection failed
@@ -274,11 +277,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # hererocks builds LuaJIT 2.1 and LuaRocks into one directory, the same
-      # runtime KOReader ships. The rocks are pinned to the versions the
+      # runtime KOReader ships. LuaJIT has no 2.1 release tags (it rolls on
+      # branch v2.1), so both are pinned to Git refs: a fixed v2.1 commit and
+      # the LuaRocks v3.12.2 tag. The rocks are pinned to the versions the
       # Makefile's koreader-plugin-check target asks for.
       - name: Install LuaJIT, busted, and luacheck
         run: |
-          pipx run --spec hererocks==0.25.1 hererocks "$RUNNER_TEMP/lua" -j 2.1 -r 3.12.2
+          pipx run --spec hererocks==0.25.1 hererocks "$RUNNER_TEMP/lua" -j @$KOREADER_LUAJIT_COMMIT -r @v3.12.2
           export PATH="$RUNNER_TEMP/lua/bin:$PATH"
           luarocks install busted 2.3.0-1
           luarocks install luacheck 1.2.0-1

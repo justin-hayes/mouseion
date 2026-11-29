@@ -116,9 +116,9 @@ a lookup is never slowed.
 
 A few seconds after the last lookup, when the network is up, the plugin sends
 the queue in batches of 50 (`POST /koreader/v1/lookups`, with the Device
-credential). Events leave the queue only once Mouseion accepts their batch; a
-batch that fails stays queued for the next send. The plugin never turns Wi-Fi
-on. The body is JSON with `documents` (`digest`, `title`, `authors`) and
+credential). Events leave the queue only once Mouseion accepts their batch.
+The plugin never turns Wi-Fi on. The body is JSON with `documents` (`digest`,
+`title`, `authors`) and
 `lookups` (`digest`, `word`, `selection`, `context_before`, `context_after`,
 `looked_up_at` in Unix seconds). It is bounded: at most 200 lookups per batch,
 a word of at most 256 characters, a selection of at most 1,024, a context of at
@@ -129,15 +129,56 @@ learner, digest, word and time as one stored is a duplicate, so a resend after a
 dropped connection records it once, while looking a word up again is a second
 Lookup.
 
+### Offline queue
+
+The queue file survives closing or restarting KOReader, so Lookups made offline
+are sent later. The plugin also sends when the device resumes and when Wi-Fi
+connects, each once the reader is idle, and never asks to turn Wi-Fi on. A send
+request waits at most 3 seconds per network step and 6 in all, and an
+automatic send stops after about 10 seconds and goes on when the reader is
+idle again, so an unreachable or slow Mouseion cannot hold up reading. After a network failure the automatic sends back off,
+from 1 minute doubling to 15, until a send succeeds or Wi-Fi reconnects. What
+happens to a queued Lookup depends on the answer:
+
+- `200`: removed from the queue.
+- Network failure, `5xx`, `408` or `429`: kept for the next send.
+- `401`: kept, and the menu reports that Mouseion refused the username or
+  password.
+- `400`, `413` or `422`: Mouseion will never accept it, so a refused batch is
+  split, and a Lookup refused on its own is dropped and written to KOReader's
+  log. Any other `4xx` keeps the Lookups.
+
+**Tools > Mouseion** shows how many Lookups are waiting. **Send now** sends them
+at once, ignoring the backoff, and says whether Mouseion accepted them, refused
+the credential or could not be reached.
+
 Lookups are kept under their Document digest, not a Book. A Book's Lookups are
 those of its linked digests, so a Lookup from a document that is not linked yet
 is kept and appears on Book detail once the document is linked, and
-unlinking a confirmed link takes its Lookups off the Book without moving data. A
+unlinking a confirmed link takes its Lookups off the Book without moving data,
+and linking the document again brings them back. Lookups sent for a document the
+learner has dismissed (see "Unlinked documents") are dropped, but counted as
+accepted so the plugin does not resend them; ones sent before the dismissal stay
+under the digest, which no Book can show. A
 revoked Device's Lookups stay, under its name. Book detail lists them in a
 **Lookups** section, newest first and 20 to a page: the selection (or the word)
 emphasised in its context, the word when it differs, the Device and the date.
 The section is absent when the Book has none. A Lookup is a signal only: it
 never adds a word to Study or changes any order.
+
+### Earlier Vocabulary Builder words
+
+On the first successful connection for a server and username, the plugin also
+sends the words KOReader's Vocabulary Builder already holds, once. Each word
+becomes a Lookup with its context, its highlight as the selection (or the word
+itself) and its stored time as the time of the Lookup. A word is matched to its
+book by the book's title (or file name) in KOReader's reading history, and only
+EPUBs count; a word whose book is not on the device is not sent, and the plugin
+says how many it left out. The backfill never reads Vocabulary Builder's review
+fields, never changes Study, and is skipped when the database is missing or its
+schema is newer than the plugin knows (it tries again on a later connection). It runs when Test connection succeeds or
+the daily version check does, so it may wait up to a day after an upgrade. A
+word also sent live with the same time is stored once.
 
 ## Progress sync
 
@@ -215,7 +256,8 @@ newest push first, after the Devices. The section is absent when there are none.
   in Reading, and a digest Mouseion has not seen, answer not found.
 - Each row also has a **Dismiss** button (a CSRF-protected POST to
   `/devices/documents/<digest>/dismiss`) that removes the document from the list
-  with a notice. Dismissing marks the stored row; it deletes nothing. KOReader's
+  with a notice. Dismissing marks the stored row; it deletes nothing. Lookups the plugin sends
+  for it afterwards are dropped (see "Lookups"). KOReader's
   progress sync keeps working: later pushes still update the stored progress and
   read back, but a dismissed document is never linked automatically, even if a
   Book that carries the digest arrives later, and later pushes create no
