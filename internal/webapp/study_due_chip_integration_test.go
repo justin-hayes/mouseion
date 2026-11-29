@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -195,6 +196,35 @@ func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
 	count, ok := dueChip(t, today)
 	require.True(t, ok)
 	assert.Equal(t, todayRemaining(t, today)+1, count, "Today's own count plus the other language's")
+}
+
+func TestStudyDueChipLeavesOutPausedLanguages(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.seedWord("de", "de-1", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("it", "porta", "review", berlinTime(t, 26, 8, 0), nil)
+	pause := func(language string, status domain.StudyStatus) {
+		require.NoError(t, s.h.services.Store.Study.SetStudyLanguageStatus(s.ctx, s.owner.ID, language, status, s.clock.Now()))
+	}
+
+	pause("it", domain.StudyStatusPaused)
+	for _, path := range []string{"/de/reading", "/study"} {
+		count, ok := dueChip(t, getAs(t, s.h, path, s.cookies).Body.String())
+		require.True(t, ok, path)
+		assert.Equal(t, 1, count, path+": only the Acquiring language counts")
+	}
+
+	pause("it", domain.StudyStatusMaintaining)
+	count, _ := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	assert.Equal(t, 3, count, "Maintaining counts")
+
+	pause("it", domain.StudyStatusPaused)
+	pause("de", domain.StudyStatusPaused)
+	_, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	assert.False(t, ok, "the chip is absent when only Paused languages have reviews due")
+	assert.Equal(t, http.StatusOK, getAs(t, s.h, "/it/study", s.cookies).Code, "a Paused language's Today still opens")
 }
 
 func TestStudyDueCountReportsADatabaseFailure(t *testing.T) {

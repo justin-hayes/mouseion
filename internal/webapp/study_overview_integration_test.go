@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,6 +56,34 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.Contains(t, rows["xx"], "Study not available yet")
 	assert.NotContains(t, rows["xx"], "review", "an unserved language has no count")
 	assert.NotContains(t, rows["xx"], "href=", "and no link to Today")
+}
+
+func TestStudyOverviewPutsPausedLanguagesInACollapsedGroupBeforeUnserved(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.seedWord("de", "de-1", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("fr", "maison", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
+	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
+	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
+	require.NoError(t, s.h.services.Store.Study.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
+	require.NoError(t, s.h.services.Store.Study.SetStudyLanguageStatus(s.ctx, s.owner.ID, "fr", domain.StudyStatusMaintaining, s.clock.Now()))
+
+	languages, rows := s.overviewRows()
+	assert.Equal(t, []string{"fr", "it", "de", "xx"}, languages, "name order, then the Paused group, then unserved")
+	assert.Contains(t, rows["de"], "1 review due", "a Paused row keeps its count")
+	assert.Contains(t, rows["de"], `action="/study/status"`, "and its status control")
+
+	page := getAs(t, s.h, "/study", s.cookies).Body.String()
+	assert.Contains(t, page, "<summary>1 paused</summary>")
+	assert.NotContains(t, page, "<details open")
+	_, group, found := strings.Cut(page, `data-group="paused"`)
+	require.True(t, found)
+	assert.Less(t, strings.Index(group, `data-language="de"`), strings.Index(group, "</details>"), "the Paused row is inside the group")
+	assert.Greater(t, strings.Index(page, `data-language="it"`), strings.Index(page, `data-language="fr"`))
+	assert.Less(t, strings.Index(page, `data-language="it"`), strings.Index(page, `data-group="paused"`))
+	assert.Greater(t, strings.Index(page, `data-language="xx"`), strings.Index(page, "</details>"))
 }
 
 func TestStudyOverviewCountsByTodaysRuleAtTheBoundary(t *testing.T) {

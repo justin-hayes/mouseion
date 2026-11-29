@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -128,6 +129,28 @@ func TestShellDueTotalSumsServedLanguages(t *testing.T) {
 	assert.Equal(t, 7, view.studyDue(t.Context()), "a language Study does not serve is left out")
 	view.setStudyDue("de", 1)
 	assert.Equal(t, 3, view.studyDue(t.Context()), "a page's own count replaces its language's figure")
+}
+
+func TestShellDueTotalLeavesOutPausedLanguages(t *testing.T) {
+	statuses := map[string]domain.StudyStatus{"it": domain.StudyStatusPaused, "fr": domain.StudyStatusMaintaining}
+	view := func(load func(context.Context) (map[string]domain.StudyStatus, error)) *shellView {
+		return &shellView{
+			Options: []activeStudyLanguageOption{languageOption("de"), languageOption("fr"), languageOption("it")},
+			due: dueRead{load: func(context.Context, time.Time) (map[string]int, error) {
+				return map[string]int{"de": 5, "fr": 3, "it": 2}, nil
+			}},
+			status: statusRead{load: load},
+		}
+	}
+	v := view(func(context.Context) (map[string]domain.StudyStatus, error) { return statuses, nil })
+	assert.Equal(t, 8, v.studyDue(t.Context()), "Maintaining counts, Paused does not")
+	v.setStudyDue("it", 7)
+	assert.Equal(t, 8, v.studyDue(t.Context()), "a Paused language's own page count stays out too")
+
+	failed := view(func(context.Context) (map[string]domain.StudyStatus, error) {
+		return nil, errors.New("statuses unavailable")
+	})
+	assert.Equal(t, 10, failed.studyDue(t.Context()), "an unreadable status counts as Acquiring")
 }
 
 func TestShellDueTotalAfterAFailedGroupedRead(t *testing.T) {
