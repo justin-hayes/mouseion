@@ -2,11 +2,14 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, notice string) {
+templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and the reviews due in each today.", nil)
 		if notice != "" {
 			<p id="study-status-notice" class="study-status" role="status">{ notice }</p>
+		}
+		if priorityNotice != "" {
+			<p id="study-priority-notice" class="study-status" role="status">{ priorityNotice }</p>
 		}
 		if len(rows) == 0 {
 			<div id="study-overview-empty">
@@ -22,7 +25,7 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, 
 				}
 				if len(paused) > 0 {
 					<li class="study-overview__paused" data-group="paused">
-						<details>
+						<details open?={ pausedOpen }>
 							<summary>{ studyOverviewPaused(len(paused)) }</summary>
 							<ul role="list" class="study-overview">
 								for _, row := range paused {
@@ -41,7 +44,7 @@ templ StudyOverviewPage(user domain.User, csrf string, rows []studyOverviewRow, 
 }
 
 templ studyOverviewItem(row studyOverviewRow, csrf string) {
-	<li class="study-overview__row" data-language={ row.Language }>
+	<li class="study-overview__row" id={ studyOverviewRowID(row.Language) } data-language={ row.Language }>
 		if row.Available {
 			<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
 				<span class="study-overview__language">{ row.Label }</span>
@@ -66,6 +69,18 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 					>{ status.Label() }</button>
 				}
 			</form>
+			if row.CanMoveUp || row.CanMoveDown {
+				<form class="study-overview__status" method="post" action="/study/priority" role="group" aria-label={ row.Label + " Study priority" }>
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ row.Language }/>
+					if row.CanMoveUp {
+						<button class="button button--outline" type="submit" name="direction" value="up" aria-label={ "Move " + row.Label + " up" }>Up</button>
+					}
+					if row.CanMoveDown {
+						<button class="button button--outline" type="submit" name="direction" value="down" aria-label={ "Move " + row.Label + " down" }>Down</button>
+					}
+				</form>
+			}
 		} else {
 			<span class="study-overview__language">{ row.Label }</span>
 			<span class="study-overview__due">Study not available yet</span>

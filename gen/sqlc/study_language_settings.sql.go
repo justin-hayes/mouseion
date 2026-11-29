@@ -10,6 +10,39 @@ import (
 	"time"
 )
 
+const listStudyLanguagePriorities = `-- name: ListStudyLanguagePriorities :many
+SELECT language::text AS language, priority_position::int AS priority_position
+  FROM study_language_setting
+ WHERE owner_id = $1
+   AND priority_position IS NOT NULL
+`
+
+type ListStudyLanguagePrioritiesRow struct {
+	Language         string
+	PriorityPosition int
+}
+
+// Every position the learner has placed; a language with none is not placed.
+func (q *Queries) ListStudyLanguagePriorities(ctx context.Context, owner string) ([]ListStudyLanguagePrioritiesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyLanguagePriorities, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyLanguagePrioritiesRow{}
+	for rows.Next() {
+		var i ListStudyLanguagePrioritiesRow
+		if err := rows.Scan(&i.Language, &i.PriorityPosition); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyLanguageStatuses = `-- name: ListStudyLanguageStatuses :many
 
 SELECT language::text AS language, status::text AS status
@@ -42,6 +75,32 @@ func (q *Queries) ListStudyLanguageStatuses(ctx context.Context, owner string) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertStudyLanguagePriority = `-- name: UpsertStudyLanguagePriority :exec
+INSERT INTO study_language_setting (owner_id, language, status, priority_position, updated_at)
+VALUES ($1, $2::text, 'acquiring', $3::int, $4)
+ON CONFLICT (owner_id, language)
+DO UPDATE SET priority_position = EXCLUDED.priority_position, updated_at = EXCLUDED.updated_at
+`
+
+type UpsertStudyLanguagePriorityParams struct {
+	Owner     string
+	Language  string
+	Position  int
+	UpdatedAt time.Time
+}
+
+// Records one position. A language with no row gets one with the Acquiring
+// status; an existing row keeps its status.
+func (q *Queries) UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error {
+	_, err := q.db.Exec(ctx, upsertStudyLanguagePriority,
+		arg.Owner,
+		arg.Language,
+		arg.Position,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const upsertStudyLanguageStatus = `-- name: UpsertStudyLanguageStatus :exec
