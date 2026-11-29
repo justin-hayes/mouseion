@@ -71,6 +71,10 @@ The Study tab opens the overview from every page, including pages without a
 study language, and is the current destination on the overview, on each Today and
 on Study reports and remediation pages.
 
+When some language has work left, the overview offers **Start all** above the
+list (see Study run below). The button is hidden when no language has work
+left, or when the due counts cannot be read.
+
 The overview is only a list. Opening it prepares no Study material, reconciles
 nothing, records no batch offer and does not change the Last study language. It
 is not a shared Today: each language's reviews, batches and Fluency stay on its
@@ -401,6 +405,44 @@ evidence is read alongside Today's grades rather than on its own.
 - **Other meanings.** Disagreeing contexts give how often a mature word turns
   up in a different meaning, and what that meaning is. The sample undercounts,
   because a word's search stops once it has enough agreeing contexts.
+
+## Study run
+
+**Start all** on the Study overview walks the learner's languages in turn, each
+language's Today in Study priority order, instead of the learner opening each one
+by hand (spec #2966).
+
+- **Which languages.** Each Acquiring or Maintaining language with work left
+  takes a turn. Paused languages and languages Study does not serve never do.
+  The order is the overview's, so a placed language comes before an unplaced
+  one. Work left is the opposite of Fluency's unlock (see Fluency, When it
+  opens): reviews are still due, or a New-word batch is on hand and has not
+  been declined. A Maintaining language offers no batch, so its turn ends after
+  its reviews; an Acquiring language's turn ends when its batches are taken or
+  declined.
+- **Starting.** Start all opens the first language with work left, in run mode,
+  and does not change what a language has left. The run keeps no state of its
+  own: it lives in the address of each Today as `?run=1`, and every form on
+  Today (grading, Already known, Show answer, a batch's Take and Not today,
+  Report, Undo, Next, and removing a Boost) keeps it, so no action leaves the
+  run. Starting again after a language was finished outside the run begins at
+  the first language that still has work left. A status change takes effect at
+  the next step. Any other `run` value is ignored, and the run ends on a
+  language Study does not serve.
+- **Run indicator.** In run mode Today says "Start all: Deutsch, then Italiano",
+  naming the language the run goes to next, or only the current language when
+  none is left.
+- **The handoff.** Where Fluency would open, a run shows instead "Deutsch done.
+  Next: Italiano, 3 due", with **Continue** (to the next language, still in the
+  run), **Stop** (to the overview) and a link **Stay for Fluency in Deutsch**
+  to that language's ordinary Today, which leaves the run. The next language's
+  due count is its reviews due; its new words are on offer there.
+- **All done for today.** With no language left, the handoff says "All done for
+  today" with a link back to the overview. Start all itself goes to the same
+  message, at `/study/run/done`, when nothing was left by the time it was
+  pressed.
+- **Last study language.** The Today a run opens becomes the Last study
+  language like any Today the learner opens, but pressing Start all does not.
 
 ## Scope
 

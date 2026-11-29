@@ -139,7 +139,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 // report stays on its card with Undo, any other goes to the next card.
 func redirectAfterReport(w http.ResponseWriter, r *http.Request, back string, report domain.StudyReport) {
 	if report.Kind == domain.StudyReportUnsuitableContext {
-		back += "?" + url.Values{studyReportedParam: {report.ID}}.Encode()
+		back = studyBackWith(back, url.Values{studyReportedParam: {report.ID}}.Encode())
 	}
 	redirect(w, r, back)
 }

@@ -1,0 +1,206 @@
+package webapp
+
+import (
+	"cmp"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// The Study run is Start all (spec #2966): the learner's languages' Today pages
+// in Study priority order. The run lives in the address, as the query parameter
+// studyRunParam on /{language}/study, so it needs no stored state. Every Today
+// form carries it as a hidden field and its redirect returns with it; a link
+// that leaves Today does not.
+const (
+	studyRunParam = "run"
+	studyRunOn    = "1"
+	// studyRunStartPath is where the overview's Start all form posts, and
+	// studyRunDonePath is the page a run that has nothing left ends on.
+	studyRunStartPath = "/study/run"
+	studyRunDonePath  = "/study/run/done"
+)
+
+// studyRunRequested is whether a request asks for run mode. Any other value is
+// dropped, so a malformed parameter gives the ordinary Today.
+func studyRunRequested(values url.Values) bool {
+	return values.Get(studyRunParam) == studyRunOn
+}
+
+// studyRunQuery is the query that keeps the run, empty outside one.
+func studyRunQuery(run bool) string {
+	if !run {
+		return ""
+	}
+	return studyRunParam + "=" + studyRunOn
+}
+
+// studyBackWith adds a query to the page a Study form returns to.
+func studyBackWith(back, query string) string {
+	if query == "" {
+		return back
+	}
+	if strings.Contains(back, "?") {
+		return back + "&" + query
+	}
+	return back + "?" + query
+}
+
+// studyRunStop is a language the run can go to.
+type studyRunStop struct {
+	Language, Label string
+	// Due is the reviews due in it today.
+	Due int
+}
+
+// studyRunPlan is the learner's languages in Study priority order with the work
+// each has left. The Study overview, Today's handoff and the run's entry point
+// all read it, so they cannot disagree. Building it is a pure read: it prepares
+// nothing, records no batch offer and leaves the Last study language alone.
+type studyRunPlan struct {
+	// Ordered is domain.OrderStudyPriority's result.
+	Ordered []domain.StudyPriorityLanguage
+	// Due is the grouped due count and DueErr its failure: with it no language's
+	// work left can be told, so none has any.
+	Due    map[string]int
+	DueErr error
+	// WorkLeft is the languages whose turn is not over.
+	WorkLeft map[string]bool
+}
+
+// label is the language's name as the Study overview spells it.
+func (p studyRunPlan) label(language string) string {
+	for _, l := range p.Ordered {
+		if l.Language == language {
+			return l.Name
+		}
+	}
+	return ""
+}
+
+// next is the language the run goes to now, leaving the language the learner is
+// in out: its turn is over, or it is where the run is reading from.
+func (p studyRunPlan) next(excluding string) (studyRunStop, bool) {
+	workLeft := make(map[string]bool, len(p.WorkLeft))
+	for language, left := range p.WorkLeft {
+		workLeft[language] = left && language != excluding
+	}
+	language, ok := domain.NextStudyRunLanguage(p.Ordered, workLeft)
+	if !ok {
+		return studyRunStop{}, false
+	}
+	for _, l := range p.Ordered {
+		if l.Language == language {
+			return studyRunStop{Language: language, Label: l.Name, Due: p.Due[language]}, true
+		}
+	}
+	return studyRunStop{}, false
+}
+
+// studyRunPlanFor reads the plan. A language has work left unless its turn is
+// over by the rule Fluency unlocks by (domain.FluencyUnlocked), read here on
+// the same grouped due count Today shows.
+func (h *Handler) studyRunPlanFor(r *http.Request, owner string, now time.Time) (studyRunPlan, error) {
+	shell := shellViewFromContext(r.Context())
+	if shell == nil {
+		return studyRunPlan{}, nil
+	}
+	due, dueErr := shell.dueCounts(r.Context())
+	statuses, err := shell.statuses(r.Context())
+	if err != nil {
+		return studyRunPlan{}, err
+	}
+	positions, err := h.services.Store.Study.StudyLanguagePriorities(r.Context(), owner)
+	if err != nil {
+		return studyRunPlan{}, err
+	}
+	plan := studyRunPlan{
+		Ordered:  domain.OrderStudyPriority(studyPriorityLanguages(shell.Options, statuses, positions)),
+		Due:      due,
+		DueErr:   dueErr,
+		WorkLeft: map[string]bool{},
+	}
+	if dueErr == nil {
+		err = h.studyRunWorkLeftOf(r, owner, &plan, now)
+	}
+	return plan, err
+}
+
+// studyRunWorkLeftOf fills in which languages have work left: those in the
+// Active group, whose turn is not over.
+func (h *Handler) studyRunWorkLeftOf(r *http.Request, owner string, plan *studyRunPlan, now time.Time) error {
+	for _, l := range plan.Ordered {
+		if l.Group() != domain.StudyPriorityActive {
+			continue
+		}
+		left, err := h.studyRunWorkLeft(r, owner, l, plan.Due[l.Language], now)
+		if err != nil {
+			return err
+		}
+		plan.WorkLeft[l.Language] = left
+	}
+	return nil
+}
+
+// studyRunWorkLeft is whether the language's turn is not over: reviews are due,
+// or a New-word batch is on hand and undecided. The offer is read, never
+// recorded; recording happens only when Today shows it.
+func (h *Handler) studyRunWorkLeft(r *http.Request, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
+	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, l.Language)
+	if err != nil {
+		return false, err
+	}
+	offer, err := h.studyBatchOffer(r, owner, l.Language, l.Status, progress, now)
+	if err != nil {
+		return false, err
+	}
+	today := domain.StudyToday{Remaining: due, Finished: due == 0}
+	return !domain.FluencyUnlocked(today, offer.Ledger, len(offer.Batch) > 0), nil
+}
+
+// startStudyRun is Start all: it goes to the Today of the first language with
+// work left in run mode, or to "All done for today" when none is left. It
+// records no Last study language itself; the Today it redirects to does.
+func (h *Handler) startStudyRun(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	plan, err := h.studyRunPlanFor(r, user(r).ID, h.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	next, ok := plan.next("")
+	if !ok {
+		redirect(w, r, studyRunDonePath)
+		return
+	}
+	redirect(w, r, studyBackWith(studyLanguagePath(pageKindStudy, next.Language), studyRunQuery(true)))
+}
+
+// studyRunDone serves "All done for today", where a run that has nothing left
+// ends.
+func (h *Handler) studyRunDone(w http.ResponseWriter, r *http.Request) {
+	render(w, r, StudyRunDonePage(user(r), h.csrf(w, r)))
+}
+
+// loadStudyRun reads what run mode adds to Today: the language the run goes to
+// next, which the indicator and the handoff both name.
+func (h *Handler) loadStudyRun(r *http.Request, owner string, view *studyPageView) error {
+	plan, err := h.studyRunPlanFor(r, owner, h.now())
+	if err != nil {
+		return err
+	}
+	if plan.DueErr != nil {
+		log.Printf("mouseion: count study reviews due: %v", plan.DueErr)
+	}
+	view.RunLabel = cmp.Or(plan.label(view.Language), view.LanguageLabel, view.Language)
+	if next, ok := plan.next(view.Language); ok {
+		view.RunNext = &next
+	}
+	return nil
+}
