@@ -112,6 +112,16 @@ KOReader computes from the file.
 - A push is a signal only (ADR 0143): it changes no Book's workflow disposition,
   Current reading or reading history.
 
+### Chapters and the DOM version
+
+Book detail names the chapter of a Device's position by reading the number in
+KOReader's `DocFragment[N]`, which counts the spine items of the file. A book
+that KOReader first opened under a DOM version before 20240114 may number its
+chapters differently, so the chapter shown can be off by some items or absent.
+The remedy is to reset this book's settings in KOReader (Book information →
+Reset settings) and open it again; the position then pushes in the current
+numbering.
+
 ## Unlinked documents
 
 A push for a Document digest that is not linked to a Book (see "Document links"

@@ -31,6 +31,19 @@ const (
 	positionPercentKey   = "percent"
 )
 
+// needsBookText reports that Book detail should say a Previously read Book
+// needs its text: its Reading position is a device report that could show a
+// chapter, and the Book has no text to find it in. It is a signal only; every
+// other reason a chapter is missing says nothing.
+func needsBookText(book domain.MyBook) bool {
+	position := book.ReadingPosition
+	return position != nil &&
+		book.WorkflowBucket() == domain.MyBookBucketRead &&
+		book.LatestCompletionSource == domain.ReadingCompletionPreviouslyRead &&
+		position.Source == domain.PositionSourceProgressSync &&
+		position.ChapterRefusal == domain.ErrChapterNoText
+}
+
 // readingPositionInput is what the Reading position form shows in its fields.
 type readingPositionInput struct {
 	Page, PageCount, Percent string

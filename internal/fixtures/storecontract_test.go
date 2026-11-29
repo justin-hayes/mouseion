@@ -78,7 +78,7 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 			MediaType: "application/epub+zip", ContentRevisionID: bookID + "-revision", ContentSnapshotID: bookID + "-snapshot",
 		},
 		BookID:  bookID,
-		Signals: analyzedSignals, AnalysisRunID: bookID + "-run", CorpusID: bookID + "-corpus",
+		Signals: contractSignals(seed), AnalysisRunID: bookID + "-run", CorpusID: bookID + "-corpus",
 	})
 	if seed.SourceIdentifier != "" {
 		h.store.aliases = append(h.store.aliases, domain.BookAlias{
@@ -90,7 +90,20 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 		h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 	}
 	h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] = contractReviewOccurrences(owner, bookID, seed.Occurrences)
+	if seed.Text != nil {
+		_, extracted := seed.Text.Extracted()
+		h.store.seedBookTextLocked(owner, bookID, seed.Text.DocumentDigest, extracted.Units)
+	}
 	return bookID
+}
+
+// contractSignals are the analysis signals of a seeded acquired Book: analysed,
+// or with its content only when the seed leaves it unanalysed.
+func contractSignals(seed storecontract.BookSeed) domain.AnalysisSignals {
+	if seed.Unanalysed {
+		return domain.AnalysisSignals{Content: domain.ContentCurrentEPUB}
+	}
+	return analyzedSignals
 }
 
 // contractReviewOccurrences lays the scenario's occurrences out in sentence order,
@@ -151,6 +164,10 @@ func (h *contractHarness) PutLemmaDecisionProposal(proposal domain.LemmaReviewPr
 
 func (h *contractHarness) GetBookDetail(owner, bookID string) (domain.MyBook, error) {
 	return h.store.GetBookDetail(context.Background(), owner, bookID)
+}
+
+func (h *contractHarness) GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error) {
+	return h.store.GetBookDetailWithChapter(context.Background(), owner, bookID)
 }
 
 func (h *contractHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {

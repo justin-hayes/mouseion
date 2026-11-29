@@ -53,6 +53,25 @@ func (s *Store) ListMyBooksWithEvidence(_ context.Context, owner string) ([]doma
 func (s *Store) GetBookDetail(_ context.Context, owner, id string) (domain.MyBook, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.bookDetailLocked(owner, id)
+}
+
+// GetBookDetailWithChapter is GetBookDetail with the Reading position's
+// chapter, or the reason there is none, as the Postgres store adds it.
+func (s *Store) GetBookDetailWithChapter(_ context.Context, owner, id string) (domain.MyBook, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	book, err := s.bookDetailLocked(owner, id)
+	if err != nil {
+		return domain.MyBook{}, err
+	}
+	if err := s.attachReadingChapterLocked(&book); err != nil {
+		return domain.MyBook{}, err
+	}
+	return book, nil
+}
+
+func (s *Store) bookDetailLocked(owner, id string) (domain.MyBook, error) {
 	books := s.myBooksForOwner(owner)
 	for _, book := range books {
 		if book.Book.ID == id {

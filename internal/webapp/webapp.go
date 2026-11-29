@@ -49,6 +49,10 @@ type ShellStore interface {
 // membership-removal, reading-history, and metadata-refresh reads and writes.
 type MyBooksStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
+	// GetBookDetailWithChapter is GetBookDetail with the Reading position's
+	// chapter, or the reason there is none. Only Book detail and the Current
+	// reading ask for it.
+	GetBookDetailWithChapter(context.Context, string, string) (domain.MyBook, error)
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	ListMyBooksBrowse(context.Context, string, string, string, string, bool, int, int) (domain.MyBooksBrowseResult, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
