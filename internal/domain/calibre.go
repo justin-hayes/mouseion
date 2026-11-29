@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // CalibreLibrary is a named credential a learner issues for the Mouseion
 // plugin in one Calibre library. It is not a Device.
@@ -12,6 +15,10 @@ type CalibreLibrary struct {
 	LastPushAt *time.Time
 	RevokedAt  *time.Time
 }
+
+// ErrCalibreBookAmbiguous reports a Calibre-Web UUID that more than one of the
+// owner's Books carries as a Catalog entry identifier.
+var ErrCalibreBookAmbiguous = errors.New("domain: Calibre book matches more than one Book")
 
 // LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
 type LibraryFile struct {
@@ -48,7 +55,8 @@ type CalibrePushOutcome string
 const (
 	// CalibrePushAdded created a new To Read Book.
 	CalibrePushAdded CalibrePushOutcome = "added"
-	// CalibrePushNewFile kept a changed file as the Book's pending Library file.
+	// CalibrePushNewFile kept a changed file as the Book's pending Library file,
+	// including the first file of a known Book that had none.
 	CalibrePushNewFile CalibrePushOutcome = "new_file"
 	// CalibrePushUpdated refreshed a known Book's metadata or provenance.
 	CalibrePushUpdated CalibrePushOutcome = "updated"

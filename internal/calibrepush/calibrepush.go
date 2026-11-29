@@ -52,6 +52,7 @@ const (
 const (
 	reasonFileTooLarge     = "file_too_large"
 	reasonNotEPUB          = "not_epub"
+	reasonAmbiguousBook    = "ambiguous_book"
 	reasonLanguageMissing  = "language_missing"
 	reasonLanguageMultiple = "language_multiple"
 	reasonLanguageEnglish  = "language_english"
@@ -158,6 +159,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil && !alreadyKept:
 		s.discardUnreferenced(context.WithoutCancel(r.Context()), file.sha256)
+	}
+	if errors.Is(err, domain.ErrCalibreBookAmbiguous) {
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: reasonAmbiguousBook})
+		return
 	}
 	if err != nil {
 		log.Printf("calibre push: create Book: %v", err)
