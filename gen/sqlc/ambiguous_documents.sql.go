@@ -42,6 +42,7 @@ func (q *Queries) CountDigestCarryingBooks(ctx context.Context, arg CountDigestC
 
 const listAmbiguousDocumentCandidates = `-- name: ListAmbiguousDocumentCandidates :many
 
+
 SELECT k.document_digest, k.title, k.authors, k.filename, k.percentage, k.device,
        d.name AS device_name, k.pushed_at,
        b.id::text AS book_id, b.title AS book_title
@@ -82,6 +83,11 @@ type ListAmbiguousDocumentCandidatesRow struct {
 // two or more of the owner's Books carry in a content revision, current or
 // superseded. Ambiguity is computed here, never stored. Every query is scoped
 // to the owner.
+// "Books carrying this digest" (source_materials joined to
+// source_content_revisions on the digest, book_id not null) is written out in
+// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+// sqlc has no way to share a fragment between queries short of a view, which
+// needs a migration, so the three copies stay and must change together.
 // The owner's undismissed, unlinked pushed digests that several Books carry,
 // one row per carrying Book, newest push first.
 func (q *Queries) ListAmbiguousDocumentCandidates(ctx context.Context, owner string) ([]ListAmbiguousDocumentCandidatesRow, error) {

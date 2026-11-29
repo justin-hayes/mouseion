@@ -1,6 +1,12 @@
 -- Document links (ADR 0143, spec #2873): a learner's Document digest joined to
 -- one of their Books. Every query is scoped to the owner.
 
+-- "Books carrying this digest" (source_materials joined to
+-- source_content_revisions on the digest, book_id not null) is written out in
+-- ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+-- sqlc has no way to share a fragment between queries short of a view, which
+-- needs a migration, so the three copies stay and must change together.
+
 -- name: GetDocumentLinkBook :one
 -- The Book the owner's Document digest is linked to.
 SELECT book_id

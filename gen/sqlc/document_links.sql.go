@@ -62,6 +62,7 @@ func (q *Queries) DeleteProgressSyncReportsForDocument(ctx context.Context, arg 
 
 const getDocumentLinkBook = `-- name: GetDocumentLinkBook :one
 
+
 SELECT book_id
   FROM document_links
  WHERE owner_id = $1::uuid
@@ -75,6 +76,11 @@ type GetDocumentLinkBookParams struct {
 
 // Document links (ADR 0143, spec #2873): a learner's Document digest joined to
 // one of their Books. Every query is scoped to the owner.
+// "Books carrying this digest" (source_materials joined to
+// source_content_revisions on the digest, book_id not null) is written out in
+// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+// sqlc has no way to share a fragment between queries short of a view, which
+// needs a migration, so the three copies stay and must change together.
 // The Book the owner's Document digest is linked to.
 func (q *Queries) GetDocumentLinkBook(ctx context.Context, arg GetDocumentLinkBookParams) (string, error) {
 	row := q.db.QueryRow(ctx, getDocumentLinkBook, arg.Owner, arg.Document)

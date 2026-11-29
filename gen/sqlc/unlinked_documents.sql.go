@@ -42,6 +42,7 @@ func (q *Queries) DismissKosyncDocument(ctx context.Context, arg DismissKosyncDo
 
 const listUnlinkedDocuments = `-- name: ListUnlinkedDocuments :many
 
+
 SELECT k.document_digest, k.title, k.authors, k.filename, k.percentage, k.device,
        d.name AS device_name, k.pushed_at, c.carrying_books
   FROM kosync_documents k
@@ -77,6 +78,11 @@ type ListUnlinkedDocumentsRow struct {
 
 // Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
 // Document link joins to a Book. Every query is scoped to the owner.
+// "Books carrying this digest" (source_materials joined to
+// source_content_revisions on the digest, book_id not null) is written out in
+// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
+// sqlc has no way to share a fragment between queries short of a view, which
+// needs a migration, so the three copies stay and must change together.
 // The owner's undismissed pushed Documents with no link, newest push first,
 // with the metadata the push sent, the Device that pushed and how many of the
 // owner's Books carry the digest in any content revision. A digest that two or

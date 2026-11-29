@@ -378,6 +378,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, unlinkedDocumentScenarios()...)
 	scenarios = append(scenarios, documentUnlinkScenarios()...)
 	scenarios = append(scenarios, unlinkedDismissScenarios()...)
+	scenarios = append(scenarios, ambiguousDocumentScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

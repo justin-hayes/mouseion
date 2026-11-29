@@ -472,3 +472,11 @@ func (h *contractHarness) DismissUnlinkedDocument(owner, digest string, at time.
 func (h *contractHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
 	return h.store.LinkUnlinkedDocument(context.Background(), owner, digest, bookID)
 }
+
+func (h *contractHarness) ListAmbiguousDocuments(owner string) ([]domain.AmbiguousDocument, error) {
+	return h.store.ListAmbiguousDocuments(context.Background(), owner)
+}
+
+func (h *contractHarness) ResolveAmbiguousDocument(owner, digest, bookID string) error {
+	return h.store.ResolveAmbiguousDocument(context.Background(), owner, digest, bookID)
+}

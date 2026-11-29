@@ -34,6 +34,9 @@ func (s *PostgresStore) ListAmbiguousDocuments(ctx context.Context, owner string
 		document.Candidates = []domain.AmbiguousCandidate{candidate}
 		documents = append(documents, document)
 	}
+	for i := range documents {
+		documents[i].CarryingBooks = len(documents[i].Candidates)
+	}
 	return documents, nil
 }
 
@@ -54,12 +57,7 @@ func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, dig
 	q := sqlcgen.New(tx)
 	// The Document row lock serializes this with a push and another link of the
 	// digest, so the candidate check below describes the state that is linked.
-	if _, err := q.LockUndismissedKosyncDocument(ctx, sqlcgen.LockUndismissedKosyncDocumentParams{Owner: owner, Document: digest}); errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	} else if err != nil {
-		return err
-	}
-	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
+	if err := lockDocumentAndBook(ctx, q, owner, digest, bookID, true); err != nil {
 		return err
 	}
 	if _, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: digest}); err == nil {
