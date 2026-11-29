@@ -36,7 +36,10 @@ type CalibrePushBook struct {
 	Author string
 	// Language is the canonical Book language.
 	Language string
-	File     LibraryFile
+	// AsRead sends the book as one the learner has already read: a Book made or
+	// restored by the push is Read, with a Previously read record.
+	AsRead bool
+	File   LibraryFile
 }
 
 // CalibrePushOutcome is what a push did, as the plugin is told.
@@ -62,4 +65,12 @@ type CalibrePushResult struct {
 	// SupersededSHA256 names the pending Library file this push replaced, if
 	// any. The caller deletes its bytes once no Library file row references them.
 	SupersededSHA256 string
+}
+
+// PushedCover is the normalized cover a push carried: the Book's own cover,
+// preferred over any Catalog-entry cover.
+type PushedCover struct {
+	MediaType, ContentHash string
+	Bytes                  []byte
+	Width, Height          int
 }
