@@ -63,7 +63,7 @@ func TestReadingTimeSumsTheDurations(t *testing.T) {
 	assert.Equal(t, 3720*time.Second, ReadingTime(visits))
 }
 
-func TestLookupDocumentsKeepTheDigestTitleAndAuthors(t *testing.T) {
+func TestLookupDocumentsKeepOnlyTheDigest(t *testing.T) {
 	batch := PageVisitBatch{Documents: []PageVisitDocument{{Digest: pageVisitDigest, Title: "Faust", Authors: "Goethe", Language: "de", Pages: 3}}}
-	assert.Equal(t, []LookupDocument{{Digest: pageVisitDigest, Title: "Faust", Authors: "Goethe"}}, batch.LookupDocuments())
+	assert.Equal(t, []LookupDocument{{Digest: pageVisitDigest}}, batch.LookupDocuments())
 }

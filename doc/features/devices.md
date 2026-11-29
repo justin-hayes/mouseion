@@ -226,8 +226,13 @@ batch (413 for a body over the cap) and `401` without a valid credential. A
 visit with the same learner, digest, page and start as a stored one is a
 duplicate, so a resend after a dropped connection records it once. The batch's
 documents are registered as for Lookups, so a document seen only through
-statistics appears in Unlinked documents and links automatically when its digest
-matches a Book. Visits for a dismissed document are not stored and count as
+statistics (a **statistics-only document**, for example a Previously read Book
+the learner read on the device) appears in Unlinked documents with "No position
+yet" and links automatically when its digest matches a Book. It is listed under
+the title and authors that kosync or the plugin's Lookups sent; for what they
+sent none of, the statistics document seen most recently under the digest
+supplies them, and the Book suggestion by title uses them. Linking it brings its
+Reading time onto the Book. Visits for a dismissed document are not stored and count as
 accepted.
 
 Page visits and the statistics documents (title, authors, language and page

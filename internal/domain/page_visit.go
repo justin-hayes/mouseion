@@ -77,11 +77,13 @@ func (b PageVisitBatch) Validate() error {
 }
 
 // LookupDocuments are the batch's documents as the registration of a document
-// the plugin saw takes them.
+// the plugin saw takes them: the digest only. Statistics titles and authors stay
+// in the statistics documents, and the listings fall back to the one seen most
+// recently, so the first batch to name a document does not fix its title.
 func (b PageVisitBatch) LookupDocuments() []LookupDocument {
 	documents := make([]LookupDocument, 0, len(b.Documents))
 	for _, d := range b.Documents {
-		documents = append(documents, LookupDocument{Digest: d.Digest, Title: d.Title, Authors: d.Authors})
+		documents = append(documents, LookupDocument{Digest: d.Digest})
 	}
 	return documents
 }

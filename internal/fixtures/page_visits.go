@@ -4,6 +4,7 @@ package fixtures
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -69,6 +70,45 @@ func (s *Store) recordStatisticsDocumentLocked(owner string, d domain.PageVisitD
 		}
 	}
 	s.statisticsDocuments = append(s.statisticsDocuments, fixtureStatisticsDocument{owner: owner, document: d, lastSeen: at})
+}
+
+// documentTitleLocked is the title and authors a listing shows for the digest:
+// what kosync and the plugin's Lookups sent, and for either of them that is
+// empty, that of the statistics document seen most recently under the digest
+// (ties go to the lesser title, then authors), as the Postgres store does.
+// Callers hold s.mu.
+func (s *Store) documentTitleLocked(owner, digest string, metadata domain.KosyncMetadata) (title, authors string) {
+	title, authors = metadata.Title, metadata.Authors
+	var latest *fixtureStatisticsDocument
+	for i := range s.statisticsDocuments {
+		d := &s.statisticsDocuments[i]
+		if d.owner != owner || d.document.Digest != digest {
+			continue
+		}
+		if latest == nil || statisticsDocumentSeenAfter(*d, *latest) {
+			latest = d
+		}
+	}
+	if latest == nil {
+		return title, authors
+	}
+	if title == "" {
+		title = latest.document.Title
+	}
+	if authors == "" {
+		authors = latest.document.Authors
+	}
+	return title, authors
+}
+
+func statisticsDocumentSeenAfter(a, b fixtureStatisticsDocument) bool {
+	if c := a.lastSeen.Compare(b.lastSeen); c != 0 {
+		return c > 0
+	}
+	if c := strings.Compare(a.document.Title, b.document.Title); c != 0 {
+		return c < 0
+	}
+	return a.document.Authors < b.document.Authors
 }
 
 // BookReadingTime is the owner's Book's Reading time over its linked digests.

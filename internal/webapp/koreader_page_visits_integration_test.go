@@ -112,7 +112,7 @@ func TestKoreaderPageVisitsAreIdempotent(t *testing.T) {
 	assert.Equal(t, 1, statistics, "the same title and authors is one statistics document")
 }
 
-func TestPageVisitsRegisterTheDocumentAsUnlinkedWithItsTitle(t *testing.T) {
+func TestPageVisitsRegisterTheDocumentAsUnlinkedWithoutStoringItsTitle(t *testing.T) {
 	s := newLookupsSetup(t)
 
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30)))
@@ -120,7 +120,8 @@ func TestPageVisitsRegisterTheDocumentAsUnlinkedWithItsTitle(t *testing.T) {
 
 	var title string
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT title FROM kosync_documents WHERE owner_id=$1 AND document_digest=$2`, s.alice.ID, lookupsDigest).Scan(&title))
-	assert.Equal(t, "Faust", title)
+	assert.Empty(t, title, "the statistics title is read from the statistics documents, so a later batch can supersede it")
+	assert.Contains(t, s.devicesPage(t, s.aliceCookies), "Faust")
 }
 
 func TestReadingTimeAppearsOnBookDetailThroughAnAutomaticLink(t *testing.T) {
@@ -245,4 +246,24 @@ func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, body)
 
 	assert.Contains(t, s.aliceDetail(t, ""), "2 h")
+}
+
+func TestAStatisticsTitleFeedsTheBookSuggestionAndLinkingBringsItsReadingTime(t *testing.T) {
+	s := newLookupsSetup(t)
+	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
+	batch := `{"documents":[{"digest":"` + lookupsDigest + `","title":"Alices Buch (German Edition)","authors":"A. Author","language":"de","pages":300}],"visits":[` +
+		visit(lookupsDigest, 1, 1790000000, 5400) + `]}`
+	status, body := s.visitsAsAlice(t, batch)
+	require.Equal(t, http.StatusOK, status, body)
+
+	page := s.devicesPage(t, s.aliceCookies)
+	require.Contains(t, page, `data-unlinked-document="`+lookupsDigest+`"`)
+	assert.Contains(t, page, "No position yet")
+	assert.Contains(t, page, "Looks like <strong>Alices Buch</strong>.")
+	assert.NotContains(t, s.devicesPage(t, s.bobCookies), lookupsDigest, "another learner sees nothing")
+	assert.NotContains(t, s.aliceDetail(t, ""), "book-detail-reading-time", "unlinked visits belong to no Book")
+
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
+
+	assert.Contains(t, s.aliceDetail(t, ""), "1 h 30 min")
 }

@@ -44,12 +44,20 @@ func (q *Queries) CountDigestCarryingBooks(ctx context.Context, arg CountDigestC
 const listAmbiguousDocumentCandidates = `-- name: ListAmbiguousDocumentCandidates :many
 
 
-SELECT k.document_digest, k.title, k.authors, k.filename,
+SELECT k.document_digest, COALESCE(NULLIF(k.title, ''), st.title, '')::text AS title,
+       COALESCE(NULLIF(k.authors, ''), st.authors, '')::text AS authors, k.filename,
        COALESCE(k.percentage, 0)::float8 AS percentage, COALESCE(k.device, '')::text AS device,
        d.name AS device_name, k.pushed_at, (k.pushed_at IS NOT NULL)::boolean AS has_position,
        b.id::text AS book_id, b.title AS book_title
   FROM kosync_documents k
   JOIN devices d ON d.owner_id = k.owner_id AND d.id = k.device_ref
+  LEFT JOIN LATERAL (
+       SELECT t.title, t.authors
+         FROM statistics_documents t
+        WHERE t.owner_id = k.owner_id AND t.document_digest = k.document_digest
+        ORDER BY t.last_seen_at DESC, t.title, t.authors
+        LIMIT 1
+       ) st ON true
   JOIN books b ON b.owner_id = k.owner_id
    AND b.id IN (
        SELECT s.book_id

@@ -29,8 +29,9 @@ func (s *Store) ListUnlinkedDocuments(_ context.Context, owner string) ([]domain
 		if carrying > 1 {
 			continue
 		}
+		title, authors := s.documentTitleLocked(owner, key.document, doc.metadata)
 		documents = append(documents, domain.UnlinkedDocument{
-			Digest: key.document, Title: doc.metadata.Title, Authors: doc.metadata.Authors, Filename: doc.metadata.Filename,
+			Digest: key.document, Title: title, Authors: authors, Filename: doc.metadata.Filename,
 			Percentage: doc.progress.Percentage, Device: doc.progress.Device, DeviceName: s.deviceNames[doc.deviceRef],
 			LastPushedAt: doc.progress.PushedAt, HasPosition: doc.pushed(), CarryingBooks: carrying,
 		})

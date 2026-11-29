@@ -710,7 +710,9 @@ type Querier interface {
 	// with the metadata the push sent, the Device that pushed and how many of the
 	// owner's Books carry the digest in any content revision. A digest that two or
 	// more Books carry is ambiguous and is left out here; the ambiguity ticket
-	// reads the same count.
+	// reads the same count. A document's title and authors that kosync and the
+	// plugin's Lookups sent none of come from the statistics document seen most
+	// recently under the digest.
 	ListUnlinkedDocuments(ctx context.Context, owner string) ([]ListUnlinkedDocumentsRow, error)
 	// One page of the concordance_occurrences model, read selectively (#2595).
 	// Filtering the view's output joins and sorts the whole corpus before the
