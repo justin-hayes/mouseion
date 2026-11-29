@@ -39,6 +39,13 @@ func (s *Store) linkDocumentLocked(owner, digest, bookID string, how domain.Link
 	}
 	s.documentLinks = append(s.documentLinks, fixtureDocumentLink{owner: owner, digest: digest, bookID: bookID, how: how, createdAt: at})
 	s.addPushReportLocked(owner, bookID, kosyncKey{owner, digest})
+	var stored []domain.PageVisit
+	for _, v := range s.pageVisits {
+		if v.owner == owner && v.visit.Digest == digest {
+			stored = append(stored, v.visit)
+		}
+	}
+	s.replaceStatisticsPositionsLocked(owner, stored)
 }
 
 // documentLinksLocked is the Book's Document links, oldest first, each with the

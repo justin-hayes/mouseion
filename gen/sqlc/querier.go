@@ -573,6 +573,9 @@ type Querier interface {
 	// The owner's stored Page visits of the digest that started on the Reading day
 	// (the day as BookReadingDaySummary names it), with the Device that sent each.
 	ListDigestDayPageVisits(ctx context.Context, arg ListDigestDayPageVisitsParams) ([]ListDigestDayPageVisitsRow, error)
+	// All the owner's stored Page visits of the digest, with the Device that sent
+	// each, for the statistics reports a new Document link starts with.
+	ListDigestPageVisits(ctx context.Context, arg ListDigestPageVisitsParams) ([]ListDigestPageVisitsRow, error)
 	ListEPUBAcquisitionFailures(ctx context.Context, arg ListEPUBAcquisitionFailuresParams) ([]ListEPUBAcquisitionFailuresRow, error)
 	ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExtractedUnitsForSnapshotParams) ([]ListExtractedUnitsForSnapshotRow, error)
 	ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error)

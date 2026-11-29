@@ -229,6 +229,54 @@ func (q *Queries) ListDigestDayPageVisits(ctx context.Context, arg ListDigestDay
 	return items, nil
 }
 
+const listDigestPageVisits = `-- name: ListDigestPageVisits :many
+SELECT p.page, p.total_pages, p.started_at, p.duration_seconds, p.device_id::text AS device_id
+  FROM page_visits p
+ WHERE p.owner_id = $1::uuid
+   AND p.document_digest = $2
+`
+
+type ListDigestPageVisitsParams struct {
+	Owner    string
+	Document string
+}
+
+type ListDigestPageVisitsRow struct {
+	Page            int
+	TotalPages      int
+	StartedAt       time.Time
+	DurationSeconds int
+	DeviceID        string
+}
+
+// All the owner's stored Page visits of the digest, with the Device that sent
+// each, for the statistics reports a new Document link starts with.
+func (q *Queries) ListDigestPageVisits(ctx context.Context, arg ListDigestPageVisitsParams) ([]ListDigestPageVisitsRow, error) {
+	rows, err := q.db.Query(ctx, listDigestPageVisits, arg.Owner, arg.Document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDigestPageVisitsRow{}
+	for rows.Next() {
+		var i ListDigestPageVisitsRow
+		if err := rows.Scan(
+			&i.Page,
+			&i.TotalPages,
+			&i.StartedAt,
+			&i.DurationSeconds,
+			&i.DeviceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertStatisticsDocument = `-- name: UpsertStatisticsDocument :exec
 INSERT INTO statistics_documents (owner_id, document_digest, title, authors, language, pages, last_seen_at)
 VALUES ($1::uuid, $2, $3, $4, $5, $6::int, $7)

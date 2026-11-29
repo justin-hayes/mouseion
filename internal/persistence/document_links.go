@@ -105,7 +105,8 @@ func lockDocumentAndBook(ctx context.Context, q *sqlcgen.Queries, owner, digest,
 }
 
 // linkDocument links the owner's Document digest to the Book and records the
-// digest's stored push, if any, as the Book's report at the push's own time.
+// digest's stored push, if any, as the Book's report at the push's own time,
+// and each Reading day of its stored Page visits as a statistics report.
 // A digest that is already linked keeps its link and gets no report. Callers
 // run it in a transaction; every way of linking (automatic, manual) uses it.
 func linkDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string, how domain.LinkHow) error {
@@ -113,7 +114,10 @@ func linkDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID
 	if err != nil || linked == 0 {
 		return err
 	}
-	return addPushReport(ctx, q, owner, digest, bookID)
+	if err := addPushReport(ctx, q, owner, digest, bookID); err != nil {
+		return err
+	}
+	return addStatisticsReports(ctx, q, owner, digest, bookID)
 }
 
 // addPushReport records the owner's stored push for the digest as a

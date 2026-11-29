@@ -63,13 +63,47 @@ func replaceStatisticsPosition(ctx context.Context, q *sqlcgen.Queries, owner, d
 	if len(positions) != 1 {
 		return errors.New("statistics position: the Reading day has no stored visit")
 	}
+	return writeStatisticsPosition(ctx, q, owner, digest, bookID, positions[0])
+}
+
+// addStatisticsReports records one statistics report of the Book for each
+// Reading day the owner's stored visits of the digest span, as a fresh link
+// needs. No stored visits add nothing. Callers hold the digest's Document row lock.
+func addStatisticsReports(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string) error {
+	rows, err := q.ListDigestPageVisits(ctx, sqlcgen.ListDigestPageVisitsParams{Owner: owner, Document: digest})
+	if err != nil {
+		return err
+	}
+	visits := make([]domain.PageVisit, 0, len(rows))
+	for _, row := range rows {
+		visits = append(visits, domain.PageVisit{
+			Digest: digest, DeviceID: row.DeviceID, Page: row.Page, TotalPages: row.TotalPages,
+			Start: row.StartedAt, Duration: row.DurationSeconds,
+		})
+	}
+	for _, p := range domain.StatisticsPositions(visits) {
+		if err := writeStatisticsPosition(ctx, q, owner, digest, bookID, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeStatisticsPosition replaces the Book's statistics report of the digest
+// for the position's Reading day with the position.
+func writeStatisticsPosition(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string, p domain.StatisticsPosition) error {
+	date, err := time.Parse(time.DateOnly, p.Day)
+	if err != nil {
+		return err
+	}
+	readingDay := pgtype.Date{Time: date, Valid: true}
+	document := pgtype.Text{String: digest, Valid: true}
 	if err := q.DeleteStatisticsPositionReport(ctx, sqlcgen.DeleteStatisticsPositionReportParams{
-		Owner: owner, Book: bookID, Document: pgtype.Text{String: digest, Valid: true}, ReadingDay: readingDay,
+		Owner: owner, Book: bookID, Document: document, ReadingDay: readingDay,
 	}); err != nil {
 		return err
 	}
-	p := positions[0]
 	return q.InsertStatisticsPositionReport(ctx, sqlcgen.InsertStatisticsPositionReportParams{
-		Owner: owner, Book: bookID, Fraction: p.Fraction, RecordedAt: p.RecordedAt, Device: p.DeviceID, Document: pgtype.Text{String: digest, Valid: true}, ReadingDay: readingDay,
+		Owner: owner, Book: bookID, Fraction: p.Fraction, RecordedAt: p.RecordedAt, Device: p.DeviceID, Document: document, ReadingDay: readingDay,
 	})
 }
