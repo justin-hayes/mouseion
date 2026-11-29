@@ -60,7 +60,9 @@ func TestStudyPageServesAGermanLearnerAndPreparesAhead(t *testing.T) {
 	assert.Contains(t, response.Body.String(), "Take these words")
 
 	unprefixed := getAs(t, h, "/study", cookies)
-	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed address redirects to the language's page")
+	assert.Equal(t, http.StatusOK, unprefixed.Code, "the unprefixed address is the overview, not a redirect")
+	assert.Contains(t, unprefixed.Body.String(), `id="study-overview"`)
+	assert.Contains(t, unprefixed.Body.String(), `href="/de/study"`)
 }
 
 // studyFixtureSession is a signed-in learner over the fixtures store, whose

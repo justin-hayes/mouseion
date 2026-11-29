@@ -207,6 +207,11 @@ the same download and preparation. The upstream catalog browser is retired.
 
 Analysis jobs, deck preparation, and historical artifact provenance are
 supporting surfaces.
+The **Study overview** at `/study` lists each study language with the reviews due
+today (or Done), in language-name order, each a link to `/{language}/study`;
+a language Study does not serve is last, marked "Study not available yet". It
+is read-only and does not change the Last study language.
+
 There is no Dashboard, Explore, Reading Horizon, or Learning destination in the
 canonical learner-facing architecture.
 
@@ -283,8 +288,10 @@ Secondary history
 
 The shipped application addresses Reading, Study, and Corpus under a
 language prefix (`/de/reading`, `/de/study`, `/de/corpus`). The unprefixed
-`/reading`, `/study`, and `/corpus` are compatibility redirects to the
+`/reading` and `/corpus` are compatibility redirects to the
 prefixed form (the query's valid `?language=`, else the Last study language).
+The unprefixed `/study` is the Study overview, not a redirect; it ignores
+`?language=`.
 `/` redirects to Reading. `/library` and `/{language}/library`, the former My Books
 address, redirect to Reading and keep the query. `/journey` is a safe-GET compatibility alias to
 `/reading`; obsolete mutation forms return `410 Gone` and do not mutate state. A

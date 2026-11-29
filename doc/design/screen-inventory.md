@@ -229,6 +229,14 @@ row-key shortcuts, and pinned app-wide HTMX 4.0.0 for existing enhanced flows.
 The handwritten Concordance lookup/history enhancement remains temporarily in
 this intermediate slice; a follow-up moves it to HTMX.
 
+## Study overview
+
+Owned by the Study overview section of [`study.md`](../features/study.md).
+
+| Screen | Current/target route | Learner goal | Primary exit | Required states |
+|---|---|---|---|---|
+| Study overview | `GET /study` | See every study language and how many reviews are due in each today, and open one. | That language's Today, `/{language}/study` | One row per study language in language-name order: the name, and "N reviews due" or "Done"; a language Study does not serve is last with "Study not available yet", no count and no link; empty state when there are no study languages; opening it changes nothing (no preparation, no batch offer, no Last study language); works at phone width without horizontal overflow |
+
 ## Boosts
 
 Owned by [ADR 0141](../adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md) and the Boosts section

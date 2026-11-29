@@ -7,6 +7,7 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -78,6 +79,30 @@ func (s *Store) CountStudyReviewsDue(ctx context.Context, owner, language string
 		return 0, err
 	}
 	return domain.StudyFinishLine(progress, now).Remaining, nil
+}
+
+// CountStudyReviewsDueByLanguage counts the reviews still due on the Study day
+// containing now for every language with some.
+func (s *Store) CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error) {
+	s.mu.Lock()
+	var languages []string
+	for _, item := range s.studyProgress {
+		if item.OwnerID == owner && !slices.Contains(languages, item.Language) {
+			languages = append(languages, item.Language)
+		}
+	}
+	s.mu.Unlock()
+	due := map[string]int{}
+	for _, language := range languages {
+		count, err := s.CountStudyReviewsDue(ctx, owner, language, now)
+		if err != nil {
+			return nil, err
+		}
+		if count > 0 {
+			due[language] = count
+		}
+	}
+	return due, nil
 }
 
 // StudyBatchLedger reports the batches taken and declined on a Study day.
