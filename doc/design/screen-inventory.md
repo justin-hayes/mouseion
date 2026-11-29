@@ -37,7 +37,9 @@ rather than as independent destinations.
 
 Authenticated screens use one shared shell with **Mouseion**, **Reading**,
 **Study**, **Corpus**, **Catalog**, account identity, and **Log
-out**. Reading, Study, Corpus, and Catalog are the destinations.
+out**. Reading, Study, Corpus, and Catalog are the destinations. The Study tab
+always opens the Study overview at `/study`, and is current on it, on each
+`/{language}/study` Today and on Study reports and remediation pages.
 Catalog shows the built-in, read-only Classical catalog and every OPDS source at
 `/catalogs` as ordinary card sections, with one sync status line per OPDS
 connection. The Catalog's one search and its Language filter (the Catalog's only

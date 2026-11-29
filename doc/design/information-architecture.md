@@ -210,7 +210,9 @@ supporting surfaces.
 The **Study overview** at `/study` lists each study language with the reviews due
 today (or Done), in language-name order, each a link to `/{language}/study`;
 a language Study does not serve is last, marked "Study not available yet". It
-is read-only and does not change the Last study language.
+is read-only and does not change the Last study language. The Study tab always
+opens it, on every page, and is the one current destination on the overview, on
+`/{language}/study` and on Study reports and remediation pages.
 
 There is no Dashboard, Explore, Reading Horizon, or Learning destination in the
 canonical learner-facing architecture.

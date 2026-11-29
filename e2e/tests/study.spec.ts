@@ -29,7 +29,7 @@ test.describe('Study', () => {
     await signIn(page);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await navigation.getByRole('link', { name: 'Study', exact: true }).click();
-    await expect(page).toHaveURL(/\/de\/study$/);
+    await expect(page).toHaveURL(/\/study$/);
     await expect(navigation.getByRole('link', { name: 'Study', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(navigation.getByRole('link', { name: 'Reading', exact: true })).not.toHaveAttribute('aria-current', 'page');
   });

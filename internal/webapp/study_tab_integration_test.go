@@ -10,21 +10,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestStudyTabLinksToTheActiveLanguageAndIsCurrentOnStudyPages(t *testing.T) {
+func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 	h, cookies, _, _, _, _ := languageContextHandler(t)
 
 	books := getAs(t, h, "/de/reading", cookies)
 	require.Equal(t, http.StatusOK, books.Code)
-	assert.Contains(t, books.Body.String(), `href="/de/study"`, "the Study tab follows the active study language")
-	assert.NotContains(t, books.Body.String(), `href="/de/study" aria-current="page"`)
+	assert.Contains(t, books.Body.String(), `href="/study"`, "the Study tab opens the overview")
+	assert.NotContains(t, books.Body.String(), `href="/study" aria-current="page"`)
 
-	for _, path := range []string{"/de/study", "/de/study/reports"} {
+	for _, path := range []string{"/study", "/de/study", "/de/study/reports"} {
 		t.Run(path, func(t *testing.T) {
 			response := getAs(t, h, path, cookies)
 			require.Equal(t, http.StatusOK, response.Code)
 			body := response.Body.String()
 			assert.Contains(t, body, `data-navigation-context="study"`)
-			assert.Contains(t, body, `href="/de/study" aria-current="page"`)
+			assert.Contains(t, body, `href="/study" aria-current="page"`)
 			assert.NotContains(t, body, `href="/de/reading" aria-current="page"`, "Reading is not current on Study pages")
 		})
 	}
@@ -43,5 +43,5 @@ func TestStudyTabIsCurrentOnTheRemediationPage(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
 	assert.Contains(t, body, `data-navigation-context="study"`)
-	assert.Contains(t, body, `href="/de/study" aria-current="page"`)
+	assert.Contains(t, body, `href="/study" aria-current="page"`)
 }
