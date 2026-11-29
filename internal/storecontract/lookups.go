@@ -226,6 +226,27 @@ func lookupScenarios() []Scenario {
 			assert.Equal(t, map[string]domain.LookupUnresolvedReason{"fehlt": domain.LookupNotFound, "Text": domain.LookupAmbiguous}, reasons)
 		},
 	}, {
+		Name: "unlinking clears the Lookups' resolutions and relinking to another Book resolves them against it",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			first := seedBook(t, h, BookSeed{MetadataOnly: true})
+			second := seedBook(t, h, BookSeed{Unanalysed: true})
+			confirmDocumentLink(t, h, owner, device, first, kosyncDigest, 0.5, positionEpoch)
+			recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch))
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, first))
+			assert.True(t, bookLookup(t, h, owner, first).Resolution.Tried)
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, first, kosyncDigest))
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, first))
+			assert.Equal(t, domain.LookupResolution{}, bookLookup(t, h, owner, first).Resolution, "the resolution did not survive the unlink")
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, first, kosyncDigest))
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, second))
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, second))
+			assert.Equal(t, domain.LookupResolution{Tried: true, Reason: domain.LookupNoAnalysis}, bookLookup(t, h, owner, second).Resolution)
+		},
+	}, {
 		Name: "a Book's Lookups are resolved on their own and another learner's are untouched",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()

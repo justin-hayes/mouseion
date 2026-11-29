@@ -173,3 +173,13 @@ SELECT t.language::text AS language,
    AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
  WHERE l.owner_id = sqlc.arg('owner')::uuid
    AND k.book_id = sqlc.arg('book')::uuid;
+
+-- name: ClearDocumentLookupResolutions :exec
+-- Returns the resolutions of the digest's Lookups to unresolved for want of a
+-- link, as the Document's link is removed. The Lookups stay: the owner scopes
+-- them, and linking the digest again resolves them against its Book.
+UPDATE lookup_resolutions r
+   SET analysis_run_id = NULL, reason = 'no_link', unit_id = NULL, span_start = NULL, span_end = NULL,
+       sentence_ordinal = NULL, token_ordinal = NULL, resolved_at = now()
+  FROM lookups l
+ WHERE l.id = r.lookup_id AND l.owner_id = sqlc.arg('owner')::uuid AND l.document_digest = sqlc.arg('document');

@@ -45,6 +45,10 @@ type Querier interface {
 	CatalogueIndexBackfillBlocked(ctx context.Context) (bool, error)
 	// Replaces the Book of the language's current reading.
 	ChangeCurrentReadingBook(ctx context.Context, arg ChangeCurrentReadingBookParams) (ChangeCurrentReadingBookRow, error)
+	// Returns the resolutions of the digest's Lookups to unresolved for want of a
+	// link, as the Document's link is removed. The Lookups stay: the owner scopes
+	// them, and linking the digest again resolves them against its Book.
+	ClearDocumentLookupResolutions(ctx context.Context, arg ClearDocumentLookupResolutionsParams) error
 	// Moves each word whose replacement material is ready onto it: the new
 	// Gloss becomes the learned meaning and the word is marked corrected, unless
 	// the replaced material is the placeholder of a word migrated from Known

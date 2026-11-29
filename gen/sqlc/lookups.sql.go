@@ -32,6 +32,27 @@ func (q *Queries) BookHasSourceText(ctx context.Context, arg BookHasSourceTextPa
 	return has_text, err
 }
 
+const clearDocumentLookupResolutions = `-- name: ClearDocumentLookupResolutions :exec
+UPDATE lookup_resolutions r
+   SET analysis_run_id = NULL, reason = 'no_link', unit_id = NULL, span_start = NULL, span_end = NULL,
+       sentence_ordinal = NULL, token_ordinal = NULL, resolved_at = now()
+  FROM lookups l
+ WHERE l.id = r.lookup_id AND l.owner_id = $1::uuid AND l.document_digest = $2
+`
+
+type ClearDocumentLookupResolutionsParams struct {
+	Owner    string
+	Document string
+}
+
+// Returns the resolutions of the digest's Lookups to unresolved for want of a
+// link, as the Document's link is removed. The Lookups stay: the owner scopes
+// them, and linking the digest again resolves them against its Book.
+func (q *Queries) ClearDocumentLookupResolutions(ctx context.Context, arg ClearDocumentLookupResolutionsParams) error {
+	_, err := q.db.Exec(ctx, clearDocumentLookupResolutions, arg.Owner, arg.Document)
+	return err
+}
+
 const findLookupOccurrence = `-- name: FindLookupOccurrence :one
 SELECT s.sentence_ordinal, t.token_ordinal
   FROM corpus_sentences s
