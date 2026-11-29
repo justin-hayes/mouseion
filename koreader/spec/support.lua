@@ -60,14 +60,23 @@ function Support.install()
         sink = { table = function(t) return function(chunk) if chunk then table.insert(t, chunk) end return 1 end end },
         source = { string = function(text) return function() local chunk = text text = nil return chunk end end },
     }
-    package.loaded["logger"] = { warn = function() end }
+    stubs.warnings = {}
+    package.loaded["logger"] = { warn = function(...) table.insert(stubs.warnings, table.concat({ ... }, " ")) end }
     package.loaded["socket.http"] = http
-    package.loaded["socketutil"] = { set_timeout = function() end, reset_timeout = function() end }
+    stubs.timeouts = {}
+    package.loaded["socketutil"] = {
+        set_timeout = function(_, block, total) table.insert(stubs.timeouts, { block = block, total = total }) end,
+        reset_timeout = function() end,
+    }
     package.loaded["json"] = json
     package.loaded["gettext"] = function(text) return text end
     package.loaded["ui/uimanager"] = UIManager
     package.loaded["ui/widget/infomessage"] = InfoMessage
-    package.loaded["ui/network/manager"] = { isConnected = function() return stubs.connected end }
+    package.loaded["ui/network/manager"] = { isConnected = function() return stubs.connected end,
+        -- Turning Wi-Fi on is never the plugin's call; a spec fails if it asks.
+        beforeWifiAction = function() error("asked to turn Wi-Fi on") end,
+        promptWifi = function() error("asked to turn Wi-Fi on") end,
+        turnOnWifiAndWaitForConnection = function() error("asked to turn Wi-Fi on") end }
     -- The settings dialog returns what the learner "typed", set per test.
     stubs.dialog_fields = {}
     package.loaded["ui/widget/multiinputdialog"] = { new = function(_, args)

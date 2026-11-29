@@ -123,8 +123,11 @@ describe("capturing and sending Lookups", function()
         end)
 
         it("keeps the events when the server cannot be reached or refuses", function()
+            local clock = 0
+            plugin.now = function() clock = clock + 3600 return clock end -- past any backoff
             for _, response in ipairs({ { fail = "timeout" }, { code = 502, body = "" }, { code = 401, body = "{}" } }) do
                 lookUpTheFixtureWords(ui)
+                plugin.now = function() clock = clock + 3600 return clock end
                 stubs.response = response
 
                 runScheduled()
