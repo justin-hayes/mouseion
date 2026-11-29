@@ -226,6 +226,7 @@ function Mouseion:startStatisticsCursor()
         if self.settings:readTable(key) then
             return
         end
+        -- highestRowid is nil only when the database cannot be read (0 when empty).
         if Statistics.highestRowid(statisticsPath()) then
             self.settings:saveTable(key, { rowid = 0 })
             self:scheduleFlush()
