@@ -3,7 +3,8 @@ package webapp
 import "time"
 
 // AmbiguousDocumentsSection lists the pushed documents that several of the
-// learner's Books match. Nothing is shown when there are none.
+// learner's Books match, or that KOReader's statistics record under several
+// titles. Nothing is shown when there are none.
 templ AmbiguousDocumentsSection(view AmbiguousDocumentsView, csrf string) {
 	if len(view.Rows) > 0 {
 		<section id="ambiguous-documents" aria-labelledby="ambiguous-documents-heading">
@@ -18,7 +19,8 @@ templ AmbiguousDocumentsSection(view AmbiguousDocumentsView, csrf string) {
 }
 
 // AmbiguousDocumentRowView is one ambiguous document: the notice, the Books
-// that match, the remedy, and the form that links it to the Book chosen.
+// that match or the titles it is recorded under, the remedy, and the form that
+// links it to the Book chosen.
 templ AmbiguousDocumentRowView(row AmbiguousDocumentRow, csrf string) {
 	<article class="catalog-record" id={ "ambiguous-" + row.Digest } data-ambiguous-document={ row.Digest } aria-labelledby={ "ambiguous-title-" + row.Digest }>
 		<header><h3 id={ "ambiguous-title-" + row.Digest }>{ row.Heading }</h3></header>
@@ -35,12 +37,21 @@ templ AmbiguousDocumentRowView(row AmbiguousDocumentRow, csrf string) {
 			} else {
 				<p>No position yet</p>
 			}
-			<p>Matching Books:</p>
-			<ul>
-				for _, book := range row.Candidates {
-					<li>{ book.Title }</li>
-				}
-			</ul>
+			if row.TitleAmbiguous {
+				<p>KOReader recorded it under these titles:</p>
+				<ul data-ambiguous-titles>
+					for _, title := range row.Titles {
+						<li>{ title }</li>
+					}
+				</ul>
+			} else {
+				<p>Matching Books:</p>
+				<ul>
+					for _, book := range row.Candidates {
+						<li>{ book.Title }</li>
+					}
+				</ul>
+			}
 			<p>To stop this document matching several Books, { ambiguousDocumentRemedy }. Or choose the Book it belongs to:</p>
 			<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/resolve") }>
 				<input type="hidden" name="csrf_token" value={ csrf }/>

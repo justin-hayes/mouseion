@@ -13,7 +13,8 @@ import (
 
 // ListUnlinkedDocuments lists the owner's undismissed pushed Documents that no
 // Document link joins to a Book and that at most one of the owner's Books
-// carries, newest push first, as the Postgres store does.
+// carries and that statistics do not report under several titles, newest push
+// first, as the Postgres store does.
 func (s *Store) ListUnlinkedDocuments(_ context.Context, owner string) ([]domain.UnlinkedDocument, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -26,7 +27,7 @@ func (s *Store) ListUnlinkedDocuments(_ context.Context, owner string) ([]domain
 			continue
 		}
 		carrying := len(s.booksCarryingDigestLocked(owner, key.document))
-		if carrying > 1 {
+		if carrying > 1 || s.titleAmbiguous(owner, key.document) {
 			continue
 		}
 		title, authors := s.documentTitleLocked(owner, key.document, doc.metadata)
@@ -59,7 +60,7 @@ func (s *Store) LinkUnlinkedDocument(_ context.Context, owner, digest, bookID st
 	if _, linked := s.linkedBookLocked(owner, digest); linked {
 		return domain.ErrDocumentAlreadyLinked
 	}
-	if len(s.booksCarryingDigestLocked(owner, digest)) >= 2 {
+	if len(s.booksCarryingDigestLocked(owner, digest)) >= 2 || s.titleAmbiguous(owner, digest) {
 		return domain.ErrNotFound
 	}
 	s.linkDocumentLocked(owner, digest, bookID, domain.LinkConfirmed, time.Now().UTC())

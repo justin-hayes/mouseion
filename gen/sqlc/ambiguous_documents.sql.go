@@ -90,10 +90,11 @@ type ListAmbiguousDocumentCandidatesRow struct {
 	BookTitle      string
 }
 
-// Ambiguous documents (ADR 0143, spec #2873): a pushed Document digest that
-// two or more of the owner's Books carry in a content revision, current or
-// superseded. Ambiguity is computed here, never stored. Every query is scoped
-// to the owner.
+// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
+// digest that two or more of the owner's Books carry in a content revision,
+// current or superseded, or that statistics report under several titles. The
+// first kind is computed here, the second in Go from the titles below. Ambiguity
+// is never stored. Every query is scoped to the owner.
 // "Books carrying this digest" (source_materials joined to
 // source_content_revisions on the digest, book_id not null) is written out in
 // ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
@@ -126,6 +127,81 @@ func (q *Queries) ListAmbiguousDocumentCandidates(ctx context.Context, owner str
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMultiDocumentStatisticsTitles = `-- name: ListMultiDocumentStatisticsTitles :many
+SELECT t.document_digest, t.title
+  FROM statistics_documents t
+ WHERE t.owner_id = $1::uuid
+   AND t.document_digest IN (
+       SELECT c.document_digest
+         FROM statistics_documents c
+        WHERE c.owner_id = $1::uuid
+        GROUP BY c.document_digest
+       HAVING count(*) > 1)
+ ORDER BY t.document_digest, t.title COLLATE "C"
+`
+
+type ListMultiDocumentStatisticsTitlesRow struct {
+	DocumentDigest string
+	Title          string
+}
+
+// The titles of the owner's statistics documents under every digest that more
+// than one statistics document reports, one row per document. Whether the
+// titles differ is decided in Go, with the title normaliser SQL cannot call.
+func (q *Queries) ListMultiDocumentStatisticsTitles(ctx context.Context, owner string) ([]ListMultiDocumentStatisticsTitlesRow, error) {
+	rows, err := q.db.Query(ctx, listMultiDocumentStatisticsTitles, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMultiDocumentStatisticsTitlesRow{}
+	for rows.Next() {
+		var i ListMultiDocumentStatisticsTitlesRow
+		if err := rows.Scan(&i.DocumentDigest, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStatisticsDocumentTitles = `-- name: ListStatisticsDocumentTitles :many
+SELECT title
+  FROM statistics_documents
+ WHERE owner_id = $1::uuid
+   AND document_digest = $2::text
+ ORDER BY title COLLATE "C"
+`
+
+type ListStatisticsDocumentTitlesParams struct {
+	Owner    string
+	Document string
+}
+
+// The titles of the owner's statistics documents under one digest.
+func (q *Queries) ListStatisticsDocumentTitles(ctx context.Context, arg ListStatisticsDocumentTitlesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listStatisticsDocumentTitles, arg.Owner, arg.Document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			return nil, err
+		}
+		items = append(items, title)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

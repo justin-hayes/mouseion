@@ -39,7 +39,8 @@ func linkPushedDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID
 
 // automaticLinkBook is the Book an unlinked digest links to on its own: the
 // one Book of the owner that carries it, unless the owner dismissed the digest.
-// A dismissed digest, or one that none or several Books carry, is not eligible.
+// A dismissed digest, one that none or several Books carry, and one statistics
+// report under several titles, are not eligible.
 func automaticLinkBook(ctx context.Context, q *sqlcgen.Queries, owner, digest string) (string, bool, error) {
 	dismissed, err := q.KosyncDocumentDismissed(ctx, sqlcgen.KosyncDocumentDismissedParams{Owner: owner, Document: digest})
 	if err != nil || dismissed {
@@ -47,6 +48,10 @@ func automaticLinkBook(ctx context.Context, q *sqlcgen.Queries, owner, digest st
 	}
 	books, err := q.ListBooksCarryingDocumentDigest(ctx, sqlcgen.ListBooksCarryingDocumentDigestParams{Owner: owner, Document: digest})
 	if err != nil || len(books) != 1 {
+		return "", false, err
+	}
+	titleAmbiguous, err := digestTitleAmbiguous(ctx, q, owner, digest)
+	if err != nil || titleAmbiguous {
 		return "", false, err
 	}
 	return books[0], true, nil

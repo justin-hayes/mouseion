@@ -455,6 +455,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, documentUnlinkScenarios()...)
 	scenarios = append(scenarios, unlinkedDismissScenarios()...)
 	scenarios = append(scenarios, ambiguousDocumentScenarios()...)
+	scenarios = append(scenarios, titleAmbiguityScenarios()...)
 	scenarios = append(scenarios, lookupScenarios()...)
 	scenarios = append(scenarios, pageVisitScenarios()...)
 	scenarios = append(scenarios, pluginDocumentScenarios()...)
