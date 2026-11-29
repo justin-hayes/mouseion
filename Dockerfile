@@ -8,6 +8,7 @@ RUN go mod download
 # Copy source + committed templ views + generated protobuf + embedded migrations
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
+COPY calibre-plugin/ ./calibre-plugin/
 COPY proto/ ./proto/
 COPY gen/ ./gen/
 COPY migrations/ ./migrations/

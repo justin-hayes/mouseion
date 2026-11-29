@@ -664,6 +664,9 @@ type Querier interface {
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
 	RestoreStudyProgressMaterial(ctx context.Context, arg RestoreStudyProgressMaterialParams) error
+	// Revokes the owner's active Calibre library; a foreign, unknown or already revoked id matches no row.
+	// The row is kept: its Books and Library files are unchanged.
+	RevokeCalibreLibrary(ctx context.Context, arg RevokeCalibreLibraryParams) (int64, error)
 	// Revokes the owner's active Device; a foreign, unknown or already revoked id matches no row.
 	RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int64, error)
 	// Fenced by the advertisement generation: a stale completion changes nothing.

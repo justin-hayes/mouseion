@@ -22,6 +22,7 @@ type DevicesView struct {
 	MouseionAddress     string
 	CalibreErrorMessage string
 	CalibreName         string
+	PluginVersion       string
 }
 
 // DevicesPage lists the learner's Devices and adds new ones. It is linked from
@@ -71,6 +72,15 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		}
 		<h2>Calibre libraries</h2>
 		<p>Give each Calibre library that pushes books to Mouseion its own credential. It is separate from a Device and never holds your account password.</p>
+		<article id="calibre-plugin">
+			<h3>Calibre plugin</h3>
+			<p><a class="button" href="/devices/calibre-plugin.zip" download>Download the Mouseion plugin</a> (version { view.PluginVersion })</p>
+			<ol>
+				<li>In Calibre, open Preferences, then Plugins, then Load plugin from file, and choose the downloaded zip.</li>
+				<li>Restart Calibre, then open the plugin's settings from Preferences, Plugins.</li>
+				<li>Enter the Mouseion address, username and password of a Calibre library below, then choose Test connection.</li>
+			</ol>
+		</article>
 		if view.IssuedLibrary != nil {
 			<article class="device-credential" id="calibre-credential" role="status" aria-labelledby="calibre-credential-title">
 				<h3 id="calibre-credential-title">{ view.IssuedLibrary.Library.Name } is ready</h3>
@@ -94,6 +104,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 						<p>Status: @StatusBadge("Revoked", StatusDanger)</p>
 					} else {
 						<p>Status: @StatusBadge("Active", StatusSuccess)</p>
+						<form method="post" action={ templ.SafeURL("/devices/calibre-libraries/" + library.ID + "/revoke") }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--danger" type="submit">Revoke<span class="sr-only"> { library.Name }</span></button></form>
 					}
 					</div></article>
 				}

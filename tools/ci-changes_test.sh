@@ -52,6 +52,12 @@ expect "docs-only change runs no check" "" \
   doc/features/reading-workflow.md README.md
 expect "nlp-only change runs python only" "build python" \
   nlp/src/mouseion_nlp/server.py nlp/tests/test_server.py
+expect "calibre plugin tests run python only" "build python" \
+  calibre-plugin/tests/test_connection.py calibre-plugin/pyproject.toml
+expect "calibre plugin source is embedded, so it runs python, Go, and browser" "build python go browser" \
+  calibre-plugin/mouseion_push/connection.py calibre-plugin/embed.go
+expect "calibre plugin Go test runs Go only" "build go" \
+  calibre-plugin/embed_test.go
 expect "screenshot-only change runs no check" "" \
   e2e/screenshot/run.mjs e2e/screenshot/manifest.json e2e/screenshot/known-vocabulary.ts
 expect "shared npm dependency runs browser" "browser" \
