@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -41,6 +42,13 @@ func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
 	if err := h.services.Store.Study.SetStudyLanguageStatus(r.Context(), owner, language, status, h.now()); err != nil {
 		fail(w, err)
 		return
+	}
+	if status == domain.StudyStatusAcquiring && h.services.Study != nil {
+		// Back to Acquiring: plan new words at once, as opening Today does.
+		// Best effort, as on the page: the status is already saved.
+		if err := h.services.Study.EnqueueStudyPreparation(r.Context(), owner, language); err != nil {
+			log.Printf("mouseion: enqueue study preparation: %v", err)
+		}
 	}
 	redirect(w, r, "/study?"+url.Values{"status_language": {language}, "status": {string(status)}}.Encode())
 }

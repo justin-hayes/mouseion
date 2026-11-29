@@ -214,6 +214,10 @@ word.
   opened Study for it yet. The first open is then usually instant. The window
   is the same, so a trigger costs at most about one day's maximum offer of
   provider calls, and nothing is sent without configuration and consent.
+- Preparation follows the language's Study status. Under Maintaining or Paused
+  no new-word material is prepared, Boosted words included; re-introduction and
+  Fluency material still are. Every trigger still queues planning, and planning
+  decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.
