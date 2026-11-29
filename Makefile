@@ -179,9 +179,13 @@ calibre-plugin-check:
 
 # The KOReader plugin is plain Lua run by KOReader's LuaJIT, so it has its own
 # pinned luacheck and busted (luarocks, on any LuaJIT 2.1 and Lua 5.1 rocks).
-# They are not installed by make setup: install them with
+# They are not installed by make setup. CI builds the runtime with hererocks
+# 0.25.1 from Git refs (LuaJIT has no 2.1 release tags; LuaRocks 3.8.0 fails on
+# LuaJIT), at the LuaJIT v2.1 commit below:
+#   hererocks <dir> -j @$(KOREADER_PLUGIN_LUAJIT) -r @v3.12.2
 #   luarocks install busted 2.3.0-1 && luarocks install luacheck 1.2.0-1 && luarocks install dkjson 2.8-1
 # CI runs the same target when plugin files change.
+KOREADER_PLUGIN_LUAJIT := b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
 KOREADER_PLUGIN_BUSTED := 2.3.0-1
 KOREADER_PLUGIN_LUACHECK := 1.2.0-1
 
