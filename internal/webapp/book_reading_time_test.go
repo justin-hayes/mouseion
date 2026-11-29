@@ -48,9 +48,13 @@ func TestReadingDurationIsHoursAndMinutes(t *testing.T) {
 		{100*time.Hour + time.Minute, "100 h 1 min"},
 	}
 	for _, tt := range tests {
-		assert.Equal(t, tt.want, readingDuration(tt.d))
+		t.Run(tt.want, func(t *testing.T) {
+			require.Equal(t, tt.want, readingDuration(tt.d))
+		})
 	}
-	assert.Equal(t, "PT1H2M3S", readingDurationISO(time.Hour+2*time.Minute+3*time.Second))
+	t.Run("ISO duration", func(t *testing.T) {
+		require.Equal(t, "PT1H2M3S", readingDurationISO(time.Hour+2*time.Minute+3*time.Second))
+	})
 }
 
 func TestBookDetailShowsTheReadingTimeOnlyWhenThereAreVisits(t *testing.T) {
@@ -115,11 +119,20 @@ func TestBookDetailListsTheReadingDaysAndPagesThem(t *testing.T) {
 }
 
 func TestBookReadingDaysPageNumberIsBounded(t *testing.T) {
-	assert.Equal(t, 1, bookReadingDaysPageNumber(""))
-	assert.Equal(t, 1, bookReadingDaysPageNumber("abc"))
-	assert.Equal(t, 1, bookReadingDaysPageNumber("-4"))
-	assert.Equal(t, 3, bookReadingDaysPageNumber("3"))
-	assert.Equal(t, maxBookReadingDaysPage, bookReadingDaysPageNumber("99999999999"))
+	for name, tt := range map[string]struct {
+		raw  string
+		want int
+	}{
+		"empty":        {"", 1},
+		"not a number": {"abc", 1},
+		"negative":     {"-4", 1},
+		"a page":       {"3", 3},
+		"too large":    {"99999999999", maxBookReadingDaysPage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, tt.want, bookReadingDaysPageNumber(tt.raw))
+		})
+	}
 }
 
 func TestBookDetailKeepsServingWhenTheReadingDaysCannotBeRead(t *testing.T) {

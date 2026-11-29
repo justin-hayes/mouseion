@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNormaliseTitle(t *testing.T) {
@@ -103,6 +104,10 @@ func TestTitlesAmbiguous(t *testing.T) {
 }
 
 func TestDistinctTitlesSortsAndDropsEmptyAndRepeated(t *testing.T) {
-	assert.Equal(t, []string{"Faust", "Hamlet"}, DistinctTitles([]string{"Hamlet", "", "Faust", "Hamlet"}))
-	assert.Empty(t, DistinctTitles([]string{""}))
+	t.Run("sorted and without repeats", func(t *testing.T) {
+		require.Equal(t, []string{"Faust", "Hamlet"}, DistinctTitles([]string{"Hamlet", "", "Faust", "Hamlet"}))
+	})
+	t.Run("only empty titles", func(t *testing.T) {
+		require.Empty(t, DistinctTitles([]string{""}))
+	})
 }

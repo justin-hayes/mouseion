@@ -386,6 +386,44 @@ describe("sending KOReader's statistics", function()
             assert.equals(100, #sent[3].visits)
             assert.equals(1100, cursor().rowid)
         end)
+
+        it("starts the backfill at rowid 0 in the first flush, without waiting for the update check", function()
+            statisticsDatabase()
+            visit(1, 1, 1789000000, 30)
+            visit(1, 2, 1789000030, 30)
+            assert.is_nil(cursor())
+            stubs.response = { code = 200, body = '{"accepted":2,"duplicates":0}' }
+
+            plugin:flushStatistics()
+
+            assert.equals(2, #sentVisits()[1].visits)
+            assert.equals(2, cursor().rowid)
+        end)
+
+        it("stops Send now at the flush budget and goes on in later flushes", function()
+            statisticsDatabase()
+            connect()
+            local inserts = {}
+            for i = 1, 1100 do
+                table.insert(inserts, string.format("INSERT INTO page_stat_data VALUES (1, %d, %d, 5, 300);", 1 + i % 300, 1790000000 + i))
+            end
+            sql(table.concat(inserts))
+            stubs.response = { code = 200, body = ACCEPTED }
+            plugin.now = function()
+                clock = clock + 6 -- every look at the clock costs six seconds
+                return clock
+            end
+
+            plugin:flushStatistics(true)
+
+            assert.is_true(#sentVisits() < 3, "Send now stopped before the whole history")
+            assert.is_true(cursor().rowid < 1100)
+            local first = cursor().rowid
+
+            plugin:flushStatistics(true)
+
+            assert.is_true(cursor().rowid > first, "the next flush continues")
+        end)
     end)
 
     describe("which rows are sent", function()
@@ -624,6 +662,26 @@ describe("sending KOReader's statistics", function()
             local malformed = fixture("malformed")
             stubs.response = { code = malformed.status, body = json.encode(malformed.answer) }
             assert.equals("rejected", client:sendPageVisits(malformed.request))
+        end)
+
+        it("names the document of every visit it sends, as the server requires", function()
+            local Batch = require("mouseion_batch")
+            local batch = Batch.buildPageVisits({
+                { digest = FAUST, title = "Faust", authors = "G", language = "de", pages = 3, page = 1, total_pages = 3, start = 1790000000, duration = 5 },
+                { digest = ROMEO, title = "Romeo", authors = "S", language = "de", pages = 3, page = 1, total_pages = 3, start = 1790000010, duration = 5 },
+            })
+            local named = {}
+            for _, document in ipairs(batch.documents) do
+                named[document.digest] = true
+            end
+            for _, v in ipairs(batch.visits) do
+                assert.is_true(named[v.digest])
+            end
+
+            local missing = fixture("visit_without_document")
+            local Client = require("mouseion_client")
+            stubs.response = { code = missing.status, body = json.encode(missing.answer) }
+            assert.equals("rejected", Client:new(plugin.settings):sendPageVisits(missing.request))
         end)
     end)
 end)

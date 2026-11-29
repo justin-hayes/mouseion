@@ -147,6 +147,26 @@ func pageVisitScenarios() []Scenario {
 			assert.Equal(t, domain.PageVisitReceipt{Accepted: 2}, receipt)
 		},
 	}, {
+		Name: "a dismissed digest's statistics are dropped, counted as accepted, and the data kept is not touched",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			pushDocument(t, h, owner, device, "pushed", 0.5, positionEpoch)
+			recordVisits(t, h, owner, device, visitAt(1, 30, positionEpoch))
+			h.Seeds().SeedDismissedDocument(t, owner, kosyncDigest)
+
+			receipt, err := h.PageVisits().RecordPageVisits(owner, device, domain.PageVisitBatch{
+				Documents: []domain.PageVisitDocument{{Digest: kosyncDigest, Title: "Hamlet", Authors: "Shakespeare"}},
+				Visits:    []domain.PageVisit{visitAt(2, 30, positionEpoch)},
+			}, positionEpoch.Add(time.Hour))
+
+			require.NoError(t, err)
+			assert.Equal(t, domain.PageVisitReceipt{Accepted: 1}, receipt)
+			// The statistics documents are not readable through the contract; the
+			// Postgres integration test and the fixtures test count them.
+			assert.Empty(t, unlinkedDigests(t, h, owner))
+		},
+	}, {
 		Name: "Reading time is the owner's own",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()

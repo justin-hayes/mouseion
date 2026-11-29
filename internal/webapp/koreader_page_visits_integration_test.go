@@ -94,9 +94,11 @@ func TestKoreaderPageVisitsNeedADeviceCredential(t *testing.T) {
 		if key == "" {
 			user = ""
 		}
-		status, answer := s.postVisits(t, user, key, body)
-		assert.Equal(t, http.StatusUnauthorized, status, name)
-		assert.JSONEq(t, kosyncUnauthorized, answer, name)
+		t.Run(name, func(t *testing.T) {
+			status, answer := s.postVisits(t, user, key, body)
+			require.Equal(t, http.StatusUnauthorized, status)
+			require.JSONEq(t, kosyncUnauthorized, answer)
+		})
 	}
 	var stored int
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM page_visits`).Scan(&stored))
@@ -360,4 +362,22 @@ func TestReadingTimeSurvivesRemovingTheBookFromReading(t *testing.T) {
 	got, err := s.store.BookReadingTime(t.Context(), s.alice.ID, s.aliceBook.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 10*time.Minute, got.Total)
+}
+
+func TestPageVisitsOfADismissedDocumentKeepNoNewStatisticsDocument(t *testing.T) {
+	s := newLookupsSetup(t)
+	s.pushUnlinked(t)
+	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30)))
+	require.Equal(t, http.StatusOK, status, body)
+	require.NoError(t, s.store.DismissUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, time.Now()))
+
+	status, body = s.visitsAsAlice(t, strings.Replace(visitBatch(lookupsDigest, visit(lookupsDigest, 2, 1790000100, 30)), "Faust", "Hamlet", 1))
+
+	require.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"accepted":1,"duplicates":0}`, body)
+	var stored, documents int
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM page_visits`).Scan(&stored))
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM statistics_documents`).Scan(&documents))
+	assert.Equal(t, 1, stored, "the dropped visit is not stored")
+	assert.Equal(t, 1, documents, "the dismissed digest keeps what it had and gains nothing")
 }
