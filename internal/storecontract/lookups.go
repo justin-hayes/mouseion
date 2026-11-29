@@ -121,8 +121,9 @@ func lookupScenarios() []Scenario {
 			h.Seeds().SeedDismissedDocument(t, owner, kosyncDigest)
 
 			receipt := recordLookups(t, h, owner, device, lookupAt("alt", positionEpoch), lookupAt("neu", positionEpoch.Add(time.Minute)))
+			// The contract cannot list a dismissed digest's Lookups (no Book can link
+			// it); the Postgres integration test counts the stored rows.
 			assert.Equal(t, domain.LookupReceipt{Accepted: 2}, receipt)
-
 		},
 	}, {
 		Name: "Lookups are the owner's own",
