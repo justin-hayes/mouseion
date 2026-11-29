@@ -71,6 +71,17 @@ func StudyBatchOfferable(ledger StudyBatchLedger, forecast int) bool {
 	return StudyBatchTakeable(ledger, StudyBatchesAllowed(forecast))
 }
 
+// StudyBatchesLeft is how many New-word batches Today can still offer on a day
+// whose ledger is given: the batches StudyBatchesAllowed lets the forecast
+// allow, less those already taken or declined. Offering alone uses none. It
+// ignores the reviews still due, so before they are answered it is the figure
+// that will be on offer after them. It counts a declined batch as used, though
+// StudyBatchTakeable still lets the learner take it from Fluency; a batch left
+// is always offerable.
+func StudyBatchesLeft(ledger StudyBatchLedger, forecast int) int {
+	return max(0, StudyBatchesAllowed(forecast)-ledger.Decided())
+}
+
 // studyCarriedOver reports whether the word was taken in an earlier Study
 // day's batch and never answered. It is held out of Today until the batch it
 // now belongs to is taken.

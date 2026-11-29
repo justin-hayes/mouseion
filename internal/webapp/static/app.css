@@ -1714,7 +1714,7 @@
   .study-overview__language {
     font-weight: 600;
   }
-  .study-overview__due {
+  .study-overview__due, .study-overview__batches {
     color: var(--mouseion-color-text-muted);
   }
   .library-book__identity-link {

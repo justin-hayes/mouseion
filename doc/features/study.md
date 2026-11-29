@@ -55,7 +55,10 @@ each a link to that language's Today at `/{language}/study`. A row shows the
 reviews still due today in that language, counted by the rule Today and the
 Study tab's due chip count by, or **Done** when none are. A language Study does
 not serve yet comes last, with no count and no link, marked "Study not
-available yet". The same languages as the language picker appear: those with
+available yet". A served row also shows the New-word batches still on offer
+today, such as "2 batches left", or "None today" when the daily cap is reached or
+the backlog brake allows no more; batches taken or declined count against it,
+and before the reviews are finished it is the figure on offer after them. The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
 
 The overview is only a list. Opening it prepares no Study material, reconciles
