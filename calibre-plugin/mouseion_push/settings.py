@@ -21,9 +21,10 @@ class Settings:
 class Preferences:
     """Reads and writes settings over two dict-like stores.
 
-    ``prefs`` holds the address and username. ``credentials`` is Calibre's
-    credential storage and holds only the password, so the password never sits
-    beside the plain preferences.
+    ``prefs`` holds the address and username. ``credentials`` is a separate
+    plugin config file in Calibre's config directory (Calibre offers plugins no
+    keyring) and holds only the password, apart from the plain preferences. It
+    is plaintext JSON, readable by the learner's own account.
     """
 
     def __init__(self, prefs, credentials):
