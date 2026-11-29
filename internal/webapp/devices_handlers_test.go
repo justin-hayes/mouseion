@@ -159,3 +159,40 @@ func TestDevicesPageLinksTheCalibrePluginAndItsVersion(t *testing.T) {
 	assert.Contains(t, page.Body.String(), `href="/devices/calibre-plugin.zip"`)
 	assert.Contains(t, page.Body.String(), "version "+webauth.CalibrePluginVersion)
 }
+
+func TestKoreaderPluginZipDownloadNeedsASession(t *testing.T) {
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+
+	anonymous := performReadingRequest(t, h, http.MethodGet, "/devices/koreader-plugin.zip", nil, nil)
+	assert.NotEqual(t, http.StatusOK, anonymous.Code)
+	assert.NotContains(t, anonymous.Header().Get("Content-Type"), "zip")
+
+	response := performReadingRequest(t, h, http.MethodGet, "/devices/koreader-plugin.zip", nil, cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Equal(t, "application/zip", response.Header().Get("Content-Type"))
+	assert.Contains(t, response.Header().Get("Content-Disposition"), "mouseion-koreader-plugin.zip")
+	body := response.Body.Bytes()
+	archive, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	require.NoError(t, err)
+	names := make([]string, 0, len(archive.File))
+	for _, f := range archive.File {
+		names = append(names, f.Name)
+	}
+	assert.Contains(t, names, "mouseion.koplugin/_meta.lua")
+	assert.Contains(t, names, "mouseion.koplugin/main.lua")
+	for _, name := range names {
+		assert.True(t, strings.HasPrefix(name, "mouseion.koplugin/"), "entry %s is outside the plugin folder", name)
+	}
+}
+
+func TestDevicesPageLinksTheKoreaderPluginAndItsVersion(t *testing.T) {
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+
+	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
+
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="koreader-plugin"`)
+	assert.Contains(t, page.Body.String(), `href="/devices/koreader-plugin.zip"`)
+	assert.Contains(t, page.Body.String(), "version "+webauth.KoreaderPluginVersion)
+	assert.Contains(t, page.Body.String(), "koreader/plugins/")
+}

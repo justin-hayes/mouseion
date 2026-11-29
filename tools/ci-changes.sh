@@ -11,13 +11,14 @@
 # Classes:
 #   go         Go build, Go test, Go lint, and integration tests
 #   python     NLP build, test, and lint; the Calibre plugin's lint and tests
+#   lua        the KOReader plugin's luacheck and busted tests
 #   generated  regeneration of templ, protobuf, and sqlc, and the committed outputs
 #   frontend   stylesheet generation and template/static asset checks
 #   browser    the Playwright browser smoke suite and the fixture server it runs
 #   build      derived: any of go, python, generated, or frontend
 set -euo pipefail
 
-CLASSES=(go python generated frontend browser)
+CLASSES=(go python lua generated frontend browser)
 declare -A on=()
 
 mark() {
@@ -70,6 +71,28 @@ classify() {
     calibre-plugin/*)
       mark python go browser
       echo "calibre plugin (embedded in the server): $path" >&2 ;;
+
+    # The KOReader plugin: its specs and linter settings only run the Lua checks.
+    # Everything under mouseion.koplugin is embedded into the server
+    # (koreader/embed.go) and served as the plugin download, so it also rebuilds
+    # the server and runs the browser suite.
+    koreader/spec/* | koreader/.busted | koreader/.luacheckrc)
+      mark lua
+      echo "koreader plugin checks: $path" >&2 ;;
+    # The shared contract fixtures are replayed by the Go integration tests and
+    # checked by the plugin specs; they are not embedded.
+    koreader/contract/*)
+      mark lua go
+      echo "koreader plugin contract fixtures: $path" >&2 ;;
+    koreader/*_test.go)
+      mark go
+      echo "koreader plugin Go test: $path" >&2 ;;
+    koreader/mouseion.koplugin/*)
+      mark lua go browser
+      echo "koreader plugin (embedded in the server): $path" >&2 ;;
+    koreader/*)
+      mark lua go browser
+      echo "koreader plugin embed package: $path" >&2 ;;
 
     # Browser suite inputs. Shared npm configuration is browser-only; the
     # screenshot project's dependency on it is covered by the rule above.

@@ -71,6 +71,27 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
 - Exempt Tailscale from battery optimisation so Android does not stop it in
   the background.
 
+## KOReader plugin
+
+The Devices page has a **KOReader plugin** section with a download of the
+Mouseion plugin (`GET /devices/koreader-plugin.zip`, session-authenticated) and
+its version. The zip holds one `mouseion.koplugin/` folder, packed from files
+embedded in the server so it always matches the version the server expects.
+
+1. Unzip it and copy the `mouseion.koplugin` folder into `koreader/plugins/` on
+   the device, then restart KOReader.
+2. Open **Tools**, then **Mouseion**, and enter the Mouseion address, and the
+   username and password of a Device added above. The plugin keeps them in
+   KOReader's settings and sends the username and the MD5 hex of the password
+   as `x-auth-user` and `x-auth-key`, as kosync does.
+3. Choose **Test connection**. The plugin calls `GET /koreader/v1/plugin`
+   and reports that it connected, that Mouseion refused the credential, or that
+   Mouseion could not be reached.
+
+`GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
+valid Device credential and the same `401` envelope as kosync otherwise. It
+takes no session and no CSRF token, and a Device credential opens no web page.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes

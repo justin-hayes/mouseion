@@ -1,0 +1,68 @@
+-- Stubs for the KOReader modules the plugin requires, so the specs run under a
+-- plain LuaJIT. install() resets every stub, so each spec starts clean.
+local Support = {}
+
+local json = require("dkjson")
+
+function Support.install()
+    local stubs = { requests = {}, shown = {}, settings_files = {} }
+
+    -- A LuaSettings that remembers what was written to each path.
+    local LuaSettings = {}
+    LuaSettings.__index = LuaSettings
+    function LuaSettings:open(path)
+        local file = stubs.settings_files[path] or { data = {}, flushed = 0 }
+        stubs.settings_files[path] = file
+        return setmetatable({ file = file }, self)
+    end
+    function LuaSettings:readSetting(key) return self.file.data[key] end
+    function LuaSettings:saveSetting(key, value) self.file.data[key] = value end
+    function LuaSettings:flush() self.file.flushed = self.file.flushed + 1 end
+
+    -- socket.http: the next response is set per test.
+    stubs.response = { body = "{}", code = 200 }
+    local http = {}
+    function http.request(req)
+        table.insert(stubs.requests, req)
+        if stubs.response.fail then
+            return nil, stubs.response.fail
+        end
+        req.sink(stubs.response.body)
+        return 1, stubs.response.code
+    end
+
+    stubs.connected = true
+    local UIManager = { show = function(_, widget) table.insert(stubs.shown, widget) end, close = function() end }
+    local InfoMessage = { new = function(_, args) return args end }
+
+    package.loaded["datastorage"] = { getSettingsDir = function() return "/settings" end }
+    package.loaded["luasettings"] = LuaSettings
+    -- "password" is MD5 5f4dcc3b5aa765d61d8327deb882cf99.
+    package.loaded["ffi/sha2"] = { md5 = function(text)
+        assert(text == "password", "only the test password is stubbed, got " .. tostring(text))
+        return "5f4dcc3b5aa765d61d8327deb882cf99"
+    end }
+    package.loaded["ltn12"] = { sink = { table = function(t) return function(chunk) if chunk then table.insert(t, chunk) end return 1 end end } }
+    package.loaded["socket.http"] = http
+    package.loaded["socketutil"] = { set_timeout = function() end, reset_timeout = function() end }
+    package.loaded["json"] = json
+    package.loaded["gettext"] = function(text) return text end
+    package.loaded["ui/uimanager"] = UIManager
+    package.loaded["ui/widget/infomessage"] = InfoMessage
+    package.loaded["ui/network/manager"] = { isConnected = function() return stubs.connected end }
+    -- The settings dialog returns what the learner "typed", set per test.
+    stubs.dialog_fields = {}
+    package.loaded["ui/widget/multiinputdialog"] = { new = function(_, args)
+        args.getFields = function() return stubs.dialog_fields end
+        args.onShowKeyboard = function() end
+        return args
+    end }
+    package.loaded["ui/widget/container/widgetcontainer"] = { extend = function(_, t) return setmetatable(t, { __index = {} }) end }
+
+    for _, name in ipairs({ "mouseion_client", "mouseion_settings", "mouseion_codec", "mouseion_version", "main" }) do
+        package.loaded[name] = nil
+    end
+    return stubs
+end
+
+return Support
