@@ -57,7 +57,7 @@ func TestKoreaderHighlightsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 		Pos0: "/body/DocFragment[3]/body/p[1]/text().0", Pos1: "/body/DocFragment[3]/body/p[1]/text().9",
 		Text: "ein Satz", TextEdited: true, Note: "n", Chapter: "Kapitel", Drawer: "lighten", Color: "yellow",
 	}, store.batches[0].Upserts[0])
-	assert.Equal(t, domain.LookupDocument{Digest: "abc123", Title: "Faust", Authors: "Goethe"}, store.batches[0].Documents[0])
+	assert.Equal(t, domain.PluginDocument{Digest: "abc123", Title: "Faust", Authors: "Goethe"}, store.batches[0].Documents[0])
 }
 
 func TestKoreaderHighlightsRefuseWithoutAValidCredential(t *testing.T) {

@@ -89,8 +89,8 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 
 // registerPluginDocuments registers the batch's documents in digest order, so
 // two batches that overlap lock rows alike.
-func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, deviceID string, documents []domain.LookupDocument) error {
-	sorted := slices.SortedFunc(slices.Values(documents), func(a, b domain.LookupDocument) int { return strings.Compare(a.Digest, b.Digest) })
+func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, deviceID string, documents []domain.PluginDocument) error {
+	sorted := slices.SortedFunc(slices.Values(documents), func(a, b domain.PluginDocument) int { return strings.Compare(a.Digest, b.Digest) })
 	for _, document := range sorted {
 		if err := registerPluginDocument(ctx, q, owner, deviceID, document); err != nil {
 			return err

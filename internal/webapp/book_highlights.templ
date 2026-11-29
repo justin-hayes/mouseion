@@ -21,7 +21,7 @@ templ BookHighlights(view bookHighlightsView) {
 			<ol class="reading-position__links">
 				for _, highlight := range view.Page.Highlights {
 					<li data-highlight>
-						<blockquote data-highlight-text>{ highlight.Text }</blockquote>
+						<blockquote class="reading-text" data-highlight-text>{ highlight.Text }</blockquote>
 						if highlight.Note != "" {
 							<p data-highlight-note>Note: { highlight.Note }</p>
 						}

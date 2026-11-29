@@ -35,9 +35,28 @@ describe("backfilling the Highlights already on the device", function()
         remember(hist, sidecars)
     end
 
+    --- Runs the backfill's scheduled ticks (delay 0) until none is left, one
+    --- book per tick; the flush callbacks (a longer delay) stay scheduled.
+    local function drainBackfill()
+        local ticks = 0
+        repeat
+            local ran = false
+            for i, entry in ipairs(stubs.scheduled) do
+                if entry.seconds == 0 then
+                    table.remove(stubs.scheduled, i)
+                    entry.fn()
+                    ran, ticks = true, ticks + 1
+                    break
+                end
+            end
+        until not ran
+        return ticks
+    end
+
     local function connect()
         stubs.response = { code = 200, body = '{"expected_version":"0.3.0"}' }
         plugin:testConnection()
+        drainBackfill()
     end
 
     local function queued()
@@ -132,6 +151,42 @@ describe("backfilling the Highlights already on the device", function()
         plugin:checkForUpdate()
 
         assert.equals(0, #queued(), "a second connection does not queue them again")
+    end)
+
+    it("parses one book per scheduled tick and records the flag only after the last", function()
+        stubs.response = { code = 200, body = '{"expected_version":"0.3.0"}' }
+        plugin:testConnection()
+
+        assert.equals(0, #queued(), "nothing is parsed on the connection itself")
+        assert.is_nil(plugin.settings:readNumber(plugin:highlightsBackfillKey()))
+        local ticks = 0
+        local counts = {}
+        repeat
+            local ran = false
+            for i, entry in ipairs(stubs.scheduled) do
+                if entry.seconds == 0 then
+                    table.remove(stubs.scheduled, i)
+                    entry.fn()
+                    ran, ticks = true, ticks + 1
+                    table.insert(counts, #queued())
+                    break
+                end
+            end
+        until not ran
+
+        assert.equals(2, ticks, "the two EPUBs in the history, one per tick")
+        assert.same({ 2, 3 }, counts)
+        assert.equals(1, plugin.settings:readNumber(plugin:highlightsBackfillKey()))
+    end)
+
+    it("is not run twice at once", function()
+        stubs.response = { code = 200, body = '{"expected_version":"0.3.0"}' }
+        plugin:testConnection()
+        plugin:checkForUpdate()
+        plugin:backfillHighlights()
+
+        assert.equals(2, drainBackfill(), "one run, one tick per book")
+        assert.equals(3, #queued())
     end)
 
     it("is not done by a captive portal's 200", function()

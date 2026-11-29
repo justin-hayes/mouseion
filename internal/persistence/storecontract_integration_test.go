@@ -725,6 +725,12 @@ func (h *postgresHarness) BookHighlights(owner, bookID string, offset, limit int
 	return h.store.BookHighlights(h.ctx, owner, bookID, offset, limit)
 }
 
+func (h *postgresHarness) StoredHighlights(owner, digest string) (int, error) {
+	var stored int
+	err := h.store.Pool().QueryRow(h.ctx, `SELECT count(*) FROM highlights WHERE owner_id = $1 AND document_digest = $2`, owner, digest).Scan(&stored)
+	return stored, err
+}
+
 func (h *postgresHarness) BookLookups(owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	return h.store.BookLookups(h.ctx, owner, bookID, offset, limit)
 }

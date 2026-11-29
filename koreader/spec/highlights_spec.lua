@@ -345,7 +345,7 @@ describe("capturing and sending Highlights", function()
             assert.equals("noch einmal geändert", events[2].note)
         end)
 
-        it("queues the edit again on the next close after a failed send that lost the event", function()
+        it("does not queue a refused Highlight again while it is unchanged, but does once it changes", function()
             local edit = installWithSent("extend")
             edited(edit)
             plugin:onCloseDocument()
@@ -354,8 +354,59 @@ describe("capturing and sending Highlights", function()
             assert.equals(0, plugin.queue:count())
 
             plugin:onCloseDocument()
+            plugin:onSuspend()
+            plugin:onAnnotationsModified({})
+
+            assert.equals(0, plugin.queue:count(), "the refused state is remembered")
+
+            annotations[1].note = "anders"
+            plugin:onCloseDocument()
+
+            assert.equals(1, plugin.queue:count(), "a changed Highlight is sent again")
+        end)
+
+        it("sends a Highlight again after the server accepts another state, even the refused one", function()
+            local edit = installWithSent("extend")
+            edited(edit)
+            plugin:onCloseDocument()
+            stubs.response = { code = 400, body = json.encode(fixture("malformed").answer) }
+            runScheduled()
+            local refusedNote = annotations[1].note
+            annotations[1].note = "angenommen"
+            plugin:onCloseDocument()
+            stubs.response = { code = 200, body = '{"upserted":1,"deleted":0}' }
+            runScheduled()
+            assert.equals(0, plugin.queue:count())
+
+            annotations[1].note = refusedNote
+            plugin:onCloseDocument()
 
             assert.equals(1, plugin.queue:count())
+        end)
+
+        it("cuts the title, authors and every bounded field to the server's limits", function()
+            local edit = installWithSent("extend")
+            plugin.ui.doc_props = { display_title = string.rep("T", 1100), authors = string.rep("ä", 1100) }
+            annotations[1].text = string.rep("x", 17000)
+            annotations[1].note = string.rep("y", 17000)
+            annotations[1].chapter = string.rep("c", 1100)
+            annotations[1].drawer = string.rep("d", 40)
+            annotations[1].color = string.rep("e", 40)
+            annotations[1].pos1 = annotations[1].pos1 .. string.rep("9", 3000)
+            annotations[1].datetime_updated = "2026-11-02 12:00:00"
+            assert.is_not_nil(edit)
+
+            plugin:onCloseDocument()
+
+            local event = plugin.queue:peek(1)[1]
+            assert.equals(1024, #event.title)
+            assert.equals(1024 * 2, #event.authors, "1024 characters of two bytes each")
+            assert.equals(16384, #event.text)
+            assert.equals(16384, #event.note)
+            assert.equals(1024, #event.chapter)
+            assert.equals(32, #event.drawer)
+            assert.equals(32, #event.color)
+            assert.equals(2048, #event.pos1)
         end)
     end)
 

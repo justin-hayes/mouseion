@@ -220,26 +220,56 @@ end
 
 --- On the first successful connection for a server and username, queues the
 --- Highlights in the settings files of the EPUBs KOReader remembers, once. The
---- files are read as data, never run. Never raises.
+--- files are read as data, never run, one book per scheduled tick so the reader
+--- stays responsive; the once-only flag is recorded when every book is done.
+--- Never raises.
 function Mouseion:backfillHighlights()
+    if self.highlights_backfilling then
+        return
+    end
     local ok = pcall(function()
         local key = self:highlightsBackfillKey()
         if self.settings:readNumber(key) then
             return
         end
-        local snapshot = self.settings:readTable(self:highlightsKey()) or {}
-        local events = HighlightsBackfill.collect(snapshot, Highlights.queuedKeys(self.queue:peek(self.queue:count())))
-        if not events then
+        local files = HighlightsBackfill.books()
+        if not files then
             return
         end
-        self.queue:pushAll(events)
-        -- The Highlights are in the persisted queue now; the server upserts by key.
-        self.settings:saveNumber(key, 1)
-        if #events > 0 then
-            self:scheduleFlush()
+        self.highlights_backfilling = true
+        local seen, index = {}, 0
+        local function step()
+            local step_ok = pcall(function()
+                index = index + 1
+                local snapshot = self.settings:readTable(self:highlightsKey()) or {}
+                local refused = self.settings:readTable(self:highlightsRefusedKey()) or {}
+                local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
+                local events = HighlightsBackfill.bookHighlights(files[index], snapshot, queued, seen, refused)
+                -- The Highlights are in the persisted queue now; the server upserts by key.
+                if #events > 0 then
+                    self.queue:pushAll(events)
+                    self:scheduleFlush()
+                end
+            end)
+            if not step_ok then
+                require("logger").warn("Mouseion: could not backfill earlier Highlights")
+            end
+            if index < #files then
+                UIManager:scheduleIn(0, step)
+            else
+                self.highlights_backfilling = false
+                self.settings:saveNumber(key, 1)
+            end
+        end
+        if #files == 0 then
+            self.highlights_backfilling = false
+            self.settings:saveNumber(key, 1)
+        else
+            UIManager:scheduleIn(0, step)
         end
     end)
     if not ok then
+        self.highlights_backfilling = false
         require("logger").warn("Mouseion: could not backfill earlier Highlights")
     end
 end
@@ -319,8 +349,8 @@ function Mouseion:captureLookup(word)
         context_before = clip(before or "", Limits.CONTEXT),
         context_after = clip(after or "", Limits.CONTEXT),
         looked_up_at = self.now(),
-        title = props.display_title or props.title or "",
-        authors = props.authors or "",
+        title = clip(props.display_title or props.title or "", Limits.TITLE),
+        authors = clip(props.authors or "", Limits.TITLE),
     }
 end
 
@@ -341,15 +371,21 @@ function Mouseion:captureHighlights()
     local info = { digest = digest, title = props.display_title or props.title or "", authors = props.authors or "" }
     local annotations = self.ui.annotation and self.ui.annotation.annotations
     local snapshot = (self.settings:readTable(self:highlightsKey()) or {})[digest]
+    local refused = (self.settings:readTable(self:highlightsRefusedKey()) or {})[digest]
     local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
     if type(annotations) ~= "table" then
         return nil
     end
-    local events = Highlights.newEvents(annotations, info, snapshot, queued)
-    for _, event in ipairs(Highlights.deleteEvents(annotations, info, snapshot, queued)) do
-        table.insert(events, event)
-    end
-    return events
+    -- Until the reader is ready the annotation list may not be loaded yet, so an
+    -- empty one proves nothing: no deletes then. After it, a Highlight removed
+    -- (even the last) is a delete.
+    return Highlights.reconcile(annotations, info, snapshot, queued, refused, self.highlights_loaded == true)
+end
+
+--- The key the states of Highlights the server refused are kept under, per
+--- server and username.
+function Mouseion:highlightsRefusedKey()
+    return "highlights_refused:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
 end
 
 --- The key the snapshot of sent Highlights is kept under: per server and
@@ -439,11 +475,18 @@ local function deliver(self, events, over_budget)
     if outcome == Client.REJECTED then
         require("logger").warn("Mouseion: dropped an event the server refused:", tostring(events[1].word or events[1].key))
         self.dropped = (self.dropped or 0) + 1
+        if highlights and events[1].kind == Highlights.UPSERT then
+            -- Remember the refused state, so the unchanged Highlight is not
+            -- queued again at every close; a changed one is sent anew.
+            local refusedKey = self:highlightsRefusedKey()
+            self.settings:saveTable(refusedKey, Highlights.refuse(self.settings:readTable(refusedKey) or {}, events[1]))
+        end
     end
     if highlights and outcome == Client.OK then
         -- The snapshot moves only for what Mouseion accepted.
-        local key = self:highlightsKey()
+        local key, refusedKey = self:highlightsKey(), self:highlightsRefusedKey()
         self.settings:saveTable(key, Highlights.accept(self.settings:readTable(key) or {}, events))
+        self.settings:saveTable(refusedKey, Highlights.clearRefused(self.settings:readTable(refusedKey) or {}, events))
     end
     if outcome == Client.OK or outcome == Client.REJECTED then
         self.queue:remove(#events)
@@ -722,8 +765,10 @@ end
 function Mouseion:onReaderReady()
     -- After the book is on screen: the request can wait on a slow network.
     UIManager:nextTick(function()
-        -- A book opened for the first time since install has no snapshot, so all
-        -- of its Highlights are new.
+        -- The annotations are loaded now, so a missing one is a deleted one. A book
+        -- opened for the first time since install has no snapshot, so all of its
+        -- Highlights are new.
+        self.highlights_loaded = true
         self:queueHighlights()
         self:checkForUpdate()
     end)

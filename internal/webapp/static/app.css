@@ -3637,8 +3637,8 @@
     overflow-wrap: anywhere;
   }
   .book-highlights blockquote {
-    margin: 0 0 0.25rem;
-    padding-inline-start: 0.75rem;
+    margin: 0 0 var(--mouseion-space-1);
+    padding-inline-start: var(--mouseion-space-3);
     border-inline-start: 3px solid var(--mouseion-color-border);
   }
 }

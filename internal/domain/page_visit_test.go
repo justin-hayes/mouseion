@@ -67,5 +67,5 @@ func TestReadingTimeSumsTheDurations(t *testing.T) {
 
 func TestLookupDocumentsKeepOnlyTheDigest(t *testing.T) {
 	batch := PageVisitBatch{Documents: []PageVisitDocument{{Digest: pageVisitDigest, Title: "Faust", Authors: "Goethe", Language: "de", Pages: 3}}}
-	assert.Equal(t, []LookupDocument{{Digest: pageVisitDigest}}, batch.LookupDocuments())
+	assert.Equal(t, []PluginDocument{{Digest: pageVisitDigest}}, batch.LookupDocuments())
 }

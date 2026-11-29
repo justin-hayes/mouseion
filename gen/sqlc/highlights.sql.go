@@ -105,7 +105,7 @@ VALUES ($1::uuid, $2, $3, $4::uuid, $5, $6,
         $7, $8, $9, $10, $11, $12,
         $13, $14, $15)
 ON CONFLICT (owner_id, document_digest, key) DO UPDATE
-   SET updated_at = EXCLUDED.updated_at,
+   SET device_id = EXCLUDED.device_id, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
        pos0 = EXCLUDED.pos0, pos1 = EXCLUDED.pos1, text = EXCLUDED.text, text_edited = EXCLUDED.text_edited,
        note = EXCLUDED.note, chapter = EXCLUDED.chapter, drawer = EXCLUDED.drawer, color = EXCLUDED.color,
        received_at = EXCLUDED.received_at
@@ -132,8 +132,8 @@ type UpsertHighlightParams struct {
 // Highlights (#2895, ADR 0143): the passages the KOReader plugin sends, keyed by
 // Document digest. Every query is scoped to the owner.
 // Stores one Highlight. The same owner, digest and key replaces the stored one,
-// so a Highlight sent again is idempotent and an edit replaces it, keeping
-// the created time and the Device that first sent it.
+// so a Highlight sent again is idempotent and an edit replaces every field,
+// including the sending Device (the last applied wins).
 func (q *Queries) UpsertHighlight(ctx context.Context, arg UpsertHighlightParams) error {
 	_, err := q.db.Exec(ctx, upsertHighlight,
 		arg.Owner,

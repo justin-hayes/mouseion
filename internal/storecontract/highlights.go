@@ -21,6 +21,9 @@ type HighlightStore interface {
 	// in reading order: limit of them after skipping offset, and whether more
 	// follow.
 	BookHighlights(owner, bookID string, offset, limit int) (domain.BookHighlightsPage, error)
+	// StoredHighlights counts the Highlights stored under the owner's Document
+	// digest, linked to a Book or not.
+	StoredHighlights(owner, digest string) (int, error)
 }
 
 func highlightAt(key string, fragment int, at time.Time) domain.Highlight {
@@ -103,7 +106,7 @@ func highlightScenarios() []Scenario {
 			assert.True(t, page.Highlights[0].TextEdited)
 		},
 	}, {
-		Name: "an edited Highlight (extended, note edited, text edited) updates the one stored and keeps its created time and Device",
+		Name: "an edited Highlight (extended, note edited, text edited) replaces the one stored, including its created time and sending Device",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
@@ -130,8 +133,8 @@ func highlightScenarios() []Scenario {
 			assert.Equal(t, "korrigiert", got.Text)
 			assert.True(t, got.TextEdited)
 			assert.True(t, got.UpdatedAt.Equal(edit.UpdatedAt))
-			assert.True(t, got.CreatedAt.Equal(original.CreatedAt))
-			assert.Equal(t, kosyncDeviceName, got.DeviceName)
+			assert.True(t, got.CreatedAt.Equal(edit.CreatedAt))
+			assert.Equal(t, "Another device", got.DeviceName, "the last applied Device wins")
 		},
 	}, {
 		Name: "Highlights follow the Document link: kept before it, gone when it is removed",
@@ -168,9 +171,11 @@ func highlightScenarios() []Scenario {
 			h.Seeds().SeedDismissedDocument(t, owner, kosyncDigest)
 
 			receipt := recordHighlights(t, h, owner, device, highlightAt("a", 1, positionEpoch), highlightAt("b", 1, positionEpoch.Add(time.Minute)))
-			// The contract cannot list a dismissed digest's Highlights (no Book can
-			// link it); the Postgres integration test counts the stored rows.
 			assert.Equal(t, domain.HighlightReceipt{Upserted: 2}, receipt)
+
+			stored, err := h.Highlights().StoredHighlights(owner, kosyncDigest)
+			require.NoError(t, err)
+			assert.Zero(t, stored, "a dismissed digest's Highlights are not stored")
 		},
 	}, {
 		Name: "Highlights are the owner's own",
@@ -220,7 +225,7 @@ func highlightScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			_, err := h.Highlights().RecordHighlights(owner, device, domain.HighlightBatch{
-				Documents: []domain.LookupDocument{{Digest: kosyncDigest, Title: "Der Titel", Authors: "A. Writer"}},
+				Documents: []domain.PluginDocument{{Digest: kosyncDigest, Title: "Der Titel", Authors: "A. Writer"}},
 				Upserts:   []domain.Highlight{highlightAt("k", 1, positionEpoch)},
 			}, positionEpoch)
 			require.NoError(t, err)

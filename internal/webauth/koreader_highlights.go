@@ -77,7 +77,7 @@ func (k koreaderHighlights) postHighlights(w http.ResponseWriter, r *http.Reques
 	}
 	var batch domain.HighlightBatch
 	for _, d := range wire.Documents {
-		batch.Documents = append(batch.Documents, domain.LookupDocument{Digest: d.Digest, Title: d.Title, Authors: d.Authors})
+		batch.Documents = append(batch.Documents, domain.PluginDocument{Digest: d.Digest, Title: d.Title, Authors: d.Authors})
 	}
 	for _, u := range wire.Upserts {
 		created, createdErr := time.Parse(time.RFC3339, u.CreatedAt)

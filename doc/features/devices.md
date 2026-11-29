@@ -215,6 +215,12 @@ device's UTC offset, `pos0`, `pos1`, the text, `text_edited`, the note, the
 chapter, `drawer` and `color`. The plugin keeps, per digest, a snapshot of the
 Highlights Mouseion accepted: each key and a hash of the fields sent. It moves
 only once the server accepts the event, so a failed send leaves it alone.
+The plugin cuts every bounded field, the title and authors included, to the
+server's limits before queueing. A Highlight the server refuses on its own is
+dropped and its state remembered, so it is not queued again at every close until
+it changes. Deletes are queued only once the reader is ready, so an annotation
+list that has not loaded yet never deletes the Highlights. The earlier-Highlights
+backfill reads one book per scheduled tick, so the reader stays responsive.
 
 The plugin sends a run of Highlight events (at most 25, upserts and deletes in
 queue order) to `POST /koreader/v1/highlights` with the Device credential,
@@ -224,7 +230,7 @@ with `documents` (`digest`, `title`, `authors`), `upserts` and `deletes`
 plus deletes, a key of 64 characters, `pos0` and `pos1` of 2048, text and note of
 16384, chapter of 1024, `drawer` and `color` of 32. A batch outside them, or with
 a digest that is not 1 to 64 letters, digits or underscores, is refused whole
-with `400` and the error envelope. The answer is `200 {"upserted": n,
+with `400` and the error envelope (`413` when the body exceeds 1 MiB). The answer is `200 {"upserted": n,
 "deleted": n}`, `401` without a valid credential. An upsert replaces the
 Highlight with the same owner, digest and key, so a resend is idempotent. A batch's
 deletes are applied after its upserts, so an upsert and a delete of one key in a
@@ -245,8 +251,8 @@ changed: an extended or shrunk range (`pos1`), an edited note, or edited text
 suspend checks are what find it. A Highlight already queued in the same state is
 not queued again, and the snapshot moves to the new hash only once the server
 accepts the upsert, so after a failed send the next check queues it again. The
-upsert replaces the range, text, note, `text_edited` and updated time, and keeps
-the created time and the Device that first sent the Highlight.
+upsert replaces the stored Highlight whole: every field it carries and the
+sending Device (the last applied wins), with a new received time.
 
 ### Deletions sync
 

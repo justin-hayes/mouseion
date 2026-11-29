@@ -74,14 +74,16 @@ func TestKoreaderHighlightsNeedADeviceCredential(t *testing.T) {
 	s := newLookupsSetup(t)
 	body := highlightsBody(highlightJSON("k", "text", "", 1))
 
-	for name, key := range map[string]string{"wrong key": auth.DeviceKey("wrong"), "no credential": ""} {
-		user := s.aliceUser
-		if key == "" {
-			user = ""
-		}
-		status, answer := s.highlights(t, user, key, body)
-		assert.Equal(t, http.StatusUnauthorized, status, name)
-		assert.JSONEq(t, kosyncUnauthorized, answer, name)
+	for _, tt := range []struct{ name, user, key string }{
+		{"wrong key", s.aliceUser, auth.DeviceKey("wrong")},
+		{"no credential", "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			status, answer := s.highlights(t, tt.user, tt.key, body)
+
+			require.Equal(t, http.StatusUnauthorized, status)
+			require.JSONEq(t, kosyncUnauthorized, answer)
+		})
 	}
 	var stored int
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM highlights`).Scan(&stored))
