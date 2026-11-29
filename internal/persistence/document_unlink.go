@@ -39,9 +39,14 @@ func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, diges
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	// The Book lock comes before any report delete, as in the withdraw path,
-	// and serializes the unlink with a push that adds a report to the Book.
+	// The Book lock comes before any report delete, as in the withdraw path.
+	// A push takes only its Document row, so that is locked next (the order a
+	// manual link uses): a push that read the link before this unlink commits
+	// first, and its report is deleted below.
 	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
+		return err
+	}
+	if _, err := q.LockKosyncDocuments(ctx, sqlcgen.LockKosyncDocumentsParams{Owner: owner, Document: digest}); err != nil {
 		return err
 	}
 	deleted, err := q.DeleteConfirmedDocumentLink(ctx, sqlcgen.DeleteConfirmedDocumentLinkParams{Owner: owner, Book: bookID, Document: digest})

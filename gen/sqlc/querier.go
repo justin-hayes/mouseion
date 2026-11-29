@@ -635,6 +635,9 @@ type Querier interface {
 	// a single transaction: upsert everything it saw, then delete what the
 	// complete run did not see. Ownership is checked through the connection.
 	LockCatalogueIndexConnection(ctx context.Context, arg LockCatalogueIndexConnectionParams) (string, error)
+	// Locks the owner's stored push for the digest, dismissed or not, so a
+	// concurrent push waits. No row means no push is in flight to wait for.
+	LockKosyncDocuments(ctx context.Context, arg LockKosyncDocumentsParams) ([]string, error)
 	// The Book's latest report, locked so a concurrent push cannot replace the
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)

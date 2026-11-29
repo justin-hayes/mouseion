@@ -86,3 +86,12 @@ DELETE FROM reading_position_reports
    AND book_id = sqlc.arg('book')::uuid
    AND source = 'progress_sync'
    AND document_digest = sqlc.arg('document')::text;
+
+-- name: LockKosyncDocuments :many
+-- Locks the owner's stored push for the digest, dismissed or not, so a
+-- concurrent push waits. No row means no push is in flight to wait for.
+SELECT document_digest
+  FROM kosync_documents
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND document_digest = sqlc.arg('document')
+   FOR UPDATE;

@@ -293,3 +293,38 @@ func (q *Queries) ListConfirmedDocumentLinks(ctx context.Context, owner string) 
 	}
 	return items, nil
 }
+
+const lockKosyncDocuments = `-- name: LockKosyncDocuments :many
+SELECT document_digest
+  FROM kosync_documents
+ WHERE owner_id = $1::uuid
+   AND document_digest = $2
+   FOR UPDATE
+`
+
+type LockKosyncDocumentsParams struct {
+	Owner    string
+	Document string
+}
+
+// Locks the owner's stored push for the digest, dismissed or not, so a
+// concurrent push waits. No row means no push is in flight to wait for.
+func (q *Queries) LockKosyncDocuments(ctx context.Context, arg LockKosyncDocumentsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockKosyncDocuments, arg.Owner, arg.Document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var document_digest string
+		if err := rows.Scan(&document_digest); err != nil {
+			return nil, err
+		}
+		items = append(items, document_digest)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
