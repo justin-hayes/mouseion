@@ -46,8 +46,8 @@ func TestCurrentReadingShowsNoChapterForAReadingListBook(t *testing.T) {
 	s := newChapterSetup(t)
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]")
 	// Alice's Book is in her Reading list, not her Current reading.
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	page := s.readingPage(t, s.aliceCookies)
+	assert.Contains(t, page, `data-reading-position="43"`, "the list row shows the position")
 	assert.NotContains(t, page, "data-reading-chapter", "Reading's lists load no anchors")
 }
 
