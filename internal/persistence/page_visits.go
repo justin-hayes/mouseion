@@ -15,11 +15,12 @@ import (
 // RecordPageVisits stores the batch's Page visits under the owner's Document
 // digests on behalf of the Device, in one transaction. A visit with the same
 // digest, page and start as one already stored is a duplicate and stores
-// nothing. The batch's documents are registered first, as for Lookups, so a
-// document seen only through statistics is listed as Unlinked, and each
-// document's statistics are kept. A visit of a digest the owner dismissed is
-// dropped and counted as accepted, so the plugin does not resend it. Visits
-// need no Document link: they follow the digest, so unlinking moves no data.
+// nothing. Each document's statistics are kept first, so registering sees every
+// title the batch names, and the batch's documents are then registered, as for
+// Lookups, so a document seen only through statistics is listed as Unlinked. A
+// visit of a digest the owner dismissed is dropped and counted as accepted, so
+// the plugin does not resend it. Visits need no Document link: they follow the
+// digest, so unlinking moves no data.
 func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID string, batch domain.PageVisitBatch, at time.Time) (receipt domain.PageVisitReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -27,10 +28,10 @@ func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID 
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
+	if err := upsertStatisticsDocuments(ctx, q, ownerID, batch.Documents, at); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
-	if err := upsertStatisticsDocuments(ctx, q, ownerID, batch.Documents, at); err != nil {
+	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
 	dismissed := map[string]bool{}

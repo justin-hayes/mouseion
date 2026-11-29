@@ -598,6 +598,22 @@ describe("sending KOReader's statistics", function()
             assert.same(fixture("late_written").request, sentVisits()[2])
         end)
 
+        it("sends every title KOReader's statistics hold under one digest, as the several-titles fixture says", function()
+            -- A stale sidecar cache gave three books the digest FAUST.
+            statisticsDatabase()
+            sql(string.format([[INSERT INTO book (id, title, authors, pages, language, md5)
+                VALUES (5, 'Romeo und Julia', 'Shakespeare', 120, 'de', '%s'), (6, 'Hamlet', 'Shakespeare', 200, 'en', '%s')]], FAUST, FAUST))
+            connect()
+            visit(1, 12, 1790000000, 45)
+            visit(5, 3, 1790000100, 30, 120)
+            visit(6, 7, 1790000200, 20, 200)
+            stubs.response = { code = 200, body = '{"accepted":3,"duplicates":0}' }
+
+            plugin:flushStatistics(true)
+
+            assert.same(fixture("several_titles").request, sentVisits()[1])
+        end)
+
         it("encodes the batch the client sends as the duplicate and malformed fixtures show", function()
             local Client = require("mouseion_client")
             local client = Client:new(plugin.settings)

@@ -73,13 +73,13 @@ func statisticsDocumentScenarios() []Scenario {
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			recordStatisticsBatch(t, h, owner, device, positionEpoch, faust)
 			renamed := faust
-			renamed.Title, renamed.Authors = "Faust. Der Tragödie erster Teil", "J. W. Goethe"
+			renamed.Title, renamed.Authors = "Faust: Der Tragödie erster Teil", "J. W. Goethe"
 			recordStatisticsBatch(t, h, owner, device, positionEpoch.Add(time.Hour), renamed)
 
 			documents, err := h.Unlinked().ListUnlinkedDocuments(owner)
 			require.NoError(t, err)
 			require.Len(t, documents, 1)
-			assert.Equal(t, "Faust. Der Tragödie erster Teil", documents[0].Title)
+			assert.Equal(t, "Faust: Der Tragödie erster Teil", documents[0].Title)
 			assert.Equal(t, "J. W. Goethe", documents[0].Authors)
 
 			recordStatisticsBatch(t, h, owner, device, positionEpoch.Add(2*time.Hour), faust)

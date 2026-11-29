@@ -12,8 +12,8 @@ import (
 )
 
 // ListAmbiguousDocuments lists the owner's undismissed pushed Documents with no
-// link that several of the owner's Books carry, newest push first, as the
-// Postgres store does.
+// link that several of the owner's Books carry or that statistics report under
+// several titles, newest push first, as the Postgres store does.
 func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domain.AmbiguousDocument, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -26,7 +26,8 @@ func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domai
 			continue
 		}
 		carrying := s.booksCarryingDigestLocked(owner, key.document)
-		if len(carrying) < 2 {
+		titles, titleAmbiguous := s.titleAmbiguousLocked(owner, key.document)
+		if len(carrying) < 2 && !titleAmbiguous {
 			continue
 		}
 		var ambiguous domain.AmbiguousDocument
@@ -35,6 +36,10 @@ func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domai
 			Digest: key.document, Title: title, Authors: authors, Filename: doc.metadata.Filename,
 			Percentage: doc.progress.Percentage, Device: doc.progress.Device, DeviceName: s.deviceNames[doc.deviceRef],
 			LastPushedAt: doc.progress.PushedAt, HasPosition: doc.pushed(), CarryingBooks: len(carrying),
+		}
+		if len(carrying) < 2 {
+			ambiguous.TitleAmbiguous, ambiguous.Titles = true, titles
+			carrying = nil
 		}
 		for _, id := range carrying {
 			ambiguous.Candidates = append(ambiguous.Candidates, domain.AmbiguousCandidate{BookID: id, Title: s.bookTitleLocked(owner, id)})
@@ -54,9 +59,12 @@ func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domai
 }
 
 // ResolveAmbiguousDocument links the owner's ambiguous digest to the Book they
-// chose as a confirmed link. A digest nothing was pushed for or that was
-// dismissed, one fewer than two Books carry, and a Book that does not carry it
-// are domain.ErrNotFound; a linked digest is domain.ErrDocumentAlreadyLinked.
+// chose as a confirmed link. For a digest several Books carry the Book must be
+// one of them; for a digest statistics report under several titles it is any
+// Book in the owner's Reading. A digest nothing was pushed for or that was
+// dismissed, one that is ambiguous neither way and a Book that is not a valid
+// choice are domain.ErrNotFound; a linked digest is
+// domain.ErrDocumentAlreadyLinked.
 func (s *Store) ResolveAmbiguousDocument(_ context.Context, owner, digest, bookID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -68,7 +76,11 @@ func (s *Store) ResolveAmbiguousDocument(_ context.Context, owner, digest, bookI
 		return domain.ErrDocumentAlreadyLinked
 	}
 	carrying := s.booksCarryingDigestLocked(owner, digest)
-	if len(carrying) < 2 || !slices.Contains(carrying, bookID) {
+	if len(carrying) >= 2 {
+		if !slices.Contains(carrying, bookID) {
+			return domain.ErrNotFound
+		}
+	} else if !s.titleAmbiguous(owner, digest) || !s.inReadingLocked(owner, bookID) {
 		return domain.ErrNotFound
 	}
 	s.linkDocumentLocked(owner, digest, bookID, domain.LinkConfirmed, time.Now().UTC())

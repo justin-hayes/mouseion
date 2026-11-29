@@ -76,3 +76,33 @@ func TestSuggestBookIgnoresBooksWithoutTitle(t *testing.T) {
 	assert.False(t, ok)
 	assert.Empty(t, id)
 }
+
+func TestTitlesAmbiguous(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		titles []string
+		want   bool
+	}{
+		{"none", nil, false},
+		{"one", []string{"Faust"}, false},
+		{"different books", []string{"Faust", "Romeo und Julia"}, true},
+		{"case", []string{"Faust", "FAUST"}, false},
+		{"edition", []string{"Faust", "Faust (German Edition)"}, false},
+		{"subtitle", []string{"Faust", "Faust: Der Tragödie erster Teil"}, false},
+		{"accents", []string{"Über die Berge", "Uber die Berge"}, false},
+		{"empty titles name nothing", []string{"", "Faust", ""}, false},
+		{"all empty", []string{"", " "}, false},
+		{"empty beside two books", []string{"", "Faust", "Hamlet"}, true},
+		{"greek", []string{"Ἱστορίαι", "Λόγος"}, true},
+		{"greek final sigma", []string{"Λόγος", "ΛΌΓΟΣ"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, TitlesAmbiguous(tc.titles))
+		})
+	}
+}
+
+func TestDistinctTitlesSortsAndDropsEmptyAndRepeated(t *testing.T) {
+	assert.Equal(t, []string{"Faust", "Hamlet"}, DistinctTitles([]string{"Hamlet", "", "Faust", "Hamlet"}))
+	assert.Empty(t, DistinctTitles([]string{""}))
+}

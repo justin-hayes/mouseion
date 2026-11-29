@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -47,4 +48,30 @@ func SuggestBook(documentTitle string, books []Book) (bookID string, ok bool) {
 		bookID, ok = book.ID, true
 	}
 	return bookID, ok
+}
+
+// TitlesAmbiguous reports whether statistics documents under one Document
+// digest name more than one book: their titles differ once normalised with
+// NormaliseTitle, so case, accents and an edition suffix do not count. An empty
+// title names nothing and is ignored.
+func TitlesAmbiguous(titles []string) bool {
+	var first string
+	for _, title := range titles {
+		normalised := NormaliseTitle(title)
+		switch {
+		case normalised == "":
+		case first == "":
+			first = normalised
+		case normalised != first:
+			return true
+		}
+	}
+	return false
+}
+
+// DistinctTitles is the sorted, distinct non-empty titles, in byte order.
+func DistinctTitles(titles []string) []string {
+	distinct := slices.DeleteFunc(slices.Clone(titles), func(title string) bool { return title == "" })
+	slices.Sort(distinct)
+	return slices.Compact(distinct)
 }

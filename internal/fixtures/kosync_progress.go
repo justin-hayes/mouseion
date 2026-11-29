@@ -68,7 +68,7 @@ func (s *Store) recordKosyncPushLocked(owner, deviceID string, push domain.Kosyn
 	if dismissed {
 		return
 	}
-	if books := s.booksCarryingDigestLocked(owner, push.Document); len(books) == 1 {
+	if books := s.booksCarryingDigestLocked(owner, push.Document); len(books) == 1 && !s.titleAmbiguous(owner, push.Document) {
 		s.thinPushReportLocked(owner, books[0], deviceID, at)
 		s.linkDocumentLocked(owner, push.Document, books[0], domain.LinkAutomatic, at)
 	}
@@ -93,7 +93,7 @@ func (s *Store) registerKosyncDocumentLocked(owner, deviceID string, document do
 	if _, linked := s.linkedBookLocked(owner, document.Digest); linked || stored.dismissed {
 		return
 	}
-	if books := s.booksCarryingDigestLocked(owner, document.Digest); len(books) == 1 {
+	if books := s.booksCarryingDigestLocked(owner, document.Digest); len(books) == 1 && !s.titleAmbiguous(owner, document.Digest) {
 		s.linkDocumentLocked(owner, document.Digest, books[0], domain.LinkAutomatic, at)
 	}
 }
@@ -164,6 +164,13 @@ func (s *Store) booksCarryingDigestLocked(owner, digest string) []string {
 	}
 	slices.Sort(books)
 	return books
+}
+
+// titleAmbiguous reports whether statistics report the owner's digest under
+// several titles, which keeps it from linking automatically. Callers hold s.mu.
+func (s *Store) titleAmbiguous(owner, digest string) bool {
+	_, ambiguous := s.titleAmbiguousLocked(owner, digest)
+	return ambiguous
 }
 
 // mergeKosyncMetadata keeps the stored value of every field the push left

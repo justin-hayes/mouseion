@@ -334,8 +334,9 @@ newest push first, after the Devices. The section is absent when there are none.
   records no Reading position, since nothing was pushed, and puts its Lookups on
   the Book.
 - A document that more than one of the learner's Books carries (in any content
-  revision, current or superseded) is ambiguous and is not listed here; see
-  "Ambiguous documents" below. A dismissed document is not listed either.
+  revision, current or superseded), or that KOReader's statistics record under
+  several titles, is ambiguous and is not listed here; see "Ambiguous
+  documents" below. A dismissed document is not listed either.
 - Each row has a picker over the learner's Books in Reading, Previously read
   Books included, and a **Link** button (a CSRF-protected POST to
   `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
@@ -371,18 +372,39 @@ newest push first, after the Devices. The section is absent when there are none.
 
 ### Ambiguous documents
 
+A document is ambiguous in one of two ways. Either more than one of the
+learner's Books carries its digest, or KOReader's statistics record the digest
+under several titles, as when a stale sidecar cache gave three books one digest.
 An ambiguous document stays unlinked, and its pushes create no Position reports,
-until the learner chooses a Book. Nothing links it automatically. The Devices
-page lists it under **Ambiguous documents** with the same details as an Unlinked
-document. Each row says "This document matches several of your Books", lists the
-matching Books and gives the remedy: reset this book's settings in KOReader
-(Book information → Reset settings) and open it again. It also offers a picker
-over the matching Books only, and a **Link** button (a CSRF-protected POST to
-`/devices/documents/<digest>/resolve`). Resolving makes a confirmed Document
+until the learner chooses a Book. Nothing links it automatically and it gets no
+title suggestion. The Devices page lists it under **Ambiguous documents** with
+the same details as an Unlinked document. Each row says "This document matches
+several of your Books" and gives the remedy: reset this book's settings in
+KOReader (Book information → Reset settings) and open it again.
+
+- **Several Books carry the digest.** The row lists the matching Books and
+  offers a picker over those Books only.
+- **Statistics record several titles.** Statistics documents under one digest
+  are ambiguous when their titles differ once normalised as for suggestions
+  (case, accents, a trailing "(… Edition)", a subtitle after `:` or `·` and
+  spacing do not count; a statistics document with no title counts for
+  nothing). The row lists the titles KOReader recorded and offers a picker over
+  every Book in the learner's Reading, Previously read Books included, since
+  none of them need carry the digest. A digest that is both is shown the first
+  way.
+- **Linked digests stay linked.** A digest that is already linked is never
+  ambiguous: a statistics document with another title arriving later changes
+  nothing, in either direction.
+
+The **Link** button is a CSRF-protected POST to
+`/devices/documents/<digest>/resolve`. Resolving makes a confirmed Document
 link and records the stored push as the Book's Reading position, in one
-transaction that also checks the chosen Book still carries the digest. A Book
-that does not carry the digest, another learner's Book, and a digest that is not
-ambiguous answer not found; a linked digest is refused and keeps its link.
+transaction that also checks the chosen Book is a valid choice. A Book that is
+not (for a digest several Books carry, one that does not carry it; for a digest
+under several titles, one outside the learner's Reading), another learner's
+Book, and a digest that is not ambiguous answer not found; a linked digest is
+refused and keeps its link. The Unlinked **Link** refuses an ambiguous digest
+the same way.
 
 ## Unlinking a document
 

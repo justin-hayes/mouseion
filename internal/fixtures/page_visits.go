@@ -27,16 +27,16 @@ type fixtureStatisticsDocument struct {
 
 // RecordPageVisits stores the batch's Page visits as the Postgres store does:
 // one visit per owner, digest, page and start, the rest duplicates. The
-// batch's documents are registered first and their statistics kept. A
+// batch's statistics are kept first, then its documents registered. A
 // dismissed digest's visits are dropped and counted as accepted.
 func (s *Store) RecordPageVisits(_ context.Context, owner, deviceID string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, document := range batch.LookupDocuments() {
-		s.registerKosyncDocumentLocked(owner, deviceID, document, at)
-	}
 	for _, d := range batch.Documents {
 		s.recordStatisticsDocumentLocked(owner, d, at)
+	}
+	for _, document := range batch.LookupDocuments() {
+		s.registerKosyncDocumentLocked(owner, deviceID, document, at)
 	}
 	var receipt domain.PageVisitReceipt
 	for _, v := range batch.Visits {
@@ -174,4 +174,23 @@ func (s *Store) SeedBookPageVisits(owner, bookID, digest, deviceName string, vis
 		v.Digest = digest
 		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v})
 	}
+}
+
+// statisticsTitlesLocked is the distinct titles of the owner's statistics
+// documents under the digest, in byte order. Callers hold s.mu.
+func (s *Store) statisticsTitlesLocked(owner, digest string) []string {
+	var titles []string
+	for _, d := range s.statisticsDocuments {
+		if d.owner == owner && d.document.Digest == digest {
+			titles = append(titles, d.document.Title)
+		}
+	}
+	return domain.DistinctTitles(titles)
+}
+
+// titleAmbiguousLocked reports whether the owner's statistics report the digest
+// under several titles, and which. Callers hold s.mu.
+func (s *Store) titleAmbiguousLocked(owner, digest string) ([]string, bool) {
+	titles := s.statisticsTitlesLocked(owner, digest)
+	return titles, domain.TitlesAmbiguous(titles)
 }
