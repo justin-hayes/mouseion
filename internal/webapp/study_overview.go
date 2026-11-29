@@ -61,7 +61,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 			row.Due, row.DueUnavailable = due[option.Language], dueErr != nil
 			row.Status = domain.StudyStatusOf(statuses, option.Language)
 			var batchesErr error
-			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, now); batchesErr != nil {
+			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, row.Status, now); batchesErr != nil {
 				fail(w, batchesErr)
 				return
 			}
@@ -112,7 +112,7 @@ func studyOverviewPaused(count int) string {
 
 // studyOverviewBatchesLeft reads the day's ledger and the language's progress,
 // never recording an offer, and applies the rule Today's offer reads.
-func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string, now time.Time) (int, error) {
+func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string, status domain.StudyStatus, now time.Time) (int, error) {
 	ledger, err := h.services.Store.Study.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
 	if err != nil {
 		return 0, err
@@ -121,11 +121,15 @@ func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language stri
 	if err != nil {
 		return 0, err
 	}
-	return domain.StudyBatchesLeft(ledger, domain.StudyForecast(progress, now)), nil
+	return domain.StudyBatchesLeft(ledger, status, domain.StudyForecast(progress, now)), nil
 }
 
-// studyOverviewBatches is the batches still on offer today.
-func studyOverviewBatches(left int) string {
+// studyOverviewBatches is the batches still on offer today: under Maintaining
+// or Paused it says no new words are offered, whatever the cap.
+func studyOverviewBatches(left int, status domain.StudyStatus) string {
+	if status != domain.StudyStatusAcquiring {
+		return "No new words (" + status.Label() + ")"
+	}
 	switch left {
 	case 0:
 		return "None today"

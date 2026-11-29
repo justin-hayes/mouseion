@@ -42,6 +42,7 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 			} else if view.Offer > 0 && !view.FluencyUnlocked {
 				@StudyBatchOffer(csrf, view)
 			} else {
+				@StudyStatusLine(view)
 				if view.Fluency != nil {
 					@FluencyCard(csrf, view)
 				}
@@ -59,7 +60,7 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 						<h2 id="study-today-heading">Today</h2>
 						<p id="study-repeating">{ studyRepeatingText(view.Repeating-view.RepeatingIdioms, view.RepeatingIdioms) }</p>
 					</section>
-				} else if view.Fluency == nil && view.Offer == 0 {
+				} else if view.Fluency == nil && view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
 					<section class="study-today" aria-labelledby="study-today-heading">
 						<h2 id="study-today-heading">Today</h2>
 						<p id="study-idle">Nothing to study right now.</p>
@@ -636,6 +637,20 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 			<input type="hidden" name="match" value={ matchValue(match.BookID, occurrenceID) }/>
 		}
 	</section>
+}
+
+// StudyStatusLine says why Today offers no New-word batch when the language is
+// Maintaining or Paused, with a link to the overview to change it, and why a
+// take was refused.
+templ StudyStatusLine(view studyPageView) {
+	if view.Status != domain.StudyStatusAcquiring {
+		<p id="study-status-line" class="study-status" role="status">
+			if view.TakeRefused {
+				No batch was taken. 
+			}
+			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
+		</p>
+	}
 }
 
 // StudyBoosts lists the language's active Boosts with their progress and a

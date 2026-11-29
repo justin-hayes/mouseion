@@ -46,7 +46,7 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 			<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
 				<span class="study-overview__language">{ row.Label }</span>
 				<span class="study-overview__due">{ studyOverviewDue(row) }</span>
-				<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft) }</span>
+				<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft, row.Status) }</span>
 			</a>
 			<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ row.Label + " Study status: " + row.Status.Label() }>
 				<input type="hidden" name="csrf_token" value={ csrf }/>
