@@ -55,7 +55,10 @@ test('the learner enters a percentage on Book detail and sees it as the Reading 
   await expect(entry.locator('[data-reading-position]')).toBeVisible();
   const others = page.locator('.library-book:not(#book-row-fixture-route-tie-a)');
   expect(await others.count()).toBeGreaterThan(0);
-  await expect(page.locator('.library-book [data-reading-position]')).toHaveCount(1);
+  // The fixture server also pushes a device position for fixture-route-match
+  // (reading-chapter.spec.ts); no other entry shows one.
+  await expect(page.locator('.library-book [data-reading-position]')).toHaveCount(2);
+  await expect(page.locator('#book-row-fixture-route-match [data-reading-position]')).toHaveText('43% read');
   const box = await entry.boundingBox();
   const marker = await entry.locator('[data-reading-position]').boundingBox();
   expect(box && marker && marker.x + marker.width <= box.x + box.width + 1).toBe(true);
