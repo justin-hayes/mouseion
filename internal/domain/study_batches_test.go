@@ -287,7 +287,7 @@ func TestStudyBatchRulesFollowAZeroAllowanceForNonAcquiringStatuses(t *testing.T
 		for _, ledger := range ledgers {
 			assert.Zero(t, StudyBatchesLeft(ledger, status, 0), "%s %+v", status, ledger)
 			assert.False(t, StudyBatchOfferable(ledger, status, 0), "%s %+v", status, ledger)
-			assert.False(t, StudyBatchTakeable(ledger, 0), "%+v", ledger)
+			assert.False(t, StudyBatchTakeable(ledger, StudyBatchesAllowed(status, 0)), "%+v", ledger)
 		}
 	}
 }

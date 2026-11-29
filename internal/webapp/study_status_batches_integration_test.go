@@ -102,6 +102,8 @@ func TestStudyWordsCarriedOverWaitUnderMaintainingAndLeadTheBatchOnReturningToAc
 	page := s.page()
 	assert.NotContains(t, page, "Take these words")
 	assert.Len(t, s.progress(), 10, "nothing more is introduced")
+	assert.Contains(t, page, `id="study-status-line"`)
+	assert.NotContains(t, page, `id="study-card-heading"`, "the carried-over words wait instead of being shown")
 
 	s.setStatus(domain.StudyStatusAcquiring)
 	assert.Contains(t, s.page(), "Take these words", "the carried-over words lead the next batch")
@@ -120,5 +122,6 @@ func TestStudySwitchingBackToAcquiringTheSameDayKeepsTheEarlierLedgerAgainstTheC
 	assert.Contains(t, s.overviewDeRow(), "No new words (Maintaining)")
 	s.setStatus(domain.StudyStatusAcquiring)
 	assert.Contains(t, s.overviewDeRow(), "2 batches left", "the taken batch still counts against the cap")
+	assert.Contains(t, s.page(), "Take these words", "Today offers the batches the cap still allows")
 	assert.Equal(t, 1, s.ledger().Taken)
 }
