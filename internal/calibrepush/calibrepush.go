@@ -1,0 +1,360 @@
+// Package calibrepush is the server side of a push from Calibre: it accepts a
+// multipart request carrying a book's metadata and EPUB, keeps the EPUB as a
+// Library file, creates the To Read Book, and submits its preparation
+// (ADR 0144).
+package calibrepush
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/readingintent"
+	"github.com/justin-hayes/mouseion/internal/webauth"
+)
+
+const (
+	// MaxEPUBBytes is the largest EPUB a push accepts, as for a Catalog file.
+	MaxEPUBBytes = int64(512 << 20)
+	// maxMetadataBytes bounds the JSON metadata part on its own.
+	maxMetadataBytes = int64(1 << 20)
+	// maxBodyBytes is the EPUB limit plus a margin for the other parts.
+	maxBodyBytes = MaxEPUBBytes + 8<<20
+	epubMimetype = "application/epub+zip"
+
+	// authorSeparator joins Calibre's authors into the Book's author display value.
+	authorSeparator = " & "
+)
+
+// Refusal codes a push answers with, each creating nothing (ADR 0144).
+const (
+	reasonFileTooLarge     = "file_too_large"
+	reasonNotEPUB          = "not_epub"
+	reasonLanguageMissing  = "language_missing"
+	reasonLanguageMultiple = "language_multiple"
+	reasonLanguageEnglish  = "language_english"
+	reasonLanguageNotReady = "language_not_ready"
+	reasonLanguageUnknown  = "language_unknown"
+)
+
+var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// Store is the persistence a push needs; *persistence.PostgresStore implements it.
+type Store interface {
+	PushCalibreBook(context.Context, domain.CalibrePushBook) (domain.CalibrePushResult, error)
+	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
+}
+
+// Preparer submits a Book's preparation: the reading-intent seam.
+type Preparer interface {
+	Prepare(context.Context, string, domain.MyBook) readingintent.Submission
+}
+
+// Service accepts pushes.
+type Service struct {
+	Store        Store
+	Preparation  Preparer
+	Capabilities analyzer.CapabilityProvider
+	Files        libraryfile.Dir
+	// TempDir is where the pushed EPUB streams before it is accepted. Empty
+	// uses the system temporary directory.
+	TempDir string
+}
+
+type metadata struct {
+	UUID          string   `json:"uuid"`
+	Title         string   `json:"title"`
+	Authors       []string `json:"authors"`
+	Languages     []string `json:"languages"`
+	AsRead        bool     `json:"as_read"`
+	PluginVersion string   `json:"plugin_version"`
+}
+
+type pushed struct {
+	path           string
+	sha256         string
+	documentDigest string
+	size           int64
+}
+
+type answer struct {
+	Result string `json:"result,omitempty"`
+	BookID string `json:"book_id,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// ServeHTTP handles POST /calibre/v1/books. The caller wraps it in
+// webauth.RequireCalibre.
+func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	identity, ok := webauth.CalibreFromContext(r.Context())
+	if !ok {
+		respond(w, http.StatusUnauthorized, answer{Error: "unauthorized"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	meta, file, status, refusal := s.receive(r)
+	if file.path != "" {
+		defer removeQuietly(file.path)
+	}
+	switch {
+	case refusal != "":
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
+		return
+	case status != 0:
+		respond(w, status, answer{Error: "bad request"})
+		return
+	}
+	language, refusal, err := s.language(r.Context(), meta.Languages)
+	switch {
+	case err != nil:
+		log.Printf("calibre push: language readiness: %v", err)
+		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
+		return
+	case refusal != "":
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
+		return
+	}
+	if err := s.Files.Keep(file.path, file.sha256); err != nil {
+		log.Printf("calibre push: keep Library file: %v", err)
+		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
+		return
+	}
+	result, err := s.Store.PushCalibreBook(r.Context(), domain.CalibrePushBook{
+		OwnerID:          identity.OwnerID,
+		CalibreLibraryID: identity.Library.ID,
+		CalibreUUID:      strings.ToLower(meta.UUID),
+		Title:            strings.TrimSpace(meta.Title),
+		Author:           strings.Join(meta.Authors, authorSeparator),
+		Language:         language,
+		File:             domain.LibraryFile{SHA256: file.sha256, DocumentDigest: file.documentDigest, Size: file.size},
+	})
+	switch {
+	case errors.Is(err, domain.ErrCalibreBookKnown):
+		respond(w, http.StatusConflict, answer{Error: "book already pushed"})
+		return
+	case err != nil:
+		log.Printf("calibre push: create Book: %v", err)
+		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
+		return
+	}
+	s.prepare(r.Context(), identity.OwnerID, result.BookID)
+	respond(w, http.StatusOK, answer{Result: "added", BookID: result.BookID})
+}
+
+// received is what the multipart body held.
+type received struct {
+	meta     metadata
+	haveMeta bool
+	file     pushed
+}
+
+// receive reads the multipart body: the metadata part first, then the EPUB
+// streamed to a temporary file, and discards any cover part. It returns an
+// HTTP status for a malformed request or a refusal reason; the returned file
+// names a temporary file the caller removes.
+func (s *Service) receive(r *http.Request) (meta metadata, file pushed, status int, refusal string) {
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return meta, file, http.StatusBadRequest, ""
+	}
+	var got received
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err == nil {
+			status, err = s.readPart(part, &got)
+		}
+		if err != nil {
+			return got.meta, got.file, bodyErrorStatus(err), bodyErrorRefusal(err)
+		}
+		if status != 0 {
+			return got.meta, got.file, status, ""
+		}
+	}
+	if !got.haveMeta || got.file.path == "" {
+		return got.meta, got.file, http.StatusBadRequest, ""
+	}
+	return got.meta, got.file, 0, checkEPUB(got.file.path)
+}
+
+// readPart takes one part into got. A non-zero status rejects the request; an
+// error is a failed read of the body.
+func (s *Service) readPart(part *multipart.Part, got *received) (status int, err error) {
+	switch part.FormName() {
+	case "metadata":
+		got.haveMeta = true
+		got.meta, status = readMetadata(part)
+		return status, nil
+	case "epub":
+		if !got.haveMeta || got.file.path != "" {
+			return http.StatusBadRequest, nil
+		}
+		got.file, err = s.stream(part)
+		return 0, err
+	default:
+		// The optional cover part is ignored until the cover ticket.
+		_, err = io.Copy(io.Discard, part)
+		return 0, err
+	}
+}
+
+var errFileTooLarge = errors.New("calibrepush: EPUB over the size limit")
+
+func bodyErrorStatus(err error) int {
+	if bodyErrorRefusal(err) != "" {
+		return 0
+	}
+	return http.StatusBadRequest
+}
+
+func bodyErrorRefusal(err error) string {
+	var tooLarge *http.MaxBytesError
+	if errors.Is(err, errFileTooLarge) || errors.As(err, &tooLarge) {
+		return reasonFileTooLarge
+	}
+	return ""
+}
+
+func readMetadata(part *multipart.Part) (metadata, int) {
+	var meta metadata
+	body, err := io.ReadAll(io.LimitReader(part, maxMetadataBytes+1))
+	if err != nil || int64(len(body)) > maxMetadataBytes {
+		return meta, http.StatusBadRequest
+	}
+	if err := json.Unmarshal(body, &meta); err != nil {
+		return meta, http.StatusBadRequest
+	}
+	if !calibreUUID.MatchString(meta.UUID) || strings.TrimSpace(meta.Title) == "" {
+		return meta, http.StatusBadRequest
+	}
+	return meta, 0
+}
+
+// stream writes the EPUB part to a temporary file, hashing it as it goes. The
+// returned file names the temporary file even on error, so the caller removes it.
+func (s *Service) stream(part *multipart.Part) (file pushed, err error) {
+	out, err := os.CreateTemp(s.TempDir, "calibre-push-*.epub")
+	if err != nil {
+		return file, err
+	}
+	file.path = out.Name()
+	sum, partial := sha256.New(), download.NewPartialMD5()
+	written, copyErr := io.Copy(io.MultiWriter(out, sum, partial), io.LimitReader(part, MaxEPUBBytes+1))
+	if closeErr := out.Close(); copyErr == nil {
+		copyErr = closeErr
+	}
+	if copyErr != nil {
+		return file, copyErr
+	}
+	if written > MaxEPUBBytes {
+		return file, errFileTooLarge
+	}
+	file.sha256 = hex.EncodeToString(sum.Sum(nil))
+	file.documentDigest = partial.Sum()
+	file.size = written
+	return file, nil
+}
+
+// checkEPUB is the cheap check at push: a ZIP whose first entry is `mimetype`
+// holding application/epub+zip. Anything deeper is the import's job.
+func checkEPUB(path string) string {
+	if ok, err := firstEntryIsMimetype(path); err != nil || !ok {
+		return reasonNotEPUB
+	}
+	return ""
+}
+
+func firstEntryIsMimetype(path string) (ok bool, err error) {
+	archive, err := zip.OpenReader(path)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, archive.Close()) }()
+	if len(archive.File) == 0 || archive.File[0].Name != "mimetype" {
+		return false, nil
+	}
+	entry, err := archive.File[0].Open()
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, entry.Close()) }()
+	body, err := io.ReadAll(io.LimitReader(entry, int64(len(epubMimetype))+1))
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(string(body)) == epubMimetype, nil
+}
+
+// language maps the pushed ISO 639-2 codes to the Book language and checks it
+// is non-English and ready for analysis.
+func (s *Service) language(ctx context.Context, codes []string) (language, refusal string, err error) {
+	switch len(codes) {
+	case 0:
+		return "", reasonLanguageMissing, nil
+	case 1:
+	default:
+		return "", reasonLanguageMultiple, nil
+	}
+	language, ok := languageForCode(codes[0])
+	switch {
+	case !ok:
+		return "", reasonLanguageUnknown, nil
+	case language == "en":
+		return "", reasonLanguageEnglish, nil
+	}
+	capabilities, err := s.Capabilities.GetCapabilities(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if capability, found := capabilities.Language(language); !found || !capability.Ready {
+		return "", reasonLanguageNotReady, nil
+	}
+	return language, "", nil
+}
+
+// prepare submits the new Book's preparation through the reading-intent seam.
+// The push is already accepted; a submission that could not start is logged and
+// recovered with Retry on the Book in Reading.
+func (s *Service) prepare(ctx context.Context, owner, bookID string) {
+	book, err := s.Store.GetBookDetail(ctx, owner, bookID)
+	if err != nil {
+		log.Printf("calibre push: load Book owner=%s book=%s: %s", strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(err.Error()))
+		return
+	}
+	if submission := s.Preparation.Prepare(ctx, owner, book); submission.Kind != readingintent.SubmissionQueued {
+		log.Printf("calibre push: preparation not queued owner=%s book=%s kind=%d", strconv.Quote(owner), strconv.Quote(bookID), submission.Kind)
+	}
+}
+
+func respond(w http.ResponseWriter, status int, body answer) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		log.Printf("calibre push: write response: %v", err)
+	}
+}
+
+func removeQuietly(path string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("calibre push: remove temporary file: %v", err)
+	}
+}

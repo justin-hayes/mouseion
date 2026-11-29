@@ -65,8 +65,17 @@ func RequireCalibre(libraries CalibreAuthenticator, next http.Handler) http.Hand
 // session-authenticated mux: it carries no CSRF token and no cookie, only the
 // plugin's credential headers (ADR 0144).
 func NewCalibre(libraries CalibreAuthenticator) http.Handler {
+	return NewCalibreWithPush(libraries, nil)
+}
+
+// NewCalibreWithPush is NewCalibre with the book push endpoint, POST /books,
+// served by push behind the same credential. A nil push leaves it unmounted.
+func NewCalibreWithPush(libraries CalibreAuthenticator, push http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /version", RequireCalibre(libraries, http.HandlerFunc(calibreVersion)))
+	if push != nil {
+		mux.Handle("POST /books", RequireCalibre(libraries, push))
+	}
 	return http.StripPrefix(CalibrePrefix, mux)
 }
 

@@ -88,6 +88,9 @@ services:
       MOUSEION_SECRET: ${MOUSEION_SECRET:-change-me-in-prod}
       # Empty uses the system temporary directory inside the container.
       MOUSEION_ACQUISITION_TEMP_DIR: ${MOUSEION_ACQUISITION_TEMP_DIR:-}
+      # Where Calibre pushes keep their EPUBs; required, and on the named
+      # library-files volume below, which backups must cover.
+      MOUSEION_LIBRARY_FILE_DIR: /var/lib/mouseion/library-files
       MOUSEION_LLM_ENABLED: ${MOUSEION_LLM_ENABLED:-false}
       MOUSEION_LLM_API_KEY: ${MOUSEION_LLM_API_KEY:-}
       MOUSEION_LLM_MODEL: ${MOUSEION_LLM_MODEL:-}
@@ -102,6 +105,7 @@ services:
       MOUSEION_IDIOM_CARD_LANGUAGES: ${MOUSEION_IDIOM_CARD_LANGUAGES:-}
     volumes:
       - ${MOUSEION_DICTIONARY_HOST_DIR:-./dictionary}:/opt/mouseion/dictionary:ro
+      - library-files:/var/lib/mouseion/library-files
     ports:
       - "8080:8080"
     healthcheck:
@@ -114,3 +118,4 @@ volumes:
   db-data:
   huggingface-data:
   stanza-data:
+  library-files:

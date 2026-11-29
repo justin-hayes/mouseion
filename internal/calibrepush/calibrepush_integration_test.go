@@ -1,0 +1,341 @@
+//go:build integration
+
+package calibrepush_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/textproto"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/analysis"
+	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
+	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/calibrepush"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/readingintent"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/webauth"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	uuidOne = "11111111-2222-3333-4444-555555555555"
+	uuidTwo = "66666666-7777-8888-9999-000000000000"
+)
+
+// recordedPreparation stands in for the River-backed submission: a recorded
+// but not run job, as the reading-intent seam sees it.
+type recordedPreparation struct{ submitted [][2]string }
+
+func (r *recordedPreparation) SubmitEPUBAcquisition(_ context.Context, owner, bookID string) (analysis.EPUBAcquisitionHandle, error) {
+	r.submitted = append(r.submitted, [2]string{owner, bookID})
+	return analysis.EPUBAcquisitionHandle{JobID: int64(len(r.submitted))}, nil
+}
+
+type unusedPreparation struct{}
+
+func (unusedPreparation) SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error) {
+	panic("a pushed EPUB is not classical")
+}
+
+func (unusedPreparation) SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
+	panic("a pushed Book has no source to analyse yet")
+}
+
+type pushFixture struct {
+	store       *persistence.PostgresStore
+	handler     http.Handler
+	jobs        *recordedPreparation
+	libraryDir  string
+	epub        []byte
+	alice, bob  domain.User
+	aliceShelf  auth.CalibreCredential
+	bobShelf    auth.CalibreCredential
+	libraryAuth *auth.CalibreService
+}
+
+func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pushFixture {
+	t.Helper()
+	t.Setenv("MOUSEION_SECRET", "calibre-push-integration-secret-0123456789")
+	ctx := context.Background()
+	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "store", store.Close)
+	alice, err := store.CreateUser(ctx, "push-alice", false)
+	require.NoError(t, err)
+	bob, err := store.CreateUser(ctx, "push-bob", false)
+	require.NoError(t, err)
+	libraries := auth.NewCalibreService(store)
+	aliceShelf, err := libraries.IssueCalibreLibrary(ctx, alice.ID, "Alice shelf")
+	require.NoError(t, err)
+	bobShelf, err := libraries.IssueCalibreLibrary(ctx, bob.ID, "Bob shelf")
+	require.NoError(t, err)
+	jobs := &recordedPreparation{}
+	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{Classical: unusedPreparation{}, Analysis: unusedPreparation{}, EPUBAcquisition: jobs})
+	require.NoError(t, err)
+	libraryDir := t.TempDir()
+	push := &calibrepush.Service{
+		Store: store, Preparation: preparation, Capabilities: capabilities,
+		Files: libraryfile.NewDir(libraryDir), TempDir: t.TempDir(),
+	}
+	return &pushFixture{
+		store: store, handler: webauth.NewCalibreWithPush(libraries, push), jobs: jobs, libraryDir: libraryDir,
+		epub:  testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")),
+		alice: alice, bob: bob, aliceShelf: aliceShelf, bobShelf: bobShelf, libraryAuth: libraries,
+	}
+}
+
+type pushRequest struct {
+	metadata any
+	epub     []byte
+	cover    []byte
+	// epubFirst writes the EPUB part before the metadata part.
+	epubFirst bool
+}
+
+func (f *pushFixture) push(t *testing.T, credential auth.CalibreCredential, request pushRequest) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	writeMetadata := func() {
+		header := textproto.MIMEHeader{"Content-Disposition": {`form-data; name="metadata"`}, "Content-Type": {"application/json"}}
+		part, err := writer.CreatePart(header)
+		require.NoError(t, err)
+		require.NoError(t, json.NewEncoder(part).Encode(request.metadata))
+	}
+	writeEPUB := func() {
+		if request.epub == nil {
+			return
+		}
+		part, err := writer.CreateFormFile("epub", "book.epub")
+		require.NoError(t, err)
+		_, err = part.Write(request.epub)
+		require.NoError(t, err)
+	}
+	if request.epubFirst {
+		writeEPUB()
+		writeMetadata()
+	} else {
+		writeMetadata()
+		writeEPUB()
+	}
+	if request.cover != nil {
+		part, err := writer.CreateFormFile("cover", "cover.jpg")
+		require.NoError(t, err)
+		_, err = part.Write(request.cover)
+		require.NoError(t, err)
+	}
+	require.NoError(t, writer.Close())
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webauth.CalibrePrefix+"/books", &body)
+	r.Header.Set("Content-Type", writer.FormDataContentType())
+	r.Header.Set("X-Auth-User", credential.Library.Username)
+	r.Header.Set("X-Auth-Key", auth.DeviceKey(credential.Password))
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	return w
+}
+
+func goodMetadata(uuid string) map[string]any {
+	return map[string]any{
+		"uuid": uuid, "title": "Faust", "authors": []string{"Johann Wolfgang von Goethe", "A. Translator"},
+		"languages": []string{"deu"}, "as_read": false, "plugin_version": webauth.CalibrePluginVersion,
+	}
+}
+
+type pushAnswer struct {
+	Result string `json:"result"`
+	BookID string `json:"book_id"`
+	Reason string `json:"reason"`
+}
+
+func decode(t *testing.T, w *httptest.ResponseRecorder) pushAnswer {
+	t.Helper()
+	var answer pushAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+	return answer
+}
+
+func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: []byte("ignored")})
+
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+	answer := decode(t, response)
+	assert.Equal(t, "added", answer.Result)
+	require.NotEmpty(t, answer.BookID)
+
+	book, err := f.store.GetBookDetail(ctx, f.alice.ID, answer.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, "Faust", book.Book.Title)
+	assert.Equal(t, "Johann Wolfgang von Goethe & A. Translator", book.Book.Author)
+	assert.Equal(t, "de", book.Book.LanguageTag)
+	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, domain.MetadataProvenanceCalibrePush, book.Book.MetadataProvenance)
+	assert.Nil(t, book.Acquired, "preparation is submitted, not run")
+
+	t.Run("submits preparation once through the reading-intent seam", func(t *testing.T) {
+		assert.Equal(t, [][2]string{{f.alice.ID, answer.BookID}}, f.jobs.submitted)
+	})
+
+	t.Run("keeps the Library file byte for byte under its SHA-256", func(t *testing.T) {
+		pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, answer.BookID)
+		require.NoError(t, err)
+		path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
+		require.NoError(t, err)
+		kept, err := os.ReadFile(path) //nolint:gosec // a test path.
+		require.NoError(t, err)
+		assert.Equal(t, f.epub, kept)
+		assert.Equal(t, filepath.Join(f.libraryDir, pending.SHA256[:2], pending.SHA256+".epub"), path)
+		assert.Equal(t, download.PartialMD5Of(f.epub), pending.DocumentDigest)
+		assert.Equal(t, int64(len(f.epub)), pending.Size)
+		assert.Equal(t, f.aliceShelf.Library.ID, pending.CalibreLibraryID)
+	})
+
+	t.Run("records provenance and the library's last push", func(t *testing.T) {
+		libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+		require.NoError(t, err)
+		require.Len(t, libraries, 1)
+		require.NotNil(t, libraries[0].LastPushAt)
+		var libraryID string
+		require.NoError(t, f.store.Pool().QueryRow(ctx,
+			`SELECT calibre_library_id::text FROM book_push_provenance WHERE owner_id = $1 AND book_id = $2`, f.alice.ID, answer.BookID).Scan(&libraryID))
+		assert.Equal(t, f.aliceShelf.Library.ID, libraryID)
+	})
+
+	t.Run("names the Book by a Calibre-book alias with no connection", func(t *testing.T) {
+		var aliasType, value string
+		var connection *string
+		require.NoError(t, f.store.Pool().QueryRow(ctx,
+			`SELECT alias_type, value, connection_id::text FROM book_aliases WHERE owner_id = $1 AND book_id = $2`, f.alice.ID, answer.BookID).Scan(&aliasType, &value, &connection))
+		assert.Equal(t, domain.AliasCalibreBook, aliasType)
+		assert.Equal(t, uuidOne, value)
+		assert.Nil(t, connection)
+	})
+
+	t.Run("a second push of the same Calibre book is refused, not duplicated", func(t *testing.T) {
+		again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+		assert.Equal(t, http.StatusConflict, again.Code)
+		assert.Len(t, f.jobs.submitted, 1)
+		books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+		require.NoError(t, err)
+		assert.Len(t, books, 1)
+	})
+}
+
+func TestPushIsPrivateToTheOwner(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+
+	alice := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+	bob := f.push(t, f.bobShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+
+	require.Equal(t, http.StatusOK, alice.Code)
+	require.Equal(t, http.StatusOK, bob.Code, "another learner's push of the same UUID is a separate Book")
+	assert.NotEqual(t, decode(t, alice).BookID, decode(t, bob).BookID)
+	for owner, want := range map[string]string{f.alice.ID: decode(t, alice).BookID, f.bob.ID: decode(t, bob).BookID} {
+		books, err := f.store.ListMyBooks(ctx, owner)
+		require.NoError(t, err)
+		require.Len(t, books, 1)
+		assert.Equal(t, want, books[0].ID)
+	}
+	bobLibraries, err := f.store.ListCalibreLibraries(ctx, f.bob.ID)
+	require.NoError(t, err)
+	require.NotNil(t, bobLibraries[0].LastPushAt)
+	aliceLibraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Equal(t, f.aliceShelf.Library.ID, aliceLibraries[0].ID)
+	assert.WithinDuration(t, time.Now(), *aliceLibraries[0].LastPushAt, time.Minute)
+}
+
+func TestPushAuthentication(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	devices := auth.NewDeviceService(f.store)
+	device, err := devices.IssueDevice(ctx, f.alice.ID, "Palma")
+	require.NoError(t, err)
+	revoked, err := f.libraryAuth.IssueCalibreLibrary(ctx, f.alice.ID, "Old laptop")
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(ctx, `UPDATE calibre_libraries SET revoked_at = now() WHERE id = $1`, revoked.Library.ID)
+	require.NoError(t, err)
+	wrong := f.aliceShelf
+	wrong.Password = "xxxx-xxxx-xxxx-xxxx"
+	deviceCredential := auth.CalibreCredential{Library: domain.CalibreLibrary{Username: device.Device.Username}, Password: device.Password}
+
+	for name, credential := range map[string]auth.CalibreCredential{"wrong key": wrong, "revoked library": revoked, "Device credential": deviceCredential} {
+		t.Run(name, func(t *testing.T) {
+			response := f.push(t, credential, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+
+			assert.Equal(t, http.StatusUnauthorized, response.Code)
+		})
+	}
+	assert.Empty(t, f.jobs.submitted)
+	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Empty(t, books)
+}
+
+func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	with := func(languages ...string) map[string]any {
+		metadata := goodMetadata(uuidTwo)
+		metadata["languages"] = languages
+		return metadata
+	}
+	notZip := []byte("this is not a zip file")
+	tests := []struct {
+		name    string
+		request pushRequest
+		status  int
+		reason  string
+	}{
+		{"no language", pushRequest{metadata: with(), epub: f.epub}, http.StatusUnprocessableEntity, "language_missing"},
+		{"several languages", pushRequest{metadata: with("deu", "ita"), epub: f.epub}, http.StatusUnprocessableEntity, "language_multiple"},
+		{"English", pushRequest{metadata: with("eng"), epub: f.epub}, http.StatusUnprocessableEntity, "language_english"},
+		{"a language not ready", pushRequest{metadata: with("fra"), epub: f.epub}, http.StatusUnprocessableEntity, "language_not_ready"},
+		{"an unknown code", pushRequest{metadata: with("zzz"), epub: f.epub}, http.StatusUnprocessableEntity, "language_unknown"},
+		{"not an EPUB", pushRequest{metadata: goodMetadata(uuidTwo), epub: notZip}, http.StatusUnprocessableEntity, "not_epub"},
+		{"no EPUB part", pushRequest{metadata: goodMetadata(uuidTwo)}, http.StatusBadRequest, ""},
+		{"EPUB before metadata", pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub, epubFirst: true}, http.StatusBadRequest, ""},
+		{"no UUID", pushRequest{metadata: map[string]any{"title": "x", "languages": []string{"deu"}}, epub: f.epub}, http.StatusBadRequest, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			response := f.push(t, f.aliceShelf, tc.request)
+
+			assert.Equal(t, tc.status, response.Code, response.Body.String())
+			assert.Equal(t, tc.reason, decode(t, response).Reason)
+		})
+	}
+
+	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Empty(t, books)
+	assert.Empty(t, f.jobs.submitted)
+	var files int
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM library_files`).Scan(&files))
+	assert.Zero(t, files)
+	entries, err := os.ReadDir(f.libraryDir)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "a refused push keeps no file")
+	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Nil(t, libraries[0].LastPushAt)
+}

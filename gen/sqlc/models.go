@@ -146,6 +146,13 @@ type BookPreparationFailure struct {
 	FailedAt           time.Time
 }
 
+type BookPushProvenance struct {
+	OwnerID          string
+	BookID           string
+	CalibreLibraryID string
+	PushedAt         time.Time
+}
+
 type BookReadingUnit struct {
 	OwnerID       string
 	BookID        string
@@ -791,6 +798,19 @@ type LatestAnalysisFailure struct {
 	OwnerID          string
 	SourceMaterialID string
 	FailureCode      pgtype.Text
+}
+
+type LibraryFile struct {
+	ID                string
+	OwnerID           string
+	BookID            string
+	State             string
+	Sha256            string
+	DocumentDigest    string
+	SizeBytes         int64
+	ReceivedAt        time.Time
+	CalibreLibraryID  string
+	ContentRevisionID pgtype.UUID
 }
 
 type LsjSenseSummary struct {

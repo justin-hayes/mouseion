@@ -152,6 +152,9 @@ type Querier interface {
 	// translations from, empty when it has none. Study reads it to freeze a
 	// representative sentence's passage with the word's material (ADR 0138).
 	GetBookTranslationPin(ctx context.Context, arg GetBookTranslationPinParams) (string, error)
+	// Push from Calibre (ADR 0144, spec #2934). Every query is scoped to the owner.
+	// The owner's Book for a Calibre book UUID, locked.
+	GetCalibreBookAliasForUpdate(ctx context.Context, arg GetCalibreBookAliasForUpdateParams) (string, error)
 	// Any Calibre library with the username, revoked ones included; the auth service decides.
 	GetCalibreLibraryByUsername(ctx context.Context, username string) (GetCalibreLibraryByUsernameRow, error)
 	GetCatalogEntryCoverForRetrieval(ctx context.Context, arg GetCatalogEntryCoverForRetrievalParams) (GetCatalogEntryCoverForRetrievalRow, error)
@@ -224,6 +227,7 @@ type Querier interface {
 	GetOpdsConnection(ctx context.Context, arg GetOpdsConnectionParams) (GetOpdsConnectionRow, error)
 	GetOpenStudyReport(ctx context.Context, arg GetOpenStudyReportParams) (StudyReport, error)
 	GetOpenStudyReportOfMaterial(ctx context.Context, arg GetOpenStudyReportOfMaterialParams) (StudyReport, error)
+	GetPendingLibraryFile(ctx context.Context, arg GetPendingLibraryFileParams) (GetPendingLibraryFileRow, error)
 	GetPreviouslyReadImport(ctx context.Context, arg GetPreviouslyReadImportParams) (GetPreviouslyReadImportRow, error)
 	GetRegisteredBookID(ctx context.Context, arg GetRegisteredBookIDParams) (string, error)
 	// One sentence's Construction occurrences, read only when the run's marker
@@ -297,6 +301,7 @@ type Querier interface {
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookMembership(ctx context.Context, arg InsertBookMembershipParams) error
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
+	InsertCalibreBookAlias(ctx context.Context, arg InsertCalibreBookAliasParams) error
 	// Calibre libraries and their credentials (ADR 0144, spec #2934). Every list
 	// query is scoped to the owner; the key hash never leaves the database in a list.
 	// Stores a new Calibre library. A taken username violates calibre_libraries_username_key.
@@ -313,6 +318,7 @@ type Querier interface {
 	// Records a manual Position report for a Book still in the owner's Reading. A
 	// Book outside Reading inserts nothing.
 	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
+	InsertPendingLibraryFile(ctx context.Context, arg InsertPendingLibraryFileParams) (string, error)
 	InsertPreviouslyReadImport(ctx context.Context, arg InsertPreviouslyReadImportParams) (InsertPreviouslyReadImportRow, error)
 	InsertProcessingHistory(ctx context.Context, arg InsertProcessingHistoryParams) error
 	InsertProcessingHistoryWithoutCorpus(ctx context.Context, arg InsertProcessingHistoryWithoutCorpusParams) error
@@ -615,6 +621,9 @@ type Querier interface {
 	MarkStudyMaterialUnpreparable(ctx context.Context, arg MarkStudyMaterialUnpreparableParams) (int64, error)
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error)
 	OpdsConnectionExists(ctx context.Context, arg OpdsConnectionExistsParams) (bool, error)
+	// Makes the Book's pending Library file current, recording the content revision
+	// imported from it. A file already current matches nothing.
+	PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error)
 	// One Book preparation failure record (ADR 0121). Classical preparation and
 	// EPUB acquisition share the table, key, stage and code vocabulary; they differ
 	// only in provenance. Each kind reads and writes only its own rows so clearing
@@ -703,6 +712,7 @@ type Querier interface {
 	// consumes no other. No row means none is left. Mirrors
 	// domain.StudyBatchLedger.Take.
 	TakeStudyBatchSlot(ctx context.Context, arg TakeStudyBatchSlotParams) (int, error)
+	TouchCalibreLibraryPush(ctx context.Context, arg TouchCalibreLibraryPushParams) error
 	// Records last seen at most once a minute: a newer write inside the minute is a no-op.
 	TouchDeviceLastSeen(ctx context.Context, arg TouchDeviceLastSeenParams) error
 	TransitionBookDisposition(ctx context.Context, arg TransitionBookDispositionParams) (int64, error)
@@ -715,6 +725,7 @@ type Querier interface {
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error
 	UpsertBookDisposition(ctx context.Context, arg UpsertBookDispositionParams) error
+	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error
 	UpsertCatalogueEntry(ctx context.Context, arg UpsertCatalogueEntryParams) error
 	UpsertConstructionRunMarker(ctx context.Context, arg UpsertConstructionRunMarkerParams) error
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)

@@ -139,7 +139,7 @@ func TestPutClassicalPreparationFailureRejectsOutOfRangeRevision(t *testing.T) {
 	require.Error(t, err, "a revision the database integer cannot hold is refused before the write")
 }
 
-func TestValidateEPUBAcquisitionFailureRequiresCatalogIdentity(t *testing.T) {
+func TestValidateEPUBAcquisitionFailureRequiresCatalogIdentityTogether(t *testing.T) {
 	t.Parallel()
 	valid := domain.EPUBAcquisitionFailureRecord{
 		OwnerID: "owner", BookID: "book", ConnectionID: "connection", EntryIdentifier: "entry",
@@ -149,9 +149,6 @@ func TestValidateEPUBAcquisitionFailureRequiresCatalogIdentity(t *testing.T) {
 	for name, mutate := range map[string]func(*domain.EPUBAcquisitionFailureRecord){
 		"entry without connection": func(r *domain.EPUBAcquisitionFailureRecord) { r.ConnectionID = "" },
 		"connection without entry": func(r *domain.EPUBAcquisitionFailureRecord) { r.EntryIdentifier = "" },
-		"non-entry without identity": func(r *domain.EPUBAcquisitionFailureRecord) {
-			r.ConnectionID, r.EntryIdentifier = "", ""
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -160,6 +157,10 @@ func TestValidateEPUBAcquisitionFailureRequiresCatalogIdentity(t *testing.T) {
 			assert.Error(t, validateEPUBAcquisitionFailure(record))
 		})
 	}
+	// A Library file's preparation has no Catalog entry at any stage.
+	libraryFile := valid
+	libraryFile.ConnectionID, libraryFile.EntryIdentifier = "", ""
+	require.NoError(t, validateEPUBAcquisitionFailure(libraryFile))
 	entry := valid
 	entry.Stage = domain.BookPreparationStageEntry
 	entry.ConnectionID, entry.EntryIdentifier = "", ""

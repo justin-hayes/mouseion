@@ -16,8 +16,14 @@ const (
 	MetadataProvenanceAcquisition   = "acquisition"
 	AliasCatalogEntry               = "catalog_entry"
 	AliasStrongBibliographic        = "strong_bibliographic"
-	NamespaceSourceIdentifier       = "source_identifier"
-	MetadataProvenanceBackfill      = "source_materials_backfill"
+	// AliasCalibreBook names a Book by its Calibre book UUID. It belongs to no
+	// connection (ADR 0144).
+	AliasCalibreBook          = "calibre_book"
+	NamespaceSourceIdentifier = "source_identifier"
+	NamespaceCalibreUUID      = "calibre_uuid"
+	// MetadataProvenanceCalibrePush marks a Book created by a push from Calibre.
+	MetadataProvenanceCalibrePush = "calibre_push"
+	MetadataProvenanceBackfill    = "source_materials_backfill"
 	// MetadataProvenanceOperatorRegistration marks a Book added for a classical
 	// Reading unit, whose analysis comes from an import rather than EPUB
 	// acquisition. The stored value predates the Classical catalog and is kept

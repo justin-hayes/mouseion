@@ -84,6 +84,7 @@ func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 	t.Setenv("MOUSEION_COOKIE_SECURE", "true")
 	t.Setenv("MOUSEION_ACQUISITION_TEMP_DIR", "  "+dir+"  ")
+	useLibraryFileDir(t)
 
 	cfg, err := loadServerConfig()
 
@@ -97,11 +98,60 @@ func TestLoadServerConfigDefaultsAcquisitionTempDirToSystemTemp(t *testing.T) {
 		t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 		t.Setenv("MOUSEION_ACQUISITION_TEMP_DIR", value)
+		useLibraryFileDir(t)
 
 		cfg, err := loadServerConfig()
 
 		require.NoError(t, err)
 		assert.Empty(t, cfg.acquisitionTempDir)
+	}
+}
+
+// useLibraryFileDir points the required Library file directory at a usable one.
+func useLibraryFileDir(t *testing.T) {
+	t.Helper()
+	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", t.TempDir())
+}
+
+func TestLoadServerConfigReadsLibraryFileDir(t *testing.T) {
+	t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
+	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+	dir := t.TempDir()
+	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", "  "+dir+"  ")
+
+	cfg, err := loadServerConfig()
+
+	require.NoError(t, err)
+	assert.Equal(t, dir, cfg.libraryFileDir)
+}
+
+func TestLoadServerConfigRefusesAnUnusableLibraryFileDir(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "not-a-directory")
+	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
+	readOnly := t.TempDir()
+	require.NoError(t, os.Chmod(readOnly, 0o500))                       //nolint:gosec // a test directory.
+	t.Cleanup(func() { require.NoError(t, os.Chmod(readOnly, 0o700)) }) //nolint:gosec // restore for cleanup.
+	cases := map[string]struct{ value, want string }{
+		"unset":     {"", "MOUSEION_LIBRARY_FILE_DIR is required"},
+		"blank":     {"   ", "MOUSEION_LIBRARY_FILE_DIR is required"},
+		"missing":   {filepath.Join(t.TempDir(), "absent"), "invalid MOUSEION_LIBRARY_FILE_DIR"},
+		"a file":    {file, "not a directory"},
+		"read-only": {readOnly, "not writable"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if name == "read-only" && os.Geteuid() == 0 {
+				t.Skip("root writes to read-only directories")
+			}
+			t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
+			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+			t.Setenv("MOUSEION_LIBRARY_FILE_DIR", tc.value)
+
+			_, err := loadServerConfig()
+			require.ErrorContains(t, err, tc.want)
+
+			assert.ErrorContains(t, run(), tc.want)
+		})
 	}
 }
 
