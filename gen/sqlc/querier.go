@@ -223,6 +223,11 @@ type Querier interface {
 	// always resolve through the exact snapshot ID. Unit IDs may recur across
 	// snapshots, so the snapshot is part of every reference.
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
+	// Reading feed queries (ADR 0144). Every read is owner-scoped.
+	// The Book's current Library file, joined to its metadata for the download
+	// filename. Only a Book the feed lists has a row: a To Read Book (a Current
+	// reading or a To Read disposition) in Reading, not Classical.
+	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
 	GetCurrentReading(ctx context.Context, arg GetCurrentReadingParams) (GetCurrentReadingRow, error)
 	// Reading Journey and Primary Goal queries. Current analysis eligibility comes
 	// from the current_analysis_identity view so the identity chain is not
@@ -655,6 +660,11 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
+	// To Read Books with a current Library file, Current readings first ordered by
+	// language, then Reading's title order. Classical Books (those with a reading
+	// unit) are left out. The caller classifies To Read as the domain does: a
+	// Current reading, or a persisted To Read disposition.
+	ListToReadFeedBooks(ctx context.Context, arg ListToReadFeedBooksParams) ([]ListToReadFeedBooksRow, error)
 	// Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
 	// Document link joins to a Book. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to

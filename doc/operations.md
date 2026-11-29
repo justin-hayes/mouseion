@@ -159,6 +159,27 @@ report are recorded (ADR 0114). Italian (`it`) is recorded by the
 [passing review](reviews/idiom-review-v3-gate2-2026-11-08.md); run it with
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT=medium`, the setting that review used.
 
+## KOReader
+
+KOReader reaches Mouseion over two protocols, both under the Mouseion address
+and both using a **Device** from the Devices page ([ADR 0143](adr/0143-device-credentials-and-the-koreader-integration.md)):
+
+- **Progress sync** (`/kosync`): in KOReader choose Settings, Progress sync,
+  Custom sync server, enter the Devices page's server address, then Login with
+  the Device's username and password.
+- **Reading feed** (`/opds`): in KOReader open the search menu, OPDS catalog,
+  and add a catalog with the feed address from the Devices page's **Reading
+  feed** section and the same Device username and password (HTTP Basic). Open
+  **To Read** to browse the books that have a Library file, Current readings
+  first, and tap one to download it. The feed lists only To Read Books with a
+  current Library file pushed from Calibre; a Classical Book or a Book with no file is
+  never listed, and a wrong, revoked or Calibre library credential is refused
+  with `401`.
+
+A download streams the stored Library file unchanged and records nothing. If a
+file is listed but missing from the Library file directory, the download answers
+`404` and the server logs the missing file.
+
 ## NLP language models
 
 The running NLP service is authoritative for analysis-language availability

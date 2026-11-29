@@ -149,6 +149,16 @@ func kosyncAddress(r *http.Request) string {
 	return (&url.URL{Scheme: scheme, Host: r.Host, Path: "/kosync"}).String()
 }
 
+// opdsAddress is the Reading feed address a learner adds to KOReader's OPDS
+// catalogs: this server's host, over the scheme the request arrived on.
+func opdsAddress(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return (&url.URL{Scheme: scheme, Host: r.Host, Path: webauth.OPDSPrefix}).String()
+}
+
 func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status int, view DevicesView) {
 	u := user(r)
 	devices, err := h.services.Store.Devices.ListDevices(r.Context(), u.ID)
@@ -164,6 +174,7 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 	view.Devices = devices
 	view.CalibreLibraries = libraries
 	view.PluginVersion = webauth.CalibrePluginVersion
+	view.ReadingFeedAddress = opdsAddress(r)
 	if view.Unlinked, err = h.loadUnlinkedDocuments(r, u.ID); err != nil {
 		fail(w, err)
 		return

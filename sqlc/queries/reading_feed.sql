@@ -1,0 +1,37 @@
+-- Reading feed queries (ADR 0144). Every read is owner-scoped.
+
+-- name: GetCurrentLibraryFile :one
+-- The Book's current Library file, joined to its metadata for the download
+-- filename. Only a Book the feed lists has a row: a To Read Book (a Current
+-- reading or a To Read disposition) in Reading, not Classical.
+SELECT lf.sha256, lf.document_digest, lf.size_bytes, lf.received_at,
+       b.title, COALESCE(b.author, '')::text AS author
+  FROM library_files lf
+  JOIN books b ON b.owner_id = lf.owner_id AND b.id = lf.book_id
+  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
+  LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
+ WHERE lf.owner_id = sqlc.arg('owner') AND lf.book_id = sqlc.arg('book') AND lf.state = 'current'
+   AND (d.disposition = 'to_read' OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id))
+   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id);
+
+-- name: ListToReadFeedBooks :many
+-- To Read Books with a current Library file, Current readings first ordered by
+-- language, then Reading's title order. Classical Books (those with a reading
+-- unit) are left out. The caller classifies To Read as the domain does: a
+-- Current reading, or a persisted To Read disposition.
+SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
+       COALESCE(b.language_tag, '')::text AS language_tag,
+       lf.received_at, lf.size_bytes
+  FROM books b
+  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
+  JOIN library_files lf ON lf.owner_id = b.owner_id AND lf.book_id = b.id AND lf.state = 'current'
+  LEFT JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
+  LEFT JOIN LATERAL (
+        SELECT min(g.language) AS language FROM primary_goals g
+         WHERE g.owner_id = b.owner_id AND g.book_id = b.id
+       ) cur ON true
+ WHERE b.owner_id = sqlc.arg('owner')
+   AND (cur.language IS NOT NULL OR d.disposition = 'to_read')
+   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+ ORDER BY (cur.language IS NULL), cur.language, lower(b.title), b.title, b.id
+ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
