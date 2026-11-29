@@ -146,14 +146,15 @@ func updateCalibreBookMetadata(ctx context.Context, q *sqlcgen.Queries, owner, b
 	if err := q.PutSupportedLanguageOrIgnore(ctx, push.Language); err != nil {
 		return err
 	}
-	if err := removeIncompatibleBookGoals(ctx, q, owner, bookID, push.Language); err != nil {
-		return err
-	}
-	_, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
+	// Update first, then drop goals in another language, as UpdateBookMetadata does.
+	// A language change necessarily ends a Current reading in the old language.
+	if _, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
 		OwnerID: owner, ID: bookID, Title: push.Title, Author: push.Author,
 		LanguageState: domain.LanguageChosen, LanguageTag: textArg(push.Language),
-	})
-	return missing(err)
+	}); err != nil {
+		return missing(err)
+	}
+	return removeIncompatibleBookGoals(ctx, q, owner, bookID, push.Language)
 }
 
 // recordPushProvenance records the pushing library and time on a known Book

@@ -539,7 +539,10 @@ func TestARepeatPushRestoresARemovedBookAsToReadWithItsHistory(t *testing.T) {
 	kept, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
 	assert.Equal(t, pending.ID, kept.ID, "the Library file is untouched")
-	assert.Len(t, f.jobs.submitted, 1, "restoring submits no preparation")
+	assert.Len(t, f.jobs.submitted, 2, "a restored Book that was never prepared is prepared again")
+	var history int
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE book_id = $1`, first.BookID).Scan(&history))
+	assert.Equal(t, 1, history, "reading history survives")
 }
 
 func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
