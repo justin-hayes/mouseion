@@ -375,6 +375,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, kosyncProgressScenarios()...)
 	scenarios = append(scenarios, documentLinkScenarios()...)
 	scenarios = append(scenarios, unlinkedDocumentScenarios()...)
+	scenarios = append(scenarios, unlinkedDismissScenarios()...)
 	return append(scenarios, bookStateScenarios()...)
 }
 

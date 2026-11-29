@@ -15,6 +15,9 @@ const (
 	documentAlreadyLinked   = "That document is already linked to a Book."
 	documentNoBookChosen    = "Choose a Book to link the document to."
 	documentLinkedNoticeKey = "linked"
+
+	documentDismissedNotice    = "Document dismissed. KOReader keeps syncing it, but it no longer shows here."
+	documentDismissedNoticeKey = "dismissed"
 )
 
 var devicesRefusalCopy = map[string]string{
@@ -59,4 +62,23 @@ func (h *Handler) loadUnlinkedDocuments(r *http.Request, owner string) (Unlinked
 		return UnlinkedDocumentsView{}, err
 	}
 	return unlinkedDocumentsView(documents, books, h.now()), nil
+}
+
+// dismissUnlinkedDocument hides the learner's Unlinked document from the list.
+// The push keeps updating the stored progress; it just never links. A digest
+// nobody pushed, another learner's, a linked one and a dismissed one are not
+// found.
+func (h *Handler) dismissUnlinkedDocument(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	err := h.services.Store.UnlinkedDocuments.DismissUnlinkedDocument(r.Context(), user(r).ID, r.PathValue("digest"), h.now())
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		http.NotFound(w, r)
+	case err != nil:
+		fail(w, err)
+	default:
+		redirect(w, r, "/devices?"+url.Values{"notice": {documentDismissedNoticeKey}}.Encode())
+	}
 }

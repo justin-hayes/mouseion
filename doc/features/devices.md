@@ -132,6 +132,15 @@ newest push first, after the Devices. The section is absent when there are none.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
   in Reading, and a digest nothing was pushed for, answer not found.
+- Each row also has a **Dismiss** button (a CSRF-protected POST to
+  `/devices/documents/<digest>/dismiss`) that removes the document from the list
+  with a notice. Dismissing marks the stored row; it deletes nothing. KOReader's
+  progress sync keeps working: later pushes still update the stored progress and
+  read back, but a dismissed document is never linked automatically, even if a
+  Book that carries the digest arrives later, and later pushes create no
+  Position reports. Dismissal is one-way; there is no way to undo it. A digest
+  nothing was pushed for, another learner's, a linked one and one already
+  dismissed answer not found.
 
 ## Revoking a Device
 

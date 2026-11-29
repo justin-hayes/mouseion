@@ -536,6 +536,10 @@ func (h *postgresHarness) ListUnlinkedDocuments(owner string) ([]domain.Unlinked
 	return h.store.ListUnlinkedDocuments(h.ctx, owner)
 }
 
+func (h *postgresHarness) DismissUnlinkedDocument(owner, digest string, at time.Time) error {
+	return h.store.DismissUnlinkedDocument(h.ctx, owner, digest, at)
+}
+
 func (h *postgresHarness) LinkUnlinkedDocument(owner, digest, bookID string) error {
 	return h.store.LinkUnlinkedDocument(h.ctx, owner, digest, bookID)
 }

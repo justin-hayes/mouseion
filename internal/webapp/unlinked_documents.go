@@ -20,6 +20,10 @@ type UnlinkedDocumentStore interface {
 	// pushed or that was dismissed and a Book outside the owner's Reading;
 	// domain.ErrDocumentAlreadyLinked refuses a linked digest.
 	LinkUnlinkedDocument(ctx context.Context, owner, digest, bookID string) error
+	// DismissUnlinkedDocument hides an Unlinked document for good. A digest
+	// nobody pushed, another owner's, a linked one and a dismissed one are
+	// domain.ErrNotFound.
+	DismissUnlinkedDocument(ctx context.Context, owner, digest string, at time.Time) error
 }
 
 // shortDigestLength is how much of a Document digest names an untitled

@@ -123,6 +123,10 @@ type Querier interface {
 	// Explicit absence (ADR 0077): the entry is in the index but advertises no
 	// image, so every Book that selected it gives the selection up.
 	DemoteBookCoversForAbsentEntries(ctx context.Context, arg DemoteBookCoversForAbsentEntriesParams) ([]string, error)
+	// Dismisses the owner's pushed Document that no link joins to a Book. An
+	// unknown digest, another owner's, a linked one and one already dismissed match
+	// no row. The row stays, so pushes keep updating it and KOReader's sync works.
+	DismissKosyncDocument(ctx context.Context, arg DismissKosyncDocumentParams) (int64, error)
 	// Ends the learner's active Boost of the language as removed; nothing else changes.
 	EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error)
 	// Ends every active Boost of a Book that left Reading. A later Add leaves them
