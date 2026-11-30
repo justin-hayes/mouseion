@@ -4,7 +4,6 @@ package fixtures
 
 import (
 	"context"
-	"errors"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -65,7 +64,7 @@ func (s *Store) ResolveBookPositionAnchors(_ context.Context, owner, bookID stri
 // anchorFixtureReport is the anchor of one report, nil when it names no unit.
 func anchorFixtureReport(seeded fixtureBookText, text domain.ChapterText, report fixturePositionReport, generation int) (*fixturePositionAnchor, error) {
 	chapter, err := domain.AnchorChapter(domain.ChapterReport{Source: report.source, Digest: report.digest, Progress: report.progress}, &text)
-	if _, refused := errors.AsType[domain.ChapterRefusalError](err); refused {
+	if domain.IsChapterRefusal(err) {
 		return nil, nil //nolint:nilnil // a report naming no unit has no anchor
 	}
 	if err != nil {

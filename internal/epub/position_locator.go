@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,26 +87,26 @@ func parseXPointer(spineIndex uint64, xpointer string) (xpointerPath, bool) {
 		return xpointerPath{}, false
 	}
 	_, rest, _ := strings.Cut(strings.TrimPrefix(xpointer, "/body/DocFragment["), "]")
-	path := xpointerPath{offset: -1}
+	target := xpointerPath{offset: -1}
 	if match := offsetPattern.FindStringSubmatchIndex(rest); match != nil {
 		offset, convErr := strconv.Atoi(rest[match[2]:match[3]])
 		if convErr != nil {
 			return xpointerPath{}, false
 		}
-		path.offset, rest = offset, rest[:match[0]]
+		target.offset, rest = offset, rest[:match[0]]
 	}
 	rest = strings.TrimPrefix(rest, "/")
 	if rest == "" {
 		return xpointerPath{}, false
 	}
-	for _, raw := range strings.Split(rest, "/") {
+	for raw := range strings.SplitSeq(rest, "/") {
 		step, ok := parseStep(raw)
 		if !ok {
 			return xpointerPath{}, false
 		}
-		path.steps = append(path.steps, step)
+		target.steps = append(target.steps, step)
 	}
-	return path, true
+	return target, true
 }
 
 func parseStep(raw string) (xpointerStep, bool) {
@@ -152,7 +153,7 @@ func readSpineDocument(data []byte, spineIndex uint64) ([]byte, error) {
 	if !ok || strings.EqualFold(ref.Linear, "no") || item.MediaType != "application/xhtml+xml" || hasNavProperty(item.Properties) {
 		return nil, nil
 	}
-	name, err := resolveResourcePath(pathDir(opfPath), item.Href)
+	name, err := resolveResourcePath(path.Dir(opfPath), item.Href)
 	if err != nil || files[name] == nil {
 		return nil, nil //nolint:nilerr // an unresolvable href has no unit either
 	}
@@ -213,24 +214,24 @@ func walkSpineDocument(document []byte) (spineWalk, error) {
 }
 
 // locate resolves the path and offset to a unit offset, or unit precision.
-func (w spineWalk) locate(path xpointerPath) PositionLocation {
-	if path.offset < 0 || len(path.steps) < 2 || path.steps[len(path.steps)-1].name != "text()" {
+func (w spineWalk) locate(target xpointerPath) PositionLocation {
+	if target.offset < 0 || len(target.steps) < 2 || target.steps[len(target.steps)-1].name != "text()" {
 		return unitLocation // an element, or no character: the fallbacks' business
 	}
 	node := w.root
 	if node = child(node, xpointerStep{name: "html", index: 1}); node == nil {
 		return unitLocation
 	}
-	for _, step := range path.steps[:len(path.steps)-1] {
+	for _, step := range target.steps[:len(target.steps)-1] {
 		if node = child(node, step); node == nil {
 			return unitLocation
 		}
 	}
-	text := textChild(node, path.steps[len(path.steps)-1])
+	text := textChild(node, target.steps[len(target.steps)-1])
 	if text == nil {
 		return unitLocation
 	}
-	return w.locateCharacter(text, path.offset)
+	return w.locateCharacter(text, target.offset)
 }
 
 // child is the element child the step names. An omitted index is only valid for
@@ -327,13 +328,6 @@ func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
 		return unitLocation
 	}
 	return PositionLocation{Offset: unit, Precision: domain.PositionPrecisionExact}
-}
-
-func pathDir(name string) string {
-	if i := strings.LastIndexByte(name, '/'); i >= 0 {
-		return name[:i]
-	}
-	return "."
 }
 
 // PlacePosition is LocatePosition followed by the choice of the unit's sentence

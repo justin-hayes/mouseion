@@ -37,28 +37,27 @@ func ResolveBookPositionAnchors(ctx context.Context, pool *pgxpool.Pool, owner, 
 		if err != nil {
 			return err
 		}
-		var anchors []sqlcgen.PutPositionAnchorParams
-		for _, report := range reports {
-			anchor, anchored, err := anchoring.anchor(ctx, report)
-			if err != nil {
-				return err
-			}
-			if anchored {
-				anchor.Owner, anchor.Book, anchor.ResolvedAt = owner, bookID, now
-				anchors = append(anchors, anchor)
-			}
+		anchors, err := anchoring.anchorAll(ctx, reports, owner, bookID, now)
+		if err != nil {
+			return err
 		}
-		again, _, err := currentAnalysisForLookups(ctx, q, owner, bookID)
-		if err != nil || again.AnalysisRunID != current.AnalysisRunID {
-			return err // the analysis changed while this ran: its own run follows
-		}
-		for _, anchor := range anchors {
-			if _, err := q.PutPositionAnchor(ctx, anchor); err != nil {
-				return fmt.Errorf("store a position anchor: %w", err)
-			}
-		}
-		return nil
+		return storeAnchorsIfCurrent(ctx, q, owner, bookID, current.AnalysisRunID, anchors)
 	})
+}
+
+// storeAnchorsIfCurrent stores the anchors unless the Book's analysis changed
+// since they were made: the new analysis queues its own run.
+func storeAnchorsIfCurrent(ctx context.Context, q *sqlcgen.Queries, owner, bookID, analysisRun string, anchors []sqlcgen.PutPositionAnchorParams) error {
+	again, _, err := currentAnalysisForLookups(ctx, q, owner, bookID)
+	if err != nil || again.AnalysisRunID != analysisRun {
+		return err
+	}
+	for _, anchor := range anchors {
+		if _, err := q.PutPositionAnchor(ctx, anchor); err != nil {
+			return fmt.Errorf("store a position anchor: %w", err)
+		}
+	}
+	return nil
 }
 
 // PositionPlacer places an xpointer in a unit's text: the offset and sentence for
@@ -105,11 +104,28 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 	}, nil
 }
 
+// anchorAll is the anchors of the reports that name a unit, each stamped with its
+// Book and the time.
+func (a *positionAnchoring) anchorAll(ctx context.Context, reports []sqlcgen.ListBookReportsToAnchorRow, owner, bookID string, now time.Time) ([]sqlcgen.PutPositionAnchorParams, error) {
+	var anchors []sqlcgen.PutPositionAnchorParams
+	for _, report := range reports {
+		anchor, anchored, err := a.anchor(ctx, report)
+		if err != nil {
+			return nil, err
+		}
+		if anchored {
+			anchor.Owner, anchor.Book, anchor.ResolvedAt = owner, bookID, now
+			anchors = append(anchors, anchor)
+		}
+	}
+	return anchors, nil
+}
+
 // anchor is the anchor of one report, and false when the report names no unit.
 // The report's own fields are left to the caller.
 func (a *positionAnchoring) anchor(ctx context.Context, report sqlcgen.ListBookReportsToAnchorRow) (sqlcgen.PutPositionAnchorParams, bool, error) {
 	chapter, err := domain.AnchorChapter(domain.ChapterReport{Source: domain.PositionSourceProgressSync, Digest: report.DocumentDigest, Progress: report.Progress}, &a.text)
-	if _, refused := errors.AsType[domain.ChapterRefusalError](err); refused {
+	if domain.IsChapterRefusal(err) {
 		return sqlcgen.PutPositionAnchorParams{}, false, nil
 	}
 	if err != nil {

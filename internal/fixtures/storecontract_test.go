@@ -41,6 +41,7 @@ func (h *contractHarness) Owner() string      { return contractOwner }
 func (h *contractHarness) OtherOwner() string { return otherLearnerID }
 
 func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontract.BookSeed) string {
+	t.Helper()
 	h.books++
 	bookID := fmt.Sprintf("contract-book-%d", h.books)
 	language := seed.Language

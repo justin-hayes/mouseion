@@ -19,7 +19,7 @@ func probeUnits(t *testing.T) (map[int]ExtractedUnit, []byte) {
 	require.NoError(t, err)
 	units := map[int]ExtractedUnit{}
 	for _, unit := range book.ExtractedUnits.Units {
-		units[int(unit.SpineIndex)+1] = unit
+		units[int(unit.SpineIndex)+1] = unit //nolint:gosec // a fixture's small spine index
 	}
 	return units, data
 }
@@ -34,11 +34,11 @@ func locateProbe(t *testing.T, data []byte, unit ExtractedUnit, xpointer string)
 // runeIndex is the code-point offset of the first occurrence of needle in text,
 // or -1.
 func runeIndex(text, needle string) int {
-	byteIndex := strings.Index(text, needle)
-	if byteIndex < 0 {
+	before, _, found := strings.Cut(text, needle)
+	if !found {
 		return -1
 	}
-	return len([]rune(text[:byteIndex]))
+	return len([]rune(before))
 }
 
 // Expected offsets here are worked out by hand from the fixture's unit text, in
@@ -142,7 +142,7 @@ func TestLocatePositionSoftHyphenAndNoBreakSpaceCountAsCharacters(t *testing.T) 
 	units, data := probeUnits(t)
 	unit := units[2]
 	text := []rune(unit.Text)
-	hyphen := runeIndex(unit.Text, "war­")
+	hyphen := runeIndex(unit.Text, "war\u00ad")
 	require.Positive(t, hyphen)
 	// "[P7] Meine Töchter sollen dich war" is 34 characters; the soft hyphen is the 35th.
 	location := locateProbe(t, data, unit, "/body/DocFragment[2]/body/p[3]/text()[1].34")

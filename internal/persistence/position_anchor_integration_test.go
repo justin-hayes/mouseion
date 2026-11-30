@@ -35,7 +35,8 @@ type anchorFixture struct {
 
 func newAnchorFixture(t *testing.T) *anchorFixture {
 	t.Helper()
-	h := newPostgresHarness(t).(*postgresHarness)
+	h, ok := newPostgresHarness(t).(*postgresHarness)
+	require.True(t, ok)
 	h.store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
 	book := h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
 	return &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), book: book, at: time.Now().UTC().Add(-time.Hour)}
