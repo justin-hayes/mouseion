@@ -123,8 +123,8 @@ func AnchorChapter(report ChapterReport, text *ChapterText) (ChapterAnchor, erro
 // IsChapterRefusal reports whether err is a ChapterRefusalError, the stable
 // reason a report has no chapter, as opposed to a failure.
 func IsChapterRefusal(err error) bool {
-	_, refused := errors.AsType[ChapterRefusalError](err) //nolint:errcheck // refused reports the match
-	return refused
+	refusal, refused := errors.AsType[ChapterRefusalError](err)
+	return refused && refusal != ""
 }
 
 // SetPositionChapter records what AnchorChapter returned on the position: the

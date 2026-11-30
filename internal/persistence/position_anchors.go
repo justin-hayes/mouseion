@@ -204,7 +204,7 @@ func positionAnchorRevision(pending, latest int64, analysisRun string) string {
 }
 
 // BookPositionAnchorTargetTx is the Book's anchoring target in the caller's
-// transaction, and whether it has reports to anchor against its current analysis.
+// transaction, and whether it has reports to anchor.
 func BookPositionAnchorTargetTx(ctx context.Context, tx pgx.Tx, owner, bookID string) (PositionAnchorTarget, bool, error) {
 	row, err := sqlcgen.New(tx).CountBookReportsToAnchor(ctx, sqlcgen.CountBookReportsToAnchorParams{Owner: owner, Book: bookID})
 	if err != nil {
@@ -217,7 +217,7 @@ func BookPositionAnchorTargetTx(ctx context.Context, tx pgx.Tx, owner, bookID st
 }
 
 // ListBooksWithReportsToAnchor lists every Book with a Position report that has
-// no anchor against the Book's current analysis.
+// no anchor.
 func ListBooksWithReportsToAnchor(ctx context.Context, pool *pgxpool.Pool) ([]PositionAnchorTarget, error) {
 	rows, err := sqlcgen.New(pool).ListBooksWithReportsToAnchor(ctx)
 	if err != nil {

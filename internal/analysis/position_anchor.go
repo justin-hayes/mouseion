@@ -79,7 +79,7 @@ func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string
 }
 
 // EnqueueMissingPositionAnchors queues the anchoring of every Book with a report
-// that has no anchor against its current analysis. It catches up what no hook
+// that has no anchor. It catches up what no hook
 // queued: an enqueue lost to a crash, or reports that arrived before the Book was
 // analysed. Repeating it is safe.
 func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) (err error) {
