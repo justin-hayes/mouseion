@@ -248,6 +248,7 @@ func TestLocatePositionFallsBackToTheNearestElement(t *testing.T) {
 		{"an offset past the node", "/body/DocFragment[2]/body/p[3]/text()[1].999", runeIndex(text, "[P7]")},
 		{"a renamed element: the paragraph is kept", "/body/DocFragment[2]/body/p[3]/blink/text().0", runeIndex(text, "[P7]")},
 		{"a path past the end: the deepest element found", "/body/DocFragment[2]/body/p[1]/span[9]/text().0", runeIndex(text, "[P1]")},
+		{"the body alone", "/body/DocFragment[2]/body", 0},
 		{"a paragraph past the last", "/body/DocFragment[2]/body/p[99]/text().0", 0},
 		{"a wrong omitted index, where several siblings share the name", "/body/DocFragment[2]/body/p/text().0", 0},
 		{"an element with no text of its own starts where its first child does", "/body/DocFragment[2]/body/ul", runeIndex(text, "[P5]")},

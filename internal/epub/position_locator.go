@@ -225,7 +225,7 @@ var crengineWrappers = map[string]bool{"autoboxing": true, "floatbox": true, "in
 // elements (unwrapped); the deepest element of the path that the document has,
 // at the start of its text (element). It is unit precision when none does.
 func (w spineWalk) locate(target xpointerPath) PositionLocation {
-	if len(target.steps) < 2 {
+	if len(target.steps) == 0 {
 		return unitLocation
 	}
 	if location := w.locateSteps(target.steps, target.offset); location.Precision == domain.PositionPrecisionExact {
@@ -414,7 +414,7 @@ func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
 }
 
 // PlacePosition is LocatePosition followed by the choice of the unit's sentence
-// at the located offset. A position that is not exact, a unit with no sentences
+// at the located offset. A position placed at unit precision, a unit with no sentences
 // and a revision that cannot be read as an EPUB at all each keep unit precision,
 // so one unreadable file never keeps its reports from anchoring to a chapter.
 func PlacePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error) {

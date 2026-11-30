@@ -176,7 +176,7 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
     content (`autoBoxing`, `floatBox`, `inlineBox`, `rubyBox`, `pseudoElem`)
     are removed from it. The character maps as for exact. Newer KOReader
     versions write none of them, so this is the rarer case.
-  - **element**: the path or offset does not match, but its first elements do.
+  - **element**: the path names an element only, or its path or offset does not match but its first elements do.
     The position is the start of the text of the deepest element the file has
     on the path: the first character any text below it emits, so a `div`
     that opens with a paragraph starts where the paragraph does. An element
