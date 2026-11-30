@@ -189,7 +189,7 @@ func openContainer(r io.ReaderAt, size int64) (map[string]*zip.File, error) {
 	if err != nil {
 		return nil, invalid("read mimetype file", err)
 	}
-	if strings.TrimSpace(string(value)) != mediaType {
+	if len(value) > maxMimetypeBytes || strings.TrimSpace(string(value)) != mediaType {
 		return nil, invalid("mimetype is not "+mediaType, nil)
 	}
 	return files, nil
@@ -593,7 +593,7 @@ func readMimetype(f *zip.File) (data []byte, err error) {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, r.Close()) }()
-	return io.ReadAll(io.LimitReader(r, maxMimetypeBytes))
+	return io.ReadAll(io.LimitReader(r, maxMimetypeBytes+1))
 }
 
 func readFile(f *zip.File) (data []byte, err error) {
