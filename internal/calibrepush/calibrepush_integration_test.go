@@ -37,6 +37,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
+	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1235,4 +1236,36 @@ func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
 	var answer pushAnswer
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&answer))
 	assert.Equal(t, "file_too_large", answer.Reason)
+}
+
+// A Book added from a Calibre-Web entry before the Calibre book aliases
+// existed is converted by migration 105; the next push reaches it, takes over
+// its metadata and records provenance, and creates no second Book.
+func TestAPushReachesABookConvertedByTheCalibreAliasMigration(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	script, err := migrations.FS.ReadFile("000105_calibre_book_aliases_from_catalogue_uuids.up.sql")
+	require.NoError(t, err)
+	_, err = f.store.Pool().Exec(ctx, string(script))
+	require.NoError(t, err)
+	calibre, books := f.aliasCount(t)
+	require.Equal(t, 1, calibre, "the migration added the alias")
+	_, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	require.False(t, pushed, "the converted Book is not marked pushed")
+
+	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+
+	assert.Equal(t, bookID, answer.BookID)
+	calibre, booksAfter := f.aliasCount(t)
+	assert.Equal(t, 1, calibre)
+	assert.Equal(t, books, booksAfter, "no duplicate Book")
+	provenance, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.True(t, pushed)
+	assert.NotEmpty(t, provenance.LibraryName)
+	book, err := f.store.GetBook(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.Equal(t, "Faust", book.Title, "Calibre's metadata is the Book's")
 }
