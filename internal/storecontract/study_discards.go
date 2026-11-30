@@ -206,7 +206,7 @@ func studyDiscardScenarios() []Scenario {
 			other := introducedStudyWord(t, h, owner, studyNoun("hund"))
 			grade := domain.StudyGradeRecord{ProgressID: other.ID, ExpectedReps: other.Memory.Reps, Grade: domain.StudyGradeGotIt, ReviewedAt: studyReportDay.Add(2 * time.Hour), StudyDay: "2026-11-25", After: other.Memory}
 			require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, grade))
-			require.ErrorIs(t, discards.UndoStudyDiscard(owner, discard.ID), domain.ErrStudyStale, "a review was graded since")
+			require.ErrorIs(t, discards.UndoStudyDiscard(owner, discard.ID), domain.ErrStudyStale, "another word was taken and graded since")
 			_, undoable, err := discards.StudyDiscardUndoable(owner, discard.ID)
 			require.NoError(t, err)
 			assert.False(t, undoable)
