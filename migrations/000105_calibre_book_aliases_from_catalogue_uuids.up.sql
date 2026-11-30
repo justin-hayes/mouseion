@@ -31,7 +31,9 @@
 --   * every other catalog-entry alias: not urn:uuid:<uuid>, or not in the
 --     source_identifier namespace, since no push could ever match it.
 -- A Book that already has the Calibre book alias for its UUID is left as it is
--- and not reported, so a rerun is quiet.
+-- and not reported, even when another Book names the same UUID (that other
+-- Book is then reported as skipped). A rerun inserts nothing; it reports the
+-- skipped aliases again.
 --
 -- Ownership: Justin (the operator) runs it with the release and watches the
 -- server's migration log; it applies at startup, in the release's one
@@ -90,13 +92,19 @@ BEGIN
            CASE
                WHEN c.uuid IS NULL THEN 'not urn:uuid:<uuid>'
                WHEN (SELECT count(DISTINCT o.book_id) FROM calibre_alias_catalogue o
-                      WHERE o.owner_id = c.owner_id AND o.uuid = c.uuid) > 1 THEN 'UUID names more than one Book'
+                      WHERE o.owner_id = c.owner_id AND o.uuid = c.uuid
+                        AND NOT EXISTS (SELECT 1 FROM public.book_aliases h
+                                         WHERE h.owner_id = o.owner_id AND h.book_id = o.book_id
+                                           AND h.alias_type = 'calibre_book' AND h.value = o.uuid)) > 1 THEN 'UUID names more than one Book'
                ELSE 'Calibre book alias belongs to another Book'
            END AS reason
       FROM calibre_alias_catalogue c
      WHERE c.uuid IS NULL
         OR (SELECT count(DISTINCT o.book_id) FROM calibre_alias_catalogue o
-             WHERE o.owner_id = c.owner_id AND o.uuid = c.uuid) > 1
+             WHERE o.owner_id = c.owner_id AND o.uuid = c.uuid
+               AND NOT EXISTS (SELECT 1 FROM public.book_aliases h
+                                WHERE h.owner_id = o.owner_id AND h.book_id = o.book_id
+                                  AND h.alias_type = 'calibre_book' AND h.value = o.uuid)) > 1
         OR EXISTS (SELECT 1 FROM public.book_aliases x
                     WHERE x.owner_id = c.owner_id AND x.book_id <> c.book_id AND x.value = c.uuid
                       AND (x.alias_type = 'calibre_book' OR (x.namespace = 'calibre_uuid' AND x.connection_id IS NULL)));
