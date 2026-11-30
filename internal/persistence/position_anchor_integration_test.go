@@ -1,0 +1,187 @@
+//go:build integration
+
+package persistence_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/analysis"
+	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/storecontract"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/riverqueue/river"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// anchorDigest is the Document digest the probe Book's revision carries.
+const anchorDigest = "0123456789abcdef0123456789abcdef"
+
+// anchorStop is the xpointer the device saved at the end of the KOReader capture.
+const anchorStop = "/body/DocFragment[2]/body/p[3]/text()[1].15"
+
+type anchorFixture struct {
+	h      *postgresHarness
+	owner  string
+	device string
+	book   string
+	at     time.Time
+}
+
+func newAnchorFixture(t *testing.T) *anchorFixture {
+	t.Helper()
+	h := newPostgresHarness(t).(*postgresHarness)
+	h.store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
+	book := h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
+	return &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), book: book, at: time.Now().UTC().Add(-time.Hour)}
+}
+
+func (f *anchorFixture) push(t *testing.T, progress string, at time.Time) {
+	t.Helper()
+	require.NoError(t, f.h.store.RecordKosyncPush(f.h.ctx, f.owner, f.device, domain.KosyncPush{Document: anchorDigest, Progress: progress, Percentage: 0.4, Device: "Palma", DeviceID: "palma-1"}, at))
+}
+
+func (f *anchorFixture) jobs(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND state IN ('available','pending','scheduled','retryable','running') AND args->>'book_id'=$2`, (analysis.PositionAnchorArgs{}).Kind(), f.book).Scan(&n))
+	return n
+}
+
+func (f *anchorFixture) work(t *testing.T, owner, book string) {
+	t.Helper()
+	job := &river.Job[analysis.PositionAnchorArgs]{Args: analysis.PositionAnchorArgs{OwnerID: owner, BookID: book}}
+	require.NoError(t, (&analysis.PositionAnchorWorker{Pool: f.h.store.Pool()}).Work(f.h.ctx, job))
+}
+
+func (f *anchorFixture) anchors(t *testing.T, owner, book string) int {
+	t.Helper()
+	count, err := f.h.PositionAnchorCount(owner, book)
+	require.NoError(t, err)
+	return count
+}
+
+func (f *anchorFixture) sentence(t *testing.T) *domain.PositionSentence {
+	t.Helper()
+	detail, err := f.h.store.GetBookDetailWithChapter(f.h.ctx, f.owner, f.book)
+	require.NoError(t, err)
+	require.NotNil(t, detail.ReadingPosition)
+	return detail.ReadingPosition.Sentence
+}
+
+func TestAPushQueuesTheAnchoringAndTheJobThenQuotesTheSentenceOnBookDetail(t *testing.T) {
+	f := newAnchorFixture(t)
+
+	f.push(t, anchorStop, f.at)
+
+	assert.Equal(t, 1, f.jobs(t), "the push queued the Book's anchoring")
+	var queue string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT queue FROM river_job WHERE kind=$1`, (analysis.PositionAnchorArgs{}).Kind()).Scan(&queue))
+	assert.Equal(t, analysis.PositionAnchorQueue, queue)
+	assert.Zero(t, f.anchors(t, f.owner, f.book), "the push returned before anything was located")
+	assert.Nil(t, f.sentence(t), "until the job has run, Book detail shows only the chapter")
+
+	f.work(t, f.owner, f.book)
+
+	sentence := f.sentence(t)
+	require.NotNil(t, sentence)
+	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
+}
+
+func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, anchorStop, f.at)
+
+	f.work(t, f.owner, f.book)
+	first := f.sentence(t)
+	f.work(t, f.owner, f.book)
+	f.work(t, f.owner, f.book)
+
+	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
+	assert.Equal(t, first, f.sentence(t))
+	f.push(t, anchorStop, f.at.Add(time.Hour))
+	assert.Equal(t, 2, f.jobs(t), "a report that arrives later queues its own job, since the waiting one may have listed its reports already")
+	f.work(t, f.owner, f.book)
+	assert.Equal(t, 2, f.anchors(t, f.owner, f.book), "and anchors without touching the first report's anchor")
+}
+
+func TestAPushThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
+
+	require.Error(t, f.h.store.RecordKosyncPush(f.h.ctx, f.owner, f.device, domain.KosyncPush{Document: anchorDigest, Progress: anchorStop, Percentage: 0.4, Device: "Palma", DeviceID: "palma-1"}, f.at))
+
+	assert.Zero(t, f.h.PositionReportCount(t, f.owner, f.book), "the report and its job are one transaction")
+}
+
+func TestUnlinkingTheDigestDeletesTheAnchorsOfItsReports(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, anchorStop, f.at)
+	f.work(t, f.owner, f.book)
+	require.Equal(t, 1, f.anchors(t, f.owner, f.book))
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest=$2`, f.owner, anchorDigest)
+	require.NoError(t, err)
+
+	require.NoError(t, f.h.store.UnlinkDocument(f.h.ctx, f.owner, f.book, anchorDigest))
+
+	assert.Zero(t, f.anchors(t, f.owner, f.book))
+}
+
+func TestThinningAReportDeletesItsAnchor(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, "/body/DocFragment[1]/body/p[2]/text().0", f.at)
+	f.work(t, f.owner, f.book)
+	require.Equal(t, 1, f.anchors(t, f.owner, f.book))
+
+	f.push(t, anchorStop, f.at.Add(time.Minute)) // within five minutes: replaces the report
+
+	assert.Equal(t, 1, f.h.PositionReportCount(t, f.owner, f.book))
+	assert.Zero(t, f.anchors(t, f.owner, f.book))
+}
+
+func TestAnchoringNeverReachesAnotherOwnersBook(t *testing.T) {
+	f := newAnchorFixture(t)
+	h := f.h
+	otherBook := h.SeedBook(t, h.other, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
+	otherDevice := h.SeedDevice(t, h.other, "Kindle")
+	f.push(t, anchorStop, f.at)
+	require.NoError(t, h.store.RecordKosyncPush(h.ctx, h.other, otherDevice, domain.KosyncPush{Document: anchorDigest, Progress: "/body/DocFragment[1]/body/h1/text().0", Percentage: 0.1, Device: "Kindle", DeviceID: "k"}, f.at))
+
+	f.work(t, h.other, f.book)    // the other owner naming this owner's Book
+	f.work(t, f.owner, otherBook) // and the reverse
+	assert.Zero(t, f.anchors(t, f.owner, f.book))
+	assert.Zero(t, f.anchors(t, h.other, otherBook))
+
+	f.work(t, f.owner, f.book)
+	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
+	assert.Zero(t, f.anchors(t, h.other, otherBook), "the other owner's report is theirs to anchor")
+	detail, err := h.store.GetBookDetailWithChapter(h.ctx, h.other, otherBook)
+	require.NoError(t, err)
+	assert.Nil(t, detail.ReadingPosition.Sentence)
+}
+
+func TestMissingPositionAnchorsAreQueuedAtStartup(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.h.store.SetPositionAnchorEnqueuer(nil)
+	f.push(t, anchorStop, f.at)
+	require.Zero(t, f.jobs(t))
+	service := analysis.NewService(f.h.store.Pool(), mustAnalysisClient(t, f.h))
+
+	require.NoError(t, service.EnqueueMissingPositionAnchors(f.h.ctx))
+	require.NoError(t, service.EnqueueMissingPositionAnchors(f.h.ctx))
+
+	assert.Equal(t, 1, f.jobs(t), "a Book with an unanchored report is queued once")
+}
+
+func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] {
+	t.Helper()
+	client, err := analysis.NewClient(h.store.Pool(), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	require.NoError(t, err)
+	return client
+}
