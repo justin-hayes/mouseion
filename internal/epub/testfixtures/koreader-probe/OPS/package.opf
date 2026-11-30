@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="de">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:mouseion:koreader-probe</dc:identifier>
+    <dc:title>Erlkönig-Probe</dc:title>
+    <dc:language>de</dc:language>
+  </metadata>
+  <manifest>
+    <item id="nav" href="Navigation/nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="titel" href="Text/titel.xhtml" media-type="application/xhtml+xml"/>
+    <item id="kapitel-eins" href="Text/kapitel-eins.xhtml" media-type="application/xhtml+xml"/>
+    <item id="anmerkungen" href="Text/anmerkungen.xhtml" media-type="application/xhtml+xml"/>
+    <item id="kapitel-zwei" href="Text/kapitel-zwei.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="titel"/>
+    <itemref idref="kapitel-eins"/>
+    <itemref idref="anmerkungen" linear="no"/>
+    <itemref idref="kapitel-zwei"/>
+  </spine>
+</package>

@@ -1,0 +1,13 @@
+{
+  "source": "Johann Wolfgang von Goethe, Erlkönig (before 1782), wikitext of https://de.wikisource.org/wiki/Erlk%C3%B6nig (Goethes Werke, Erster Band, S. 104)",
+  "retrieved": "2026-11-30",
+  "source_sha256": "b44701a397ec6de6297effe2d4edf4d92196609558cb2484b6e9fe1f38a36c71",
+  "package_prefix": "OPS/",
+  "note": "Public domain (Goethe died 1832). Only poem lines are used; the wiki header and templates are not committed. Structure is hand-authored to exercise crengine's DOM: spans, br line groups, nested divs, text mixed with block children, list, table, entities, a soft hyphen, a non-linear spine item and a navigation document. The [P0]-[P11] capture markers, the 'Danach spricht der Erlkönig.' line, the table headers and the Anmerkungen line are hand-written. Some lines are reordered and joined to build the markup cases.",
+  "excerpts": [
+    {"path": "OPS/Text/titel.xhtml", "source_lines": "title", "purpose": "title page; marker P0"},
+    {"path": "OPS/Text/kapitel-eins.xhtml", "source_lines": "1-28", "purpose": "markers P1-P8: inline spans, br group, nested divs with text mixed with a block child, double br, list, table, entities, soft hyphen, long paragraph"},
+    {"path": "OPS/Text/anmerkungen.xhtml", "source_lines": "SONSTIGES field", "purpose": "non-linear spine item; marker P9"},
+    {"path": "OPS/Text/kapitel-zwei.xhtml", "source_lines": "25-32", "purpose": "second linear chapter; markers P10-P11 for a mid-chapter last_xpointer"}
+  ]
+}
