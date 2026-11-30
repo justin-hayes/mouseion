@@ -833,9 +833,9 @@ device credential and never the learner's password.
 _Avoid_: client, token, app password.
 
 **Reading feed**:
-The OPDS catalog Mouseion offers the learner's Devices: the To Read Books, the
-Current reading first, and the Read Books in Reading that have a Library file.
-A Book removed from Reading leaves it; the copy on the Device stays.
+The OPDS catalog Mouseion offers the learner's Devices: one list of every Book
+in Reading that has a Library file, whatever its disposition, which a Device
+can sync. A Book removed from Reading leaves it; the copy on the Device stays.
 _Avoid_: Catalog (where the learner finds texts), OPDS connection, library.
 
 **Lookup**:
