@@ -212,6 +212,10 @@ func TestPublishingAnAnalysisQueuesTheResolutionOfHighlightsThatArrivedFirst(t *
 	f := newHighlightFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
+	// The job runs before any analysis exists and records that.
+	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	_, reason, _ := f.highlightState(t)
+	require.Equal(t, "no_analysis", reason)
 	_, err = f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
 	require.NoError(t, err)
 	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
