@@ -11,7 +11,7 @@ import (
 
 // registerDocuments sends a batch of documents without Lookups, as the plugin
 // registers a document it has not sent a Lookup for yet.
-func registerDocuments(t *testing.T, h Harness, owner, device string, at time.Time, documents ...domain.LookupDocument) {
+func registerDocuments(t *testing.T, h Harness, owner, device string, at time.Time, documents ...domain.PluginDocument) {
 	t.Helper()
 	_, err := h.Lookups().RecordLookups(owner, device, domain.LookupBatch{Documents: documents}, at)
 	require.NoError(t, err)
@@ -21,7 +21,7 @@ func registerDocuments(t *testing.T, h Harness, owner, device string, at time.Ti
 // without a push: it is Unlinked with no position, kosync has no progress for
 // it, and linking it reports no position.
 func pluginDocumentScenarios() []Scenario {
-	document := domain.LookupDocument{Digest: kosyncDigest, Title: "Der Titel", Authors: "A. Writer"}
+	document := domain.PluginDocument{Digest: kosyncDigest, Title: "Der Titel", Authors: "A. Writer"}
 	return []Scenario{{
 		Name: "a document only the plugin registered is Unlinked with its title, no position and no kosync progress",
 		Run: func(t *testing.T, h Harness) {
@@ -66,7 +66,7 @@ func pluginDocumentScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.InDelta(t, 0.5, progress.Percentage, 1e-9)
 
-			later := domain.LookupDocument{Digest: kosyncDigest, Title: "Anderer Titel"}
+			later := domain.PluginDocument{Digest: kosyncDigest, Title: "Anderer Titel"}
 			registerDocuments(t, h, owner, device, positionEpoch.Add(2*time.Hour), later)
 			documents, err = h.Unlinked().ListUnlinkedDocuments(owner)
 			require.NoError(t, err)
@@ -98,12 +98,12 @@ func pluginDocumentScenarios() []Scenario {
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			carrier, dismissedBook := seedBook(t, h, BookSeed{}), seedBook(t, h, BookSeed{})
 			const dismissed = "11111111111111111111111111111111"
-			registerDocuments(t, h, owner, device, positionEpoch, domain.LookupDocument{Digest: dismissed, Title: "Weg"})
+			registerDocuments(t, h, owner, device, positionEpoch, domain.PluginDocument{Digest: dismissed, Title: "Weg"})
 			h.Seeds().SeedDismissedDocument(t, owner, dismissed)
 			h.Seeds().SeedBookDocumentDigest(t, owner, carrier, kosyncDigest)
 			h.Seeds().SeedBookDocumentDigest(t, owner, dismissedBook, dismissed)
 
-			registerDocuments(t, h, owner, device, positionEpoch, document, domain.LookupDocument{Digest: dismissed, Title: "Weg"})
+			registerDocuments(t, h, owner, device, positionEpoch, document, domain.PluginDocument{Digest: dismissed, Title: "Weg"})
 
 			links := documentLinks(t, h, owner, carrier)
 			require.Len(t, links, 1)

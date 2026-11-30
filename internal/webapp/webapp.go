@@ -199,6 +199,8 @@ type StoreDependencies struct {
 	PushProvenance   BookPushProvenanceStore
 	// Lookups lists the Lookups of a Book's linked digests on Book detail.
 	Lookups BookLookupsStore
+	// Highlights lists the Highlights of a Book's linked digests on Book detail.
+	Highlights BookHighlightsStore
 	// ReadingTime reads a Book's Reading time from its linked digests' Page
 	// visits on Book detail.
 	ReadingTime BookReadingTimeStore

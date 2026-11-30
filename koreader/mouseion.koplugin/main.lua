@@ -1,6 +1,8 @@
 local Backfill = require("mouseion_backfill")
 local Batch = require("mouseion_batch")
 local Client = require("mouseion_client")
+local Highlights = require("mouseion_highlights")
+local HighlightsBackfill = require("mouseion_highlights_backfill")
 local Limits = require("mouseion_limits")
 local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
@@ -24,6 +26,9 @@ local Mouseion = WidgetContainer:extend{
 local BATCH_SIZE = 50
 --- Seconds after the last lookup before the queue is sent: the reader is idle.
 local IDLE_SECONDS = 5
+--- Highlights go out in batches of this many events, so a batch of long
+--- passages stays within the server's body cap.
+local HIGHLIGHT_BATCH_SIZE = 25
 --- Page visits go out in batches of this many.
 local STATISTICS_BATCH_SIZE = 500
 
@@ -59,7 +64,7 @@ function Mouseion:addToMainMenu(menu_items)
             },
             {
                 text_func = function()
-                    local waiting = string.format(_("Lookups waiting: %d"), self.queue:count())
+                    local waiting = string.format(_("Waiting to send: %d"), self.queue:count())
                     if self.auth_refused then
                         return waiting .. _(" (username or password refused)")
                     end
@@ -144,6 +149,7 @@ function Mouseion:testConnection()
         self.update_check:recordCheck()
         self:announceUpdate(expected)
         self:backfillEarlierWords()
+        self:backfillHighlights()
         self:startStatisticsCursor()
     end
 end
@@ -167,6 +173,7 @@ function Mouseion:checkForUpdate()
     if outcome == Client.OK then
         self:announceUpdate(expected)
         self:backfillEarlierWords()
+        self:backfillHighlights()
         self:startStatisticsCursor()
     end
 end
@@ -202,6 +209,68 @@ function Mouseion:backfillEarlierWords()
     end)
     if not ok then
         require("logger").warn("Mouseion: could not backfill earlier words")
+    end
+end
+
+--- The setting that records the Highlights backfill as done for this server and
+--- username.
+function Mouseion:highlightsBackfillKey()
+    return "highlights_backfill_done:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- On the first successful connection for a server and username, queues the
+--- Highlights in the settings files of the EPUBs KOReader remembers, once. The
+--- files are read as data, never run, one book per scheduled tick so the reader
+--- stays responsive; the once-only flag is recorded when every book is done.
+--- Never raises.
+function Mouseion:backfillHighlights()
+    if self.highlights_backfilling then
+        return
+    end
+    local ok = pcall(function()
+        local key = self:highlightsBackfillKey()
+        if self.settings:readNumber(key) then
+            return
+        end
+        local files = HighlightsBackfill.books()
+        if not files then
+            return
+        end
+        self.highlights_backfilling = true
+        local seen, index = {}, 0
+        local function step()
+            local step_ok = pcall(function()
+                index = index + 1
+                local snapshot = self.settings:readTable(self:highlightsKey()) or {}
+                local refused = self.settings:readTable(self:highlightsRefusedKey()) or {}
+                local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
+                local events = HighlightsBackfill.bookHighlights(files[index], snapshot, queued, seen, refused)
+                -- The Highlights are in the persisted queue now; the server upserts by key.
+                if #events > 0 then
+                    self.queue:pushAll(events)
+                    self:scheduleFlush()
+                end
+            end)
+            if not step_ok then
+                require("logger").warn("Mouseion: could not backfill earlier Highlights")
+            end
+            if index < #files then
+                UIManager:scheduleIn(0, step)
+            else
+                self.highlights_backfilling = false
+                self.settings:saveNumber(key, 1)
+            end
+        end
+        if #files == 0 then
+            self.highlights_backfilling = false
+            self.settings:saveNumber(key, 1)
+        else
+            UIManager:scheduleIn(0, step)
+        end
+    end)
+    if not ok then
+        self.highlights_backfilling = false
+        require("logger").warn("Mouseion: could not backfill earlier Highlights")
     end
 end
 
@@ -273,15 +342,78 @@ function Mouseion:captureLookup(word)
     local selected = highlight and highlight.selected_text
     local props = self.ui.doc_props or {}
     return {
+        kind = "lookup",
         digest = digest,
         word = clip(word, Limits.WORD),
         selection = clip(selected and selected.text or "", Limits.SELECTION),
         context_before = clip(before or "", Limits.CONTEXT),
         context_after = clip(after or "", Limits.CONTEXT),
         looked_up_at = self.now(),
-        title = props.display_title or props.title or "",
-        authors = props.authors or "",
+        title = clip(props.display_title or props.title or "", Limits.TITLE),
+        authors = clip(props.authors or "", Limits.TITLE),
     }
+end
+
+--- The Highlight events a document's annotations make (an upsert for each new
+--- or changed one, a delete for each one gone), or nil when the open
+--- document is not an EPUB with a partial MD5 in its settings.
+function Mouseion:captureHighlights()
+    local document = self.ui.document
+    local file = document and document.file
+    if type(file) ~= "string" or not file:lower():match("%.epub$") then
+        return nil
+    end
+    local digest = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
+    if type(digest) ~= "string" or digest == "" then
+        return nil
+    end
+    local props = self.ui.doc_props or {}
+    local info = { digest = digest, title = props.display_title or props.title or "", authors = props.authors or "" }
+    local annotations = self.ui.annotation and self.ui.annotation.annotations
+    local snapshot = (self.settings:readTable(self:highlightsKey()) or {})[digest]
+    local refused = (self.settings:readTable(self:highlightsRefusedKey()) or {})[digest]
+    local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
+    if type(annotations) ~= "table" then
+        return nil
+    end
+    -- Until the reader is ready the annotation list may not be loaded yet, so an
+    -- empty one proves nothing: no deletes then. After it, a Highlight removed
+    -- (even the last) is a delete.
+    return Highlights.reconcile(annotations, info, snapshot, queued, refused, self.highlights_loaded == true)
+end
+
+--- The key the states of Highlights the server refused are kept under, per
+--- server and username.
+function Mouseion:highlightsRefusedKey()
+    return "highlights_refused:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- The key the snapshot of sent Highlights is kept under: per server and
+--- username, as the statistics cursor is.
+function Mouseion:highlightsKey()
+    return "highlights_snapshot:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- Diff the open document's Highlights against the snapshot and append an
+--- upsert for each new or changed one to the persisted queue, scheduling a send
+--- for when the reader is idle. It never touches the network and never raises,
+--- so highlighting is never slowed.
+function Mouseion:queueHighlights()
+    local ok = pcall(function()
+        local events = self:captureHighlights()
+        if events and #events > 0 then
+            self.queue:pushAll(events)
+            self:scheduleFlush()
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not queue a highlight")
+    end
+end
+
+--- A Highlight was made, edited or removed. It does not consume the event.
+function Mouseion:onAnnotationsModified()
+    self:queueHighlights()
 end
 
 --- KOReader's dictionary lookup. It only appends to the persisted queue and
@@ -321,7 +453,13 @@ end
 --- Lookup was dropped), UNAUTHORIZED or UNREACHABLE. Splitting stops once
 --- over_budget() says so, leaving the rest of the events queued.
 local function deliver(self, events, over_budget)
-    local outcome = self.client:sendLookups(Batch.build(events))
+    local highlights = Highlights.isHighlightEvent(events[1])
+    local outcome
+    if highlights then
+        outcome = self.client:sendHighlights(Batch.buildHighlights(events))
+    else
+        outcome = self.client:sendLookups(Batch.build(events))
+    end
     if outcome == Client.REJECTED and #events > 1 then
         for i, event in ipairs(events) do
             local single = deliver(self, { event }, over_budget)
@@ -335,13 +473,40 @@ local function deliver(self, events, over_budget)
         return Client.OK
     end
     if outcome == Client.REJECTED then
-        require("logger").warn("Mouseion: dropped a lookup the server refused:", tostring(events[1].word))
+        require("logger").warn("Mouseion: dropped an event the server refused:", tostring(events[1].word or events[1].key))
         self.dropped = (self.dropped or 0) + 1
+        if highlights and events[1].kind == Highlights.UPSERT then
+            -- Remember the refused state, so the unchanged Highlight is not
+            -- queued again at every close; a changed one is sent anew.
+            local refusedKey = self:highlightsRefusedKey()
+            self.settings:saveTable(refusedKey, Highlights.refuse(self.settings:readTable(refusedKey) or {}, events[1]))
+        end
+    end
+    if highlights and outcome == Client.OK then
+        -- The snapshot moves only for what Mouseion accepted.
+        local key, refusedKey = self:highlightsKey(), self:highlightsRefusedKey()
+        self.settings:saveTable(key, Highlights.accept(self.settings:readTable(key) or {}, events))
+        self.settings:saveTable(refusedKey, Highlights.clearRefused(self.settings:readTable(refusedKey) or {}, events))
     end
     if outcome == Client.OK or outcome == Client.REJECTED then
         self.queue:remove(#events)
     end
     return outcome
+end
+
+--- The first events of the queue that go to one endpoint: Lookups, or Highlight
+--- upserts and deletes (mixed, in queue order), at most a batch of them.
+local function nextRun(queue)
+    local first = queue:peek(BATCH_SIZE)
+    local run = {}
+    local highlights = first[1] and Highlights.isHighlightEvent(first[1])
+    for _, event in ipairs(first) do
+        if Highlights.isHighlightEvent(event) ~= highlights or (highlights and #run >= HIGHLIGHT_BATCH_SIZE) then
+            break
+        end
+        table.insert(run, event)
+    end
+    return run
 end
 
 --- Seconds to wait before the next automatic send after a network failure:
@@ -373,7 +538,7 @@ function Mouseion:flush(force)
     local outcome = Client.OK
     local ok = pcall(function()
         while self.queue:count() > 0 do
-            outcome = deliver(self, self.queue:peek(BATCH_SIZE), over_budget)
+            outcome = deliver(self, nextRun(self.queue), over_budget)
             if outcome ~= Client.OK and outcome ~= Client.REJECTED then
                 return
             end
@@ -546,12 +711,15 @@ end
 --- A document closed: KOReader writes its statistics rows on close, so read them
 --- once the reader has been idle for a few seconds, not now.
 function Mouseion:onCloseDocument()
+    -- A text edit is not broadcast, so closing is when it is found.
+    self:queueHighlights()
     self:scheduleFlush()
 end
 
 --- The device is going to sleep: KOReader writes its statistics rows now, so send
 --- them shortly after, once the reader is idle.
 function Mouseion:onSuspend()
+    self:queueHighlights()
     self:scheduleFlush()
 end
 
@@ -597,6 +765,11 @@ end
 function Mouseion:onReaderReady()
     -- After the book is on screen: the request can wait on a slow network.
     UIManager:nextTick(function()
+        -- The annotations are loaded now, so a missing one is a deleted one. A book
+        -- opened for the first time since install has no snapshot, so all of its
+        -- Highlights are new.
+        self.highlights_loaded = true
+        self:queueHighlights()
         self:checkForUpdate()
     end)
 end

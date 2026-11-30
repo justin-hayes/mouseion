@@ -135,6 +135,9 @@ type Querier interface {
 	// no digest and other digests' reports differ, so neither matches.
 	DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error)
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
+	// Removes one Highlight of the owner's by digest and key; none stored removes
+	// nothing.
+	DeleteHighlight(ctx context.Context, arg DeleteHighlightParams) (int64, error)
 	// Withdraws the Book's latest Position report when it is manual, in one
 	// statement so a concurrent entry cannot make it delete an older report.
 	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
@@ -477,6 +480,9 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
+	// The Highlights of the Book's linked digests with the sending Device's name.
+	// The caller orders them by the fragment of pos0, which SQL does not parse.
+	ListBookHighlights(ctx context.Context, arg ListBookHighlightsParams) ([]ListBookHighlightsRow, error)
 	// The Lookups of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis, newest first. A
 	// resolution made against another analysis is stale and is not joined, so its
@@ -954,6 +960,12 @@ type Querier interface {
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)
 	UpsertEdition(ctx context.Context, arg UpsertEditionParams) (UpsertEditionRow, error)
 	UpsertEnrichmentCache(ctx context.Context, arg UpsertEnrichmentCacheParams) error
+	// Highlights (#2895, ADR 0143): the passages the KOReader plugin sends, keyed by
+	// Document digest. Every query is scoped to the owner.
+	// Stores one Highlight. The same owner, digest and key replaces the stored one,
+	// so a Highlight sent again is idempotent and an edit replaces every field,
+	// including the sending Device (the last applied wins).
+	UpsertHighlight(ctx context.Context, arg UpsertHighlightParams) error
 	// Kosync progress (ADR 0143, spec #2873). One row per owner and Document
 	// digest; every query is scoped to the owner.
 	// Last write wins. The metadata columns change only when the push sent a

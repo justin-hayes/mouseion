@@ -91,9 +91,9 @@ describe("the offline queue", function()
         end
 
         it("shows how many lookups are waiting", function()
-            assert.equals("Lookups waiting: 0", pending())
+            assert.equals("Waiting to send: 0", pending())
             enqueue(3)
-            assert.equals("Lookups waiting: 3", pending())
+            assert.equals("Waiting to send: 3", pending())
         end)
 
         it("reports a refused credential and keeps the events", function()

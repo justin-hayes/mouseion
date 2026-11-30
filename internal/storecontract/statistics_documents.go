@@ -49,7 +49,7 @@ func statisticsDocumentScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{Title: "Kosync Titel"}, positionEpoch)
-			registerDocuments(t, h, owner, device, positionEpoch, domain.LookupDocument{Digest: otherKosyncDigest, Title: "Lookup Titel"})
+			registerDocuments(t, h, owner, device, positionEpoch, domain.PluginDocument{Digest: otherKosyncDigest, Title: "Lookup Titel"})
 
 			recordStatisticsBatch(t, h, owner, device, positionEpoch.Add(time.Hour), faust,
 				domain.PageVisitDocument{Digest: otherKosyncDigest, Title: "Statistik Titel", Authors: "S. Writer"})

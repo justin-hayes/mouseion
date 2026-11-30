@@ -23,9 +23,9 @@ const (
 // ErrInvalidLookupBatch is a Lookup batch that fails validation.
 var ErrInvalidLookupBatch = errors.New("invalid lookup batch")
 
-// LookupDocument is a document a batch names: its Document digest and the
+// PluginDocument is a document a plugin batch (Lookups, Highlights, page visits) names: its Document digest and the
 // title and authors KOReader shows for it.
-type LookupDocument struct {
+type PluginDocument struct {
 	Digest  string
 	Title   string
 	Authors string
@@ -44,7 +44,7 @@ type Lookup struct {
 
 // LookupBatch is what the plugin sends in one request.
 type LookupBatch struct {
-	Documents []LookupDocument
+	Documents []PluginDocument
 	Lookups   []Lookup
 }
 

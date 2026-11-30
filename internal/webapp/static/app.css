@@ -3632,9 +3632,14 @@
       font-size: 0.8125rem;
     }
   }
-  .book-lookups {
+  .book-lookups, .book-highlights {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .book-highlights blockquote {
+    margin: 0 0 var(--mouseion-space-1);
+    padding-inline-start: var(--mouseion-space-3);
+    border-inline-start: 3px solid var(--mouseion-color-border);
   }
 }
 @layer components {

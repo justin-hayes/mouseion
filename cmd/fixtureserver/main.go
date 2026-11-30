@@ -55,6 +55,7 @@ func main() {
 	}
 	seedUnlinkedDocuments(store)
 	seedBookLookups(store)
+	seedBookHighlights(store)
 	seedBookReadingTime(store)
 	seedChapterPosition(store)
 	seedNeedsTextPosition(store)
@@ -66,7 +67,7 @@ func main() {
 	}
 	books := fixtureBooksStore{Store: store}
 	catalogueSync := fixtures.NewCatalogueSync(store)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, ReadingTime: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -208,6 +209,30 @@ func seedUnlinkedDocuments(store *fixtures.Store) {
 		Device: "Kobo Libra", DeviceID: "kobo-1",
 		Metadata: domain.KosyncMetadata{Title: "ROUTE DIFFERS (German Edition)", Filename: "differs.epub"},
 	}, pushedAt.Add(-2*time.Hour))
+}
+
+// seedBookHighlights gives the lemma-flag fixture Book 22 Highlights from a
+// linked Document, so Book detail shows a first page, a second page, a note, a
+// Highlight with no chapter, and an unbroken run of text that must wrap. The
+// times are fixed, so the canned state is deterministic (ADR 0033).
+func seedBookHighlights(store *fixtures.Store) {
+	now := time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC)
+	highlights := make([]domain.Highlight, 0, 22)
+	for i := range 22 {
+		at := now.Add(-time.Duration(i) * time.Hour)
+		highlights = append(highlights, domain.Highlight{
+			Key:       fmt.Sprintf("highlight-%02d", i),
+			CreatedAt: at, UpdatedAt: at,
+			Pos0:    fmt.Sprintf("/body/DocFragment[%d]/body/p[1]/text().0", i+1),
+			Pos1:    fmt.Sprintf("/body/DocFragment[%d]/body/p[1]/text().20", i+1),
+			Text:    fmt.Sprintf("Habe nun, ach! Philosophie %02d", i),
+			Chapter: "Nacht",
+		})
+	}
+	highlights[0].Note = "Der berühmte Anfang"
+	highlights[1].Chapter = ""
+	highlights[2].Text = strings.Repeat("Donaudampfschifffahrt", 20)
+	store.SeedBookHighlights(fixtures.OwnerID, fixtures.LemmaFlagBookID, "33333333333333333333333333333333", "Fixture Boox", highlights)
 }
 
 // seedBookLookups gives the lemma-flag fixture Book 22 Lookups from a linked

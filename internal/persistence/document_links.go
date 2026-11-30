@@ -63,7 +63,7 @@ func automaticLinkBook(ctx context.Context, q *sqlcgen.Queries, owner, digest st
 // unlinked, undismissed digest that exactly one of the owner's Books carries
 // links automatically, as on a push; it adds no report because nothing was
 // pushed, and a linked or dismissed digest changes nothing more.
-func registerPluginDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID string, document domain.LookupDocument) error {
+func registerPluginDocument(ctx context.Context, q *sqlcgen.Queries, owner, deviceID string, document domain.PluginDocument) error {
 	if err := q.RegisterKosyncDocument(ctx, sqlcgen.RegisterKosyncDocumentParams{
 		Owner: owner, Document: document.Digest, DeviceRef: deviceID, Title: document.Title, Authors: document.Authors,
 	}); err != nil {

@@ -79,7 +79,7 @@ func (s *Store) recordKosyncPushLocked(owner, deviceID string, push domain.Kosyn
 // kosync sent none, and the registering Device on a new row. A document that is
 // not linked and not dismissed, and that exactly one of the owner's Books
 // carries, is linked to it. Callers hold s.mu.
-func (s *Store) registerKosyncDocumentLocked(owner, deviceID string, document domain.LookupDocument, at time.Time) {
+func (s *Store) registerKosyncDocumentLocked(owner, deviceID string, document domain.PluginDocument, at time.Time) {
 	if s.kosyncProgress == nil {
 		s.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{}
 	}

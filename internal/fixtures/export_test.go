@@ -13,3 +13,16 @@ func (s *Store) setClassicalDefinitions(definitions []classical.Definition) {
 	defer s.mu.Unlock()
 	s.classicalDefinitions = byKey
 }
+
+// storedHighlights counts the owner's Highlights stored under the digest.
+func (s *Store) storedHighlights(owner, digest string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for _, stored := range s.highlights {
+		if stored.owner == owner && stored.highlight.Digest == digest {
+			count++
+		}
+	}
+	return count
+}
