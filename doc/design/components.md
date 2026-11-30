@@ -109,6 +109,22 @@ Idiom is matched on a headword and has no single word to be wrong. While the
 language's idiom switch is off the card has no Report control, because its
 replacement material could not be prepared.
 
+## Study run
+
+In run mode Today shows one status line, `study-status` with `role="status"`
+(polite), naming the current language and the next one. The handoff is a section
+with a heading, one sentence and an `ActionGroup`: **Continue** is the primary
+link and comes first in document order, **Skip** and **Stop** are outline, and
+"Stay for Fluency in {language}" is a plain text link under them, since it
+leaves the run. Continue, Stop and Stay are links, not forms: they change
+nothing. Skip is a GET form, so it too changes nothing stored: it carries the
+run and the skips so far plus the next language. Its text names the language
+("Skip Italiano"), like the other run controls. The
+"Skipped" list on "All done for today" is a plain list of links to each
+language's ordinary Today. Every form on Today
+includes the `studyRunFields` fragment, so the run cannot be lost by a missed
+form. See [`screen-inventory.md`](screen-inventory.md).
+
 ## Idiom card face
 
 An Idiom's Study card, in Today and in Fluency alike, uses one face (ADR 0137,

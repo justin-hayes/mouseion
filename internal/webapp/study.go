@@ -97,6 +97,20 @@ type studyPageView struct {
 	// FluencyPreparing is true when words are mature but none of their contexts
 	// is ready.
 	FluencyPreparing bool
+	// Run is true when Today is a turn of a Study run (Start all, spec #2966):
+	// its forms keep the run, and the end of the turn is the handoff in place of
+	// Fluency. RunNext is the language the run goes to next, nil when none is
+	// left.
+	Run studyRun
+	// RunSkipped names the run's skips, from the address, for "All done for
+	// today".
+	RunSkipped []studyRunSkipped
+	// RunDegraded is true when the due counts could not be read, so the next
+	// language cannot be told.
+	RunDegraded bool
+	// RunLabel is the language's name as the Study overview spells it.
+	RunLabel string
+	RunNext  *studyRunTurn
 }
 
 // cardFace is what a graded card and a Fluency card present alike: the
@@ -169,10 +183,20 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
 	view := studyPageView{Language: language, LanguageLabel: label, Available: study.Available(language)}
+	// A run on a language Study does not serve ends there, on the plain page.
+	if view.Available {
+		view.Run = studyRunOf(r.URL.Query(), shellViewFromContext(r.Context()), language)
+	}
 	if view.Available {
 		if err := h.prepareStudyView(r, owner, &view); err != nil {
 			fail(w, err)
 			return
+		}
+		if view.Run.On {
+			if err := h.loadStudyRun(r, owner, &view); err != nil {
+				fail(w, err)
+				return
+			}
 		}
 		view.SourceNotices = h.pageSourceNotices(r.Context(), owner, view)
 	}
@@ -429,6 +453,10 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 // the mature words' contexts (domain.NextFluencyCard). Fluency only reads Study
 // progress.
 func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, now time.Time) error {
+	if view.Run.On {
+		// In a run the handoff takes Fluency's place.
+		return nil
+	}
 	mature := false
 	for _, item := range progress {
 		mature = mature || domain.IsStudyMature(item)
@@ -732,7 +760,8 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	return language, studyLanguagePath(pageKindStudy, language), true
+	// The run, if the form carries one, comes back with the redirect.
+	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunOf(r.Form, shellViewFromContext(r.Context()), language).Query()), true
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.
@@ -755,7 +784,7 @@ func (h *Handler) takeStudyBatch(w http.ResponseWriter, r *http.Request) {
 	if status != domain.StudyStatusAcquiring {
 		// Under Maintaining or Paused no batch is taken, from Today or from
 		// Fluency; say so rather than redirecting silently.
-		redirect(w, r, back+"?take="+studyTakeRefused)
+		redirect(w, r, studyBackWith(back, "take="+studyTakeRefused))
 		return
 	}
 	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)

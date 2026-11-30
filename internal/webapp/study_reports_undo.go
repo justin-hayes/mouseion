@@ -24,7 +24,7 @@ func (h *Handler) undoStudyReport(w http.ResponseWriter, r *http.Request) {
 	err := h.services.Store.Study.UndoStudyReport(r.Context(), user(r).ID, report.ID, h.now())
 	switch {
 	case err == nil:
-		redirect(w, r, back+"?answer=1")
+		redirect(w, r, studyBackWith(back, "answer=1"))
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:
