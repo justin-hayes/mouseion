@@ -1,0 +1,58 @@
+package webapp
+
+import "fmt"
+
+// studyDiscardForm is the Discard control of a word's introduction card, beside
+// Report and not in its place (ADR 0146). A discard is an answer, never a
+// grade: the word leaves the batch and Study never offers it again.
+templ studyDiscardForm(csrf string, view studyPageView) {
+	<form class="study-card__discard" method="post" action="/study/discards">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
+		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
+		@studyRunFields(view)
+		<button id="study-discard" class="button button--outline" type="submit">{ view.Card.DiscardLabel }</button>
+	</form>
+}
+
+// studyDiscardsSection lists the language's Discarded items on the Corpus page,
+// each with Restore (ADR 0146 §8). Restore is the only edit made here. A list
+// that could not be read says so and how to retry; it is never shown as empty.
+templ studyDiscardsSection(csrf, language string, discards *studyDiscardsView) {
+	<section id="study-discards" aria-labelledby="study-discards-heading">
+		<h2 id="study-discards-heading">Discarded</h2>
+		if discards != nil && discards.LoadFailed {
+			<p id="study-discards-error" role="alert">Discarded items could not be loaded. Nothing was changed. Reload the page to try again.</p>
+		} else if discards == nil || len(discards.Rows) == 0 {
+			<p id="study-discards-empty">Nothing is discarded. An item you discard from Study appears here, and Restore lets Study offer it again.</p>
+		} else {
+			<ul class="study-discards">
+				for _, discard := range discards.Rows {
+					<li class="study-discard-entry" id={ "study-discard-" + discard.ID }>
+						<span lang={ language }><strong>{ discard.Headword }</strong></span>
+						if discard.PartOfSpeech != "" {
+							<span> ({ discard.PartOfSpeech })</span>
+						}
+						@studyRestoreForm("", csrf, language, discard.ID, discard.RestoreLabel, "")
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+// studyRestoreForm is the Restore POST of a Discarded item, shared by the
+// Corpus page's list and Book detail. returnTo, when set, names the page the
+// restore lands back on.
+templ studyRestoreForm(class, csrf, language, discardID, label, returnTo string) {
+	<form class={ class } method="post" action={ templ.SafeURL("/study/discards/" + discardID + "/restore") }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ language }/>
+		if returnTo != "" {
+			<input type="hidden" name="return_to" value={ returnTo }/>
+		}
+		<button class="button button--outline" type="submit" aria-label={ label }>Restore</button>
+	</form>
+}

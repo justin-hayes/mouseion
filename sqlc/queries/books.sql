@@ -194,9 +194,11 @@ SELECT COALESCE((
 -- the learner's Study progress (ADR 0136 §3): mature_tokens counts occurrences
 -- of words that are Mature (in review with a scheduled interval of at least
 -- mature_days), and in_study_tokens also counts words introduced but not yet
--- Mature. Only word items count and a withdrawn word counts as neither. A Book
--- without ready counts for its current analysis produces no row, so it never
--- shows a stale or scanned figure.
+-- Mature. Only word items count and a withdrawn word counts as neither. A word
+-- the learner discarded (ADR 0146 §6) counts as neither and its occurrences
+-- leave total_tokens; an Occurrence exclusion does not, so it stays in the
+-- total. A Book without ready counts for its current analysis produces no
+-- row, so it never shows a stale or scanned figure.
 WITH ready AS (
     SELECT r.owner_id, r.book_id, r.analysis_run_id, r.corpus_id,
            COALESCE(co.analyzable_token_count, 0)::bigint AS total_tokens
@@ -212,6 +214,14 @@ WITH ready AS (
       AND co.analysis_run_id = r.analysis_run_id
 ), counted AS (
     SELECT ready.book_id, c.occurrence_count,
+           EXISTS (
+               SELECT 1 FROM study_discard d
+               WHERE d.owner_id = c.owner_id AND d.item_kind = 'word'
+                 AND d.language = c.language
+                 AND d.canonical_lemma = btrim(c.canonical_lemma)
+                 AND d.upos = upper(btrim(c.upos))
+                 AND d.lexical_discriminator = btrim(c.lexical_discriminator)
+           ) AS discarded,
            sp.id IS NOT NULL AS in_study,
            COALESCE(sp.state = 'review' AND sp.scheduled_days >= sqlc.arg('mature_days')::bigint, false) AS is_mature
     FROM ready
@@ -225,11 +235,12 @@ WITH ready AS (
       AND sp.withdrawn_at IS NULL
 )
 SELECT ready.book_id::text AS book_id,
-       ready.total_tokens,
+       (ready.total_tokens - COALESCE((SELECT sum(counted.occurrence_count) FROM counted
+                  WHERE counted.book_id = ready.book_id AND counted.discarded), 0))::bigint AS total_tokens,
        COALESCE((SELECT sum(counted.occurrence_count) FROM counted
-                  WHERE counted.book_id = ready.book_id AND counted.is_mature), 0)::bigint AS mature_tokens,
+                  WHERE counted.book_id = ready.book_id AND NOT counted.discarded AND counted.is_mature), 0)::bigint AS mature_tokens,
        COALESCE((SELECT sum(counted.occurrence_count) FROM counted
-                  WHERE counted.book_id = ready.book_id AND counted.in_study), 0)::bigint AS in_study_tokens
+                  WHERE counted.book_id = ready.book_id AND NOT counted.discarded AND counted.in_study), 0)::bigint AS in_study_tokens
 FROM ready;
 
 -- name: GetMyBookCompletionSummary :one

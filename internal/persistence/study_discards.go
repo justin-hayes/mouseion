@@ -1,0 +1,238 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// DiscardStudyItem records the learner's discard of the item whose card they
+// were shown (ADR 0146). The word is locked first, as a grade locks it, so a
+// card answered or replaced since it was shown is domain.ErrStudyStale. A word
+// with no graded review has no Study progress worth keeping: it is removed, as
+// a Wrong-word report removes it, so it leaves its batch and the day's cap, and
+// the discard keeps the material and time Undo needs to put it back. A word
+// with graded reviews keeps its progress. A repeat of a discard that removed
+// the word's progress returns that discard. ErrNotFound means the word is not
+// the learner's.
+func (s *PostgresStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	if !validUUID(record.ProgressID) {
+		return domain.StudyDiscard{}, ErrNotFound
+	}
+	var discard domain.StudyDiscard
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		discard, err = discardStudyItem(ctx, sqlcgen.New(tx), owner, record)
+		return err
+	})
+	if err != nil {
+		return domain.StudyDiscard{}, err
+	}
+	return discard, nil
+}
+
+func discardStudyItem(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	row, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return repeatedStudyDiscard(ctx, q, owner, record)
+	}
+	if err != nil {
+		return domain.StudyDiscard{}, fmt.Errorf("lock study progress: %w", err)
+	}
+	progress := studyProgressFromRow(row)
+	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+		return domain.StudyDiscard{}, domain.ErrStudyStale
+	}
+	params := sqlcgen.InsertStudyDiscardParams{
+		Owner: owner, ItemKind: progress.ItemKind.String(), Language: progress.Language, CanonicalLemma: progress.CanonicalLemma,
+		Upos: progress.UPOS, LexicalDiscriminator: progress.LexicalDiscriminator, DiscardedAt: record.DiscardedAt.UTC(),
+	}
+	if progress.Memory.Reps == 0 {
+		removed, err := q.DeleteUnreviewedStudyProgress(ctx, sqlcgen.DeleteUnreviewedStudyProgressParams{Owner: owner, ID: record.ProgressID})
+		if err != nil {
+			return domain.StudyDiscard{}, fmt.Errorf("remove unreviewed study progress: %w", err)
+		}
+		if removed > 0 {
+			params.ProgressMaterialID = uuidArg(progress.MaterialID)
+			params.ProgressIntroducedAt = pgtype.Timestamptz{Time: progress.IntroducedAt.UTC(), Valid: true}
+		}
+	}
+	created, err := q.InsertStudyDiscard(ctx, params)
+	if err != nil {
+		return domain.StudyDiscard{}, fmt.Errorf("insert study discard: %w", err)
+	}
+	return studyDiscardFromRow(created), nil
+}
+
+// repeatedStudyDiscard finds the discard a word with no Study progress left is
+// named by: a word discarded before its first graded review has none, and a
+// repeat of that discard is the discard, not a missing word.
+func repeatedStudyDiscard(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	if !validUUID(record.MaterialID) {
+		return domain.StudyDiscard{}, ErrNotFound
+	}
+	existing, err := q.GetStudyDiscardOfMaterial(ctx, sqlcgen.GetStudyDiscardOfMaterialParams{Owner: owner, Material: uuidArg(record.MaterialID)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyDiscard{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyDiscard{}, fmt.Errorf("get study discard of material: %w", err)
+	}
+	return studyDiscardFromRow(existing), nil
+}
+
+// ListStudyDiscards returns the learner's discards in a study language, oldest
+// first.
+func (s *PostgresStore) ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyDiscards(ctx, sqlcgen.ListStudyDiscardsParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	if err != nil {
+		return nil, fmt.Errorf("list study discards: %w", err)
+	}
+	discards := make([]domain.StudyDiscard, 0, len(rows))
+	for _, row := range rows {
+		discards = append(discards, studyDiscardFromRow(row))
+	}
+	return discards, nil
+}
+
+// RestoreStudyDiscard deletes the discard, so Study may offer the item again: an
+// item never in study is a new-word candidate again, and an item that kept its
+// Study progress resumes with its due time moved later by the time it was
+// discarded, so the discard never makes it overdue (ADR 0146 §5). A discard
+// that is missing, foreign or already restored is ErrNotFound.
+func (s *PostgresStore) RestoreStudyDiscard(ctx context.Context, owner, id string, now time.Time) error {
+	if !validUUID(id) {
+		return ErrNotFound
+	}
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		row, err := q.GetStudyDiscard(ctx, sqlcgen.GetStudyDiscardParams{Owner: owner, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("get study discard: %w", err)
+		}
+		kept, err := q.LockStudyProgressOfIdentity(ctx, sqlcgen.LockStudyProgressOfIdentityParams{
+			Owner: owner, ItemKind: row.ItemKind, Language: row.Language, CanonicalLemma: row.CanonicalLemma, Upos: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+		})
+		hasProgress := err == nil
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("lock study progress of discard: %w", err)
+		}
+		removed, err := q.DeleteStudyDiscard(ctx, sqlcgen.DeleteStudyDiscardParams{Owner: owner, ID: id})
+		if err != nil {
+			return fmt.Errorf("delete study discard: %w", err)
+		}
+		if removed == 0 {
+			return ErrNotFound
+		}
+		if !hasProgress {
+			return nil
+		}
+		return moveRestoredStudyDue(ctx, q, owner, kept, studyDiscardFromRow(row), now)
+	})
+}
+
+// moveRestoredStudyDue moves the due time of an item that kept its Study
+// progress while discarded later by the time it was discarded.
+func moveRestoredStudyDue(ctx context.Context, q *sqlcgen.Queries, owner string, kept sqlcgen.StudyProgress, discard domain.StudyDiscard, now time.Time) error {
+	due := domain.StudyHeldDue(studyProgressFromRow(kept).Memory.Due, discard.DiscardedAt, now)
+	if err := q.UpdateStudyProgressDue(ctx, sqlcgen.UpdateStudyProgressDueParams{Owner: owner, ID: kept.ID, Due: due.UTC()}); err != nil {
+		return fmt.Errorf("move study due: %w", err)
+	}
+	return nil
+}
+
+func studyDiscardFromRow(row sqlcgen.StudyDiscard) domain.StudyDiscard {
+	discard := domain.StudyDiscard{
+		ID: row.ID, OwnerID: row.OwnerID,
+		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+		DiscardedAt: row.DiscardedAt,
+	}
+	if row.ProgressMaterialID.Valid {
+		discard.MaterialID = uuidString(row.ProgressMaterialID)
+		discard.IntroducedAt = row.ProgressIntroducedAt.Time
+	}
+	return discard
+}
+
+// UndoStudyDiscard reverses a discard as if it never happened (ADR 0146): the
+// discard is deleted, and a word whose never-graded progress it removed is put
+// back into its batch, new and due as it was introduced. It is refused with
+// domain.ErrStudyStale once any other Study action of the learner in the
+// language followed the discard: a graded review, a batch taken or declined, a
+// Fluency response, a report or another discard. A discard that is missing or
+// foreign is ErrNotFound. When the word's material is no longer ready and
+// current the discard is still lifted: the word is a new-word candidate again.
+func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string) error {
+	if !validUUID(id) {
+		return ErrNotFound
+	}
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		locked, err := q.LockStudyDiscard(ctx, sqlcgen.LockStudyDiscardParams{Owner: owner, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock study discard: %w", err)
+		}
+		acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: locked.Language, Since: locked.RecordedAt, Discard: uuidArg(id)})
+		if err != nil {
+			return fmt.Errorf("study action since: %w", err)
+		}
+		if acted {
+			return domain.ErrStudyStale
+		}
+		if _, err := q.DeleteStudyDiscard(ctx, sqlcgen.DeleteStudyDiscardParams{Owner: owner, ID: id}); err != nil {
+			return fmt.Errorf("delete study discard: %w", err)
+		}
+		return restoreDiscardedStudyWord(ctx, q, owner, locked)
+	})
+}
+
+// restoreDiscardedStudyWord puts the word a discard removed back into its batch
+// from the material it was introduced with. A discard that removed no progress
+// has nothing to restore.
+func restoreDiscardedStudyWord(ctx context.Context, q *sqlcgen.Queries, owner string, discard sqlcgen.StudyDiscard) error {
+	if !discard.ProgressMaterialID.Valid {
+		return nil
+	}
+	_, err := q.RestoreDiscardedStudyWord(ctx, sqlcgen.RestoreDiscardedStudyWordParams{
+		Owner: owner, Material: uuidString(discard.ProgressMaterialID), IntroducedAt: discard.ProgressIntroducedAt.Time,
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("restore discarded study word: %w", err)
+	}
+	return nil
+}
+
+// StudyDiscardUndoable returns the learner's discard when Undo is still
+// offered: no other Study action of the learner in its language followed it.
+func (s *PostgresStore) StudyDiscardUndoable(ctx context.Context, owner, id string) (domain.StudyDiscard, bool, error) {
+	if !validUUID(id) {
+		return domain.StudyDiscard{}, false, nil
+	}
+	q := sqlcgen.New(s.pool)
+	row, err := q.GetStudyDiscard(ctx, sqlcgen.GetStudyDiscardParams{Owner: owner, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyDiscard{}, false, nil
+	}
+	if err != nil {
+		return domain.StudyDiscard{}, false, fmt.Errorf("get study discard: %w", err)
+	}
+	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: row.Language, Since: row.RecordedAt, Discard: uuidArg(id)})
+	if err != nil {
+		return domain.StudyDiscard{}, false, fmt.Errorf("study action since: %w", err)
+	}
+	return studyDiscardFromRow(row), !acted, nil
+}

@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -87,4 +88,33 @@ func TestStudyBoostDropsAnIdiomTheBooksDecisionsLeaveNoCandidateOf(t *testing.T)
 
 	s.buildIdiomCounts(book, newFakeIdiomLookup(germanIdiom("mit dem haus")))
 	assert.Equal(t, 2, s.boosts(book)[0].Done, "the rebuilt counts hold no candidate of the Idiom")
+}
+
+// A discarded item is done, so discarding the last remaining word of a Boost
+// completes it; restoring the word, while the Book is still on Reading, brings
+// the Boost back with that word remaining.
+func TestStudyBoostCountsADiscardedWordAsDoneUntilItIsRestored(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
+	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+
+	_, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	s.take()
+	require.Len(t, s.progress(), 2)
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	require.Len(t, s.progress(), 1, "the discarded word is no longer in study")
+	assert.Empty(t, s.boosts(book), "the other word is in study and the discarded one is done, so the Boost is complete")
+
+	discards := s.discards()
+	require.Len(t, discards, 1)
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{"language": {"de"}}).Code)
+	boosts := s.boosts(book)
+	require.Len(t, boosts, 1, "a restored word reopens the Boost")
+	assert.Equal(t, 1, boosts[0].Done)
+	assert.Equal(t, 2, boosts[0].Total)
 }

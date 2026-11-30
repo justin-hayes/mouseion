@@ -36,6 +36,7 @@ const (
 	bookWordMature        bookWordState = "Mature"
 	bookWordInStudy       bookWordState = "In study"
 	bookWordNotIntroduced bookWordState = "Not yet introduced"
+	bookWordDiscarded     bookWordState = "Discarded"
 )
 
 // bookWordRow is one word of the Book with its Study state.
@@ -44,10 +45,22 @@ type bookWordRow struct {
 	State bookWordState
 }
 
+// RestoreLabel names the word on its Restore control, with its part of speech
+// so homographs stay apart.
+func (v bookWordsView) restoreLabel(row domain.VocabularyBrowseRow) string {
+	label := "Restore " + vocabularyBrowseRowLemma(v.Language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
+}
+
 // bookWordsView is the read-only list of a Book's words on its detail page.
 type bookWordsView struct {
-	BookID        string
-	Language      string
+	BookID   string
+	Language string
+	// CSRF guards the Restore form of a Discarded word.
+	CSRF          string
 	Prefix        string
 	Query         domain.VocabularyBrowseQuery
 	Page          domain.VocabularyBrowsePage
@@ -83,6 +96,8 @@ func bookWordStateOf(row domain.VocabularyBrowseRow) bookWordState {
 		return bookWordInStudy
 	case domain.VocabularyStudyNotIntroduced:
 		return bookWordNotIntroduced
+	case domain.VocabularyStudyDiscarded:
+		return bookWordDiscarded
 	}
 	return bookWordNotIntroduced
 }

@@ -1,0 +1,179 @@
+package fixtures
+
+// Contract status: contractual. Study discards (ADR 0146) must match the
+// internal/storecontract scenarios shared with PostgreSQL (ADR 0088).
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// studyDiscardedLocked reports whether the learner discarded the item. The
+// caller holds s.mu.
+func (s *Store) studyDiscardedLocked(owner string, identity domain.StudyItem) bool {
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.StudyItem == identity {
+			return true
+		}
+	}
+	return false
+}
+
+// markDiscardedVocabularyRows shows the learner's discarded words as Discarded
+// in a Book's word list, each carrying the id its Restore addresses.
+func (s *Store) markDiscardedVocabularyRows(owner, language string, rows []domain.VocabularyBrowseRow) []domain.VocabularyBrowseRow {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	marked := append([]domain.VocabularyBrowseRow(nil), rows...)
+	for i, row := range marked {
+		for _, discard := range s.studyDiscards {
+			if discard.OwnerID == owner && discard.StudyItem == domain.WordItem(language, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator) {
+				marked[i].StudyState, marked[i].DiscardID = domain.VocabularyStudyDiscarded, discard.ID
+			}
+		}
+	}
+	return marked
+}
+
+// DiscardStudyItem records the discard of the item whose card the learner was
+// shown. A card answered or replaced since is domain.ErrStudyStale. A word with
+// no graded review has its Study progress removed, keeping what Undo needs; a
+// repeat of that discard returns it.
+func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	progress := s.progressByIDLocked(owner, record.ProgressID)
+	if progress == nil {
+		for _, discard := range s.studyDiscards {
+			if discard.OwnerID == owner && record.MaterialID != "" && discard.MaterialID == record.MaterialID {
+				return discard, nil
+			}
+		}
+		return domain.StudyDiscard{}, errNotFound
+	}
+	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+		return domain.StudyDiscard{}, domain.ErrStudyStale
+	}
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.StudyItem == progress.StudyItem {
+			return discard, nil
+		}
+	}
+	discard := domain.StudyDiscard{
+		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: progress.StudyItem,
+		DiscardedAt: record.DiscardedAt.UTC(),
+	}
+	s.noteStudyActionLocked(owner, progress.Language)
+	if progress.Memory.Reps == 0 {
+		// A word never graded has no Study progress worth keeping.
+		discard.MaterialID, discard.IntroducedAt = progress.MaterialID, progress.IntroducedAt
+		s.removeStudyProgressLocked(owner, progress.ID)
+	}
+	s.storeStudyDiscardLocked(discard)
+	return discard, nil
+}
+
+// storeStudyDiscardLocked keeps the discard and how many Study actions there
+// were when it was made, so Undo can tell whether another action followed. The
+// caller holds s.mu.
+func (s *Store) storeStudyDiscardLocked(discard domain.StudyDiscard) {
+	if s.studyDiscardSeq == nil {
+		s.studyDiscardSeq = map[string]int{}
+	}
+	s.studyDiscards = append(s.studyDiscards, discard)
+	s.studyDiscardSeq[discard.ID] = len(s.studyActions)
+}
+
+// ListStudyDiscards returns the learner's discards in a study language, oldest
+// first.
+func (s *Store) ListStudyDiscards(_ context.Context, owner, language string) ([]domain.StudyDiscard, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	discards := []domain.StudyDiscard{}
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.Language == canonicalization.NormalizeLanguage(language) {
+			discards = append(discards, discard)
+		}
+	}
+	return discards, nil
+}
+
+// RestoreStudyDiscard deletes the discard. An item that kept its Study progress
+// has its due time moved later by the time it was discarded.
+func (s *Store) RestoreStudyDiscard(_ context.Context, owner, id string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, discard := range s.studyDiscards {
+		if discard.OwnerID != owner || discard.ID != id {
+			continue
+		}
+		s.studyDiscards = append(s.studyDiscards[:i], s.studyDiscards[i+1:]...)
+		for j := range s.studyProgress {
+			if progress := &s.studyProgress[j]; progress.OwnerID == owner && progress.StudyItem == discard.StudyItem {
+				progress.Memory.Due = domain.StudyHeldDue(progress.Memory.Due, discard.DiscardedAt, now).UTC()
+				progress.UpdatedAt = now.UTC()
+			}
+		}
+		return nil
+	}
+	return errNotFound
+}
+
+// UndoStudyDiscard reverses a discard: it is removed, and a word whose
+// never-graded progress it removed returns to its batch as it was introduced.
+// It is domain.ErrStudyStale once another Study action of the learner in the
+// language followed the discard. When the word's material is no longer ready
+// and current the discard is still lifted.
+func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := s.studyDiscardIndexLocked(owner, id)
+	if index < 0 {
+		return errNotFound
+	}
+	discard := s.studyDiscards[index]
+	if s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id]) {
+		return domain.ErrStudyStale
+	}
+	s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
+	if !discard.RemovedProgress() {
+		return nil
+	}
+	material, ok := s.currentReadyMaterialLocked(owner, discard.Language, discard.MaterialID)
+	if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) {
+		return nil
+	}
+	s.studyProgress = append(s.studyProgress, domain.StudyProgress{
+		ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
+		MaterialID: material.ID, IntroducedAt: discard.IntroducedAt.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
+		Memory:    domain.NewStudyMemory(discard.IntroducedAt),
+		CreatedAt: discard.IntroducedAt.UTC(), UpdatedAt: discard.IntroducedAt.UTC(),
+	})
+	return nil
+}
+
+// StudyDiscardUndoable returns the learner's discard when no other Study
+// action of the learner in its language followed it.
+func (s *Store) StudyDiscardUndoable(_ context.Context, owner, id string) (domain.StudyDiscard, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := s.studyDiscardIndexLocked(owner, id)
+	if index < 0 {
+		return domain.StudyDiscard{}, false, nil
+	}
+	discard := s.studyDiscards[index]
+	return discard, !s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id]), nil
+}
+
+func (s *Store) studyDiscardIndexLocked(owner, id string) int {
+	for i, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.ID == id {
+			return i
+		}
+	}
+	return -1
+}

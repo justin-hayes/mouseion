@@ -12,7 +12,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin) {
+templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin, discards *studyDiscardsView) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader()
 		<p id="concordance-pending" class="htmx-indicator" role="status">Searching. The previous results remain under their previously applied lookup.</p>
@@ -98,6 +98,7 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 						}
 					</section>
 				}
+				@studyDiscardsSection(csrf, language, discards)
 			}
 		</div>
 	}

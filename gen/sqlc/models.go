@@ -1375,6 +1375,20 @@ type StudyBoostItem struct {
 	LexicalDiscriminator string
 }
 
+type StudyDiscard struct {
+	ID                   string
+	OwnerID              string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	ProgressMaterialID   pgtype.UUID
+	ProgressIntroducedAt pgtype.Timestamptz
+	DiscardedAt          time.Time
+	RecordedAt           time.Time
+}
+
 type StudyFluencyContext struct {
 	ID                         string
 	OwnerID                    string

@@ -25,6 +25,7 @@ func (s *Store) GetStudyProgress(_ context.Context, owner, id string) (domain.St
 	defer s.mu.Unlock()
 	for _, item := range s.studyProgress {
 		if item.OwnerID == owner && item.ID == id {
+			item.Held = s.studyHeldLocked(owner, item.StudyItem)
 			return item, nil
 		}
 	}

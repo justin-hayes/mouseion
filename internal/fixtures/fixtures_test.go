@@ -827,3 +827,15 @@ func TestInsightsCoverageHasDegradedStatesForTwoBooks(t *testing.T) {
 		assert.Equal(t, int64(123456), coverage.AnalyzableTokenCount)
 	})
 }
+
+func TestVocabularyBrowseShowsADiscardedWordWithItsRestoreId(t *testing.T) {
+	ctx := context.Background()
+	store := NewStore()
+	store.studyDiscards = append(store.studyDiscards, domain.StudyDiscard{ID: "fixture-discard", OwnerID: OwnerID, StudyItem: domain.WordItem("de", "haus", "NOUN", "")})
+	page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: BookID, ReadingBookID: BookID, Page: 1})
+	require.NoError(t, err)
+	require.Len(t, page.Rows, 3)
+	assert.Equal(t, domain.VocabularyStudyDiscarded, page.Rows[1].StudyState, "a discard wins over the fixture's Mature state")
+	assert.Equal(t, "fixture-discard", page.Rows[1].DiscardID)
+	assert.Empty(t, page.Rows[0].DiscardID)
+}

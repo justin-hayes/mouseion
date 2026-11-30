@@ -23,7 +23,24 @@ func TestBoostItemIsDoneWhenInStudyDroppedOrUnpreparable(t *testing.T) {
 	assert.True(t, statusOf("haus", func(s *BoostItemStatus) { s.InStudy = true }).Done())
 	assert.True(t, statusOf("haus", func(s *BoostItemStatus) { s.Dropped = true }).Done())
 	assert.True(t, statusOf("haus", func(s *BoostItemStatus) { s.Unpreparable = true }).Done())
+	assert.True(t, statusOf("haus", func(s *BoostItemStatus) { s.Discarded = true }).Done())
 	assert.False(t, statusOf("haus", func(s *BoostItemStatus) { s.Held = true }).Done(), "a held item waits; it is not done")
+}
+
+func TestBoostCountsADiscardedItemAsDoneUntilItIsRestored(t *testing.T) {
+	boost := boostStatusOf(
+		statusOf("a", func(s *BoostItemStatus) { s.Discarded = true }),
+		statusOf("b", nil),
+	)
+	assert.Equal(t, 1, boost.Progress().Done)
+	assert.Equal(t, []StudyItem{WordItem("de", "b", "NOUN", "")}, boost.Remaining())
+
+	boost.Items[0].Discarded = false
+	assert.Equal(t, 0, boost.Progress().Done)
+	assert.Equal(t, []StudyItem{WordItem("de", "a", "NOUN", ""), WordItem("de", "b", "NOUN", "")}, boost.Remaining())
+
+	boost.Items[0].Discarded, boost.Items[1].Discarded = true, true
+	assert.True(t, boost.Complete())
 }
 
 func TestBoostProgressCountsDoneItems(t *testing.T) {

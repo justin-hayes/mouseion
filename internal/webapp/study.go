@@ -81,6 +81,9 @@ type studyPageView struct {
 	// Reported is the card the learner has just reported as an unsuitable
 	// context, shown once more in place of the next card.
 	Reported *studyReportedView
+	// Discarded is the Undo offer of the discard the learner has just made,
+	// shown above the next card.
+	Discarded *studyDiscardedView
 	// WaitingForSentence names the words a correction left with valid
 	// occurrences but no usable sentence yet, so their replacement material
 	// could not be prepared. They stay out of Today, and return when the
@@ -164,6 +167,10 @@ type studyCardView struct {
 	// AlreadyKnown offers the Already known answer: only on the review that
 	// introduces a word, never on a later one.
 	AlreadyKnown bool
+	// DiscardLabel is the Discard control's label, "Discard <word> (<part of
+	// speech>) everywhere" (an Idiom's: "<headword> (idiom)"), and is empty
+	// where Discard is not offered: on the card of an item already held.
+	DiscardLabel string
 	// Corrected marks the re-introduction of a word after a correction.
 	Corrected bool
 	// Idiom marks the card of an Idiom, whose Report offers Unsuitable context
@@ -261,6 +268,9 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	// The reported card is read first: while its Undo offer is shown, the page
 	// offers no new batch behind it.
 	if err := h.loadReportedCard(r, owner, view); err != nil {
+		return err
+	}
+	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return err
 	}
 	return h.loadStudyView(r, owner, view)
@@ -459,7 +469,7 @@ func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPage
 	}
 	mature := false
 	for _, item := range progress {
-		mature = mature || domain.IsStudyMature(item)
+		mature = mature || (domain.IsStudyMature(item) && !item.Held)
 	}
 	if !mature {
 		view.NothingMature = true
@@ -492,7 +502,7 @@ func (h *Handler) fluencyRecall(progress []domain.StudyProgress, now time.Time) 
 	}
 	recall := map[string]float64{}
 	for _, item := range progress {
-		if !domain.IsStudyMature(item) {
+		if !domain.IsStudyMature(item) || item.Held {
 			continue
 		}
 		if value, err := recaller.Recall(item.Memory, now); err == nil {
@@ -599,20 +609,25 @@ func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, statu
 
 // nextStudyBatch is the batch Today would offer now: the words carried over
 // from earlier Study days, then the first ready words in stream order that are
-// not in study and not held by a Wrong-word report.
+// not in study, not held by a Wrong-word report and not discarded.
 func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyBatchItem, error) {
 	store := h.services.Store.Study
 	material, err := store.ListCurrentStudyMaterial(r.Context(), owner, language)
 	if err != nil {
 		return nil, err
 	}
-	// A word held by a report that left it no Study progress is passed over too;
-	// the open reports are few, and their identities are all that is read.
+	// A word held by a report that left it no Study progress is passed over too,
+	// as is a discarded one; both are few, and their identities are all that is
+	// read.
 	reports, err := store.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
 	if err != nil {
 		return nil, err
 	}
-	held := domain.StudyHeldIdentities(reports)
+	discards, err := store.ListStudyDiscards(r.Context(), owner, language)
+	if err != nil {
+		return nil, err
+	}
+	held := domain.StudyUnofferedIdentities(reports, discards)
 	// Only a word whose material is ready can be offered, so only those words
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
@@ -712,6 +727,7 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		AlreadyKnown: domain.StudyAlreadyKnownOffered(card.Progress),
 		Corrected:    card.Progress.Corrected(),
 		Idiom:        card.Progress.IsIdiom(),
+		DiscardLabel: studyDiscardLabel(language, card.Progress),
 	}
 }
 

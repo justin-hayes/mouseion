@@ -280,6 +280,25 @@ func TestFluencyWorkerLeavesAWordThatLapsedAlone(t *testing.T) {
 	assert.Empty(t, store.recorded)
 }
 
+func TestFluencyWorkerPreparesNothingForAHeldWordOrIdiom(t *testing.T) {
+	// A job queued before a Discard or a Wrong-word report still runs.
+	for name, idiom := range map[string]bool{"word": false, "idiom": true} {
+		t.Run(name, func(t *testing.T) {
+			worker, store, enricher := newFluencyFixture()
+			store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+			store.progress.Held = true
+			if idiom {
+				store.progress.StudyItem = domain.IdiomItem("de", "ins gras beissen")
+			}
+
+			require.NoError(t, fluencyWork(worker))
+			assert.Empty(t, enricher.requests)
+			assert.Empty(t, store.recorded)
+			assert.Empty(t, store.exhausted)
+		})
+	}
+}
+
 func TestFluencyWorkerRetriesAProviderFailureWithoutRecordingIt(t *testing.T) {
 	worker, store, enricher := newFluencyFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})

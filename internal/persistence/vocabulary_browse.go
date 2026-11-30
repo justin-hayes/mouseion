@@ -158,12 +158,15 @@ WITH all_books AS (
   GROUP BY lemma,upos,discriminator
  ), annotated AS MATERIALIZED (
   -- The learner state is Study progress (ADR 0136 §5): a word is Mature, in
-  -- study, or not yet introduced. Mature means a day-scale schedule of at least
+  -- study, not yet introduced, or Discarded (ADR 0146 §8; a discard wins over the
+  -- progress it holds, and carries the id Restore addresses). Mature means a day-scale schedule of at least
   -- domain.FluencyMaturityDays ($9); a withdrawn word counts as neither. Inlining
   -- repeats correlated lookups and can exceed the Browse deadline.
   SELECT g.lemma,g.upos,g.discriminator,g.headword,g.bare_with_numbered_sibling,g.occurrences,g.books,g.corrected,
     g.across_books_occurrences,
+    d.id AS discard_id,
     CASE
+      WHEN d.id IS NOT NULL THEN 'discarded'
       WHEN EXISTS (SELECT 1 FROM study_progress sp
         WHERE sp.owner_id=$1 AND sp.language=$2 AND sp.item_kind='word'
           AND sp.canonical_lemma=btrim(g.lemma) AND sp.upos=upper(btrim(g.upos))
@@ -175,9 +178,14 @@ WITH all_books AS (
           AND sp.lexical_discriminator=btrim(g.discriminator) AND sp.withdrawn_at IS NULL) THEN 'in-study'
       ELSE 'not-introduced'
     END AS study_state
-  FROM identity_totals g WHERE g.in_scope
+  FROM identity_totals g
+  LEFT JOIN LATERAL (SELECT sd.id::text AS id FROM study_discard sd
+    WHERE sd.owner_id=$1 AND sd.language=$2 AND sd.item_kind='word'
+      AND sd.canonical_lemma=btrim(g.lemma) AND sd.upos=upper(btrim(g.upos))
+      AND sd.lexical_discriminator=btrim(g.discriminator)) d ON true
+  WHERE g.in_scope
 ), eligible AS (
-  SELECT a.lemma,a.upos,a.discriminator,a.headword,a.bare_with_numbered_sibling,a.occurrences,a.across_books_occurrences,a.books,a.corrected,a.study_state
+  SELECT a.lemma,a.upos,a.discriminator,a.headword,a.bare_with_numbered_sibling,a.occurrences,a.across_books_occurrences,a.books,a.corrected,a.study_state,a.discard_id
   FROM annotated a
   WHERE ($3='' OR left(lower(lemma),length(lower($3)))=lower($3))
 ), page_rows AS (
@@ -219,7 +227,7 @@ WITH all_books AS (
       FROM study_progress sp WHERE sp.owner_id=$1 AND sp.language=$2 AND sp.item_kind='word' AND sp.withdrawn_at IS NULL),'')
   ) AS value
 )
-SELECT p.lemma,p.upos,p.discriminator,p.headword,p.bare_with_numbered_sibling,p.occurrences,p.across_books_occurrences,p.books,p.corrected,p.study_state,
+SELECT p.lemma,p.upos,p.discriminator,p.headword,p.bare_with_numbered_sibling,p.occurrences,p.across_books_occurrences,p.books,p.corrected,p.study_state,p.discard_id,
    summary.total,summary.scoped_total,summary.inventory_total,coverage.analyzed,coverage.contributing,
    coverage.total-coverage.contributing,coverage.total-coverage.analyzed,
    summary.browse_counts_updating,summary.browse_counts_unavailable,
@@ -239,8 +247,8 @@ func readVocabularyBrowseRows(rows pgx.Rows, queryParams domain.VocabularyBrowse
 		var lemma, pos, discriminator, headword *string
 		var occurrences, acrossBooksOccurrences, books *int64
 		var corrected, bareWithNumberedSibling *bool
-		var studyState *string
-		if err := rows.Scan(&lemma, &pos, &discriminator, &headword, &bareWithNumberedSibling, &occurrences, &acrossBooksOccurrences, &books, &corrected, &studyState,
+		var studyState, discardID *string
+		if err := rows.Scan(&lemma, &pos, &discriminator, &headword, &bareWithNumberedSibling, &occurrences, &acrossBooksOccurrences, &books, &corrected, &studyState, &discardID,
 			&result.Total, &result.ScopedInventoryTotal, &result.InventoryTotal, &result.AnalyzedBooks,
 			&result.ContributingBooks, &result.NoncontributingBooks, &result.BooksWithoutCurrentAnalysis, &result.BrowseCountsUpdating, &result.BrowseCountsUnavailable, &bookStatus, &corpusRevision); err != nil {
 			return domain.VocabularyBrowsePage{}, err
@@ -252,6 +260,9 @@ func readVocabularyBrowseRows(rows pgx.Rows, queryParams domain.VocabularyBrowse
 			row.OccurrenceCount, row.AcrossBooksOccurrenceCount, row.BookCount = *occurrences, *acrossBooksOccurrences, *books
 			row.Corrected = *corrected
 			row.StudyState = vocabularyStudyState(*studyState)
+			if discardID != nil {
+				row.DiscardID = *discardID
+			}
 			result.Rows = append(result.Rows, row)
 		}
 	}
@@ -282,7 +293,7 @@ func vocabularyBrowseUPOS(values []string) []string {
 // defaulting to not yet introduced.
 func vocabularyStudyState(name string) domain.VocabularyStudyState {
 	switch state := domain.VocabularyStudyState(name); state {
-	case domain.VocabularyStudyMature, domain.VocabularyStudyInStudy, domain.VocabularyStudyNotIntroduced:
+	case domain.VocabularyStudyMature, domain.VocabularyStudyInStudy, domain.VocabularyStudyNotIntroduced, domain.VocabularyStudyDiscarded:
 		return state
 	default:
 		return domain.VocabularyStudyNotIntroduced

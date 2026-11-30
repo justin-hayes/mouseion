@@ -1,0 +1,47 @@
+package domain
+
+import "time"
+
+// StudyDiscard is a learner's answer that Study never offers an item (ADR
+// 0146). It is keyed by the item's identity like Study progress, claims no
+// knowledge and never makes the item Mature; restoring the item deletes it.
+// A discarded item is held out of everything Study would offer: it is not
+// prepared, not offered in a New-word batch and not taken by a Boost.
+type StudyDiscard struct {
+	ID, OwnerID string
+	StudyItem
+	// MaterialID and IntroducedAt are the never-graded Study progress the
+	// discard removed: the material the word was introduced with and when it
+	// was introduced. Undo puts the word back into its batch from them. They
+	// are empty when the discard removed no progress.
+	MaterialID   string
+	IntroducedAt time.Time
+	DiscardedAt  time.Time
+}
+
+// RemovedProgress reports whether the discard removed the item's never-graded
+// Study progress.
+func (d StudyDiscard) RemovedProgress() bool { return d.MaterialID != "" }
+
+// StudyDiscardRecord is a discard ready to be stored. ExpectedReps is the
+// number of grades the learner saw recorded when the card was shown, and
+// MaterialID the material it showed, so a discard of a card answered or replaced
+// since is ErrStudyStale, as a report of it is.
+type StudyDiscardRecord struct {
+	ProgressID   string
+	MaterialID   string
+	ExpectedReps int64
+	DiscardedAt  time.Time
+}
+
+// StudyUnofferedIdentities names the items a New-word batch and preparation
+// pass over without a Study progress to say so: the words an open Wrong-word
+// report holds and the items the learner discarded. It is the one place the
+// two sources are merged.
+func StudyUnofferedIdentities(reports []StudyReport, discards []StudyDiscard) []StudyItem {
+	held := StudyHeldIdentities(reports)
+	for _, discard := range discards {
+		held = append(held, discard.StudyItem)
+	}
+	return held
+}

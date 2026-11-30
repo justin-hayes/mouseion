@@ -208,7 +208,7 @@ func (s *PostgresStore) listStudyBoostStatuses(ctx context.Context, params sqlcg
 		boost := &boosts[len(boosts)-1]
 		boost.Items = append(boost.Items, domain.BoostItemStatus{
 			StudyItem: studyItemOf(row.Language, row.ItemKind, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
-			InStudy:   row.InStudy, Dropped: row.Dropped, Unpreparable: row.Unpreparable, Held: row.Held,
+			InStudy:   row.InStudy, Dropped: row.Dropped, Unpreparable: row.Unpreparable, Held: row.Held, Discarded: row.Discarded,
 		})
 	}
 	return boosts, nil

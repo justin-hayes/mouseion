@@ -122,7 +122,8 @@ UPDATE study_progress
 -- name: StudyActionSince :one
 -- Whether the learner took any Study action in the language after the instant:
 -- a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
--- report. Times are the database's own clock.
+-- report or discard. Times are the database's own clock. The report or
+-- discard being undone is named so it does not count as its own follower.
 SELECT (
     EXISTS (SELECT 1 FROM study_review_log l
               JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
@@ -136,8 +137,11 @@ SELECT (
                 JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
                WHERE f.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language') AND f.created_at > sqlc.arg('since')::timestamptz)
     OR EXISTS (SELECT 1 FROM study_report r
-                WHERE r.owner_id = sqlc.arg('owner') AND r.language = sqlc.arg('language') AND r.id <> sqlc.arg('report')
+                WHERE r.owner_id = sqlc.arg('owner') AND r.language = sqlc.arg('language') AND r.id IS DISTINCT FROM sqlc.narg('report')::uuid
                   AND r.recorded_at > sqlc.arg('since')::timestamptz)
+    OR EXISTS (SELECT 1 FROM study_discard d
+                WHERE d.owner_id = sqlc.arg('owner') AND d.language = sqlc.arg('language') AND d.id IS DISTINCT FROM sqlc.narg('discard')::uuid
+                  AND d.recorded_at > sqlc.arg('since')::timestamptz)
 )::boolean AS acted;
 
 -- name: SupersedeOtherCurrentStudyMaterialOfWord :execrows
@@ -149,12 +153,16 @@ UPDATE study_material
    AND upos = sqlc.arg('upos') AND lexical_discriminator = sqlc.arg('lexical_discriminator')
    AND superseded_at IS NULL AND id <> sqlc.arg('keep');
 
--- name: HasOpenWrongWordReport :one
--- Whether the word is held, for the grade that must not land on a held word.
-SELECT EXISTS (SELECT 1 FROM study_report
-                WHERE owner_id = sqlc.arg('owner') AND item_kind = sqlc.arg('item_kind') AND language = sqlc.arg('language') AND canonical_lemma = sqlc.arg('canonical_lemma')
-                  AND upos = sqlc.arg('upos') AND lexical_discriminator = sqlc.arg('lexical_discriminator')
-                  AND kind = 'wrong_word' AND ended_at IS NULL)::boolean AS held;
+-- name: IsStudyItemHeld :one
+-- Whether the Word or Idiom is held by an open Wrong-word report or discarded (ADR 0146
+-- §5), for the grade that must not land on a held word.
+SELECT (EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = sqlc.arg('owner') AND r.item_kind = sqlc.arg('item_kind') AND r.language = sqlc.arg('language') AND r.canonical_lemma = sqlc.arg('canonical_lemma')
+                   AND r.upos = sqlc.arg('upos') AND r.lexical_discriminator = sqlc.arg('lexical_discriminator')
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+        OR EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = sqlc.arg('owner') AND d.item_kind = sqlc.arg('item_kind') AND d.language = sqlc.arg('language') AND d.canonical_lemma = sqlc.arg('canonical_lemma')
+                      AND d.upos = sqlc.arg('upos') AND d.lexical_discriminator = sqlc.arg('lexical_discriminator')))::boolean AS held;
 
 -- name: GetStudyOccurrenceToken :one
 -- The token a retired occurrence names, with the locator and the surface and

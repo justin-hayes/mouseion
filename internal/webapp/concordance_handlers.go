@@ -46,8 +46,9 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 		loadError(language, err)
 		return
 	}
+	discards := h.corpusDiscards(queryCtx, u.ID, language)
 	invite := func(status int, message string) {
-		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin))
+		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards))
 	}
 	if status, message, rejected := concordanceRequestRejection(request, lookup, language); rejected {
 		if lookup.Match == domain.ConcordanceMatchConstruction {
@@ -87,7 +88,22 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	h.markUnsearchedBookUpdates(queryCtx, u.ID, &result)
 	// A parallels page is anchored to its origin Book, not to the reading.
 	readingChanged := lookup.Match != domain.ConcordanceMatchConstruction && lookup.Priority != currentPriority
-	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin))
+	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards))
+}
+
+// corpusDiscards reads the language's Discarded items for the Corpus page. A
+// failed read is logged and marks the list as not loaded, so the page says so
+// instead of showing it empty: it is never a reason to fail the page.
+func (h *Handler) corpusDiscards(ctx context.Context, owner, language string) *studyDiscardsView {
+	if language == "" {
+		return nil
+	}
+	rows, err := h.studyDiscardRows(ctx, owner, language)
+	if err != nil {
+		log.Printf("mouseion: read Discarded items for the Corpus page: %v", err)
+		return &studyDiscardsView{LoadFailed: true}
+	}
+	return &studyDiscardsView{Rows: rows}
 }
 
 // markUnsearchedBookUpdates flags each unsearched Book that has an Analysis
