@@ -21,10 +21,11 @@ func studyDiscardLabel(language string, progress domain.StudyProgress) string {
 	return "Discard " + lemmadisplay.Format(language, progress.CanonicalLemma, progress.UPOS) + " (" + concordancePartOfSpeechName(progress.UPOS) + ") everywhere"
 }
 
-// discardStudyCard records the learner's discard of the word whose
-// introduction card they were shown (ADR 0146). The discard is an answer, never
-// a grade: no review-log row or schedule change is written, the word leaves its
-// batch without being replaced, and Study never offers it again. Like a grade,
+// discardStudyCard records the learner's discard of the word whose card, an
+// introduction or a review, they were shown (ADR 0146). The discard is an
+// answer, never a grade: no review-log row or schedule change is written. A new
+// word leaves its batch without being replaced; a word with graded reviews
+// keeps its progress and is held. Study never offers it again. Like a grade,
 // a discard of a card that is no longer the one due is ignored, and a repeat of
 // a discard is the discard, so a double tap changes nothing more (the store
 // compares the card's material and reps under the word's lock).

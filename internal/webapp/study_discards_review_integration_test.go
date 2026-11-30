@@ -92,7 +92,7 @@ func TestStudyUndoOfAReviewDiscardJustLiftsTheHold(t *testing.T) {
 	s.assertChipMatchesToday(2, "the word is due again")
 }
 
-func TestStudyAHeldDiscardedWordIsNotOfferedDiscardOrFluency(t *testing.T) {
+func TestStudyHeldDiscardedWordsLeaveNoCardToDiscard(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
