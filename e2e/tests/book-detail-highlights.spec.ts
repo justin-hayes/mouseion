@@ -53,8 +53,9 @@ test('an unresolved Highlight says why it was not found in the Book text', async
   await expect(items.nth(3).locator('[data-highlight-unresolved]')).toHaveText("Not found in the Book's text");
   await expect(items.nth(4).locator('[data-highlight-unresolved]')).toHaveText('Text edited on the device');
   await expect(items.nth(5).locator('[data-highlight-unresolved]')).toHaveText("Matches more than once in the Book's text");
-  // Not tried yet.
-  await expect(items.first().locator('[data-highlight-unresolved]')).toHaveText("Waiting to be matched to the Book's text");
+  // Not tried yet; the first one is found, so it has no reason.
+  await expect(items.first().locator('[data-highlight-unresolved]')).toHaveCount(0);
+  await expect(items.nth(1).locator('[data-highlight-unresolved]')).toHaveText("Waiting to be matched to the Book's text");
   await expectNoPageOverflow(page, 'the reasons fit the viewport');
 });
 

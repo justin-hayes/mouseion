@@ -616,3 +616,36 @@ func TestConcordanceWithholdsStudyForSpeakerLabelSentences(t *testing.T) {
 	require.Contains(t, body, ">Speaker label</span>")
 	require.Contains(t, body, "das Buch liegt hier.", "the label sentence is kept unchanged")
 }
+
+func TestSafeSentenceStudyReturnURLAcceptsOnlyTheRequestedBooksHighlights(t *testing.T) {
+	const book = "book-1"
+	landing := "/de/corpus/concordance"
+	for _, valid := range []string{bookHighlightsPageURL(book, 1), bookHighlightsPageURL(book, 3)} {
+		if got := safeSentenceStudyReturnURL(valid, "de", book); got != valid {
+			t.Errorf("Book detail return %q = %q, want it kept", valid, got)
+		}
+	}
+	for _, invalid := range []string{
+		bookHighlightsPageURL("book-2", 1), // another Book's detail page
+		"https://example.com" + bookHighlightsPageURL(book, 1),
+		"//example.com" + bookHighlightsPageURL(book, 1),
+		bookDetailURL(book) + "#elsewhere",
+		bookDetailURL(book) + "?highlights=2&next=https://example.com#book-detail-highlights",
+		bookDetailURL(book) + "?highlights=0#book-detail-highlights",
+	} {
+		if got := safeSentenceStudyReturnURL(invalid, "de", book); got != landing {
+			t.Errorf("return %q = %q, want the Concordance landing", invalid, got)
+		}
+	}
+	if got := safeSentenceStudyReturnURL(bookHighlightsPageURL(book, 1), "de", ""); got != landing {
+		t.Errorf("a request naming no Book accepted a Book detail return: %q", got)
+	}
+}
+
+func TestSentenceStudyThroughFallsBackToTheTarget(t *testing.T) {
+	for value, want := range map[string]int64{"5": 5, "7": 7, "": 5, "x": 5, "4": 5, "-1": 5} {
+		if got := sentenceStudyThrough(value, 5); got != want {
+			t.Errorf("through %q = %d, want %d", value, got, want)
+		}
+	}
+}

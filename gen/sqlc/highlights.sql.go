@@ -8,6 +8,8 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteHighlight = `-- name: DeleteHighlight :execrows
@@ -125,6 +127,82 @@ func (q *Queries) ListBookHighlights(ctx context.Context, arg ListBookHighlights
 			&i.SpanStart,
 			&i.SpanEnd,
 			&i.Sentences,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHighlightStudyWords = `-- name: ListHighlightStudyWords :many
+SELECT s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end,
+       ca.source_material_id::text AS source_material_id, ca.snapshot_id::text AS snapshot_id,
+       t.token_ordinal, t.surface, t.upos
+  FROM current_analysis_identity ca
+  JOIN corpus_sentences s ON s.owner_id = ca.owner_id AND s.analysis_run_id = ca.analysis_run_id
+       AND s.corpus_id = ca.corpus_id AND s.unit_id = $1::text
+       AND s.sentence_ordinal = $2::bigint
+  LEFT JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+       AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+       AND t.start_offset < $3::bigint AND t.end_offset > $4::bigint
+ WHERE ca.owner_id = $5::uuid AND ca.book_id = $6::uuid
+   AND ca.analysis_run_id = $7::uuid
+ ORDER BY t.token_ordinal
+`
+
+type ListHighlightStudyWordsParams struct {
+	UnitID          string
+	SentenceOrdinal int64
+	SpanEnd         int64
+	SpanStart       int64
+	Owner           string
+	Book            string
+	AnalysisRun     string
+}
+
+type ListHighlightStudyWordsRow struct {
+	SentenceStart    int64
+	SentenceEnd      int64
+	SourceMaterialID string
+	SnapshotID       string
+	TokenOrdinal     pgtype.Int8
+	Surface          pgtype.Text
+	Upos             pgtype.Text
+}
+
+// The words of one analysed sentence that a Highlight's span overlaps, in order,
+// with the sentence's offsets and the snapshot it was analysed from, for the
+// Book's current analysis only. A run that is no longer current reads nothing.
+// The span is in the unit's text, as the words' offsets are.
+func (q *Queries) ListHighlightStudyWords(ctx context.Context, arg ListHighlightStudyWordsParams) ([]ListHighlightStudyWordsRow, error) {
+	rows, err := q.db.Query(ctx, listHighlightStudyWords,
+		arg.UnitID,
+		arg.SentenceOrdinal,
+		arg.SpanEnd,
+		arg.SpanStart,
+		arg.Owner,
+		arg.Book,
+		arg.AnalysisRun,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHighlightStudyWordsRow{}
+	for rows.Next() {
+		var i ListHighlightStudyWordsRow
+		if err := rows.Scan(
+			&i.SentenceStart,
+			&i.SentenceEnd,
+			&i.SourceMaterialID,
+			&i.SnapshotID,
+			&i.TokenOrdinal,
+			&i.Surface,
+			&i.Upos,
 		); err != nil {
 			return nil, err
 		}

@@ -70,3 +70,18 @@ func TestPageBookHighlights(t *testing.T) {
 	assert.True(t, page.More)
 	assert.Equal(t, "c", PageBookHighlights(all, 2, 2).Highlights[0].Key)
 }
+
+func TestHighlightStudyWordsSkipPunctuationAtTheEdges(t *testing.T) {
+	words := []HighlightWord{{Ordinal: 2, Surface: "\"", Punctuation: true}, {Ordinal: 3, Surface: "Haus"}, {Ordinal: 4, Surface: "sieht"}, {Ordinal: 5, Surface: ".", Punctuation: true}}
+	first, last, ok := HighlightStudyWords(words)
+	if !ok || first.Ordinal != 3 || last.Ordinal != 4 {
+		t.Fatalf("words = %+v %+v %v, want 3 through 4", first, last, ok)
+	}
+	first, last, ok = HighlightStudyWords(words[:1])
+	if !ok || first.Ordinal != 2 || last.Ordinal != 2 {
+		t.Fatalf("punctuation alone = %+v %+v %v, want the one word", first, last, ok)
+	}
+	if _, _, ok := HighlightStudyWords(nil); ok {
+		t.Fatal("no words reported a target")
+	}
+}

@@ -491,6 +491,10 @@ type SentenceStudy struct {
 	// only for a dedicated-profile language.
 	Language                       string
 	SentenceOrdinal, TargetOrdinal int64
+	// TargetThroughOrdinal is the last word emphasised with the target: a
+	// Highlight's span covers the words from TargetOrdinal to it. It is never
+	// before TargetOrdinal; equal means the target alone.
+	TargetThroughOrdinal int64
 	// UnitText is the immutable extracted source text bound to the analysis's
 	// snapshot (source_material_units.text). SentenceStartOffset and
 	// SentenceEndOffset are half-open Unicode code-point offsets into it, so a

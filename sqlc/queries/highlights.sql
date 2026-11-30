@@ -51,3 +51,22 @@ SELECT h.document_digest, h.key, h.created_at, h.updated_at, h.pos0, h.pos1, h.t
    AND r.reason IS DISTINCT FROM 'no_link'
  WHERE h.owner_id = sqlc.arg('owner')::uuid
    AND k.book_id = sqlc.arg('book')::uuid;
+
+-- name: ListHighlightStudyWords :many
+-- The words of one analysed sentence that a Highlight's span overlaps, in order,
+-- with the sentence's offsets and the snapshot it was analysed from, for the
+-- Book's current analysis only. A run that is no longer current reads nothing.
+-- The span is in the unit's text, as the words' offsets are.
+SELECT s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end,
+       ca.source_material_id::text AS source_material_id, ca.snapshot_id::text AS snapshot_id,
+       t.token_ordinal, t.surface, t.upos
+  FROM current_analysis_identity ca
+  JOIN corpus_sentences s ON s.owner_id = ca.owner_id AND s.analysis_run_id = ca.analysis_run_id
+       AND s.corpus_id = ca.corpus_id AND s.unit_id = sqlc.arg('unit_id')::text
+       AND s.sentence_ordinal = sqlc.arg('sentence_ordinal')::bigint
+  LEFT JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+       AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+       AND t.start_offset < sqlc.arg('span_end')::bigint AND t.end_offset > sqlc.arg('span_start')::bigint
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+   AND ca.analysis_run_id = sqlc.arg('analysis_run')::uuid
+ ORDER BY t.token_ordinal;
