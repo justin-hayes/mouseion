@@ -119,7 +119,7 @@ func TestKoreaderProbeCaptureMatchesFixture(t *testing.T) {
 		}
 	}
 
-	sidecar, err := os.ReadFile(filepath.Join(koreaderProbeCaptureDirectory, "metadata.epub.lua")) //nolint:gosec // committed capture
+	sidecar, err := os.ReadFile(filepath.Join(koreaderProbeCaptureDirectory, "metadata.epub.lua"))
 	require.NoError(t, err)
 	assert.Contains(t, string(sidecar), `["identifiers"] = "urn:mouseion:koreader-probe"`, "sidecar belongs to the probe book")
 	assert.Contains(t, string(sidecar), `["last_xpointer"] = "`+capture.Stop.LastXPointer+`"`, "sidecar holds the stop's last_xpointer")
