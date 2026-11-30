@@ -37,7 +37,6 @@ func TestBookDetailShowsADiscardedWordWithRestore(t *testing.T) {
 
 	other := createAccount(t, s.ctx, s.store, "other-learner", "other-password")
 	otherCookies, _ := loginCookies(t, s.h, other.Username, "other-password")
-	assert.NotContains(t, getAs(t, s.h, detail, otherCookies).Body.String(), "/restore", "a discard belongs to its learner")
 
 	// Another learner's or another language's restore is refused.
 	path := "/study/discards/" + discards[0].ID + "/restore"

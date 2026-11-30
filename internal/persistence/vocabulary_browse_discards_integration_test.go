@@ -34,6 +34,8 @@ func TestVocabularyBrowseShowsDiscardedWordsOfTheOwnerOnly(t *testing.T) {
 	}
 	// Alice's "haus" is Mature and discarded; her "heim" is only discarded.
 	seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "haus", "NOUN", true)
+	// "heim" is in study but not Mature when it is discarded.
+	seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "heim", "NOUN", false)
 	for _, lemma := range []string{"haus", "heim"} {
 		_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, language, canonical_lemma, upos, discarded_at) VALUES ($1,'de',$2,'NOUN',now())`, alice.ID, lemma)
 		require.NoError(t, err)
@@ -67,5 +69,5 @@ func TestVocabularyBrowseShowsDiscardedWordsOfTheOwnerOnly(t *testing.T) {
 	}
 
 	require.NoError(t, store.RestoreStudyDiscard(ctx, alice.ID, ids["heim"], time.Now()))
-	assert.Equal(t, domain.VocabularyStudyNotIntroduced, rows(alice.ID)["heim"].StudyState)
+	assert.Equal(t, domain.VocabularyStudyInStudy, rows(alice.ID)["heim"].StudyState)
 }

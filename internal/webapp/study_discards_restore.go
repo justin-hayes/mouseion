@@ -68,7 +68,7 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 	// Book detail posts the same form and names its own page in return_to, so
 	// the learner lands back on it; any other form lands on the Corpus page.
 	back := studyLanguagePath(pageKindCorpus, language)
-	if returnTo := r.FormValue("return_to"); strings.HasPrefix(returnTo, "/books/") && !strings.ContainsAny(returnTo[len("/books/"):], "/?#\\") {
+	if returnTo := r.FormValue("return_to"); len(returnTo) > len("/books/") && strings.HasPrefix(returnTo, "/books/") && !strings.ContainsAny(returnTo[len("/books/"):], "/?#\\") {
 		back = returnTo
 	}
 	redirect(w, r, back)
