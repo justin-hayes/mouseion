@@ -80,7 +80,7 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 	if err := domain.SetPositionChapter(position, chapter, err); err != nil || position.Chapter == nil {
 		return err
 	}
-	return s.attachReadingSentence(ctx, owner, book.Book.ID, position)
+	return s.attachReadingSentence(ctx, owner, book.Book.ID, row.PositionReportID, position)
 }
 
 // chapterText is the text of the Book's source the report is read against:

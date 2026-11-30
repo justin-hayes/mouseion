@@ -83,20 +83,26 @@ ON CONFLICT (report_id) DO UPDATE
        precision = excluded.precision, resolved_at = excluded.resolved_at
  WHERE reading_position_anchors.analysis_run_id <> excluded.analysis_run_id;
 
--- name: GetLatestReportSentence :one
--- The sentence the Book's latest Position report is anchored to, when its
--- anchor is for the Book's current analysis and names a sentence (any
--- precision but unit).
+-- name: GetReportSentence :one
+-- The sentence one Position report of the Book is anchored to, when its anchor
+-- is for the Book's current analysis and names a sentence (any precision but
+-- unit).
 SELECT s.sentence_ordinal, s.sentence_text, a.precision
-  FROM (SELECT l.id FROM reading_position_reports l
-         WHERE l.owner_id = sqlc.arg('owner')::uuid AND l.book_id = sqlc.arg('book')::uuid
-         ORDER BY l.recorded_at DESC, l.id DESC LIMIT 1) latest
-  JOIN reading_position_anchors a ON a.report_id = latest.id
+  FROM reading_position_anchors a
   JOIN current_analysis_identity ca ON ca.owner_id = a.owner_id AND ca.book_id = sqlc.arg('book')::uuid
                                    AND ca.analysis_run_id = a.analysis_run_id AND ca.corpus_id = a.corpus_id
   JOIN corpus_sentences s ON s.owner_id = a.owner_id AND s.analysis_run_id = a.analysis_run_id
                          AND s.corpus_id = a.corpus_id AND s.unit_id = a.unit_id AND s.sentence_ordinal = a.sentence_ordinal
- WHERE a.precision <> 'unit';
+ WHERE a.report_id = sqlc.arg('report')::bigint AND a.owner_id = sqlc.arg('owner')::uuid AND a.precision <> 'unit';
+
+-- name: DeleteStalePositionAnchor :exec
+-- A report that no longer names a unit has no anchor: its anchor from an
+-- earlier analysis run goes, so it is not mistaken for a placement.
+DELETE FROM reading_position_anchors a
+ USING reading_position_reports r
+ WHERE a.report_id = sqlc.arg('report')::bigint AND r.id = a.report_id
+   AND r.owner_id = sqlc.arg('owner')::uuid AND r.book_id = sqlc.arg('book')::uuid
+   AND a.analysis_run_id <> sqlc.arg('analysis_run')::uuid;
 
 -- name: CountPositionAnchors :one
 -- How many anchors the owner's Book has, over its reports.

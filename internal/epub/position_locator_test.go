@@ -133,7 +133,7 @@ func TestLocatePositionAgainstCapturedHits(t *testing.T) {
 			assert.Equal(t, first, words[0], "the unit text starts the hit's words at the located offset")
 			end := locateProbe(t, data, unit, hit.Pos1)
 			assert.Equal(t, domain.PositionPrecisionExact, end.Precision)
-			assert.GreaterOrEqual(t, end.Offset, start.Offset)
+			assert.Equal(t, endOfMatch(unit.Text, start.Offset, hit.MatchedText), end.Offset, "pos1 is where the hit's words end")
 		})
 	}
 }
@@ -248,9 +248,6 @@ func TestLocatePositionFallsBackToTheNearestElement(t *testing.T) {
 		{"an offset past the node", "/body/DocFragment[2]/body/p[3]/text()[1].999", runeIndex(text, "[P7]")},
 		{"a renamed element: the paragraph is kept", "/body/DocFragment[2]/body/p[3]/blink/text().0", runeIndex(text, "[P7]")},
 		{"a path past the end: the deepest element found", "/body/DocFragment[2]/body/p[1]/span[9]/text().0", runeIndex(text, "[P1]")},
-		{"the body alone", "/body/DocFragment[2]/body", 0},
-		{"a paragraph past the last", "/body/DocFragment[2]/body/p[99]/text().0", 0},
-		{"a wrong omitted index, where several siblings share the name", "/body/DocFragment[2]/body/p/text().0", 0},
 		{"an element with no text of its own starts where its first child does", "/body/DocFragment[2]/body/ul", runeIndex(text, "[P5]")},
 		{"a whitespace-only text node", "/body/DocFragment[2]/body/ul/text().0", runeIndex(text, "[P5]")},
 	}
@@ -262,10 +259,19 @@ func TestLocatePositionFallsBackToTheNearestElement(t *testing.T) {
 			assert.Equal(t, tc.want, location.Offset)
 		})
 	}
-	t.Run("a path with no element in the document keeps the unit", func(t *testing.T) {
-		location := locateProbe(t, data, units[2], "/body/DocFragment[2]/svg/text().0")
-		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
-	})
+	// Nothing below body matched: the start of the body is the chapter's first
+	// sentence, which the position is not known to be in, so only the chapter is.
+	for name, xpointer := range map[string]string{
+		"a path with no element in the document":                       "/body/DocFragment[2]/svg/text().0",
+		"the body alone":                                               "/body/DocFragment[2]/body",
+		"a paragraph past the last":                                    "/body/DocFragment[2]/body/p[99]/text().0",
+		"a wrong omitted index, where several siblings share the name": "/body/DocFragment[2]/body/p/text().0",
+	} {
+		t.Run(name+" keeps the unit", func(t *testing.T) {
+			location := locateProbe(t, data, units[2], xpointer)
+			assert.Equal(t, PositionLocation{Precision: domain.PositionPrecisionUnit}, location)
+		})
+	}
 }
 
 const wrapperChapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
@@ -333,4 +339,17 @@ func TestPlacePositionChoosesTheSentenceOfAFallback(t *testing.T) {
 	place, err = PlacePosition(data, unit.SpineIndex, "/body/DocFragment[2]/svg", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
 	require.NoError(t, err)
 	assert.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionUnit}, place)
+}
+
+// endOfMatch is the offset after the matched text read from start in the unit
+// text, which keeps the soft hyphens the device's match skips.
+func endOfMatch(unitText string, start int, matched string) int {
+	runes, offset := []rune(unitText), start
+	for _, want := range matched {
+		for runes[offset] == '\u00ad' && want != '\u00ad' {
+			offset++
+		}
+		offset++
+	}
+	return offset
 }

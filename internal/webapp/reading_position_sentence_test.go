@@ -43,3 +43,26 @@ func TestReadingPositionSummaryQuotesTheAnchoredSentence(t *testing.T) {
 		require.NotContains(t, html, "data-reading-sentence")
 	})
 }
+
+// sentenceBooks is a MyBooksStore whose Book detail read carries a Reading
+// position anchored to a sentence, as the Postgres store returns it.
+type sentenceBooks struct{ MyBooksStore }
+
+func (sentenceBooks) GetBookDetailWithChapter(context.Context, string, string) (domain.MyBook, error) {
+	return domain.MyBook{ReadingPosition: &domain.ReadingPosition{
+		Fraction: 0.43, Source: domain.PositionSourceProgressSync, DeviceName: "Palma", RecordedAt: time.Date(2026, time.March, 2, 9, 0, 0, 0, time.UTC),
+		Chapter:  &domain.ChapterAnchor{UnitID: "u", Title: "Zweites Kapitel", Ordinal: 2, UnitCount: 3},
+		Sentence: &domain.PositionSentence{Text: "Wer reitet so spät?", Ordinal: 1, Precision: domain.PositionPrecisionExact},
+	}}, nil
+}
+
+func TestTheCurrentReadingHeroShowsTheChapterButNotTheSentence(t *testing.T) {
+	h := &Handler{services: Services{Store: StoreDependencies{MyBooks: sentenceBooks{}}, Clock: time.Now}}
+	book := readingBookView{BookID: "book-1"}
+
+	require.NoError(t, h.addReadingPosition(t.Context(), "owner", &book))
+
+	html := renderPositionSummary(t, book.Position)
+	require.Contains(t, html, "data-reading-chapter")
+	require.NotContains(t, html, "data-reading-sentence")
+}

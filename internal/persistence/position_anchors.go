@@ -20,7 +20,8 @@ import (
 // xpointer is matched to a character (exact or unwrapped), or to the start of an
 // element of its path, gets the sentence there; any other report that names a
 // unit keeps that unit alone. A report that anchors to no
-// unit, as one for another file or a non-linear item, is left without an anchor.
+// unit, as one for another file or a non-linear item, has no anchor: a stale one
+// from an earlier analysis is deleted.
 // Anchoring twice changes nothing, so a retry after a failure repeats only what
 // was not stored; and when the Book's analysis changes while it runs, it stores
 // nothing, since the new analysis queues its own run.
@@ -39,17 +40,18 @@ func ResolveBookPositionAnchors(ctx context.Context, pool *pgxpool.Pool, owner, 
 		if err != nil {
 			return err
 		}
-		anchors, err := anchoring.anchorAll(ctx, reports, owner, bookID, now)
+		anchors, unplaced, err := anchoring.anchorAll(ctx, reports, owner, bookID, now)
 		if err != nil {
 			return err
 		}
-		return storeAnchorsIfCurrent(ctx, q, owner, bookID, current.AnalysisRunID, anchors)
+		return storeAnchorsIfCurrent(ctx, q, owner, bookID, current.AnalysisRunID, anchors, unplaced)
 	})
 }
 
-// storeAnchorsIfCurrent stores the anchors unless the Book's analysis changed
-// since they were made: the new analysis queues its own run.
-func storeAnchorsIfCurrent(ctx context.Context, q *sqlcgen.Queries, owner, bookID, analysisRun string, anchors []sqlcgen.PutPositionAnchorParams) error {
+// storeAnchorsIfCurrent stores the anchors, and deletes the stale ones of the
+// reports that no longer name a unit, unless the Book's analysis changed since
+// they were made: the new analysis queues its own run.
+func storeAnchorsIfCurrent(ctx context.Context, q *sqlcgen.Queries, owner, bookID, analysisRun string, anchors []sqlcgen.PutPositionAnchorParams, unplaced []int64) error {
 	again, _, err := currentAnalysisForLookups(ctx, q, owner, bookID)
 	if err != nil || again.AnalysisRunID != analysisRun {
 		return err
@@ -57,6 +59,11 @@ func storeAnchorsIfCurrent(ctx context.Context, q *sqlcgen.Queries, owner, bookI
 	for _, anchor := range anchors {
 		if _, err := q.PutPositionAnchor(ctx, anchor); err != nil {
 			return fmt.Errorf("store a position anchor: %w", err)
+		}
+	}
+	for _, report := range unplaced {
+		if err := q.DeleteStalePositionAnchor(ctx, sqlcgen.DeleteStalePositionAnchorParams{Owner: owner, Book: bookID, Report: report, AnalysisRun: analysisRun}); err != nil {
+			return fmt.Errorf("delete a stale position anchor: %w", err)
 		}
 	}
 	return nil
@@ -107,20 +114,21 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 }
 
 // anchorAll is the anchors of the reports that name a unit, each stamped with its
-// Book and the time.
-func (a *positionAnchoring) anchorAll(ctx context.Context, reports []sqlcgen.ListBookReportsToAnchorRow, owner, bookID string, now time.Time) ([]sqlcgen.PutPositionAnchorParams, error) {
-	var anchors []sqlcgen.PutPositionAnchorParams
+// Book and the time, and the IDs of the reports that name none.
+func (a *positionAnchoring) anchorAll(ctx context.Context, reports []sqlcgen.ListBookReportsToAnchorRow, owner, bookID string, now time.Time) (anchors []sqlcgen.PutPositionAnchorParams, unplaced []int64, err error) {
 	for _, report := range reports {
 		anchor, anchored, err := a.anchor(ctx, report)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if anchored {
-			anchor.Owner, anchor.Book, anchor.ResolvedAt = owner, bookID, now
-			anchors = append(anchors, anchor)
+		if !anchored {
+			unplaced = append(unplaced, report.ID)
+			continue
 		}
+		anchor.Owner, anchor.Book, anchor.ResolvedAt = owner, bookID, now
+		anchors = append(anchors, anchor)
 	}
-	return anchors, nil
+	return anchors, unplaced, nil
 }
 
 // anchor is the anchor of one report, and false when the report names no unit.
@@ -178,11 +186,12 @@ func (a *positionAnchoring) unit(ctx context.Context, unitID string) (unitAnchor
 	return unit, nil
 }
 
-// attachReadingSentence sets the sentence the Book's latest report is anchored to
+// attachReadingSentence sets the sentence the report the position was read from
+// (reportID, the Book's latest) is anchored to
 // on the Reading position, when its anchor is for the Book's current analysis and
 // names one.
-func (s *PostgresStore) attachReadingSentence(ctx context.Context, owner, bookID string, position *domain.ReadingPosition) error {
-	row, err := s.queries().GetLatestReportSentence(ctx, sqlcgen.GetLatestReportSentenceParams{Owner: owner, Book: bookID})
+func (s *PostgresStore) attachReadingSentence(ctx context.Context, owner, bookID string, reportID int64, position *domain.ReadingPosition) error {
+	row, err := s.queries().GetReportSentence(ctx, sqlcgen.GetReportSentenceParams{Owner: owner, Book: bookID, Report: reportID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

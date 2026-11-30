@@ -95,6 +95,8 @@ test('the Current reading hero shows the chapter beside the fraction, compact an
   await expect(summary).toHaveText(/^43% · in Zweites Kapitel · from Palma, /);
   // Only the Current reading's hero carries a chapter, not the Reading list rows.
   await expect(page.locator('[data-reading-chapter]')).toHaveCount(1);
+  // Book detail quotes the Device position's sentence; the Current reading does not.
+  await expect(page.locator('[data-reading-sentence]')).toHaveCount(0);
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);

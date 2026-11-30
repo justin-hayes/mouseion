@@ -62,6 +62,33 @@ func (q *Queries) CountPositionAnchors(ctx context.Context, arg CountPositionAnc
 	return column_1, err
 }
 
+const deleteStalePositionAnchor = `-- name: DeleteStalePositionAnchor :exec
+DELETE FROM reading_position_anchors a
+ USING reading_position_reports r
+ WHERE a.report_id = $1::bigint AND r.id = a.report_id
+   AND r.owner_id = $2::uuid AND r.book_id = $3::uuid
+   AND a.analysis_run_id <> $4::uuid
+`
+
+type DeleteStalePositionAnchorParams struct {
+	Report      int64
+	Owner       string
+	Book        string
+	AnalysisRun string
+}
+
+// A report that no longer names a unit has no anchor: its anchor from an
+// earlier analysis run goes, so it is not mistaken for a placement.
+func (q *Queries) DeleteStalePositionAnchor(ctx context.Context, arg DeleteStalePositionAnchorParams) error {
+	_, err := q.db.Exec(ctx, deleteStalePositionAnchor,
+		arg.Report,
+		arg.Owner,
+		arg.Book,
+		arg.AnalysisRun,
+	)
+	return err
+}
+
 const getBookPositionAnchorSource = `-- name: GetBookPositionAnchorSource :one
 
 SELECT COALESCE(rev.document_digest, '')::text AS document_digest, rev.content, snap.schema_version
@@ -96,36 +123,34 @@ func (q *Queries) GetBookPositionAnchorSource(ctx context.Context, arg GetBookPo
 	return i, err
 }
 
-const getLatestReportSentence = `-- name: GetLatestReportSentence :one
+const getReportSentence = `-- name: GetReportSentence :one
 SELECT s.sentence_ordinal, s.sentence_text, a.precision
-  FROM (SELECT l.id FROM reading_position_reports l
-         WHERE l.owner_id = $1::uuid AND l.book_id = $2::uuid
-         ORDER BY l.recorded_at DESC, l.id DESC LIMIT 1) latest
-  JOIN reading_position_anchors a ON a.report_id = latest.id
-  JOIN current_analysis_identity ca ON ca.owner_id = a.owner_id AND ca.book_id = $2::uuid
+  FROM reading_position_anchors a
+  JOIN current_analysis_identity ca ON ca.owner_id = a.owner_id AND ca.book_id = $1::uuid
                                    AND ca.analysis_run_id = a.analysis_run_id AND ca.corpus_id = a.corpus_id
   JOIN corpus_sentences s ON s.owner_id = a.owner_id AND s.analysis_run_id = a.analysis_run_id
                          AND s.corpus_id = a.corpus_id AND s.unit_id = a.unit_id AND s.sentence_ordinal = a.sentence_ordinal
- WHERE a.precision <> 'unit'
+ WHERE a.report_id = $2::bigint AND a.owner_id = $3::uuid AND a.precision <> 'unit'
 `
 
-type GetLatestReportSentenceParams struct {
-	Owner string
-	Book  string
+type GetReportSentenceParams struct {
+	Book   string
+	Report int64
+	Owner  string
 }
 
-type GetLatestReportSentenceRow struct {
+type GetReportSentenceRow struct {
 	SentenceOrdinal int64
 	SentenceText    string
 	Precision       string
 }
 
-// The sentence the Book's latest Position report is anchored to, when its
-// anchor is for the Book's current analysis and names a sentence (any
-// precision but unit).
-func (q *Queries) GetLatestReportSentence(ctx context.Context, arg GetLatestReportSentenceParams) (GetLatestReportSentenceRow, error) {
-	row := q.db.QueryRow(ctx, getLatestReportSentence, arg.Owner, arg.Book)
-	var i GetLatestReportSentenceRow
+// The sentence one Position report of the Book is anchored to, when its anchor
+// is for the Book's current analysis and names a sentence (any precision but
+// unit).
+func (q *Queries) GetReportSentence(ctx context.Context, arg GetReportSentenceParams) (GetReportSentenceRow, error) {
+	row := q.db.QueryRow(ctx, getReportSentence, arg.Book, arg.Report, arg.Owner)
+	var i GetReportSentenceRow
 	err := row.Scan(&i.SentenceOrdinal, &i.SentenceText, &i.Precision)
 	return i, err
 }
