@@ -33,6 +33,11 @@ ADRs [0122](doc/adr/0122-ancient-greek-native-agdt-syntax.md)–[0126](doc/adr/0
 syntax node**, **Grammar reference** and **Concept note** below, the
 `native_agdt` reading of **Imported analysis**, and the carry-over of decisions
 in an **Analysis update**.
+[ADR 0147](doc/adr/0147-retire-opds-catalog-connections.md) (proposed)
+retires OPDS catalog connections: once it ships, the **Catalog** holds only the
+Classical catalog, and **Catalog index**, **Catalog sync scope** and **Catalog
+entry** are retired. **Catalog file** remains only as the file an existing
+content revision was acquired from.
 The Study terms (**Study**, **Study day**, **Today** and the terms after them)
 are defined by [ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md),
 [ADR 0135](doc/adr/0135-study-reports.md) and
@@ -86,7 +91,7 @@ language (as configuration).
 **Catalog sync scope**:
 The set of offerings eligible for a connection's Catalog index. In the OPDS
 flow, this is the non-English language feeds whose NLP service reports ready,
-independent of learner configuration.
+independent of learner configuration. Retired by ADR 0147.
 _Avoid_: study-language scope, synced languages.
 
 **Known vocabulary** (retired):
@@ -433,13 +438,15 @@ Classical catalog and each OPDS catalog connection. It shows whether an entry is
 in Reading, never its disposition, analysis or preparation. Sources are shown
 side by side, each presented alike, and never merged. It is not a per-language
 surface: its language filter may offer languages the learner does not study.
+Under ADR 0147 it holds only the Classical catalog; the learner's own books
+come from a Calibre library by push, and are found in Calibre.
 _Avoid_: Catalogs (the retired plural label), library, Browse (the vocabulary
 view).
 
 **Catalog index**:
 A connection's local, synced mirror of the Catalog entries its OPDS catalog
 offers within the Catalog sync scope. It follows upstream, including removals,
-and is not learner state.
+and is not learner state. Retired by ADR 0147, with catalog sync.
 _Avoid_: My Books, cache, feed.
 
 **Catalog entry**:
@@ -448,7 +455,9 @@ connection plus that connection's stable entry identifier. It is not a Book:
 adding it creates the learner's Book, or restores the one it had. A Book may
 carry one catalog-entry alias per connection in the current OPDS flow; two
 connections may each offer the same entry identifier without identifying the
-same offering.
+same offering. Retired by ADR 0147: a Book whose entry identifier was
+`urn:uuid:<uuid>` keeps that identity as its Calibre book identity, so a later
+push reaches the same Book.
 _Avoid_: source identifier on its own, OPDS entry (as a standalone identity),
 Book.
 
@@ -457,7 +466,9 @@ The EPUB exactly as a Catalog entry's acquisition link serves it. Mouseion
 streams it to a temporary file and derives the Retained EPUB from it; it is not
 stored. Its digest is kept in processing history (ADR 0109), and its Document
 digest is recorded on the content revision so that a device document can be
-linked to the Book later (ADR 0142).
+linked to the Book later (ADR 0142). Under ADR 0147 no Catalog file is fetched
+again: a Book with none acquired is prepared by pushing it from Calibre, and
+the digests already recorded keep linking.
 _Avoid_: original EPUB, retained bytes.
 
 **Retained EPUB**:

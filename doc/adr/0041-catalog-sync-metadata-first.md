@@ -1,6 +1,6 @@
 # ADR 0041: Catalogue sync is metadata-first and non-destructive
 
-Status: **Accepted** · Date: 2026-09-02 · Author: Justin + Codex
+Status: **Accepted; to be superseded by [ADR 0147](0147-retire-opds-catalog-connections.md) (proposed)** · Date: 2026-09-02 · Author: Justin + Codex
 
 ## Context
 
