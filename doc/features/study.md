@@ -198,7 +198,7 @@ finish line and are never part of it.
 - Candidates are vocabulary identities in the study language, evidenced by the
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
-  vocabulary is included. Held words stay excluded.
+  vocabulary is included. Held words and Discarded items stay excluded.
 - Words of any active Boost come first (ADR 0141). The rest are ordered by
   Personal analyzed-Book occurrences summed over the To Read Books, most
   frequent first, with a deterministic tie-break. The Current reading orders
@@ -207,7 +207,8 @@ finish line and are never part of it.
   works with no Current reading.
 - Nothing else excludes a word: there is no Known or Reserved vocabulary. A
   word the learner already knows is answered **Already known** when it is
-  introduced (see below).
+  introduced (see below), and one not worth learning is **Discarded** (see
+  [Discarding](#discarding)).
 - A word with no usable sentence, or for which no meaning can be defended, is
   skipped and the next word is offered.
 
@@ -232,7 +233,7 @@ Read, the Current reading or Read.
   re-analysed, so its progress ("14 of 50") stays meaningful.
 - **What it lists.** The candidates are the Book's effective items, with
   confirmed Lemma corrections and Occurrence exclusions applied. Held words,
-  words already in study and words already on one of this Book's other active
+  Discarded items, words already in study and words already on one of this Book's other active
   Boosts are skipped; a word on another Book's Boost may be listed again. It
   lists fewer than 50 when fewer remain. Idioms are included only while the
   language's idiom switch is on and the Book's Idiom counts are ready; otherwise
@@ -247,8 +248,9 @@ Read, the Current reading or Read.
   is done when it is in study (by any route, Already known included), when a
   confirmed correction or exclusion left it no eligible occurrence in the Book,
   when its Study material is unpreparable (omitted), or when the stream can no
-  longer offer it (an Idiom whose language's switch is off; turning the switch
-  on again makes it remaining). An item held by an open Wrong-word report waits
+  longer offer it (an Idiom whose language's switch is off, or a Discarded
+  item; turning the switch on again, or restoring the item, makes it
+  remaining). An item held by an open Wrong-word report waits
   and is not done. Completion is derived, never stored: a reopened omission is
   remaining again. A complete Boost leaves Today and Book detail. Progress reads
   "14 of 50": how many items are done of how many it lists.
@@ -345,6 +347,38 @@ picks one of two kinds and may add a note.
 - **Reported words.** Study lists open Wrong-word reports, each with a link to
   its occurrence and **Dismiss**.
 - Reports are made in Today only, not in Fluency.
+
+### Discarding
+
+Decided in [ADR 0146](../adr/0146-learners-can-discard-study-items.md). Some
+words are real but not worth learning, such as German *31er* ("the number 31
+bus"). The learner can **Discard** a word or Idiom when Study introduces it or
+on one of its reviews in Today.
+
+- **The action names what it discards**, for example "Discard *31er* (noun)
+  everywhere", and sits beside **Report**, not in its place: a wrong identity
+  is a Wrong-word report, not a discard. It takes effect at once, with an undo
+  on the next card.
+- **It applies to the item everywhere** in the study language's Corpus,
+  including Books added later. A word is keyed by its vocabulary identity, so
+  another part of speech of the same lemma stays separate. An occurrence
+  corrected to a Discarded identity is Discarded.
+- **It claims no knowledge.** A Discarded item is never Mature by being
+  discarded, and it is never a candidate for New-word batches, Boosts or Study
+  material preparation.
+- **In a taken batch**, a discarded new word shrinks the batch: nothing
+  replaces it, and it does not count against the day's cap.
+- **An item in study is held.** It keeps its Study progress and Learned
+  meaning, gets no reviews or Fluency, is not part of Today's finish line and
+  does not fall overdue. Restoring it resumes where it was, its due date moved
+  later by the time it was Discarded.
+- **Coverage.** Discarded words leave a Book's analyzable-token total, so they
+  count neither for nor against its coverage. Occurrence exclusions still stay
+  in the total.
+- **Restoring.** The Corpus page lists the language's Discarded items, each
+  with **Restore**. A Book's detail page shows Discarded beside Mature, in
+  study and not yet introduced, with **Restore**.
+- Discarding is in Today only, not in Fluency.
 
 ## Fluency (milestone 2)
 
