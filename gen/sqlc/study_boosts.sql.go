@@ -279,6 +279,11 @@ SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS 
             AND r.kind = 'wrong_word' AND r.ended_at IS NULL
        )::boolean AS held,
        EXISTS (
+         SELECT 1 FROM study_discard d
+          WHERE d.owner_id = i.owner_id AND d.language = i.language AND d.item_kind = i.item_kind
+            AND d.canonical_lemma = i.canonical_lemma AND d.upos = i.upos AND d.lexical_discriminator = i.lexical_discriminator
+       )::boolean AS discarded,
+       EXISTS (
          SELECT 1 FROM study_material m
           WHERE m.owner_id = i.owner_id AND m.language = i.language AND m.item_kind = i.item_kind
             AND m.canonical_lemma = i.canonical_lemma AND m.upos = i.upos AND m.lexical_discriminator = i.lexical_discriminator
@@ -340,6 +345,7 @@ type ListStudyBoostItemStatusesRow struct {
 	LexicalDiscriminator string
 	InStudy              bool
 	Held                 bool
+	Discarded            bool
 	Unpreparable         bool
 	Dropped              bool
 }
@@ -349,8 +355,8 @@ type ListStudyBoostItemStatusesRow struct {
 // withdrawn progress row counts), dropped (a word whose Book has ready counts
 // but no effective occurrence of it, after corrections and exclusions; an Idiom
 // whose Book has ready Idiom counts but no candidate of its headword), or
-// unpreparable (its current Study material is omitted). held says an open
-// Wrong-word report holds it. language and book narrow the Boosts when given.
+// unpreparable (its current Study material is omitted), or discarded (ADR
+// 0146). held says an open Wrong-word report holds it. language and book narrow the Boosts when given.
 func (q *Queries) ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyBoostItemStatusesParams) ([]ListStudyBoostItemStatusesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyBoostItemStatuses,
 		arg.IdiomBuilderVersion,
@@ -377,6 +383,7 @@ func (q *Queries) ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyB
 			&i.LexicalDiscriminator,
 			&i.InStudy,
 			&i.Held,
+			&i.Discarded,
 			&i.Unpreparable,
 			&i.Dropped,
 		); err != nil {
@@ -400,6 +407,10 @@ SELECT r.item_kind, r.canonical_lemma, r.upos, r.lexical_discriminator
  WHERE r.owner_id = $1 AND r.language = $2::text
    AND r.kind = 'wrong_word' AND r.ended_at IS NULL
 UNION
+SELECT d.item_kind, d.canonical_lemma, d.upos, d.lexical_discriminator
+  FROM study_discard d
+ WHERE d.owner_id = $1 AND d.language = $2::text
+UNION
 SELECT i.item_kind, i.canonical_lemma, i.upos, i.lexical_discriminator
   FROM study_boost_item i
   JOIN study_boost b ON b.owner_id = i.owner_id AND b.id = i.boost_id
@@ -420,8 +431,9 @@ type ListStudyBoostUnavailableItemsRow struct {
 }
 
 // The items a new Boost of the Book cannot list: those in study (a withdrawn
-// progress row still counts), those held by an open Wrong-word report, and
-// those on the Book's other active Boosts. An item on another Book's Boost is
+// progress row still counts), those held by an open Wrong-word report, those
+// the learner discarded (ADR 0146), and those on the Book's other active
+// Boosts. An item on another Book's Boost is
 // not listed here.
 func (q *Queries) ListStudyBoostUnavailableItems(ctx context.Context, arg ListStudyBoostUnavailableItemsParams) ([]ListStudyBoostUnavailableItemsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyBoostUnavailableItems, arg.Owner, arg.Language, arg.Book)

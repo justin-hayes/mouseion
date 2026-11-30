@@ -25,6 +25,12 @@ func TestSelectBoostItemsSkipsUnavailableItems(t *testing.T) {
 	assert.Equal(t, []StudyItem{WordItem("de", "baum", "NOUN", "")}, items)
 }
 
+func TestSelectBoostItemsSkipsDiscardedItemsAndListsTheNextMostFrequent(t *testing.T) {
+	discarded := WordItem("de", "haus", "NOUN", "")
+	items := SelectBoostItems([]BoostCandidate{boostWord("haus", 9), boostWord("baum", 3), boostWord("zug", 1)}, map[StudyItem]bool{discarded: true})
+	assert.Equal(t, []StudyItem{WordItem("de", "baum", "NOUN", ""), WordItem("de", "zug", "NOUN", "")}, items)
+}
+
 func TestSelectBoostItemsStopsAtTheBoostSize(t *testing.T) {
 	var candidates []BoostCandidate
 	for i := range BoostSize + 7 {

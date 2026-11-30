@@ -27,6 +27,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a refused Remove of the Current reading leaves its Boosts active", Run: boostRefusedRemoveEndsNothingScenario},
 		{Name: "finishing or ending the Current reading leaves its Boosts active", Run: boostSurvivesFinishAndEndScenario},
 		{Name: "a Boost counts items in study and unpreparable items as done, and a Boost with nothing remaining leaves the lists and the stream", Run: boostCompletesScenario},
+		{Name: "a discarded item is never listed by a new Boost, counts as done on an active one, and is remaining again once restored", Run: boostDiscardedScenario},
 		{Name: "a correction or exclusion that leaves an item with no occurrence in the Book drops it from the Boost", Run: boostDropsItemsScenario},
 		{Name: "an item in two Boosts counts as done in both", Run: boostDoneInBothScenario},
 		{Name: "a reopened no-dictionary-entry omission is remaining again, with its place in the stream", Run: boostReopenedOmissionScenario},
@@ -462,6 +463,41 @@ func boostCompletesScenario(t *testing.T, h Harness) {
 	other, err := h.StudyBoosts().ListStudyBoosts(h.Seeds().OtherOwner(), Language)
 	require.NoError(t, err)
 	assert.Empty(t, other)
+}
+
+func boostDiscardedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	book := boostBook(t, h, 1) // haus, hund, w01
+
+	// A new Boost never lists a discarded item; the next most frequent ones are
+	// listed instead.
+	_, err := h.StudyDiscards().DiscardStudyItem(owner, discardRecord(introducedStudyWord(t, h, owner, studyNoun("haus"))))
+	require.NoError(t, err)
+	boost, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hund", "w01"}, boostLemmas(boost))
+	requireBoostDone(t, h, book, 0, 2)
+
+	// A discarded item on an active Boost is done, though it is not in study.
+	discard, err := h.StudyDiscards().DiscardStudyItem(owner, discardRecord(introducedStudyWord(t, h, owner, studyNoun("w01"))))
+	require.NoError(t, err)
+	requireBoostDone(t, h, book, 1, 2)
+	stream, err := h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, [][]domain.StudyItem{{studyNoun("hund")}}, stream.Boosts)
+
+	// Discarding the rest completes the Boost, which leaves the lists.
+	_, err = h.StudyDiscards().DiscardStudyItem(owner, discardRecord(introducedStudyWord(t, h, owner, studyNoun("hund"))))
+	require.NoError(t, err)
+	requireNoActiveBoosts(t, h, book)
+
+	// Restoring one reopens it, with that item remaining in its place.
+	require.NoError(t, h.StudyDiscards().RestoreStudyDiscard(owner, discard.ID, studyBoostDay.Add(time.Hour)))
+	requireBoostDone(t, h, book, 1, 2)
+	stream, err = h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	assert.Equal(t, [][]domain.StudyItem{{studyNoun("w01")}}, stream.Boosts)
 }
 
 func boostDropsItemsScenario(t *testing.T, h Harness) {
