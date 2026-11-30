@@ -111,7 +111,10 @@ def test_sending_runs_one_background_job_for_the_selection(stored):
     [(name, (job,), _)] = action.gui.job_manager.calls
     assert name == "run_threaded_job"
     assert job.func is ui._send_job
-    assert job.callback == action._done
+    # Calibre calls the callback on the worker thread; only a Dispatcher brings
+    # it back to the GUI thread, where the summary dialog can be built.
+    assert isinstance(job.callback, ui.Dispatcher)
+    assert job.callback.func == action._done
     assert job.killable
     settings, books, as_read = job.args
     assert settings == COMPLETE

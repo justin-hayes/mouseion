@@ -42,6 +42,16 @@ def _info_dialog(parent, title, msg, show=False):
     return "info dialog"
 
 
+class _Dispatcher:
+    """Calibre's Dispatcher queues a call onto the GUI thread; the stub records the target."""
+
+    def __init__(self, func):
+        self.func = func
+
+    def __call__(self, *args, **kwargs):
+        return self.func(*args, **kwargs)
+
+
 class _ThreadedJob:
     def __init__(self, name, description, func, args, kwargs, callback, killable=True):
         self.name = name
@@ -157,7 +167,7 @@ class _QPushButton(_QLabel):
 
 
 _customize = _module("calibre.customize", InterfaceActionBase=_InterfaceActionBase)
-_gui2 = _module("calibre.gui2", error_dialog=_error_dialog, info_dialog=_info_dialog)
+_gui2 = _module("calibre.gui2", Dispatcher=_Dispatcher, error_dialog=_error_dialog, info_dialog=_info_dialog)
 _actions = _module("calibre.gui2.actions", InterfaceAction=_InterfaceAction)
 _threaded_jobs = _module("calibre.gui2.threaded_jobs", ThreadedJob=_ThreadedJob)
 _config = _module("calibre.utils.config", JSONConfig=_JSONConfig)
