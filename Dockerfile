@@ -9,6 +9,7 @@ RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY calibre-plugin/ ./calibre-plugin/
+COPY koreader/ ./koreader/
 COPY proto/ ./proto/
 COPY gen/ ./gen/
 COPY migrations/ ./migrations/
