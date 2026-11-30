@@ -917,6 +917,7 @@ type Querier interface {
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
 	LockOpdsConnection(ctx context.Context, arg LockOpdsConnectionParams) (string, error)
+	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
 	// Locks the owner's pushed, undismissed Document so a push or another link of
@@ -991,6 +992,12 @@ type Querier interface {
 	// material returns no row.
 	ReserveStudyMaterial(ctx context.Context, arg ReserveStudyMaterialParams) (string, error)
 	ResolveLinkedSourceBook(ctx context.Context, arg ResolveLinkedSourceBookParams) (string, error)
+	// Undo of a discard that removed a never-graded word's progress: the word
+	// returns to its batch from the ready, current material it was introduced
+	// with, new, introduced and due as it was. A word already in study, held by an
+	// open Wrong-word report, or whose material is not ready and current, returns
+	// no row.
+	RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDiscardedStudyWordParams) (StudyProgress, error)
 	// Undo of an Unsuitable-context report: the word goes back to the material,
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
@@ -1024,7 +1031,8 @@ type Querier interface {
 	SettlePendingCatalogEntryCoversForConnection(ctx context.Context, arg SettlePendingCatalogEntryCoversForConnectionParams) error
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
-	// report. Times are the database's own clock.
+	// report or discard. Times are the database's own clock. The report or
+	// discard being undone is named so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the Book is still an active member of the learner's library.
 	StudyBookInLibrary(ctx context.Context, arg StudyBookInLibraryParams) (bool, error)

@@ -16,3 +16,11 @@ func (h *postgresHarness) DiscardStudyItem(owner string, record domain.StudyDisc
 func (h *postgresHarness) ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error) {
 	return h.store.ListStudyDiscards(h.ctx, owner, language)
 }
+
+func (h *postgresHarness) UndoStudyDiscard(owner, id string) error {
+	return h.store.UndoStudyDiscard(h.ctx, owner, id)
+}
+
+func (h *postgresHarness) StudyDiscardUndoable(owner, id string) (domain.StudyDiscard, bool, error) {
+	return h.store.StudyDiscardUndoable(h.ctx, owner, id)
+}

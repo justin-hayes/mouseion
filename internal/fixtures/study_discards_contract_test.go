@@ -16,3 +16,11 @@ func (h *contractHarness) DiscardStudyItem(owner string, record domain.StudyDisc
 func (h *contractHarness) ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error) {
 	return h.store.ListStudyDiscards(context.Background(), owner, language)
 }
+
+func (h *contractHarness) UndoStudyDiscard(owner, id string) error {
+	return h.store.UndoStudyDiscard(context.Background(), owner, id)
+}
+
+func (h *contractHarness) StudyDiscardUndoable(owner, id string) (domain.StudyDiscard, bool, error) {
+	return h.store.StudyDiscardUndoable(context.Background(), owner, id)
+}

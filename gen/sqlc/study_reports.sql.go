@@ -810,8 +810,11 @@ SELECT (
                 JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
                WHERE f.owner_id = $1 AND p.language = $2 AND f.created_at > $3::timestamptz)
     OR EXISTS (SELECT 1 FROM study_report r
-                WHERE r.owner_id = $1 AND r.language = $2 AND r.id <> $4
+                WHERE r.owner_id = $1 AND r.language = $2 AND r.id IS DISTINCT FROM $4::uuid
                   AND r.recorded_at > $3::timestamptz)
+    OR EXISTS (SELECT 1 FROM study_discard d
+                WHERE d.owner_id = $1 AND d.language = $2 AND d.id IS DISTINCT FROM $5::uuid
+                  AND d.recorded_at > $3::timestamptz)
 )::boolean AS acted
 `
 
@@ -819,18 +822,21 @@ type StudyActionSinceParams struct {
 	Owner    string
 	Language string
 	Since    time.Time
-	Report   string
+	Report   pgtype.UUID
+	Discard  pgtype.UUID
 }
 
 // Whether the learner took any Study action in the language after the instant:
 // a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
-// report. Times are the database's own clock.
+// report or discard. Times are the database's own clock. The report or
+// discard being undone is named so it does not count as its own follower.
 func (q *Queries) StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error) {
 	row := q.db.QueryRow(ctx, studyActionSince,
 		arg.Owner,
 		arg.Language,
 		arg.Since,
 		arg.Report,
+		arg.Discard,
 	)
 	var acted bool
 	err := row.Scan(&acted)

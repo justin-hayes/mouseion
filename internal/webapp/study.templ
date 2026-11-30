@@ -37,6 +37,9 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 			if view.TakeRefused {
 				<p id="study-take-refused" class="study-status" role="status">No batch was taken.</p>
 			}
+			if view.Discarded != nil {
+				@StudyDiscardedOffer(csrf, view)
+			}
 			if view.Reported != nil {
 				@StudyReportedCard(csrf, view)
 			} else if view.Card != nil {
