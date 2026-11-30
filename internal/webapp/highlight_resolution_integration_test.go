@@ -169,3 +169,32 @@ func TestAHighlightInAUnitLeftOutOfStudyIsOutsideTheAnalysedText(t *testing.T) {
 	assert.Empty(t, s.coveredSentences(t, s.alice.ID, "k"))
 	assert.Contains(t, highlightItem(s.detail(t), "Berlin liegt"), "Outside the analysed text")
 }
+
+func TestUnlinkingAConfirmedLinkClearsTheHighlightResolutionsAndRelinkingResolvesThem(t *testing.T) {
+	s := newResolutionSetup(t)
+	s.runHighlightResolutionJobs(t)
+	other, _, _ := seedTextBook(t, t.Context(), s.store, s.alice.ID, "second", lookupResolutionText, "Berlin")
+	s.pushUnlinked(t)
+	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Berlin liegt", "", 1)))
+	require.Equal(t, http.StatusOK, status, body)
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.book.ID))
+	s.waitForHighlightResolutionJobs(t, 1)
+	require.Equal(t, []int64{2}, s.coveredSentences(t, s.alice.ID, "k"))
+	require.NotContains(t, highlightItem(s.detail(t), "Berlin liegt"), "data-highlight-unresolved")
+
+	require.NoError(t, s.store.UnlinkDocument(t.Context(), s.alice.ID, s.book.ID, lookupsDigest))
+
+	assert.Empty(t, s.coveredSentences(t, s.alice.ID, "k"), "the sentences went with the link")
+	var reason string
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT r.reason FROM highlight_resolutions r JOIN highlights h ON h.id = r.highlight_id WHERE h.key = 'k'`).Scan(&reason))
+	assert.Equal(t, "no_link", reason, "unresolved for want of a link")
+	assert.NotContains(t, s.detail(t), "Berlin liegt", "the Book shows no Highlight to study")
+
+	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, other.ID))
+	s.waitForHighlightResolutionJobs(t, 2)
+	assert.Equal(t, []int64{2}, s.coveredSentences(t, s.alice.ID, "k"), "resolved against the other Book")
+	detail := getAs(t, s.h, bookDetailURL(other.ID), s.aliceCookies).Body.String()
+	assert.NotContains(t, highlightItem(detail, "Berlin liegt"), "data-highlight-unresolved")
+	assert.NotEmpty(t, highlightItem(detail, "Berlin liegt"))
+	assert.NotContains(t, s.detail(t), "Berlin liegt", "and not against the first")
+}
