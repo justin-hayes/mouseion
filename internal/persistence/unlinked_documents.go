@@ -106,6 +106,9 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 	if err := s.queueDigestHighlightResolutions(ctx, tx, owner, digest); err != nil {
 		return err
 	}
+	if err := s.queueDigestPositionAnchors(ctx, tx, owner, digest); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

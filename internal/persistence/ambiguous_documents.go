@@ -136,6 +136,9 @@ func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, dig
 	if err := s.queueDigestHighlightResolutions(ctx, tx, owner, digest); err != nil {
 		return err
 	}
+	if err := s.queueDigestPositionAnchors(ctx, tx, owner, digest); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

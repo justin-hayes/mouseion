@@ -70,6 +70,9 @@ type PostgresStore struct {
 	enqueueLookupResolution LookupResolutionEnqueuer
 	// enqueueHighlightResolution does the same for a Book's Highlights.
 	enqueueHighlightResolution HighlightResolutionEnqueuer
+	// enqueuePositionAnchors queues the anchoring of a Book's Device position
+	// reports in the transaction of the push that added one. Nil queues nothing.
+	enqueuePositionAnchors PositionAnchorEnqueuer
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to

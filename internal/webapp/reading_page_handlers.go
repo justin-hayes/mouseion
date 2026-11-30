@@ -227,6 +227,11 @@ func (h *Handler) addReadingPosition(ctx context.Context, owner string, book *re
 		return err
 	}
 	book.Position = detail.ReadingPosition
+	if book.Position != nil {
+		// Only Book detail quotes the sentence; the Current reading shows the
+		// chapter alone.
+		book.Position.Sentence = nil
+	}
 	book.Now = h.now()
 	book.RememberedPageCount = detail.RememberedPageCount
 	book.PositionInput = readingPositionInputFrom(nil, detail.RememberedPageCount)

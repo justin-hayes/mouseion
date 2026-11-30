@@ -348,6 +348,9 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.
 	store.SetLookupResolutionEnqueuer(analysis.EnqueueLookupResolutionTx)
 	// Highlights follow the same rule: stored, changed, or their digest linked.
 	store.SetHighlightResolutionEnqueuer(analysis.EnqueueHighlightResolutionTx)
+	// A push that adds a Position report to a linked digest queues the Book's
+	// anchoring the same way; the job runs on River, never in the kosync request.
+	store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
 	return store, nil
 }
 
@@ -589,6 +592,9 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	}
 	if err := analysisService.EnqueueMissingHighlightResolutions(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Highlight resolutions: %w", err)
+	}
+	if err := analysisService.EnqueueMissingPositionAnchors(ctx); err != nil {
+		return nil, nil, fmt.Errorf("schedule missing position anchors: %w", err)
 	}
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)

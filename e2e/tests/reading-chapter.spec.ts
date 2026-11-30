@@ -21,6 +21,40 @@ test('Book detail shows the chapter a Device position points into', async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('Book detail quotes the sentence a Device position is anchored to, shortened at a word', async ({ page }) => {
+  await signIn(page);
+  await page.goto(detail);
+
+  const quote = page.locator('#reading-position [data-reading-sentence]');
+  // The anchored sentence is longer than the quote, so it is cut at a word with an ellipsis.
+  await expect(quote).toHaveText(/^Mein Vater, mein Vater, und siehst du nicht dort Erlkönigs Töchter am düstern Ort\? Mein Sohn, .*[^ ]…$/);
+  expect((await quote.innerText()).length).toBeLessThanOrEqual(160);
+  // It sits under the chapter line, in the Reading position.
+  await expect(page.locator('#reading-position [data-reading-position] + [data-reading-sentence]')).toBeVisible();
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    await expect(quote).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
+test('a quote holding a long unbroken word wraps on Book detail', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/books/fixture-italian-goal');
+  await expect(page.locator('#reading-position [data-reading-sentence]')).toContainText('Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung');
+  for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
+test('a Device position with no anchored sentence shows only the chapter', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/books/fixture-route-tie-b');
+  await expect(page.locator('[data-reading-sentence]')).toHaveCount(0);
+});
+
 test('a long unbroken chapter heading wraps on Book detail and the Current reading', async ({ page }) => {
   // The fixture server gives the Italian Current reading, which no other spec
   // reads, a Device position in a chapter with a long unbroken heading.
@@ -61,6 +95,8 @@ test('the Current reading hero shows the chapter beside the fraction, compact an
   await expect(summary).toHaveText(/^43% · in Zweites Kapitel · from Palma, /);
   // Only the Current reading's hero carries a chapter, not the Reading list rows.
   await expect(page.locator('[data-reading-chapter]')).toHaveCount(1);
+  // Book detail quotes the Device position's sentence; the Current reading does not.
+  await expect(page.locator('[data-reading-sentence]')).toHaveCount(0);
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);

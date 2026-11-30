@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/persistence"
-	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
@@ -81,26 +80,17 @@ func EnqueueHighlightResolutionTx(ctx context.Context, tx pgx.Tx, owner, book st
 // linked Highlight that has none against the Book's current analysis. It catches
 // up what no hook queued, such as an enqueue lost to a crash. Repeating it is
 // safe.
-func (s *Service) EnqueueMissingHighlightResolutions(ctx context.Context) (err error) {
+func (s *Service) EnqueueMissingHighlightResolutions(ctx context.Context) error {
 	if s == nil || s.pool == nil || s.client == nil {
 		return errors.New("analysis: Highlight resolution service is not configured")
 	}
 	targets, err := persistence.ListBooksWithHighlightsToResolve(ctx, s.pool)
-	if err != nil || len(targets) == 0 {
+	if err != nil {
 		return err
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin Highlight resolution scheduling: %w", err)
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	jobs := make([]catchUpJob, 0, len(targets))
 	for _, target := range targets {
-		if _, err := s.client.InsertTx(ctx, tx, HighlightResolutionArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}, nil); err != nil {
-			return fmt.Errorf("enqueue Highlight resolution for Book %s: %w", target.BookID, err)
-		}
+		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: HighlightResolutionArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}})
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit Highlight resolution scheduling: %w", err)
-	}
-	return nil
+	return s.enqueueCatchUp(ctx, "Highlight resolution", jobs)
 }

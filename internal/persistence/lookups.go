@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -27,7 +28,7 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.Documents); err != nil {
+	if err := s.registerAndAnchorPluginDocuments(ctx, tx, ownerID, deviceID, batch.Documents); err != nil {
 		return domain.LookupReceipt{}, err
 	}
 	dismissed := map[string]bool{}
@@ -100,6 +101,15 @@ func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, dev
 		}
 	}
 	return nil
+}
+
+// registerAndAnchorPluginDocuments registers the batch's documents and queues,
+// in the caller's transaction, the anchoring of the Book each one is linked to.
+func (s *PostgresStore) registerAndAnchorPluginDocuments(ctx context.Context, tx pgx.Tx, owner, deviceID string, documents []domain.PluginDocument) error {
+	if err := registerPluginDocuments(ctx, sqlcgen.New(tx), owner, deviceID, documents); err != nil {
+		return err
+	}
+	return s.queuePluginDocumentAnchors(ctx, tx, owner, documents)
 }
 
 // digestDismissed reports whether the owner dismissed the digest, asking the

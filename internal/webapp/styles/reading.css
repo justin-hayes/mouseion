@@ -1101,9 +1101,12 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   overflow-wrap: anywhere;
 }
 
-/* A Highlight's text is a quotation, set off by a rule, not browser margins. */
-.book-highlights blockquote {
+/* A Highlight's text, and the sentence a Device position is anchored to, are
+   quotations, set off by a rule, not browser margins. */
+.book-highlights blockquote,
+.reading-position__sentence {
   margin: 0 0 var(--mouseion-space-1);
+  overflow-wrap: anywhere;
   padding-inline-start: var(--mouseion-space-3);
   border-inline-start: 3px solid var(--mouseion-color-border);
 }

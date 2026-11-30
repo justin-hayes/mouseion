@@ -159,6 +159,44 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   N being its place among the analysis's units in reading order and M their
   number. A manual report, a report for another file than the analysed one, a
   Book with text but no analysis and a position outside the text add nothing.
+- **Sentence.** Book detail quotes the sentence where the learner stopped
+  reading on KOReader, under the chapter line, shortened with an ellipsis at a
+  word boundary when it is long. A River job, queued by the push that adds a
+  device report to a linked digest and never run inside the kosync request,
+  anchors each device report that has a chapter and no anchor yet. It re-walks
+  the chapter's XHTML with the extraction contract the analysis was built from,
+  counts the xpointer's path and `text()` index the way KOReader does (a
+  whitespace-only text node is not counted, a soft hyphen and a no-break space
+  are characters), and takes the analysed sentence at that character: the one
+  whose offsets contain it, the next one when it falls in a gap, the last one
+  when it is past the end. Each anchor records the **precision** that placed
+  it, and the quote shows for every precision but the last:
+  - **exact**: the path and `text()` index match the file's XHTML.
+  - **unwrapped**: the path matches once the elements crengine adds around
+    content (`autoBoxing`, `floatBox`, `inlineBox`, `rubyBox`, `pseudoElem`)
+    are removed from it. The character maps as for exact. Newer KOReader
+    versions write none of them, so this is the rarer case.
+  - **element**: the path names an element only, or its path or offset does not match but its first elements do.
+    The position is the start of the text of the deepest element the file has
+    on the path: the first character any text below it emits, so a `div`
+    that opens with a paragraph starts where the paragraph does. An element
+    with no text at all gives way to its parent. The `html` and `body` elements
+    alone are no place: the start of the body is the chapter's first sentence,
+    which the position is not known to be in.
+  - **unit**: nothing of the path below the body is in the file (the body
+    alone, a paragraph past the last, a wrong omitted index). Only the chapter
+    shows, so a sentence from somewhere else is never quoted.
+
+  The quote is made against the Book's current analysis. A chapter left out of
+  Study (it has no sentences), an extraction contract the locator cannot
+  reproduce, a path whose spine item is no unit, or an anchor from an earlier
+  analysis, keeps only the chapter
+  line. The anchor belongs to its report: thinning, unlinking and a statistics
+  replacement delete the report and the anchor with it. Anchoring twice changes
+  nothing, and an existing anchor is not rewritten: its precision improves
+  only when its report is anchored again (a new analysis, or a new report). The
+  quote changes no Study state, disposition, Current reading
+  or Reading history, and the Current reading never shows it.
 - **Needs the Book's text.** A Book with no text at all, as a Previously read
   Book added by its title alone, has nothing to find a chapter in. When such a
   Previously read Book's latest report is a device report, Book detail says

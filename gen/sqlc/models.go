@@ -1100,6 +1100,18 @@ type ReadingHistory struct {
 	CompletionSource            string
 }
 
+type ReadingPositionAnchor struct {
+	ReportID        int64
+	OwnerID         string
+	AnalysisRunID   string
+	CorpusID        string
+	UnitID          string
+	UnitOffset      pgtype.Int8
+	SentenceOrdinal pgtype.Int8
+	Precision       string
+	ResolvedAt      time.Time
+}
+
 type ReadingPositionReport struct {
 	ID             int64
 	OwnerID        string

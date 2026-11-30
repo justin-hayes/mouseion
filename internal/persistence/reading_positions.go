@@ -77,7 +77,10 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 		text = &revisionText
 	}
 	chapter, err := domain.AnchorChapter(report, text)
-	return domain.SetPositionChapter(position, chapter, err)
+	if err := domain.SetPositionChapter(position, chapter, err); err != nil || position.Chapter == nil {
+		return err
+	}
+	return s.attachReadingSentence(ctx, owner, book.Book.ID, row.PositionReportID, position)
 }
 
 // chapterText is the text of the Book's source the report is read against:
@@ -96,15 +99,24 @@ func (s *PostgresStore) chapterText(ctx context.Context, owner string, source do
 	if err != nil {
 		return domain.ChapterText{}, err
 	}
+	if text.Units, err = chapterUnits(rows); err != nil {
+		return domain.ChapterText{}, err
+	}
+	return text, nil
+}
+
+// chapterUnits is the units of a snapshot the chapter is read from.
+func chapterUnits(rows []sqlcgen.ListChapterUnitsForSnapshotRow) ([]domain.ExtractedUnit, error) {
+	units := make([]domain.ExtractedUnit, 0, len(rows))
 	for _, row := range rows {
 		order, orderErr := checked.Uint64FromInt64(row.UnitOrder)
 		spine, spineErr := checked.Uint64FromInt64(row.SpineIndex)
 		if err := errors.Join(orderErr, spineErr); err != nil {
-			return domain.ChapterText{}, fmt.Errorf("invalid unit position: %w", err)
+			return nil, fmt.Errorf("invalid unit position: %w", err)
 		}
-		text.Units = append(text.Units, domain.ExtractedUnit{ID: row.UnitID, Order: order, SpineIndex: spine, Title: row.Title, TitleSource: row.TitleSource})
+		units = append(units, domain.ExtractedUnit{ID: row.UnitID, Order: order, SpineIndex: spine, Title: row.Title, TitleSource: row.TitleSource})
 	}
-	return text, nil
+	return units, nil
 }
 
 // WithdrawManualPosition deletes the Book's latest Position report when it is

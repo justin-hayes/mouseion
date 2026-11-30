@@ -66,6 +66,9 @@ type xhtmlV2Extractor struct {
 	skip      int
 	groups    []v2Group
 	title     string
+	// trace, when set, records where each source character lands in its group.
+	// The position locator sets it; extraction leaves it nil.
+	trace *textTrace
 }
 
 func newXHTMLV2Extractor() *xhtmlV2Extractor {
@@ -217,7 +220,10 @@ func (x *xhtmlV2Extractor) lineBreak() {
 // appendText collapses incidental whitespace to one space, except for the line
 // breaks that <br/> already recorded.
 func (x *xhtmlV2Extractor) appendText(data string) {
+	index := -1
 	for _, r := range data {
+		index++
+		x.trace.mark(index, len(x.text))
 		if !isSourceSpace(r) {
 			x.text = append(x.text, r)
 			continue
@@ -247,6 +253,7 @@ func (x *xhtmlV2Extractor) flush() {
 		x.openSpans = nil
 	}
 	trimmed, leading := trimGroupText(x.text)
+	x.trace.endGroup(leading, len(trimmed))
 	if len(trimmed) == 0 {
 		x.text = nil
 		x.spans = nil

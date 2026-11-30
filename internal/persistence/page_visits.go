@@ -38,7 +38,7 @@ func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID 
 	if err := upsertStatisticsDocuments(ctx, q, ownerID, kept, at); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
-	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
+	if err := s.registerAndAnchorPluginDocuments(ctx, tx, ownerID, deviceID, batch.LookupDocuments()); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
 	digests := make([]string, 0, len(batch.Documents))

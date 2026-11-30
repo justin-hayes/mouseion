@@ -41,6 +41,10 @@ type ReadingPosition struct {
 	// Book; the list reads never do.
 	Chapter        *ChapterAnchor
 	ChapterRefusal ChapterRefusalError
+	// Sentence is the sentence of the Book's current analysis the latest report
+	// is anchored to, read with the Chapter. Nil when the report has no anchor
+	// yet, or only a chapter-level (unit) one.
+	Sentence *PositionSentence
 }
 
 // PagePlace is a page of a Book's page count ("page 120 of 340"). The page

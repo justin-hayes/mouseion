@@ -40,7 +40,8 @@ func TestStoreContracts(t *testing.T) {
 func (h *contractHarness) Owner() string      { return contractOwner }
 func (h *contractHarness) OtherOwner() string { return otherLearnerID }
 
-func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontract.BookSeed) string {
+func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontract.BookSeed) string {
+	t.Helper()
 	h.books++
 	bookID := fmt.Sprintf("contract-book-%d", h.books)
 	language := seed.Language
@@ -91,7 +92,10 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 	}
 	h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] = contractReviewOccurrences(owner, bookID, seed.Occurrences)
 	if seed.Text != nil {
-		_, extracted := seed.Text.Extracted()
+		_, extracted, _, err := seed.Text.Snapshot()
+		if err != nil {
+			t.Fatalf("seed the Book's text: %v", err)
+		}
 		h.store.seedBookTextLocked(owner, bookID, seed.Text.DocumentDigest, extracted.Units)
 		for i, text := range h.store.bookTexts {
 			if text.owner != owner || text.bookID != bookID {
@@ -105,6 +109,9 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 					h.store.bookTexts[i].unselected[uint64(unit.SpineIndex)] = true //nolint:gosec // a seed's small non-negative index
 				}
 			}
+		}
+		if seed.Text.EPUB != nil {
+			h.store.bookTexts[len(h.store.bookTexts)-1].content, h.store.bookTexts[len(h.store.bookTexts)-1].contract = seed.Text.EPUB, extracted.SchemaVersion
 		}
 	}
 	return bookID
@@ -205,6 +212,14 @@ func (h *contractHarness) MarkBookPreviouslyRead(owner, bookID string) error {
 
 func (h *contractHarness) RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
 	return h.store.RecordManualPosition(context.Background(), owner, bookID, entry, recordedAt)
+}
+
+func (h *contractHarness) ResolvePositionAnchors(owner, bookID string) error {
+	return h.store.ResolveBookPositionAnchors(context.Background(), owner, bookID)
+}
+
+func (h *contractHarness) PositionAnchorCount(owner, bookID string) (int, error) {
+	return h.store.PositionAnchorCount(owner, bookID), nil
 }
 
 func (h *contractHarness) WithdrawManualPosition(owner, bookID string) error {

@@ -48,6 +48,9 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 	if err := s.queueDigestHighlightResolutions(ctx, tx, ownerID, push.Document); err != nil {
 		return err
 	}
+	if err := s.queueDigestPositionAnchors(ctx, tx, ownerID, push.Document); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
