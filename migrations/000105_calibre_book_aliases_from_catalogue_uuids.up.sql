@@ -62,8 +62,9 @@
 --                       WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id);
 -- The down migration is exactly that. It also removes a push-made alias if its
 -- provenance row were ever missing, which should not happen. It restores the
--- previous state only until a Book is pushed: forward-only in production
--- (ADR 0038, ADR 0070).
+-- previous state only until a Book is pushed, or until #3011's migration has
+-- deleted the catalog-entry aliases (the alias would then be the Book's only
+-- identity): forward-only in production (ADR 0038, ADR 0070).
 DO $convert$
 DECLARE
     expected bigint;
