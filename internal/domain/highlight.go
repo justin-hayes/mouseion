@@ -135,6 +135,25 @@ type BookHighlight struct {
 	Highlight
 	DeviceName string
 	Resolution HighlightResolution
+	// Study is where "Study this sentence" opens, read when the Book is shown
+	// and never stored. It is nil when the Highlight is unresolved or has no
+	// study sentence.
+	Study *HighlightStudy
+}
+
+// HighlightStudy is the Sentence study target of a resolved Highlight: its first
+// covered sentence, and the span's first and last word in that sentence.
+type HighlightStudy struct {
+	// Sentence is the first covered sentence's ordinal.
+	Sentence int64
+	// Target is the ordinal of the span's first word in that sentence, and
+	// Through the ordinal of its last: the words to emphasise are Target to
+	// Through. Surface is the target word as written.
+	Target, Through int64
+	Surface         string
+	// Unavailable is set when the sentence overlaps a speaker label, which
+	// Sentence study refuses (ADR 0103).
+	Unavailable bool
 }
 
 // BookHighlightsPage is one page of a Book's Highlights in display order. More
@@ -296,4 +315,34 @@ func highlightKeyValid(key string) bool {
 
 func highlightTimeValid(t time.Time) bool {
 	return !t.IsZero() && t.Unix() > 0 && t.Year() <= 9999
+}
+
+// HighlightWord is a word of a sentence under a Highlight's span.
+type HighlightWord struct {
+	Ordinal     int64
+	Surface     string
+	Punctuation bool
+}
+
+// HighlightStudyWords picks the words Sentence study emphasises for a span's
+// words in order: the first and the last that are not punctuation, or the first
+// and the last when all are. It reports false when there are none.
+func HighlightStudyWords(words []HighlightWord) (first, last HighlightWord, ok bool) {
+	if len(words) == 0 {
+		return HighlightWord{}, HighlightWord{}, false
+	}
+	first, last = words[0], words[len(words)-1]
+	for _, w := range words {
+		if !w.Punctuation {
+			first = w
+			break
+		}
+	}
+	for _, w := range slices.Backward(words) {
+		if !w.Punctuation {
+			last = w
+			break
+		}
+	}
+	return first, last, true
 }

@@ -352,7 +352,8 @@ func (h *Handler) corpusSentenceStudyPage(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	back := safeConcordanceReturnURL(query.Get("return"), language)
+	study.TargetThroughOrdinal = sentenceStudyThrough(query.Get("through"), target)
+	back := safeSentenceStudyReturnURL(query.Get("return"), language, query.Get("book"))
 	// A sentence overlapping a recorded speaker label is raw Concordance
 	// evidence, not study context. The same rule that withholds the Study
 	// affordance refuses a direct request (ADR 0103).
@@ -361,6 +362,33 @@ func (h *Handler) corpusSentenceStudyPage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	render(w, r, VocabularySentenceStudyPageView(u, h.csrf(w, r), study, back, query.Get("construction")))
+}
+
+// sentenceStudyThrough is the last word emphasised with the target: the through
+// query parameter when it is a word ordinal no earlier than the target, and the
+// target alone otherwise, so a malformed range emphasises only the target.
+func sentenceStudyThrough(value string, target int64) int64 {
+	through, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || through < target {
+		return target
+	}
+	return through
+}
+
+// safeSentenceStudyReturnURL is the address Sentence study returns to: the
+// Highlights of the Book the study request names, when the candidate is exactly
+// that address, and otherwise what safeConcordanceReturnURL allows.
+func safeSentenceStudyReturnURL(candidate, language, bookID string) string {
+	if bookID != "" {
+		parsed, err := url.Parse(candidate)
+		if err == nil && parsed.Scheme == "" && parsed.Host == "" {
+			number := bookHighlightsPageNumber(parsed.Query().Get("highlights"))
+			if candidate == bookHighlightsPageURL(bookID, number) {
+				return candidate
+			}
+		}
+	}
+	return safeConcordanceReturnURL(candidate, language)
 }
 
 // safeConcordanceReturnURL accepts only a Concordance address in the page's own

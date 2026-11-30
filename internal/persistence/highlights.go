@@ -75,7 +75,53 @@ func (s *PostgresStore) BookHighlights(ctx context.Context, ownerID, bookID stri
 			DeviceName: row.DeviceName, Resolution: highlightResolution(row),
 		})
 	}
-	return domain.PageBookHighlights(all, offset, limit), nil
+	page := domain.PageBookHighlights(all, offset, limit)
+	for i := range page.Highlights {
+		study, found, err := s.highlightStudy(ctx, ownerID, bookID, page.Highlights[i].Resolution)
+		if err != nil {
+			return domain.BookHighlightsPage{}, err
+		}
+		if found {
+			page.Highlights[i].Study = &study
+		}
+	}
+	return page, nil
+}
+
+// highlightStudy is where a resolved Highlight's study link opens: its first
+// covered sentence, the words its span covers there, and whether the sentence
+// overlaps a speaker label (ADR 0103). It reports false for an unresolved
+// Highlight, or when the sentence has no word under the span.
+func (s *PostgresStore) highlightStudy(ctx context.Context, ownerID, bookID string, resolution domain.HighlightResolution) (domain.HighlightStudy, bool, error) {
+	if !resolution.Resolved || len(resolution.Sentences) == 0 {
+		return domain.HighlightStudy{}, false, nil
+	}
+	sentence := resolution.Sentences[0]
+	rows, err := s.queries().ListHighlightStudyWords(ctx, sqlcgen.ListHighlightStudyWordsParams{
+		Owner: ownerID, Book: bookID, AnalysisRun: resolution.AnalysisRunID, UnitID: resolution.Unit,
+		SentenceOrdinal: sentence, SpanStart: int64(resolution.Span.Start), SpanEnd: int64(resolution.Span.End),
+	})
+	if err != nil {
+		return domain.HighlightStudy{}, false, err
+	}
+	var words []domain.HighlightWord
+	for _, row := range rows {
+		if row.TokenOrdinal.Valid {
+			words = append(words, domain.HighlightWord{Ordinal: row.TokenOrdinal.Int64, Surface: row.Surface.String, Punctuation: row.Upos.String == "PUNCT"})
+		}
+	}
+	target, through, ok := domain.HighlightStudyWords(words)
+	if len(rows) == 0 || !ok {
+		return domain.HighlightStudy{}, false, nil
+	}
+	structure, err := LoadSnapshotStructure(ctx, s.pool, ownerID, rows[0].SourceMaterialID, rows[0].SnapshotID)
+	if err != nil {
+		return domain.HighlightStudy{}, false, err
+	}
+	return domain.HighlightStudy{
+		Sentence: sentence, Target: target.Ordinal, Through: through.Ordinal, Surface: target.Surface,
+		Unavailable: speakerLabelOverlap(structure, resolution.Unit, rows[0].SentenceStart, rows[0].SentenceEnd),
+	}, true, nil
 }
 
 // highlightResolution reads a listed Highlight's resolution.

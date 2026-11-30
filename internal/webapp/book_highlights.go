@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -29,6 +30,10 @@ type bookHighlightsView struct {
 	Number int
 	// BookID builds the previous and next links.
 	BookID string
+	// StudyLanguage is the Book's language when it is one of the learner's active
+	// study languages, and so Sentence study can show its sentences. Empty offers
+	// no study link.
+	StudyLanguage string
 	// Failed is set when the Highlights could not be read, so the section says
 	// so instead of the whole Book page failing.
 	Failed bool
@@ -53,7 +58,7 @@ func bookHighlightsPageNumber(value string) int {
 // the Book has none, so the section shows nothing. A failed read is logged and
 // marks the view Failed: Highlights are a signal, and the Book page still
 // serves.
-func (h *Handler) loadBookHighlights(r *http.Request, owner, bookID string) bookHighlightsView {
+func (h *Handler) loadBookHighlights(r *http.Request, owner, bookID, bookLanguage string) bookHighlightsView {
 	if h.services.Store.Highlights == nil {
 		return bookHighlightsView{}
 	}
@@ -63,7 +68,11 @@ func (h *Handler) loadBookHighlights(r *http.Request, owner, bookID string) book
 		log.Printf("mouseion: list Highlights of Book %s: %v", bookID, err)
 		return bookHighlightsView{BookID: bookID, Failed: true}
 	}
-	return bookHighlightsView{Page: page, Number: number, BookID: bookID}
+	view := bookHighlightsView{Page: page, Number: number, BookID: bookID}
+	if language := canonicalization.NormalizeLanguage(bookLanguage); shellViewFromContext(r.Context()).hasLanguage(language) {
+		view.StudyLanguage = language
+	}
+	return view
 }
 
 // bookHighlightsPageURL is the Book detail address that shows the Highlights

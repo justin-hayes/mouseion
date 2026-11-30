@@ -29,6 +29,9 @@ templ BookHighlights(view bookHighlightsView) {
 						if !highlight.Resolution.Resolved {
 							<p class="metadata" data-highlight-unresolved>{ highlightUnresolvedText(highlight.Resolution) }</p>
 						}
+						if highlight.Study != nil && !highlight.Study.Unavailable && view.StudyLanguage != "" {
+							<p><a data-highlight-study href={ templ.SafeURL(highlightStudyURL(view.StudyLanguage, view.BookID, view.Number, highlight.Resolution, *highlight.Study)) }>Study this sentence</a></p>
+						}
 						<span class="metadata">
 							if highlight.Chapter != "" {
 								<span data-highlight-chapter>{ highlight.Chapter }</span>

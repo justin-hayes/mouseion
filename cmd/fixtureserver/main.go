@@ -257,6 +257,12 @@ func seedBookHighlights(store *fixtures.Store) {
 	} {
 		store.SeedHighlightResolution(fixtures.OwnerID, digest, highlights[i].Key, domain.HighlightResolution{Tried: true, Reason: reason})
 	}
+	// One was found in the sentence "Das Haus sieht gut aus.", over "Haus sieht",
+	// so Book detail offers to study it with both words emphasised.
+	store.SeedHighlightResolution(fixtures.OwnerID, digest, highlights[0].Key, domain.HighlightResolution{
+		Tried: true, Resolved: true, AnalysisRunID: "fixture-lemma-flag-run", CorpusID: "fixture-lemma-flag-corpus",
+		Unit: "fixture-concordance-unit", Span: domain.LookupSpan{Start: 4, End: 14}, Sentences: []int64{3},
+	})
 }
 
 // seedBookLookups gives the lemma-flag fixture Book 22 Lookups from a linked

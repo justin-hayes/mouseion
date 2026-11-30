@@ -241,7 +241,7 @@ func fixtureConcordancePage(result *domain.ConcordanceResult, matches []domain.C
 }
 
 func (s *Store) GetVocabularySentenceStudy(_ context.Context, _, book, _, _, unit string, sentence, target int64, targetSurface string) (domain.SentenceStudy, error) {
-	if (book != BookID && !strings.HasPrefix(book, "fixture-kwic-")) || sentence < 0 || sentence > 27 {
+	if (book != BookID && book != LemmaFlagBookID && !strings.HasPrefix(book, "fixture-kwic-")) || sentence < 0 || sentence > 27 {
 		return domain.SentenceStudy{}, errors.New("sentence study not found")
 	}
 	switch unit {

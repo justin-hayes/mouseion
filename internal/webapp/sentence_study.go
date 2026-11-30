@@ -308,7 +308,7 @@ func sentenceStudyWordSegment(study domain.SentenceStudy, token domain.SentenceS
 	}
 	return sentenceStudySegment{Word: &sentenceStudyWord{
 		Text:   text,
-		Target: token.Ordinal == study.TargetOrdinal,
+		Target: sentenceStudyEmphasised(study, token.Ordinal),
 		Labels: sentenceStudyCoreLabels(token.Morphology),
 	}}
 }
@@ -473,7 +473,7 @@ func sentenceStudyWordRelations(study domain.SentenceStudy) sentenceStudyRelatio
 			continue
 		}
 		row := sentenceStudyRelationRow{
-			Number: node.Ordinal + 1, Word: node.Surface, Target: node.Ordinal == study.TargetOrdinal,
+			Number: node.Ordinal + 1, Word: node.Surface, Target: sentenceStudyEmphasised(study, node.Ordinal),
 			Relation: agdt.RelationName(node.Category),
 		}
 		head := node.Head
@@ -772,4 +772,10 @@ func sentenceStudyKey(line sentenceStudyLine) []sentenceStudyLabelPart {
 		return strings.Compare(a.Expansion, b.Expansion)
 	})
 	return entries
+}
+
+// sentenceStudyEmphasised reports whether the word is emphasised as the target:
+// the target itself, or a word from it through the last one a Highlight covers.
+func sentenceStudyEmphasised(study domain.SentenceStudy, ordinal int64) bool {
+	return ordinal == study.TargetOrdinal || (ordinal > study.TargetOrdinal && ordinal <= study.TargetThroughOrdinal)
 }

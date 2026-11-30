@@ -74,7 +74,11 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view.Lookups = h.loadBookLookups(r, owner.ID, detail.Book.ID)
-	view.Highlights = h.loadBookHighlights(r, owner.ID, detail.Book.ID)
+	highlightsLanguage := ""
+	if detail.Book.LanguageState == domain.LanguageChosen {
+		highlightsLanguage = language
+	}
+	view.Highlights = h.loadBookHighlights(r, owner.ID, detail.Book.ID, highlightsLanguage)
 	view.ReadingTime = h.loadBookReadingTime(r, owner.ID, detail.Book.ID)
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {

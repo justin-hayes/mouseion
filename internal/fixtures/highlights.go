@@ -79,6 +79,7 @@ func (s *Store) BookHighlights(_ context.Context, owner, bookID string, offset, 
 	for _, stored := range s.highlights {
 		if book, linked := s.linkedBookLocked(owner, stored.highlight.Digest); stored.owner == owner && linked && book == bookID {
 			all = append(all, domain.BookHighlight{Highlight: stored.highlight, DeviceName: s.deviceNames[stored.deviceID], Resolution: s.currentHighlightResolutionLocked(owner, bookID, stored)})
+			all[len(all)-1].Study = fixtureHighlightStudy(all[len(all)-1].Resolution)
 		}
 	}
 	return domain.PageBookHighlights(all, offset, limit), nil
@@ -194,4 +195,24 @@ func (s *Store) SeedHighlightResolution(owner, digest, key string, resolution do
 			s.highlights[i].analysis = s.analysisGenerationLocked(owner, bookID)
 		}
 	}
+}
+
+// fixtureHighlightStudy is where a resolved Highlight's study link opens when it
+// sits in the fixture sentence the Sentence study fixture serves: the words its
+// span overlaps. Any other unit has no study sentence in the fixtures.
+func fixtureHighlightStudy(resolution domain.HighlightResolution) *domain.HighlightStudy {
+	if !resolution.Resolved || resolution.Unit != "fixture-concordance-unit" || len(resolution.Sentences) == 0 {
+		return nil
+	}
+	var words []domain.HighlightWord
+	for _, token := range fixtureSentenceStudy("", 0, 0, "").Tokens {
+		if int(token.StartOffset) < resolution.Span.End && int(token.EndOffset) > resolution.Span.Start {
+			words = append(words, domain.HighlightWord{Ordinal: token.Ordinal, Surface: token.Surface, Punctuation: token.UPOS == "PUNCT"})
+		}
+	}
+	first, last, ok := domain.HighlightStudyWords(words)
+	if !ok {
+		return nil
+	}
+	return &domain.HighlightStudy{Sentence: resolution.Sentences[0], Target: first.Ordinal, Through: last.Ordinal, Surface: first.Surface}
 }
