@@ -245,8 +245,10 @@ templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domai
 					<ol class="sentence-study-tokens">
 						for _, token := range study.Tokens {
 							<li>
-								if sentenceStudyEmphasised(study, token.Ordinal) {
+								if token.Ordinal == study.TargetOrdinal {
 									<strong>{ token.Surface } — identified target</strong>
+								} else if sentenceStudyEmphasised(study, token.Ordinal) {
+									<strong>{ token.Surface } — highlighted</strong>
 								} else {
 									<strong>{ token.Surface }</strong>
 								}

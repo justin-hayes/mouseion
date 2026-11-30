@@ -14,6 +14,9 @@ import (
 type fixtureBookText struct {
 	owner, bookID, digest string
 	units                 []domain.ExtractedUnit
+	// unselected holds the spine indexes of units Study leaves out, such as
+	// front matter. Only contract scenarios set it.
+	unselected map[uint64]bool
 }
 
 // SeedBookText gives the owner's Book an analysed content revision carrying the

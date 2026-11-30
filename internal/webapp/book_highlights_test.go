@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,18 @@ type highlightsStub struct {
 func (s *highlightsStub) BookHighlights(_ context.Context, _, _ string, offset, _ int) (domain.BookHighlightsPage, error) {
 	s.offset = offset
 	return s.page, s.err
+}
+
+func TestBookHighlightsOfferStudyOnlyInALanguageTheLearnerIsStudying(t *testing.T) {
+	handler := &Handler{services: Services{Store: StoreDependencies{Highlights: &highlightsStub{}}}}
+	view := &shellView{Options: []activeStudyLanguageOption{{Language: "de"}}}}
+	for language, want := range map[string]string{"de": "de", "it": "", "": ""} {
+		t.Run("language "+language, func(t *testing.T) {
+			request := httptest.NewRequestWithContext(context.WithValue(t.Context(), shellViewContextKey{}, view), http.MethodGet, "/books/b", nil)
+
+			require.Equal(t, want, handler.loadBookHighlights(request, "owner", "b", language).StudyLanguage)
+		})
+	}
 }
 
 func TestBookHighlightsPageNumberClampsTheQuery(t *testing.T) {
@@ -115,6 +128,8 @@ func TestBookHighlightsSayWhyAHighlightIsNotInTheBooksText(t *testing.T) {
 		"Waiting to be matched to the Book&#39;s text", "Needs the Book&#39;s text: add it to To Read", "Text edited on the device",
 		"Matches more than once in the Book&#39;s text", "Runs across chapters", "Outside the analysed text", "Not found in the Book&#39;s text",
 	} {
-		assert.Contains(t, body, reason)
+		t.Run("says "+reason, func(t *testing.T) {
+			require.Contains(t, body, reason)
+		})
 	}
 }

@@ -46,6 +46,11 @@ func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, diges
 	if err := lockDocumentAndBook(ctx, q, owner, digest, bookID, false); err != nil {
 		return err
 	}
+	// A resolution job running for the digest holds its Highlights: wait for it,
+	// before the link goes, so what it stores cannot overwrite the clear below.
+	if err := q.LockDocumentHighlights(ctx, sqlcgen.LockDocumentHighlightsParams{Owner: owner, Document: digest}); err != nil {
+		return err
+	}
 	deleted, err := q.DeleteConfirmedDocumentLink(ctx, sqlcgen.DeleteConfirmedDocumentLinkParams{Owner: owner, Book: bookID, Document: digest})
 	if err != nil {
 		return err
@@ -59,11 +64,6 @@ func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, diges
 	// The Lookups stay under the digest, but no longer resolve against this
 	// Book: clearing them with the link leaves no window where a mark shows.
 	if err := q.ClearDocumentLookupResolutions(ctx, sqlcgen.ClearDocumentLookupResolutionsParams{Owner: owner, Document: digest}); err != nil {
-		return err
-	}
-	// A resolution job running for the digest holds its Highlights: wait for it,
-	// so what it stores cannot overwrite the clear.
-	if err := q.LockDocumentHighlights(ctx, sqlcgen.LockDocumentHighlightsParams{Owner: owner, Document: digest}); err != nil {
 		return err
 	}
 	// The same for the digest's Highlights and the sentences they cover.

@@ -855,6 +855,11 @@ type Querier interface {
 	// and the units join in ranked, and in ConcordanceLemmaEvidenced. Change all
 	// three together; TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
+	// Holds the owner's Book shared until the transaction ends. Analysis publication
+	// and unlinking lock the Book for update, so they wait for a resolution job that
+	// holds it, and the job reads the analysis and the links they would change as
+	// they stand until it commits. A Book that is gone locks nothing (no rows).
+	LockBookShared(ctx context.Context, arg LockBookSharedParams) error
 	// Catalog index queries. A sync reconciles one connection's run of entries in
 	// a single transaction: upsert everything it saw, then delete what the
 	// complete run did not see. Ownership is checked through the connection.

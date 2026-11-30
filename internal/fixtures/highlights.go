@@ -114,10 +114,10 @@ func (s *Store) ResolveBookHighlights(_ context.Context, owner, bookID string) e
 	if err != nil {
 		return err
 	}
-	var units []domain.ExtractedUnit
-	for _, seeded := range s.bookTexts {
-		if seeded.owner == owner && seeded.bookID == bookID {
-			units = seeded.units
+	var seeded fixtureBookText
+	for _, text := range s.bookTexts {
+		if text.owner == owner && text.bookID == bookID {
+			seeded = text
 		}
 	}
 	generation := s.analysisGenerationLocked(owner, bookID)
@@ -125,7 +125,7 @@ func (s *Store) ResolveBookHighlights(_ context.Context, owner, bookID string) e
 		if linked, ok := s.linkedBookLocked(owner, stored.highlight.Digest); stored.owner != owner || !ok || linked != bookID || !s.highlightPendingLocked(owner, bookID, stored) {
 			continue
 		}
-		s.highlights[i].resolution = resolveFixtureHighlight(book, units, stored.highlight)
+		s.highlights[i].resolution = resolveFixtureHighlight(book, seeded, stored.highlight)
 		s.highlights[i].analysis = generation
 	}
 	return nil
@@ -140,7 +140,7 @@ func (s *Store) highlightPendingLocked(owner, bookID string, stored fixtureHighl
 }
 
 // resolveFixtureHighlight is the resolution of one Highlight of the Book.
-func resolveFixtureHighlight(book domain.MyBook, units []domain.ExtractedUnit, h domain.Highlight) domain.HighlightResolution {
+func resolveFixtureHighlight(book domain.MyBook, text fixtureBookText, h domain.Highlight) domain.HighlightResolution {
 	unresolved := func(reason domain.HighlightUnresolvedReason) domain.HighlightResolution {
 		return domain.HighlightResolution{Tried: true, Reason: reason}
 	}
@@ -156,8 +156,9 @@ func resolveFixtureHighlight(book domain.MyBook, units []domain.ExtractedUnit, h
 	if reason != "" {
 		return unresolved(reason)
 	}
+	units := text.units
 	at := slices.IndexFunc(units, func(u domain.ExtractedUnit) bool { return u.SpineIndex == spine })
-	if at < 0 {
+	if at < 0 || text.unselected[spine] {
 		return unresolved(domain.HighlightOutsideAnalysedText)
 	}
 	span, reason := domain.MatchHighlight(units[at].Text, h.Text)

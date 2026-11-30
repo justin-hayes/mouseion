@@ -93,6 +93,19 @@ func (h *contractHarness) SeedBook(_ *testing.T, owner string, seed storecontrac
 	if seed.Text != nil {
 		_, extracted := seed.Text.Extracted()
 		h.store.seedBookTextLocked(owner, bookID, seed.Text.DocumentDigest, extracted.Units)
+		for i, text := range h.store.bookTexts {
+			if text.owner != owner || text.bookID != bookID {
+				continue
+			}
+			for _, unit := range seed.Text.Units {
+				if unit.Unselected {
+					if h.store.bookTexts[i].unselected == nil {
+						h.store.bookTexts[i].unselected = map[uint64]bool{}
+					}
+					h.store.bookTexts[i].unselected[uint64(unit.SpineIndex)] = true //nolint:gosec // a seed's small non-negative index
+				}
+			}
+		}
 	}
 	return bookID
 }
