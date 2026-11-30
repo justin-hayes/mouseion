@@ -42,8 +42,9 @@ dependency relations.
 
 | Language | Pipeline |
 | --- | --- |
-| German (`de`) | Stanza default package: tokenize, POS, lemma, dependency parse |
-| Italian (`it`) | Stanza default package: tokenize, POS, lemma, dependency parse |
+| German (`de`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse |
+| Italian (`it`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse |
+| French (`fr`) | Stanza combined package: tokenize, multi-word-token expansion, POS, lemma, dependency parse ([ADR 0102](adr/0102-french-language-support.md)) |
 | Modern Greek (`el`) | Greek Dependency Treebank (GDT) models with multi-word-token expansion, and the [Greek-BERT](https://huggingface.co/nlpaueb/bert-base-greek-uncased-v1) dependency parser |
 
 The Greek choice followed a survey of available Modern Greek tools
@@ -51,7 +52,13 @@ The Greek choice followed a survey of available Modern Greek tools
 [ADR 0073](adr/0073-modern-greek-language-support.md)). Multi-word-token
 expansion matters for Greek because contractions such as *στο* and *στην*
 combine a preposition with an article (*σε* + *το*); the expanded words are
-counted separately, so neither inflates the other's frequency.
+counted separately, so neither inflates the other's frequency. German (*zum*,
+*im*), Italian (*della*, *dirglielo*) and French (*du*, *au*) Multiword tokens
+are expanded the same way.
+
+Named entity recognition, constituency parsing, coreference, sentiment and
+language identification are not run; [ADR 0148](adr/0148-named-entities-from-the-analysis.md)
+proposes named entities and records why the others are deferred.
 
 The full annotation is persisted: surface form, the analyzer's raw lemma, the
 canonical lemma, UPOS, morphological features, dependency relation and head,

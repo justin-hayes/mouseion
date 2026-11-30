@@ -171,7 +171,7 @@ _Avoid_: wrong lemma, ambiguous omission.
 **Idiom**:
 A multi-word lexeme with its own dictionary entry, such as Italian *in gamba*
 ("capable") or *macchina da scrivere* ("typewriter"), whose meaning belongs to
-the whole expression rather than to any one of its words. A proper name
+the whole expression rather than to any one of its words. A Named entity
 (*La Calamita*, *Palazzo Madama*) is never an idiom. It is a Study item in its
 own right, matched across the Corpus and confirmed by the provider sentence by
 sentence, and it does not change coverage. It is not a
@@ -633,8 +633,27 @@ _Avoid_: download error, acquisition flash.
 **Annotation occurrence**:
 A text-attested linguistic occurrence distinguished within one exact analysis,
 even when it shares a source span with another occurrence. An unprinted syntax
-node or multiword-token container is not an additional vocabulary occurrence.
+node or Multiword token is not an additional vocabulary occurrence.
 _Avoid_: source span (its textual anchor), native token ID (source-scoped evidence).
+
+**Multiword token**:
+One written token that the analysis expands into several words, such as German
+*zum* (*zu* + *dem*), French *du* (*de* + *le*) or Italian *dirglielo* (*dir* +
+*gli* + *lo*). Its words are the Annotation occurrences; it is not one itself and
+never becomes vocabulary.
+_Avoid_: contraction (one kind of it), MWT container, fused token.
+
+**Native tag**:
+The part-of-speech tag in an analysis's own language-specific tagset, such as
+STTS for German or the AGDT postag for Ancient Greek and Latin, kept alongside
+the universal part of speech. An analysis names its tagset, or has none.
+_Avoid_: XPOS (fine in code), postag, fine tag.
+
+**Named entity**:
+A span of one or more words that the analysis identifies as naming a particular
+person, place, organisation or other thing, with that type. Words inside a
+person entity are not vocabulary evidence; words inside other entities are.
+_Avoid_: proper name, proper noun (a part of speech, not a span), NE.
 
 **Book**:
 A learner's bibliographic identity for a defined Reading unit, owned per learner
