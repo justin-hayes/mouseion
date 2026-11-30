@@ -1255,17 +1255,37 @@ func TestAPushReachesABookConvertedByTheCalibreAliasMigration(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, pushed, "the converted Book is not marked pushed")
 
+	// Before a push, catalog sync still gives the converted Book its cover.
+	var connectionID string
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT connection_id::text FROM book_aliases WHERE book_id = $1 AND alias_type = 'catalog_entry'`, bookID).Scan(&connectionID))
+	observed := time.Now()
+	require.NoError(t, f.store.ReconcileCatalogueIndex(ctx, f.alice.ID, connectionID, []domain.CatalogueIndexEntry{{
+		ConnectionID: connectionID, EntryIdentifier: "urn:uuid:" + uuidOne, Title: "Old title", Author: "Old author", LanguageTag: "de",
+		EPUBHref: "https://calibre-web.example/book.epub", CoverHref: "https://calibre-web.example/cover.png", CoverMediaType: "image/png",
+	}}, observed))
+	require.NoError(t, f.store.SaveCatalogEntryCover(ctx, domain.CatalogEntryKey{OwnerID: f.alice.ID, ConnectionID: connectionID, EntryIdentifier: "urn:uuid:" + uuidOne},
+		observed.Truncate(persistence.CatalogEntryCoverFence), "image/png", 4, 6, "hash-cover", []byte("cover")))
+	var selected string
+	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT COALESCE(max(selected_source_identifier), '') FROM book_covers WHERE owner_id = $1 AND book_id = $2`, f.alice.ID, bookID).Scan(&selected))
+	require.Equal(t, "urn:uuid:"+uuidOne, selected, "the converted Book's cover follows catalog sync")
+
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 
-	assert.Equal(t, bookID, answer.BookID)
-	calibre, booksAfter := f.aliasCount(t)
-	assert.Equal(t, 1, calibre)
-	assert.Equal(t, books, booksAfter, "no duplicate Book")
-	provenance, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
-	require.NoError(t, err)
-	assert.True(t, pushed)
-	assert.NotEmpty(t, provenance.LibraryName)
-	book, err := f.store.GetBook(ctx, f.alice.ID, bookID)
-	require.NoError(t, err)
-	assert.Equal(t, "Faust", book.Title, "Calibre's metadata is the Book's")
+	t.Run("the push reaches the converted Book and creates no second one", func(t *testing.T) {
+		require.Equal(t, bookID, answer.BookID)
+		calibre, booksAfter := f.aliasCount(t)
+		require.Equal(t, 1, calibre)
+		require.Equal(t, books, booksAfter)
+	})
+	t.Run("the push records provenance", func(t *testing.T) {
+		provenance, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		require.True(t, pushed)
+		require.NotEmpty(t, provenance.LibraryName)
+	})
+	t.Run("Calibre's metadata becomes the Book's", func(t *testing.T) {
+		book, err := f.store.GetBook(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		require.Equal(t, "Faust", book.Title)
+	})
 }

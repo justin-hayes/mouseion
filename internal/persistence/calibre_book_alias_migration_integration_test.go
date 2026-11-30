@@ -12,7 +12,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,6 +35,7 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 	require.NoError(t, err)
 	connection := addFailureConnection(t, ctx, store, owner.ID, "Calibre-Web")
 	secondConnection := addFailureConnection(t, ctx, store, owner.ID, "Calibre-Web copy")
+	thirdConnection := addFailureConnection(t, ctx, store, owner.ID, "Calibre-Web third")
 	otherConnection := addFailureConnection(t, ctx, store, other.ID, "Other Calibre-Web")
 
 	const (
@@ -45,6 +45,7 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 		have        = "12121212-3434-5656-7878-909090909090"
 		second      = "abababab-0000-1111-2222-333333333333"
 		crossOwners = "fedcba98-7654-3210-fedc-ba9876543210"
+		held        = "01010101-0202-0303-0404-050505050505"
 	)
 	newBook := func(ownerID, title string) string {
 		book, err := store.CreateBook(ctx, domain.Book{OwnerID: ownerID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
@@ -73,6 +74,11 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 	conflicting, holder := newBook(owner.ID, "Conflicting"), newBook(owner.ID, "Holder")
 	catalogueAlias(owner.ID, connection.ID, conflicting, "urn:uuid:"+taken)
 	calibreAlias(owner.ID, holder, taken)
+	heldHolder, heldOne, heldTwo := newBook(owner.ID, "Held holder"), newBook(owner.ID, "Held one"), newBook(owner.ID, "Held two")
+	catalogueAlias(owner.ID, connection.ID, heldHolder, "urn:uuid:"+held)
+	catalogueAlias(owner.ID, thirdConnection.ID, heldOne, "urn:uuid:"+held)
+	catalogueAlias(owner.ID, secondConnection.ID, heldTwo, "urn:uuid:"+held)
+	calibreAlias(owner.ID, heldHolder, held)
 	notUUID, notURN := newBook(owner.ID, "Not a UUID"), newBook(owner.ID, "Not urn:uuid")
 	catalogueAlias(owner.ID, connection.ID, notUUID, "urn:uuid:not-a-uuid")
 	catalogueAlias(owner.ID, connection.ID, notURN, "https://catalog.example/entry/1")
@@ -93,8 +99,8 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 		require.NoError(t, rows.Err())
 		return out
 	}
-	aliases := func(table string) []string {
-		rows, err := pool.Query(ctx, `SELECT book_id::text || '|' || alias_type || '|' || namespace || '|' || value FROM book_aliases WHERE `+table+` ORDER BY 1`)
+	aliases := func(predicate string) []string {
+		rows, err := pool.Query(ctx, `SELECT book_id::text || '|' || alias_type || '|' || namespace || '|' || value FROM book_aliases WHERE `+predicate+` ORDER BY 1`)
 		require.NoError(t, err)
 		defer rows.Close()
 		var out []string
@@ -111,24 +117,37 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 	moveApplicationMigrationsTo(t, databaseURL, calibreAliasMigration)
 
 	calibre := func(book string) []string { return aliases(`alias_type = 'calibre_book' AND book_id = '` + book + `'`) }
-	assert.Equal(t, []string{
-		converted + "|calibre_book|calibre_uuid|11111111-2222-3333-4444-55555555555a",
-	}, calibre(converted), "mixed-case UUID becomes one lowercase alias, however many catalog aliases name it")
-	assert.Equal(t, []string{
-		twice + "|calibre_book|calibre_uuid|" + have,
-		twice + "|calibre_book|calibre_uuid|" + second,
-	}, calibre(twice), "a Book with two UUIDs gains both; the one it had is left as is")
-	for name, book := range map[string]string{"ambiguous one": ambiguousOne, "ambiguous two": ambiguousTwo, "conflicting": conflicting, "not a UUID": notUUID, "not urn:uuid": notURN} {
-		assert.Empty(t, calibre(book), name)
-	}
-	assert.Equal(t, []string{holder + "|calibre_book|calibre_uuid|" + taken}, calibre(holder), "the existing alias is unchanged")
-	assert.Len(t, calibre(crossOwner), 1)
-	assert.Len(t, calibre(theirs), 1, "each owner's Book converts for itself")
-	var provenance int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM book_push_provenance`).Scan(&provenance))
-	assert.Zero(t, provenance, "no Book is marked pushed")
-	assert.Equal(t, catalogueBefore, aliases(`alias_type = 'catalog_entry'`), "catalog-entry aliases are untouched")
-	assert.Equal(t, titlesBefore, titles(), "title and author are untouched")
+	t.Run("a mixed-case UUID becomes one lowercase alias however many catalog aliases name it", func(t *testing.T) {
+		require.Equal(t, []string{converted + "|calibre_book|calibre_uuid|11111111-2222-3333-4444-55555555555a"}, calibre(converted))
+	})
+	t.Run("a Book with two UUIDs gains both and keeps the one it had", func(t *testing.T) {
+		require.Equal(t, []string{
+			twice + "|calibre_book|calibre_uuid|" + have,
+			twice + "|calibre_book|calibre_uuid|" + second,
+		}, calibre(twice))
+	})
+	t.Run("ambiguous, conflicting and unconvertible aliases gain nothing", func(t *testing.T) {
+		for name, book := range map[string]string{"ambiguous one": ambiguousOne, "ambiguous two": ambiguousTwo, "conflicting": conflicting, "held one": heldOne, "held two": heldTwo, "not a UUID": notUUID, "not urn:uuid": notURN} {
+			require.Empty(t, calibre(book), name)
+		}
+	})
+	t.Run("existing aliases are unchanged", func(t *testing.T) {
+		require.Equal(t, []string{holder + "|calibre_book|calibre_uuid|" + taken}, calibre(holder))
+		require.Equal(t, []string{heldHolder + "|calibre_book|calibre_uuid|" + held}, calibre(heldHolder))
+	})
+	t.Run("each owner's Book converts for itself", func(t *testing.T) {
+		require.Len(t, calibre(crossOwner), 1)
+		require.Len(t, calibre(theirs), 1)
+	})
+	t.Run("no Book is marked pushed", func(t *testing.T) {
+		var provenance int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM book_push_provenance`).Scan(&provenance))
+		require.Zero(t, provenance)
+	})
+	t.Run("catalog-entry aliases, title and author are untouched", func(t *testing.T) {
+		require.Equal(t, catalogueBefore, aliases(`alias_type = 'catalog_entry'`))
+		require.Equal(t, titlesBefore, titles())
+	})
 
 	// A rerun inserts nothing, and still reports the skipped aliases.
 	snapshot := aliases(`TRUE`)
@@ -143,26 +162,45 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 	defer func() { require.NoError(t, conn.Close(ctx)) }()
 	_, err = conn.Exec(ctx, string(script))
 	require.NoError(t, err)
-	assert.Equal(t, snapshot, aliases(`TRUE`))
 	joined := strings.Join(notices, "\n")
-	assert.Contains(t, joined, "0 catalog UUIDs became Calibre book aliases")
-	assert.Contains(t, joined, "skipped (UUID names more than one Book)")
-	assert.Contains(t, joined, "book "+ambiguousOne+", alias catalog_entry source_identifier urn:uuid:"+twoBooks)
-	assert.Contains(t, joined, "skipped (Calibre book alias belongs to another Book)")
-	assert.Contains(t, joined, "book "+conflicting+", alias catalog_entry source_identifier urn:uuid:"+taken)
-	assert.Contains(t, joined, "skipped (not urn:uuid:<uuid>)")
-	assert.Contains(t, joined, "urn:uuid:not-a-uuid")
-	assert.Contains(t, joined, "https://catalog.example/entry/1")
-	assert.NotContains(t, joined, "book "+twice+", alias catalog_entry")
+	reported := func(book, reason string) bool {
+		return strings.Contains(joined, "skipped ("+reason+"): owner "+owner.ID+", book "+book+",")
+	}
+	t.Run("a rerun inserts nothing", func(t *testing.T) {
+		require.Equal(t, snapshot, aliases(`TRUE`))
+		require.Contains(t, joined, "0 catalog UUIDs became Calibre book aliases")
+	})
+	t.Run("a UUID naming two Books is reported as ambiguous", func(t *testing.T) {
+		require.True(t, reported(ambiguousOne, "UUID names more than one Book"), joined)
+		require.True(t, reported(ambiguousTwo, "UUID names more than one Book"), joined)
+	})
+	t.Run("a UUID whose alias belongs to another Book is reported", func(t *testing.T) {
+		require.True(t, reported(conflicting, "Calibre book alias belongs to another Book"), joined)
+	})
+	t.Run("a holder is not reported and the Books naming its UUID belong elsewhere", func(t *testing.T) {
+		require.True(t, reported(heldOne, "Calibre book alias belongs to another Book"), joined)
+		require.True(t, reported(heldTwo, "Calibre book alias belongs to another Book"), joined)
+		require.NotContains(t, joined, "book "+heldHolder+",")
+		require.NotContains(t, joined, "book "+twice+",")
+	})
+	t.Run("other catalog-entry aliases are reported", func(t *testing.T) {
+		require.True(t, reported(notUUID, "not urn:uuid:<uuid>"), joined)
+		require.True(t, reported(notURN, "not urn:uuid:<uuid>"), joined)
+		require.Contains(t, joined, "urn:uuid:not-a-uuid")
+		require.Contains(t, joined, "https://catalog.example/entry/1")
+	})
 
-	// Before any push, catalog sync still owns the converted Book.
-	result, err := store.UpdateCatalogueBookMetadata(ctx, owner.ID, connection.ID, "URN:UUID:11111111-2222-3333-4444-55555555555A", "Synced title", "Synced author")
-	require.NoError(t, err)
-	assert.True(t, result.Updated)
-	assert.Equal(t, converted, result.Book.ID)
-	assert.Equal(t, "Synced title", result.Book.Title)
+	t.Run("before any push, catalog sync still owns the converted Book", func(t *testing.T) {
+		result, err := store.UpdateCatalogueBookMetadata(ctx, owner.ID, connection.ID, "URN:UUID:11111111-2222-3333-4444-55555555555A", "Synced title", "Synced author")
+		require.NoError(t, err)
+		require.True(t, result.Updated)
+		require.Equal(t, converted, result.Book.ID)
+		require.Equal(t, "Synced title", result.Book.Title)
+	})
 
-	// Recovery: the down script deletes exactly the aliases without provenance.
+	// Recovery: the down script deletes every calibre_book alias without
+	// provenance, including the pre-existing one on twice, and keeps the Book
+	// that has provenance.
 	library, err := store.CreateCalibreLibrary(ctx, owner.ID, "Study Calibre", "alias-recovery", "key-hash")
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id) VALUES ($1,$2,$3)`, owner.ID, holder, library.ID)
@@ -171,9 +209,13 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, string(down))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"" + holder + "|calibre_book|calibre_uuid|" + taken}, aliases(`alias_type = 'calibre_book'`), "only the provenance-backed alias remains")
-	assert.Equal(t, catalogueBefore, aliases(`alias_type = 'catalog_entry'`))
+	t.Run("the down script deletes the aliases without provenance only", func(t *testing.T) {
+		require.Equal(t, []string{holder + "|calibre_book|calibre_uuid|" + taken}, aliases(`alias_type = 'calibre_book'`))
+		require.Equal(t, catalogueBefore, aliases(`alias_type = 'catalog_entry'`))
+	})
 	_, err = pool.Exec(ctx, string(script))
 	require.NoError(t, err)
-	assert.Len(t, calibre(converted), 1, "the conversion can run again after recovery")
+	t.Run("the conversion can run again after recovery", func(t *testing.T) {
+		require.Len(t, calibre(converted), 1)
+	})
 }
