@@ -31,7 +31,7 @@ func TestKoreaderProbeExtractsUnitsAndSpineIndices(t *testing.T) {
 		"Siehst, Vater, du den Erlkönig nicht?",
 		"Den Erlenkönig mit Kron’ und Schweif?",
 		"[P3] Mein Sohn, es ist ein Nebelstreif.",
-		"Danach spricht der Erlkönig.",
+		"[P12] Danach spricht der Erlkönig.",
 		"[P4] Du liebes Kind, komm, geh mit mir!",
 		"Gar schöne Spiele spiel’ ich mit dir;\nManch’ bunte Blumen sind an dem Strand,\nMeine Mutter hat manch gülden Gewand.",
 		"[P5] Mein Vater, mein Vater, und hörest du nicht,",
@@ -63,10 +63,10 @@ func TestKoreaderProbeExtractsUnitsAndSpineIndices(t *testing.T) {
 	want := ExtractedUnits{SchemaVersion: ExtractedUnitsSchemaVersion, Units: []ExtractedUnit{one, two, three}}
 
 	assert.Equal(t, want, book.ExtractedUnits, "spine index 2 (non-linear) emits no unit and leaves a gap; the navigation document is never a unit")
-	assert.Equal(t, [][2]uint64{{0, 85}, {87, 1113}, {1115, 1468}}, [][2]uint64{{one.StartOffset, one.EndOffset}, {two.StartOffset, two.EndOffset}, {three.StartOffset, three.EndOffset}})
+	assert.Equal(t, [][2]uint64{{0, 85}, {87, 1119}, {1121, 1474}}, [][2]uint64{{one.StartOffset, one.EndOffset}, {two.StartOffset, two.EndOffset}, {three.StartOffset, three.EndOffset}})
 	assertCompatibilityProjection(t, book)
 
-	for _, marker := range []string{"[P0]", "[P1]", "[P2]", "[P3]", "[P4]", "[P5]", "[P6]", "[P7]", "[P8]", "[P10]", "[P11]"} {
+	for _, marker := range []string{"[P0]", "[P1]", "[P2]", "[P3]", "[P4]", "[P5]", "[P6]", "[P7]", "[P8]", "[P12]", "[P10]", "[P11]"} {
 		assert.Equal(t, 1, strings.Count(book.FullText, marker), "marker %s must appear once in the analysed text", marker)
 	}
 	assert.NotContains(t, book.FullText, "[P9]", "the non-linear item is skipped, so its marker is not analysed text")
