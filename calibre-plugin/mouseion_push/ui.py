@@ -1,6 +1,6 @@
 """Calibre-facing pieces: the toolbar action and the settings widget."""
 
-from calibre.gui2 import error_dialog, info_dialog
+from calibre.gui2 import Dispatcher, error_dialog, info_dialog
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.utils.config import JSONConfig
@@ -46,15 +46,16 @@ class MouseionPushAction(InterfaceAction):
         if not ids:
             return error_dialog(self.gui, "No books selected", "Select the books to send first.", show=True)
         books = self._books(ids)
-        # One background job for the whole selection; the GUI stays usable and the
-        # callback runs on the GUI thread with the one summary dialog.
+        # One background job for the whole selection, so the GUI stays usable.
+        # Calibre calls the job's callback on the worker thread; the Dispatcher
+        # hands it to the GUI thread, where the summary dialog may be built.
         job = ThreadedJob(
             "mouseion_send",
             f"Sending {len(books)} book(s) to Mouseion",
             _send_job,
             (settings, books, as_read),
             {},
-            self._done,
+            Dispatcher(self._done),
             killable=True,
         )
         self.gui.job_manager.run_threaded_job(job)

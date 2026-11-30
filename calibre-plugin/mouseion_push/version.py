@@ -1,3 +1,3 @@
 """The plugin version, compared with the version the Mouseion server expects."""
 
-PLUGIN_VERSION = (0, 1, 0)
+PLUGIN_VERSION = (0, 1, 1)
