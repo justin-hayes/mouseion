@@ -27,6 +27,7 @@ const (
 type Store interface {
 	GetProjectedCorpusVocabulary(context.Context, string, string) (domain.ProjectedCorpusVocabulary, error)
 	ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error)
+	ListStudyDiscards(context.Context, string, string) ([]domain.StudyDiscard, error)
 }
 
 type Service struct{ store Store }
@@ -38,6 +39,9 @@ func NewService(store Store) *Service { return &Service{store: store} }
 // lighter figure that also counts words in study. The counts are the Browse
 // count projection, so confirmed Lemma corrections apply; the denominator is
 // the persisted analyzable-token total, so excluded occurrences stay in it.
+// Words the learner discarded leave the Book's coverage (ADR 0146 §6): their
+// occurrences are taken out of the total and they count as neither Mature, in
+// study nor unknown.
 func (s *Service) Coverage(ctx context.Context, owner, corpusID string) (domain.AnalysisCoverage, error) {
 	projected, err := s.store.GetProjectedCorpusVocabulary(ctx, owner, corpusID)
 	if err != nil {
@@ -51,6 +55,7 @@ func (s *Service) Coverage(ctx context.Context, owner, corpusID string) (domain.
 	}
 
 	indexes := make(map[string]domain.StudyCoverageIndex)
+	discarded := make(map[domain.StudyItem]bool)
 	for _, lemma := range projected.Lemmas {
 		if _, ok := indexes[lemma.Language]; ok {
 			continue
@@ -60,8 +65,38 @@ func (s *Service) Coverage(ctx context.Context, owner, corpusID string) (domain.
 			return domain.AnalysisCoverage{}, fmt.Errorf("list study progress for %s: %w", lemma.Language, err)
 		}
 		indexes[lemma.Language] = domain.NewStudyCoverageIndex(progress)
+		discards, err := s.store.ListStudyDiscards(ctx, owner, lemma.Language)
+		if err != nil {
+			return domain.AnalysisCoverage{}, fmt.Errorf("list study discards for %s: %w", lemma.Language, err)
+		}
+		for _, discard := range discards {
+			if discard.ItemKind == domain.StudyItemWord {
+				discarded[discard.StudyItem] = true
+			}
+		}
 	}
-	return coverageWithStudy(projected.AnalysisCorpusVocabulary, indexes), nil
+	return coverageWithStudy(withoutDiscarded(projected.AnalysisCorpusVocabulary, discarded), indexes), nil
+}
+
+// withoutDiscarded removes the discarded words from the Book's vocabulary and
+// their occurrences from its analyzable-token total.
+func withoutDiscarded(input domain.AnalysisCorpusVocabulary, discarded map[domain.StudyItem]bool) domain.AnalysisCorpusVocabulary {
+	if len(discarded) == 0 {
+		return input
+	}
+	kept := make([]domain.LemmaOccurrence, 0, len(input.Lemmas))
+	var removed int64
+	for _, lemma := range input.Lemmas {
+		if discarded[domain.WordItem(lemma.Language, lemma.CanonicalLemma, lemma.UPOS, lemma.LexicalDiscriminator)] {
+			removed += lemma.OccurrenceCount
+			continue
+		}
+		kept = append(kept, lemma)
+	}
+	statistics := *input.Statistics
+	statistics.AnalyzableTokenCount = max(statistics.AnalyzableTokenCount-removed, 0)
+	input.Lemmas, input.Statistics = kept, &statistics
+	return input
 }
 
 // coverageWithStudy is the shared arithmetic path for coverage results. The
