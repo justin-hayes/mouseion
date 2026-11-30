@@ -276,6 +276,8 @@ Study (active study language)
     Today: due cards, the day's New-word batch, Fluency
     Report on a revealed card: Wrong word or Unsuitable context
         Unsuitable context -> the reported card with Undo and Next
+    Discard on an introduction or review card: leaves Study, Undo on the next card
+        Restore from Discarded on the Corpus page, or from Book detail
     Reported words (`/{language}/study/reports`): open Wrong-word reports
         Review in Lemma review (opens the reported occurrence)
         Dismiss
