@@ -92,6 +92,9 @@ func TestSentenceStudyEmphasisFallsBackToTheTargetForAMalformedRange(t *testing.
 	query.Set("through", "x")
 	link.RawQuery = query.Encode()
 	assert.Equal(t, 1, emphasised(link.String()))
+	query.Set("through", "999")
+	link.RawQuery = query.Encode()
+	assert.Equal(t, 1, emphasised(link.String()), "a range past the sentence's words")
 }
 
 func TestAHighlightOffersNoStudyForAnUnchosenLanguage(t *testing.T) {

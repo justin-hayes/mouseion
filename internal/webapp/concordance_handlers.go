@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -353,6 +354,9 @@ func (h *Handler) corpusSentenceStudyPage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	study.TargetThroughOrdinal = sentenceStudyThrough(query.Get("through"), target)
+	if !slices.ContainsFunc(study.Tokens, func(t domain.SentenceStudyToken) bool { return t.Ordinal == study.TargetThroughOrdinal }) {
+		study.TargetThroughOrdinal = target // a range beyond the sentence's words emphasises the target alone
+	}
 	back := safeSentenceStudyReturnURL(query.Get("return"), language, query.Get("book"))
 	// A sentence overlapping a recorded speaker label is raw Concordance
 	// evidence, not study context. The same rule that withholds the Study
