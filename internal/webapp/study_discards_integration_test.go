@@ -110,18 +110,8 @@ func TestStudyDiscardIsRefusedForAStaleOrForeignCard(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, forged.Code)
 	assert.Empty(t, s.discards())
 
-	// A word already graded is not offered Discard on its card, and a request
-	// for it is ignored.
-	for range 2 {
-		graded := s.currentCard()
-		s.post("/study/grades", url.Values{"language": {"de"}, "progress": {graded.ID}, "reps": {"0"}, "grade": {"again"}})
-	}
-	s.clock.Advance(5 * time.Minute)
-	assert.NotContains(t, getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String(), `id="study-discard"`)
-	graded := s.currentCard()
-	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(graded)).Code)
-	assert.Empty(t, s.discards(), "a graded word is not discarded")
-	assert.Len(t, s.progress(), 2)
+	// A word already graded is offered Discard on its review card; see
+	// study_discards_review_integration_test.go.
 }
 
 func TestStudyDiscardingAWordIsNeverMatureAndSurvivesALemmaCorrectionOntoIt(t *testing.T) {

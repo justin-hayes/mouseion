@@ -87,6 +87,37 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Len(t, logs, 1, "a discard writes no review-log row")
 		}},
+		{Name: "a discarded word in study is held: no grade, and Undo or Restore resume it", Run: func(t *testing.T, h Harness) {
+			owner, discards, progress := h.Seeds().Owner(), h.StudyDiscards(), h.StudyProgress()
+			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			listed, err := progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.True(t, listed[0].Held, "a discarded word is held")
+			err = progress.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: word.ID, ExpectedReps: word.Memory.Reps, Grade: domain.StudyGradeGotIt, ReviewedAt: studyReportDay, StudyDay: "2026-11-25", After: word.Memory})
+			require.ErrorIs(t, err, domain.ErrStudyStale, "a held word is not graded")
+
+			// Undo just lifts the hold: the word keeps its progress and due time.
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			listed, err = progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.False(t, listed[0].Held)
+			requireSameMemory(t, word.Memory, listed[0].Memory)
+
+			// Restore after a longer hold moves the due time later by that time.
+			discard, err = discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+			require.NoError(t, discards.RestoreStudyDiscard(owner, discard.ID, discard.DiscardedAt.Add(30*time.Hour)))
+			listed, err = progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.False(t, listed[0].Held)
+			assert.True(t, word.Memory.Due.Add(30*time.Hour).Equal(listed[0].Memory.Due), "due %v, want %v", listed[0].Memory.Due, word.Memory.Due.Add(30*time.Hour))
+		}},
 		{Name: "a discarded word is never introduced again, and another part of speech still is", Run: func(t *testing.T, h Harness) {
 			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
 			word := introducedStudyWord(t, h, owner, studyNoun("haus"))

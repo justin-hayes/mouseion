@@ -344,14 +344,17 @@ func (q *Queries) GetStudyReport(ctx context.Context, arg GetStudyReportParams) 
 	return i, err
 }
 
-const hasOpenWrongWordReport = `-- name: HasOpenWrongWordReport :one
-SELECT EXISTS (SELECT 1 FROM study_report
-                WHERE owner_id = $1 AND item_kind = $2 AND language = $3 AND canonical_lemma = $4
-                  AND upos = $5 AND lexical_discriminator = $6
-                  AND kind = 'wrong_word' AND ended_at IS NULL)::boolean AS held
+const isStudyWordHeld = `-- name: IsStudyWordHeld :one
+SELECT (EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = $1 AND r.item_kind = $2 AND r.language = $3 AND r.canonical_lemma = $4
+                   AND r.upos = $5 AND r.lexical_discriminator = $6
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+        OR EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = $1 AND d.item_kind = $2 AND d.language = $3 AND d.canonical_lemma = $4
+                      AND d.upos = $5 AND d.lexical_discriminator = $6))::boolean AS held
 `
 
-type HasOpenWrongWordReportParams struct {
+type IsStudyWordHeldParams struct {
 	Owner                string
 	ItemKind             string
 	Language             string
@@ -360,9 +363,10 @@ type HasOpenWrongWordReportParams struct {
 	LexicalDiscriminator string
 }
 
-// Whether the word is held, for the grade that must not land on a held word.
-func (q *Queries) HasOpenWrongWordReport(ctx context.Context, arg HasOpenWrongWordReportParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasOpenWrongWordReport,
+// Whether the word is held by an open Wrong-word report or discarded (ADR 0146
+// §5), for the grade that must not land on a held word.
+func (q *Queries) IsStudyWordHeld(ctx context.Context, arg IsStudyWordHeldParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isStudyWordHeld,
 		arg.Owner,
 		arg.ItemKind,
 		arg.Language,

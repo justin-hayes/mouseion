@@ -10,12 +10,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-// studyDiscardLabel is the label of the Discard control of a word's
-// introduction card: it names the word and its part of speech and says the
-// discard is everywhere, in every Book. It is empty for a card that does not
-// offer Discard.
+// studyDiscardLabel is the label of the Discard control of a word's card, an
+// introduction or a review: it names the word and its part of speech and says
+// the discard is everywhere, in every Book. It is empty for a card that does
+// not offer Discard.
 func studyDiscardLabel(language string, progress domain.StudyProgress) string {
-	if progress.IsIdiom() || !domain.StudyAlreadyKnownOffered(progress) {
+	if progress.IsIdiom() || progress.Held {
 		return ""
 	}
 	return "Discard " + lemmadisplay.Format(language, progress.CanonicalLemma, progress.UPOS) + " (" + concordancePartOfSpeechName(progress.UPOS) + ") everywhere"
@@ -50,8 +50,8 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state == studyCardDue {
-		// Discard is offered on a word's introduction only; a graded word or an
-		// Idiom is not discarded by a request that was never offered.
+		// Discard is offered on a word's card only; an Idiom is not discarded by
+		// a request that was never offered.
 		offered, err := h.studyDiscardOffered(r, owner, language, progressID)
 		if err != nil {
 			fail(w, err)

@@ -315,7 +315,7 @@ func FluencyContextsNeeded(progress []StudyProgress, contexts []FluencyContext, 
 	}
 	var needed []StudyProgress
 	for _, item := range progress {
-		if IsStudyMature(item) && agreeing[item.ID] < FluencyContextsPerWord && !exhausted[item.ID] {
+		if IsStudyMature(item) && !item.Held && agreeing[item.ID] < FluencyContextsPerWord && !exhausted[item.ID] {
 			needed = append(needed, item)
 		}
 	}

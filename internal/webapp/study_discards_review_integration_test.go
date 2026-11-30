@@ -1,0 +1,109 @@
+//go:build integration
+
+package webapp
+
+import (
+	"net/http"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestStudyDiscardingAWordOnItsReviewHoldsItWithoutGrading(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	card := s.currentCard()
+	logs := len(s.reviewLog(card.ID))
+
+	// Discard is offered beside Report, once the answer is shown.
+	assert.NotContains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), `id="study-discard"`, "Discard follows Show answer, as Report does")
+	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	assert.Contains(t, page, `id="study-discard"`)
+	assert.Contains(t, page, "Discard "+lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)+" (noun) everywhere")
+	assert.Contains(t, page, `id="study-report"`, "beside Report, not in its place")
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	discards := s.discards()
+	require.Len(t, discards, 1)
+	assert.Equal(t, card.StudyItem, discards[0].StudyItem)
+	assert.False(t, discards[0].RemovedProgress(), "a graded word keeps its Study progress")
+
+	held := s.progressByID(card.ID)
+	assert.True(t, held.Held)
+	assert.Equal(t, card.Memory, held.Memory, "the schedule is untouched")
+	assert.Equal(t, card.MaterialID, held.MaterialID)
+	assert.Equal(t, card.LearnedMeaning, held.LearnedMeaning, "the Learned meaning is kept")
+	assert.Len(t, s.reviewLog(card.ID), logs, "a discard is never a grade")
+
+	// A held word is no longer due, in the finish line or the chip, and the
+	// other word's card is next.
+	s.assertChipMatchesToday(1, "a discarded word is not counted")
+	assert.NotEqual(t, card.ID, s.currentCard().ID)
+	s.post("/study/grades", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {"1"}, "grade": {"got-it"}})
+	assert.Len(t, s.reviewLog(card.ID), logs, "a grade of the held word is ignored")
+
+	// Days later the word is still not due, never overdue.
+	s.clock.Set(berlinTime(t, 30, 9, 0))
+	s.assertChipMatchesToday(1, "a held word never falls overdue")
+
+	// A second tap is not a second discard.
+	s.post("/study/discards", s.discardForm(card))
+	assert.Len(t, s.discards(), 1)
+}
+
+func TestStudyRestoringADiscardedReviewWordMovesItsDueByTheTimeItWasHeld(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	discard := s.discards()[0]
+
+	held := 30 * time.Hour
+	s.clock.Set(discard.DiscardedAt.Add(held))
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards/"+discard.ID+"/restore", url.Values{"language": {"de"}}).Code)
+
+	word := s.progressByID(card.ID)
+	assert.False(t, word.Held)
+	assert.True(t, card.Memory.Due.Add(held).Equal(word.Memory.Due), "due moved from %v by %v, got %v", card.Memory.Due, held, word.Memory.Due)
+	unchanged, shifted := card.Memory, word.Memory
+	unchanged.Due, shifted.Due = time.Time{}, time.Time{}
+	assert.Equal(t, unchanged, shifted, "the FSRS state is otherwise unchanged")
+}
+
+func TestStudyUndoOfAReviewDiscardJustLiftsTheHold(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	discard := s.discards()[0]
+
+	s.undoDiscard(discard.ID)
+	assert.Empty(t, s.discards())
+	word := s.progressByID(card.ID)
+	assert.False(t, word.Held)
+	assert.Equal(t, card.Memory, word.Memory, "Undo moves nothing")
+	s.assertChipMatchesToday(2, "the word is due again")
+}
+
+func TestStudyAHeldDiscardedWordIsNotOfferedDiscardOrFluency(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	for range 2 {
+		card := s.currentCard()
+		require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	}
+	assert.Zero(t, s.today().Remaining)
+	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	assert.NotContains(t, page, `id="study-discard"`, "no card is due, so no Discard is offered")
+	for _, word := range s.progress() {
+		assert.True(t, word.Held)
+	}
+}

@@ -32,9 +32,12 @@ func (s *Store) studyActionSince(owner, language string, n int) bool {
 	return false
 }
 
-// studyHeldLocked reports whether the word has an open Wrong-word report. The
-// caller holds s.mu.
+// studyHeldLocked reports whether the word has an open Wrong-word report or is
+// discarded (ADR 0146 §5). The caller holds s.mu.
 func (s *Store) studyHeldLocked(owner string, identity domain.StudyItem) bool {
+	if s.studyDiscardedLocked(owner, identity) {
+		return true
+	}
 	for _, report := range s.studyReports {
 		if report.OwnerID == owner && report.StudyItem == identity && report.Held() {
 			return true
