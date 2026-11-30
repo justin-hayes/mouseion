@@ -257,11 +257,6 @@ func bookDetailLanguageText(book domain.MyBook) string {
 // the Corpus page's Restore and names the word.
 templ bookWordRestore(view bookWordsView, row bookWordRow) {
 	if row.State == bookWordDiscarded && row.DiscardID != "" {
-		<form class="book-word-restore" method="post" action={ templ.SafeURL("/study/discards/" + row.DiscardID + "/restore") }>
-			<input type="hidden" name="csrf_token" value={ view.CSRF }/>
-			<input type="hidden" name="language" value={ view.Language }/>
-			<input type="hidden" name="return_to" value={ bookDetailURL(view.BookID) }/>
-			<button class="button button--outline" type="submit" aria-label={ view.restoreLabel(row.VocabularyBrowseRow) }>Restore</button>
-		</form>
+		@studyRestoreForm("book-word-restore", view.CSRF, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), bookDetailURL(view.BookID))
 	}
 }

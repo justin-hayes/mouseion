@@ -15,9 +15,17 @@ type studyDiscardRow struct {
 	ID, Headword, PartOfSpeech, RestoreLabel string
 }
 
+// studyDiscardsView is the Corpus page's Discarded list. LoadFailed means the
+// read failed, so the list is unknown and must not read as empty.
+type studyDiscardsView struct {
+	Rows       []studyDiscardRow
+	LoadFailed bool
+}
+
 // studyDiscardRows lists the language's Discarded items, oldest first, for the
-// Corpus page. A failed read is logged by the caller and leaves the list out:
-// Concordance never fails because of it.
+// Corpus page. A failed read is returned to the
+// caller, which shows the list as not loaded: Concordance never fails because
+// of it.
 func (h *Handler) studyDiscardRows(ctx context.Context, owner, language string) ([]studyDiscardRow, error) {
 	discards, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
