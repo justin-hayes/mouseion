@@ -333,6 +333,24 @@ func (q *Queries) ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenc
 	return items, nil
 }
 
+const lockDocumentHighlights = `-- name: LockDocumentHighlights :exec
+SELECT 1 FROM highlights
+ WHERE owner_id = $1::uuid AND document_digest = $2
+ ORDER BY id FOR UPDATE
+`
+
+type LockDocumentHighlightsParams struct {
+	Owner    string
+	Document string
+}
+
+// Waits for a resolution job holding the digest's Highlights, so an unlink
+// clears after it and its result cannot overwrite the clear.
+func (q *Queries) LockDocumentHighlights(ctx context.Context, arg LockDocumentHighlightsParams) error {
+	_, err := q.db.Exec(ctx, lockDocumentHighlights, arg.Owner, arg.Document)
+	return err
+}
+
 const putHighlightResolution = `-- name: PutHighlightResolution :exec
 INSERT INTO highlight_resolutions (highlight_id, analysis_run_id, reason, corpus_id, unit_id, span_start, span_end)
 SELECT h.id, $1::uuid, $2::text, $3::uuid,

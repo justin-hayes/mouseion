@@ -69,6 +69,13 @@ SELECT sqlc.arg('owner')::uuid, sqlc.arg('highlight')::uuid, sqlc.arg('analysis_
   FROM unnest(sqlc.arg('ordinals')::bigint[]) AS o
 ON CONFLICT (highlight_id, sentence_ordinal) DO NOTHING;
 
+-- name: LockDocumentHighlights :exec
+-- Waits for a resolution job holding the digest's Highlights, so an unlink
+-- clears after it and its result cannot overwrite the clear.
+SELECT 1 FROM highlights
+ WHERE owner_id = sqlc.arg('owner')::uuid AND document_digest = sqlc.arg('document')
+ ORDER BY id FOR UPDATE;
+
 -- name: ClearDocumentHighlightResolutions :exec
 -- Returns the resolutions of the digest's Highlights to unresolved for want of a
 -- link, as the Document's link is removed, and drops their covered sentences.

@@ -61,6 +61,11 @@ func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, diges
 	if err := q.ClearDocumentLookupResolutions(ctx, sqlcgen.ClearDocumentLookupResolutionsParams{Owner: owner, Document: digest}); err != nil {
 		return err
 	}
+	// A resolution job running for the digest holds its Highlights: wait for it,
+	// so what it stores cannot overwrite the clear.
+	if err := q.LockDocumentHighlights(ctx, sqlcgen.LockDocumentHighlightsParams{Owner: owner, Document: digest}); err != nil {
+		return err
+	}
 	// The same for the digest's Highlights and the sentences they cover.
 	if err := q.ClearDocumentHighlightResolutions(ctx, sqlcgen.ClearDocumentHighlightResolutionsParams{Owner: owner, Document: digest}); err != nil {
 		return err
