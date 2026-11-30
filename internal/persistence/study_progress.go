@@ -341,11 +341,11 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 	if superseded {
 		return domain.ErrStudyStale
 	}
-	held, err := q.HasOpenWrongWordReport(ctx, sqlcgen.HasOpenWrongWordReportParams{
+	held, err := q.IsStudyWordHeld(ctx, sqlcgen.IsStudyWordHeldParams{
 		Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: word.UPOS, LexicalDiscriminator: word.LexicalDiscriminator,
 	})
 	if err != nil {
-		return fmt.Errorf("check study report: %w", err)
+		return fmt.Errorf("check study hold: %w", err)
 	}
 	if held {
 		return domain.ErrStudyStale

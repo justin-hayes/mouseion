@@ -318,8 +318,8 @@ picks one of two kinds and may add a note.
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
-  - The word is **held**. It gets no reviews, is not part of Today's finish
-    line, and does not fall overdue. Its Study progress is kept. A new word that
+  - The word is **held**. It gets no reviews or Fluency, is not part of Today's
+    finish line, and does not fall overdue. Its Study progress is kept. A new word that
     is held is not offered in New-word batches, and the batch takes the next
     candidate.
   - The repair happens on the report's **remediation screen**, which previews

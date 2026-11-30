@@ -7,16 +7,20 @@
 -- awaiting_first_material is true while the word, migrated from Known
 -- vocabulary as Already known, still points at the placeholder its first Study
 -- material replaces (migration 000081): it is not a correction.
--- held is true while the word has an open Wrong-word report (ADR 0135 §2).
+-- held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
+-- discarded (ADR 0146 §5).
 -- context_reported_at is when its latest Unsuitable-context report that retires
 -- a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 -- is none.
 SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
        (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill')::boolean AS awaiting_first_material,
-       EXISTS (SELECT 1 FROM study_report r
-                WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
-                  AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
-                  AND r.kind = 'wrong_word' AND r.ended_at IS NULL) AS held,
+       (EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
+                   AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+        OR EXISTS (SELECT 1 FROM study_discard d
+                  WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language AND d.canonical_lemma = p.canonical_lemma
+                    AND d.upos = p.upos AND d.lexical_discriminator = p.lexical_discriminator))::boolean AS held,
        COALESCE((SELECT max(r.created_at) FROM study_report r
                   WHERE r.owner_id = p.owner_id AND r.progress_id = p.id
                     AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'), 'epoch'::timestamptz)::timestamptz AS context_reported_at
@@ -30,7 +34,7 @@ SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
 -- chip and the Study overview. It is
 -- domain.StudyCountsToday as one count per language: a review whose due time falls before
 -- next_day_start and that was not answered since day_start, or a relearning
--- word; never a withdrawn word, a held one (open Wrong-word report), one whose
+-- word; never a withdrawn word, a held one (open Wrong-word report or discarded), one whose
 -- material was superseded, or one whose context was reported since day_start.
 -- The caller passes domain.StudyDayStart and domain.NextStudyDayStart of now,
 -- so SQL needs no time zone.
@@ -44,6 +48,9 @@ SELECT p.language, count(*)::bigint AS due
                     WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
                       AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
                       AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                  WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language AND d.canonical_lemma = p.canonical_lemma
+                    AND d.upos = p.upos AND d.lexical_discriminator = p.lexical_discriminator)
    AND NOT EXISTS (SELECT 1 FROM study_report r
                     WHERE r.owner_id = p.owner_id AND r.progress_id = p.id
                       AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'

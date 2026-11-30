@@ -168,8 +168,8 @@ type studyCardView struct {
 	// introduces a word, never on a later one.
 	AlreadyKnown bool
 	// DiscardLabel is the Discard control's label, "Discard <word> (<part of
-	// speech>) everywhere", and is empty where Discard is not offered: only on
-	// the introduction of a word.
+	// speech>) everywhere", and is empty where Discard is not offered: on a
+	// word's card, its introduction or a review, never an Idiom's.
 	DiscardLabel string
 	// Corrected marks the re-introduction of a word after a correction.
 	Corrected bool
@@ -469,7 +469,7 @@ func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPage
 	}
 	mature := false
 	for _, item := range progress {
-		mature = mature || domain.IsStudyMature(item)
+		mature = mature || (domain.IsStudyMature(item) && !item.Held)
 	}
 	if !mature {
 		view.NothingMature = true
@@ -502,7 +502,7 @@ func (h *Handler) fluencyRecall(progress []domain.StudyProgress, now time.Time) 
 	}
 	recall := map[string]float64{}
 	for _, item := range progress {
-		if !domain.IsStudyMature(item) {
+		if !domain.IsStudyMature(item) || item.Held {
 			continue
 		}
 		if value, err := recaller.Recall(item.Memory, now); err == nil {

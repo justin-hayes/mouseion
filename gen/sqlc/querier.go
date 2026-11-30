@@ -114,7 +114,7 @@ type Querier interface {
 	// chip and the Study overview. It is
 	// domain.StudyCountsToday as one count per language: a review whose due time falls before
 	// next_day_start and that was not answered since day_start, or a relearning
-	// word; never a withdrawn word, a held one (open Wrong-word report), one whose
+	// word; never a withdrawn word, a held one (open Wrong-word report or discarded), one whose
 	// material was superseded, or one whose context was reported since day_start.
 	// The caller passes domain.StudyDayStart and domain.NextStudyDayStart of now,
 	// so SQL needs no time zone.
@@ -414,8 +414,6 @@ type Querier interface {
 	// joined here: the caller attributes them only after proving uniqueness over
 	// every persisted word the decision addresses (GetSentenceStudyDecisions).
 	GetVocabularySentenceStudy(ctx context.Context, arg GetVocabularySentenceStudyParams) ([]GetVocabularySentenceStudyRow, error)
-	// Whether the word is held, for the grade that must not land on a held word.
-	HasOpenWrongWordReport(ctx context.Context, arg HasOpenWrongWordReportParams) (bool, error)
 	HasReferenceTranslations(ctx context.Context, translationPinSha256 string) (bool, error)
 	// Core persistence queries: users, sessions, supported languages, analysis
 	// jobs, catalogue sync, source materials, artifacts, corpora, vocabulary
@@ -504,6 +502,9 @@ type Querier interface {
 	// Book's current analysis: the question features built on Highlights ask. A
 	// Highlight resolved against another analysis covers nothing.
 	IsSentenceHighlighted(ctx context.Context, arg IsSentenceHighlightedParams) (bool, error)
+	// Whether the word is held by an open Wrong-word report or discarded (ADR 0146
+	// §5), for the grade that must not land on a held word.
+	IsStudyWordHeld(ctx context.Context, arg IsStudyWordHeldParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
@@ -819,7 +820,8 @@ type Querier interface {
 	// awaiting_first_material is true while the word, migrated from Known
 	// vocabulary as Already known, still points at the placeholder its first Study
 	// material replaces (migration 000081): it is not a correction.
-	// held is true while the word has an open Wrong-word report (ADR 0135 §2).
+	// held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
+	// discarded (ADR 0146 §5).
 	// context_reported_at is when its latest Unsuitable-context report that retires
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.

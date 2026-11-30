@@ -229,7 +229,7 @@ func fluencyTieBefore(a, b FluencyCard) bool {
 func matureFluencyCards(contexts []FluencyContext, progress []StudyProgress) []FluencyCard {
 	mature := make(map[string]StudyProgress, len(progress))
 	for _, item := range progress {
-		if IsStudyMature(item) {
+		if IsStudyMature(item) && !item.Held {
 			mature[item.ID] = item
 		}
 	}

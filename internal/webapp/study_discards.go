@@ -10,21 +10,22 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-// studyDiscardLabel is the label of the Discard control of a word's
-// introduction card: it names the word and its part of speech and says the
-// discard is everywhere, in every Book. It is empty for a card that does not
-// offer Discard.
+// studyDiscardLabel is the label of the Discard control of a word's card, an
+// introduction or a review: it names the word and its part of speech and says
+// the discard is everywhere, in every Book. It is empty for a card that does
+// not offer Discard.
 func studyDiscardLabel(language string, progress domain.StudyProgress) string {
-	if progress.IsIdiom() || !domain.StudyAlreadyKnownOffered(progress) {
+	if progress.IsIdiom() || progress.Held {
 		return ""
 	}
 	return "Discard " + lemmadisplay.Format(language, progress.CanonicalLemma, progress.UPOS) + " (" + concordancePartOfSpeechName(progress.UPOS) + ") everywhere"
 }
 
-// discardStudyCard records the learner's discard of the word whose
-// introduction card they were shown (ADR 0146). The discard is an answer, never
-// a grade: no review-log row or schedule change is written, the word leaves its
-// batch without being replaced, and Study never offers it again. Like a grade,
+// discardStudyCard records the learner's discard of the word whose card, an
+// introduction or a review, they were shown (ADR 0146). The discard is an
+// answer, never a grade: no review-log row or schedule change is written. A new
+// word leaves its batch without being replaced; a word with graded reviews
+// keeps its progress and is held. Study never offers it again. Like a grade,
 // a discard of a card that is no longer the one due is ignored, and a repeat of
 // a discard is the discard, so a double tap changes nothing more (the store
 // compares the card's material and reps under the word's lock).
@@ -50,8 +51,8 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state == studyCardDue {
-		// Discard is offered on a word's introduction only; a graded word or an
-		// Idiom is not discarded by a request that was never offered.
+		// Discard is offered on a word's card only; an Idiom is not discarded by
+		// a request that was never offered.
 		offered, err := h.studyDiscardOffered(r, owner, language, progressID)
 		if err != nil {
 			fail(w, err)
