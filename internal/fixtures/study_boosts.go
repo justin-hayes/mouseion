@@ -225,7 +225,7 @@ func (s *Store) activeStudyBoosts(ctx context.Context, owner, language string) (
 
 // studyBoostStatuses is the learner's active Boosts that match, most recent
 // first, each item with what decides whether it is done: in study, dropped by a
-// correction or exclusion, unpreparable, or held by a report. It takes the
+// correction or exclusion, unpreparable, discarded, or held by a report. It takes the
 // store's lock itself, so call it unlocked.
 func (s *Store) studyBoostStatuses(ctx context.Context, owner string, match func(domain.Boost) bool) ([]domain.BoostStatus, error) {
 	s.mu.Lock()
@@ -279,7 +279,7 @@ func (s *Store) boostItemFacts(ctx context.Context, owner string, boosts []domai
 }
 
 // addBoostLanguageFacts records, in facts, the language's items in study, held
-// by an open Wrong-word report and with unpreparable material.
+// by an open Wrong-word report, discarded and with unpreparable material.
 func (s *Store) addBoostLanguageFacts(ctx context.Context, owner, language string, facts map[domain.StudyItem]domain.BoostItemStatus) error {
 	progress, err := s.ListStudyProgress(ctx, owner, language)
 	if err != nil {

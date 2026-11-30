@@ -53,6 +53,23 @@ func TestBoostBookRecordsItsWordsAndListsThemOnBookDetail(t *testing.T) {
 	assert.Contains(t, page, "0 of 3")
 }
 
+func TestBoostBookNeverListsADiscardedWord(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.take()
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	require.Len(t, s.progress(), 1)
+
+	book := s.seedBook("later",
+		testutil.CorpusWord{Lemma: card.CanonicalLemma, UPOS: card.UPOS, Occurrences: 9},
+		testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "kind", UPOS: "NOUN", Occurrences: 1})
+	location, status := s.boostBook(book)
+	assert.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/books/"+book.ID+"?message=Boosted+2+words.", location, "the discarded word, though the most frequent, is skipped for the next ones")
+}
+
 func TestBoostBookIsRefusedWhenNothingIsLeftAndRecordsNothing(t *testing.T) {
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
