@@ -222,9 +222,9 @@ func TestMalformedPushesAreBadRequestsAndCreateNothing(t *testing.T) {
 
 func TestAPushThatIsNotAnEPUBIsRefused(t *testing.T) {
 	for name, body := range map[string][]byte{
-		"not a ZIP":           []byte("plain text"),
-		"no leading mimetype": unitEPUB(t, "content.opf"),
-		"an empty ZIP":        emptyZIP(t),
+		"not a ZIP":         []byte("plain text"),
+		"no mimetype entry": unitEPUB(t, "content.opf"),
+		"an empty ZIP":      emptyZIP(t),
 		"a wrong mimetype entry": func() []byte {
 			return bytes.Replace(unitEPUB(t, "mimetype"), []byte("epub+zip"), []byte("epub+zap"), 1)
 		}(),
@@ -238,6 +238,23 @@ func TestAPushThatIsNotAnEPUBIsRefused(t *testing.T) {
 			assert.Equal(t, "not_epub", decodeAnswer(t, w)["reason"])
 		})
 	}
+}
+
+func TestAPushWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, entry := range [][2]string{{"META-INF/container.xml", "<container/>"}, {"mimetype", " application/epub+zip\n"}} {
+		w, err := zw.Create(entry[0])
+		require.NoError(t, err)
+		_, err = w.Write([]byte(entry[1]))
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	f := newUnitFixture(t)
+
+	w := f.send(t, metadataPart(t, nil), part{"epub", buf.Bytes()})
+
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
 
 func TestAPushAnswersServerErrorsWithoutLeavingItsFile(t *testing.T) {

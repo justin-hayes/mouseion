@@ -313,7 +313,7 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 		return metadata
 	}
 	notZip := []byte("this is not a zip file")
-	zipWithout := zipOf(t, [][2]string{{"readme.txt", "x"}, {"mimetype", "application/epub+zip"}})
+	zipWithout := zipOf(t, [][2]string{{"readme.txt", "x"}})
 	zipOther := zipOf(t, [][2]string{{"mimetype", "text/plain"}})
 	zipJunk := zipOf(t, [][2]string{{"mimetype", "application/epub+zipX"}})
 	oversized := goodMetadata(uuidTwo)
@@ -332,7 +332,7 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 		{"an unknown code", pushRequest{metadata: with("zzz"), epub: f.epub}, http.StatusUnprocessableEntity, "language_unknown"},
 		{"not an EPUB", pushRequest{metadata: goodMetadata(uuidTwo), epub: notZip}, http.StatusUnprocessableEntity, "not_epub"},
 		{"an oversized metadata part", pushRequest{metadata: oversized, epub: f.epub}, http.StatusBadRequest, ""},
-		{"a ZIP whose first entry is not mimetype", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipWithout}, http.StatusUnprocessableEntity, "not_epub"},
+		{"a ZIP with no mimetype entry", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipWithout}, http.StatusUnprocessableEntity, "not_epub"},
 		{"a mimetype of another type", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipOther}, http.StatusUnprocessableEntity, "not_epub"},
 		{"a mimetype with trailing content", pushRequest{metadata: goodMetadata(uuidTwo), epub: zipJunk}, http.StatusUnprocessableEntity, "not_epub"},
 		{"no EPUB part", pushRequest{metadata: goodMetadata(uuidTwo)}, http.StatusBadRequest, ""},
@@ -403,6 +403,16 @@ func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testi
 	assert.Empty(t, books)
 	assert.Empty(t, f.tempFiles(t))
 	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir))
+}
+
+func TestAnEPUBWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	late := zipOf(t, [][2]string{{"META-INF/container.xml", "<container/>"}, {"mimetype", "application/epub+zip\n"}})
+
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: late})
+
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.Len(t, libraryFilesOnDisk(t, f.libraryDir), 1, "the file is kept as pushed")
 }
 
 func TestAnEPUBAtTheSizeLimitIsAccepted(t *testing.T) {

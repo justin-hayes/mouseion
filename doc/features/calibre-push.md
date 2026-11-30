@@ -97,6 +97,10 @@ changes nothing: no Book, file, metadata or cover. When the EPUB is over the
 limit (512 MiB) the server discards the rest of the upload, up to a fixed
 bound, before answering, so the plugin reads the reason.
 
+`not_epub` means the upload is not a ZIP with a `mimetype` entry holding
+`application/epub+zip`, the same container check the EPUB import applies; the
+entry may sit anywhere in the ZIP.
+
 ## Library files
 
 Mouseion keeps the EPUB exactly as pushed, the **Library file**, on the file

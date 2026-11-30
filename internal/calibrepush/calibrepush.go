@@ -5,7 +5,6 @@
 package calibrepush
 
 import (
-	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -25,6 +24,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/bookcover"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -42,7 +42,6 @@ const (
 	// for the metadata and a cover at their limits, so a cover within its
 	// limit never trips the body bound.
 	maxBodyMargin = maxMetadataBytes + maxCoverBytes + 1<<20
-	epubMimetype  = "application/epub+zip"
 
 	// authorSeparator joins Calibre's authors into the Book's author display value.
 	authorSeparator = " & "
@@ -376,34 +375,20 @@ func (s *Service) stream(part *multipart.Part) (file pushed, err error) {
 	return file, nil
 }
 
-// checkEPUB is the cheap check at push: a ZIP whose first entry is `mimetype`
-// holding application/epub+zip. Anything deeper is the import's job.
-func checkEPUB(path string) string {
-	if ok, err := firstEntryIsMimetype(path); err != nil || !ok {
+// checkEPUB is the cheap check at push: the import's own container check (a
+// ZIP with a mimetype entry holding application/epub+zip, in any position).
+// Anything deeper is the import's job.
+func checkEPUB(path string) (refusal string) {
+	file, err := os.Open(path) //nolint:gosec // the path is the server's own temporary file
+	if err != nil {
+		return reasonNotEPUB
+	}
+	defer func() { _ = file.Close() }() //nolint:errcheck // read-only file
+	info, err := file.Stat()
+	if err != nil || epub.CheckContainer(file, info.Size()) != nil {
 		return reasonNotEPUB
 	}
 	return ""
-}
-
-func firstEntryIsMimetype(path string) (ok bool, err error) {
-	archive, err := zip.OpenReader(path)
-	if err != nil {
-		return false, err
-	}
-	defer func() { err = errors.Join(err, archive.Close()) }()
-	if len(archive.File) == 0 || archive.File[0].Name != "mimetype" {
-		return false, nil
-	}
-	entry, err := archive.File[0].Open()
-	if err != nil {
-		return false, err
-	}
-	defer func() { err = errors.Join(err, entry.Close()) }()
-	body, err := io.ReadAll(io.LimitReader(entry, int64(len(epubMimetype))+1))
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(string(body)) == epubMimetype, nil
 }
 
 // language maps the pushed ISO 639-2 codes to the Book language and checks it
