@@ -391,7 +391,7 @@ func (s *PostgresStore) UndoStudyReport(ctx context.Context, owner, id string, n
 		if err != nil {
 			return fmt.Errorf("lock study report: %w", err)
 		}
-		acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: report.Language, Since: locked.RecordedAt, Report: id})
+		acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: report.Language, Since: locked.RecordedAt, Report: uuidArg(id)})
 		if err != nil {
 			return fmt.Errorf("study action since: %w", err)
 		}
@@ -423,7 +423,7 @@ func (s *PostgresStore) StudyReportUndoable(ctx context.Context, owner, id strin
 	if !report.Open() || report.Kind != domain.StudyReportUnsuitableContext {
 		return false, nil
 	}
-	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: report.Language, Since: row.RecordedAt, Report: id})
+	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: report.Language, Since: row.RecordedAt, Report: uuidArg(id)})
 	if err != nil {
 		return false, fmt.Errorf("study action since: %w", err)
 	}

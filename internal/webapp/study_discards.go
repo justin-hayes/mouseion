@@ -62,12 +62,12 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_, err = store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
+	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
 		ProgressID: progressID, MaterialID: strings.TrimSpace(r.FormValue("material")), ExpectedReps: reps, DiscardedAt: now,
 	})
 	switch {
 	case err == nil:
-		redirect(w, r, back)
+		redirectAfterDiscard(w, r, back, discard)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):

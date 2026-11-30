@@ -48,7 +48,7 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 		}
 	}
 	discard := domain.StudyDiscard{
-		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscards)+1), OwnerID: owner, StudyItem: progress.StudyItem,
+		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: progress.StudyItem,
 		DiscardedAt: record.DiscardedAt.UTC(),
 	}
 	s.noteStudyActionLocked(owner, progress.Language)
@@ -57,8 +57,19 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 		discard.MaterialID, discard.IntroducedAt = progress.MaterialID, progress.IntroducedAt
 		s.removeStudyProgressLocked(owner, progress.ID)
 	}
-	s.studyDiscards = append(s.studyDiscards, discard)
+	s.storeStudyDiscardLocked(discard)
 	return discard, nil
+}
+
+// storeStudyDiscardLocked keeps the discard and how many Study actions there
+// were when it was made, so Undo can tell whether another action followed. The
+// caller holds s.mu.
+func (s *Store) storeStudyDiscardLocked(discard domain.StudyDiscard) {
+	if s.studyDiscardSeq == nil {
+		s.studyDiscardSeq = map[string]int{}
+	}
+	s.studyDiscards = append(s.studyDiscards, discard)
+	s.studyDiscardSeq[discard.ID] = len(s.studyActions)
 }
 
 // ListStudyDiscards returns the learner's discards in a study language, oldest
@@ -94,4 +105,59 @@ func (s *Store) RestoreStudyDiscard(_ context.Context, owner, id string, now tim
 		return nil
 	}
 	return errNotFound
+}
+
+// UndoStudyDiscard reverses a discard: it is removed, and a word whose
+// never-graded progress it removed returns to its batch as it was introduced.
+// It is domain.ErrStudyStale once another Study action of the learner in the
+// language followed the discard. When the word's material is no longer ready
+// and current the discard is still lifted.
+func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := s.studyDiscardIndexLocked(owner, id)
+	if index < 0 {
+		return errNotFound
+	}
+	discard := s.studyDiscards[index]
+	if s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id]) {
+		return domain.ErrStudyStale
+	}
+	s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
+	if !discard.RemovedProgress() {
+		return nil
+	}
+	material, ok := s.currentReadyMaterialLocked(owner, discard.Language, discard.MaterialID)
+	if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) {
+		return nil
+	}
+	s.studyProgress = append(s.studyProgress, domain.StudyProgress{
+		ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
+		MaterialID: material.ID, IntroducedAt: discard.IntroducedAt.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
+		Memory:    domain.NewStudyMemory(discard.IntroducedAt),
+		CreatedAt: discard.IntroducedAt.UTC(), UpdatedAt: discard.IntroducedAt.UTC(),
+	})
+	return nil
+}
+
+// StudyDiscardUndoable returns the learner's discard when no other Study
+// action of the learner in its language followed it.
+func (s *Store) StudyDiscardUndoable(_ context.Context, owner, id string) (domain.StudyDiscard, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := s.studyDiscardIndexLocked(owner, id)
+	if index < 0 {
+		return domain.StudyDiscard{}, false, nil
+	}
+	discard := s.studyDiscards[index]
+	return discard, !s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id]), nil
+}
+
+func (s *Store) studyDiscardIndexLocked(owner, id string) int {
+	for i, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.ID == id {
+			return i
+		}
+	}
+	return -1
 }

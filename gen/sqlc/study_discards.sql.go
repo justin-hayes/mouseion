@@ -190,6 +190,36 @@ func (q *Queries) ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsPa
 	return items, nil
 }
 
+const lockStudyDiscard = `-- name: LockStudyDiscard :one
+SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at FROM study_discard
+ WHERE owner_id = $1 AND id = $2
+ FOR UPDATE
+`
+
+type LockStudyDiscardParams struct {
+	Owner string
+	ID    string
+}
+
+func (q *Queries) LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error) {
+	row := q.db.QueryRow(ctx, lockStudyDiscard, arg.Owner, arg.ID)
+	var i StudyDiscard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ItemKind,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.ProgressMaterialID,
+		&i.ProgressIntroducedAt,
+		&i.DiscardedAt,
+		&i.RecordedAt,
+	)
+	return i, err
+}
+
 const lockStudyProgressOfIdentity = `-- name: LockStudyProgressOfIdentity :one
 SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind FROM study_progress
  WHERE owner_id = $1 AND item_kind = $2::text AND language = $3::text
@@ -218,6 +248,68 @@ func (q *Queries) LockStudyProgressOfIdentity(ctx context.Context, arg LockStudy
 		arg.Upos,
 		arg.LexicalDiscriminator,
 	)
+	var i StudyProgress
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.IntroducedAt,
+		&i.LearnedMeaning,
+		&i.State,
+		&i.Due,
+		&i.Stability,
+		&i.Difficulty,
+		&i.ScheduledDays,
+		&i.Reps,
+		&i.Lapses,
+		&i.RemainingSteps,
+		&i.LastReview,
+		&i.WithdrawnAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CorrectedAt,
+		&i.WithdrawnReason,
+		&i.LearnedSenseIds,
+		&i.LearnedEntryIds,
+		&i.LearnedDictionaryPin,
+		&i.ItemKind,
+	)
+	return i, err
+}
+
+const restoreDiscardedStudyWord = `-- name: RestoreDiscardedStudyWord :one
+INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning,
+                            learned_sense_ids, learned_entry_ids, learned_dictionary_pin, state, due)
+SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator, m.id, $1::timestamptz, m.gloss,
+       m.cited_sense_ids, m.cited_entry_ids, m.dictionary_pin, 'new', $1::timestamptz
+  FROM study_material m
+ WHERE m.owner_id = $2 AND m.id = $3
+   AND m.state = 'ready' AND m.superseded_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM study_report r
+                    WHERE r.owner_id = m.owner_id AND r.item_kind = m.item_kind AND r.language = m.language AND r.canonical_lemma = m.canonical_lemma
+                      AND r.upos = m.upos AND r.lexical_discriminator = m.lexical_discriminator
+                      AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
+RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind
+`
+
+type RestoreDiscardedStudyWordParams struct {
+	IntroducedAt time.Time
+	Owner        string
+	Material     string
+}
+
+// Undo of a discard that removed a never-graded word's progress: the word
+// returns to its batch from the ready, current material it was introduced
+// with, new, introduced and due as it was. A word already in study, held by an
+// open Wrong-word report, or whose material is not ready and current, returns
+// no row.
+func (q *Queries) RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDiscardedStudyWordParams) (StudyProgress, error) {
+	row := q.db.QueryRow(ctx, restoreDiscardedStudyWord, arg.IntroducedAt, arg.Owner, arg.Material)
 	var i StudyProgress
 	err := row.Scan(
 		&i.ID,

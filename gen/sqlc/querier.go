@@ -689,9 +689,11 @@ type Querier interface {
 	// the learner's Study progress (ADR 0136 §3): mature_tokens counts occurrences
 	// of words that are Mature (in review with a scheduled interval of at least
 	// mature_days), and in_study_tokens also counts words introduced but not yet
-	// Mature. Only word items count and a withdrawn word counts as neither. A Book
-	// without ready counts for its current analysis produces no row, so it never
-	// shows a stale or scanned figure.
+	// Mature. Only word items count and a withdrawn word counts as neither. A word
+	// the learner discarded (ADR 0146 §6) counts as neither and its occurrences
+	// leave total_tokens; an Occurrence exclusion does not, so it stays in the
+	// total. A Book without ready counts for its current analysis produces no
+	// row, so it never shows a stale or scanned figure.
 	ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error)
 	ListOccurrenceLemmaCorrections(ctx context.Context, arg ListOccurrenceLemmaCorrectionsParams) ([]ListOccurrenceLemmaCorrectionsRow, error)
 	ListOpdsConnections(ctx context.Context, ownerID pgtype.UUID) ([]ListOpdsConnectionsRow, error)
@@ -915,6 +917,7 @@ type Querier interface {
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
 	LockOpdsConnection(ctx context.Context, arg LockOpdsConnectionParams) (string, error)
+	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	// The Study progress an item keeps while it is discarded, locked so restoring
 	// the item moves its due time without racing a grade.
@@ -992,6 +995,12 @@ type Querier interface {
 	// material returns no row.
 	ReserveStudyMaterial(ctx context.Context, arg ReserveStudyMaterialParams) (string, error)
 	ResolveLinkedSourceBook(ctx context.Context, arg ResolveLinkedSourceBookParams) (string, error)
+	// Undo of a discard that removed a never-graded word's progress: the word
+	// returns to its batch from the ready, current material it was introduced
+	// with, new, introduced and due as it was. A word already in study, held by an
+	// open Wrong-word report, or whose material is not ready and current, returns
+	// no row.
+	RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDiscardedStudyWordParams) (StudyProgress, error)
 	// Undo of an Unsuitable-context report: the word goes back to the material,
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
@@ -1025,7 +1034,8 @@ type Querier interface {
 	SettlePendingCatalogEntryCoversForConnection(ctx context.Context, arg SettlePendingCatalogEntryCoversForConnectionParams) error
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
-	// report. Times are the database's own clock.
+	// report or discard. Times are the database's own clock. The report or
+	// discard being undone is named so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the Book is still an active member of the learner's library.
 	StudyBookInLibrary(ctx context.Context, arg StudyBookInLibraryParams) (bool, error)

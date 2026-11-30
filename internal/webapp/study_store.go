@@ -71,6 +71,7 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyFluencyStore
 	StudyReportStore
 	StudyDiscardStore
+	StudyDiscardUndoStore
 }
 
 // StudyGradeStore is the Today card: the word that is due, and grading it.
@@ -220,4 +221,14 @@ type StudyDiscardStore interface {
 	DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
 	RestoreStudyDiscard(ctx context.Context, owner, id string, now time.Time) error
+}
+
+// StudyDiscardUndoStore is the Undo of a discard (ADR 0146). UndoStudyDiscard
+// reverses the discard as if it never happened, putting a word whose
+// never-graded progress it removed back into its batch; it is
+// domain.ErrStudyStale once another Study action of the learner in the language
+// followed. StudyDiscardUndoable returns the discard while Undo is offered.
+type StudyDiscardUndoStore interface {
+	UndoStudyDiscard(ctx context.Context, owner, id string) error
+	StudyDiscardUndoable(ctx context.Context, owner, id string) (domain.StudyDiscard, bool, error)
 }

@@ -81,6 +81,9 @@ type studyPageView struct {
 	// Reported is the card the learner has just reported as an unsuitable
 	// context, shown once more in place of the next card.
 	Reported *studyReportedView
+	// Discarded is the Undo offer of the discard the learner has just made,
+	// shown above the next card.
+	Discarded *studyDiscardedView
 	// WaitingForSentence names the words a correction left with valid
 	// occurrences but no usable sentence yet, so their replacement material
 	// could not be prepared. They stay out of Today, and return when the
@@ -265,6 +268,9 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	// The reported card is read first: while its Undo offer is shown, the page
 	// offers no new batch behind it.
 	if err := h.loadReportedCard(r, owner, view); err != nil {
+		return err
+	}
+	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return err
 	}
 	return h.loadStudyView(r, owner, view)

@@ -136,6 +136,9 @@ type Store struct {
 	studyReportSeq map[string]int
 	// studyDiscards is every item the learner discarded and has not restored.
 	studyDiscards []domain.StudyDiscard
+	// studyDiscardSeq records how many Study actions there were when each
+	// discard was made, so Undo can tell whether another action followed.
+	studyDiscardSeq map[string]int
 	// studyProgressSeq numbers Study progress IDs, which are never reused.
 	studyProgressSeq int
 	// studySuperseded holds the IDs of Study material a correction replaced.
