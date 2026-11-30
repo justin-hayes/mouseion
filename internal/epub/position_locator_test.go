@@ -1,0 +1,355 @@
+package epub
+
+import (
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// probeUnits is the probe fixture's units by DocFragment number, with the EPUB
+// bytes the locator reads.
+func probeUnits(t *testing.T) (map[int]ExtractedUnit, []byte) {
+	t.Helper()
+	data := fixtureDirectory(t, koreaderProbeFixture)
+	book, err := extractBook(data)
+	require.NoError(t, err)
+	units := map[int]ExtractedUnit{}
+	for _, unit := range book.ExtractedUnits.Units {
+		units[int(unit.SpineIndex)+1] = unit //nolint:gosec // a fixture's small spine index
+	}
+	return units, data
+}
+
+func locateProbe(t *testing.T, data []byte, unit ExtractedUnit, xpointer string) PositionLocation {
+	t.Helper()
+	location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, unit.Text)
+	require.NoError(t, err)
+	return location
+}
+
+// runeIndex is the code-point offset of the first occurrence of needle in text,
+// or -1.
+func runeIndex(text, needle string) int {
+	before, _, found := strings.Cut(text, needle)
+	if !found {
+		return -1
+	}
+	return len([]rune(before))
+}
+
+// Expected offsets here are worked out by hand from the fixture's unit text, in
+// code points, and checked against the capture's own words: the character the
+// device reports at an xpointer must be the character of the unit text at the
+// offset. Each case names the xpointer the device produced.
+func TestLocatePositionHandCheckedOffsets(t *testing.T) {
+	units, data := probeUnits(t)
+	title := units[1].Text // "Erlkönig\n\nJohann Wolfgang von Goethe\n\n[P0] Prüfstück ..."
+	require.Equal(t, 8+2+26+2, runeIndex(title, "[P0]"), "hand count: Erlkönig(8) + break(2) + name(26) + break(2)")
+	cases := []struct {
+		name     string
+		fragment int
+		xpointer string
+		offset   int
+	}{
+		{"h1 start", 1, "/body/DocFragment[1]/body/h1/text().0", 0},
+		{"the [P0] marker starts the third paragraph", 1, "/body/DocFragment[1]/body/p[2]/text().0", 38},
+		{"Prüfstück, five characters into that paragraph", 1, "/body/DocFragment[1]/body/p[2]/text().5", 43},
+		{"[P1] starts the first paragraph after the heading", 2, "/body/DocFragment[2]/body/p[1]/text()[1].0", len([]rune("Erster Teil")) + 2},
+		{"a span's text", 2, "/body/DocFragment[2]/body/p[1]/span[1]/text().0", runeIndex(units[2].Text, "spät")},
+		{"the nested span's text", 2, "/body/DocFragment[2]/body/p[1]/span[2]/span/text().0", runeIndex(units[2].Text, "Nacht")},
+		{"the line after a <br/>", 2, "/body/DocFragment[2]/body/p[1]/text()[4].0", runeIndex(units[2].Text, "Es ist der Vater")},
+		{"[P12] after a collapsed leading space", 2, "/body/DocFragment[2]/body/div/text()[2].1", runeIndex(units[2].Text, "[P12]")},
+		{"a table cell", 2, "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().0", runeIndex(units[2].Text, "[P6]")},
+		{"the stop's last_xpointer, on the t of Töchter", 2, "/body/DocFragment[2]/body/p[3]/text()[1].15", runeIndex(units[2].Text, "[P7]") + 15},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			unit := units[tc.fragment]
+			location := locateProbe(t, data, unit, tc.xpointer)
+			require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+			assert.Equal(t, tc.offset, location.Offset)
+		})
+	}
+	t.Run("the stop lands on the t of Töchter: T is 11 characters into the paragraph, so 15 is its fifth letter", func(t *testing.T) {
+		unit := units[2]
+		location := locateProbe(t, data, unit, "/body/DocFragment[2]/body/p[3]/text()[1].15")
+		assert.Equal(t, "t", string([]rune(unit.Text)[location.Offset:location.Offset+1]))
+	})
+}
+
+// Every character the device visited resolves, and resolves to that character.
+func TestLocatePositionAgainstCapturedCharacters(t *testing.T) {
+	units, data := probeUnits(t)
+	capture := loadKoreaderCapture(t)
+	resolved := 0
+	for _, character := range capture.Characters {
+		if character.Char == nil || strings.TrimSpace(*character.Char) == "" {
+			continue // whitespace crengine counts may be collapsed away by the extractor
+		}
+		unit, hasUnit := units[docFragmentOf(t, character.XPointer)]
+		if !hasUnit {
+			continue // the non-linear item is no unit; TestLocatePositionKeepsTheUnit covers it
+		}
+		location := locateProbe(t, data, unit, character.XPointer)
+		require.Equal(t, domain.PositionPrecisionExact, location.Precision, character.XPointer)
+		require.Less(t, location.Offset, len([]rune(unit.Text)), character.XPointer)
+		require.Equal(t, *character.Char, string([]rune(unit.Text)[location.Offset]), character.XPointer)
+		resolved++
+	}
+	assert.Greater(t, resolved, 1000)
+}
+
+// Each captured search hit starts where its words start in the unit text.
+func TestLocatePositionAgainstCapturedHits(t *testing.T) {
+	units, data := probeUnits(t)
+	capture := loadKoreaderCapture(t)
+	hits := map[string]captureHit{}
+	for marker, found := range capture.Markers {
+		hits[marker] = found[0]
+	}
+	for name, phrase := range capture.Phrases {
+		hits[name] = phrase.Hits[0]
+	}
+	names := make([]string, 0, len(hits))
+	for name := range hits {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		hit := hits[name]
+		t.Run(name, func(t *testing.T) {
+			unit, hasUnit := units[docFragmentOf(t, hit.Pos0)]
+			if !hasUnit {
+				t.Skip("the non-linear item is no unit; TestLocatePositionKeepsTheUnit covers it")
+			}
+			start := locateProbe(t, data, unit, hit.Pos0)
+			require.Equal(t, domain.PositionPrecisionExact, start.Precision)
+			words := []rune(unit.Text)[start.Offset:]
+			first := []rune(hit.MatchedText)[0]
+			assert.Equal(t, first, words[0], "the unit text starts the hit's words at the located offset")
+			end := locateProbe(t, data, unit, hit.Pos1)
+			assert.Equal(t, domain.PositionPrecisionExact, end.Precision)
+			assert.Equal(t, endOfMatch(unit.Text, start.Offset, hit.MatchedText), end.Offset, "pos1 is where the hit's words end")
+		})
+	}
+}
+
+func TestLocatePositionSoftHyphenAndNoBreakSpaceCountAsCharacters(t *testing.T) {
+	units, data := probeUnits(t)
+	unit := units[2]
+	text := []rune(unit.Text)
+	hyphen := runeIndex(unit.Text, "war\u00ad")
+	require.Positive(t, hyphen)
+	// "[P7] Meine Töchter sollen dich war" is 34 characters; the soft hyphen is the 35th.
+	location := locateProbe(t, data, unit, "/body/DocFragment[2]/body/p[3]/text()[1].34")
+	assert.Equal(t, hyphen+3, location.Offset)
+	assert.Equal(t, '­', text[location.Offset])
+	after := locateProbe(t, data, unit, "/body/DocFragment[2]/body/p[3]/text()[1].35")
+	assert.Equal(t, 't', text[after.Offset])
+}
+
+func TestLocatePositionWithoutAnyElementKeepsTheUnit(t *testing.T) {
+	units, data := probeUnits(t)
+	unit := units[2]
+	for name, xpointer := range map[string]string{
+		"the fragment only":   "/body/DocFragment[2]",
+		"another fragment":    "/body/DocFragment[1]/body/p[2]/text().0",
+		"a page number":       "42",
+		"unbalanced brackets": "/body/DocFragment[2]/body/p[1/text().0",
+		"a zero index":        "/body/DocFragment[2]/body/p[0]/text().0",
+		"an unknown step":     "/body/DocFragment[2]/body/p[1]/!!/text().0",
+	} {
+		t.Run(name, func(t *testing.T) {
+			location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, unit.Text)
+			require.NoError(t, err)
+			assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
+			assert.Zero(t, location.Offset)
+		})
+	}
+}
+
+func TestLocatePositionKeepsTheUnitWhenTheContractOrTextDiffers(t *testing.T) {
+	units, data := probeUnits(t)
+	unit := units[2]
+	xpointer := "/body/DocFragment[2]/body/h1/text().0"
+	require.Equal(t, uint64(1), unit.SpineIndex)
+	t.Run("a contract it cannot reproduce", func(t *testing.T) {
+		location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV1, unit.Text)
+		require.NoError(t, err)
+		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
+	})
+	t.Run("a stored text the re-walk does not reproduce", func(t *testing.T) {
+		location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, unit.Text+" drift")
+		require.NoError(t, err)
+		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
+	})
+	t.Run("a non-linear spine item has no unit", func(t *testing.T) {
+		location, err := LocatePosition(data, 2, "/body/DocFragment[3]/body/h2/text().0", domain.ExtractedUnitsSchemaVersionV2, "")
+		require.NoError(t, err)
+		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
+	})
+	t.Run("a spine position past the end", func(t *testing.T) {
+		location, err := LocatePosition(data, 9, "/body/DocFragment[10]/body/h2/text().0", domain.ExtractedUnitsSchemaVersionV2, "")
+		require.NoError(t, err)
+		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
+	})
+	t.Run("bytes that are not an EPUB are an error", func(t *testing.T) {
+		_, err := LocatePosition([]byte("nope"), 1, xpointer, domain.ExtractedUnitsSchemaVersionV2, "")
+		require.ErrorIs(t, err, ErrInvalidEPUB)
+	})
+}
+
+// The capture is made with cre_dom_version 20240114, which adds no wrapper
+// elements, so every character the device visited is an exact match, and the
+// test records that precision for each of them.
+func TestLocatePositionRecordsExactPrecisionForEveryCapturedXPointer(t *testing.T) {
+	units, data := probeUnits(t)
+	capture := loadKoreaderCapture(t)
+	precisions := map[domain.PositionPrecision]int{}
+	record := func(xpointer string) {
+		unit, hasUnit := units[docFragmentOf(t, xpointer)]
+		if !hasUnit {
+			return
+		}
+		precisions[locateProbe(t, data, unit, xpointer).Precision]++
+	}
+	for _, character := range capture.Characters {
+		if character.Char != nil && strings.TrimSpace(*character.Char) != "" {
+			record(character.XPointer)
+		}
+	}
+	for _, found := range capture.Markers {
+		record(found[0].Pos0)
+	}
+	for _, phrase := range capture.Phrases {
+		record(phrase.Hits[0].Pos0)
+	}
+	assert.Greater(t, precisions[domain.PositionPrecisionExact], 1000)
+	assert.Len(t, precisions, 1, "no captured xpointer needs a fallback: %v", precisions)
+}
+
+// elementOffsets are the fallbacks the probe fixture's own markup gives. Each
+// expected offset is where the named text starts in the unit text.
+func TestLocatePositionFallsBackToTheNearestElement(t *testing.T) {
+	units, data := probeUnits(t)
+	text := units[2].Text
+	cases := []struct {
+		name     string
+		xpointer string
+		want     int
+	}{
+		{"an element only, at its text", "/body/DocFragment[2]/body/p[3]", runeIndex(text, "[P7]")},
+		{"an element with an offset, still at its text", "/body/DocFragment[2]/body/p[3].7", runeIndex(text, "[P7]")},
+		{"a text index past the nodes", "/body/DocFragment[2]/body/p[1]/text()[9].0", runeIndex(text, "[P1]")},
+		{"an offset past the node", "/body/DocFragment[2]/body/p[3]/text()[1].999", runeIndex(text, "[P7]")},
+		{"a renamed element: the paragraph is kept", "/body/DocFragment[2]/body/p[3]/blink/text().0", runeIndex(text, "[P7]")},
+		{"a path past the end: the deepest element found", "/body/DocFragment[2]/body/p[1]/span[9]/text().0", runeIndex(text, "[P1]")},
+		{"an element with no text of its own starts where its first child does", "/body/DocFragment[2]/body/ul", runeIndex(text, "[P5]")},
+		{"a whitespace-only text node", "/body/DocFragment[2]/body/ul/text().0", runeIndex(text, "[P5]")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.GreaterOrEqual(t, tc.want, 0, "the fixture text has the expected words")
+			location := locateProbe(t, data, units[2], tc.xpointer)
+			assert.Equal(t, domain.PositionPrecisionElement, location.Precision)
+			assert.Equal(t, tc.want, location.Offset)
+		})
+	}
+	// Nothing below body matched: the start of the body is the chapter's first
+	// sentence, which the position is not known to be in, so only the chapter is.
+	for name, xpointer := range map[string]string{
+		"a path with no element in the document":                       "/body/DocFragment[2]/svg/text().0",
+		"the body alone":                                               "/body/DocFragment[2]/body",
+		"a paragraph past the last":                                    "/body/DocFragment[2]/body/p[99]/text().0",
+		"a wrong omitted index, where several siblings share the name": "/body/DocFragment[2]/body/p/text().0",
+	} {
+		t.Run(name+" keeps the unit", func(t *testing.T) {
+			location := locateProbe(t, data, units[2], xpointer)
+			assert.Equal(t, PositionLocation{Precision: domain.PositionPrecisionUnit}, location)
+		})
+	}
+}
+
+const wrapperChapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+	`<div>Vor dem Absatz <p>Im Absatz.</p> Nach dem Absatz.</div>` +
+	`<p>Zweiter Absatz.</p></body></html>`
+
+func wrapperUnit(t *testing.T) (ExtractedUnit, []byte) {
+	t.Helper()
+	data := epubFixture(t,
+		validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+		fixtureFile{"OPS/c.xhtml", wrapperChapter},
+	)
+	book, err := extractBook(data)
+	require.NoError(t, err)
+	require.Len(t, book.ExtractedUnits.Units, 1)
+	return book.ExtractedUnits.Units[0], data
+}
+
+// crengine versions before cre_dom_version 20240114 write autoBoxing and its
+// siblings into the path; the capture has none, so these are written by hand.
+func TestLocatePositionWithoutCrengineWrappersIsUnwrapped(t *testing.T) {
+	unit, data := wrapperUnit(t)
+	want := runeIndex(unit.Text, "Nach dem")
+	for _, wrapper := range []string{"autoBoxing", "floatBox", "inlineBox", "rubyBox", "pseudoElem"} {
+		t.Run(wrapper, func(t *testing.T) {
+			xpointer := "/body/DocFragment[1]/body/div/" + wrapper + "/text().1"
+			location := locateProbe(t, data, unit, xpointer)
+			assert.Equal(t, domain.PositionPrecisionElement, location.Precision, "the wrapper's text() has no match inside the div's second text node alone")
+		})
+		t.Run(wrapper+" around the div's own text", func(t *testing.T) {
+			xpointer := "/body/DocFragment[1]/body/div/" + wrapper + "[2]/text()[2].1"
+			location := locateProbe(t, data, unit, xpointer)
+			assert.Equal(t, domain.PositionPrecisionUnwrapped, location.Precision)
+			assert.Equal(t, want, location.Offset, "the offset is mapped as for exact")
+		})
+	}
+	t.Run("the same path without a wrapper is exact", func(t *testing.T) {
+		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/div/text()[2].1")
+		assert.Equal(t, domain.PositionPrecisionExact, location.Precision)
+		assert.Equal(t, want, location.Offset)
+	})
+	t.Run("a wrapper in the middle of the path", func(t *testing.T) {
+		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/autoBoxing/div/autoBoxing/p/text().3")
+		assert.Equal(t, domain.PositionPrecisionUnwrapped, location.Precision)
+		assert.Equal(t, runeIndex(unit.Text, "Im Absatz")+3, location.Offset)
+	})
+	t.Run("a wrapper under the last paragraph", func(t *testing.T) {
+		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[1]/autoBoxing/text().0")
+		assert.Equal(t, domain.PositionPrecisionUnwrapped, location.Precision)
+		assert.Equal(t, runeIndex(unit.Text, "Zweiter"), location.Offset)
+	})
+}
+
+func TestPlacePositionChoosesTheSentenceOfAFallback(t *testing.T) {
+	units, data := probeUnits(t)
+	unit := units[2]
+	start := int64(runeIndex(unit.Text, "[P7]"))
+	sentences := []domain.SentenceSpan{
+		{Ordinal: 0, Start: 0, End: start},
+		{Ordinal: 1, Start: start, End: int64(len([]rune(unit.Text)))},
+	}
+	place, err := PlacePosition(data, unit.SpineIndex, "/body/DocFragment[2]/body/p[3]/blink/text().0", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
+	require.NoError(t, err)
+	assert.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionElement, Offset: start, Ordinal: 1}, place)
+	place, err = PlacePosition(data, unit.SpineIndex, "/body/DocFragment[2]/svg", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
+	require.NoError(t, err)
+	assert.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionUnit}, place)
+}
+
+// endOfMatch is the offset after the matched text read from start in the unit
+// text, which keeps the soft hyphens the device's match skips.
+func endOfMatch(unitText string, start int, matched string) int {
+	runes, offset := []rune(unitText), start
+	for _, want := range matched {
+		for runes[offset] == '\u00ad' && want != '\u00ad' {
+			offset++
+		}
+		offset++
+	}
+	return offset
+}

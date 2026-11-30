@@ -1,0 +1,6701 @@
+{
+ "preflight": {
+  "koreader_version": "v2026.07.2",
+  "device_model": "palma2",
+  "book_exists": true,
+  "book_size": 3620,
+  "autostart": true
+ },
+ "captured_at": "2026-11-30T05:59:07Z",
+ "document": {
+  "font_size": 28,
+  "view_mode": "page",
+  "embedded_css": "1",
+  "cre_dom_version": "20240114",
+  "hide_nonlinear_flows": "false",
+  "pages": 5
+ },
+ "characters": [
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().1",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().2",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().3",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().4",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().5",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().6",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().7",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/h1/text().8",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().0",
+   "char": "J"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().1",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().2",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().3",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().4",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().5",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().6",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().7",
+   "char": "W"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().8",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().9",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().10",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().11",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().12",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().13",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().14",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().16",
+   "char": "v"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().17",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().18",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().19",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().20",
+   "char": "G"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().21",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().22",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().23",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().24",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().25",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[1]/text().26",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().2",
+   "char": "0"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().5",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().6",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().7",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().8",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().9",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().10",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().11",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().12",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().13",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().14",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().15",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().16",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().17",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().18",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().19",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().20",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().21",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().22",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().23",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().24",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().25",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().26",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().27",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().28",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().29",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().30",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().31",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().32",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().33",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().34",
+   "char": "v"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().35",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().36",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().37",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().38",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().39",
+   "char": "O"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().40",
+   "char": "R"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().41",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().42",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().43",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().44",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().45",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().46",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[1]/body/p[2]/text().47",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().1",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().2",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().3",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().4",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().5",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().6",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().7",
+   "char": "T"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().8",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().9",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().10",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/h1/text().11",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].2",
+   "char": "1"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].5",
+   "char": "W"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].7",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].8",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].9",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].10",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].11",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].12",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].14",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].16",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].17",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].18",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].19",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[1]/text().0",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[1]/text().1",
+   "char": "p"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[1]/text().2",
+   "char": "ä"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[1]/text().3",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[1]/text().4",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].0",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].1",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].2",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].3",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].4",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].5",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].6",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[2].7",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().0",
+   "char": "N"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().1",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().2",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().3",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().4",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().5",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].0",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].1",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].2",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].3",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].5",
+   "char": "W"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].6",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].7",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].8",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].9",
+   "char": "?"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].10",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].1",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].2",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].3",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].4",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].5",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].6",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].7",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].8",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].9",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].10",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].11",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].12",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].13",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].14",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].15",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].17",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].18",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].19",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].20",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].21",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].22",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].23",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].24",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].25",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].26",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].27",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].28",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].29",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].30",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].31",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].32",
+   "char": ";"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].33",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].1",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].2",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].3",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].4",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].5",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].6",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].7",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].8",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].9",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].10",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].11",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].12",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].13",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].14",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].15",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].16",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].17",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].18",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].19",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].20",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].21",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].22",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].23",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].24",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].25",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].26",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].27",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].28",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].30",
+   "char": "A"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].31",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].32",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].33",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[5].34",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].1",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].2",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].3",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].4",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].5",
+   "char": "ß"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].6",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].7",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].8",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].9",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].10",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].11",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].12",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].13",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].14",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].15",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].16",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].17",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].18",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].19",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].20",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].21",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].22",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].23",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].24",
+   "char": "ä"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].25",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].26",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].27",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].28",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].29",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].30",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].31",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].32",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].33",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].34",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].35",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].36",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].37",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].2",
+   "char": "2"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].5",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].7",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].10",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].11",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].12",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].13",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].14",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].16",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].17",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].18",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].19",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].20",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].21",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].22",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].23",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].24",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].25",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].27",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].28",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].30",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].31",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].32",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].33",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].34",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].35",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].36",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].37",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].38",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].39",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].40",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].41",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].42",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].43",
+   "char": "G"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].44",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].45",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].46",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].47",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].48",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].49",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].50",
+   "char": "?"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].51",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[1].52",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().0",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().1",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().2",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().3",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().4",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().5",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().6",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().7",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().8",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().9",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().10",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().11",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().12",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().13",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().14",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().15",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().16",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().17",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().18",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().19",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().20",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().21",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().22",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().23",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().24",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().25",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().26",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().27",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().28",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().29",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().30",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().31",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().32",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().33",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().34",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().35",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().36",
+   "char": "?"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().37",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/text().38",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().0",
+   "char": "D"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().1",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().2",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().3",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().4",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().5",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().6",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().7",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().9",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().10",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().11",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().12",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().13",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().14",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().15",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().16",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().17",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().18",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().19",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().20",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().21",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().22",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().23",
+   "char": "’"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().24",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().25",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().26",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().27",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().28",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().29",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().30",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().31",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().32",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().33",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().34",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().35",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().36",
+   "char": "?"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/div/div/text().37",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().2",
+   "char": "3"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().5",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().7",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().10",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().11",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().12",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().13",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().14",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().16",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().17",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().18",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().19",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().20",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().21",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().22",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().23",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().24",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().25",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().27",
+   "char": "N"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().28",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().29",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().30",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().31",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().32",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().33",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().34",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().35",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().36",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().37",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().38",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/p/text().39",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].0",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].1",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].2",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].3",
+   "char": "1"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].4",
+   "char": "2"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].5",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].6",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].7",
+   "char": "D"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].8",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].9",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].10",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].11",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].12",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].13",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].14",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].15",
+   "char": "p"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].16",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].17",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].18",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].19",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].20",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].21",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].22",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].23",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].24",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].25",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].26",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].27",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].28",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].29",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].30",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].31",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].32",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].33",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].34",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].35",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/div/text()[2].36",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].2",
+   "char": "4"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].5",
+   "char": "D"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].6",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].7",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].8",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].9",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].10",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].11",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].12",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].13",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].14",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].15",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].16",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].17",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].18",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].19",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].20",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].21",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].22",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].23",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].24",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].25",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].27",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].28",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].29",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].30",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].31",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].32",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].33",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].34",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].35",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].36",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].37",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].38",
+   "char": "!"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].39",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].0",
+   "char": "G"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].1",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].2",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].3",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].4",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].5",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].6",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].7",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].9",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].10",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].11",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].12",
+   "char": "p"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].13",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].14",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].15",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].16",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].17",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].18",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].19",
+   "char": "p"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].20",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].21",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].22",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].23",
+   "char": "’"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].24",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].25",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].26",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].27",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].28",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].29",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].30",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].31",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].32",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].33",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].34",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].35",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].36",
+   "char": ";"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].37",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].0",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].1",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].2",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].3",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].4",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].5",
+   "char": "’"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].6",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].7",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].8",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].9",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].10",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].11",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].12",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].13",
+   "char": "B"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].14",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].15",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].16",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].17",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].18",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].19",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].20",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].21",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].22",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].23",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].24",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].25",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].26",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].27",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].28",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].29",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].30",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].31",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].32",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].33",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].34",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].35",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].36",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].37",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].38",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[3].39",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].0",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].1",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].2",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].3",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].4",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].5",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].6",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].7",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].8",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].9",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].10",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].11",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].12",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].13",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].14",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].15",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].17",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].18",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].19",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].20",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].21",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].22",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].23",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].24",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].25",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].26",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].27",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].28",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].30",
+   "char": "G"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].31",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].32",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].33",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].34",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].35",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].36",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[2]/text()[4].37",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().2",
+   "char": "5"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().5",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().7",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().10",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().11",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().12",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().14",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().15",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().17",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().18",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().19",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().20",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().21",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().22",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().23",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().24",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().25",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().26",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().27",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().28",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().29",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().30",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().31",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().32",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().33",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().34",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().35",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().36",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().37",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().38",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().39",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().40",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().41",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().42",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().43",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().44",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().45",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().46",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().47",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().48",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().49",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().0",
+   "char": "W"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().1",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().2",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().3",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().4",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().5",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().6",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().7",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().9",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().10",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().11",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().12",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().13",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().14",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().15",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().16",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().17",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().18",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().19",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().20",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().21",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().22",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().23",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().24",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().25",
+   "char": "v"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().26",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().27",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().28",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().29",
+   "char": "p"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().30",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().31",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().32",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().33",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().34",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().35",
+   "char": "?"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().36",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().0",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().1",
+   "char": "p"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().2",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().3",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().4",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().5",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().7",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().8",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[2]/text().0",
+   "char": "R"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[2]/text().1",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[2]/text().2",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[2]/text().3",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[2]/text().4",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().2",
+   "char": "6"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().5",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().6",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().7",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().8",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().9",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().10",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().0",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().1",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().2",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().3",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().4",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().5",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().6",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().7",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().8",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().9",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().10",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().11",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().12",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().14",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().15",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().16",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().17",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().18",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().19",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().20",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().21",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().22",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().23",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().24",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().25",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().26",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().27",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().28",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().30",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().31",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().32",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().33",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().34",
+   "char": ";"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().35",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[1]/text().0",
+   "char": "W"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[1]/text().1",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[1]/text().2",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[1]/text().3",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[1]/text().4",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().0",
+   "char": "I"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().1",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().2",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().3",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().4",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().5",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().6",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().7",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().10",
+   "char": "B"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().11",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().12",
+   "char": "ä"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().13",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().14",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().15",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().16",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().17",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().18",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().19",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().20",
+   "char": "ä"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().21",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().22",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().23",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().24",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().25",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().27",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().28",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().29",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().30",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().31",
+   "char": "W"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().32",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().33",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().34",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().35",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().36",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].2",
+   "char": "7"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].5",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].7",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].9",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].10",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].11",
+   "char": "T"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].12",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].13",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].14",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].15",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].16",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].17",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].18",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].19",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].20",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].21",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].22",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].23",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].24",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].25",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].26",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].27",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].28",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].29",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].30",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].31",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].32",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].33",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].34",
+   "char": "­"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].35",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].36",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].37",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].38",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].39",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].40",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].41",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].42",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].43",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].44",
+   "char": ";"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].45",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].0",
+   "char": "&"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].1",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].2",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].3",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].4",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].5",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].7",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].8",
+   "char": "T"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].9",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].10",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].11",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].12",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].14",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].16",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].17",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].18",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].19",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].20",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].21",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].22",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].23",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].24",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].25",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].27",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].28",
+   "char": "ä"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].29",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].30",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].31",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].32",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].33",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].34",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].35",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].36",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].37",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].38",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].39",
+   "char": "R"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].40",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].41",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].42",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].43",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].44",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].45",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].46",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].47",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].48",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].49",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].50",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].51",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].52",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].53",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].54",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].55",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].56",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].57",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].58",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].59",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].60",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].61",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].62",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].63",
+   "char": "z"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].64",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].65",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].66",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].67",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].68",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].69",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].70",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].71",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].72",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].73",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].74",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].75",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].76",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].77",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].78",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].79",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].80",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].81",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].82",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].83",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].84",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].85",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].86",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].87",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().2",
+   "char": "8"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().5",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().6",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().7",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().10",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().11",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().12",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().14",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().15",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().17",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().18",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().19",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().20",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().21",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().22",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().23",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().24",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().25",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().26",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().27",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().28",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().29",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().30",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().31",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().32",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().33",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().34",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().35",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().36",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().37",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().38",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().39",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().40",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().41",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().42",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().43",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().44",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().45",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().46",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().47",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().48",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().49",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().50",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().51",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().52",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().53",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().54",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().55",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().56",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().57",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().58",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().59",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().60",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().61",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().62",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().63",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().64",
+   "char": "T"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().65",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().66",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().67",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().68",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().69",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().70",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().71",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().72",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().73",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().74",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().75",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().76",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().77",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().78",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().79",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().80",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().81",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().82",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().83",
+   "char": "O"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().84",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().85",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().86",
+   "char": "?"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().87",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().88",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().89",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().90",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().91",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().92",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().93",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().94",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().95",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().96",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().97",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().98",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().99",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().100",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().101",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().102",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().103",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().104",
+   "char": "S"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().105",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().106",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().107",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().108",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().109",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().110",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().111",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().112",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().113",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().114",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().115",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().116",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().117",
+   "char": "’"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().118",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().119",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().120",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().121",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().122",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().123",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().124",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().125",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().126",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().127",
+   "char": ":"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().128",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().129",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().130",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().131",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().132",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().133",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().134",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().135",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().136",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().137",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().138",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().139",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().140",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().141",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().142",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().143",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().144",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().145",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().146",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().147",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().148",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().149",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().150",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().151",
+   "char": "W"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().152",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().153",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().154",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().155",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().156",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().157",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().158",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().159",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().160",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().161",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().162",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().163",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().164",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().165",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[2]/body/p[4]/text().166",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().0",
+   "char": "A"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().1",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().2",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().3",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().4",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().5",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().6",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().7",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().8",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().9",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().10",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/h2/text().11",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().2",
+   "char": "9"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().3",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().5",
+   "char": "Z"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().6",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().7",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().8",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().9",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().10",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().11",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().12",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().13",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().14",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().15",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().16",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().17",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().18",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().19",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().20",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().21",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().22",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().23",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().24",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().25",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().26",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().27",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().28",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().30",
+   "char": "T"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().31",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().32",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().33",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().34",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().35",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().36",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().37",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().38",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().39",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().40",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().41",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().42",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().43",
+   "char": "»"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().44",
+   "char": "D"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().45",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().46",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().47",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().48",
+   "char": "F"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().49",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().50",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().51",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().52",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().53",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().54",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().55",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().56",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().57",
+   "char": "«"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().58",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().59",
+   "char": "("
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().60",
+   "char": "1"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().61",
+   "char": "7"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().62",
+   "char": "8"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().63",
+   "char": "2"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().64",
+   "char": ")"
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().65",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[3]/body/p/text().66",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().0",
+   "char": "Z"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().1",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().2",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().3",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().4",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().5",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().6",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().7",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().8",
+   "char": "T"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().9",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().10",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().11",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/h1/text().12",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].2",
+   "char": "1"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].3",
+   "char": "0"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].4",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].5",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].6",
+   "char": "I"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].7",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].8",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].10",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].11",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].12",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].13",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].14",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].16",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].17",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].18",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].19",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].20",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].21",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].22",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].23",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].24",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].25",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].27",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].28",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].29",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].30",
+   "char": "z"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].31",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].32",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].33",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].34",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].35",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].36",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].37",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].38",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].39",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].40",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].41",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].42",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].43",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].44",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].45",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].46",
+   "char": "G"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].47",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].48",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].49",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].50",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].51",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].52",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].53",
+   "char": ";"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].54",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].0",
+   "char": "U"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].1",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].2",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].3",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].4",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].5",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].6",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].7",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].8",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].9",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].10",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].11",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].12",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].13",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].14",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].15",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].16",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].17",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].18",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].19",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].20",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].21",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].22",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].23",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].24",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].25",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].26",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].27",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].28",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].29",
+   "char": "b"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].30",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].31",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].32",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].33",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].34",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].35",
+   "char": "’"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].36",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].37",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].38",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].39",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].40",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].41",
+   "char": "G"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].42",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].43",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].44",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].45",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].46",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].47",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].48",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].0",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].1",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].2",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].3",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].4",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].5",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].6",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].7",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].8",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].9",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].10",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].11",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].12",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].14",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].15",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].17",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].18",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].19",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].20",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].21",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].22",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].23",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].24",
+   "char": "j"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].25",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].26",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].27",
+   "char": "z"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].28",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].30",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].31",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].32",
+   "char": "ß"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].33",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].34",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].35",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].36",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].37",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].38",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].39",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].40",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].41",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].42",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].43",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].44",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].45",
+   "char": "!"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].46",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].1",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].2",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].3",
+   "char": "k"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].4",
+   "char": "ö"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].5",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].6",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].7",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].8",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].9",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].10",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].11",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].12",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].13",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].14",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].15",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].17",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].18",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].19",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].20",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].21",
+   "char": "L"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].22",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].23",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].24",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].25",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].27",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].28",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].29",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].30",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].31",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].32",
+   "char": "!"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[2]/text()[2].33",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].0",
+   "char": "["
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].1",
+   "char": "P"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].2",
+   "char": "1"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].3",
+   "char": "1"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].4",
+   "char": "]"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].5",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].6",
+   "char": "D"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].7",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].8",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].10",
+   "char": "V"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].11",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].12",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].14",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].16",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].17",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].18",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].19",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].20",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].21",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].22",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].23",
+   "char": "’"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].24",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].25",
+   "char": ";"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].26",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].27",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].28",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].30",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].31",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].32",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].33",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].34",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].35",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].36",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].37",
+   "char": "g"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].38",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].39",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].40",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].41",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].42",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].43",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].44",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].45",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].46",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].47",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].1",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].2",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].3",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].4",
+   "char": "ä"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].5",
+   "char": "l"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].6",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].7",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].8",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].9",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].10",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].11",
+   "char": "A"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].12",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].13",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].14",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].15",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].17",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].18",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].19",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].20",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].21",
+   "char": "ä"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].22",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].23",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].24",
+   "char": "z"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].25",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].26",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].27",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].28",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].30",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].31",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].32",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].33",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].34",
+   "char": ","
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[2].35",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].0",
+   "char": "E"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].1",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].2",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].3",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].4",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].5",
+   "char": "c"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].6",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].7",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].8",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].9",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].10",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].11",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].12",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].13",
+   "char": "H"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].14",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].15",
+   "char": "f"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].16",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].17",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].18",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].19",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].20",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].21",
+   "char": "M"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].22",
+   "char": "ü"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].23",
+   "char": "h"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].24",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].25",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].26",
+   "char": "u"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].27",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].28",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].29",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].30",
+   "char": "N"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].31",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].32",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].33",
+   "char": ";"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[3].34",
+   "char": null
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].0",
+   "char": "I"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].1",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].2",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].3",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].4",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].5",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].6",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].7",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].8",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].9",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].10",
+   "char": "A"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].11",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].12",
+   "char": "m"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].13",
+   "char": "e"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].14",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].15",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].16",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].17",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].18",
+   "char": "s"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].19",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].20",
+   "char": "K"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].21",
+   "char": "i"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].22",
+   "char": "n"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].23",
+   "char": "d"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].24",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].25",
+   "char": "w"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].26",
+   "char": "a"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].27",
+   "char": "r"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].28",
+   "char": " "
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].29",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].30",
+   "char": "o"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].31",
+   "char": "t"
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].32",
+   "char": "."
+  },
+  {
+   "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].33",
+   "char": null
+  }
+ ],
+ "markers": {
+  "[P0]": [
+   {
+    "pos0": "/body/DocFragment[1]/body/p[2]/text().0",
+    "pos1": "/body/DocFragment[1]/body/p[2]/text().4",
+    "matched_text": "[P0]",
+    "prev_text": "Johann Wolfgang von ",
+    "next_text": " für die Positionen"
+   }
+  ],
+  "[P1]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/p[1]/text()[1].0",
+    "pos1": "/body/DocFragment[2]/body/p[1]/text()[1].4",
+    "matched_text": "[P1]",
+    "prev_text": "von KOReader.\nErster ",
+    "next_text": " reitet so spät"
+   }
+  ],
+  "[P2]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/div/text()[1].0",
+    "pos1": "/body/DocFragment[2]/body/div/text()[1].4",
+    "matched_text": "[P2]",
+    "prev_text": "er hält ihn ",
+    "next_text": " Sohn, was birgst"
+   }
+  ],
+  "[P3]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/div/p/text().0",
+    "pos1": "/body/DocFragment[2]/body/div/p/text().4",
+    "matched_text": "[P3]",
+    "prev_text": "mit Kron’ und ",
+    "next_text": " Sohn, es ist"
+   }
+  ],
+  "[P4]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/p[2]/text()[1].0",
+    "pos1": "/body/DocFragment[2]/body/p[2]/text()[1].4",
+    "matched_text": "[P4]",
+    "prev_text": "Danach spricht der ",
+    "next_text": " liebes Kind, komm"
+   }
+  ],
+  "[P5]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/ul/li[1]/text().0",
+    "pos1": "/body/DocFragment[2]/body/ul/li[1]/text().4",
+    "matched_text": "[P5]",
+    "prev_text": "hat manch gülden ",
+    "next_text": " Vater, mein Vater"
+   }
+  ],
+  "[P6]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().0",
+    "pos1": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().4",
+    "matched_text": "[P6]",
+    "prev_text": "leise verspricht?\nSprecher",
+    "next_text": "Sei ruhig, bleibe"
+   }
+  ],
+  "[P7]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/p[3]/text()[1].0",
+    "pos1": "/body/DocFragment[2]/body/p[3]/text()[1].4",
+    "matched_text": "[P7]",
+    "prev_text": "Blättern säuselt der ",
+    "next_text": " Töchter sollen dich"
+   }
+  ],
+  "[P8]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/p[4]/text().0",
+    "pos1": "/body/DocFragment[2]/body/p[4]/text().4",
+    "matched_text": "[P8]",
+    "prev_text": "und singen dich ",
+    "next_text": " Vater, mein Vater"
+   }
+  ],
+  "[P9]": [
+   {
+    "pos0": "/body/DocFragment[3]/body/p/text().0",
+    "pos1": "/body/DocFragment[3]/body/p/text().4",
+    "matched_text": "[P9]",
+    "prev_text": "Weiden so grau.",
+    "next_text": " erschienen in dem"
+   }
+  ],
+  "[P10]": [
+   {
+    "pos0": "/body/DocFragment[4]/body/p[1]/text()[1].0",
+    "pos1": "/body/DocFragment[4]/body/p[1]/text()[1].5",
+    "matched_text": "[P10]",
+    "prev_text": "Fischerin« (1782).\nZweiter ",
+    "next_text": " liebe dich, mich"
+   }
+  ],
+  "[P11]": [
+   {
+    "pos0": "/body/DocFragment[4]/body/p[3]/text()[1].0",
+    "pos1": "/body/DocFragment[4]/body/p[3]/text()[1].5",
+    "matched_text": "[P11]",
+    "prev_text": "mir ein Leids ",
+    "next_text": " Vater grauset’s"
+   }
+  ],
+  "[P12]": [
+   {
+    "pos0": "/body/DocFragment[2]/body/div/text()[2].1",
+    "pos1": "/body/DocFragment[2]/body/div/text()[2].6",
+    "matched_text": "[P12]",
+    "prev_text": "es ist ein ",
+    "next_text": " spricht der Erlkönig"
+   }
+  ]
+ },
+ "phrases": {
+  "P0": {
+   "pattern": "Prüfstück für die Positionen",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[1]/body/p[2]/text().5",
+     "pos1": "/body/DocFragment[1]/body/p[2]/text().33",
+     "matched_text": "Prüfstück für die Positionen",
+     "prev_text": "von Goethe\n[P0] ",
+     "next_text": " von KOReader.\nErster"
+    }
+   ]
+  },
+  "P1-span": {
+   "pattern": "spät",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[1]/span[1]/text().0",
+     "pos1": "/body/DocFragment[2]/body/p[1]/span[1]/text().4",
+     "matched_text": "spät",
+     "prev_text": "Wer reitet so ",
+     "next_text": " durch Nacht und"
+    }
+   ]
+  },
+  "P1-nested-span": {
+   "pattern": "Nacht",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().0",
+     "pos1": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().5",
+     "matched_text": "Nacht",
+     "prev_text": "so spät durch ",
+     "next_text": " und Wind?\nEs"
+    }
+   ]
+  },
+  "P1-after-span": {
+   "pattern": "und Wind?",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[1]/text()[3].1",
+     "pos1": "/body/DocFragment[2]/body/p[1]/text()[3].10",
+     "matched_text": "und Wind?",
+     "prev_text": "spät durch Nacht ",
+     "next_text": " ist der Vater"
+    }
+   ]
+  },
+  "P1-after-br": {
+   "pattern": "Es ist der Vater",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[1]/text()[4].0",
+     "pos1": "/body/DocFragment[2]/body/p[1]/text()[4].16",
+     "matched_text": "Es ist der Vater",
+     "prev_text": "Nacht und Wind?",
+     "next_text": " mit seinem Kind"
+    }
+   ]
+  },
+  "P1-entity": {
+   "pattern": "faßt ihn sicher",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[1]/text()[6].3",
+     "pos1": "/body/DocFragment[2]/body/p[1]/text()[6].18",
+     "matched_text": "faßt ihn sicher",
+     "prev_text": "dem Arm,\nEr ",
+     "next_text": ", er hält ihn"
+    }
+   ]
+  },
+  "P2-mixed-text": {
+   "pattern": "Mein Sohn, was birgst",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/div/text()[1].5",
+     "pos1": "/body/DocFragment[2]/body/div/text()[1].26",
+     "matched_text": "Mein Sohn, was birgst",
+     "prev_text": "ihn warm.\n[P2] ",
+     "next_text": " du so bang"
+    }
+   ]
+  },
+  "P2-nested-div": {
+   "pattern": "Siehst, Vater",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/div/div/text().0",
+     "pos1": "/body/DocFragment[2]/body/div/div/text().13",
+     "matched_text": "Siehst, Vater",
+     "prev_text": "bang dein Gesicht? ",
+     "next_text": ", du den Erlkönig"
+    }
+   ]
+  },
+  "P2-nested-div-2": {
+   "pattern": "Den Erlenkönig",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/div/div/div/text().0",
+     "pos1": "/body/DocFragment[2]/body/div/div/div/text().14",
+     "matched_text": "Den Erlenkönig",
+     "prev_text": "den Erlkönig nicht? ",
+     "next_text": " mit Kron’ und"
+    }
+   ]
+  },
+  "P3": {
+   "pattern": "Mein Sohn, es ist ein Nebelstreif",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/div/p/text().5",
+     "pos1": "/body/DocFragment[2]/body/div/p/text().38",
+     "matched_text": "Mein Sohn, es ist ein Nebelstreif",
+     "prev_text": "und Schweif?\n[P3] ",
+     "next_text": ".\n [P12] Danach spricht"
+    }
+   ]
+  },
+  "P12-text-after-block": {
+   "pattern": "Danach spricht",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/div/text()[2].7",
+     "pos1": "/body/DocFragment[2]/body/div/text()[2].21",
+     "matched_text": "Danach spricht",
+     "prev_text": "ein Nebelstreif.\n [P12] ",
+     "next_text": " der Erlkönig. \n[P4"
+    }
+   ]
+  },
+  "P4-double-br": {
+   "pattern": "Gar schöne Spiele",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[2]/text()[2].0",
+     "pos1": "/body/DocFragment[2]/body/p[2]/text()[2].17",
+     "matched_text": "Gar schöne Spiele",
+     "prev_text": "geh mit mir!",
+     "next_text": " spiel’ ich mit"
+    }
+   ]
+  },
+  "P5-list": {
+   "pattern": "Mein Vater, mein Vater, und hörest",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/ul/li[1]/text().5",
+     "pos1": "/body/DocFragment[2]/body/ul/li[1]/text().39",
+     "matched_text": "Mein Vater, mein Vater, und hörest",
+     "prev_text": "gülden Gewand.\n[P5] ",
+     "next_text": " du nicht,\nWas"
+    }
+   ]
+  },
+  "P5-list-2": {
+   "pattern": "Was Erlenkönig",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/ul/li[2]/text().0",
+     "pos1": "/body/DocFragment[2]/body/ul/li[2]/text().14",
+     "matched_text": "Was Erlenkönig",
+     "prev_text": "hörest du nicht,",
+     "next_text": " mir leise verspricht"
+    }
+   ]
+  },
+  "P6-table-th": {
+   "pattern": "Sprecher",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().0",
+     "pos1": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().8",
+     "matched_text": "Sprecher",
+     "prev_text": "mir leise verspricht?",
+     "next_text": "Rede\n[P6] Vater"
+    }
+   ]
+  },
+  "P6-table-td": {
+   "pattern": "Sei ruhig",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().0",
+     "pos1": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().9",
+     "matched_text": "Sei ruhig",
+     "prev_text": "Rede\n[P6] Vater",
+     "next_text": ", bleibe ruhig, mein"
+    }
+   ]
+  },
+  "P6-table-row-3": {
+   "pattern": "In dürren Blättern",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().0",
+     "pos1": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().18",
+     "matched_text": "In dürren Blättern",
+     "prev_text": "mein Kind;\nWind",
+     "next_text": " säuselt der Wind"
+    }
+   ]
+  },
+  "P7-soft-hyphen": {
+   "pattern": "warten",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[3]/text()[1].31",
+     "pos1": "/body/DocFragment[2]/body/p[3]/text()[1].38",
+     "matched_text": "warten",
+     "prev_text": "Töchter sollen dich ",
+     "next_text": " schön;\n& Meine"
+    }
+   ]
+  },
+  "P7-after-shy": {
+   "pattern": "schön",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[2]/text()[2].4",
+     "pos1": "/body/DocFragment[2]/body/p[2]/text()[2].9",
+     "matched_text": "schön",
+     "prev_text": "mit mir!\nGar ",
+     "next_text": " Spiele spiel’ ich"
+    },
+    {
+     "pos0": "/body/DocFragment[2]/body/p[3]/text()[1].39",
+     "pos1": "/body/DocFragment[2]/body/p[3]/text()[1].44",
+     "matched_text": "schön",
+     "prev_text": "sollen dich warten ",
+     "next_text": ";\n& Meine Töchter"
+    },
+    {
+     "pos0": "/body/DocFragment[4]/body/p[1]/text()[1].39",
+     "pos1": "/body/DocFragment[4]/body/p[1]/text()[1].44",
+     "matched_text": "schön",
+     "prev_text": "mich reizt deine ",
+     "next_text": " Gestalt;\nUnd bist"
+    }
+   ]
+  },
+  "P7-amp": {
+   "pattern": "& Meine",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[3]/text()[2].0",
+     "pos1": "/body/DocFragment[2]/body/p[3]/text()[2].7",
+     "matched_text": "& Meine",
+     "prev_text": "dich warten schön;",
+     "next_text": " Töchter führen den"
+    }
+   ]
+  },
+  "P7-nbsp": {
+   "pattern": "Reihn",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[3]/text()[2].39",
+     "pos1": "/body/DocFragment[2]/body/p[3]/text()[2].44",
+     "matched_text": "Reihn",
+     "prev_text": "führen den nächtlichen ",
+     "next_text": " und wiegen und"
+    }
+   ]
+  },
+  "P7-after-nbsp": {
+   "pattern": "und wiegen",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[3]/text()[2].45",
+     "pos1": "/body/DocFragment[2]/body/p[3]/text()[2].55",
+     "matched_text": "und wiegen",
+     "prev_text": "den nächtlichen Reihn ",
+     "next_text": " und tanzen und"
+    }
+   ]
+  },
+  "P8-long": {
+   "pattern": "Es scheinen die alten Weiden",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[2]/body/p[4]/text().129",
+     "pos1": "/body/DocFragment[2]/body/p[4]/text().157",
+     "matched_text": "Es scheinen die alten Weiden",
+     "prev_text": "seh’ es genau: ",
+     "next_text": " so grau.\nAnmerkungen"
+    }
+   ]
+  },
+  "P9-nonlinear": {
+   "pattern": "Zuerst erschienen",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[3]/body/p/text().5",
+     "pos1": "/body/DocFragment[3]/body/p/text().22",
+     "matched_text": "Zuerst erschienen",
+     "prev_text": "grau.\nAnmerkungen\n[P9] ",
+     "next_text": " in dem Theaterstück"
+    }
+   ]
+  },
+  "P10": {
+   "pattern": "Ich liebe dich",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[4]/body/p[1]/text()[1].6",
+     "pos1": "/body/DocFragment[4]/body/p[1]/text()[1].20",
+     "matched_text": "Ich liebe dich",
+     "prev_text": "Zweiter Teil\n[P10] ",
+     "next_text": ", mich reizt deine"
+    }
+   ]
+  },
+  "P10-after-br": {
+   "pattern": "Und bist du nicht willig",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[4]/body/p[1]/text()[2].0",
+     "pos1": "/body/DocFragment[4]/body/p[1]/text()[2].24",
+     "matched_text": "Und bist du nicht willig",
+     "prev_text": "deine schöne Gestalt;",
+     "next_text": ", so brauch’ ich"
+    }
+   ]
+  },
+  "P11": {
+   "pattern": "Dem Vater grauset",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[4]/body/p[3]/text()[1].6",
+     "pos1": "/body/DocFragment[4]/body/p[3]/text()[1].23",
+     "matched_text": "Dem Vater grauset",
+     "prev_text": "Leids getan!\n[P11] ",
+     "next_text": "’s; er reitet"
+    }
+   ]
+  },
+  "P11-last": {
+   "pattern": "das Kind war tot",
+   "hits": [
+    {
+     "pos0": "/body/DocFragment[4]/body/p[3]/text()[4].16",
+     "pos1": "/body/DocFragment[4]/body/p[3]/text()[4].32",
+     "matched_text": "das Kind war tot",
+     "prev_text": "In seinen Armen ",
+     "next_text": ""
+    }
+   ]
+  }
+ },
+ "page_tops": {
+  "font_size": 60,
+  "pages": [
+   {
+    "page": 1,
+    "xpointer": "/body/DocFragment[1]/body/h1/text().0",
+    "first_words": "Erlkönig"
+   },
+   {
+    "page": 2,
+    "xpointer": "/body/DocFragment[2]/body/h1/text().0",
+    "first_words": "Erster Teil"
+   },
+   {
+    "page": 3,
+    "xpointer": "/body/DocFragment[2]/body/div/text()[1].0",
+    "first_words": "[P2] Mein Sohn, was birgst du so bang dein Gesicht? "
+   },
+   {
+    "page": 4,
+    "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].15",
+    "first_words": "Kind, komm, geh mit mir!"
+   },
+   {
+    "page": 5,
+    "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().17",
+    "first_words": "mein Vater, und hörest du nicht,"
+   },
+   {
+    "page": 6,
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].15",
+    "first_words": "ter sollen dich war­ten schön;"
+   },
+   {
+    "page": 7,
+    "xpointer": "/body/DocFragment[2]/body/p[4]/text().88",
+    "first_words": "Mein Sohn, mein Sohn, ich seh’ es genau: Es scheinen die alten Weiden so grau."
+   },
+   {
+    "page": 8,
+    "xpointer": "/body/DocFragment[3]/body/h2/text().0",
+    "first_words": "Anmerkungen"
+   },
+   {
+    "page": 9,
+    "xpointer": "/body/DocFragment[4]/body/h1/text().0",
+    "first_words": "Zweiter Teil"
+   },
+   {
+    "page": 10,
+    "xpointer": "/body/DocFragment[4]/body/p[2]/text()[1].38",
+    "first_words": "mich an!"
+   }
+  ]
+ },
+ "stop": {
+  "page": 6,
+  "rolling_xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].15",
+  "last_xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].15"
+ },
+ "sidecar_path": "/storage/emulated/0/Books/koreader-probe.sdr/metadata.epub.lua",
+ "final_last_xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].15"
+}

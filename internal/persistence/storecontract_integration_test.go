@@ -18,6 +18,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -63,6 +64,16 @@ func (h *postgresHarness) GetBookDetail(owner, bookID string) (domain.MyBook, er
 
 func (h *postgresHarness) GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error) {
 	return h.store.GetBookDetailWithChapter(h.ctx, owner, bookID)
+}
+
+func (h *postgresHarness) ResolvePositionAnchors(owner, bookID string) error {
+	return persistence.ResolveBookPositionAnchors(h.ctx, h.store.Pool(), owner, bookID, time.Now(), epub.PlacePosition)
+}
+
+func (h *postgresHarness) PositionAnchorCount(owner, bookID string) (int, error) {
+	var count int
+	err := h.store.Pool().QueryRow(h.ctx, `SELECT count(*) FROM reading_position_anchors a JOIN reading_position_reports r ON r.id = a.report_id WHERE r.owner_id = $1 AND r.book_id = $2`, owner, bookID).Scan(&count)
+	return count, err
 }
 
 func (h *postgresHarness) WithdrawManualPosition(owner, bookID string) error {
@@ -253,11 +264,17 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	}
 	material := domain.SourceMaterial{OwnerID: owner, Language: language, SourceIdentifier: identifier, Title: "Contract Book", MediaType: "application/epub+zip", Content: []byte("text"), FullText: "text"}
 	units := domain.ExtractedUnits{SchemaVersion: 1, Units: []domain.ExtractedUnit{{ID: domain.EPUBUnitID(0, "unit"), Order: 0, SpineIndex: 0, ManifestID: "unit", Text: "text", EndOffset: 4}}}
+	var structure domain.SnapshotStructure
 	if seed.Text != nil {
-		material.FullText, units = seed.Text.Extracted()
+		var err error
+		material.FullText, units, structure, err = seed.Text.Snapshot()
+		require.NoError(t, err)
 		material.DocumentDigest = seed.Text.DocumentDigest
+		if seed.Text.EPUB != nil {
+			material.Content = seed.Text.EPUB
+		}
 	}
-	source, err := h.store.PutSourceMaterialWithExtractedUnits(h.ctx, material, units)
+	source, err := h.store.PutSourceMaterialWithExtractedSnapshot(h.ctx, material, units, structure)
 	require.NoError(t, err)
 	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
 	require.NoError(t, err)

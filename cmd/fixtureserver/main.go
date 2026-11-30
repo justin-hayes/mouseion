@@ -309,6 +309,7 @@ func seedChapterPosition(store *fixtures.Store) {
 		Document: chapterDocument, Progress: "/body/DocFragment[3]/body/p[2]/text().0", Percentage: 0.43,
 		Device: "Palma", DeviceID: "palma-1",
 	}, time.Now().UTC().Add(-2*time.Hour))
+	store.SeedPositionSentence(fixtures.OwnerID, "fixture-route-match", domain.PositionSentence{Text: positionSentence, Ordinal: 12, Precision: domain.PositionPrecisionExact})
 	// The Italian Current reading, which no other browser spec reads, gets a
 	// chapter heading that is one long unbroken word, as an EPUB can leave it,
 	// so the layout checks prove a long heading wraps.
@@ -317,7 +318,13 @@ func seedChapterPosition(store *fixtures.Store) {
 		Document: longChapterDocument, Progress: "/body/DocFragment[1]/body/p[1]/text().0", Percentage: 0.21,
 		Device: "Palma", DeviceID: "palma-1",
 	}, time.Now().UTC().Add(-3*time.Hour))
+	store.SeedPositionSentence(fixtures.OwnerID, fixtures.ItalianGoalBookID, domain.PositionSentence{Text: "Entrò nel capitolo «" + longChapterTitle + "» e non uscì più.", Ordinal: 0, Precision: domain.PositionPrecisionExact})
 }
+
+// positionSentence is the analysed sentence the fixture Device position is
+// anchored to, longer than Book detail quotes in full.
+const positionSentence = "Mein Vater, mein Vater, und siehst du nicht dort Erlkönigs Töchter am düstern Ort? " +
+	"Mein Sohn, mein Sohn, ich seh’ es genau: Es scheinen die alten Weiden so grau, und der Nebel zieht über das Moor."
 
 // longChapterDocument is the Document digest of the analysed file of the fixture
 // Book whose only chapter has a long unbroken heading.

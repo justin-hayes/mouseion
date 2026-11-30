@@ -68,6 +68,9 @@ type PostgresStore struct {
 	// transaction of the write that made them resolvable (ADR 0010). Nil queues
 	// nothing, as in tests that run no resolve job.
 	enqueueLookupResolution LookupResolutionEnqueuer
+	// enqueuePositionAnchors queues the anchoring of a Book's Device position
+	// reports in the transaction of the push that added one. Nil queues nothing.
+	enqueuePositionAnchors PositionAnchorEnqueuer
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to
