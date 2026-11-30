@@ -308,6 +308,7 @@ SELECT r.id, r.owner_id, $1::uuid, $2::uuid, $3,
        $4::bigint, $5::bigint, $6::text, $7::timestamptz
   FROM reading_position_reports r
  WHERE r.id = $8::bigint AND r.owner_id = $9::uuid AND r.book_id = $10::uuid
+   AND EXISTS (SELECT 1 FROM book_current_analyses p WHERE p.owner_id = r.owner_id AND p.book_id = r.book_id AND p.analysis_run_id = $1::uuid)
 ON CONFLICT (report_id) DO UPDATE
    SET analysis_run_id = excluded.analysis_run_id, corpus_id = excluded.corpus_id, unit_id = excluded.unit_id,
        unit_offset = excluded.unit_offset, sentence_ordinal = excluded.sentence_ordinal,
@@ -330,7 +331,9 @@ type PutPositionAnchorParams struct {
 
 // Anchors a report of the owner's Book. A report that no longer exists, as a
 // thinned one does not, stores nothing; one already anchored keeps its anchor
-// unless that is from another analysis run, which the new one replaces.
+// unless that is from another analysis run, which the new one replaces. An anchor
+// for a run that is no longer the Book's current one is not stored, so a slow job
+// never overwrites a newer anchor.
 func (q *Queries) PutPositionAnchor(ctx context.Context, arg PutPositionAnchorParams) (int64, error) {
 	result, err := q.db.Exec(ctx, putPositionAnchor,
 		arg.AnalysisRun,

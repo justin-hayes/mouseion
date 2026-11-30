@@ -140,7 +140,9 @@ func positionAnchorScenarios() []Scenario {
 
 			h.Seeds().SeedBookAnalysis(t, owner, bookID)
 
-			assert.Nil(t, requireChapterPosition(t, h, bookID).Sentence)
+			stale := requireChapterPosition(t, h, bookID)
+			assert.Nil(t, stale.Sentence)
+			assert.NotNil(t, stale.Chapter, "only the chapter is shown until the anchor is resolved again")
 		},
 	}, {
 		Name: "resolving again after the Book is analysed again quotes the sentence of the new analysis",
