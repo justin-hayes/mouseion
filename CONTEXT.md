@@ -466,7 +466,8 @@ The EPUB exactly as a Catalog entry's acquisition link serves it. Mouseion
 streams it to a temporary file and derives the Retained EPUB from it; it is not
 stored. Its digest is kept in processing history (ADR 0109), and its Document
 digest is recorded on the content revision so that a device document can be
-linked to the Book later (ADR 0142). Under ADR 0147 no Catalog file is fetched
+linked to the Book later (ADR 0142); a revision may accept several Document
+digests (ADR 0149). Under ADR 0147 no Catalog file is fetched
 again: a Book with none acquired is prepared by pushing it from Calibre, and
 the digests already recorded keep linking.
 _Avoid_: original EPUB, retained bytes.
@@ -493,7 +494,8 @@ and only its metadata and Library file change. The book is identified by the
 learner and Calibre's own book identity, whichever Calibre library sends it, so
 pushing it again reaches the same Book, as does a Book added from a Catalog
 entry that carries the same identity. A push without one ready, non-English
-Book language, or without an EPUB, is refused and creates no Book. Removing a
+Book language, or without an EPUB, is refused and creates no Book. A push whose
+file is an Unchanged Library file starts no analysis (ADR 0149). Removing a
 book from Calibre changes nothing in Mouseion. Once a Book has been pushed,
 pushes alone change its title, author and cover; catalog sync no longer does.
 _Avoid_: upload, import, sync.
@@ -501,9 +503,18 @@ _Avoid_: upload, import, sync.
 **Library file**:
 The EPUB exactly as a push sent it. Mouseion keeps the current content
 revision's Library file, serves it to the learner's Devices, and records its
-Document digest; the Retained EPUB derived from it is what analysis reads. A
-superseded Library file is not kept, but its Document digest is.
+Document digest; the Retained EPUB derived from it, or from the file it matched
+when it is an Unchanged Library file, is what analysis reads. A superseded
+Library file is not kept, but its Document digest is.
 _Avoid_: original EPUB, Catalog file (a file Mouseion fetches and does not keep).
+
+**Unchanged Library file**:
+A pushed Library file whose extraction and content documents match the Book's
+current content revision, so it joins that revision instead of starting a new
+one: the Book keeps its analysis and decisions, and the revision accepts the
+file's Document digest too (ADR 0149). Metadata, cover and image changes leave a
+file unchanged; changed text or reformatted markup does not.
+_Avoid_: duplicate file, metadata-only push, equivalent file.
 
 **Work**:
 The intellectual composition that groups its particular textual versions,
