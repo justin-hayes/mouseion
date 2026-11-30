@@ -114,7 +114,7 @@ func TestStudyDiscardIsRefusedForAStaleOrForeignCard(t *testing.T) {
 	// study_discards_review_integration_test.go.
 }
 
-func TestStudyDiscardingAWordIsNeverMatureAndSurvivesALemmaCorrectionOntoIt(t *testing.T) {
+func TestStudyDiscardingAWordIsNeverMature(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -125,16 +125,50 @@ func TestStudyDiscardingAWordIsNeverMatureAndSurvivesALemmaCorrectionOntoIt(t *t
 		assert.False(t, domain.IsStudyMature(word), "a discard claims no knowledge")
 		assert.NotEqual(t, card.StudyItem, word.StudyItem)
 	}
-	// Candidates are effective identities, so an occurrence a Lemma correction
-	// moves onto the discarded identity is the discarded item: it is passed
-	// over like any other occurrence of it.
-	reports, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", domain.StudyReportWrongWord)
+}
+
+// Candidates are effective identities, so an occurrence a confirmed Lemma
+// correction moves onto the Discarded identity is the Discarded item: it is
+// passed over like any other occurrence of it.
+func TestStudyLemmaCorrectionOntoADiscardedWordIsStillDiscarded(t *testing.T) {
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
+		testutil.CorpusWord{Lemma: "hof", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
+	hof := s.word("hof")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(hof)).Code)
+
+	candidate := func(item domain.StudyItem) (domain.StudyCandidate, bool) {
+		stream, err := s.store.GetStudyStream(s.ctx, s.owner.ID, "de")
+		require.NoError(t, err)
+		for _, c := range stream.Ordered(nil) {
+			if c.StudyItem == item {
+				return c, true
+			}
+		}
+		return domain.StudyCandidate{}, false
+	}
+	hofBefore, ok := candidate(hof.StudyItem)
+	require.True(t, ok, "the stream still holds the Discarded identity")
+
+	// Confirm a Lemma correction of one "buch" occurrence onto "hof".
+	occurrences, err := s.store.ListLemmaReviewOccurrences(s.ctx, s.owner.ID, bookID, "buch")
 	require.NoError(t, err)
-	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NotEmpty(t, occurrences)
+	confirmLemmaDecisionForm(t, s.h, s.owner.ID, bookID, "buch", "correct", "hof", occurrences[0].ID())
+
+	hofAfter, ok := candidate(hof.StudyItem)
+	require.True(t, ok)
+	assert.Greater(t, hofAfter.PersonalOccurrences, hofBefore.PersonalOccurrences, "the correction moved an occurrence onto the Discarded identity")
+
+	reports, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)
 	stream, err := s.store.GetStudyStream(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	for _, candidate := range domain.WithoutStudyProgress(stream.Ordered(nil), nil, domain.StudyUnofferedIdentities(reports, discards)) {
-		assert.NotEqual(t, card.StudyItem, candidate.StudyItem)
+	for _, offered := range domain.WithoutStudyProgress(stream.Ordered(nil), nil, domain.StudyUnofferedIdentities(reports, s.discards())) {
+		assert.NotEqual(t, hof.StudyItem, offered.StudyItem, "the corrected occurrence is Discarded, so it is not offered")
 	}
+	assert.Len(t, s.discards(), 1)
 }
