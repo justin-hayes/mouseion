@@ -3,6 +3,8 @@
 package persistence_test
 
 import (
+	"time"
+
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 )
@@ -15,4 +17,8 @@ func (h *postgresHarness) DiscardStudyItem(owner string, record domain.StudyDisc
 
 func (h *postgresHarness) ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error) {
 	return h.store.ListStudyDiscards(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) RestoreStudyDiscard(owner, id string, now time.Time) error {
+	return h.store.RestoreStudyDiscard(h.ctx, owner, id, now)
 }

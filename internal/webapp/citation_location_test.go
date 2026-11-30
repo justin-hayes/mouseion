@@ -17,7 +17,7 @@ func concordanceBody(t *testing.T, occurrence domain.ConcordanceResultOccurrence
 	require.NoError(t, VocabularyConcordancePageView(domain.User{}, "", "grc",
 		domain.ConcordanceLookup{Term: "Haus", Page: 1},
 		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"},
-		true, false, "", "", browseOrigin{}).Render(t.Context(), &rendered))
+		true, false, "", "", browseOrigin{}, nil).Render(t.Context(), &rendered))
 	return rendered.String()
 }
 

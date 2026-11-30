@@ -19,10 +19,14 @@ import (
 // time it was introduced with; a repeat of that discard returns it. A word with
 // graded reviews keeps its progress. A word that is not the learner's is
 // domain.ErrNotFound. ListStudyDiscards is the language's discards, oldest
-// first, for the learner alone.
+// first, for the learner alone. RestoreStudyDiscard deletes the discard: an item
+// that kept its Study progress has its due time moved later by the time it was
+// discarded, and a discard that is missing, foreign or restored is
+// domain.ErrNotFound.
 type StudyDiscardStore interface {
 	DiscardStudyItem(owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
 	ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error)
+	RestoreStudyDiscard(owner, id string, now time.Time) error
 }
 
 func discardRecord(word domain.StudyProgress) domain.StudyDiscardRecord {
@@ -143,6 +147,49 @@ func studyDiscardScenarios() []Scenario {
 			elsewhere, err := discards.ListStudyDiscards(owner, "it")
 			require.NoError(t, err)
 			assert.Empty(t, elsewhere)
+		}},
+		{Name: "restoring a discard of a word never graded makes it a candidate for a batch again", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			require.NoError(t, discards.RestoreStudyDiscard(owner, discard.ID, studyReportDay.Add(2*time.Hour)))
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, stored)
+			introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: word.StudyItem, MaterialID: word.MaterialID}})
+			require.NoError(t, err)
+			require.Len(t, introduced, 1, "the restored word is introduced again")
+			assert.Equal(t, word.StudyItem, introduced[0].StudyItem)
+			require.ErrorIs(t, discards.RestoreStudyDiscard(owner, discard.ID, studyReportDay), domain.ErrNotFound, "a second restore finds nothing")
+		}},
+		{Name: "restoring a discard of a word in study moves its due time later by the time it was discarded", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			require.NoError(t, discards.RestoreStudyDiscard(owner, discard.ID, discard.DiscardedAt.Add(5*time.Hour)))
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			want := word.Memory
+			want.Due = word.Memory.Due.Add(5 * time.Hour)
+			requireSameMemory(t, want, listed[0].Memory)
+		}},
+		{Name: "another learner cannot restore a discard, and an unknown discard is not found", Run: func(t *testing.T, h Harness) {
+			owner, other, discards := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			require.ErrorIs(t, discards.RestoreStudyDiscard(other, discard.ID, studyReportDay), domain.ErrNotFound)
+			require.ErrorIs(t, discards.RestoreStudyDiscard(owner, "not-a-uuid", studyReportDay), domain.ErrNotFound)
+			require.ErrorIs(t, discards.RestoreStudyDiscard(owner, "00000000-0000-4000-8000-000000000001", studyReportDay), domain.ErrNotFound)
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Len(t, stored, 1)
 		}},
 	}
 }

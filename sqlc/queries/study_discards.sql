@@ -31,3 +31,12 @@ DELETE FROM study_discard
 SELECT * FROM study_discard
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
  ORDER BY discarded_at, id;
+
+-- name: LockStudyProgressOfIdentity :one
+-- The Study progress an item keeps while it is discarded, locked so restoring
+-- the item moves its due time without racing a grade.
+SELECT * FROM study_progress
+ WHERE owner_id = sqlc.arg('owner') AND item_kind = sqlc.arg('item_kind')::text AND language = sqlc.arg('language')::text
+   AND canonical_lemma = sqlc.arg('canonical_lemma')::text AND upos = sqlc.arg('upos')::text
+   AND lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+ FOR UPDATE;

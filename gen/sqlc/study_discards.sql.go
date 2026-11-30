@@ -189,3 +189,64 @@ func (q *Queries) ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsPa
 	}
 	return items, nil
 }
+
+const lockStudyProgressOfIdentity = `-- name: LockStudyProgressOfIdentity :one
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind FROM study_progress
+ WHERE owner_id = $1 AND item_kind = $2::text AND language = $3::text
+   AND canonical_lemma = $4::text AND upos = $5::text
+   AND lexical_discriminator = $6::text
+ FOR UPDATE
+`
+
+type LockStudyProgressOfIdentityParams struct {
+	Owner                string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The Study progress an item keeps while it is discarded, locked so restoring
+// the item moves its due time without racing a grade.
+func (q *Queries) LockStudyProgressOfIdentity(ctx context.Context, arg LockStudyProgressOfIdentityParams) (StudyProgress, error) {
+	row := q.db.QueryRow(ctx, lockStudyProgressOfIdentity,
+		arg.Owner,
+		arg.ItemKind,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var i StudyProgress
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.IntroducedAt,
+		&i.LearnedMeaning,
+		&i.State,
+		&i.Due,
+		&i.Stability,
+		&i.Difficulty,
+		&i.ScheduledDays,
+		&i.Reps,
+		&i.Lapses,
+		&i.RemainingSteps,
+		&i.LastReview,
+		&i.WithdrawnAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CorrectedAt,
+		&i.WithdrawnReason,
+		&i.LearnedSenseIds,
+		&i.LearnedEntryIds,
+		&i.LearnedDictionaryPin,
+		&i.ItemKind,
+	)
+	return i, err
+}

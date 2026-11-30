@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -100,6 +101,55 @@ func (s *PostgresStore) ListStudyDiscards(ctx context.Context, owner, language s
 		discards = append(discards, studyDiscardFromRow(row))
 	}
 	return discards, nil
+}
+
+// RestoreStudyDiscard deletes the discard, so Study may offer the item again: an
+// item never in study is a new-word candidate again, and an item that kept its
+// Study progress resumes with its due time moved later by the time it was
+// discarded, so the discard never makes it overdue (ADR 0146 §5). A discard
+// that is missing, foreign or already restored is ErrNotFound.
+func (s *PostgresStore) RestoreStudyDiscard(ctx context.Context, owner, id string, now time.Time) error {
+	if !validUUID(id) {
+		return ErrNotFound
+	}
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		row, err := q.GetStudyDiscard(ctx, sqlcgen.GetStudyDiscardParams{Owner: owner, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("get study discard: %w", err)
+		}
+		kept, err := q.LockStudyProgressOfIdentity(ctx, sqlcgen.LockStudyProgressOfIdentityParams{
+			Owner: owner, ItemKind: row.ItemKind, Language: row.Language, CanonicalLemma: row.CanonicalLemma, Upos: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+		})
+		hasProgress := err == nil
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("lock study progress of discard: %w", err)
+		}
+		removed, err := q.DeleteStudyDiscard(ctx, sqlcgen.DeleteStudyDiscardParams{Owner: owner, ID: id})
+		if err != nil {
+			return fmt.Errorf("delete study discard: %w", err)
+		}
+		if removed == 0 {
+			return ErrNotFound
+		}
+		if !hasProgress {
+			return nil
+		}
+		return moveRestoredStudyDue(ctx, q, owner, kept, studyDiscardFromRow(row), now)
+	})
+}
+
+// moveRestoredStudyDue moves the due time of an item that kept its Study
+// progress while discarded later by the time it was discarded.
+func moveRestoredStudyDue(ctx context.Context, q *sqlcgen.Queries, owner string, kept sqlcgen.StudyProgress, discard domain.StudyDiscard, now time.Time) error {
+	due := domain.StudyHeldDue(studyProgressFromRow(kept).Memory.Due, discard.DiscardedAt, now)
+	if err := q.UpdateStudyProgressDue(ctx, sqlcgen.UpdateStudyProgressDueParams{Owner: owner, ID: kept.ID, Due: due.UTC()}); err != nil {
+		return fmt.Errorf("move study due: %w", err)
+	}
+	return nil
 }
 
 func studyDiscardFromRow(row sqlcgen.StudyDiscard) domain.StudyDiscard {
