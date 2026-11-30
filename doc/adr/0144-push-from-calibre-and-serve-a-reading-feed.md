@@ -123,6 +123,50 @@ crosses the tailnet as a Device's MD5 key does (ADR 0009). A Device credential
 is never accepted as a Calibre library credential, in either form, and the
 reverse.
 
+## Amendment (2026-11-30): the Reading feed is one syncable list
+
+Decision 9 gave the Reading feed a navigation root with two acquisition feeds,
+To Read (the Current reading first) and Read. KOReader's OPDS sync cannot use
+that shape, and syncing the feed to a Device is how the learner wants to use
+it. KOReader's sync (`plugins/opds.koplugin/opdsbrowser.lua`,
+`getSyncDownloadList` and `checkSyncDownload`):
+
+- fetches the catalog address exactly as entered and finds nothing to download
+  in a navigation feed, so syncing `/opds` downloaded no Book;
+- assumes the first entry is the newest, remembers its acquisition link, and
+  stops at that link on the next sync, so a Book listed below the last newest
+  entry is never downloaded without Force sync;
+- downloads at most its "max files" setting per sync (50 by default) and still
+  advances that mark, so a first sync of a longer list leaves the rest behind;
+- never deletes a file whose entry leaves the feed, and skips a file that
+  already exists at its "Author - Title" path;
+- runs only when the learner asks, from the menu or a gesture.
+
+Decision 9 therefore changes:
+
+1. `/opds` is itself the one acquisition feed: every Book in Reading that has a
+   Library file, To Read and Read alike, across every study language. There is
+   no navigation root and no subsection. Each entry's summary says Currently
+   reading, To Read or Read; the disposition orders nothing.
+2. The feed lists Books newest first by when each joined it: the later of the
+   Book entering or returning to Reading and its current Library file being
+   kept. A Book added from a Catalog entry and pushed later therefore joins at
+   the push, and a re-push of new bytes moves the Book to the top, where
+   KOReader skips it because the file is already on the Device.
+3. `/opds/to-read` and `/opds/read` permanently redirect to `/opds`, so a
+   catalog saved with either address keeps working and syncs the whole feed.
+4. Sync stays manual. Mouseion's KOReader plugin does not start it, because
+   KOReader's only trigger syncs every catalog marked for sync, not just
+   Mouseion's.
+5. The Devices page tells the learner to mark the catalog for sync, choose a
+   sync folder, and, before the first sync, raise "max files" above the number
+   of Books in Reading or run Force sync once.
+
+Book dispositions are unchanged: To Read still decides which Books rank new
+words in Study, which Book can become the Current reading, and which Books
+show a coverage band. Removing a Book from Reading still leaves its copy on the
+Device.
+
 ## Alternatives considered
 
 - **Mouseion as a pass-through OPDS proxy of Calibre-Web.** Matches would be
