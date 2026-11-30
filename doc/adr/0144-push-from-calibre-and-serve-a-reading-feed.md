@@ -149,10 +149,13 @@ Decision 9 therefore changes:
    no navigation root and no subsection. Each entry's summary says Currently
    reading, To Read or Read; the disposition orders nothing.
 2. The feed lists Books newest first by when each joined it: the later of the
-   Book entering or returning to Reading and its current Library file being
-   kept. A Book added from a Catalog entry and pushed later therefore joins at
-   the push, and a re-push of new bytes moves the Book to the top, where
-   KOReader skips it because the file is already on the Device.
+   Book entering or returning to Reading and its Library file becoming current.
+   A file becomes current when preparation imports it, not when the push
+   arrives, so a Book pushed first but prepared last still joins above the
+   Books KOReader has already seen. A Book added from a Catalog entry and
+   pushed later therefore joins when that push is prepared, and a re-push of
+   new bytes moves the Book to the top, where KOReader skips it because the
+   file is already on the Device.
 3. `/opds/to-read` and `/opds/read` permanently redirect to `/opds`, so a
    catalog saved with either address keeps working and syncs the whole feed.
 4. Sync stays manual. Mouseion's KOReader plugin does not start it, because
