@@ -186,3 +186,99 @@ func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] 
 	require.NoError(t, err)
 	return client
 }
+
+func (f *anchorFixture) anchorRun(t *testing.T) string {
+	t.Helper()
+	var run string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT a.analysis_run_id::text FROM reading_position_anchors a JOIN reading_position_reports r ON r.id=a.report_id WHERE r.book_id=$1`, f.book).Scan(&run))
+	return run
+}
+
+func (f *anchorFixture) currentRun(t *testing.T) string {
+	t.Helper()
+	var run string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE book_id=$1`, f.book).Scan(&run))
+	return run
+}
+
+func TestReanalysisMakesAnAnchorStaleAndTheJobResolvesItAgainstTheNewAnalysis(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, anchorStop, f.at)
+	f.work(t, f.owner, f.book)
+	first := f.anchorRun(t)
+	require.NotNil(t, f.sentence(t))
+
+	f.h.SeedBookAnalysis(t, f.owner, f.book)
+
+	require.NotEqual(t, first, f.currentRun(t))
+	assert.Nil(t, f.sentence(t), "the anchor is for the earlier analysis, so only the chapter is shown")
+	f.work(t, f.owner, f.book)
+	assert.Equal(t, f.currentRun(t), f.anchorRun(t), "the anchor was resolved again, not added")
+	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
+	sentence := f.sentence(t)
+	require.NotNil(t, sentence)
+	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
+}
+
+func TestResolvingAStaleAnchorAgainIsIdempotent(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, anchorStop, f.at)
+	f.work(t, f.owner, f.book)
+	f.h.SeedBookAnalysis(t, f.owner, f.book)
+
+	f.work(t, f.owner, f.book)
+	var resolved time.Time
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT resolved_at FROM reading_position_anchors`).Scan(&resolved))
+	f.work(t, f.owner, f.book)
+	f.work(t, f.owner, f.book)
+
+	var again time.Time
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT resolved_at FROM reading_position_anchors`).Scan(&again))
+	assert.Equal(t, resolved, again, "a retry leaves the current anchor alone")
+	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
+	assert.NotNil(t, f.sentence(t))
+}
+
+func TestReanalysisOfAnotherContentRevisionGivesNoSentence(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, anchorStop, f.at)
+	f.work(t, f.owner, f.book)
+	first := f.anchorRun(t)
+	f.replaceRevision(t)
+
+	f.work(t, f.owner, f.book)
+
+	assert.Nil(t, f.sentence(t))
+	assert.Equal(t, first, f.anchorRun(t), "no unit for the new revision, so the old anchor is left stale")
+}
+
+func TestMissingPositionAnchorsAtStartupIncludeStaleOnes(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.h.store.SetPositionAnchorEnqueuer(nil)
+	f.push(t, anchorStop, f.at)
+	f.work(t, f.owner, f.book)
+	service := analysis.NewService(f.h.store.Pool(), mustAnalysisClient(t, f.h))
+	require.NoError(t, service.EnqueueMissingPositionAnchors(f.h.ctx))
+	require.Zero(t, f.jobs(t), "an anchored report queues nothing")
+
+	f.h.SeedBookAnalysis(t, f.owner, f.book)
+	require.NoError(t, service.EnqueueMissingPositionAnchors(f.h.ctx))
+
+	assert.Equal(t, 1, f.jobs(t), "the report whose anchor is stale is queued")
+}
+
+// replaceRevision analyses the Book again over another content revision, one
+// that no longer carries the Document digest the device reported.
+func (f *anchorFixture) replaceRevision(t *testing.T) {
+	t.Helper()
+	pool, ctx := f.h.store.Pool(), f.h.ctx
+	var source, run, revision string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT source_material_id::text, analysis_run_id::text FROM book_current_analyses WHERE book_id=$1`, f.book).Scan(&source, &run))
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id,source_material_id,digest_version,content_digest,content,full_text,document_digest)
+		SELECT owner_id,source_material_id,0,'legacy:replaced',content,full_text,'fedcba9876543210fedcba9876543210' FROM source_content_revisions
+		WHERE owner_id=$1 AND revision_id=(SELECT content_revision_id FROM analysis_runs WHERE id=$2) RETURNING revision_id::text`, f.owner, run).Scan(&revision))
+	f.h.exec(t, `UPDATE source_materials SET current_content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, source, revision)
+	f.h.exec(t, `UPDATE analysis_runs SET content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, run, revision)
+	f.h.SeedBookAnalysis(t, f.owner, f.book)
+}
