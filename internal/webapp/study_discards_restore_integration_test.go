@@ -44,7 +44,7 @@ func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *
 	assert.Empty(t, s.discards())
 	assert.Contains(t, getAs(t, s.h, "/de/corpus", s.cookies).Body.String(), "Nothing is discarded.")
 
-	// A second tap lands on the current list, and the restored word is
+	// A second tap finds nothing to restore, and the restored word is
 	// offered by a New-word batch again.
 	assert.Equal(t, http.StatusNotFound, s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{"language": {"de"}}).Code)
 	s.post("/study/already-known", url.Values{"language": {"de"}, "progress": {s.currentCard().ID}, "reps": {"0"}})
