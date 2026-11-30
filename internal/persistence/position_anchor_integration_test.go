@@ -148,9 +148,40 @@ func TestALinkToADifferentFileGetsNoSentence(t *testing.T) {
 	assert.Zero(t, f.anchors(t, f.owner, different))
 	detail, err := f.h.store.GetBookDetailWithChapter(f.h.ctx, f.owner, different)
 	require.NoError(t, err)
-	if detail.ReadingPosition != nil {
-		assert.Nil(t, detail.ReadingPosition.Sentence)
+	require.NotNil(t, detail.ReadingPosition)
+	assert.Nil(t, detail.ReadingPosition.Sentence)
+}
+
+func TestPluginRegistrationThatLinksAPushedDigestQueuesTheAnchoring(t *testing.T) {
+	for name, register := range map[string]func(f *anchorFixture) error{
+		"lookups": func(f *anchorFixture) error {
+			_, err := f.h.store.RecordLookups(f.h.ctx, f.owner, f.device, domain.LookupBatch{Documents: []domain.PluginDocument{{Digest: anchorDigest}}}, f.at)
+			return err
+		},
+		"highlights": func(f *anchorFixture) error {
+			_, err := f.h.store.RecordHighlights(f.h.ctx, f.owner, f.device, domain.HighlightBatch{Documents: []domain.PluginDocument{{Digest: anchorDigest}}}, f.at)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := pushedBeforeLinked(t)
+
+			require.NoError(t, register(f))
+
+			assert.Equal(t, 1, f.jobs(t))
+			f.work(t, f.owner, f.book)
+			require.NotNil(t, f.sentence(t))
+		})
 	}
+}
+
+func TestPluginRegistrationOfADigestNeverPushedQueuesNothing(t *testing.T) {
+	f := newAnchorFixture(t)
+
+	_, err := f.h.store.RecordLookups(f.h.ctx, f.owner, f.device, domain.LookupBatch{Documents: []domain.PluginDocument{{Digest: anchorDigest}}}, f.at)
+
+	require.NoError(t, err)
+	assert.Zero(t, f.jobs(t), "no push, so no report to anchor")
 }
 
 func TestAConfirmedLinkThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {

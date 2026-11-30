@@ -41,6 +41,9 @@ func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID 
 	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
+	if err := s.queuePluginDocumentAnchors(ctx, tx, ownerID, batch.LookupDocuments()); err != nil {
+		return domain.PageVisitReceipt{}, err
+	}
 	stored, err := storePageVisits(ctx, q, dismissed, ownerID, deviceID, batch.Visits, at, &receipt)
 	if err != nil {
 		return domain.PageVisitReceipt{}, err
