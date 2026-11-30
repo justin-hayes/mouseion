@@ -150,6 +150,44 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 	assert.Equal(t, wantInStudy, insights.InStudyTokenCount)
 	assert.Equal(t, analyzable, browse.Items[0].CoverageTotalTokens)
 
+	// Discarding a Mature word and an in-study word takes their tokens out of
+	// the total and out of both figures at once; the excluded occurrence
+	// (token 4) stays in the total. Restoring puts them back with no rebuild.
+	var discardedMature, discardedInStudy int64
+	for _, candidate := range projected {
+		switch candidate.Identity.CanonicalLemma {
+		case "haus":
+			discardedMature = int64(candidate.OccurrenceCount)
+		case "baum":
+			discardedInStudy = int64(candidate.OccurrenceCount)
+		}
+	}
+	require.Positive(t, discardedMature)
+	require.Positive(t, discardedInStudy)
+	for _, lemma := range []string{"haus", "baum"} {
+		_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at) VALUES ($1, 'word', 'de', $2, 'NOUN', now())`, owner.ID, lemma)
+		require.NoError(t, err)
+	}
+	discarded, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
+	require.NoError(t, err)
+	require.Len(t, discarded.Items, 1)
+	assert.Equal(t, analyzable-discardedMature-discardedInStudy, discarded.Items[0].CoverageTotalTokens)
+	assert.Equal(t, wantMature-discardedMature, discarded.Items[0].CoverageMatureTokens)
+	assert.Equal(t, wantInStudy-discardedMature-discardedInStudy, discarded.Items[0].CoverageInStudyTokens)
+	discardedInsights, err := analysisinsights.NewService(store).Coverage(ctx, owner.ID, corpusID)
+	require.NoError(t, err)
+	assert.Equal(t, discarded.Items[0].CoverageTotalTokens, discardedInsights.AnalyzableTokenCount, "Analysis Insights agrees with My Books")
+	assert.Equal(t, discarded.Items[0].CoverageMatureTokens, discardedInsights.MatureTokenCount)
+	assert.Equal(t, discarded.Items[0].CoverageInStudyTokens, discardedInsights.InStudyTokenCount)
+
+	_, err = store.Pool().Exec(ctx, `DELETE FROM study_discard WHERE owner_id=$1`, owner.ID)
+	require.NoError(t, err)
+	restored, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
+	require.NoError(t, err)
+	require.Len(t, restored.Items, 1)
+	assert.Equal(t, analyzable, restored.Items[0].CoverageTotalTokens)
+	assert.Equal(t, wantMature, restored.Items[0].CoverageMatureTokens)
+
 	_, err = store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
 	require.NoError(t, err)
 	unready, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
