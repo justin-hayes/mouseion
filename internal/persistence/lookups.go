@@ -57,6 +57,9 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	if err := s.queueDigestLookupResolutions(ctx, tx, ownerID, batch.Digests()...); err != nil {
 		return domain.LookupReceipt{}, err
 	}
+	if err := s.queueDigestHighlightResolutions(ctx, tx, ownerID, batch.Digests()...); err != nil {
+		return domain.LookupReceipt{}, err // registering a document may have linked a digest with Highlights waiting
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.LookupReceipt{}, err
 	}

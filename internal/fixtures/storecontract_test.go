@@ -97,6 +97,19 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 			t.Fatalf("seed the Book's text: %v", err)
 		}
 		h.store.seedBookTextLocked(owner, bookID, seed.Text.DocumentDigest, extracted.Units)
+		for i, text := range h.store.bookTexts {
+			if text.owner != owner || text.bookID != bookID {
+				continue
+			}
+			for _, unit := range seed.Text.Units {
+				if unit.Unselected {
+					if h.store.bookTexts[i].unselected == nil {
+						h.store.bookTexts[i].unselected = map[uint64]bool{}
+					}
+					h.store.bookTexts[i].unselected[uint64(unit.SpineIndex)] = true //nolint:gosec // a seed's small non-negative index
+				}
+			}
+		}
 		if seed.Text.EPUB != nil {
 			h.store.bookTexts[len(h.store.bookTexts)-1].content, h.store.bookTexts[len(h.store.bookTexts)-1].contract = seed.Text.EPUB, extracted.SchemaVersion
 		}
@@ -555,6 +568,14 @@ func (h *contractHarness) RecordLookups(owner, deviceID string, batch domain.Loo
 
 func (h *contractHarness) RecordHighlights(owner, deviceID string, batch domain.HighlightBatch, at time.Time) (domain.HighlightReceipt, error) {
 	return h.store.RecordHighlights(context.Background(), owner, deviceID, batch, at)
+}
+
+func (h *contractHarness) ResolveBookHighlights(owner, bookID string) error {
+	return h.store.ResolveBookHighlights(context.Background(), owner, bookID)
+}
+
+func (h *contractHarness) IsSentenceHighlighted(owner, bookID, unit string, sentenceOrdinal int64) (bool, error) {
+	return h.store.IsSentenceHighlighted(context.Background(), owner, bookID, unit, sentenceOrdinal)
 }
 
 func (h *contractHarness) StoredHighlights(owner, digest string) (int, error) {

@@ -1,14 +1,14 @@
 import { expect, Page, signIn, test } from '../support/test';
 
 // The fixture server links one Document to the lemma-flag Book and gives it 22
-// Highlights from a Device named Fixture Boox, in reading order, 20 to a page.
+// Highlights from a Device named Fixture Boox, none found in the Book's text, so by time, 20 to a page.
 const detail = '/books/fixture-lemma-flag-book';
 
 async function expectNoPageOverflow(page: Page, label: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), label).toBe(true);
 }
 
-test('Book detail lists the Book Highlights in reading order as quotations', async ({ page }) => {
+test('Book detail lists the Book Highlights as quotations, the unresolved ones by time', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
 
@@ -43,4 +43,29 @@ test('Book detail pages the Highlights', async ({ page }) => {
   await expect(items.first().locator('blockquote')).toHaveText('Habe nun, ach! Philosophie 20');
   await expect(page.locator('#book-detail-highlights').getByRole('link', { name: 'Previous' })).toBeVisible();
   await expectNoPageOverflow(page, 'the second page fits the viewport');
+});
+
+test('an unresolved Highlight says why it was not found in the Book text', async ({ page }) => {
+  await signIn(page);
+  await page.goto(detail);
+
+  const items = page.locator('#book-detail-highlights li[data-highlight]');
+  await expect(items.nth(3).locator('[data-highlight-unresolved]')).toHaveText("Not found in the Book's text");
+  await expect(items.nth(4).locator('[data-highlight-unresolved]')).toHaveText('Text edited on the device');
+  await expect(items.nth(5).locator('[data-highlight-unresolved]')).toHaveText("Matches more than once in the Book's text");
+  // Not tried yet; the first one is found, so it has no reason.
+  await expect(items.first().locator('[data-highlight-unresolved]')).toHaveCount(0);
+  await expect(items.nth(1).locator('[data-highlight-unresolved]')).toHaveText("Waiting to be matched to the Book's text");
+  await expectNoPageOverflow(page, 'the reasons fit the viewport');
+});
+
+test('a Highlight of a Previously read Book without text says the Book needs its text', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/books/fixture-read-history');
+
+  const items = page.locator('#book-detail-highlights li[data-highlight]');
+  await expect(items).toHaveCount(1);
+  await expect(items.first().locator('blockquote')).toHaveText('ein langer Sommer');
+  await expect(items.first().locator('[data-highlight-unresolved]')).toHaveText("Needs the Book's text: add it to To Read");
+  await expectNoPageOverflow(page, 'the unresolved Highlight fits the viewport');
 });

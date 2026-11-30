@@ -167,7 +167,7 @@ templ VocabularySentenceStudyUnavailablePageView(user domain.User, csrf string, 
 	@ShellLayout("Sentence study unavailable", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader()
 		@EmptyState("Not available as study context", "This sentence overlaps a speaker label, so Mouseion keeps it as Concordance evidence instead of study context. The source sentence is unchanged.") {
-			<a class="button button--outline" href={ templ.SafeURL(back) }>Return to Concordance results</a>
+			<a class="button button--outline" href={ templ.SafeURL(back) }>{ sentenceStudyReturnLabel(back) }</a>
 		}
 	}
 }
@@ -175,7 +175,7 @@ templ VocabularySentenceStudyUnavailablePageView(user domain.User, csrf string, 
 templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domain.SentenceStudy, back, focusConstruction string) {
 	@ShellLayout("Sentence study", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@PageHeader("Study this sentence", "The complete source sentence with a source-aligned morphology line and the complete analyzer evidence.", nil)
-		<p><a href={ templ.SafeURL(back) }>Return to Concordance results</a></p>
+		<p><a href={ templ.SafeURL(back) }>{ sentenceStudyReturnLabel(back) }</a></p>
 		<section class="reading-width" aria-labelledby="sentence-study-heading">
 			<h2 id="sentence-study-heading">{ study.BookTitle }</h2>
 			if citation := sentenceCitation(study.Citations); citation != "" {
@@ -247,6 +247,8 @@ templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domai
 							<li>
 								if token.Ordinal == study.TargetOrdinal {
 									<strong>{ token.Surface } — identified target</strong>
+								} else if sentenceStudyEmphasised(study, token.Ordinal) {
+									<strong>{ token.Surface } — highlighted</strong>
 								} else {
 									<strong>{ token.Surface }</strong>
 								}
@@ -917,4 +919,27 @@ templ concordanceOriginFields(origin browseOrigin) {
 			}
 		}
 	}
+}
+
+// highlightStudyURL opens the Highlight's first covered sentence in Sentence
+// study, with the span's first word as the target and the last as the end of the
+// emphasis, and returns to the Book's Highlights. The return is validated by
+// safeSentenceStudyReturnURL.
+func highlightStudyURL(language, bookID string, number int, resolution domain.HighlightResolution, study domain.HighlightStudy) string {
+	values := url.Values{
+		"book": {bookID}, "run": {resolution.AnalysisRunID}, "corpus": {resolution.CorpusID},
+		"unit": {resolution.Unit}, "sentence": {fmt.Sprintf("%d", study.Sentence)},
+		"target": {fmt.Sprintf("%d", study.Target)}, "through": {fmt.Sprintf("%d", study.Through)},
+		"target_surface": {study.Surface}, "return": {bookHighlightsPageURL(bookID, number)},
+	}
+	return studyLanguagePath(pageKindSentenceStudy, language) + "?" + values.Encode()
+}
+
+// sentenceStudyReturnLabel names where the return link goes: a Book's
+// Highlights, or the Concordance results it came from.
+func sentenceStudyReturnLabel(back string) string {
+	if strings.HasPrefix(back, "/books/") {
+		return "Return to Highlights"
+	}
+	return "Return to Concordance results"
 }

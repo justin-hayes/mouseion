@@ -1788,6 +1788,11 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 	if err := EnqueueLookupResolutionTx(ctx, tx, a.OwnerID, bookID); err != nil {
 		return err
 	}
+	// Highlights that arrived before this analysis, or that a previous one
+	// resolved, are resolved against it by their own durable job.
+	if err := EnqueueHighlightResolutionTx(ctx, tx, a.OwnerID, bookID); err != nil {
+		return err
+	}
 	// Position reports that arrived before this analysis, or that an earlier one
 	// anchored, are anchored to its sentences by their own durable job.
 	if err := EnqueuePositionAnchorsTx(ctx, tx, a.OwnerID, bookID); err != nil {
@@ -2195,9 +2200,10 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	river.AddWorker(workers, &Worker{Pool: pool, Analyzer: a, Capabilities: capabilities})
 	river.AddWorker(workers, &BrowseCountsRebuildWorker{Pool: pool})
 	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
+	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &PositionAnchorWorker{Pool: pool})
 	river.AddWorker(workers, &ConstructionRebuildWorker{Pool: pool})
-	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "catalogue_sync": {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "catalogue_sync": {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a
 		// shutdown instead of spending an attempt.
 		Middleware: []rivertype.Middleware{jobstop.Middleware()}})

@@ -8,6 +8,8 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteHighlight = `-- name: DeleteHighlight :execrows
@@ -33,10 +35,27 @@ func (q *Queries) DeleteHighlight(ctx context.Context, arg DeleteHighlightParams
 
 const listBookHighlights = `-- name: ListBookHighlights :many
 SELECT h.document_digest, h.key, h.created_at, h.updated_at, h.pos0, h.pos1, h.text, h.text_edited,
-       h.note, h.chapter, h.drawer, h.color, d.name AS device_name
+       h.note, h.chapter, h.drawer, h.color, d.name AS device_name,
+       (r.highlight_id IS NOT NULL)::boolean AS tried,
+       CASE WHEN r.reason = 'no_text' AND EXISTS (
+                SELECT 1 FROM source_materials m
+                 WHERE m.owner_id = h.owner_id AND m.book_id = k.book_id AND m.current_snapshot_id IS NOT NULL)
+            THEN 'no_analysis' ELSE COALESCE(r.reason, '') END::text AS reason,
+       (r.highlight_id IS NOT NULL AND r.reason IS NULL)::boolean AS resolved,
+       COALESCE(r.analysis_run_id::text, '')::text AS analysis_run_id,
+       COALESCE(r.corpus_id::text, '')::text AS corpus_id,
+       COALESCE(r.unit_id, '')::text AS unit_id,
+       COALESCE(r.span_start, 0)::bigint AS span_start,
+       COALESCE(r.span_end, 0)::bigint AS span_end,
+       COALESCE((SELECT array_agg(s.sentence_ordinal ORDER BY s.sentence_ordinal)
+                   FROM highlight_sentences s WHERE s.highlight_id = r.highlight_id), '{}')::bigint[] AS sentences
   FROM highlights h
   JOIN document_links k ON k.owner_id = h.owner_id AND k.document_digest = h.document_digest
   JOIN devices d ON d.owner_id = h.owner_id AND d.id = h.device_id
+  LEFT JOIN current_analysis_identity cai ON cai.owner_id = h.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN highlight_resolutions r ON r.highlight_id = h.id
+   AND r.analysis_run_id IS NOT DISTINCT FROM cai.analysis_run_id
+   AND r.reason IS DISTINCT FROM 'no_link'
  WHERE h.owner_id = $1::uuid
    AND k.book_id = $2::uuid
 `
@@ -60,10 +79,22 @@ type ListBookHighlightsRow struct {
 	Drawer         string
 	Color          string
 	DeviceName     string
+	Tried          bool
+	Reason         string
+	Resolved       bool
+	AnalysisRunID  string
+	CorpusID       string
+	UnitID         string
+	SpanStart      int64
+	SpanEnd        int64
+	Sentences      []int64
 }
 
-// The Highlights of the Book's linked digests with the sending Device's name.
-// The caller orders them by the fragment of pos0, which SQL does not parse.
+// The Highlights of the Book's linked digests with the sending Device's name and
+// the resolution made against the Book's current analysis. A resolution made
+// against another analysis is stale and is not joined, so its Highlight reads
+// as not tried yet. A "no text" resolution reads as "no analysis" once the Book
+// has text. The caller orders them, which SQL cannot: by the fragment of pos0.
 func (q *Queries) ListBookHighlights(ctx context.Context, arg ListBookHighlightsParams) ([]ListBookHighlightsRow, error) {
 	rows, err := q.db.Query(ctx, listBookHighlights, arg.Owner, arg.Book)
 	if err != nil {
@@ -87,6 +118,91 @@ func (q *Queries) ListBookHighlights(ctx context.Context, arg ListBookHighlights
 			&i.Drawer,
 			&i.Color,
 			&i.DeviceName,
+			&i.Tried,
+			&i.Reason,
+			&i.Resolved,
+			&i.AnalysisRunID,
+			&i.CorpusID,
+			&i.UnitID,
+			&i.SpanStart,
+			&i.SpanEnd,
+			&i.Sentences,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHighlightStudyWords = `-- name: ListHighlightStudyWords :many
+SELECT s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end,
+       ca.source_material_id::text AS source_material_id, ca.snapshot_id::text AS snapshot_id,
+       t.token_ordinal, t.surface, t.upos
+  FROM current_analysis_identity ca
+  JOIN corpus_sentences s ON s.owner_id = ca.owner_id AND s.analysis_run_id = ca.analysis_run_id
+       AND s.corpus_id = ca.corpus_id AND s.unit_id = $1::text
+       AND s.sentence_ordinal = $2::bigint
+  LEFT JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+       AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+       AND t.start_offset < $3::bigint AND t.end_offset > $4::bigint
+ WHERE ca.owner_id = $5::uuid AND ca.book_id = $6::uuid
+   AND ca.analysis_run_id = $7::uuid
+ ORDER BY t.token_ordinal
+`
+
+type ListHighlightStudyWordsParams struct {
+	UnitID          string
+	SentenceOrdinal int64
+	SpanEnd         int64
+	SpanStart       int64
+	Owner           string
+	Book            string
+	AnalysisRun     string
+}
+
+type ListHighlightStudyWordsRow struct {
+	SentenceStart    int64
+	SentenceEnd      int64
+	SourceMaterialID string
+	SnapshotID       string
+	TokenOrdinal     pgtype.Int8
+	Surface          pgtype.Text
+	Upos             pgtype.Text
+}
+
+// The words of one analysed sentence that a Highlight's span overlaps, in order,
+// with the sentence's offsets and the snapshot it was analysed from, for the
+// Book's current analysis only. A run that is no longer current reads nothing.
+// The span is in the unit's text, as the words' offsets are.
+func (q *Queries) ListHighlightStudyWords(ctx context.Context, arg ListHighlightStudyWordsParams) ([]ListHighlightStudyWordsRow, error) {
+	rows, err := q.db.Query(ctx, listHighlightStudyWords,
+		arg.UnitID,
+		arg.SentenceOrdinal,
+		arg.SpanEnd,
+		arg.SpanStart,
+		arg.Owner,
+		arg.Book,
+		arg.AnalysisRun,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHighlightStudyWordsRow{}
+	for rows.Next() {
+		var i ListHighlightStudyWordsRow
+		if err := rows.Scan(
+			&i.SentenceStart,
+			&i.SentenceEnd,
+			&i.SourceMaterialID,
+			&i.SnapshotID,
+			&i.TokenOrdinal,
+			&i.Surface,
+			&i.Upos,
 		); err != nil {
 			return nil, err
 		}

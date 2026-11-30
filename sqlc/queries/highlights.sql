@@ -22,12 +22,51 @@ DELETE FROM highlights
  WHERE owner_id = sqlc.arg('owner')::uuid AND document_digest = sqlc.arg('document') AND key = sqlc.arg('key');
 
 -- name: ListBookHighlights :many
--- The Highlights of the Book's linked digests with the sending Device's name.
--- The caller orders them by the fragment of pos0, which SQL does not parse.
+-- The Highlights of the Book's linked digests with the sending Device's name and
+-- the resolution made against the Book's current analysis. A resolution made
+-- against another analysis is stale and is not joined, so its Highlight reads
+-- as not tried yet. A "no text" resolution reads as "no analysis" once the Book
+-- has text. The caller orders them, which SQL cannot: by the fragment of pos0.
 SELECT h.document_digest, h.key, h.created_at, h.updated_at, h.pos0, h.pos1, h.text, h.text_edited,
-       h.note, h.chapter, h.drawer, h.color, d.name AS device_name
+       h.note, h.chapter, h.drawer, h.color, d.name AS device_name,
+       (r.highlight_id IS NOT NULL)::boolean AS tried,
+       CASE WHEN r.reason = 'no_text' AND EXISTS (
+                SELECT 1 FROM source_materials m
+                 WHERE m.owner_id = h.owner_id AND m.book_id = k.book_id AND m.current_snapshot_id IS NOT NULL)
+            THEN 'no_analysis' ELSE COALESCE(r.reason, '') END::text AS reason,
+       (r.highlight_id IS NOT NULL AND r.reason IS NULL)::boolean AS resolved,
+       COALESCE(r.analysis_run_id::text, '')::text AS analysis_run_id,
+       COALESCE(r.corpus_id::text, '')::text AS corpus_id,
+       COALESCE(r.unit_id, '')::text AS unit_id,
+       COALESCE(r.span_start, 0)::bigint AS span_start,
+       COALESCE(r.span_end, 0)::bigint AS span_end,
+       COALESCE((SELECT array_agg(s.sentence_ordinal ORDER BY s.sentence_ordinal)
+                   FROM highlight_sentences s WHERE s.highlight_id = r.highlight_id), '{}')::bigint[] AS sentences
   FROM highlights h
   JOIN document_links k ON k.owner_id = h.owner_id AND k.document_digest = h.document_digest
   JOIN devices d ON d.owner_id = h.owner_id AND d.id = h.device_id
+  LEFT JOIN current_analysis_identity cai ON cai.owner_id = h.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN highlight_resolutions r ON r.highlight_id = h.id
+   AND r.analysis_run_id IS NOT DISTINCT FROM cai.analysis_run_id
+   AND r.reason IS DISTINCT FROM 'no_link'
  WHERE h.owner_id = sqlc.arg('owner')::uuid
    AND k.book_id = sqlc.arg('book')::uuid;
+
+-- name: ListHighlightStudyWords :many
+-- The words of one analysed sentence that a Highlight's span overlaps, in order,
+-- with the sentence's offsets and the snapshot it was analysed from, for the
+-- Book's current analysis only. A run that is no longer current reads nothing.
+-- The span is in the unit's text, as the words' offsets are.
+SELECT s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end,
+       ca.source_material_id::text AS source_material_id, ca.snapshot_id::text AS snapshot_id,
+       t.token_ordinal, t.surface, t.upos
+  FROM current_analysis_identity ca
+  JOIN corpus_sentences s ON s.owner_id = ca.owner_id AND s.analysis_run_id = ca.analysis_run_id
+       AND s.corpus_id = ca.corpus_id AND s.unit_id = sqlc.arg('unit_id')::text
+       AND s.sentence_ordinal = sqlc.arg('sentence_ordinal')::bigint
+  LEFT JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+       AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+       AND t.start_offset < sqlc.arg('span_end')::bigint AND t.end_offset > sqlc.arg('span_start')::bigint
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+   AND ca.analysis_run_id = sqlc.arg('analysis_run')::uuid
+ ORDER BY t.token_ordinal;

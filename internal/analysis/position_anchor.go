@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/persistence"
-	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
@@ -82,26 +81,17 @@ func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string
 // that has no anchor. It catches up what no hook
 // queued: an enqueue lost to a crash, or reports that arrived before the Book was
 // analysed. Repeating it is safe.
-func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) (err error) {
+func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) error {
 	if s == nil || s.pool == nil || s.client == nil {
 		return errors.New("analysis: position anchor service is not configured")
 	}
 	targets, err := persistence.ListBooksWithReportsToAnchor(ctx, s.pool)
-	if err != nil || len(targets) == 0 {
+	if err != nil {
 		return err
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin position anchor scheduling: %w", err)
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	jobs := make([]catchUpJob, 0, len(targets))
 	for _, target := range targets {
-		if _, err := s.client.InsertTx(ctx, tx, PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}, nil); err != nil {
-			return fmt.Errorf("enqueue position anchoring for Book %s: %w", target.BookID, err)
-		}
+		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}})
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit position anchor scheduling: %w", err)
-	}
-	return nil
+	return s.enqueueCatchUp(ctx, "position anchoring", jobs)
 }

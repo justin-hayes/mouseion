@@ -235,7 +235,7 @@ func seedBookHighlights(store *fixtures.Store) {
 	now := time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC)
 	highlights := make([]domain.Highlight, 0, 22)
 	for i := range 22 {
-		at := now.Add(-time.Duration(i) * time.Hour)
+		at := now.Add(time.Duration(i) * time.Hour) // later ones were marked later
 		highlights = append(highlights, domain.Highlight{
 			Key:       fmt.Sprintf("highlight-%02d", i),
 			CreatedAt: at, UpdatedAt: at,
@@ -248,7 +248,21 @@ func seedBookHighlights(store *fixtures.Store) {
 	highlights[0].Note = "Der berühmte Anfang"
 	highlights[1].Chapter = ""
 	highlights[2].Text = strings.Repeat("Donaudampfschifffahrt", 20)
-	store.SeedBookHighlights(fixtures.OwnerID, fixtures.LemmaFlagBookID, "33333333333333333333333333333333", "Fixture Boox", highlights)
+	const digest = "33333333333333333333333333333333"
+	store.SeedBookHighlights(fixtures.OwnerID, fixtures.LemmaFlagBookID, digest, "Fixture Boox", highlights)
+	// Three were tried and none found, for different reasons; the rest wait to be
+	// matched to the Book's text. None is resolved, so the order stays by time.
+	for i, reason := range map[int]domain.HighlightUnresolvedReason{
+		3: domain.HighlightNotFound, 4: domain.HighlightTextEdited, 5: domain.HighlightAmbiguous,
+	} {
+		store.SeedHighlightResolution(fixtures.OwnerID, digest, highlights[i].Key, domain.HighlightResolution{Tried: true, Reason: reason})
+	}
+	// One was found in the sentence "Das Haus sieht gut aus.", over "Haus sieht",
+	// so Book detail offers to study it with both words emphasised.
+	store.SeedHighlightResolution(fixtures.OwnerID, digest, highlights[0].Key, domain.HighlightResolution{
+		Tried: true, Resolved: true, AnalysisRunID: "fixture-lemma-flag-run", CorpusID: "fixture-lemma-flag-corpus",
+		Unit: "fixture-concordance-unit", Span: domain.LookupSpan{Start: 4, End: 14}, Sentences: []int64{3},
+	})
 }
 
 // seedBookLookups gives the lemma-flag fixture Book 22 Lookups from a linked
@@ -338,8 +352,8 @@ const longChapterTitle = "Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfab
 const needsTextDocument = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 
 // seedNeedsTextPosition gives the Previously read fixture Book, which has no
-// text, a Device position and one Lookup tried against it, so Book detail says
-// in both places that it needs its text.
+// text, a Device position and one Lookup and one Highlight tried against it, so
+// Book detail says in each place that it needs its text.
 func seedNeedsTextPosition(store *fixtures.Store) {
 	store.SeedUnlinkedDocument(fixtures.OwnerID, "Palma", domain.KosyncPush{
 		Document: needsTextDocument, Progress: "/body/DocFragment[2]/body/p[1]/text().0", Percentage: 0.64,
@@ -354,6 +368,12 @@ func seedNeedsTextPosition(store *fixtures.Store) {
 	}
 	store.SeedBookLookups(fixtures.OwnerID, "fixture-read-history", needsTextDocument, "Palma", []domain.Lookup{lookup})
 	store.SeedLookupResolution(fixtures.OwnerID, needsTextDocument, lookup.Word, lookup.LookedUpAt, domain.LookupResolution{Tried: true, Reason: domain.LookupNoText})
+	at := time.Now().UTC().Truncate(time.Second).Add(-4 * time.Hour)
+	store.SeedBookHighlights(fixtures.OwnerID, "fixture-read-history", needsTextDocument, "Palma", []domain.Highlight{{
+		Key: "needs-text", CreatedAt: at, UpdatedAt: at, Text: "ein langer Sommer",
+		Pos0: "/body/DocFragment[2]/body/p[1]/text().0", Pos1: "/body/DocFragment[2]/body/p[1]/text().17",
+	}})
+	store.SeedHighlightResolution(fixtures.OwnerID, needsTextDocument, "needs-text", domain.HighlightResolution{Tried: true, Reason: domain.HighlightNoText})
 }
 
 // seedBookReadingTime gives a fixture Book Page visits from a linked Document,

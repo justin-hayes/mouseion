@@ -322,6 +322,59 @@ display only: it never changes Study, Boost, an order or a disposition.
   resolution records the analysis run it was made against, so a Lookup resolved
   against an earlier analysis is not shown as resolved and is tried again.
 
+## Highlights resolve to the sentences they cover
+
+A **Highlight** (see [`devices.md`](devices.md)) is a passage the learner marked
+in KOReader, kept with the xpointers that bound it and its text. Mouseion finds
+each Highlight of a linked, analysed Book in the Book's text and records the
+exact span and every sentence it touches (spec #2896). A Highlight is a signal
+only: it never changes Study, Boost, an order or a disposition. It only lets
+later features ask whether a sentence is highlighted.
+
+- **The unit.** `DocFragment[N]` in `pos0` and `pos1` names the Nth spine item,
+  counted from 1; the unit is the one of the Book's current completed analysis
+  with spine index N-1. Different fragments in the two xpointers mean the
+  Highlight **crosses chapters**, and an xpointer that is not a `DocFragment`
+  location is **not found**. Element paths after the fragment are not walked. A
+  spine item with no unit, or whose unit is left out of Study (front and back
+  matter), is **outside the analysed text**: a Highlight there is never forced
+  onto unrelated text.
+- **The matching rule.** The Highlight's text is looked for in that unit's text
+  alone. Texts compare Unicode-normalised (NFC), with every run of whitespace
+  (line breaks included) as one space, soft hyphens (U+00AD) removed, a
+  typographic apostrophe as a straight one and case kept. This is the rule the
+  Lookups use, which also ignores soft hyphens. Exactly one match gives the
+  span (in code points of the unit's text, the analyzer's own offsets); a text
+  found twice is **ambiguous** and one found nowhere is **not found**, so a
+  guess never picks the wrong place. A Highlight whose text the learner edited
+  on the device is **text edited on the device**: edited text is never matched.
+- **Covered sentences.** A resolved Highlight covers every sentence of the unit
+  whose offsets overlap its span, in order, so a passage over several sentences
+  covers them all and one that starts or ends mid-sentence covers those
+  sentences too. The first is its study sentence. A match with no analysed
+  sentence under it, such as trimmed front matter, is **outside the analysed
+  text**. A table of the covered sentences, indexed by owner, answers "is this
+  sentence highlighted?".
+- **Why a Highlight stays unresolved.** Each records a reason: **no link** (its
+  document is linked to no Book), **no text** (the Book has no acquired text, as
+  a Previously read Book added by its title alone: Book detail says "Needs the
+  Book's text: add it to To Read"), **no analysis**, **crosses chapters**,
+  **outside the analysed text**, **text edited on the device**, **not found** or
+  **ambiguous**. A Highlight that waited for text reads as waiting for the
+  analysis as soon as the Book has its text.
+- **When it runs.** A River job resolves one Book's Highlights, in its own queue
+  and never inside the plugin's request. The write that makes a Highlight
+  resolvable queues the job in its own transaction: storing, editing or
+  deleting Highlights of a linked digest, a push or statistics that link a Book
+  that carries the digest, and the learner linking or resolving an Unlinked or
+  ambiguous document. Starting the server also queues any Book with Highlights
+  still to resolve. Storing a Highlight again clears its previous resolution, so
+  an edited Highlight resolves again to its new sentences. A Highlight is still
+  to resolve when it has no resolution against the Book's current analysis, or
+  its resolution waited for a link, the Book's text or its analysis. The job is
+  idempotent and safe to retry: it stores nothing if the analysis changes while
+  it runs, and a resolution records the analysis run it was made against.
+
 ## Interaction and recovery contract
 
 - Reading has no learner-authored sequence, ranking, forecast, or suggested
