@@ -26,6 +26,15 @@ type PositionSentence struct {
 	Precision PositionPrecision
 }
 
+// PositionPlace is where a report's xpointer lands in the analysed text: the
+// precision, and for an exact one the offset in the unit text and the ordinal of
+// the sentence there. A unit place carries neither.
+type PositionPlace struct {
+	Precision PositionPrecision
+	Offset    int64
+	Ordinal   int64
+}
+
 // SentenceSpan is one analysed sentence of a unit: its ordinal, its text and its
 // code-point offsets in the unit text, the end exclusive.
 type SentenceSpan struct {

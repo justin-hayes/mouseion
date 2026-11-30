@@ -18,6 +18,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/epub"
 )
 
 // Language is the study language every scenario reads and writes.
@@ -78,6 +79,25 @@ type BookSeed struct {
 type BookTextSeed struct {
 	DocumentDigest string
 	Units          []UnitSeed
+	// EPUB, when set, replaces Units: the Book's text is the EPUB's v2
+	// extraction and its bytes are the content revision, so a Device position
+	// can be located in it.
+	EPUB []byte
+}
+
+// Snapshot is the seeded text as an adapter stores it: the full text, the
+// units, and the structure the snapshot records. An EPUB seed is extracted
+// under the v2 contract; the unit seeds are laid out by Extracted.
+func (s BookTextSeed) Snapshot() (string, domain.ExtractedUnits, domain.SnapshotStructure, error) {
+	if s.EPUB == nil {
+		fullText, units := s.Extracted()
+		return fullText, units, domain.SnapshotStructure{}, nil
+	}
+	extraction, err := epub.ExtractV2(s.EPUB)
+	if err != nil {
+		return "", domain.ExtractedUnits{}, domain.SnapshotStructure{}, err
+	}
+	return extraction.Book.FullText, extraction.Book.ExtractedUnits, extraction.Structure, nil
 }
 
 // UnitSeed is one unit of a seeded Book's text. An empty Title is a unit whose
@@ -212,6 +232,13 @@ type PositionStore interface {
 	// domain.ErrLatestPositionNotManual; a Book outside the owner's Reading, or
 	// another owner's, is the adapter's not-found error.
 	WithdrawManualPosition(owner, bookID string) error
+	// ResolvePositionAnchors is the River job's work for the Book: it anchors
+	// every device report that has a chapter and no anchor yet, against the
+	// Book's current analysis. Running it again changes nothing.
+	ResolvePositionAnchors(owner, bookID string) error
+	// PositionAnchorCount is how many position anchors the Book's reports have,
+	// whatever analysis they were made against.
+	PositionAnchorCount(owner, bookID string) (int, error)
 }
 
 // ClassicalStore is the built-in Classical catalog membership surface under
@@ -456,6 +483,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, statisticsPositionScenarios()...)
 	scenarios = append(scenarios, statisticsLinkScenarios()...)
 	scenarios = append(scenarios, readingChapterScenarios()...)
+	scenarios = append(scenarios, positionAnchorScenarios()...)
 	scenarios = append(scenarios, kosyncProgressScenarios()...)
 	scenarios = append(scenarios, documentLinkScenarios()...)
 	scenarios = append(scenarios, unlinkedDocumentScenarios()...)

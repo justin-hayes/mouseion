@@ -26,6 +26,10 @@ type fixturePositionReport struct {
 	// readingDay is the Reading day (YYYY-MM-DD) of a statistics report, empty
 	// for any other.
 	readingDay string
+	// anchor is where the report is anchored in the analysed text, nil until
+	// anchoring ran. It lives and dies with the report, as the Postgres anchor
+	// cascades from it.
+	anchor *fixturePositionAnchor
 }
 
 // RecordManualPosition records the learner's own Position report for a Book in

@@ -336,3 +336,22 @@ func pathDir(name string) string {
 	return "."
 }
 
+// PlacePosition is LocatePosition followed by the choice of the unit's sentence
+// at the located offset. A position that is not exact, a unit with no sentences
+// and a revision that cannot be read as an EPUB at all each keep unit precision,
+// so one unreadable file never keeps its reports from anchoring to a chapter.
+func PlacePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error) {
+	unit := domain.PositionPlace{Precision: domain.PositionPrecisionUnit}
+	location, err := LocatePosition(data, spineIndex, xpointer, contract, unitText)
+	if errors.Is(err, ErrInvalidEPUB) {
+		return unit, nil
+	}
+	if err != nil || location.Precision != domain.PositionPrecisionExact {
+		return unit, err
+	}
+	sentence, found := domain.ChooseSentence(sentences, int64(location.Offset))
+	if !found {
+		return unit, nil
+	}
+	return domain.PositionPlace{Precision: domain.PositionPrecisionExact, Offset: int64(location.Offset), Ordinal: sentence.Ordinal}, nil
+}
