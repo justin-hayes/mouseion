@@ -64,7 +64,7 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	if query.Prefix == "paging" {
 		return fixtureVocabularyBrowsePaging(page), nil
 	}
-	page.Total, page.InventoryTotal, page.ScopedInventoryTotal, page.Rows = fixtureVocabularyBrowseFilteredRows(fixtureVocabularyBrowseRows(), query)
+	page.Total, page.InventoryTotal, page.ScopedInventoryTotal, page.Rows = fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, fixtureVocabularyBrowseRows()), query)
 	lastPage := max(1, int((page.Total+24)/25))
 	if page.Page > lastPage {
 		page.Page = lastPage

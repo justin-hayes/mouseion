@@ -85,8 +85,12 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)
 		view.Words, status = &words, wordsStatus
 	}
+	csrf := h.csrf(w, r)
+	if view.Words != nil {
+		view.Words.CSRF = csrf
+	}
 	query := r.URL.Query()
-	renderStatus(w, r, status, BookDetailPage(owner, h.csrf(w, r), view, query.Get("message"), query.Get("error")))
+	renderStatus(w, r, status, BookDetailPage(owner, csrf, view, query.Get("message"), query.Get("error")))
 }
 
 // bookDetailWordKeys are the word-list state a retired working-desk address

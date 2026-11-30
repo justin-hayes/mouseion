@@ -103,8 +103,9 @@ templ BookBoosts(view bookDetailView, csrf string) {
 	}
 }
 
-// BookWords is the read-only list of a Book's words with their Study state. It
-// holds no form that changes anything: fixes start from a Wrong-word report.
+// BookWords is the list of a Book's words with their Study state. Its only edit
+// is Restore on a Discarded word (ADR 0146 §8); other fixes start from a
+// Wrong-word report.
 templ BookWords(view bookWordsView) {
 	<section id="vocabulary-workflow" class="reading-browse" aria-labelledby="reading-browse-heading" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 		<h2 id="reading-browse-heading">Words</h2>
@@ -201,7 +202,7 @@ templ bookWordsResults(view bookWordsView) {
 								if row.LookedUpCount > 0 {
 									<small data-looked-up>{ fmt.Sprintf("looked up %d×", row.LookedUpCount) }</small>
 								}
-							</th><td><code>{ row.UPOS }</code></td><td>{ vocabularyBrowseOccurrenceCounts(row.VocabularyBrowseRow) }</td><td data-study-state>{ string(row.State) }</td></tr>
+							</th><td><code>{ row.UPOS }</code></td><td>{ vocabularyBrowseOccurrenceCounts(row.VocabularyBrowseRow) }</td><td data-study-state>{ string(row.State) }@bookWordRestore(view, row)</td></tr>
 						}
 						</tbody>
 					}
@@ -249,4 +250,18 @@ func bookDetailLanguageText(book domain.MyBook) string {
 		return "not chosen"
 	}
 	return book.Book.LanguageTag
+}
+
+// bookWordRestore is the Restore control of a Discarded word, the only
+// vocabulary edit on Book detail (ADR 0146 §8). It posts to the same route as
+// the Corpus page's Restore and names the word.
+templ bookWordRestore(view bookWordsView, row bookWordRow) {
+	if row.State == bookWordDiscarded && row.DiscardID != "" {
+		<form class="book-word-restore" method="post" action={ templ.SafeURL("/study/discards/" + row.DiscardID + "/restore") }>
+			<input type="hidden" name="csrf_token" value={ view.CSRF }/>
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="return_to" value={ bookDetailURL(view.BookID) }/>
+			<button class="button button--outline" type="submit" aria-label={ view.restoreLabel(row.VocabularyBrowseRow) }>Restore</button>
+		</form>
+	}
 }

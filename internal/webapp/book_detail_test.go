@@ -16,10 +16,11 @@ func TestBookWordStateNamesTheStoreStudyState(t *testing.T) {
 	assert.Equal(t, bookWordMature, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMature}))
 	assert.Equal(t, bookWordInStudy, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyInStudy}))
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyNotIntroduced}))
+	assert.Equal(t, bookWordDiscarded, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyDiscarded}))
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{}))
 }
 
-func TestBookDetailListsWordsByStudyStateAndOffersNoWordEdits(t *testing.T) {
+func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
@@ -36,7 +37,7 @@ func TestBookDetailListsWordsByStudyStateAndOffersNoWordEdits(t *testing.T) {
 	}
 	_, list, found := strings.Cut(body, `id="vocabulary-workflow"`)
 	require.True(t, found)
-	assert.Equal(t, 1, strings.Count(list, "<form"), "the word list holds only its GET search form")
+	assert.Equal(t, 1, strings.Count(list, "<form"), "the word list holds only its GET search form while nothing is discarded")
 	assert.NotContains(t, list, `method="post"`)
 }
 
