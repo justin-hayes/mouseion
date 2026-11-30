@@ -31,8 +31,8 @@
 --   * every other catalog-entry alias: not urn:uuid:<uuid>, or not in the
 --     source_identifier namespace, since no push could ever match it.
 -- A Book that already has the Calibre book alias for its UUID is left as it is
--- and not reported, even when another Book names the same UUID (that other
--- Book is then reported as skipped). A rerun inserts nothing; it reports the
+-- and not reported; every other Book naming that UUID is reported as "belongs
+-- to another Book", before the ambiguity count applies, as a push would decide. A rerun inserts nothing; it reports the
 -- skipped aliases again.
 --
 -- Ownership: Justin (the operator) runs it with the release and watches the
@@ -50,18 +50,23 @@
 -- Idempotent and safe to retry. Idempotent: a UUID whose Book already has the
 -- alias is not selected, so a second run inserts nothing and changes nothing.
 -- Retry-safe: it is one DO block in one transaction, so a failed run leaves no
--- partial rows, and re-running recovers.
+-- partial rows. golang-migrate, however, marks the version dirty when a
+-- migration fails and refuses to start until it is cleared: fix the cause,
+-- force the version back to 104 (migrate force 104), and restart so this
+-- migration runs again.
 --
--- Recovery from a bad run: delete the Calibre book aliases that have no push
--- provenance, then re-run if wanted. A push always writes provenance in the
--- same transaction as its alias, so such an alias can only come from this
--- migration:
+-- Recovery from a bad run: delete every Calibre book alias that has no push
+-- provenance, then re-run if wanted. A push writes provenance in the same
+-- transaction as its alias, so today the only such aliases are this
+-- migration's (and any Calibre book alias a Book held without being pushed,
+-- which no code path creates):
 --   DELETE FROM public.book_aliases a
 --    WHERE a.alias_type = 'calibre_book'
 --      AND NOT EXISTS (SELECT 1 FROM public.book_push_provenance p
 --                       WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id);
--- The down migration is exactly that. It also removes a push-made alias if its
--- provenance row were ever missing, which should not happen. It restores the
+-- The down migration is exactly that: it deletes every calibre_book alias
+-- without push provenance, including one that was not made by this migration
+-- should such a row ever exist. It restores the
 -- previous state only until a Book is pushed, or until #3011's migration has
 -- deleted the catalog-entry aliases (the alias would then be the Book's only
 -- identity): forward-only in production (ADR 0038, ADR 0070).
@@ -74,6 +79,7 @@ DECLARE
     skipped_total bigint := 0;
 BEGIN
     DROP TABLE IF EXISTS pg_temp.calibre_alias_catalogue;
+    DROP TABLE IF EXISTS pg_temp.calibre_alias_facts;
     DROP TABLE IF EXISTS pg_temp.calibre_alias_targets;
     DROP TABLE IF EXISTS pg_temp.calibre_alias_skipped;
 
@@ -87,28 +93,35 @@ BEGIN
       FROM public.book_aliases a
      WHERE a.alias_type = 'catalog_entry';
 
-    -- Each skipped alias with its reason.
+    -- Per owner and UUID, once: how many Books name it and which Books already
+    -- hold its Calibre book alias.
+    CREATE TEMPORARY TABLE calibre_alias_facts ON COMMIT DROP AS
+    SELECT n.owner_id, n.uuid, n.namers,
+           COALESCE((SELECT array_agg(DISTINCT x.book_id) FROM public.book_aliases x
+                      WHERE x.owner_id = n.owner_id AND x.value = n.uuid
+                        AND (x.alias_type = 'calibre_book' OR (x.namespace = 'calibre_uuid' AND x.connection_id IS NULL))),
+                    '{}') AS holders
+      FROM (SELECT owner_id, uuid, count(DISTINCT book_id) AS namers
+              FROM calibre_alias_catalogue
+             WHERE uuid IS NOT NULL
+             GROUP BY owner_id, uuid) n;
+
+    -- Each skipped alias with its reason, as a push would decide it: a Book
+    -- that holds the alias is left as it is and not reported; another Book
+    -- naming a held UUID is reported as belonging elsewhere, before the
+    -- ambiguity count applies.
     CREATE TEMPORARY TABLE calibre_alias_skipped ON COMMIT DROP AS
-    SELECT c.owner_id, c.book_id, c.alias_type, c.namespace, c.value,
-           CASE
-               WHEN c.uuid IS NULL THEN 'not urn:uuid:<uuid>'
-               WHEN (SELECT count(DISTINCT o.book_id) FROM calibre_alias_catalogue o
-                      WHERE o.owner_id = c.owner_id AND o.uuid = c.uuid
-                        AND NOT EXISTS (SELECT 1 FROM public.book_aliases h
-                                         WHERE h.owner_id = o.owner_id AND h.book_id = o.book_id
-                                           AND h.alias_type = 'calibre_book' AND h.value = o.uuid)) > 1 THEN 'UUID names more than one Book'
-               ELSE 'Calibre book alias belongs to another Book'
-           END AS reason
-      FROM calibre_alias_catalogue c
-     WHERE c.uuid IS NULL
-        OR (SELECT count(DISTINCT o.book_id) FROM calibre_alias_catalogue o
-             WHERE o.owner_id = c.owner_id AND o.uuid = c.uuid
-               AND NOT EXISTS (SELECT 1 FROM public.book_aliases h
-                                WHERE h.owner_id = o.owner_id AND h.book_id = o.book_id
-                                  AND h.alias_type = 'calibre_book' AND h.value = o.uuid)) > 1
-        OR EXISTS (SELECT 1 FROM public.book_aliases x
-                    WHERE x.owner_id = c.owner_id AND x.book_id <> c.book_id AND x.value = c.uuid
-                      AND (x.alias_type = 'calibre_book' OR (x.namespace = 'calibre_uuid' AND x.connection_id IS NULL)));
+    SELECT r.owner_id, r.book_id, r.alias_type, r.namespace, r.value, r.reason
+      FROM (SELECT c.owner_id, c.book_id, c.alias_type, c.namespace, c.value,
+                   CASE
+                       WHEN c.uuid IS NULL THEN 'not urn:uuid:<uuid>'
+                       WHEN c.book_id = ANY (f.holders) THEN NULL
+                       WHEN cardinality(f.holders) > 0 THEN 'Calibre book alias belongs to another Book'
+                       WHEN f.namers > 1 THEN 'UUID names more than one Book'
+                   END AS reason
+              FROM calibre_alias_catalogue c
+              LEFT JOIN calibre_alias_facts f ON f.owner_id = c.owner_id AND f.uuid = c.uuid) r
+     WHERE r.reason IS NOT NULL;
 
     -- The population: one row per Book and UUID that is not skipped and does
     -- not have the alias yet.
