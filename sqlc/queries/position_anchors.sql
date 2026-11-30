@@ -15,14 +15,14 @@ SELECT COALESCE(rev.document_digest, '')::text AS document_digest, rev.content, 
 
 -- name: ListBookReportsToAnchor :many
 -- The Book's progress_sync reports for the current content revision that have
--- no anchor, oldest first.
+-- no anchor or an anchor from an earlier analysis, oldest first.
 SELECT r.id, r.document_digest::text AS document_digest, r.progress::text AS progress
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
   JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
                                  AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
- WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND a.report_id IS NULL
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
  ORDER BY r.id;
 
 -- name: CountBookReportsToAnchor :one
@@ -34,7 +34,7 @@ SELECT count(r.id)::bigint AS pending, COALESCE(max(r.id), 0)::bigint AS latest,
   JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
                                  AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
- WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND a.report_id IS NULL;
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id);
 
 -- name: ListBooksWithReportsToAnchor :many
 -- Every Book with reports awaiting an anchor, for the catch-up at startup.
@@ -45,7 +45,7 @@ SELECT ca.owner_id::text AS owner_id, ca.book_id::text AS book_id, count(r.id)::
   JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
                                  AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
- WHERE a.report_id IS NULL
+ WHERE (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
  GROUP BY ca.owner_id, ca.book_id, ca.analysis_run_id
  ORDER BY ca.owner_id, ca.book_id;
 
@@ -67,13 +67,21 @@ SELECT sentence_ordinal, sentence_text, start_offset, end_offset
 
 -- name: PutPositionAnchor :execrows
 -- Anchors a report of the owner's Book. A report that no longer exists, as a
--- thinned one does not, stores nothing; one already anchored keeps its anchor.
+-- thinned one does not, stores nothing; one already anchored keeps its anchor
+-- unless that is from another analysis run, which the new one replaces. An anchor
+-- for a run that is no longer the Book's current one is not stored, so a slow job
+-- never overwrites a newer anchor.
 INSERT INTO reading_position_anchors (report_id, owner_id, analysis_run_id, corpus_id, unit_id, unit_offset, sentence_ordinal, precision, resolved_at)
 SELECT r.id, r.owner_id, sqlc.arg('analysis_run')::uuid, sqlc.arg('corpus')::uuid, sqlc.arg('unit'),
        sqlc.narg('unit_offset')::bigint, sqlc.narg('sentence_ordinal')::bigint, sqlc.arg('precision')::text, sqlc.arg('resolved_at')::timestamptz
   FROM reading_position_reports r
  WHERE r.id = sqlc.arg('report')::bigint AND r.owner_id = sqlc.arg('owner')::uuid AND r.book_id = sqlc.arg('book')::uuid
-ON CONFLICT (report_id) DO NOTHING;
+   AND EXISTS (SELECT 1 FROM book_current_analyses p WHERE p.owner_id = r.owner_id AND p.book_id = r.book_id AND p.analysis_run_id = sqlc.arg('analysis_run')::uuid)
+ON CONFLICT (report_id) DO UPDATE
+   SET analysis_run_id = excluded.analysis_run_id, corpus_id = excluded.corpus_id, unit_id = excluded.unit_id,
+       unit_offset = excluded.unit_offset, sentence_ordinal = excluded.sentence_ordinal,
+       precision = excluded.precision, resolved_at = excluded.resolved_at
+ WHERE reading_position_anchors.analysis_run_id <> excluded.analysis_run_id;
 
 -- name: GetLatestReportSentence :one
 -- The sentence the Book's latest Position report is anchored to, when its

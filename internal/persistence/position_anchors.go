@@ -14,7 +14,8 @@ import (
 )
 
 // ResolveBookPositionAnchors anchors every progress_sync Position report of the
-// Book that has a unit anchor from its chapter and no position anchor yet, to the
+// Book that has a unit anchor from its chapter and no position anchor yet, or one from
+// an earlier analysis (which it replaces), to the
 // sentence of the Book's current analysis its xpointer falls in. A report whose
 // xpointer is matched to a character exactly gets the sentence there; any other
 // report that names a unit keeps that unit alone. A report that anchors to no

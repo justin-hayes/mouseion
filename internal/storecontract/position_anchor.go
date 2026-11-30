@@ -140,7 +140,24 @@ func positionAnchorScenarios() []Scenario {
 
 			h.Seeds().SeedBookAnalysis(t, owner, bookID)
 
-			assert.Nil(t, requireChapterPosition(t, h, bookID).Sentence)
+			stale := requireChapterPosition(t, h, bookID)
+			assert.Nil(t, stale.Sentence)
+			assert.NotNil(t, stale.Chapter, "only the chapter is shown until the anchor is resolved again")
+		},
+	}, {
+		Name: "resolving again after the Book is analysed again quotes the sentence of the new analysis",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID := seedProbeBook(t, h)
+			first := anchoredPosition(t, h, bookID, probeStop)
+			h.Seeds().SeedBookAnalysis(t, owner, bookID)
+
+			require.NoError(t, h.Positions().ResolvePositionAnchors(owner, bookID))
+
+			second := requireChapterPosition(t, h, bookID)
+			require.NotNil(t, second.Sentence)
+			assert.Equal(t, first.Sentence, second.Sentence)
+			requireAnchorCount(t, h, bookID, 1)
 		},
 	}}
 }
