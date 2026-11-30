@@ -314,7 +314,8 @@ type Querier interface {
 	// insertion winning a tie.
 	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
 	// The sentence the Book's latest Position report is anchored to, when its
-	// anchor is for the Book's current analysis and was placed exactly.
+	// anchor is for the Book's current analysis and names a sentence (any
+	// precision but unit).
 	GetLatestReportSentence(ctx context.Context, arg GetLatestReportSentenceParams) (GetLatestReportSentenceRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)

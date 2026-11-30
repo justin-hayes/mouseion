@@ -106,7 +106,7 @@ SELECT s.sentence_ordinal, s.sentence_text, a.precision
                                    AND ca.analysis_run_id = a.analysis_run_id AND ca.corpus_id = a.corpus_id
   JOIN corpus_sentences s ON s.owner_id = a.owner_id AND s.analysis_run_id = a.analysis_run_id
                          AND s.corpus_id = a.corpus_id AND s.unit_id = a.unit_id AND s.sentence_ordinal = a.sentence_ordinal
- WHERE a.precision = 'exact'
+ WHERE a.precision <> 'unit'
 `
 
 type GetLatestReportSentenceParams struct {
@@ -121,7 +121,8 @@ type GetLatestReportSentenceRow struct {
 }
 
 // The sentence the Book's latest Position report is anchored to, when its
-// anchor is for the Book's current analysis and was placed exactly.
+// anchor is for the Book's current analysis and names a sentence (any
+// precision but unit).
 func (q *Queries) GetLatestReportSentence(ctx context.Context, arg GetLatestReportSentenceParams) (GetLatestReportSentenceRow, error) {
 	row := q.db.QueryRow(ctx, getLatestReportSentence, arg.Owner, arg.Book)
 	var i GetLatestReportSentenceRow

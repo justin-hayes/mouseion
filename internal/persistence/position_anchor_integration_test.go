@@ -95,6 +95,18 @@ func TestAPushQueuesTheAnchoringAndTheJobThenQuotesTheSentenceOnBookDetail(t *te
 	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
 }
 
+func TestAFallbackPositionQuotesTheSentenceWithItsPrecision(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, "/body/DocFragment[2]/body/p[3]/blink/text().0", f.at)
+
+	f.work(t, f.owner, f.book)
+
+	sentence := f.sentence(t)
+	require.NotNil(t, sentence, "an element anchor names a sentence too")
+	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+	assert.Equal(t, domain.PositionPrecisionElement, sentence.Precision)
+}
+
 func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)

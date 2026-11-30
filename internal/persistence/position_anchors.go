@@ -16,8 +16,9 @@ import (
 // ResolveBookPositionAnchors anchors every progress_sync Position report of the
 // Book that has a unit anchor from its chapter and no position anchor yet, to the
 // sentence of the Book's current analysis its xpointer falls in. A report whose
-// xpointer is matched to a character exactly gets the sentence there; any other
-// report that names a unit keeps that unit alone. A report that anchors to no
+// xpointer is matched to a character (exact or unwrapped), or to the start of an
+// element of its path, gets the sentence there; any other report that names a
+// unit keeps that unit alone. A report that anchors to no
 // unit, as one for another file or a non-linear item, is left without an anchor.
 // Anchoring twice changes nothing, so a retry after a failure repeats only what
 // was not stored; and when the Book's analysis changes while it runs, it stores
@@ -61,7 +62,7 @@ func storeAnchorsIfCurrent(ctx context.Context, q *sqlcgen.Queries, owner, bookI
 }
 
 // PositionPlacer places an xpointer in a unit's text: the offset and sentence for
-// an exact one, or the unit alone. epub.PlacePosition is the production one; the
+// a matched one, or the unit alone. epub.PlacePosition is the production one; the
 // persistence package cannot import epub, whose tests import it.
 type PositionPlacer func(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error)
 
