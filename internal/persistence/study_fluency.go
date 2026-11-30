@@ -14,8 +14,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// GetStudyProgress returns one word's Study progress, ErrNotFound when the
-// owner has none with that ID.
+// GetStudyProgress returns one word's Study progress, with whether it is held,
+// ErrNotFound when the owner has none with that ID.
 func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error) {
 	if !validUUID(id) {
 		return domain.StudyProgress{}, ErrNotFound
@@ -27,7 +27,17 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 	if err != nil {
 		return domain.StudyProgress{}, fmt.Errorf("get study progress: %w", err)
 	}
-	return studyProgressFromRow(row), nil
+	item := studyProgressFromRow(row)
+	// Held is read here so a Fluency job queued before a discard or a
+	// Wrong-word report prepares nothing for the item (ADR 0146 §5).
+	held, err := sqlcgen.New(s.pool).IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
+		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS, LexicalDiscriminator: item.LexicalDiscriminator,
+	})
+	if err != nil {
+		return domain.StudyProgress{}, fmt.Errorf("check study hold: %w", err)
+	}
+	item.Held = held
+	return item, nil
 }
 
 // ListStudyFluencyContexts returns every Fluency context of the learner's

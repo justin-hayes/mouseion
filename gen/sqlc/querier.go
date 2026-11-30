@@ -502,9 +502,9 @@ type Querier interface {
 	// Book's current analysis: the question features built on Highlights ask. A
 	// Highlight resolved against another analysis covers nothing.
 	IsSentenceHighlighted(ctx context.Context, arg IsSentenceHighlightedParams) (bool, error)
-	// Whether the word is held by an open Wrong-word report or discarded (ADR 0146
+	// Whether the Word or Idiom is held by an open Wrong-word report or discarded (ADR 0146
 	// §5), for the grade that must not land on a held word.
-	IsStudyWordHeld(ctx context.Context, arg IsStudyWordHeldParams) (bool, error)
+	IsStudyItemHeld(ctx context.Context, arg IsStudyItemHeldParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
