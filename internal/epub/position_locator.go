@@ -14,8 +14,9 @@ import (
 )
 
 // PositionLocation is where a KOReader xpointer falls in a unit's text: a
-// code-point offset into the unit text with exact precision, or unit precision
-// with no offset when the xpointer cannot be matched to a character.
+// code-point offset into the unit text with the precision it was matched at
+// (exact, unwrapped or element), or unit precision with no offset when nothing
+// of the xpointer's path is in the document.
 type PositionLocation struct {
 	Offset    int
 	Precision domain.PositionPrecision
@@ -32,11 +33,13 @@ var unitLocation = PositionLocation{Precision: domain.PositionPrecisionUnit}
 // counted. unitText is the stored text of the unit; it guards against an
 // extractor that has drifted from the one that wrote the snapshot.
 //
-// Anything it cannot place exactly is unit precision with no error: a contract
-// version it cannot reproduce, a malformed xpointer, an xpointer that names an
-// element rather than a character, a path the document does not have, a spine
-// item with no unit, or a re-walk that does not reproduce unitText. An error is
-// returned only when the revision cannot be read as an EPUB.
+// A path that does not match exactly falls back in steps: without the
+// wrapper elements crengine adds (unwrapped), then to the start of the text of
+// the deepest element of the path the document has (element). Anything else is
+// unit precision with no error: a contract version it cannot reproduce, a
+// malformed xpointer, a path with no element in the document, a spine item with
+// no unit, or a re-walk that does not reproduce unitText. An error is returned
+// only when the revision cannot be read as an EPUB.
 func LocatePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (PositionLocation, error) {
 	if contract != domain.ExtractedUnitsSchemaVersionV2 {
 		return unitLocation, nil
@@ -213,25 +216,105 @@ func walkSpineDocument(document []byte) (spineWalk, error) {
 	return spineWalk{root: root, groups: extractor.groups, trace: extractor.trace}, nil
 }
 
-// locate resolves the path and offset to a unit offset, or unit precision.
+// crengineWrappers are the elements crengine puts into its own tree around
+// content, which the XHTML does not have.
+var crengineWrappers = map[string]bool{"autoboxing": true, "floatbox": true, "inlinebox": true, "rubybox": true, "pseudoelem": true}
+
+// locate places the path and offset in the unit text, by the first of these
+// that matches: the exact path (exact); the path without crengine's wrapper
+// elements (unwrapped); the deepest element of the path that the document has,
+// at the start of its text (element). It is unit precision when none does.
 func (w spineWalk) locate(target xpointerPath) PositionLocation {
-	if target.offset < 0 || len(target.steps) < 2 || target.steps[len(target.steps)-1].name != "text()" {
-		return unitLocation // an element, or no character: the fallbacks' business
-	}
-	node := w.root
-	if node = child(node, xpointerStep{name: "html", index: 1}); node == nil {
+	if len(target.steps) == 0 {
 		return unitLocation
 	}
-	for _, step := range target.steps[:len(target.steps)-1] {
-		if node = child(node, step); node == nil {
-			return unitLocation
+	if location := w.locateSteps(target.steps, target.offset); location.Precision == domain.PositionPrecisionExact {
+		return location
+	}
+	unwrapped := make([]xpointerStep, 0, len(target.steps))
+	for _, step := range target.steps {
+		if !crengineWrappers[step.name] {
+			unwrapped = append(unwrapped, step)
 		}
 	}
-	text := textChild(node, target.steps[len(target.steps)-1])
+	if len(unwrapped) != len(target.steps) {
+		if location := w.locateSteps(unwrapped, target.offset); location.Precision == domain.PositionPrecisionExact {
+			location.Precision = domain.PositionPrecisionUnwrapped
+			return location
+		}
+	}
+	return w.locateElement(unwrapped)
+}
+
+// locateSteps is the character the steps and offset name, or unit precision.
+func (w spineWalk) locateSteps(steps []xpointerStep, offset int) PositionLocation {
+	if offset < 0 || len(steps) < 2 || steps[len(steps)-1].name != "text()" {
+		return unitLocation // an element, or no character
+	}
+	chain := w.elementChain(steps[:len(steps)-1])
+	if len(chain) != len(steps) { // the html node and one per step
+		return unitLocation
+	}
+	text := textChild(chain[len(chain)-1], steps[len(steps)-1])
 	if text == nil {
 		return unitLocation
 	}
-	return w.locateCharacter(text, target.offset)
+	return w.locateCharacter(text, offset)
+}
+
+// elementChain is the html node and the nodes the leading element steps name,
+// stopping at the first step the document does not have or at a text() step.
+func (w spineWalk) elementChain(steps []xpointerStep) []*domNode {
+	node := child(w.root, xpointerStep{name: "html", index: 1})
+	if node == nil {
+		return nil
+	}
+	chain := []*domNode{node}
+	for _, step := range steps {
+		if step.name == "text()" {
+			break
+		}
+		if node = child(node, step); node == nil {
+			break
+		}
+		chain = append(chain, node)
+	}
+	return chain
+}
+
+// locateElement is the start of the text of the deepest element of the path the
+// document has. An element's text starts at the first character any text node
+// below it emits, so a div whose first child is a paragraph starts where that
+// paragraph does; an element with no text at all gives way to its parent. The
+// html element alone is no place.
+func (w spineWalk) locateElement(steps []xpointerStep) PositionLocation {
+	chain := w.elementChain(steps)
+	for i := len(chain) - 1; i >= 1; i-- {
+		if offset, ok := w.firstCharacter(chain[i]); ok {
+			return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
+		}
+	}
+	return unitLocation
+}
+
+// firstCharacter is where the first text node below node that the extractor
+// kept puts its first character.
+func (w spineWalk) firstCharacter(node *domNode) (int, bool) {
+	for _, kid := range node.children {
+		if kid.name == "" {
+			if whitespaceOnly(kid.text) {
+				continue
+			}
+			if location := w.locateCharacter(kid, 0); location.Precision == domain.PositionPrecisionExact {
+				return location.Offset, true
+			}
+			continue
+		}
+		if offset, ok := w.firstCharacter(kid); ok {
+			return offset, true
+		}
+	}
+	return 0, false
 }
 
 // child is the element child the step names. An omitted index is only valid for
@@ -331,7 +414,7 @@ func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
 }
 
 // PlacePosition is LocatePosition followed by the choice of the unit's sentence
-// at the located offset. A position that is not exact, a unit with no sentences
+// at the located offset. A position placed at unit precision, a unit with no sentences
 // and a revision that cannot be read as an EPUB at all each keep unit precision,
 // so one unreadable file never keeps its reports from anchoring to a chapter.
 func PlacePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error) {
@@ -340,12 +423,12 @@ func PlacePosition(data []byte, spineIndex uint64, xpointer string, contract int
 	if errors.Is(err, ErrInvalidEPUB) {
 		return unit, nil
 	}
-	if err != nil || location.Precision != domain.PositionPrecisionExact {
+	if err != nil || location.Precision == domain.PositionPrecisionUnit {
 		return unit, err
 	}
 	sentence, found := domain.ChooseSentence(sentences, int64(location.Offset))
 	if !found {
 		return unit, nil
 	}
-	return domain.PositionPlace{Precision: domain.PositionPrecisionExact, Offset: int64(location.Offset), Ordinal: sentence.Ordinal}, nil
+	return domain.PositionPlace{Precision: location.Precision, Offset: int64(location.Offset), Ordinal: sentence.Ordinal}, nil
 }

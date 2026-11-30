@@ -33,7 +33,7 @@ func (s *Store) SeedBookContent(owner, bookID string, content []byte, contract i
 // ResolveBookPositionAnchors anchors the Book's device reports that have a
 // chapter and no anchor, as the River job does against the Postgres store: to
 // the sentence of the Book's current analysis at the report's xpointer when it
-// is matched exactly, otherwise to the chapter alone. Each unit is one sentence,
+// is matched (exact, unwrapped or element), otherwise to the chapter alone. Each unit is one sentence,
 // as the contract analysis models it. Running it again changes nothing.
 func (s *Store) ResolveBookPositionAnchors(_ context.Context, owner, bookID string) error {
 	s.mu.Lock()
