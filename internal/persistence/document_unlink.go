@@ -28,7 +28,7 @@ func (s *PostgresStore) ListConfirmedDocumentLinks(ctx context.Context, owner st
 
 // UnlinkDocument deletes the owner's confirmed link of the digest to the Book
 // and the Book's progress_sync and statistics reports of that digest, and returns the digest's
-// Lookups to unresolved; it changes nothing else. An
+// Lookups and Highlights to unresolved; it changes nothing else. An
 // automatic link, an unknown link and another owner's link are ErrNotFound.
 func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, digest string) (err error) {
 	if !validUUID(bookID) {
@@ -59,6 +59,10 @@ func (s *PostgresStore) UnlinkDocument(ctx context.Context, owner, bookID, diges
 	// The Lookups stay under the digest, but no longer resolve against this
 	// Book: clearing them with the link leaves no window where a mark shows.
 	if err := q.ClearDocumentLookupResolutions(ctx, sqlcgen.ClearDocumentLookupResolutionsParams{Owner: owner, Document: digest}); err != nil {
+		return err
+	}
+	// The same for the digest's Highlights and the sentences they cover.
+	if err := q.ClearDocumentHighlightResolutions(ctx, sqlcgen.ClearDocumentHighlightResolutionsParams{Owner: owner, Document: digest}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
