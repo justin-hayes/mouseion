@@ -380,6 +380,9 @@ func readyStudyWord(t *testing.T, store StudyStore, owner string, identity domai
 	require.True(t, created)
 	content := studyReadyContent()
 	content.TargetWord = identity.CanonicalLemma
+	if identity.IsIdiom() {
+		content.MatchedTokenOrdinals = []int{2}
+	}
 	require.NoError(t, store.RecordStudyMaterialReady(owner, id, content))
 	return id
 }

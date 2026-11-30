@@ -298,5 +298,63 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Len(t, stored, 1)
 		}},
+		{Name: "an Idiom is discarded by its headword, apart from a word spelled like it", Run: func(t *testing.T, h Harness) {
+			owner, discards, progress := h.Seeds().Owner(), h.StudyDiscards(), h.StudyProgress()
+			idiom := introducedStudyWord(t, h, owner, domain.IdiomItem(Language, "haus"))
+			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(idiom))
+			require.NoError(t, err)
+			assert.True(t, discard.IsIdiom())
+			assert.Equal(t, idiom.StudyItem, discard.StudyItem)
+			assert.True(t, discard.RemovedProgress(), "an Idiom never graded leaves its batch")
+			listed, err := progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.Equal(t, word.ID, listed[0].ID, "the word of the same spelling stays in study")
+			assert.False(t, listed[0].Held, "discarding an Idiom does not hold a word")
+
+			// Undo puts the Idiom back into its batch beside the word.
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			listed, err = progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 2)
+			idiom = listed[0]
+			if !idiom.IsIdiom() {
+				idiom = listed[1]
+			}
+			require.True(t, idiom.IsIdiom())
+			assert.False(t, idiom.Held)
+		}},
+		{Name: "a discarded Idiom in study is held and Restore moves its due time later", Run: func(t *testing.T, h Harness) {
+			owner, discards, progress := h.Seeds().Owner(), h.StudyDiscards(), h.StudyProgress()
+			idiom := gradedStudyWord(t, h, owner, domain.IdiomItem(Language, "haus"))
+			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(idiom))
+			require.NoError(t, err)
+			assert.False(t, discard.RemovedProgress())
+
+			listed, err := progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 2)
+			for _, item := range listed {
+				assert.Equal(t, item.ID == idiom.ID, item.Held, "only the Idiom is held")
+			}
+			_, err = progress.TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: idiom.StudyItem, MaterialID: idiom.MaterialID}})
+			require.ErrorIs(t, err, domain.ErrNotFound, "a discarded Idiom is not introduced")
+
+			require.NoError(t, discards.RestoreStudyDiscard(owner, discard.ID, discard.DiscardedAt.Add(30*time.Hour)))
+			listed, err = progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 2)
+			for _, item := range listed {
+				assert.False(t, item.Held)
+				want := word.Memory.Due
+				if item.ID == idiom.ID {
+					want = idiom.Memory.Due.Add(30 * time.Hour)
+				}
+				assert.True(t, want.Equal(item.Memory.Due), "due %v, want %v", item.Memory.Due, want)
+			}
+		}},
 	}
 }

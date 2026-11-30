@@ -269,3 +269,20 @@ func TestCoverageLeavesDiscardedWordsOutOfTheTotal(t *testing.T) {
 	assert.Equal(t, int64(200), got.AnalyzableTokenCount, "restoring puts the tokens back")
 	assert.Equal(t, int64(120), got.MatureTokenCount)
 }
+
+func TestCoverageIgnoresADiscardedIdiom(t *testing.T) {
+	statistics := &domain.AnalysisStatistics{AnalyzableTokenCount: 10, DistinctLemmaCount: 1}
+	store := &memoryStore{
+		input: domain.AnalysisCorpusVocabulary{Statistics: statistics, Lemmas: []domain.LemmaOccurrence{
+			{Language: "de", CanonicalLemma: "Bank", UPOS: "NOUN", OccurrenceCount: 10},
+		}},
+		// Idioms do not count toward coverage, so discarding one, even a headword
+		// spelled like a word's lemma, takes nothing out of the Book.
+		discards: []domain.StudyDiscard{{OwnerID: "alice", StudyItem: domain.IdiomItem("de", "Bank")}},
+	}
+	got, err := NewService(store).Coverage(context.Background(), "alice", "corpus")
+	require.NoError(t, err)
+	assert.Equal(t, int64(10), got.AnalyzableTokenCount)
+	assert.Equal(t, int64(10), got.UnknownTokenCount)
+	assert.Equal(t, int64(1), got.UnknownLemmaCount)
+}
