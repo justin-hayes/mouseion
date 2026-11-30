@@ -5,12 +5,14 @@
 -- name: ListBookHighlightsToResolve :many
 -- The Book's Highlights that are pending (the highlights_to_resolve view): none
 -- yet, stale, or waiting for a link, the text or an analysis that may have
--- arrived.
+-- arrived. The rows are locked, so an edit that arrives while the job runs
+-- waits for it and then clears what the job stored, never the other way round.
 SELECT h.id::text AS id, h.pos0, h.pos1, h.text, h.text_edited
   FROM highlights_to_resolve p
   JOIN highlights h ON h.id = p.highlight_id
  WHERE p.owner_id = sqlc.arg('owner')::uuid AND p.book_id = sqlc.arg('book')::uuid
- ORDER BY h.id;
+ ORDER BY h.id
+   FOR UPDATE OF h;
 
 -- name: ListSnapshotUnitsForHighlights :many
 -- The units of the extracted snapshot with their spine position and whether

@@ -143,6 +143,7 @@ SELECT h.id::text AS id, h.pos0, h.pos1, h.text, h.text_edited
   JOIN highlights h ON h.id = p.highlight_id
  WHERE p.owner_id = $1::uuid AND p.book_id = $2::uuid
  ORDER BY h.id
+   FOR UPDATE OF h
 `
 
 type ListBookHighlightsToResolveParams struct {
@@ -163,7 +164,8 @@ type ListBookHighlightsToResolveRow struct {
 // query is scoped to the owner.
 // The Book's Highlights that are pending (the highlights_to_resolve view): none
 // yet, stale, or waiting for a link, the text or an analysis that may have
-// arrived.
+// arrived. The rows are locked, so an edit that arrives while the job runs
+// waits for it and then clears what the job stored, never the other way round.
 func (q *Queries) ListBookHighlightsToResolve(ctx context.Context, arg ListBookHighlightsToResolveParams) ([]ListBookHighlightsToResolveRow, error) {
 	rows, err := q.db.Query(ctx, listBookHighlightsToResolve, arg.Owner, arg.Book)
 	if err != nil {

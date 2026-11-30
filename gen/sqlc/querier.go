@@ -510,7 +510,8 @@ type Querier interface {
 	// query is scoped to the owner.
 	// The Book's Highlights that are pending (the highlights_to_resolve view): none
 	// yet, stale, or waiting for a link, the text or an analysis that may have
-	// arrived.
+	// arrived. The rows are locked, so an edit that arrives while the job runs
+	// waits for it and then clears what the job stored, never the other way round.
 	ListBookHighlightsToResolve(ctx context.Context, arg ListBookHighlightsToResolveParams) ([]ListBookHighlightsToResolveRow, error)
 	// The Lookups of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis, newest first. A

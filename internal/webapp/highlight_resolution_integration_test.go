@@ -146,3 +146,26 @@ func TestHighlightsSentBeforeTheDocumentIsLinkedResolveWhenItLinks(t *testing.T)
 
 	assert.Equal(t, []int64{2}, s.coveredSentences(t, s.alice.ID, "k"))
 }
+
+func TestAHighlightInAUnitLeftOutOfStudyIsOutsideTheAnalysedText(t *testing.T) {
+	s := newResolutionSetup(t)
+	s.runHighlightResolutionJobs(t)
+	// The units are immutable once stored: leave this one out of Study as a test may.
+	tx, err := s.store.Pool().Begin(t.Context())
+	require.NoError(t, err)
+	_, err = tx.Exec(t.Context(), `ALTER TABLE source_material_units DISABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	_, err = tx.Exec(t.Context(), `UPDATE source_material_units SET selected = false WHERE owner_id = $1 AND source_material_id = $2`, s.alice.ID, s.source.ID)
+	require.NoError(t, err)
+	_, err = tx.Exec(t.Context(), `ALTER TABLE source_material_units ENABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(t.Context()))
+	s.link(t)
+
+	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Berlin liegt", "", 1)))
+	require.Equal(t, http.StatusOK, status, body)
+	s.waitForHighlightResolutionJobs(t, 1)
+
+	assert.Empty(t, s.coveredSentences(t, s.alice.ID, "k"))
+	assert.Contains(t, highlightItem(s.detail(t), "Berlin liegt"), "Outside the analysed text")
+}
