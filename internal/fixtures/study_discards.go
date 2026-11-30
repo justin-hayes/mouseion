@@ -23,6 +23,22 @@ func (s *Store) studyDiscardedLocked(owner string, identity domain.StudyItem) bo
 	return false
 }
 
+// markDiscardedVocabularyRows shows the learner's discarded words as Discarded
+// in a Book's word list, each carrying the id its Restore addresses.
+func (s *Store) markDiscardedVocabularyRows(owner, language string, rows []domain.VocabularyBrowseRow) []domain.VocabularyBrowseRow {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	marked := append([]domain.VocabularyBrowseRow(nil), rows...)
+	for i, row := range marked {
+		for _, discard := range s.studyDiscards {
+			if discard.OwnerID == owner && discard.StudyItem == domain.WordItem(language, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator) {
+				marked[i].StudyState, marked[i].DiscardID = domain.VocabularyStudyDiscarded, discard.ID
+			}
+		}
+	}
+	return marked
+}
+
 // DiscardStudyItem records the discard of the item whose card the learner was
 // shown. A card answered or replaced since is domain.ErrStudyStale. A word with
 // no graded review has its Study progress removed, keeping what Undo needs; a

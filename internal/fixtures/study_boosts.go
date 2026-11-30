@@ -68,8 +68,8 @@ func (s *Store) boostBookFactsLocked(owner, bookID string) (language string, cho
 }
 
 // boostUnavailableLocked is the items a new Boost of the Book cannot list: in
-// study (withdrawn included), held by an open Wrong-word report, or on the
-// Book's other active Boosts. The caller holds s.mu.
+// study (withdrawn included), held by an open Wrong-word report, discarded, or
+// on the Book's other active Boosts. The caller holds s.mu.
 func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domain.StudyItem]bool {
 	unavailable := map[domain.StudyItem]bool{}
 	for _, progress := range s.studyProgress {
@@ -82,14 +82,25 @@ func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domai
 			unavailable[report.StudyItem] = true
 		}
 	}
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.Language == language {
+			unavailable[discard.StudyItem] = true
+		}
+	}
+	s.addBoostedItemsLocked(owner, bookID, unavailable)
+	return unavailable
+}
+
+// addBoostedItemsLocked adds, to items, those on the Book's active Boosts. The
+// caller holds s.mu.
+func (s *Store) addBoostedItemsLocked(owner, bookID string, items map[domain.StudyItem]bool) {
 	for _, boost := range s.studyBoosts {
 		if boost.OwnerID == owner && boost.BookID == bookID && !s.boostEndedLocked(boost.ID) {
 			for _, item := range boost.Items {
-				unavailable[item] = true
+				items[item] = true
 			}
 		}
 	}
-	return unavailable
 }
 
 // ListStudyBoostsForBook returns the Book's active Boosts, most recent first,
@@ -214,7 +225,7 @@ func (s *Store) activeStudyBoosts(ctx context.Context, owner, language string) (
 
 // studyBoostStatuses is the learner's active Boosts that match, most recent
 // first, each item with what decides whether it is done: in study, dropped by a
-// correction or exclusion, unpreparable, or held by a report. It takes the
+// correction or exclusion, unpreparable, discarded, or held by a report. It takes the
 // store's lock itself, so call it unlocked.
 func (s *Store) studyBoostStatuses(ctx context.Context, owner string, match func(domain.Boost) bool) ([]domain.BoostStatus, error) {
 	s.mu.Lock()
@@ -251,7 +262,7 @@ func (s *Store) studyBoostStatuses(ctx context.Context, owner string, match func
 }
 
 // boostItemFacts is, for the items of the Boosts, whether each is in study, held
-// by a report or unpreparable. It takes the store's lock itself, so call it
+// by a report, discarded or unpreparable. It takes the store's lock itself, so call it
 // unlocked.
 func (s *Store) boostItemFacts(ctx context.Context, owner string, boosts []domain.Boost) (map[domain.StudyItem]domain.BoostItemStatus, error) {
 	facts := map[domain.StudyItem]domain.BoostItemStatus{}
@@ -268,7 +279,7 @@ func (s *Store) boostItemFacts(ctx context.Context, owner string, boosts []domai
 }
 
 // addBoostLanguageFacts records, in facts, the language's items in study, held
-// by an open Wrong-word report and with unpreparable material.
+// by an open Wrong-word report, discarded and with unpreparable material.
 func (s *Store) addBoostLanguageFacts(ctx context.Context, owner, language string, facts map[domain.StudyItem]domain.BoostItemStatus) error {
 	progress, err := s.ListStudyProgress(ctx, owner, language)
 	if err != nil {
@@ -282,6 +293,10 @@ func (s *Store) addBoostLanguageFacts(ctx context.Context, owner, language strin
 	if err != nil {
 		return err
 	}
+	discards, err := s.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return err
+	}
 	mark := func(item domain.StudyItem, set func(*domain.BoostItemStatus)) {
 		fact := facts[item]
 		set(&fact)
@@ -292,6 +307,9 @@ func (s *Store) addBoostLanguageFacts(ctx context.Context, owner, language strin
 	}
 	for _, item := range domain.StudyHeldIdentities(reports) {
 		mark(item, func(f *domain.BoostItemStatus) { f.Held = true })
+	}
+	for _, discard := range discards {
+		mark(discard.StudyItem, func(f *domain.BoostItemStatus) { f.Discarded = true })
 	}
 	for _, record := range material {
 		if record.State == domain.StudyMaterialUnpreparable {

@@ -756,12 +756,13 @@ type Querier interface {
 	// withdrawn progress row counts), dropped (a word whose Book has ready counts
 	// but no effective occurrence of it, after corrections and exclusions; an Idiom
 	// whose Book has ready Idiom counts but no candidate of its headword), or
-	// unpreparable (its current Study material is omitted). held says an open
-	// Wrong-word report holds it. language and book narrow the Boosts when given.
+	// unpreparable (its current Study material is omitted), or discarded (ADR
+	// 0146). held says an open Wrong-word report holds it. language and book narrow the Boosts when given.
 	ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyBoostItemStatusesParams) ([]ListStudyBoostItemStatusesRow, error)
 	// The items a new Boost of the Book cannot list: those in study (a withdrawn
-	// progress row still counts), those held by an open Wrong-word report, and
-	// those on the Book's other active Boosts. An item on another Book's Boost is
+	// progress row still counts), those held by an open Wrong-word report, those
+	// the learner discarded (ADR 0146), and those on the Book's other active
+	// Boosts. An item on another Book's Boost is
 	// not listed here.
 	ListStudyBoostUnavailableItems(ctx context.Context, arg ListStudyBoostUnavailableItemsParams) ([]ListStudyBoostUnavailableItemsRow, error)
 	// The Book's effective words with their occurrences in it: the Browse count

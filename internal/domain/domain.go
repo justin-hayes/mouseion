@@ -37,6 +37,9 @@ const (
 	// VocabularyStudyMature is a word in study on a schedule of at least
 	// FluencyMaturityDays.
 	VocabularyStudyMature VocabularyStudyState = "mature"
+	// VocabularyStudyDiscarded is a word the learner discarded (ADR 0146). It
+	// wins over any Study progress the discard holds and is never Mature.
+	VocabularyStudyDiscarded VocabularyStudyState = "discarded"
 )
 
 // VocabularyBrowseRow is one currently evidenced effective identity in a
@@ -48,14 +51,17 @@ const (
 // resolved to this identity in the Book; it is set only on a Book's word list
 // and is display only.
 type VocabularyBrowseRow struct {
-	CanonicalLemma               string
-	UPOS                         string
-	LexicalDiscriminator         string
-	Headword                     string
-	OccurrenceCount              int64
-	AcrossBooksOccurrenceCount   int64
-	BookCount                    int64
-	StudyState                   VocabularyStudyState
+	CanonicalLemma             string
+	UPOS                       string
+	LexicalDiscriminator       string
+	Headword                   string
+	OccurrenceCount            int64
+	AcrossBooksOccurrenceCount int64
+	BookCount                  int64
+	StudyState                 VocabularyStudyState
+	// DiscardID is the id of the word's discard, set only when StudyState is
+	// Discarded; Restore addresses the discard by it.
+	DiscardID                    string
 	Corrected                    bool
 	BareLemmaWithNumberedSibling bool
 	LookedUpCount                int64
