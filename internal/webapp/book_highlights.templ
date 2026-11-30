@@ -1,8 +1,9 @@
 package webapp
 
-// BookHighlights lists the Book's Highlights in reading order: each passage the
-// learner marked in KOReader for one of the Book's linked documents, shown as a
-// quotation with its note, chapter, Device and date. It shows nothing when the
+// BookHighlights lists the Book's Highlights: those found in the Book's text in
+// reading order, then the rest by time, each with the reason it could not be
+// found. Each is a passage the learner marked in KOReader for one of the Book's
+// linked documents, shown as a quotation with its note, chapter, Device and date. It shows nothing when the
 // Book has none. A Highlight is a signal only: nothing here changes Study. A
 // page past the last one says so and links back; a failed read says so in place
 // of the list.
@@ -24,6 +25,9 @@ templ BookHighlights(view bookHighlightsView) {
 						<blockquote class="reading-text" data-highlight-text>{ highlight.Text }</blockquote>
 						if highlight.Note != "" {
 							<p data-highlight-note>Note: { highlight.Note }</p>
+						}
+						if !highlight.Resolution.Resolved {
+							<p class="metadata" data-highlight-unresolved>{ highlightUnresolvedText(highlight.Resolution) }</p>
 						}
 						<span class="metadata">
 							if highlight.Chapter != "" {

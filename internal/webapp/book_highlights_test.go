@@ -90,3 +90,31 @@ func TestBookHighlightsShowThePassageAsAQuotationWithItsNoteChapterDeviceAndDate
 	assert.Equal(t, 1, strings.Count(body, "data-highlight-chapter"), "a Highlight with no chapter lists none")
 	assert.Equal(t, 1, strings.Count(body, "data-highlight-note"), "a Highlight with no note lists none")
 }
+
+func TestBookHighlightsSayWhyAHighlightIsNotInTheBooksText(t *testing.T) {
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	mk := func(text string, resolution domain.HighlightResolution) domain.BookHighlight {
+		return domain.BookHighlight{DeviceName: "Palma", Text: text, CreatedAt: at, Resolution: resolution}
+	}
+	stub := &highlightsStub{page: domain.BookHighlightsPage{Highlights: []domain.BookHighlight{
+		mk("found", domain.HighlightResolution{Tried: true, Resolved: true}),
+		mk("untried", domain.HighlightResolution{}),
+		mk("no text", domain.HighlightResolution{Tried: true, Reason: domain.HighlightNoText}),
+		mk("edited", domain.HighlightResolution{Tried: true, Reason: domain.HighlightTextEdited}),
+		mk("twice", domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}),
+		mk("across", domain.HighlightResolution{Tried: true, Reason: domain.HighlightCrossesChapters}),
+		mk("front matter", domain.HighlightResolution{Tried: true, Reason: domain.HighlightOutsideAnalysedText}),
+		mk("missing", domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}),
+	}}}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Highlights = stub })
+
+	body := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies).Body.String()
+
+	assert.Equal(t, 7, strings.Count(body, "data-highlight-unresolved"), "a found Highlight gives no reason")
+	for _, reason := range []string{
+		"Waiting to be matched to the Book&#39;s text", "Needs the Book&#39;s text: add it to To Read", "Text edited on the device",
+		"Matches more than once in the Book&#39;s text", "Runs across chapters", "Outside the analysed text", "Not found in the Book&#39;s text",
+	} {
+		assert.Contains(t, body, reason)
+	}
+}
