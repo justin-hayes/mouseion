@@ -110,11 +110,41 @@ func TestStudyDiscardIsRefusedForAStaleOrForeignCard(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, forged.Code)
 	assert.Empty(t, s.discards())
 
-	// A word already graded is not offered Discard on its card.
+	// A word already graded is not offered Discard on its card, and a request
+	// for it is ignored.
 	for range 2 {
 		graded := s.currentCard()
 		s.post("/study/grades", url.Values{"language": {"de"}, "progress": {graded.ID}, "reps": {"0"}, "grade": {"again"}})
 	}
 	s.clock.Advance(5 * time.Minute)
 	assert.NotContains(t, getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String(), `id="study-discard"`)
+	graded := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(graded)).Code)
+	assert.Empty(t, s.discards(), "a graded word is not discarded")
+	assert.Len(t, s.progress(), 2)
+}
+
+func TestStudyDiscardingAWordIsNeverMatureAndSurvivesALemmaCorrectionOntoIt(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	s.post("/study/batches/take", url.Values{"language": {"de"}})
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+
+	for _, word := range s.progress() {
+		assert.False(t, domain.IsStudyMature(word), "a discard claims no knowledge")
+		assert.NotEqual(t, card.StudyItem, word.StudyItem)
+	}
+	// Candidates are effective identities, so an occurrence a Lemma correction
+	// moves onto the discarded identity is the discarded item: it is passed
+	// over like any other occurrence of it.
+	reports, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	stream, err := s.store.GetStudyStream(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	for _, candidate := range domain.WithoutStudyProgress(stream.Ordered(nil), nil, domain.StudyUnofferedIdentities(reports, discards)) {
+		assert.NotEqual(t, card.StudyItem, candidate.StudyItem)
+	}
 }

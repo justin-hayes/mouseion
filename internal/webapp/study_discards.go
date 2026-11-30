@@ -49,6 +49,19 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, back)
 		return
 	}
+	if state == studyCardDue {
+		// Discard is offered on a word's introduction only; a graded word or an
+		// Idiom is not discarded by a request that was never offered.
+		offered, err := h.studyDiscardOffered(r, owner, language, progressID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !offered {
+			redirect(w, r, back)
+			return
+		}
+	}
 	_, err = store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
 		ProgressID: progressID, MaterialID: strings.TrimSpace(r.FormValue("material")), ExpectedReps: reps, DiscardedAt: now,
 	})
@@ -62,4 +75,18 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, err)
 	}
+}
+
+// studyDiscardOffered reports whether the word's card offers Discard.
+func (h *Handler) studyDiscardOffered(r *http.Request, owner, language, progressID string) (bool, error) {
+	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		return false, err
+	}
+	for _, item := range progress {
+		if item.ID == progressID {
+			return studyDiscardLabel(language, item) != "", nil
+		}
+	}
+	return false, nil
 }
