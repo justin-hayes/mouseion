@@ -131,25 +131,7 @@ func (s *PostgresStore) queueDigestLookupResolutions(ctx context.Context, tx pgx
 	if s.enqueueLookupResolution == nil {
 		return nil
 	}
-	q := sqlcgen.New(tx)
-	queued := map[string]bool{}
-	for _, digest := range digests {
-		bookID, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: digest})
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("find the Book of a Lookup document: %w", err)
-		}
-		if queued[bookID] {
-			continue
-		}
-		queued[bookID] = true
-		if err := s.enqueueLookupResolution(ctx, tx, owner, bookID); err != nil {
-			return err
-		}
-	}
-	return nil
+	return queueDigestBooks(ctx, tx, owner, digests, s.enqueueLookupResolution)
 }
 
 // ListBooksWithLookupsToResolve lists every Book with a linked Lookup that has no

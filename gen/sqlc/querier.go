@@ -53,10 +53,21 @@ type Querier interface {
 	CatalogueIndexBackfillBlocked(ctx context.Context) (bool, error)
 	// Replaces the Book of the language's current reading.
 	ChangeCurrentReadingBook(ctx context.Context, arg ChangeCurrentReadingBookParams) (ChangeCurrentReadingBookRow, error)
+	// Returns the resolutions of the digest's Highlights to unresolved for want of a
+	// link, as the Document's link is removed, and drops their covered sentences.
+	// The Highlights stay: the owner scopes them, and linking the digest again
+	// resolves them against its Book.
+	ClearDocumentHighlightResolutions(ctx context.Context, arg ClearDocumentHighlightResolutionsParams) error
 	// Returns the resolutions of the digest's Lookups to unresolved for want of a
 	// link, as the Document's link is removed. The Lookups stay: the owner scopes
 	// them, and linking the digest again resolves them against its Book.
 	ClearDocumentLookupResolutions(ctx context.Context, arg ClearDocumentLookupResolutionsParams) error
+	// Removes the Highlight's resolution and, with it, its covered sentences.
+	ClearHighlightResolution(ctx context.Context, arg ClearHighlightResolutionParams) error
+	// Removes the resolution and covered sentences of the owner's Highlight by
+	// digest and key, as it is stored again: the upsert keeps the Highlight's id, so
+	// an edited Highlight is found again from scratch.
+	ClearHighlightResolutionByKey(ctx context.Context, arg ClearHighlightResolutionByKeyParams) error
 	// Moves each word whose replacement material is ready onto it: the new
 	// Gloss becomes the learned meaning and the word is marked corrected, unless
 	// the replaced material is the placeholder of a word migrated from Known
@@ -74,6 +85,10 @@ type Querier interface {
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
 	CorpusOwned(ctx context.Context, arg CorpusOwnedParams) (bool, error)
+	// How many of one Book's Highlights are pending (the highlights_to_resolve
+	// view), and when the latest arrived: the revision a write queues the Book's
+	// resolution under.
+	CountBookHighlightsToResolve(ctx context.Context, arg CountBookHighlightsToResolveParams) (CountBookHighlightsToResolveRow, error)
 	// How many of one Book's Lookups are pending (the lookups_to_resolve view), and
 	// when the latest arrived: the revision a write queues the Book's resolution
 	// under.
@@ -453,6 +468,10 @@ type Querier interface {
 	// Wrong-word report, or whose material is not ready and current, returns no
 	// row.
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
+	// Whether any of the owner's Highlights covers the sentence of the unit in the
+	// Book's current analysis: the question features built on Highlights ask. A
+	// Highlight resolved against another analysis covers nothing.
+	IsSentenceHighlighted(ctx context.Context, arg IsSentenceHighlightedParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
@@ -480,9 +499,20 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
-	// The Highlights of the Book's linked digests with the sending Device's name.
-	// The caller orders them by the fragment of pos0, which SQL does not parse.
+	// The Highlights of the Book's linked digests with the sending Device's name and
+	// the resolution made against the Book's current analysis. A resolution made
+	// against another analysis is stale and is not joined, so its Highlight reads
+	// as not tried yet. A "no text" resolution reads as "no analysis" once the Book
+	// has text. The caller orders them, which SQL cannot: by the fragment of pos0.
 	ListBookHighlights(ctx context.Context, arg ListBookHighlightsParams) ([]ListBookHighlightsRow, error)
+	// Highlight resolutions (#2903, spec #2896, ADR 0143): where each Highlight sits
+	// in its linked Book's current analysis, and the sentences it covers. Every
+	// query is scoped to the owner.
+	// The Book's Highlights that are pending (the highlights_to_resolve view): none
+	// yet, stale, or waiting for a link, the text or an analysis that may have
+	// arrived. The rows are locked, so an edit that arrives while the job runs
+	// waits for it and then clears what the job stored, never the other way round.
+	ListBookHighlightsToResolve(ctx context.Context, arg ListBookHighlightsToResolveParams) ([]ListBookHighlightsToResolveRow, error)
 	// The Lookups of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis, newest first. A
 	// resolution made against another analysis is stale and is not joined, so its
@@ -507,6 +537,10 @@ type Querier interface {
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.
 	ListBooksCarryingDocumentDigest(ctx context.Context, arg ListBooksCarryingDocumentDigestParams) ([]string, error)
+	// The Books with a pending Highlight (the highlights_to_resolve view), with how
+	// many there are and when the latest arrived: a revision that changes when
+	// another Highlight arrives or the Book's analysis changes.
+	ListBooksWithHighlightsToResolve(ctx context.Context) ([]ListBooksWithHighlightsToResolveRow, error)
 	// The Books with a pending Lookup (the lookups_to_resolve view), with how many
 	// there are and when the latest arrived: a revision that changes when another
 	// Lookup arrives or the Book's analysis changes.
@@ -651,6 +685,9 @@ type Querier interface {
 	ListSharedLemmas(ctx context.Context, contentHash string) ([]ListSharedLemmasRow, error)
 	// The text of each unit of the extracted snapshot, in reading order.
 	ListSnapshotUnitTexts(ctx context.Context, arg ListSnapshotUnitTextsParams) ([]ListSnapshotUnitTextsRow, error)
+	// The units of the extracted snapshot with their spine position and whether
+	// Study includes them, in reading order.
+	ListSnapshotUnitsForHighlights(ctx context.Context, arg ListSnapshotUnitsForHighlightsParams) ([]ListSnapshotUnitsForHighlightsRow, error)
 	ListSourceMaterialUnitHeadingResets(ctx context.Context, arg ListSourceMaterialUnitHeadingResetsParams) ([]ListSourceMaterialUnitHeadingResetsRow, error)
 	ListSourceMaterialUnitRoleSpans(ctx context.Context, arg ListSourceMaterialUnitRoleSpansParams) ([]ListSourceMaterialUnitRoleSpansRow, error)
 	// Source-material library queries. The current-analysis identity and the
@@ -766,6 +803,9 @@ type Querier interface {
 	// unit) are left out. The caller classifies To Read as the domain does: a
 	// Current reading, or a persisted To Read disposition.
 	ListToReadFeedBooks(ctx context.Context, arg ListToReadFeedBooksParams) ([]ListToReadFeedBooksRow, error)
+	// The analysed sentences of one unit of an analysis run, in order, with their
+	// offsets in the unit's text.
+	ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenceSpansParams) ([]ListUnitSentenceSpansRow, error)
 	// Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
 	// Document link joins to a Book. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
@@ -847,6 +887,12 @@ type Querier interface {
 	PutCuratedSentence(ctx context.Context, arg PutCuratedSentenceParams) (PutCuratedSentenceRow, error)
 	PutEPUBAcquisitionFailure(ctx context.Context, arg PutEPUBAcquisitionFailureParams) error
 	PutExampleSentence(ctx context.Context, arg PutExampleSentenceParams) (PutExampleSentenceRow, error)
+	// Stores the Highlight's resolution, replacing an earlier one. The owner scopes
+	// the Highlight. An unresolved Highlight names a reason; a resolved one names the
+	// analysis run, the corpus, the unit and the span.
+	PutHighlightResolution(ctx context.Context, arg PutHighlightResolutionParams) error
+	// Stores the sentences a resolved Highlight covers.
+	PutHighlightSentences(ctx context.Context, arg PutHighlightSentencesParams) error
 	// Stores the Lookup's resolution, replacing an earlier one. The owner scopes the
 	// Lookup. An unresolved Lookup names a reason; a resolved one names the
 	// analysis run, the unit, the span and the occurrence.

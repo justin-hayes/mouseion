@@ -37,12 +37,7 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 			return domain.HighlightReceipt{}, err
 		}
 		if !drop {
-			if err := q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
-				Owner: ownerID, Document: h.Digest, Key: h.Key, Device: deviceID,
-				CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, Pos0: h.Pos0, Pos1: h.Pos1,
-				Text: h.Text, TextEdited: h.TextEdited, Note: h.Note, Chapter: h.Chapter,
-				Drawer: h.Drawer, Color: h.Color, ReceivedAt: at,
-			}); err != nil {
+			if err := storeHighlight(ctx, q, ownerID, deviceID, h, at); err != nil {
 				return domain.HighlightReceipt{}, err
 			}
 		}
@@ -54,6 +49,9 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 			return domain.HighlightReceipt{}, err
 		}
 		receipt.Deleted += int(removed)
+	}
+	if err := s.queueDigestHighlightResolutions(ctx, tx, ownerID, batch.Digests()...); err != nil {
+		return domain.HighlightReceipt{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.HighlightReceipt{}, err
@@ -74,8 +72,37 @@ func (s *PostgresStore) BookHighlights(ctx context.Context, ownerID, bookID stri
 			Digest: row.DocumentDigest, Key: row.Key, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 			Pos0: row.Pos0, Pos1: row.Pos1, Text: row.Text, TextEdited: row.TextEdited,
 			Note: row.Note, Chapter: row.Chapter, Drawer: row.Drawer, Color: row.Color,
-			DeviceName: row.DeviceName,
+			DeviceName: row.DeviceName, Resolution: highlightResolution(row),
 		})
 	}
 	return domain.PageBookHighlights(all, offset, limit), nil
+}
+
+// highlightResolution reads a listed Highlight's resolution.
+func highlightResolution(row sqlcgen.ListBookHighlightsRow) domain.HighlightResolution {
+	switch {
+	case !row.Tried:
+		return domain.HighlightResolution{}
+	case !row.Resolved:
+		return domain.HighlightResolution{Tried: true, Reason: domain.HighlightUnresolvedReason(row.Reason)}
+	}
+	return domain.HighlightResolution{
+		Tried: true, Resolved: true, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, Unit: row.UnitID,
+		Span: domain.LookupSpan{Start: int(row.SpanStart), End: int(row.SpanEnd)}, Sentences: row.Sentences,
+	}
+}
+
+// storeHighlight stores the Highlight, replacing the one with its digest and key.
+// An edit clears the previous resolution, which the upsert would otherwise keep
+// because it keeps the Highlight's id, so the edited Highlight resolves again.
+func storeHighlight(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, h domain.Highlight, at time.Time) error {
+	if err := q.ClearHighlightResolutionByKey(ctx, sqlcgen.ClearHighlightResolutionByKeyParams{Owner: ownerID, Document: h.Digest, Key: h.Key}); err != nil {
+		return err
+	}
+	return q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
+		Owner: ownerID, Document: h.Digest, Key: h.Key, Device: deviceID,
+		CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, Pos0: h.Pos0, Pos1: h.Pos1,
+		Text: h.Text, TextEdited: h.TextEdited, Note: h.Note, Chapter: h.Chapter,
+		Drawer: h.Drawer, Color: h.Color, ReceivedAt: at,
+	})
 }

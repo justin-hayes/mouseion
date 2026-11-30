@@ -346,6 +346,8 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.
 	// A Lookup stored or a digest linked queues the Book's resolution in the same
 	// transaction (ADR 0010), so the job is never lost to a crash.
 	store.SetLookupResolutionEnqueuer(analysis.EnqueueLookupResolutionTx)
+	// Highlights follow the same rule: stored, changed, or their digest linked.
+	store.SetHighlightResolutionEnqueuer(analysis.EnqueueHighlightResolutionTx)
 	return store, nil
 }
 
@@ -584,6 +586,9 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	}
 	if err := analysisService.EnqueueMissingLookupResolutions(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Lookup resolutions: %w", err)
+	}
+	if err := analysisService.EnqueueMissingHighlightResolutions(ctx); err != nil {
+		return nil, nil, fmt.Errorf("schedule missing Highlight resolutions: %w", err)
 	}
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)

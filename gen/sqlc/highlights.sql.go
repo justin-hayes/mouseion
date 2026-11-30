@@ -33,10 +33,27 @@ func (q *Queries) DeleteHighlight(ctx context.Context, arg DeleteHighlightParams
 
 const listBookHighlights = `-- name: ListBookHighlights :many
 SELECT h.document_digest, h.key, h.created_at, h.updated_at, h.pos0, h.pos1, h.text, h.text_edited,
-       h.note, h.chapter, h.drawer, h.color, d.name AS device_name
+       h.note, h.chapter, h.drawer, h.color, d.name AS device_name,
+       (r.highlight_id IS NOT NULL)::boolean AS tried,
+       CASE WHEN r.reason = 'no_text' AND EXISTS (
+                SELECT 1 FROM source_materials m
+                 WHERE m.owner_id = h.owner_id AND m.book_id = k.book_id AND m.current_snapshot_id IS NOT NULL)
+            THEN 'no_analysis' ELSE COALESCE(r.reason, '') END::text AS reason,
+       (r.highlight_id IS NOT NULL AND r.reason IS NULL)::boolean AS resolved,
+       COALESCE(r.analysis_run_id::text, '')::text AS analysis_run_id,
+       COALESCE(r.corpus_id::text, '')::text AS corpus_id,
+       COALESCE(r.unit_id, '')::text AS unit_id,
+       COALESCE(r.span_start, 0)::bigint AS span_start,
+       COALESCE(r.span_end, 0)::bigint AS span_end,
+       COALESCE((SELECT array_agg(s.sentence_ordinal ORDER BY s.sentence_ordinal)
+                   FROM highlight_sentences s WHERE s.highlight_id = r.highlight_id), '{}')::bigint[] AS sentences
   FROM highlights h
   JOIN document_links k ON k.owner_id = h.owner_id AND k.document_digest = h.document_digest
   JOIN devices d ON d.owner_id = h.owner_id AND d.id = h.device_id
+  LEFT JOIN current_analysis_identity cai ON cai.owner_id = h.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN highlight_resolutions r ON r.highlight_id = h.id
+   AND r.analysis_run_id IS NOT DISTINCT FROM cai.analysis_run_id
+   AND r.reason IS DISTINCT FROM 'no_link'
  WHERE h.owner_id = $1::uuid
    AND k.book_id = $2::uuid
 `
@@ -60,10 +77,22 @@ type ListBookHighlightsRow struct {
 	Drawer         string
 	Color          string
 	DeviceName     string
+	Tried          bool
+	Reason         string
+	Resolved       bool
+	AnalysisRunID  string
+	CorpusID       string
+	UnitID         string
+	SpanStart      int64
+	SpanEnd        int64
+	Sentences      []int64
 }
 
-// The Highlights of the Book's linked digests with the sending Device's name.
-// The caller orders them by the fragment of pos0, which SQL does not parse.
+// The Highlights of the Book's linked digests with the sending Device's name and
+// the resolution made against the Book's current analysis. A resolution made
+// against another analysis is stale and is not joined, so its Highlight reads
+// as not tried yet. A "no text" resolution reads as "no analysis" once the Book
+// has text. The caller orders them, which SQL cannot: by the fragment of pos0.
 func (q *Queries) ListBookHighlights(ctx context.Context, arg ListBookHighlightsParams) ([]ListBookHighlightsRow, error) {
 	rows, err := q.db.Query(ctx, listBookHighlights, arg.Owner, arg.Book)
 	if err != nil {
@@ -87,6 +116,15 @@ func (q *Queries) ListBookHighlights(ctx context.Context, arg ListBookHighlights
 			&i.Drawer,
 			&i.Color,
 			&i.DeviceName,
+			&i.Tried,
+			&i.Reason,
+			&i.Resolved,
+			&i.AnalysisRunID,
+			&i.CorpusID,
+			&i.UnitID,
+			&i.SpanStart,
+			&i.SpanEnd,
+			&i.Sentences,
 		); err != nil {
 			return nil, err
 		}

@@ -542,6 +542,14 @@ func (h *contractHarness) RecordHighlights(owner, deviceID string, batch domain.
 	return h.store.RecordHighlights(context.Background(), owner, deviceID, batch, at)
 }
 
+func (h *contractHarness) ResolveBookHighlights(owner, bookID string) error {
+	return h.store.ResolveBookHighlights(context.Background(), owner, bookID)
+}
+
+func (h *contractHarness) IsSentenceHighlighted(owner, bookID, unit string, sentenceOrdinal int64) (bool, error) {
+	return h.store.IsSentenceHighlighted(context.Background(), owner, bookID, unit, sentenceOrdinal)
+}
+
 func (h *contractHarness) StoredHighlights(owner, digest string) (int, error) {
 	return h.store.storedHighlights(owner, digest), nil
 }

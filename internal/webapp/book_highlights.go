@@ -75,3 +75,30 @@ func bookHighlightsPageURL(bookID string, number int) string {
 	}
 	return address + "#book-detail-highlights"
 }
+
+// highlightUnresolvedText says why a Highlight is not tied to the Book's text,
+// or that it has not been tried yet. A Book with no text points to the way to
+// get it.
+func highlightUnresolvedText(resolution domain.HighlightResolution) string {
+	if !resolution.Tried {
+		return "Waiting to be matched to the Book's text"
+	}
+	switch resolution.Reason {
+	case domain.HighlightNoText:
+		return "Needs the Book's text: add it to To Read"
+	case domain.HighlightNoAnalysis:
+		return "Waiting for the Book's analysis"
+	case domain.HighlightNoLink:
+		return "Not linked to a Book"
+	case domain.HighlightCrossesChapters:
+		return "Runs across chapters"
+	case domain.HighlightOutsideAnalysedText:
+		return "Outside the analysed text"
+	case domain.HighlightTextEdited:
+		return "Text edited on the device"
+	case domain.HighlightAmbiguous:
+		return "Matches more than once in the Book's text"
+	default:
+		return "Not found in the Book's text"
+	}
+}

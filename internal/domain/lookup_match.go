@@ -22,9 +22,10 @@ func (l Lookup) Surface() string {
 	return l.Word
 }
 
-// LookupText is an extracted unit's text prepared for matching Lookups: Unicode
-// normalised (NFC), a base character with its combining marks at a time, every run of whitespace one space, typographic apostrophes
-// straight, case kept. It remembers where each normalised character came from,
+// LookupText is an extracted unit's text prepared for matching Lookups and
+// Highlights: Unicode normalised (NFC), a base character with its combining
+// marks at a time, every run of whitespace one space, soft hyphens (U+00AD)
+// removed, typographic apostrophes straight, case kept. It remembers where each normalised character came from,
 // so a match is reported in the original text. Prepare a unit once and match
 // every Lookup against it.
 type LookupText struct {
@@ -33,6 +34,10 @@ type LookupText struct {
 	// where it starts and ends.
 	from, to []int
 }
+
+// softHyphen marks where a word may break; renderers insert it and readers
+// never see it.
+const softHyphen = '\u00ad'
 
 // NewLookupText prepares text for matching. Each base character is normalised
 // together with the combining marks that follow it, which is how the polytonic
@@ -49,6 +54,8 @@ func NewLookupText(text string) *LookupText {
 		}
 		for _, r := range canonicalization.NFC(string(runes[start:end])) {
 			switch {
+			case r == softHyphen:
+				continue // an invisible hyphenation point, never part of the text
 			case unicode.IsSpace(r):
 				if spaced {
 					t.to[len(t.to)-1] = end // the run's one space spans all of it
@@ -121,7 +128,32 @@ func (t *LookupText) Find(before, surface, after string) (LookupSpan, LookupFind
 // matches lists every place the surface sits in the text with the context
 // around it. Find is its one caller.
 func (t *LookupText) matches(before, surface, after string) []LookupSpan {
-	b, s, a := prepareLookupString(before), prepareLookupString(surface), prepareLookupString(after)
+	b, a := prepareLookupString(before), prepareLookupString(after)
+	return t.scan(surface, func(preceding, following, s string) bool {
+		return contextBeforeFits(preceding, b, s) && contextAfterFits(following, s, a)
+	})
+}
+
+// FindSurface is the one place the surface sits in the text, with no context
+// around it: a Highlight is found by its text alone. As with Find, the span is
+// returned only for LookupOneMatch, and a surface found more than once is
+// LookupManyMatches.
+func (t *LookupText) FindSurface(surface string) (LookupSpan, LookupFinding) {
+	spans := t.scan(surface, func(_, _, _ string) bool { return true })
+	switch len(spans) {
+	case 0:
+		return LookupSpan{}, LookupNoMatch
+	case 1:
+		return spans[0], LookupOneMatch
+	}
+	return LookupSpan{}, LookupManyMatches
+}
+
+// scan lists every place the prepared surface sits in the text, in original
+// rune offsets, for which fits accepts the text before and after it and the
+// prepared surface. Matches may overlap.
+func (t *LookupText) scan(surface string, fits func(preceding, following, surface string) bool) []LookupSpan {
+	s := prepareLookupString(surface)
 	if s == "" {
 		return nil
 	}
@@ -135,7 +167,7 @@ func (t *LookupText) matches(before, surface, after string) []LookupSpan {
 		end := start + len(s)
 		_, width := utf8.DecodeRuneInString(t.text[start:])
 		from = start + width
-		if !contextBeforeFits(t.text[:start], b, s) || !contextAfterFits(t.text[end:], s, a) {
+		if !fits(t.text[:start], t.text[end:], s) {
 			continue
 		}
 		first := utf8.RuneCountInString(t.text[:start])

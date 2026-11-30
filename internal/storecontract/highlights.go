@@ -24,6 +24,13 @@ type HighlightStore interface {
 	// StoredHighlights counts the Highlights stored under the owner's Document
 	// digest, linked to a Book or not.
 	StoredHighlights(owner, digest string) (int, error)
+	// ResolveBookHighlights resolves the Book's Highlights that have no
+	// resolution against its current analysis, as the resolve job does. Trying
+	// them again changes nothing.
+	ResolveBookHighlights(owner, bookID string) error
+	// IsSentenceHighlighted reports whether any of the owner's Highlights
+	// covers the sentence of the unit in the Book's current analysis.
+	IsSentenceHighlighted(owner, bookID, unit string, sentenceOrdinal int64) (bool, error)
 }
 
 func highlightAt(key string, fragment int, at time.Time) domain.Highlight {
@@ -52,10 +59,11 @@ func recordHighlights(t *testing.T, h Harness, owner, device string, highlights 
 }
 
 // highlightScenarios pin the Highlight log: upsert by key, a Book's Highlights
-// those of its linked digests, in reading order.
+// those of its linked digests, resolved ones in reading order and then the
+// unresolved ones by time, and the resolution of each to the sentences it covers.
 func highlightScenarios() []Scenario {
-	return []Scenario{{
-		Name: "a Book's Highlights are listed in reading order with the Device and the passage",
+	return append(highlightResolutionScenarios(), []Scenario{{
+		Name: "a Book's unresolved Highlights are listed by time with the Device and the passage",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
@@ -69,9 +77,9 @@ func highlightScenarios() []Scenario {
 			page, err := h.Highlights().BookHighlights(owner, bookID, 0, 10)
 
 			require.NoError(t, err)
-			assert.Equal(t, []string{"early", "same-fragment", "later"}, highlightKeys(page))
+			assert.Equal(t, []string{"same-fragment", "later", "early"}, highlightKeys(page), "none is resolved, so by time")
 			assert.False(t, page.More)
-			got := page.Highlights[2]
+			got := page.Highlights[1]
 			assert.Equal(t, kosyncDeviceName, got.DeviceName)
 			assert.Equal(t, kosyncDigest, got.Digest)
 			assert.Equal(t, "text later", got.Text)
@@ -236,5 +244,5 @@ func highlightScenarios() []Scenario {
 			assert.Equal(t, kosyncDigest, documents[0].Digest)
 			assert.Equal(t, "Der Titel", documents[0].Title)
 		},
-	}}
+	}}...)
 }

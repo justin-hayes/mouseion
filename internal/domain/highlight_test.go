@@ -55,23 +55,18 @@ func slicesRepeat(h Highlight, n int) []Highlight {
 	return out
 }
 
-func TestSortBookHighlightsReadingOrder(t *testing.T) {
+func TestPageBookHighlights(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	mk := func(key, pos0 string, minutes int) BookHighlight {
-		return BookHighlight{Key: key, Pos0: pos0, CreatedAt: at.Add(time.Duration(minutes) * time.Minute)}
+	mk := func(key string, minutes int) BookHighlight {
+		return BookHighlight{Key: key, CreatedAt: at.Add(time.Duration(minutes) * time.Minute)}
 	}
-	all := []BookHighlight{
-		mk("odd", "garbage", 0),
-		mk("late-fragment", "/body/DocFragment[10]/body/p[1]/text().0", 0),
-		mk("second", "/body/DocFragment[2]/body/p[1]/text().0", 5),
-		mk("first", "/body/DocFragment[2]/body/p[9]/text().0", 1),
-	}
-	page := PageBookHighlights(all, 0, 3)
+	all := []BookHighlight{mk("c", 2), mk("a", 0), mk("b", 1)}
+	page := PageBookHighlights(all, 0, 2)
 	var keys []string
 	for _, h := range page.Highlights {
 		keys = append(keys, h.Key)
 	}
-	assert.Equal(t, []string{"first", "second", "late-fragment"}, keys)
+	assert.Equal(t, []string{"a", "b"}, keys)
 	assert.True(t, page.More)
-	assert.Equal(t, "odd", PageBookHighlights(all, 3, 3).Highlights[0].Key)
+	assert.Equal(t, "c", PageBookHighlights(all, 2, 2).Highlights[0].Key)
 }
