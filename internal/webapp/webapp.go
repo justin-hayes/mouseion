@@ -385,6 +385,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /study/reports/{id}/remediation", h.user(http.HandlerFunc(h.decideStudyRemediation)))
 	h.mux.Handle("POST /study/reports/{id}/undo", h.user(http.HandlerFunc(h.undoStudyReport)))
 	h.mux.Handle("POST /study/reports/{id}/next", h.user(http.HandlerFunc(h.nextAfterStudyReport)))
+	h.mux.Handle("POST /study/discards", h.user(http.HandlerFunc(h.discardStudyCard)))
 	h.mux.Handle("POST /study/fluency/responses", h.user(http.HandlerFunc(h.recordFluencyResponse)))
 	h.mux.Handle("POST /reading/books/{id}/start", h.user(http.HandlerFunc(h.readNext)))
 	h.mux.Handle("POST /reading/books/{id}/switch", h.user(http.HandlerFunc(h.readNext)))

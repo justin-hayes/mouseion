@@ -70,6 +70,7 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyGradeStore
 	StudyFluencyStore
 	StudyReportStore
+	StudyDiscardStore
 }
 
 // StudyGradeStore is the Today card: the word that is due, and grading it.
@@ -204,4 +205,15 @@ type Study interface {
 	// KeepIdiomReviewable returns an Idiom waiting for new material to its last
 	// material while the language's idiom switch is off, so it is still reviewed.
 	KeepIdiomReviewable(ctx context.Context, owner string, word domain.StudyProgress) (bool, error)
+}
+
+// StudyDiscardStore is the Study discard part of the Study store (ADR 0146). A
+// discard is the learner's answer that Study never offers an item. The store
+// locks the word the card showed, so DiscardStudyItem of a card answered or
+// replaced since is domain.ErrStudyStale and a repeat of a discard that
+// removed the word's never-graded progress returns that discard.
+// ListStudyDiscards is the language's discards, oldest first.
+type StudyDiscardStore interface {
+	DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
+	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
 }

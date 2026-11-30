@@ -174,7 +174,7 @@ func (s *Store) TakeStudyBatch(_ context.Context, owner, language, studyDay stri
 			continue
 		}
 		material, ok := s.currentReadyMaterialLocked(owner, language, word.MaterialID)
-		if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) {
+		if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) || s.studyDiscardedLocked(owner, material.StudyItem) {
 			continue
 		}
 		item := domain.StudyProgress{

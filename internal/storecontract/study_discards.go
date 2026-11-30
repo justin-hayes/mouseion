@@ -1,0 +1,148 @@
+package storecontract
+
+import (
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// StudyDiscardStore is the Study discard surface under test (ADR 0146). A
+// discard is keyed by the item's identity like Study progress and is never
+// offered by Study again.
+//
+// DiscardStudyItem takes the word's lock as a grade does: a card answered or
+// replaced since it was shown is domain.ErrStudyStale. A word with no graded
+// review has its Study progress removed and the discard keeps the material and
+// time it was introduced with; a repeat of that discard returns it. A word with
+// graded reviews keeps its progress. A word that is not the learner's is
+// domain.ErrNotFound. ListStudyDiscards is the language's discards, oldest
+// first, for the learner alone.
+type StudyDiscardStore interface {
+	DiscardStudyItem(owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
+	ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error)
+}
+
+func discardRecord(word domain.StudyProgress) domain.StudyDiscardRecord {
+	return domain.StudyDiscardRecord{ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: studyReportDay.Add(time.Hour)}
+}
+
+func studyDiscardScenarios() []Scenario {
+	return []Scenario{
+		{Name: "discarding a word with no graded review removes its Study progress and keeps what Undo needs", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			kept := gradedStudyWord(t, h, owner, studyNoun("baum"))
+
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+			assert.NotEmpty(t, discard.ID)
+			assert.Equal(t, word.StudyItem, discard.StudyItem)
+			assert.True(t, discard.RemovedProgress())
+			assert.Equal(t, word.MaterialID, discard.MaterialID)
+			assert.True(t, word.IntroducedAt.Equal(discard.IntroducedAt), "introduced %v, want %v", discard.IntroducedAt, word.IntroducedAt)
+			assert.True(t, studyReportDay.Add(time.Hour).Equal(discard.DiscardedAt))
+
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1, "the discarded word is no longer in study")
+			assert.Equal(t, kept.ID, listed[0].ID)
+			ledger, err := h.StudyProgress().StudyBatchLedger(owner, Language, "2026-11-25")
+			require.NoError(t, err)
+			assert.Equal(t, 2, ledger.Taken, "discarding takes no batch from the day's cap and gives none back")
+
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Equal(t, discard.ID, stored[0].ID)
+		}},
+		{Name: "discarding a word with graded reviews keeps its Study progress", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+			assert.False(t, discard.RemovedProgress())
+			assert.Equal(t, word.StudyItem, discard.StudyItem)
+
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			requireSameMemory(t, word.Memory, listed[0].Memory)
+			logs, err := h.StudyProgress().ListStudyReviewLog(owner, word.ID)
+			require.NoError(t, err)
+			assert.Len(t, logs, 1, "a discard writes no review-log row")
+		}},
+		{Name: "a discarded word is never introduced again, and another part of speech still is", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			verb := domain.StudyItem{Language: Language, CanonicalLemma: "haus", UPOS: "VERB"}
+			verbMaterial := readyStudyWord(t, h.Study(), owner, verb)
+			_, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			_, err = h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: word.StudyItem, MaterialID: word.MaterialID}})
+			require.ErrorIs(t, err, domain.ErrNotFound, "a discarded word is not introduced")
+			introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: verb, MaterialID: verbMaterial}})
+			require.NoError(t, err)
+			require.Len(t, introduced, 1)
+			assert.Equal(t, verb, introduced[0].StudyItem)
+		}},
+		{Name: "a discard of a card answered or replaced since it was shown is stale", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+
+			stale := discardRecord(word)
+			stale.ExpectedReps = 3
+			_, err := discards.DiscardStudyItem(owner, stale)
+			require.ErrorIs(t, err, domain.ErrStudyStale)
+			stale = discardRecord(word)
+			stale.MaterialID = "00000000-0000-4000-8000-000000000001"
+			_, err = discards.DiscardStudyItem(owner, stale)
+			require.ErrorIs(t, err, domain.ErrStudyStale)
+
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, stored)
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			assert.Len(t, listed, 1, "a stale discard changes nothing")
+		}},
+		{Name: "discarding the same card twice is one discard", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+
+			first, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+			again, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+			assert.Equal(t, first.ID, again.ID)
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Len(t, stored, 1)
+		}},
+		{Name: "discards belong to their learner and study language", Run: func(t *testing.T, h Harness) {
+			owner, other, discards := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+
+			_, err := discards.DiscardStudyItem(other, discardRecord(word))
+			require.ErrorIs(t, err, domain.ErrNotFound, "another learner's word is not found")
+			_, err = discards.DiscardStudyItem(owner, domain.StudyDiscardRecord{ProgressID: "not-a-uuid"})
+			require.ErrorIs(t, err, domain.ErrNotFound)
+			_, err = discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			mine, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Len(t, mine, 1)
+			theirs, err := discards.ListStudyDiscards(other, Language)
+			require.NoError(t, err)
+			assert.Empty(t, theirs)
+			elsewhere, err := discards.ListStudyDiscards(owner, "it")
+			require.NoError(t, err)
+			assert.Empty(t, elsewhere)
+		}},
+	}
+}

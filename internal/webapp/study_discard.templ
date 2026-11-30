@@ -1,0 +1,18 @@
+package webapp
+
+import "fmt"
+
+// studyDiscardForm is the Discard control of a word's introduction card, beside
+// Report and not in its place (ADR 0146). A discard is an answer, never a
+// grade: the word leaves the batch and Study never offers it again.
+templ studyDiscardForm(csrf string, view studyPageView) {
+	<form class="study-card__discard" method="post" action="/study/discards">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
+		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
+		@studyRunFields(view)
+		<button id="study-discard" class="button button--outline" type="submit">{ view.Card.DiscardLabel }</button>
+	</form>
+}
