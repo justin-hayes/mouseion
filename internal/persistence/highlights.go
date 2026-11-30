@@ -37,15 +37,7 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 			return domain.HighlightReceipt{}, err
 		}
 		if !drop {
-			if err := q.ClearHighlightResolutionByKey(ctx, sqlcgen.ClearHighlightResolutionByKeyParams{Owner: ownerID, Document: h.Digest, Key: h.Key}); err != nil {
-				return domain.HighlightReceipt{}, err
-			}
-			if err := q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
-				Owner: ownerID, Document: h.Digest, Key: h.Key, Device: deviceID,
-				CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, Pos0: h.Pos0, Pos1: h.Pos1,
-				Text: h.Text, TextEdited: h.TextEdited, Note: h.Note, Chapter: h.Chapter,
-				Drawer: h.Drawer, Color: h.Color, ReceivedAt: at,
-			}); err != nil {
+			if err := storeHighlight(ctx, q, ownerID, deviceID, h, at); err != nil {
 				return domain.HighlightReceipt{}, err
 			}
 		}
@@ -98,4 +90,19 @@ func highlightResolution(row sqlcgen.ListBookHighlightsRow) domain.HighlightReso
 		Tried: true, Resolved: true, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, Unit: row.UnitID,
 		Span: domain.LookupSpan{Start: int(row.SpanStart), End: int(row.SpanEnd)}, Sentences: row.Sentences,
 	}
+}
+
+// storeHighlight stores the Highlight, replacing the one with its digest and key.
+// An edit clears the previous resolution, which the upsert would otherwise keep
+// because it keeps the Highlight's id, so the edited Highlight resolves again.
+func storeHighlight(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, h domain.Highlight, at time.Time) error {
+	if err := q.ClearHighlightResolutionByKey(ctx, sqlcgen.ClearHighlightResolutionByKeyParams{Owner: ownerID, Document: h.Digest, Key: h.Key}); err != nil {
+		return err
+	}
+	return q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
+		Owner: ownerID, Document: h.Digest, Key: h.Key, Device: deviceID,
+		CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, Pos0: h.Pos0, Pos1: h.Pos1,
+		Text: h.Text, TextEdited: h.TextEdited, Note: h.Note, Chapter: h.Chapter,
+		Drawer: h.Drawer, Color: h.Color, ReceivedAt: at,
+	})
 }

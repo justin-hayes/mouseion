@@ -41,8 +41,8 @@ func TestMatchHighlight(t *testing.T) {
 	}{
 		{"a German passage", german, "Das Haus am See", "Das Haus am See", ""},
 		{"whitespace and line breaks are one space", "Das Haus\n  am   See ist alt.", "Das Haus am\nSee", "Das Haus\n  am   See", ""},
-		{"soft hyphens in the text are ignored", "Die Brü­cke ist alt.", "Brücke", "Brü­cke", ""},
-		{"soft hyphens in the highlight are ignored", "Die Brücke ist alt.", "Brü­cke", "Brücke", ""},
+		{"soft hyphens in the text are ignored", "Die Brü\u00adcke ist alt.", "Brücke", "Brü\u00adcke", ""},
+		{"soft hyphens in the highlight are ignored", "Die Brücke ist alt.", "Brü\u00adcke", "Brücke", ""},
 		{"case is kept", "Das Haus", "das haus", "", HighlightNotFound},
 		{"an Italian elision", "Sentì l'odore dell'anima inquieta.", "dell'anima", "dell'anima", ""},
 		{"a typographic apostrophe", "Sentì l'odore dell’anima inquieta.", "dell'anima", "dell’anima", ""},
@@ -85,20 +85,20 @@ func TestCoveredSentences(t *testing.T) {
 }
 
 func TestLookupTextRemovesSoftHyphensAndKeepsOriginalOffsets(t *testing.T) {
-	text := "Die Brü­cke ist alt."
+	text := "Die Brü\u00adcke ist alt."
 	span, found := matchLookup(text, "Die", "Brücke", "ist")
 	assert.True(t, found)
-	assert.Equal(t, "Brü­cke", spanText(text, span))
+	assert.Equal(t, "Brü\u00adcke", spanText(text, span))
 }
 
 func TestSortBookHighlightsResolvedBeforeUnresolved(t *testing.T) {
 	at := func(n int) time.Time { return time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC) }
 	resolved := func(key, pos string, start, day int) BookHighlight {
-		return BookHighlight{Highlight: Highlight{Key: key, Pos0: pos, CreatedAt: at(day)},
+		return BookHighlight{Key: key, Pos0: pos, CreatedAt: at(day),
 			Resolution: HighlightResolution{Tried: true, Resolved: true, Span: LookupSpan{Start: start, End: start + 1}}}
 	}
 	unresolved := func(key string, day int) BookHighlight {
-		return BookHighlight{Highlight: Highlight{Key: key, Pos0: "/body/DocFragment[1]/x", CreatedAt: at(day)},
+		return BookHighlight{Key: key, Pos0: "/body/DocFragment[1]/x", CreatedAt: at(day),
 			Resolution: HighlightResolution{Tried: true, Reason: HighlightNotFound}}
 	}
 	all := []BookHighlight{

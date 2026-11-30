@@ -58,7 +58,7 @@ func slicesRepeat(h Highlight, n int) []Highlight {
 func TestPageBookHighlights(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	mk := func(key string, minutes int) BookHighlight {
-		return BookHighlight{Highlight: Highlight{Key: key, CreatedAt: at.Add(time.Duration(minutes) * time.Minute)}}
+		return BookHighlight{Key: key, CreatedAt: at.Add(time.Duration(minutes) * time.Minute)}
 	}
 	all := []BookHighlight{mk("c", 2), mk("a", 0), mk("b", 1)}
 	page := PageBookHighlights(all, 0, 2)

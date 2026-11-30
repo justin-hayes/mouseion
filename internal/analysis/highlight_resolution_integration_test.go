@@ -150,9 +150,15 @@ func TestMissingHighlightResolutionsAreQueuedAtStartup(t *testing.T) {
 	require.NoError(t, f.service.EnqueueMissingHighlightResolutions(f.ctx))
 
 	require.Equal(t, 1, f.highlightJobs(t), "a Book with an untried Highlight is queued once")
+}
+
+func TestNothingIsQueuedAtStartupOnceTheHighlightsAreResolved(t *testing.T) {
+	f := newHighlightFixture(t)
 	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
-	_, err = f.pool.Exec(f.ctx, `UPDATE river_job SET state='completed',finalized_at=now() WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
 	require.NoError(t, err)
+
 	require.NoError(t, f.service.EnqueueMissingHighlightResolutions(f.ctx))
+
 	require.Zero(t, f.highlightJobs(t), "nothing is missing once they are resolved")
 }

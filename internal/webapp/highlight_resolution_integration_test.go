@@ -82,7 +82,7 @@ func TestPluginHighlightsResolveToTheirCoveredSentencesAfterTheJob(t *testing.T)
 	edited := strings.Replace(highlightJSON("edited", "Berlin liegt", "", 1), `"text_edited":false`, `"text_edited":true`, 1)
 
 	status, body := s.highlightsAsAlice(t, highlightsBody(
-		highlightJSON("short", "Berlin liegt", "", 1), // inside one sentence
+		highlightJSON("short", "Berlin liegt", "", 1),                                       // inside one sentence
 		highlightJSON("long", "nicht darauf ein.\nDas Haus  am See ist alt. Berlin", "", 1), // three sentences, whitespace differs
 		highlightJSON("twice", "Das Haus am See", "", 1),
 		highlightJSON("absent", "Der Hund bellt", "", 1),
