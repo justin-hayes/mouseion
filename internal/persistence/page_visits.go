@@ -41,6 +41,13 @@ func (s *PostgresStore) RecordPageVisits(ctx context.Context, ownerID, deviceID 
 	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.LookupDocuments()); err != nil {
 		return domain.PageVisitReceipt{}, err
 	}
+	digests := make([]string, 0, len(batch.Documents))
+	for _, document := range batch.LookupDocuments() {
+		digests = append(digests, document.Digest)
+	}
+	if err := s.queueDigestHighlightResolutions(ctx, tx, ownerID, digests...); err != nil {
+		return domain.PageVisitReceipt{}, err // statistics may have linked a digest that has Highlights waiting
+	}
 	stored, err := storePageVisits(ctx, q, dismissed, ownerID, deviceID, batch.Visits, at, &receipt)
 	if err != nil {
 		return domain.PageVisitReceipt{}, err

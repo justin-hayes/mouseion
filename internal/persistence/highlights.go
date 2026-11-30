@@ -37,6 +37,9 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 			return domain.HighlightReceipt{}, err
 		}
 		if !drop {
+			if err := q.ClearHighlightResolutionByKey(ctx, sqlcgen.ClearHighlightResolutionByKeyParams{Owner: ownerID, Document: h.Digest, Key: h.Key}); err != nil {
+				return domain.HighlightReceipt{}, err
+			}
 			if err := q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
 				Owner: ownerID, Document: h.Digest, Key: h.Key, Device: deviceID,
 				CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, Pos0: h.Pos0, Pos1: h.Pos1,
@@ -54,6 +57,9 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 			return domain.HighlightReceipt{}, err
 		}
 		receipt.Deleted += int(removed)
+	}
+	if err := s.queueDigestHighlightResolutions(ctx, tx, ownerID, batch.Digests()...); err != nil {
+		return domain.HighlightReceipt{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.HighlightReceipt{}, err
@@ -74,8 +80,22 @@ func (s *PostgresStore) BookHighlights(ctx context.Context, ownerID, bookID stri
 			Digest: row.DocumentDigest, Key: row.Key, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 			Pos0: row.Pos0, Pos1: row.Pos1, Text: row.Text, TextEdited: row.TextEdited,
 			Note: row.Note, Chapter: row.Chapter, Drawer: row.Drawer, Color: row.Color,
-			DeviceName: row.DeviceName,
+			DeviceName: row.DeviceName, Resolution: highlightResolution(row),
 		})
 	}
 	return domain.PageBookHighlights(all, offset, limit), nil
+}
+
+// highlightResolution reads a listed Highlight's resolution.
+func highlightResolution(row sqlcgen.ListBookHighlightsRow) domain.HighlightResolution {
+	switch {
+	case !row.Tried:
+		return domain.HighlightResolution{}
+	case !row.Resolved:
+		return domain.HighlightResolution{Tried: true, Reason: domain.HighlightUnresolvedReason(row.Reason)}
+	}
+	return domain.HighlightResolution{
+		Tried: true, Resolved: true, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, Unit: row.UnitID,
+		Span: domain.LookupSpan{Start: int(row.SpanStart), End: int(row.SpanEnd)}, Sentences: row.Sentences,
+	}
 }

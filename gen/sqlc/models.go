@@ -788,6 +788,34 @@ type Highlight struct {
 	ReceivedAt     time.Time
 }
 
+type HighlightResolution struct {
+	HighlightID   string
+	AnalysisRunID pgtype.UUID
+	Reason        pgtype.Text
+	CorpusID      pgtype.UUID
+	UnitID        pgtype.Text
+	SpanStart     pgtype.Int8
+	SpanEnd       pgtype.Int8
+	ResolvedAt    time.Time
+}
+
+type HighlightSentence struct {
+	OwnerID         string
+	HighlightID     string
+	AnalysisRunID   string
+	CorpusID        string
+	UnitID          string
+	SentenceOrdinal int64
+}
+
+type HighlightsToResolve struct {
+	OwnerID      string
+	HighlightID  string
+	BookID       string
+	CurrentRunID pgtype.UUID
+	ReceivedAt   time.Time
+}
+
 type IdiomCandidateCount struct {
 	OwnerID        string
 	BookID         string

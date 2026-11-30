@@ -112,6 +112,23 @@ type HighlightResolution struct {
 	Sentences []int64
 }
 
+// Digests lists the Document digests the batch's Highlights, deletes and
+// documents name. A Highlight stored, changed or removed, or a document that
+// links, may change what the Book's job has to resolve.
+func (b HighlightBatch) Digests() []string {
+	digests := make([]string, 0, len(b.Upserts)+len(b.Deletes)+len(b.Documents))
+	for _, h := range b.Upserts {
+		digests = append(digests, h.Digest)
+	}
+	for _, d := range b.Deletes {
+		digests = append(digests, d.Digest)
+	}
+	for _, d := range b.Documents {
+		digests = append(digests, d.Digest)
+	}
+	return digests
+}
+
 // BookHighlight is a Highlight of a Book's linked digest with the name of the
 // Device that sent it and its resolution.
 type BookHighlight struct {
