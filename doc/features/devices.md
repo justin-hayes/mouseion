@@ -266,9 +266,12 @@ the delete. A deletion never changes Study.
 
 A Book's Highlights are those of its linked digests, so linking or unlinking
 moves no data. **Book detail** shows them in a **Highlights** section below
-Lookups, paged 20 to a page, in reading order: by the spine item `pos0` points
-into, then by creation time. Each shows the text as a quotation, the note, the
-chapter, the Device and the date. The section is absent when the Book has none.
+Lookups, paged 20 to a page. A Highlight found in the Book's analysed text comes
+first, in the Book's order (spine item, then place in it); the rest follow by
+creation time, each saying why it was not found (see
+[Highlights resolve to the sentences they cover](reading-workflow.md#highlights-resolve-to-the-sentences-they-cover)).
+Each shows the text as a quotation, the note, the chapter, the Device and the
+date. The section is absent when the Book has none.
 A revoked Device's Highlights are kept under its name.
 
 Dismissing an Unlinked document drops its Highlights as it drops its Lookups:
