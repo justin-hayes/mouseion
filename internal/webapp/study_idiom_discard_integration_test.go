@@ -48,7 +48,7 @@ func TestStudyDiscardingAnIdiomOnItsIntroductionLeavesItsMemberWordsAndIsNeverOf
 		}
 		s.grade(s.currentCard(), "got-it")
 	}
-	s.post("/study/batches/take", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
 	_, inStudy = s.progressOfIdiom()
 	assert.False(t, inStudy, "the discarded Idiom is not introduced again")
 	// The Undo-less Restore on the Corpus page lists it by headword.
@@ -77,7 +77,12 @@ func TestStudyDiscardingAnIdiomOnItsReviewHoldsItAndRestoreMovesItsDue(t *testin
 	assert.Contains(t, page, "Discard mit dem haus (idiom) everywhere")
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
-	discard := s.discards()[1]
+	var discard domain.StudyDiscard
+	for _, d := range s.discards() {
+		if d.IsIdiom() {
+			discard = d
+		}
+	}
 	require.True(t, discard.IsIdiom())
 	assert.False(t, discard.RemovedProgress(), "a graded Idiom keeps its Study progress")
 	held := s.progressByID(card.ID)

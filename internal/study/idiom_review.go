@@ -34,7 +34,7 @@ type idiomReviewStore interface {
 // (spec #2748). It reports whether it did. With the switch on, or for a word or
 // an Idiom that is not waiting, nothing changes.
 func (s *Service) KeepIdiomReviewable(ctx context.Context, owner string, word domain.StudyProgress) (bool, error) {
-	if !word.IsIdiom() || !word.Reintroducing || word.Withdrawn || s.idioms.active(word.Language) {
+	if !word.IsIdiom() || word.Held || !word.Reintroducing || word.Withdrawn || s.idioms.active(word.Language) {
 		return false, nil
 	}
 	return true, ignoreMissing(s.store.RestoreStudyMaterial(ctx, owner, word))
@@ -57,7 +57,8 @@ func (s *Service) KeepIdiomReviewable(ctx context.Context, owner string, word do
 //
 // Without an idiom index there is no evidence either way and nothing changes.
 func (s *Service) ReviewIdiom(ctx context.Context, owner string, word domain.StudyProgress, now time.Time) (bool, error) {
-	if s.idioms == nil || s.idioms.Index == nil {
+	// A discarded Idiom is held: its material is left as it is until Restore.
+	if s.idioms == nil || s.idioms.Index == nil || word.Held {
 		return false, nil
 	}
 	return reviewIdiom(ctx, s.store, s.idioms, s.idioms.active(word.Language), owner, word, now)
