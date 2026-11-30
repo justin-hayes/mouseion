@@ -27,6 +27,9 @@ type koreaderCapture struct {
 		XPointer string  `json:"xpointer"`
 		Char     *string `json:"char"`
 	} `json:"characters"`
+	Stop struct {
+		LastXPointer string `json:"last_xpointer"`
+	} `json:"stop"`
 	Markers map[string][]captureHit `json:"markers"`
 	Phrases map[string]struct {
 		Pattern string       `json:"pattern"`
@@ -76,7 +79,7 @@ func loadKoreaderCapture(t *testing.T) koreaderCapture {
 // not assert any locator or offset; those belong to the locator ticket.
 func TestKoreaderProbeCaptureMatchesFixture(t *testing.T) {
 	capture := loadKoreaderCapture(t)
-	assert.Equal(t, "v2026.07.2", capture.Preflight.KOReaderVersion, "directory name carries the KOReader version")
+	assert.Equal(t, filepath.Base(koreaderProbeCaptureDirectory), capture.Preflight.KOReaderVersion, "directory name carries the KOReader version")
 	require.NotEmpty(t, capture.Characters)
 
 	fragmentText := map[int]string{}
@@ -111,7 +114,13 @@ func TestKoreaderProbeCaptureMatchesFixture(t *testing.T) {
 	for name, phrase := range capture.Phrases {
 		require.NotEmpty(t, phrase.Hits, "phrase %s must be found", name)
 		for _, hit := range phrase.Hits {
+			assert.Equal(t, phrase.Pattern, hit.MatchedText, "phrase %s", name)
 			assert.Equal(t, docFragmentOf(t, hit.Pos0), docFragmentOf(t, hit.Pos1), "phrase %s stays in one DocFragment", name)
 		}
 	}
+
+	sidecar, err := os.ReadFile(filepath.Join(koreaderProbeCaptureDirectory, "metadata.epub.lua")) //nolint:gosec // committed capture
+	require.NoError(t, err)
+	assert.Contains(t, string(sidecar), `["identifiers"] = "urn:mouseion:koreader-probe"`, "sidecar belongs to the probe book")
+	assert.Contains(t, string(sidecar), `["last_xpointer"] = "`+capture.Stop.LastXPointer+`"`, "sidecar holds the stop's last_xpointer")
 }

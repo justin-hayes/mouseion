@@ -32,21 +32,21 @@ Copy it to a folder the KOReader file browser shows (USB, `adb push`, file sync)
 
 ## Run
 
-Leave the device untouched during a run: no taps, no dialogs. The script aborts if a dialog opens over the reader. Python 3, standard library only; `-I` keeps the working directory off the import path.
+Leave the device untouched during a run: no taps, no dialogs. The script aborts if a dialog opens over the reader. Python 3.10 or later, standard library only; `-I` keeps the working directory off the import path.
 
 ```sh
 cd internal/epub/testfixtures
 mkdir -p koreader-probe.capture/<KOReader version>
-python3 -I koreader-probe-capture.py HOST:PORT /sdcard/Books/koreader-probe.epub koreader-probe.capture/<KOReader version>
+python3 -I koreader-probe-capture.py HOST:PORT /storage/emulated/0/Books/koreader-probe.epub koreader-probe.capture/<KOReader version>
 ```
 
-Without `--open` the script only runs a read-only preflight (KOReader version, device model, that the book exists, that autostart is on). Check that, then add `--open` to capture. The output directory must exist.
+The book path must match, character for character, the path KOReader reports for the open book (the capture used `/storage/emulated/0/Books/koreader-probe.epub`; the script otherwise waits 60 seconds and fails). Without `--open` the script only runs a read-only preflight (KOReader version, device model, that the book exists, that autostart is on). Check that, then add `--open` to capture. The output directory must exist.
 
 ## What it records
 
 `capture.json` has:
 
-- `preflight`, `document`: KOReader version, device, font size (28), view mode (page), `embedded_css`, `cre_dom_version` (20240114), `hide_nonlinear_flows`, page count.
+- `preflight`, `document`: KOReader version, device, font size (28), view mode (page), `embedded_css` (1), `cre_dom_version` (20240114), `hide_nonlinear_flows` (false), page count. The sidecar adds block rendering mode 2 (`copt_block_rendering_mode`). Leave these settings alone: they shape the xpointers.
 - `characters`: every position crengine's `getNextVisibleChar` visits, in document order, with the character there (`null` at end-of-node positions). 1537 entries over 43 text nodes. This is the strongest oracle: every text point's xpointer.
 - `markers` (`[P0]` to `[P12]`) and `phrases` (28 named markup cases): crengine `findAllText` hits. `pos0` and `pos1` are the start and end xpointers, the form a Highlight stores, plus the context text.
 - `page_tops`: at font size 60, the xpointer at the top of each of 10 pages, and the first words from it. This is what `last_xpointer` holds when stopped there.
@@ -67,7 +67,7 @@ It then restores the font size and writes the sidecar with `ui/saveSettings`, le
 - [ ] Update KOReader. Delete the book's `.sdr` folder so no old sidecar state remains.
 - [ ] Run the script into a new directory, `koreader-probe.capture/<new version>/`. Never overwrite an older one.
 - [ ] Diff `capture.json` against the previous version (compare `characters`, `markers`, `phrases` and `stop`; ignore `captured_at`) and report differences.
-- [ ] Point the Go test at the new directory if it is meant to be the current capture, and update the version and SHA-256 above.
+- [ ] Point `koreaderProbeCaptureDirectory` in `internal/epub/koreader_probe_capture_test.go` at the new directory if it is meant to be the current capture, and update the version and SHA-256 above. The script is not linted by `make lint`; run `ruff check` and `ruff format --check` with `--config nlp/pyproject.toml` after editing it.
 
 ## Findings for the locator (#2928, #2929)
 
