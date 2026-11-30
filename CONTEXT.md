@@ -342,7 +342,7 @@ coverage, the share of its analyzable tokens whose effective vocabulary identity
 is Mature in Study: at least 99%, at least 97% but below 99%, at least
 95% but below 97%, or below 95%. Coverage counts word tokens by effective vocabulary identity, so
 confirmed Lemma corrections apply, excluded occurrences remain in the
-analyzable-token total, and an Idiom changes nothing. A lighter second figure
+analyzable-token total, Discarded words leave it, and an Idiom changes nothing. A lighter second figure
 also counts words in study. It reads the Book's Browse
 count projection, the same per-Book counts Reading uses, and shows Updating
 instead of a band while that projection is not ready. It is evidence, not a
@@ -737,8 +737,9 @@ _Avoid_: Start, Switch (the retired two-step actions), commit.
 The page for one Book in Reading, in the Book's own study language, at
 `/books/{id}`. It hosts the Book's analysis actions (retry, Analysis update and
 Source structure update), shows its Book language, and lists the Book's words
-as Mature, in study or not yet introduced, read-only, each linking to its
-Concordance. It edits no vocabulary: fixes start only from a Study report.
+as Mature, in study, not yet introduced or Discarded, each linking to its
+Concordance. Restoring a Discarded word is its only vocabulary edit: fixes
+start only from a Study report.
 _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:
@@ -853,7 +854,8 @@ Concordance searches it. Adding a Book from the Catalog is how a learner
 includes it. New words come from Boosts first, then by frequency across
 its To Read Books; Read Books set no priority.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
-as a whole; it currently holds Concordance.
+as a whole; it holds Concordance and the language's Discarded items, where the
+learner restores them.
 _Avoid_: library, analysed library, collection.
 
 **Boost**:
@@ -862,7 +864,7 @@ study, taken when the learner boosts the Book. Its words come first among new
 words in that language's Study, taking turns with other active Boosts, most
 recent first, and are introduced in that Book's sentences when it has a good
 one. A Boost is complete when every listed word is in study or can no longer be
-offered. Removing it, or removing the Book from Reading, ends it without
+offered; a Discarded word can no longer be offered. Removing it, or removing the Book from Reading, ends it without
 costing Study progress.
 _Avoid_: focus, priority, pre-read list, Current reading boost.
 
@@ -879,6 +881,20 @@ study already Mature, and from then on is an ordinary word: a lapse ends its
 maturity. It is an answer, not a status, and nothing else marks a word as
 known.
 _Avoid_: Known (a retired fact), skip, ignore, mark as known.
+
+**Discarded**:
+A Study item the learner has judged not worth studying, such as German *31er*
+("the number 31 bus"), in one study language across the whole Corpus. Study
+never offers it again until the learner restores it. It claims no knowledge:
+it is never Mature by being discarded, and its tokens leave the analyzable-token
+total of Mature coverage. A Discarded item that was in study keeps its Study
+progress but is held, getting no reviews or Fluency, so restoring it resumes
+where it was. The learner discards an item when Study introduces it or on one
+of its reviews, by its vocabulary identity, so another part of speech of the
+same lemma stays a separate item.
+_Avoid_: ignored, suppressed, skipped, suspended, buried, dismissed (a Study
+report's ending), Already known (a claim of knowledge), Occurrence exclusion
+(one occurrence only).
 
 **Study day**:
 The learner's day for Study. It begins at a fixed early-morning hour rather
