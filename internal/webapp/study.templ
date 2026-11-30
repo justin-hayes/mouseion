@@ -157,6 +157,9 @@ templ StudyCard(csrf string, view studyPageView) {
 			if view.Card.AlreadyKnown {
 				@studyAlreadyKnownForm(csrf, view)
 			}
+			if view.Card.DiscardLabel != "" {
+				@studyDiscardForm(csrf, view)
+			}
 			if !view.Card.NoReport {
 				@studyReportForm(csrf, view)
 			}

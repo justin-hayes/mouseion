@@ -358,7 +358,11 @@ func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language stri
 	if err != nil {
 		return err
 	}
-	ordered := domain.WithoutStudyProgress(stream.Ordered(nil), progress, domain.StudyHeldIdentities(reports))
+	discards, err := s.Store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	ordered := domain.WithoutStudyProgress(stream.Ordered(nil), progress, domain.StudyUnofferedIdentities(reports, discards))
 	for _, target := range domain.StudyPreparationTargets(ordered, states) {
 		id, created, err := s.Store.ReserveStudyMaterial(ctx, owner, target.StudyItem)
 		if err != nil {

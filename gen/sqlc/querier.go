@@ -176,6 +176,7 @@ type Querier interface {
 	// Deletes the Book's statistics report of the digest for the Reading day, the
 	// one a fuller day's visits replace.
 	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
+	DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscardParams) (int64, error)
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
 	// (ADR 0135 §2): its Study progress goes, and the report keeps naming the word
 	// (study_report.progress_id is set to null). A word with a graded review is
@@ -390,6 +391,10 @@ type Querier interface {
 	// change (a deleted decision leaves no row of its own) and every completed
 	// analysis; the Unix epoch means none.
 	GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpusChangedAtParams) (time.Time, error)
+	GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams) (StudyDiscard, error)
+	// The discard that removed the never-graded progress introduced with the
+	// material, so a repeated tap finds it after the progress is gone.
+	GetStudyDiscardOfMaterial(ctx context.Context, arg GetStudyDiscardOfMaterialParams) (StudyDiscard, error)
 	GetStudyMaterial(ctx context.Context, arg GetStudyMaterialParams) (GetStudyMaterialRow, error)
 	// Where an analyzed token sits in its Book's extracted unit: the locator an
 	// Analysis update carries decisions across runs by.
@@ -481,13 +486,18 @@ type Querier interface {
 	InsertStudyBoost(ctx context.Context, arg InsertStudyBoostParams) (InsertStudyBoostRow, error)
 	// One item of a Boost at its rank; rank 1 is the most frequent in the Book.
 	InsertStudyBoostItem(ctx context.Context, arg InsertStudyBoostItemParams) error
+	// Study discards (ADR 0146, spec #3000): a learner's answer that Study never
+	// offers an item. See migration 000106.
+	// Records the discard of an item. Discarding an item already discarded keeps
+	// the discard that stands.
+	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
 	// Stores one assessed occurrence of a word. An agreeing context beyond the
 	// word's limit, and an occurrence already assessed, return no row.
 	InsertStudyFluencyContext(ctx context.Context, arg InsertStudyFluencyContextParams) (string, error)
 	// Introduces a word from its ready, current Study material: the word enters
 	// study new and due now, with the material's Gloss, citations and dictionary
 	// pin as its learned meaning. A word already in study, held by an open
-	// Wrong-word report, or whose material is not ready and current, returns no
+	// Wrong-word report, discarded (ADR 0146), or whose material is not ready and current, returns no
 	// row.
 	IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWordParams) (StudyProgress, error)
 	// Whether any of the owner's Highlights covers the sentence of the unit in the
@@ -769,6 +779,7 @@ type Querier interface {
 	// library; the caller keeps the identities it asked for, since a part of speech
 	// or discriminator it did not ask for may come back with its lemma.
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
+	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
 	// Every answer to the owner's contexts in the study language, oldest first:
 	// the evidence the weighted rotation reads.
 	ListStudyFluencyContextResponses(ctx context.Context, arg ListStudyFluencyContextResponsesParams) ([]ListStudyFluencyContextResponsesRow, error)

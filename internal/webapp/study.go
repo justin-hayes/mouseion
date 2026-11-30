@@ -164,6 +164,10 @@ type studyCardView struct {
 	// AlreadyKnown offers the Already known answer: only on the review that
 	// introduces a word, never on a later one.
 	AlreadyKnown bool
+	// DiscardLabel is the Discard control's label, "Discard <word> (<part of
+	// speech>) everywhere", and is empty where Discard is not offered: only on
+	// the introduction of a word.
+	DiscardLabel string
 	// Corrected marks the re-introduction of a word after a correction.
 	Corrected bool
 	// Idiom marks the card of an Idiom, whose Report offers Unsuitable context
@@ -599,20 +603,25 @@ func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, statu
 
 // nextStudyBatch is the batch Today would offer now: the words carried over
 // from earlier Study days, then the first ready words in stream order that are
-// not in study and not held by a Wrong-word report.
+// not in study, not held by a Wrong-word report and not discarded.
 func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyBatchItem, error) {
 	store := h.services.Store.Study
 	material, err := store.ListCurrentStudyMaterial(r.Context(), owner, language)
 	if err != nil {
 		return nil, err
 	}
-	// A word held by a report that left it no Study progress is passed over too;
-	// the open reports are few, and their identities are all that is read.
+	// A word held by a report that left it no Study progress is passed over too,
+	// as is a discarded one; both are few, and their identities are all that is
+	// read.
 	reports, err := store.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
 	if err != nil {
 		return nil, err
 	}
-	held := domain.StudyHeldIdentities(reports)
+	discards, err := store.ListStudyDiscards(r.Context(), owner, language)
+	if err != nil {
+		return nil, err
+	}
+	held := domain.StudyUnofferedIdentities(reports, discards)
 	// Only a word whose material is ready can be offered, so only those words
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
@@ -712,6 +721,7 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		AlreadyKnown: domain.StudyAlreadyKnownOffered(card.Progress),
 		Corrected:    card.Progress.Corrected(),
 		Idiom:        card.Progress.IsIdiom(),
+		DiscardLabel: studyDiscardLabel(language, card.Progress),
 	}
 }
 

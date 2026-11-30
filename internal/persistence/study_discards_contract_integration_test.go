@@ -1,0 +1,18 @@
+//go:build integration
+
+package persistence_test
+
+import (
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/storecontract"
+)
+
+func (h *postgresHarness) StudyDiscards() storecontract.StudyDiscardStore { return h }
+
+func (h *postgresHarness) DiscardStudyItem(owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	return h.store.DiscardStudyItem(h.ctx, owner, record)
+}
+
+func (h *postgresHarness) ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error) {
+	return h.store.ListStudyDiscards(h.ctx, owner, language)
+}

@@ -234,8 +234,8 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	if err != nil {
 		return err
 	}
-	// A held word is not prepared ahead: it would crowd the window.
-	reports, err := s.store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	// A held or discarded word is not prepared ahead: it would crowd the window.
+	unoffered, err := s.unofferedIdentities(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -260,12 +260,27 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		return err
 	}
 	if domain.StudyStatusOf(statuses, language) == domain.StudyStatusAcquiring {
-		targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, domain.StudyHeldIdentities(reports)), states)
+		targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states)
 		if err := s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }); err != nil {
 			return err
 		}
 	}
 	return s.enqueueReintroductions(ctx, owner, progress, current, s.now())
+}
+
+// unofferedIdentities names the items a New-word batch passes over without a
+// Study progress to say so: the words an open Wrong-word report holds and the
+// items the learner discarded.
+func (s *Service) unofferedIdentities(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
+	reports, err := s.store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	discards, err := s.store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return domain.StudyUnofferedIdentities(reports, discards), nil
 }
 
 // prepareTargets enqueues each target whose material is not ready. A word

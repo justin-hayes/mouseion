@@ -105,7 +105,7 @@ ON CONFLICT (owner_id, language, study_day) DO UPDATE
 -- Introduces a word from its ready, current Study material: the word enters
 -- study new and due now, with the material's Gloss, citations and dictionary
 -- pin as its learned meaning. A word already in study, held by an open
--- Wrong-word report, or whose material is not ready and current, returns no
+-- Wrong-word report, discarded (ADR 0146), or whose material is not ready and current, returns no
 -- row.
 INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning,
                             learned_sense_ids, learned_entry_ids, learned_dictionary_pin, state, due)
@@ -118,6 +118,9 @@ SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical
                     WHERE r.owner_id = m.owner_id AND r.item_kind = m.item_kind AND r.language = m.language AND r.canonical_lemma = m.canonical_lemma
                       AND r.upos = m.upos AND r.lexical_discriminator = m.lexical_discriminator
                       AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = m.owner_id AND d.item_kind = m.item_kind AND d.language = m.language AND d.canonical_lemma = m.canonical_lemma
+                      AND d.upos = m.upos AND d.lexical_discriminator = m.lexical_discriminator)
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
 RETURNING *;
 
