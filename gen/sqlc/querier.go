@@ -692,9 +692,8 @@ type Querier interface {
 	// Mature. Only word items count and a withdrawn word counts as neither. A word
 	// the learner discarded (ADR 0146 §6) counts as neither and its occurrences
 	// leave total_tokens; an Occurrence exclusion does not, so it stays in the
-	// total. A Book
-	// without ready counts for its current analysis produces no row, so it never
-	// shows a stale or scanned figure.
+	// total. A Book without ready counts for its current analysis produces no
+	// row, so it never shows a stale or scanned figure.
 	ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error)
 	ListOccurrenceLemmaCorrections(ctx context.Context, arg ListOccurrenceLemmaCorrectionsParams) ([]ListOccurrenceLemmaCorrectionsRow, error)
 	ListOpdsConnections(ctx context.Context, ownerID pgtype.UUID) ([]ListOpdsConnectionsRow, error)
