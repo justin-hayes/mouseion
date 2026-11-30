@@ -165,6 +165,37 @@ func highlightResolutionScenarios() []Scenario {
 			assert.True(t, highlightResolutions(t, h, owner, bookID)["k"].Resolved, "it resolves again against analysis B")
 		},
 	}, {
+		Name: "unlinking clears the Highlights' resolutions and the sentences they cover, and relinking to another Book resolves them against it",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			text := func() BookSeed {
+				return BookSeed{Text: &BookTextSeed{Units: []UnitSeed{{SpineIndex: 0}, {SpineIndex: 1}}}}
+			}
+			first, second := seedBook(t, h, text()), seedBook(t, h, text())
+			confirmDocumentLink(t, h, owner, device, first, kosyncDigest, 0.5, positionEpoch)
+			recordHighlights(t, h, owner, device, highlightIn("k", 2, "item-1"))
+			unit := domain.EPUBUnitID(1, "item-1")
+			require.NoError(t, h.Highlights().ResolveBookHighlights(owner, first))
+			resolved := highlightResolutions(t, h, owner, first)["k"]
+			require.True(t, resolved.Resolved)
+			covered, err := h.Highlights().IsSentenceHighlighted(owner, first, unit, resolved.Sentences[0])
+			require.NoError(t, err)
+			require.True(t, covered)
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, first, kosyncDigest))
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, first))
+			assert.False(t, highlightResolutions(t, h, owner, first)["k"].Resolved, "the resolution did not survive the unlink")
+			covered, err = h.Highlights().IsSentenceHighlighted(owner, first, unit, resolved.Sentences[0])
+			require.NoError(t, err)
+			assert.False(t, covered, "nor did the sentences it covered")
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, first, kosyncDigest))
+			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, second))
+			require.NoError(t, h.Highlights().ResolveBookHighlights(owner, second))
+			assert.True(t, highlightResolutions(t, h, owner, second)["k"].Resolved)
+		},
+	}, {
 		Name: "a Book's Highlights are resolved on their own and another learner's are untouched",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()

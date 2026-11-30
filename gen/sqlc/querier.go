@@ -859,6 +859,9 @@ type Querier interface {
 	// a single transaction: upsert everything it saw, then delete what the
 	// complete run did not see. Ownership is checked through the connection.
 	LockCatalogueIndexConnection(ctx context.Context, arg LockCatalogueIndexConnectionParams) (string, error)
+	// Waits for a resolution job holding the digest's Highlights, so an unlink
+	// clears after it and its result cannot overwrite the clear.
+	LockDocumentHighlights(ctx context.Context, arg LockDocumentHighlightsParams) error
 	// Locks the owner's stored push for the digest, dismissed or not, so a
 	// concurrent push waits. No row means no push is in flight to wait for.
 	LockKosyncDocuments(ctx context.Context, arg LockKosyncDocumentsParams) ([]string, error)
