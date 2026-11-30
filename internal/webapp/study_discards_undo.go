@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
 // studyDiscardedParam names the discard whose Undo the Study page offers on the
@@ -60,10 +59,7 @@ func (h *Handler) loadDiscardedOffer(r *http.Request, owner string, view *studyP
 	if !undoable || discard.Language != view.Language {
 		return nil
 	}
-	name := lemmadisplay.Format(view.Language, discard.CanonicalLemma, discard.UPOS)
-	if discard.UPOS != "" {
-		name += " (" + concordancePartOfSpeechName(discard.UPOS) + ")"
-	}
-	view.Discarded = &studyDiscardedView{DiscardID: discard.ID, Name: name}
+	headword, partOfSpeech := studyDiscardName(view.Language, discard.StudyItem)
+	view.Discarded = &studyDiscardedView{DiscardID: discard.ID, Name: headword + " (" + partOfSpeech + ")"}
 	return nil
 }

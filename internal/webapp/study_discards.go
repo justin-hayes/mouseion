@@ -10,15 +10,27 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-// studyDiscardLabel is the label of the Discard control of a word's card, an
-// introduction or a review: it names the word and its part of speech and says
-// the discard is everywhere, in every Book. It is empty for a card that does
-// not offer Discard.
+// studyDiscardLabel is the label of the Discard control of a word's or Idiom's
+// card, an introduction or a review: it names the item and its part of speech
+// (an Idiom is named by its headword and "idiom") and says the discard is
+// everywhere, in every Book. It is empty for a card that does not offer
+// Discard.
 func studyDiscardLabel(language string, progress domain.StudyProgress) string {
-	if progress.IsIdiom() || progress.Held {
+	if progress.Held {
 		return ""
 	}
-	return "Discard " + lemmadisplay.Format(language, progress.CanonicalLemma, progress.UPOS) + " (" + concordancePartOfSpeechName(progress.UPOS) + ") everywhere"
+	headword, partOfSpeech := studyDiscardName(language, progress.StudyItem)
+	return "Discard " + headword + " (" + partOfSpeech + ") everywhere"
+}
+
+// studyDiscardName is the headword and the part of speech a discard of the item
+// is named by: a word's lemma and part of speech, an Idiom's headword and
+// "idiom".
+func studyDiscardName(language string, item domain.StudyItem) (headword, partOfSpeech string) {
+	if item.IsIdiom() {
+		return item.CanonicalLemma, "idiom"
+	}
+	return lemmadisplay.Format(language, item.CanonicalLemma, item.UPOS), concordancePartOfSpeechName(item.UPOS)
 }
 
 // discardStudyCard records the learner's discard of the word whose card, an
@@ -51,8 +63,8 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state == studyCardDue {
-		// Discard is offered on a word's card only; an Idiom is not discarded by
-		// a request that was never offered.
+		// A request for a card that never offered Discard (a held item's) is
+		// not a discard.
 		offered, err := h.studyDiscardOffered(r, owner, language, progressID)
 		if err != nil {
 			fail(w, err)

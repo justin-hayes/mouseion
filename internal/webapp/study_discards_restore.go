@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
 // studyDiscardRow is one Discarded item on the Corpus page: its headword and
@@ -26,13 +25,8 @@ func (h *Handler) studyDiscardRows(ctx context.Context, owner, language string) 
 	}
 	rows := make([]studyDiscardRow, 0, len(discards))
 	for _, discard := range discards {
-		headword := lemmadisplay.Format(language, discard.CanonicalLemma, discard.UPOS)
-		row := studyDiscardRow{ID: discard.ID, Headword: headword, RestoreLabel: "Restore " + headword}
-		if discard.UPOS != "" {
-			row.PartOfSpeech = concordancePartOfSpeechName(discard.UPOS)
-			row.RestoreLabel += " (" + row.PartOfSpeech + ")"
-		}
-		rows = append(rows, row)
+		headword, partOfSpeech := studyDiscardName(language, discard.StudyItem)
+		rows = append(rows, studyDiscardRow{ID: discard.ID, Headword: headword, PartOfSpeech: partOfSpeech, RestoreLabel: "Restore " + headword + " (" + partOfSpeech + ")"})
 	}
 	return rows, nil
 }
