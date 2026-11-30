@@ -1,14 +1,23 @@
-# KOReader xpointer capture procedure
+# KOReader xpointer capture
 
 Fixture: `koreader-probe/` (EPUB source tree), provenance in `koreader-probe.provenance.json`.
-The captures feed ticket B2 (#2927, the human capture of real KOReader xpointers) of spec #2921.
-The Android paths below come from KOReader source (`docsettings.lua`, `readerannotation.lua`), not from a device measurement. Confirm them on the device and correct this file.
+The capture feeds spec #2921: the locator that maps a KOReader xpointer to a position in the analysed text (#2928, #2929). `koreader-probe-capture.py` drives KOReader over its HTTP Inspector plugin and records what crengine reports; nothing is typed in by hand.
 
-Record at the start of every run: KOReader version (Menu → Info → About), device and model, Android version, date.
+Committed captures are raw device output under `koreader-probe.capture/<KOReader version>/`:
 
-## 1. Build the EPUB
+- `capture.json`: the script's record.
+- `metadata.epub.lua`: the book's real sidecar after the stop. Parse it as data; do not execute it. Its `annotations` is empty because no real Highlights were made.
+- `stop-screen.png`: screenshot of the stop.
 
-`mimetype` must be the first entry and stored uncompressed. From the repository root:
+Current capture: KOReader `v2026.07.2`, Palma 2 (`palma2`), 2026-11-30, EPUB SHA-256 `0fa957aee6f849c00706c6441c197d2f0464b5b1e0ce7020df521216375a6d78`. `TestKoreaderProbeCaptureMatchesFixture` (`internal/epub`) checks that the capture is consistent with the fixture. It does not check the SHA-256: the EPUB is built with `zip`, and Go's zip output differs byte for byte.
+
+## Prerequisites
+
+- KOReader with the **HTTP Inspector** plugin enabled and **autostart** on (opening a book restarts the server, so without autostart the script loses the connection).
+- The device and the computer on the same network. Note the device's address and the Inspector port.
+- The probe EPUB sideloaded onto the device, built as below.
+
+Build the EPUB (`mimetype` first and stored uncompressed). From the repository root:
 
 ```sh
 cd internal/epub/testfixtures/koreader-probe
@@ -19,62 +28,55 @@ zip -X -r9 ~/koreader-probe.epub META-INF OPS
 sha256sum ~/koreader-probe.epub
 ```
 
-The `.epub` is built on demand and not committed. Write its SHA-256 in the B2 capture notes so a rerun can show it used the same content.
+Copy it to a folder the KOReader file browser shows (USB, `adb push`, file sync), for example `/sdcard/Books/`. The `.epub` is built on demand and not committed; record its SHA-256 so a rerun shows it used the same content.
 
-## 2. Sideload
+## Run
 
-Copy `koreader-probe.epub` to the device (USB, `adb push`, or file sync) into a folder the KOReader file browser shows, for example `/sdcard/Books/`. Open it in KOReader. If the chapters fit on one screen, switch to continuous (scroll) mode or a larger font so a stop can fall mid-paragraph, and record the choice. Record the render mode and, if present in the sidecar, `cre_dom_version`. Otherwise leave the document settings alone (font, margins, "Embedded Style", hyphenation), and write down any you change; they alter crengine's DOM and the screen positions.
+Leave the device untouched during a run: no taps, no dialogs. The script aborts if a dialog opens over the reader. Python 3, standard library only; `-I` keeps the working directory off the import path.
 
-## 3. Highlights
+```sh
+cd internal/epub/testfixtures
+mkdir -p koreader-probe.capture/<KOReader version>
+python3 -I koreader-probe-capture.py HOST:PORT /sdcard/Books/koreader-probe.epub koreader-probe.capture/<KOReader version>
+```
 
-Each capture place starts with a visible marker `[P0]`, `[P1]` … `[P11]` (`[P9]` is in a non-linear item: open it from the table of contents entry "Anmerkungen"; it may also appear between the chapters when paging, depending on KOReader's non-linear setting, so record that setting).
+Without `--open` the script only runs a read-only preflight (KOReader version, device model, that the book exists, that autostart is on). Check that, then add `--open` to capture. The output directory must exist.
 
-For each marker:
+## What it records
 
-1. Long-press the first word after the marker, drag to the end of that sentence or line, release, and choose **Highlight**.
-2. Note the marker number and the highlighted words in the capture notes.
+`capture.json` has:
 
-Make Highlights at `[P1]` to `[P8]`, `[P12]`, `[P10]`, `[P11]`. For `[P1]` and `[P4]` extend the Highlight past the `<br/>` so it ends on a later line; for `[P2]` extend it into the nested `div`s; for `[P12]` highlight the text that follows a block child. Optionally make one at `[P0]` and `[P9]`. `[P2]`, `[P3]`, `[P5]` and `[P6]` sit in nested `div`s, a list and a table, where crengine inserts `autoBoxing` and `tbody` nodes, so do not skip them.
+- `preflight`, `document`: KOReader version, device, font size (28), view mode (page), `embedded_css`, `cre_dom_version` (20240114), `hide_nonlinear_flows`, page count.
+- `characters`: every position crengine's `getNextVisibleChar` visits, in document order, with the character there (`null` at end-of-node positions). 1537 entries over 43 text nodes. This is the strongest oracle: every text point's xpointer.
+- `markers` (`[P0]` to `[P12]`) and `phrases` (28 named markup cases): crengine `findAllText` hits. `pos0` and `pos1` are the start and end xpointers, the form a Highlight stores, plus the context text.
+- `page_tops`: at font size 60, the xpointer at the top of each of 10 pages, and the first words from it. This is what `last_xpointer` holds when stopped there.
+- `stop`: page 6, with `last_xpointer` as `ReaderUI:saveSettings` wrote it (the same value is in the sidecar).
 
-## 4. Stop mid-chapter
+It then restores the font size and writes the sidecar with `ui/saveSettings`, leaving the book open.
 
-`last_xpointer` is written when the book is closed or the position is saved. Run each stop separately:
+## Inspector gotchas
 
-1. Page to a position in the middle of "Erster Teil", between `[P5]` and `[P7]`, so that a paragraph starts above the screen top.
-2. Write down the **first words at the top of the screen** exactly as shown, and the marker nearest above them.
-3. Close the book (or return to the file browser) so the sidecar is saved, then copy it off the device as `metadata.stop-N.epub.lua` (N = stop number). The sidecar keeps only one `last_xpointer`, so each stop needs its own copy.
-4. Reopen and repeat from "Zweiter Teil" after `[P10]`, mid-paragraph, with the same notes.
+- Autostart must be on: opening a book restarts the server.
+- `CreDocument`'s cache-wrapped methods (`getXPointer`, `getPageXPointer`, `getTextFromXPointers`, `getPageCount`) cannot be called through the Inspector, which calls them without `self`. The script uses unwrapped ones (`getNextVisibleChar`, `getPrevVisibleChar`, `getTextFromXPointer`, `findAllText`) and `ui/rolling` (`onGotoPage`, the `xpointer` property). `getTextFromXPointer` returns the whole node text, so the script slices it at the xpointer's offset.
+- Never call `ui/onClose`: on Android it leaves KOReader with no window and drops to the launcher. `ui/saveSettings` writes the sidecar.
+- Do not touch the screen during a run.
 
-If more stops are wanted, add a row per stop with the first words at the top of the screen.
+## Rerun for a new KOReader version
 
-## 5. Find `metadata.epub.lua`
+- [ ] Rebuild the EPUB and compare its SHA-256 with the one above. Run `go test ./internal/epub -run Koreader` to confirm the fixture still extracts as pinned.
+- [ ] Update KOReader. Delete the book's `.sdr` folder so no old sidecar state remains.
+- [ ] Run the script into a new directory, `koreader-probe.capture/<new version>/`. Never overwrite an older one.
+- [ ] Diff `capture.json` against the previous version (compare `characters`, `markers`, `phrases` and `stop`; ignore `captured_at`) and report differences.
+- [ ] Point the Go test at the new directory if it is meant to be the current capture, and update the version and SHA-256 above.
 
-KOReader writes the book's sidecar as a Lua table literal. Parse it as data; do not execute it.
+## Findings for the locator (#2928, #2929)
 
-| Setting (Menu → Document → "Book metadata location") | Sidecar |
-|---|---|
-| book folder (default) | `<book folder>/koreader-probe.sdr/metadata.epub.lua` |
-| `dir` | `/sdcard/koreader/docsettings/<book folder path>/koreader-probe.sdr/metadata.epub.lua` |
-| `hash` | `/sdcard/koreader/hashdocsettings/<md5[0:2]>/<partial md5>.sdr/metadata.epub.lua` |
+- With `cre_dom_version` 20240114, xpointers are normalized: no `autoBoxing` and no `tbody` appear (for example `div/text()[2]` for the text after a block child, `table/tr[2]/td[1]`).
+- `text()[n]` is used only when an element has more than one text child; a single text child is plain `text()`.
+- The soft hyphen U+00AD and the `&nbsp;` U+00A0 are counted as characters in offsets. `[P12]`'s text node starts with one (collapsed) leading space, so the marker is at `div/text()[2].1`.
+- DocFragment numbering follows the spine, including the non-linear item (titel=1, kapitel-eins=2, anmerkungen=3, kapitel-zwei=4). The navigation document is not a DocFragment.
+- At the stop (page 6 at font size 60), `last_xpointer` is `/body/DocFragment[2]/body/p[3]/text()[1].15`; the screen top reads "ter sollen dich war-", crengine's hyphenation of "Töch-ter" across the page break.
 
-If the book folder is `/sdcard/Books/`, the default is `/sdcard/Books/koreader-probe.sdr/metadata.epub.lua`. Copy it off the device (USB or `adb pull`). The fields to check are `last_xpointer`, `percent_finished`, and each `annotations[n]` entry's `pos0`, `pos1`, `text`, and `pageno`.
+## Optional fallback: manual Highlights
 
-## 6. Attach to B2
-
-Attach to the B2 ticket (#2927), with the capture notes:
-
-- every `metadata.epub.lua` copy (final, and one per stop), unedited;
-- the KOReader version, device, settings and `koreader-probe.epub` SHA-256;
-- one line per Highlight: marker, highlighted words, `pos0`, `pos1`;
-- one line per stop: marker nearest above, first words at the top of the screen, `last_xpointer`.
-
-If a run is for a new KOReader version, open a new comment or file rather than overwrite older captures, so versions can be compared.
-
-## 7. Rerun for a new KOReader version
-
-- [ ] Rebuild the EPUB and compare the SHA-256 with the previous run. Run `go test ./internal/epub -run Koreader` to confirm the fixture still extracts as pinned.
-- [ ] Update KOReader and note the new version.
-- [ ] Reset the sidecar (delete the `.sdr` folder) so no old Highlights remain.
-- [ ] Repeat sections 2 to 6 with the same markers and stops.
-- [ ] Diff the new `pos0`, `pos1` and `last_xpointer` against the previous capture and report differences.
-- [ ] Update the "come from KOReader source" caveat at the top if a path or field changed.
+If the Inspector is unavailable, a person can capture Highlights by hand. Long-press the first word after a marker, drag to the end of the sentence, release, choose **Highlight**, then copy the sidecar off the device (`<book folder>/koreader-probe.sdr/metadata.epub.lua` by default; see Menu → Document → "Book metadata location" for the `dir` and `hash` locations). Read `annotations[n].pos0`, `pos1`, `text`, `pageno`. Close the book to save `last_xpointer`. Record KOReader version, device, settings and the EPUB SHA-256 with the files, and file them under a versioned directory as above.
