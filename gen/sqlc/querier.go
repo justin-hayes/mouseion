@@ -919,6 +919,9 @@ type Querier interface {
 	LockOpdsConnection(ctx context.Context, arg LockOpdsConnectionParams) (string, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
+	// The Study progress an item keeps while it is discarded, locked so restoring
+	// the item moves its due time without racing a grade.
+	LockStudyProgressOfIdentity(ctx context.Context, arg LockStudyProgressOfIdentityParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.

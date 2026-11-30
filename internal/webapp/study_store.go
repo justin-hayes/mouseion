@@ -214,9 +214,13 @@ type Study interface {
 // replaced since is domain.ErrStudyStale and a repeat of a discard that
 // removed the word's never-graded progress returns that discard.
 // ListStudyDiscards is the language's discards, oldest first.
+// RestoreStudyDiscard deletes a discard so Study may offer the item again; one
+// that kept its Study progress has its due time moved later by the time it was
+// discarded. A discard that is missing, foreign or restored is ErrNotFound.
 type StudyDiscardStore interface {
 	DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
+	RestoreStudyDiscard(ctx context.Context, owner, id string, now time.Time) error
 }
 
 // StudyDiscardUndoStore is the Undo of a discard (ADR 0146). UndoStudyDiscard

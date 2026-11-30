@@ -6,6 +6,7 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -83,6 +84,27 @@ func (s *Store) ListStudyDiscards(_ context.Context, owner, language string) ([]
 		}
 	}
 	return discards, nil
+}
+
+// RestoreStudyDiscard deletes the discard. An item that kept its Study progress
+// has its due time moved later by the time it was discarded.
+func (s *Store) RestoreStudyDiscard(_ context.Context, owner, id string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, discard := range s.studyDiscards {
+		if discard.OwnerID != owner || discard.ID != id {
+			continue
+		}
+		s.studyDiscards = append(s.studyDiscards[:i], s.studyDiscards[i+1:]...)
+		for j := range s.studyProgress {
+			if progress := &s.studyProgress[j]; progress.OwnerID == owner && progress.StudyItem == discard.StudyItem {
+				progress.Memory.Due = domain.StudyHeldDue(progress.Memory.Due, discard.DiscardedAt, now).UTC()
+				progress.UpdatedAt = now.UTC()
+			}
+		}
+		return nil
+	}
+	return errNotFound
 }
 
 // UndoStudyDiscard reverses a discard: it is removed, and a word whose

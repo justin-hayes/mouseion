@@ -1,6 +1,8 @@
 package fixtures
 
 import (
+	"time"
+
 	"context"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -15,6 +17,10 @@ func (h *contractHarness) DiscardStudyItem(owner string, record domain.StudyDisc
 
 func (h *contractHarness) ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error) {
 	return h.store.ListStudyDiscards(context.Background(), owner, language)
+}
+
+func (h *contractHarness) RestoreStudyDiscard(owner, id string, now time.Time) error {
+	return h.store.RestoreStudyDiscard(context.Background(), owner, id, now)
 }
 
 func (h *contractHarness) UndoStudyDiscard(owner, id string) error {
