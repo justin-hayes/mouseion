@@ -160,7 +160,20 @@ func extractContract(data []byte, schemaVersion int) (Extraction, error) {
 // openEPUB reads the ZIP container and checks its required mimetype entry,
 // returning the container's files keyed by cleaned path.
 func openEPUB(data []byte) (map[string]*zip.File, error) {
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	return openContainer(bytes.NewReader(data), int64(len(data)))
+}
+
+// CheckContainer reports whether r is a ZIP container with a mimetype entry
+// holding the EPUB media type, wherever the entry sits. It is the check the
+// import applies before extraction, for callers that hold a file rather than
+// its bytes.
+func CheckContainer(r io.ReaderAt, size int64) error {
+	_, err := openContainer(r, size)
+	return err
+}
+
+func openContainer(r io.ReaderAt, size int64) (map[string]*zip.File, error) {
+	zr, err := zip.NewReader(r, size)
 	if err != nil {
 		return nil, invalid("open ZIP container", err)
 	}
@@ -172,11 +185,11 @@ func openEPUB(data []byte) (map[string]*zip.File, error) {
 	if f == nil {
 		return nil, invalid("missing mimetype file", nil)
 	}
-	value, err := readFile(f)
+	value, err := readMimetype(f)
 	if err != nil {
 		return nil, invalid("read mimetype file", err)
 	}
-	if strings.TrimSpace(string(value)) != mediaType {
+	if len(value) > maxMimetypeBytes || strings.TrimSpace(string(value)) != mediaType {
 		return nil, invalid("mimetype is not "+mediaType, nil)
 	}
 	return files, nil
@@ -568,6 +581,19 @@ func attribute(attrs []xml.Attr, name string) string {
 
 func containsWord(words []string, word string) bool {
 	return slices.Contains(words, word)
+}
+
+// maxMimetypeBytes bounds the mimetype read, so a hostile entry cannot be
+// inflated into memory; anything longer cannot be the media type.
+const maxMimetypeBytes = 1 << 10
+
+func readMimetype(f *zip.File) (data []byte, err error) {
+	r, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, r.Close()) }()
+	return io.ReadAll(io.LimitReader(r, maxMimetypeBytes+1))
 }
 
 func readFile(f *zip.File) (data []byte, err error) {
