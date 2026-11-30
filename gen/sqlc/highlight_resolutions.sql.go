@@ -333,6 +333,26 @@ func (q *Queries) ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenc
 	return items, nil
 }
 
+const lockBookShared = `-- name: LockBookShared :exec
+SELECT id FROM books
+ WHERE owner_id = $1::uuid AND id = $2::uuid
+   FOR SHARE
+`
+
+type LockBookSharedParams struct {
+	Owner string
+	ID    string
+}
+
+// Holds the owner's Book shared until the transaction ends. Analysis publication
+// and unlinking lock the Book for update, so they wait for a resolution job that
+// holds it, and the job reads the analysis and the links they would change as
+// they stand until it commits. A Book that is gone locks nothing (no rows).
+func (q *Queries) LockBookShared(ctx context.Context, arg LockBookSharedParams) error {
+	_, err := q.db.Exec(ctx, lockBookShared, arg.Owner, arg.ID)
+	return err
+}
+
 const lockDocumentHighlights = `-- name: LockDocumentHighlights :exec
 SELECT 1 FROM highlights
  WHERE owner_id = $1::uuid AND document_digest = $2

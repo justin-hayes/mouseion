@@ -19,8 +19,9 @@ import (
 // its xpointers name, and an analysed sentence overlaps the match; otherwise it
 // is unresolved with a reason. It looks at no other Book and not at the Corpus.
 // A Highlight that already has a resolution against the current analysis is left
-// alone, so running it again changes nothing. When the Book's analysis changes
-// while it runs, it stores nothing: the new analysis queues its own run.
+// alone, so running it again changes nothing. It holds the Book's row shared, so
+// the analysis cannot be published, nor a Document unlinked, while it runs: a
+// publication waits and queues its own run.
 func (s *PostgresStore) ResolveBookHighlights(ctx context.Context, owner, bookID string) error {
 	return ResolveBookHighlights(ctx, s.pool, owner, bookID)
 }
@@ -30,6 +31,11 @@ func (s *PostgresStore) ResolveBookHighlights(ctx context.Context, owner, bookID
 func ResolveBookHighlights(ctx context.Context, pool *pgxpool.Pool, owner, bookID string) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		// Publication and unlink lock the Book for update: holding it shared
+		// until commit keeps the analysis and the links as read below.
+		if err := q.LockBookShared(ctx, sqlcgen.LockBookSharedParams{Owner: owner, ID: bookID}); err != nil {
+			return fmt.Errorf("lock Book %s to resolve its Highlights: %w", bookID, err)
+		}
 		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
 		if err != nil {
 			return err
@@ -41,10 +47,6 @@ func ResolveBookHighlights(ctx context.Context, pool *pgxpool.Pool, owner, bookI
 		results, err := highlightResults(ctx, q, owner, bookID, current, hasAnalysis, highlights)
 		if err != nil {
 			return err
-		}
-		again, _, err := currentAnalysisForLookups(ctx, q, owner, bookID)
-		if err != nil || again.AnalysisRunID != current.AnalysisRunID {
-			return err // the analysis changed while this ran: its own run follows
 		}
 		for _, result := range results {
 			if err := storeHighlightResult(ctx, q, owner, result); err != nil {
@@ -172,7 +174,7 @@ func (r *highlightResolver) resolve(ctx context.Context, h sqlcgen.ListBookHighl
 	if len(covered) == 0 {
 		return unresolved(domain.HighlightOutsideAnalysedText) // text with no analysed sentence, such as trimmed front matter
 	}
-	result := unresolvedHighlight(r.owner, h.ID, r.current.AnalysisRunID, "")
+	result := resolvedHighlight(r.owner, h.ID, r.current.AnalysisRunID)
 	result.put.Corpus = nullableUUIDArg(r.current.CorpusID)
 	result.put.Unit = pgtype.Text{Valid: true, String: unit.UnitID}
 	result.put.SpanStart = pgtype.Int8{Valid: true, Int64: int64(span.Start)}
@@ -198,15 +200,18 @@ func (r *highlightResolver) unitSentences(ctx context.Context, unit string) ([]d
 	return spans, nil
 }
 
-// unresolvedHighlight is a resolution without a span: a reason, or none when
-// the caller fills in the span. analysisRun is empty for a Book with no current
-// analysis.
+// unresolvedHighlight is a resolution without a span, for a reason. analysisRun
+// is empty for a Book with no current analysis.
 func unresolvedHighlight(owner, highlightID, analysisRun string, reason domain.HighlightUnresolvedReason) highlightResult {
-	put := sqlcgen.PutHighlightResolutionParams{Owner: owner, Highlight: highlightID, AnalysisRun: nullableUUIDArg(analysisRun)}
-	if reason != "" {
-		put.Reason = pgtype.Text{Valid: true, String: string(reason)}
-	}
-	return highlightResult{put: put}
+	result := resolvedHighlight(owner, highlightID, analysisRun)
+	result.put.Reason = pgtype.Text{Valid: true, String: string(reason)}
+	return result
+}
+
+// resolvedHighlight is a resolution with no reason, for the caller to fill in the
+// corpus, unit, span and sentences.
+func resolvedHighlight(owner, highlightID, analysisRun string) highlightResult {
+	return highlightResult{put: sqlcgen.PutHighlightResolutionParams{Owner: owner, Highlight: highlightID, AnalysisRun: nullableUUIDArg(analysisRun)}}
 }
 
 // HighlightResolutionTarget is a Book with Highlights still to resolve. Revision

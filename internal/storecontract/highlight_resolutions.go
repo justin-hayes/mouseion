@@ -122,6 +122,19 @@ func highlightResolutionScenarios() []Scenario {
 			}, highlightResolutions(t, h, owner, bookID))
 		},
 	}, {
+		Name: "a Highlight in a unit Study leaves out is outside the analysed text",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0, Unselected: true}, {SpineIndex: 1}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			recordHighlights(t, h, owner, device, highlightIn("front", 1, "item-0"))
+
+			require.NoError(t, h.Highlights().ResolveBookHighlights(owner, bookID))
+
+			assert.Equal(t, unresolved(domain.HighlightOutsideAnalysedText), highlightResolutions(t, h, owner, bookID)["front"])
+		},
+	}, {
 		Name: "the sentences a resolved Highlight covers are queryable, for its owner only",
 		Run: func(t *testing.T, h Harness) {
 			owner, _, bookID := textBookWithHighlights(t, h, highlightIn("k", 2, "item-1"))

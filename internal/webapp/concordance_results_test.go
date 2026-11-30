@@ -621,31 +621,31 @@ func TestSafeSentenceStudyReturnURLAcceptsOnlyTheRequestedBooksHighlights(t *tes
 	const book = "book-1"
 	landing := "/de/corpus/concordance"
 	for _, valid := range []string{bookHighlightsPageURL(book, 1), bookHighlightsPageURL(book, 3)} {
-		if got := safeSentenceStudyReturnURL(valid, "de", book); got != valid {
-			t.Errorf("Book detail return %q = %q, want it kept", valid, got)
-		}
+		t.Run("keeps "+valid, func(t *testing.T) {
+			require.Equal(t, valid, safeSentenceStudyReturnURL(valid, "de", book))
+		})
 	}
-	for _, invalid := range []string{
-		bookHighlightsPageURL("book-2", 1), // another Book's detail page
-		"https://example.com" + bookHighlightsPageURL(book, 1),
-		"//example.com" + bookHighlightsPageURL(book, 1),
-		bookDetailURL(book) + "#elsewhere",
-		bookDetailURL(book) + "?highlights=2&next=https://example.com#book-detail-highlights",
-		bookDetailURL(book) + "?highlights=0#book-detail-highlights",
+	for name, invalid := range map[string]string{
+		"another Book's detail page": bookHighlightsPageURL("book-2", 1),
+		"an absolute URL":            "https://example.com" + bookHighlightsPageURL(book, 1),
+		"a scheme-relative URL":      "//example.com" + bookHighlightsPageURL(book, 1),
+		"another fragment":           bookDetailURL(book) + "#elsewhere",
+		"an extra parameter":         bookDetailURL(book) + "?highlights=2&next=https://example.com#book-detail-highlights",
+		"page zero":                  bookDetailURL(book) + "?highlights=0#book-detail-highlights",
 	} {
-		if got := safeSentenceStudyReturnURL(invalid, "de", book); got != landing {
-			t.Errorf("return %q = %q, want the Concordance landing", invalid, got)
-		}
+		t.Run("sends "+name+" to the Concordance landing", func(t *testing.T) {
+			require.Equal(t, landing, safeSentenceStudyReturnURL(invalid, "de", book))
+		})
 	}
-	if got := safeSentenceStudyReturnURL(bookHighlightsPageURL(book, 1), "de", ""); got != landing {
-		t.Errorf("a request naming no Book accepted a Book detail return: %q", got)
-	}
+	t.Run("sends a request naming no Book to the Concordance landing", func(t *testing.T) {
+		require.Equal(t, landing, safeSentenceStudyReturnURL(bookHighlightsPageURL(book, 1), "de", ""))
+	})
 }
 
 func TestSentenceStudyThroughFallsBackToTheTarget(t *testing.T) {
 	for value, want := range map[string]int64{"5": 5, "7": 7, "": 5, "x": 5, "4": 5, "-1": 5} {
-		if got := sentenceStudyThrough(value, 5); got != want {
-			t.Errorf("through %q = %d, want %d", value, got, want)
-		}
+		t.Run("through "+value, func(t *testing.T) {
+			require.Equal(t, want, sentenceStudyThrough(value, 5))
+		})
 	}
 }

@@ -83,7 +83,8 @@ func TestSentenceStudyEmphasisFallsBackToTheTargetForAMalformedRange(t *testing.
 	href := studyHref(s.detail(t), "Berlin liegt weit")
 	require.NotEmpty(t, href)
 	emphasised := func(href string) int {
-		return strings.Count(getAs(t, s.h, href, s.aliceCookies).Body.String(), "identified target")
+		body := getAs(t, s.h, href, s.aliceCookies).Body.String()
+		return strings.Count(body, " — identified target</strong>") + strings.Count(body, " — highlighted</strong>")
 	}
 	assert.Equal(t, 3, emphasised(href))
 	link, err := url.Parse(href)

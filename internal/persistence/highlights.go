@@ -141,14 +141,16 @@ func highlightResolution(row sqlcgen.ListBookHighlightsRow) domain.HighlightReso
 // storeHighlight stores the Highlight, replacing the one with its digest and key.
 // An edit clears the previous resolution, which the upsert would otherwise keep
 // because it keeps the Highlight's id, so the edited Highlight resolves again.
+// The upsert comes first: it takes the Highlight's row lock, so a resolution job
+// holding the row finishes before the clear and what it stored is cleared too.
 func storeHighlight(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, h domain.Highlight, at time.Time) error {
-	if err := q.ClearHighlightResolutionByKey(ctx, sqlcgen.ClearHighlightResolutionByKeyParams{Owner: ownerID, Document: h.Digest, Key: h.Key}); err != nil {
-		return err
-	}
-	return q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
+	if err := q.UpsertHighlight(ctx, sqlcgen.UpsertHighlightParams{
 		Owner: ownerID, Document: h.Digest, Key: h.Key, Device: deviceID,
 		CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, Pos0: h.Pos0, Pos1: h.Pos1,
 		Text: h.Text, TextEdited: h.TextEdited, Note: h.Note, Chapter: h.Chapter,
 		Drawer: h.Drawer, Color: h.Color, ReceivedAt: at,
-	})
+	}); err != nil {
+		return err
+	}
+	return q.ClearHighlightResolutionByKey(ctx, sqlcgen.ClearHighlightResolutionByKeyParams{Owner: ownerID, Document: h.Digest, Key: h.Key})
 }

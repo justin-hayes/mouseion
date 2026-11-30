@@ -14,6 +14,15 @@ SELECT h.id::text AS id, h.pos0, h.pos1, h.text, h.text_edited
  ORDER BY h.id
    FOR UPDATE OF h;
 
+-- name: LockBookShared :exec
+-- Holds the owner's Book shared until the transaction ends. Analysis publication
+-- and unlinking lock the Book for update, so they wait for a resolution job that
+-- holds it, and the job reads the analysis and the links they would change as
+-- they stand until it commits. A Book that is gone locks nothing (no rows).
+SELECT id FROM books
+ WHERE owner_id = sqlc.arg('owner')::uuid AND id = sqlc.arg('id')::uuid
+   FOR SHARE;
+
 -- name: ListSnapshotUnitsForHighlights :many
 -- The units of the extracted snapshot with their spine position and whether
 -- Study includes them, in reading order.
