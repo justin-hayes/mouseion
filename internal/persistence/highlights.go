@@ -30,6 +30,9 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.Documents); err != nil {
 		return domain.HighlightReceipt{}, err
 	}
+	if err := s.queuePluginDocumentAnchors(ctx, tx, ownerID, batch.Documents); err != nil {
+		return domain.HighlightReceipt{}, err
+	}
 	dismissed := map[string]bool{}
 	for _, h := range batch.Upserts {
 		drop, err := digestDismissed(ctx, q, dismissed, ownerID, h.Digest)

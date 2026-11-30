@@ -30,6 +30,9 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.Documents); err != nil {
 		return domain.LookupReceipt{}, err
 	}
+	if err := s.queuePluginDocumentAnchors(ctx, tx, ownerID, batch.Documents); err != nil {
+		return domain.LookupReceipt{}, err
+	}
 	dismissed := map[string]bool{}
 	for _, l := range batch.Lookups {
 		drop, err := digestDismissed(ctx, q, dismissed, ownerID, l.Digest)

@@ -260,3 +260,17 @@ func (s *PostgresStore) queueDigestPositionAnchors(ctx context.Context, tx pgx.T
 	}
 	return s.enqueuePositionAnchors(ctx, tx, owner, bookID)
 }
+
+// queuePluginDocumentAnchors queues, in the caller's transaction, the anchoring
+// of the Book each registered document is linked to. Registering a document
+// links it automatically when one Book carries it, and a push stored earlier
+// then becomes that Book's report; a document linked already, or to no Book,
+// queues nothing new.
+func (s *PostgresStore) queuePluginDocumentAnchors(ctx context.Context, tx pgx.Tx, owner string, documents []domain.PluginDocument) error {
+	for _, document := range documents {
+		if err := s.queueDigestPositionAnchors(ctx, tx, owner, document.Digest); err != nil {
+			return err
+		}
+	}
+	return nil
+}
