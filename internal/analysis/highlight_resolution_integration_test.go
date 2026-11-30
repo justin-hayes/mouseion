@@ -162,3 +162,137 @@ func TestNothingIsQueuedAtStartupOnceTheHighlightsAreResolved(t *testing.T) {
 
 	require.Zero(t, f.highlightJobs(t), "nothing is missing once they are resolved")
 }
+
+// highlightState is the fixture Highlight's resolution: its run, reason, and the
+// sentence ordinals it covers.
+func (f *idiomCountFixture) highlightState(t *testing.T) (run, reason string, sentences int) {
+	t.Helper()
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT coalesce(analysis_run_id::text,''), coalesce(reason,'') FROM highlight_resolutions`).Scan(&run, &reason))
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM highlight_sentences`).Scan(&sentences))
+	return run, reason, sentences
+}
+
+// analyseText gives the fixture's unit the text and one analysed sentence over it.
+func (f *idiomCountFixture) analyseText(t *testing.T, run, corpus, text string) {
+	t.Helper()
+	// The seeded unit holds placeholder text: replace it, as the immutable guard allows for a test.
+	tx, err := f.pool.Begin(f.ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(f.ctx, `ALTER TABLE source_material_units DISABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	_, err = tx.Exec(f.ctx, `UPDATE source_material_units SET text=$3, selected=true WHERE owner_id=$1 AND unit_id=$2`, f.owner, f.unit, text)
+	require.NoError(t, err)
+	_, err = tx.Exec(f.ctx, `ALTER TABLE source_material_units ENABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(f.ctx))
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
+		VALUES($1,$2,$3,$4,0,$5,0,$6)`, f.owner, run, corpus, f.unit, text, len([]rune(text)))
+	require.NoError(t, err)
+}
+
+// reanalyse adds a completed run of the same material with its own corpus and
+// publishes it through the real publication path.
+func (f *idiomCountFixture) reanalyse(t *testing.T, text string) string {
+	t.Helper()
+	var newRun, newCorpus string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at)
+		SELECT owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,'2','second','completed',now() FROM analysis_runs WHERE owner_id=$1 AND id=$2 RETURNING id::text`, f.owner, f.run).Scan(&newRun))
+	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO corpora(owner_id,source_material_id,artifact_hash,status,analysis_run_id)
+		SELECT owner_id,source_material_id,artifact_hash,'complete',$2::uuid FROM corpora WHERE owner_id=$1 AND id=$3 RETURNING id::text`, f.owner, newRun, f.corpus).Scan(&newCorpus))
+	_, err := f.pool.Exec(f.ctx, `UPDATE analysis_runs SET corpus_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, newRun, newCorpus)
+	require.NoError(t, err)
+	f.analyseText(t, newRun, newCorpus, text)
+	var source string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE id=$1`, newRun).Scan(&source))
+	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
+	return newRun
+}
+
+func TestPublishingAnAnalysisQueuesTheResolutionOfHighlightsThatArrivedFirst(t *testing.T) {
+	f := newHighlightFixture(t)
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
+	require.NoError(t, err)
+	// The job runs before any analysis exists and records that.
+	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	_, reason, _ := f.highlightState(t)
+	require.Equal(t, "no_analysis", reason)
+	_, err = f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
+	require.NoError(t, err)
+	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
+
+	f.publish(t)
+
+	require.Equal(t, 1, f.highlightJobs(t), "the Highlight that arrived before the analysis is queued by its publication")
+	var queue string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT queue FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind()).Scan(&queue))
+	require.Equal(t, HighlightResolutionQueue, queue)
+	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	run, reason, sentences := f.highlightState(t)
+	require.Equal(t, f.run, run, "it resolves against the published analysis")
+	require.Empty(t, reason)
+	require.Equal(t, 1, sentences)
+}
+
+func TestPublishingAnAnalysisQueuesNothingForABookWithoutHighlights(t *testing.T) {
+	f := newIdiomCountFixture(t)
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
+	require.NoError(t, err)
+
+	f.publish(t)
+
+	require.Zero(t, f.highlightJobs(t))
+}
+
+func TestReanalysisMakesHighlightResolutionsStaleAndPublishingItResolvesThemAgain(t *testing.T) {
+	f := newHighlightFixture(t)
+	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
+	worker := &HighlightResolutionWorker{Pool: f.pool}
+	job := &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}
+	require.NoError(t, worker.Work(f.ctx, job))
+	run, reason, _ := f.highlightState(t)
+	require.Equal(t, f.run, run)
+	require.Empty(t, reason, "the Highlight resolved against the first analysis")
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
+	require.NoError(t, err)
+
+	newRun := f.reanalyse(t, "Ein Haus im Wald.")
+
+	require.Equal(t, 1, f.highlightJobs(t), "publishing the new analysis queues the Highlight the previous one resolved")
+	require.NoError(t, worker.Work(f.ctx, job))
+	run, reason, sentences := f.highlightState(t)
+	require.Equal(t, newRun, run, "the resolution is made again against the new analysis")
+	require.Empty(t, reason)
+	require.Equal(t, 1, sentences, "only the new analysis's sentence is covered")
+	var old int
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM highlight_sentences WHERE analysis_run_id=$1`, f.run).Scan(&old))
+	require.Zero(t, old)
+}
+
+func TestReanalysisInWhichTheHighlightTextIsGoneLeavesItNotFound(t *testing.T) {
+	f := newHighlightFixture(t)
+	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
+	worker := &HighlightResolutionWorker{Pool: f.pool}
+	job := &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}
+	require.NoError(t, worker.Work(f.ctx, job))
+
+	newRun := f.reanalyse(t, "Ein Baum im Wald.")
+	require.NoError(t, worker.Work(f.ctx, job))
+
+	run, reason, sentences := f.highlightState(t)
+	require.Equal(t, newRun, run)
+	require.Equal(t, "not_found", reason)
+	require.Zero(t, sentences, "an old analysis's sentences are not kept")
+}
+
+func TestAnAnalysisPublishedWhileTheHighlightsAreBeingResolvedQueuesItsOwnResolution(t *testing.T) {
+	f := newHighlightFixture(t)
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
+	require.NoError(t, err)
+	f.highlightsSentAgain(t, "abc123")
+	_, err = f.pool.Exec(f.ctx, `UPDATE river_job SET state='running',attempted_at=now() WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
+	require.NoError(t, err)
+
+	f.publish(t)
+
+	require.Equal(t, 1, f.highlightJobs(t), "the running job, which stores nothing once the analysis changes, does not absorb the new analysis's resolution")
+}
