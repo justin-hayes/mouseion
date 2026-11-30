@@ -56,8 +56,9 @@ SELECT c.headword::text AS headword, sum(c.candidate_count)::bigint AS occurrenc
 
 -- name: ListStudyBoostUnavailableItems :many
 -- The items a new Boost of the Book cannot list: those in study (a withdrawn
--- progress row still counts), those held by an open Wrong-word report, and
--- those on the Book's other active Boosts. An item on another Book's Boost is
+-- progress row still counts), those held by an open Wrong-word report, those
+-- the learner discarded (ADR 0146), and those on the Book's other active
+-- Boosts. An item on another Book's Boost is
 -- not listed here.
 SELECT p.item_kind::text AS item_kind, p.canonical_lemma::text AS canonical_lemma, p.upos::text AS upos, p.lexical_discriminator::text AS lexical_discriminator
   FROM study_progress p
@@ -67,6 +68,10 @@ SELECT r.item_kind, r.canonical_lemma, r.upos, r.lexical_discriminator
   FROM study_report r
  WHERE r.owner_id = sqlc.arg('owner') AND r.language = sqlc.arg('language')::text
    AND r.kind = 'wrong_word' AND r.ended_at IS NULL
+UNION
+SELECT d.item_kind, d.canonical_lemma, d.upos, d.lexical_discriminator
+  FROM study_discard d
+ WHERE d.owner_id = sqlc.arg('owner') AND d.language = sqlc.arg('language')::text
 UNION
 SELECT i.item_kind, i.canonical_lemma, i.upos, i.lexical_discriminator
   FROM study_boost_item i
@@ -119,8 +124,8 @@ UPDATE study_boost
 -- withdrawn progress row counts), dropped (a word whose Book has ready counts
 -- but no effective occurrence of it, after corrections and exclusions; an Idiom
 -- whose Book has ready Idiom counts but no candidate of its headword), or
--- unpreparable (its current Study material is omitted). held says an open
--- Wrong-word report holds it. language and book narrow the Boosts when given.
+-- unpreparable (its current Study material is omitted), or discarded (ADR
+-- 0146). held says an open Wrong-word report holds it. language and book narrow the Boosts when given.
 SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS book_id, k.title::text AS book_title, b.created_at,
        i.item_kind::text AS item_kind, i.canonical_lemma::text AS canonical_lemma,
        i.upos::text AS upos, i.lexical_discriminator::text AS lexical_discriminator,
@@ -135,6 +140,11 @@ SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS 
             AND r.canonical_lemma = i.canonical_lemma AND r.upos = i.upos AND r.lexical_discriminator = i.lexical_discriminator
             AND r.kind = 'wrong_word' AND r.ended_at IS NULL
        )::boolean AS held,
+       EXISTS (
+         SELECT 1 FROM study_discard d
+          WHERE d.owner_id = i.owner_id AND d.language = i.language AND d.item_kind = i.item_kind
+            AND d.canonical_lemma = i.canonical_lemma AND d.upos = i.upos AND d.lexical_discriminator = i.lexical_discriminator
+       )::boolean AS discarded,
        EXISTS (
          SELECT 1 FROM study_material m
           WHERE m.owner_id = i.owner_id AND m.language = i.language AND m.item_kind = i.item_kind

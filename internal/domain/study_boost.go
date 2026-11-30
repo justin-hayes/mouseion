@@ -112,10 +112,16 @@ type BoostItemStatus struct {
 	// Held is true when an open Wrong-word report holds the item. A held item
 	// is not done, but the stream does not offer it.
 	Held bool
+	// Discarded is true while the learner has discarded the item (ADR 0146). A
+	// discarded item is done; restoring it makes it remaining again in its
+	// place.
+	Discarded bool
 }
 
 // Done reports whether the item no longer counts as remaining.
-func (s BoostItemStatus) Done() bool { return s.InStudy || s.Dropped || s.Unpreparable || s.Unoffered }
+func (s BoostItemStatus) Done() bool {
+	return s.InStudy || s.Dropped || s.Unpreparable || s.Unoffered || s.Discarded
+}
 
 // BoostStatus is an active Boost with the status of every item, in rank order.
 // Completion is derived from it, never stored.
@@ -176,7 +182,7 @@ func (b BoostStatus) Complete() bool {
 }
 
 // Remaining returns the items still to come, in rank order, leaving out those
-// the stream cannot offer: an item in study, dropped or unpreparable is done,
+// the stream cannot offer: an item in study, dropped, unpreparable or discarded is done,
 // and one held by a report waits. A complete Boost has none.
 func (b BoostStatus) Remaining() []StudyItem {
 	var remaining []StudyItem

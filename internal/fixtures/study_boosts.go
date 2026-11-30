@@ -68,8 +68,8 @@ func (s *Store) boostBookFactsLocked(owner, bookID string) (language string, cho
 }
 
 // boostUnavailableLocked is the items a new Boost of the Book cannot list: in
-// study (withdrawn included), held by an open Wrong-word report, or on the
-// Book's other active Boosts. The caller holds s.mu.
+// study (withdrawn included), held by an open Wrong-word report, discarded, or
+// on the Book's other active Boosts. The caller holds s.mu.
 func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domain.StudyItem]bool {
 	unavailable := map[domain.StudyItem]bool{}
 	for _, progress := range s.studyProgress {
@@ -80,6 +80,11 @@ func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domai
 	for _, report := range s.studyReports {
 		if report.OwnerID == owner && report.Language == language && report.Held() {
 			unavailable[report.StudyItem] = true
+		}
+	}
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.Language == language {
+			unavailable[discard.StudyItem] = true
 		}
 	}
 	for _, boost := range s.studyBoosts {
@@ -251,7 +256,7 @@ func (s *Store) studyBoostStatuses(ctx context.Context, owner string, match func
 }
 
 // boostItemFacts is, for the items of the Boosts, whether each is in study, held
-// by a report or unpreparable. It takes the store's lock itself, so call it
+// by a report, discarded or unpreparable. It takes the store's lock itself, so call it
 // unlocked.
 func (s *Store) boostItemFacts(ctx context.Context, owner string, boosts []domain.Boost) (map[domain.StudyItem]domain.BoostItemStatus, error) {
 	facts := map[domain.StudyItem]domain.BoostItemStatus{}
@@ -282,6 +287,10 @@ func (s *Store) addBoostLanguageFacts(ctx context.Context, owner, language strin
 	if err != nil {
 		return err
 	}
+	discards, err := s.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return err
+	}
 	mark := func(item domain.StudyItem, set func(*domain.BoostItemStatus)) {
 		fact := facts[item]
 		set(&fact)
@@ -292,6 +301,9 @@ func (s *Store) addBoostLanguageFacts(ctx context.Context, owner, language strin
 	}
 	for _, item := range domain.StudyHeldIdentities(reports) {
 		mark(item, func(f *domain.BoostItemStatus) { f.Held = true })
+	}
+	for _, discard := range discards {
+		mark(discard.StudyItem, func(f *domain.BoostItemStatus) { f.Discarded = true })
 	}
 	for _, record := range material {
 		if record.State == domain.StudyMaterialUnpreparable {
