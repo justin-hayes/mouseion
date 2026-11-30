@@ -30,7 +30,7 @@ func (s *highlightsStub) BookHighlights(_ context.Context, _, _ string, offset, 
 
 func TestBookHighlightsOfferStudyOnlyInALanguageTheLearnerIsStudying(t *testing.T) {
 	handler := &Handler{services: Services{Store: StoreDependencies{Highlights: &highlightsStub{}}}}
-	view := &shellView{Options: []activeStudyLanguageOption{{Language: "de"}}}}
+	view := &shellView{Options: []activeStudyLanguageOption{{Language: "de"}}}
 	for language, want := range map[string]string{"de": "de", "it": "", "": ""} {
 		t.Run("language "+language, func(t *testing.T) {
 			request := httptest.NewRequestWithContext(context.WithValue(t.Context(), shellViewContextKey{}, view), http.MethodGet, "/books/b", nil)
