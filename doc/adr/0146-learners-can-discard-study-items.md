@@ -66,9 +66,9 @@ it is a different thing.
 ## Consequences
 
 - Coverage stops being a function of a Book's analysis and the learner's Study
-  progress alone: Discarded identities enter its denominator. Any stored or
-  projected per-Book count that feeds coverage must be invalidated when the
-  learner discards or restores.
+  progress alone: Discarded identities enter its denominator. Coverage
+  subtracts the learner's per-Book counts of Discarded identities when it is
+  read, so discarding or restoring needs no rebuild of those counts.
 - A new learner-owned table of Discarded items, additive and forward-only
   (ADR 0038, ADR 0070), deleted with its owner.
 - Tokens with digits, such as *31er*, still pass eligibility. Whether a lemma
