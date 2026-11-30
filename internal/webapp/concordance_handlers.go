@@ -92,18 +92,18 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 }
 
 // corpusDiscards reads the language's Discarded items for the Corpus page. A
-// failed read is logged and leaves the list empty: it is never a reason to fail
-// the page.
-func (h *Handler) corpusDiscards(ctx context.Context, owner, language string) []studyDiscardRow {
+// failed read is logged and marks the list as not loaded, so the page says so
+// instead of showing it empty: it is never a reason to fail the page.
+func (h *Handler) corpusDiscards(ctx context.Context, owner, language string) *studyDiscardsView {
 	if language == "" {
 		return nil
 	}
 	rows, err := h.studyDiscardRows(ctx, owner, language)
 	if err != nil {
 		log.Printf("mouseion: read Discarded items for the Corpus page: %v", err)
-		return nil
+		return &studyDiscardsView{LoadFailed: true}
 	}
-	return rows
+	return &studyDiscardsView{Rows: rows}
 }
 
 // markUnsearchedBookUpdates flags each unsearched Book that has an Analysis

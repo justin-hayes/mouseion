@@ -341,7 +341,7 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 	if superseded {
 		return domain.ErrStudyStale
 	}
-	held, err := q.IsStudyWordHeld(ctx, sqlcgen.IsStudyWordHeldParams{
+	held, err := q.IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
 		Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: word.UPOS, LexicalDiscriminator: word.LexicalDiscriminator,
 	})
 	if err != nil {

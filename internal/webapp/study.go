@@ -168,8 +168,8 @@ type studyCardView struct {
 	// introduces a word, never on a later one.
 	AlreadyKnown bool
 	// DiscardLabel is the Discard control's label, "Discard <word> (<part of
-	// speech>) everywhere", and is empty where Discard is not offered: on a
-	// word's card, its introduction or a review, never an Idiom's.
+	// speech>) everywhere" (an Idiom's: "<headword> (idiom)"), and is empty
+	// where Discard is not offered: on the card of an item already held.
 	DiscardLabel string
 	// Corrected marks the re-introduction of a word after a correction.
 	Corrected bool

@@ -109,6 +109,26 @@ Idiom is matched on a headword and has no single word to be wrong. While the
 language's idiom switch is off the card has no Report control, because its
 replacement material could not be prepared.
 
+## Study discard controls
+
+Discard, Undo and Restore are one workflow for removing an item the learner
+will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discarding)):
+
+- **Discard** is an outline button beside Report on the answer side of a word's
+  or Idiom's introduction and review card, in its own CSRF form. Its label names
+  the item and its part of speech ("Discard *31er* (noun) everywhere"; an Idiom
+  is "(idiom)"). It is not offered on a card of an item already held.
+- **Undo** is a status line (`role="status"`) on the next card, naming the
+  discarded item, with an outline **Undo** button. Any other Study action ends
+  the offer. There is no confirmation.
+- **Restore** is an outline button with an `aria-label` naming the item, in one
+  shared form. It sits on the Corpus page's **Discarded** list and on a
+  Discarded word's row on Book detail, where it returns to the Book. A Discarded
+  word shows the state **Discarded** on Book detail, never In study.
+- The Discarded list is never shown as empty when its read failed: the section
+  says the items could not be loaded and to reload to try again, and the rest of
+  the Corpus page stays usable.
+
 ## Study run
 
 In run mode Today shows one status line, `study-status` with `role="status"`

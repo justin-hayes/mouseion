@@ -48,6 +48,8 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Unsuitable context** | The report kind for a sentence that does not teach its word, for example inside an Idiom. The sentence is never used for that word again and the word comes back on the next Study day from another one. | Bad sentence, Skip |
 | **Reported words** | The page listing the words held by open Wrong-word reports. | Held words (as a destination), Reports |
 | **Held** | A word an open Wrong-word report keeps out of Today; counted in plain words ("1 word is held because you reported it"). | Suspended, Paused |
+| **Discard** | The control that removes a word or Idiom from Study everywhere, with Undo on the next card and Restore from the Corpus page or Book detail. A discard is never a grade and claims no knowledge. See [`study.md` § Discarding](../features/study.md#discarding). | Delete, Ignore, Suspend |
+| **Discarded** | The state of an item the learner discarded, shown on Book detail and in the Corpus page's list. | Removed, Known |
 | **Undo** | Takes back an Unsuitable-context report while its card is still shown. **Next** moves on and ends the offer. | Revert, Cancel report |
 
 ## Books and acquisition

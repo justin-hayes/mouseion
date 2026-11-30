@@ -193,6 +193,11 @@ func (w *FluencyWorker) Work(ctx context.Context, job *river.Job[PrepareFluencyA
 	if err != nil {
 		return err
 	}
+	if word.Held {
+		// A Discarded or Wrong-word held item gets no Fluency: the job was
+		// queued before the hold, and Restore or dismissal enqueues it again.
+		return nil
+	}
 	if !domain.IsStudyMature(word) {
 		// The word lapsed since the job was enqueued; it is prepared when it is
 		// mature again.

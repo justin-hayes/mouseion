@@ -78,3 +78,18 @@ func TestStudyRestoreIsRefusedForAForgedForeignOrUnknownRequest(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, foreign.Code, "another learner")
 	assert.Len(t, s.discards(), 1, "nothing was restored")
 }
+
+func TestStudyCorpusPageSaysWhenTheDiscardedListCouldNotBeLoaded(t *testing.T) {
+	s := newStudyHarness(t)
+	s.prepared()
+	_, err := s.store.Pool().Exec(s.ctx, `ALTER TABLE study_discard RENAME TO study_discard_unavailable`)
+	require.NoError(t, err)
+
+	page := getAs(t, s.h, "/de/corpus", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code, "the Corpus page stays usable")
+	body := page.Body.String()
+	assert.Contains(t, body, `id="study-discards-error"`)
+	assert.Contains(t, body, "could not be loaded")
+	assert.Contains(t, body, "Reload the page to try again")
+	assert.NotContains(t, body, "Nothing is discarded.", "an unread list is not an empty one")
+}

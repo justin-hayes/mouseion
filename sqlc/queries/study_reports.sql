@@ -153,8 +153,8 @@ UPDATE study_material
    AND upos = sqlc.arg('upos') AND lexical_discriminator = sqlc.arg('lexical_discriminator')
    AND superseded_at IS NULL AND id <> sqlc.arg('keep');
 
--- name: IsStudyWordHeld :one
--- Whether the word is held by an open Wrong-word report or discarded (ADR 0146
+-- name: IsStudyItemHeld :one
+-- Whether the Word or Idiom is held by an open Wrong-word report or discarded (ADR 0146
 -- §5), for the grade that must not land on a held word.
 SELECT (EXISTS (SELECT 1 FROM study_report r
                  WHERE r.owner_id = sqlc.arg('owner') AND r.item_kind = sqlc.arg('item_kind') AND r.language = sqlc.arg('language') AND r.canonical_lemma = sqlc.arg('canonical_lemma')
