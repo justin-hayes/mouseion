@@ -95,6 +95,73 @@ func TestAPushQueuesTheAnchoringAndTheJobThenQuotesTheSentenceOnBookDetail(t *te
 	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
 }
 
+// pushedBeforeLinked is a fixture whose digest was pushed while no Book carried
+// it, so it is Unlinked; the probe Book is seeded afterwards.
+func pushedBeforeLinked(t *testing.T) *anchorFixture {
+	t.Helper()
+	h, ok := newPostgresHarness(t).(*postgresHarness)
+	require.True(t, ok)
+	h.store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
+	f := &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), at: time.Now().UTC().Add(-time.Hour)}
+	f.push(t, anchorStop, f.at)
+	f.book = h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
+	return f
+}
+
+func TestAConfirmedLinkQueuesTheAnchoringAndTheLinkTimeReportGetsItsSentence(t *testing.T) {
+	f := pushedBeforeLinked(t)
+	require.Zero(t, f.jobs(t), "an Unlinked push has no Book to anchor")
+
+	require.NoError(t, f.h.store.LinkUnlinkedDocument(f.h.ctx, f.owner, anchorDigest, f.book))
+
+	assert.Equal(t, 1, f.jobs(t))
+	f.work(t, f.owner, f.book)
+	sentence := f.sentence(t)
+	require.NotNil(t, sentence)
+	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+}
+
+func TestResolvingAnAmbiguousDigestQueuesTheAnchoringOfTheChosenBook(t *testing.T) {
+	f := pushedBeforeLinked(t)
+	other := f.h.SeedBook(t, f.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
+
+	require.NoError(t, f.h.store.ResolveAmbiguousDocument(f.h.ctx, f.owner, anchorDigest, f.book))
+
+	assert.Equal(t, 1, f.jobs(t), "the chosen Book's anchoring is queued")
+	var elsewhere int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`, (analysis.PositionAnchorArgs{}).Kind(), other).Scan(&elsewhere))
+	assert.Zero(t, elsewhere)
+	f.work(t, f.owner, f.book)
+	require.NotNil(t, f.sentence(t))
+}
+
+func TestALinkToADifferentFileGetsNoSentence(t *testing.T) {
+	f := pushedBeforeLinked(t)
+	different := f.h.SeedBook(t, f.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: "ffffffffffffffffffffffffffffffff", EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
+	require.NoError(t, f.h.store.LinkUnlinkedDocument(f.h.ctx, f.owner, anchorDigest, different))
+
+	var queued int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`, (analysis.PositionAnchorArgs{}).Kind(), different).Scan(&queued))
+	require.Zero(t, queued, "the report is for another file, so nothing waits to be anchored")
+	f.work(t, f.owner, different)
+
+	assert.Zero(t, f.anchors(t, f.owner, different))
+	detail, err := f.h.store.GetBookDetailWithChapter(f.h.ctx, f.owner, different)
+	require.NoError(t, err)
+	if detail.ReadingPosition != nil {
+		assert.Nil(t, detail.ReadingPosition.Sentence)
+	}
+}
+
+func TestAConfirmedLinkThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
+	f := pushedBeforeLinked(t)
+	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
+
+	require.Error(t, f.h.store.LinkUnlinkedDocument(f.h.ctx, f.owner, anchorDigest, f.book))
+
+	assert.Zero(t, f.h.PositionReportCount(t, f.owner, f.book), "the link and its job are one transaction")
+}
+
 func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
