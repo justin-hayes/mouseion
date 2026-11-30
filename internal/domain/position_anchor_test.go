@@ -22,6 +22,39 @@ func spansOf(sentences ...string) []SentenceSpan {
 	return spans
 }
 
+// groupedSpans lays sentences out as analysis does across two groups: a blank
+// line (two code points) separates the groups, one space the sentences in one.
+func groupedSpans() []SentenceSpan {
+	first, second, third := "Wer reitet so spät?", "Es ist der Vater.", "Er hält ihn warm."
+	one := int64(utf8.RuneCountInString(first))
+	two := one + 1 + int64(utf8.RuneCountInString(second))
+	start := two + 2
+	return []SentenceSpan{
+		{Ordinal: 0, Text: first, Start: 0, End: one},
+		{Ordinal: 1, Text: second, Start: one + 1, End: two},
+		{Ordinal: 2, Text: third, Start: start, End: start + int64(utf8.RuneCountInString(third))},
+	}
+}
+
+func TestChooseSentenceAtAGroupSeparator(t *testing.T) {
+	spans := groupedSpans()
+	for name, tc := range map[string]struct {
+		point   int64
+		ordinal int64
+	}{
+		"the first character of the separator goes to the next group":   {spans[1].End, 2},
+		"the second character of the separator goes to the next group":  {spans[1].End + 1, 2},
+		"the last character before the separator stays in its sentence": {spans[1].End - 1, 1},
+		"the start of the next group is its first sentence":             {spans[2].Start, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sentence, found := ChooseSentence(spans, tc.point)
+			require.True(t, found)
+			assert.Equal(t, tc.ordinal, sentence.Ordinal)
+		})
+	}
+}
+
 func TestChooseSentence(t *testing.T) {
 	german := spansOf("Wer reitet so spät?", "Es ist der Vater.", "Er hält ihn warm.")
 	italian := spansOf("L'amico dell'altro è partito.", "Dell'ultimo giorno parlò poco.")

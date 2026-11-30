@@ -180,8 +180,12 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
     The position is the start of the text of the deepest element the file has
     on the path: the first character any text below it emits, so a `div`
     that opens with a paragraph starts where the paragraph does. An element
-    with no text at all gives way to its parent.
-  - **unit**: nothing of the path is in the file. Only the chapter shows.
+    with no text at all gives way to its parent. The `html` and `body` elements
+    alone are no place: the start of the body is the chapter's first sentence,
+    which the position is not known to be in.
+  - **unit**: nothing of the path below the body is in the file (the body
+    alone, a paragraph past the last, a wrong omitted index). Only the chapter
+    shows, so a sentence from somewhere else is never quoted.
 
   The quote is made against the Book's current analysis. A chapter left out of
   Study (it has no sentences), an extraction contract the locator cannot
@@ -192,7 +196,7 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   nothing, and an existing anchor is not rewritten: its precision improves
   only when its report is anchored again (a new analysis, or a new report). The
   quote changes no Study state, disposition, Current reading
-  or Reading history.
+  or Reading history, and the Current reading never shows it.
 - **Needs the Book's text.** A Book with no text at all, as a Previously read
   Book added by its title alone, has nothing to find a chapter in. When such a
   Previously read Book's latest report is a device report, Book detail says

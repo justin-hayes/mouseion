@@ -80,19 +80,27 @@ func TestAPushQueuesTheAnchoringAndTheJobThenQuotesTheSentenceOnBookDetail(t *te
 
 	f.push(t, anchorStop, f.at)
 
-	assert.Equal(t, 1, f.jobs(t), "the push queued the Book's anchoring")
-	var queue string
-	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT queue FROM river_job WHERE kind=$1`, (analysis.PositionAnchorArgs{}).Kind()).Scan(&queue))
-	assert.Equal(t, analysis.PositionAnchorQueue, queue)
-	assert.Zero(t, f.anchors(t, f.owner, f.book), "the push returned before anything was located")
-	assert.Nil(t, f.sentence(t), "until the job has run, Book detail shows only the chapter")
+	t.Run("the push queues the Book's anchoring on its queue", func(t *testing.T) {
+		require.Equal(t, 1, f.jobs(t))
+		var queue string
+		require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT queue FROM river_job WHERE kind=$1`, (analysis.PositionAnchorArgs{}).Kind()).Scan(&queue))
+		require.Equal(t, analysis.PositionAnchorQueue, queue)
+	})
+	t.Run("the push returns before anything is located", func(t *testing.T) {
+		require.Zero(t, f.anchors(t, f.owner, f.book))
+		require.Nil(t, f.sentence(t), "until the job has run, Book detail shows only the chapter")
+	})
 
 	f.work(t, f.owner, f.book)
 
 	sentence := f.sentence(t)
 	require.NotNil(t, sentence)
-	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
-	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
+	t.Run("the job quotes the sentence the position is in", func(t *testing.T) {
+		require.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+	})
+	t.Run("at exact precision", func(t *testing.T) {
+		require.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
+	})
 }
 
 // pushedBeforeLinked is a fixture whose digest was pushed while no Book carried
@@ -201,8 +209,12 @@ func TestAFallbackPositionQuotesTheSentenceWithItsPrecision(t *testing.T) {
 
 	sentence := f.sentence(t)
 	require.NotNil(t, sentence, "an element anchor names a sentence too")
-	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
-	assert.Equal(t, domain.PositionPrecisionElement, sentence.Precision)
+	t.Run("the sentence is at the start of the element's text", func(t *testing.T) {
+		require.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+	})
+	t.Run("at element precision", func(t *testing.T) {
+		require.Equal(t, domain.PositionPrecisionElement, sentence.Precision)
+	})
 }
 
 func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
@@ -214,12 +226,18 @@ func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
 	f.work(t, f.owner, f.book)
 	f.work(t, f.owner, f.book)
 
-	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
-	assert.Equal(t, first, f.sentence(t))
+	t.Run("anchoring again adds nothing and keeps the sentence", func(t *testing.T) {
+		require.Equal(t, 1, f.anchors(t, f.owner, f.book))
+		require.Equal(t, first, f.sentence(t))
+	})
 	f.push(t, anchorStop, f.at.Add(time.Hour))
-	assert.Equal(t, 2, f.jobs(t), "a report that arrives later queues its own job, since the waiting one may have listed its reports already")
+	t.Run("a report that arrives later queues its own job, since the waiting one may have listed its reports already", func(t *testing.T) {
+		require.Equal(t, 2, f.jobs(t))
+	})
 	f.work(t, f.owner, f.book)
-	assert.Equal(t, 2, f.anchors(t, f.owner, f.book), "and anchors without touching the first report's anchor")
+	t.Run("and anchors without touching the first report's anchor", func(t *testing.T) {
+		require.Equal(t, 2, f.anchors(t, f.owner, f.book))
+	})
 }
 
 func TestAPushThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
@@ -252,8 +270,12 @@ func TestThinningAReportDeletesItsAnchor(t *testing.T) {
 
 	f.push(t, anchorStop, f.at.Add(time.Minute)) // within five minutes: replaces the report
 
-	assert.Equal(t, 1, f.h.PositionReportCount(t, f.owner, f.book))
-	assert.Zero(t, f.anchors(t, f.owner, f.book))
+	t.Run("the replacement is the only report", func(t *testing.T) {
+		require.Equal(t, 1, f.h.PositionReportCount(t, f.owner, f.book))
+	})
+	t.Run("the thinned report took its anchor with it", func(t *testing.T) {
+		require.Zero(t, f.anchors(t, f.owner, f.book))
+	})
 }
 
 func TestAnchoringNeverReachesAnotherOwnersBook(t *testing.T) {
@@ -391,4 +413,43 @@ func (f *anchorFixture) replaceRevision(t *testing.T) {
 	f.h.exec(t, `UPDATE source_materials SET current_content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, source, revision)
 	f.h.exec(t, `UPDATE analysis_runs SET content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, run, revision)
 	f.h.SeedBookAnalysis(t, f.owner, f.book)
+}
+
+func TestAnchoringDeletesTheStaleAnchorOfAReportThatNamesNoUnitAnymore(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, anchorStop, f.at)
+	f.work(t, f.owner, f.book)
+	require.Equal(t, 1, f.anchors(t, f.owner, f.book))
+	f.h.SeedBookAnalysis(t, f.owner, f.book)
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `UPDATE reading_position_reports SET progress = '/body/DocFragment[3]/body/p[1]/text().0' WHERE owner_id = $1 AND book_id = $2`, f.owner, f.book) // the non-linear item has no unit
+	require.NoError(t, err)
+
+	f.work(t, f.owner, f.book)
+
+	t.Run("no unit, no anchor", func(t *testing.T) {
+		require.Zero(t, f.anchors(t, f.owner, f.book))
+	})
+	t.Run("only the chapter's refusal shows", func(t *testing.T) {
+		require.Nil(t, f.sentence(t))
+	})
+}
+
+func TestTheAnchorTableRejectsAPlacementWithoutItsOffsetAndOrdinal(t *testing.T) {
+	f := newAnchorFixture(t)
+	f.push(t, anchorStop, f.at)
+	f.work(t, f.owner, f.book)
+	var report int64
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT report_id FROM reading_position_anchors`).Scan(&report))
+
+	for name, set := range map[string]string{
+		"an element anchor with no offset":       `UPDATE reading_position_anchors SET precision='element', unit_offset=NULL WHERE report_id=$1`,
+		"an exact anchor with no ordinal":        `UPDATE reading_position_anchors SET precision='exact', sentence_ordinal=NULL WHERE report_id=$1`,
+		"a unit anchor that still has an offset": `UPDATE reading_position_anchors SET precision='unit' WHERE report_id=$1`,
+		"an exact anchor with no offset":         `UPDATE reading_position_anchors SET unit_offset=NULL WHERE report_id=$1`,
+	} {
+		t.Run(name+" is rejected", func(t *testing.T) {
+			_, err := f.h.store.Pool().Exec(f.h.ctx, set, report)
+			require.Error(t, err)
+		})
+	}
 }

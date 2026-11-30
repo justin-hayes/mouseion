@@ -27,10 +27,7 @@ func (s *PostgresStore) RecordHighlights(ctx context.Context, ownerID, deviceID 
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	if err := registerPluginDocuments(ctx, q, ownerID, deviceID, batch.Documents); err != nil {
-		return domain.HighlightReceipt{}, err
-	}
-	if err := s.queuePluginDocumentAnchors(ctx, tx, ownerID, batch.Documents); err != nil {
+	if err := s.registerAndAnchorPluginDocuments(ctx, tx, ownerID, deviceID, batch.Documents); err != nil {
 		return domain.HighlightReceipt{}, err
 	}
 	dismissed := map[string]bool{}

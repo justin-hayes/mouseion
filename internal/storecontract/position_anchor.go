@@ -96,6 +96,27 @@ func positionAnchorScenarios() []Scenario {
 			requireAnchorCount(t, h, bookID, 1)
 		},
 	}, {
+		Name: "an xpointer that matches nothing below the body keeps the chapter and no sentence",
+		Run: func(t *testing.T, h Harness) {
+			bookID := seedProbeBook(t, h)
+			for _, progress := range []string{"/body/DocFragment[2]/body", "/body/DocFragment[2]/body/p[99]/text().0"} {
+				t.Run(progress, func(t *testing.T) {
+					position := anchoredPosition(t, h, bookID, progress)
+					require.NotNil(t, position.Chapter)
+					assert.Nil(t, position.Sentence)
+				})
+			}
+		},
+	}, {
+		Name: "a position in a spine item with no unit has no anchor at all",
+		Run: func(t *testing.T, h Harness) {
+			bookID := seedProbeBook(t, h)
+			position := anchoredPosition(t, h, bookID, "/body/DocFragment[3]/body/p[1]/text().0") // the non-linear item
+			assert.Nil(t, position.Chapter)
+			assert.Nil(t, position.Sentence)
+			requireAnchorCount(t, h, bookID, 0)
+		},
+	}, {
 		Name: "anchoring again changes nothing",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

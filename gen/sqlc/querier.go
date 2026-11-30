@@ -155,6 +155,9 @@ type Querier interface {
 	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
+	// A report that no longer names a unit has no anchor: its anchor from an
+	// earlier analysis run goes, so it is not mistaken for a placement.
+	DeleteStalePositionAnchor(ctx context.Context, arg DeleteStalePositionAnchorParams) error
 	// Deletes the Book's statistics report of the digest for the Reading day, the
 	// one a fuller day's visits replace.
 	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
@@ -313,10 +316,6 @@ type Querier interface {
 	// The Book's Reading position: its latest report by recorded time, the later
 	// insertion winning a tie.
 	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
-	// The sentence the Book's latest Position report is anchored to, when its
-	// anchor is for the Book's current analysis and names a sentence (any
-	// precision but unit).
-	GetLatestReportSentence(ctx context.Context, arg GetLatestReportSentenceParams) (GetLatestReportSentenceRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position and the remembered page count load here, in the same
@@ -329,6 +328,10 @@ type Querier interface {
 	GetPendingLibraryFile(ctx context.Context, arg GetPendingLibraryFileParams) (GetPendingLibraryFileRow, error)
 	GetPreviouslyReadImport(ctx context.Context, arg GetPreviouslyReadImportParams) (GetPreviouslyReadImportRow, error)
 	GetRegisteredBookID(ctx context.Context, arg GetRegisteredBookIDParams) (string, error)
+	// The sentence one Position report of the Book is anchored to, when its anchor
+	// is for the Book's current analysis and names a sentence (any precision but
+	// unit).
+	GetReportSentence(ctx context.Context, arg GetReportSentenceParams) (GetReportSentenceRow, error)
 	// One sentence's Construction occurrences, read only when the run's marker
 	// carries the current detector version. No marker, or an older one, returns no
 	// rows.
