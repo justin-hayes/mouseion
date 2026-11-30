@@ -13,7 +13,18 @@ type memoryStore struct {
 	input    domain.AnalysisCorpusVocabulary
 	notReady bool
 	progress []domain.StudyProgress
+	discards []domain.StudyDiscard
 	err      error
+}
+
+func (m *memoryStore) ListStudyDiscards(_ context.Context, owner, language string) ([]domain.StudyDiscard, error) {
+	var result []domain.StudyDiscard
+	for _, d := range m.discards {
+		if d.OwnerID == owner && d.Language == language {
+			result = append(result, d)
+		}
+	}
+	return result, nil
 }
 
 func (m *memoryStore) GetProjectedCorpusVocabulary(context.Context, string, string) (domain.ProjectedCorpusVocabulary, error) {
@@ -221,4 +232,40 @@ func TestCoverageIsUpdatingWhileCountsAreNotReady(t *testing.T) {
 	store := &memoryStore{notReady: true, input: domain.AnalysisCorpusVocabulary{Statistics: statistics}}
 	_, err := NewService(store).Coverage(context.Background(), "alice", "corpus")
 	assert.ErrorIs(t, err, ErrCountsUpdating)
+}
+
+func TestCoverageLeavesDiscardedWordsOutOfTheTotal(t *testing.T) {
+	statistics := &domain.AnalysisStatistics{AnalyzableTokenCount: 200, DistinctLemmaCount: 4}
+	store := &memoryStore{
+		input: domain.AnalysisCorpusVocabulary{SourceMaterialID: "book", Statistics: statistics, Lemmas: []domain.LemmaOccurrence{
+			{Language: "de", CanonicalLemma: "mature", UPOS: "NOUN", OccurrenceCount: 80},
+			{Language: "de", CanonicalLemma: "held", UPOS: "NOUN", OccurrenceCount: 40},
+			{Language: "de", CanonicalLemma: "gone", UPOS: "NOUN", OccurrenceCount: 20},
+			{Language: "de", CanonicalLemma: "plain", UPOS: "NOUN", OccurrenceCount: 10},
+		}},
+		progress: []domain.StudyProgress{
+			matureWord("alice", "de", "mature", "NOUN"),
+			matureWord("alice", "de", "held", "NOUN"),
+		},
+		discards: []domain.StudyDiscard{
+			{OwnerID: "alice", StudyItem: domain.WordItem("de", "held", "NOUN", "")},
+			{OwnerID: "alice", StudyItem: domain.WordItem("de", "gone", "NOUN", "")},
+			{OwnerID: "bob", StudyItem: domain.WordItem("de", "plain", "NOUN", "")},
+		},
+	}
+
+	got, err := NewService(store).Coverage(context.Background(), "alice", "corpus")
+	require.NoError(t, err)
+	assert.Equal(t, int64(140), got.AnalyzableTokenCount, "discarded tokens leave the total")
+	assert.Equal(t, int64(80), got.MatureTokenCount, "a discarded word is not Mature")
+	assert.Equal(t, int64(80), got.InStudyTokenCount)
+	assert.Equal(t, int64(60), got.UnknownTokenCount)
+	assert.Equal(t, int64(1), got.UnknownLemmaCount)
+	assert.Equal(t, []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "plain", UPOS: "NOUN", OccurrenceCount: 10}}, got.TopUnknownLemmas)
+
+	store.discards = nil
+	got, err = NewService(store).Coverage(context.Background(), "alice", "corpus")
+	require.NoError(t, err)
+	assert.Equal(t, int64(200), got.AnalyzableTokenCount, "restoring puts the tokens back")
+	assert.Equal(t, int64(120), got.MatureTokenCount)
 }
