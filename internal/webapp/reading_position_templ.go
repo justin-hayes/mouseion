@@ -79,7 +79,7 @@ func ReadingPositionSection(book domain.MyBook, csrf string, input readingPositi
 // the page and page count when the learner entered them, the chapter a Device
 // report points into when it can be told ("in Zweites Kapitel"), the sentence
 // it is anchored to under it as a quote, shortened at a word boundary, when the
-// anchor is exact, and where it
+// anchor names one (any precision but unit), and where it
 // came from: the date and "entered by you" for a manual entry, the Device and
 // how long ago it pushed for a device report, and the Device and how long ago
 // its statistics ended the day's last visit for a statistics report.

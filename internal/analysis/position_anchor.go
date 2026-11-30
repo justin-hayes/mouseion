@@ -43,7 +43,7 @@ func (PositionAnchorArgs) InsertOpts() river.InsertOpts {
 }
 
 // PositionAnchorWorker anchors a Book's Position reports. It is idempotent: a
-// report that already has an anchor is left alone, and a retry after a failure
+// report whose anchor is for the current analysis is left alone, and a retry after a failure
 // repeats only what was not stored.
 type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]

@@ -314,7 +314,8 @@ type Querier interface {
 	// insertion winning a tie.
 	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
 	// The sentence the Book's latest Position report is anchored to, when its
-	// anchor is for the Book's current analysis and was placed exactly.
+	// anchor is for the Book's current analysis and names a sentence (any
+	// precision but unit).
 	GetLatestReportSentence(ctx context.Context, arg GetLatestReportSentenceParams) (GetLatestReportSentenceRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
@@ -517,7 +518,7 @@ type Querier interface {
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The Book's progress_sync reports for the current content revision that have
-	// no anchor, oldest first.
+	// no anchor or an anchor from an earlier analysis, oldest first.
 	ListBookReportsToAnchor(ctx context.Context, arg ListBookReportsToAnchorParams) ([]ListBookReportsToAnchorRow, error)
 	// The occurrence each of the Book's Lookups resolved to against the Book's
 	// current analysis, with the analyzer's facts and any learner decision on it, so
@@ -880,7 +881,10 @@ type Querier interface {
 	PutNormalizedCorpusArtifact(ctx context.Context, arg PutNormalizedCorpusArtifactParams) error
 	PutOccurrenceLemmaCorrection(ctx context.Context, arg PutOccurrenceLemmaCorrectionParams) (PutOccurrenceLemmaCorrectionRow, error)
 	// Anchors a report of the owner's Book. A report that no longer exists, as a
-	// thinned one does not, stores nothing; one already anchored keeps its anchor.
+	// thinned one does not, stores nothing; one already anchored keeps its anchor
+	// unless that is from another analysis run, which the new one replaces. An anchor
+	// for a run that is no longer the Book's current one is not stored, so a slow job
+	// never overwrites a newer anchor.
 	PutPositionAnchor(ctx context.Context, arg PutPositionAnchorParams) (int64, error)
 	PutProcessingHistory(ctx context.Context, arg PutProcessingHistoryParams) (PutProcessingHistoryRow, error)
 	PutSharedLemma(ctx context.Context, arg PutSharedLemmaParams) error

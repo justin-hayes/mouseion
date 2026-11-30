@@ -169,14 +169,29 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   whitespace-only text node is not counted, a soft hyphen and a no-break space
   are characters), and takes the analysed sentence at that character: the one
   whose offsets contain it, the next one when it falls in a gap, the last one
-  when it is past the end. The quote shows only for an **exact** match, made
-  against the Book's current analysis. Anything else, an xpointer that names an
-  element and no character, a path the file does not have, an extraction
-  contract the locator cannot reproduce, a chapter left out of Study (it has no
-  sentences) or an anchor from an earlier analysis, keeps only the chapter
+  when it is past the end. Each anchor records the **precision** that placed
+  it, and the quote shows for every precision but the last:
+  - **exact**: the path and `text()` index match the file's XHTML.
+  - **unwrapped**: the path matches once the elements crengine adds around
+    content (`autoBoxing`, `floatBox`, `inlineBox`, `rubyBox`, `pseudoElem`)
+    are removed from it. The character maps as for exact. Newer KOReader
+    versions write none of them, so this is the rarer case.
+  - **element**: the path names an element only, or its path or offset does not match but its first elements do.
+    The position is the start of the text of the deepest element the file has
+    on the path: the first character any text below it emits, so a `div`
+    that opens with a paragraph starts where the paragraph does. An element
+    with no text at all gives way to its parent.
+  - **unit**: nothing of the path is in the file. Only the chapter shows.
+
+  The quote is made against the Book's current analysis. A chapter left out of
+  Study (it has no sentences), an extraction contract the locator cannot
+  reproduce, a path whose spine item is no unit, or an anchor from an earlier
+  analysis, keeps only the chapter
   line. The anchor belongs to its report: thinning, unlinking and a statistics
   replacement delete the report and the anchor with it. Anchoring twice changes
-  nothing, and the quote changes no Study state, disposition, Current reading
+  nothing, and an existing anchor is not rewritten: its precision improves
+  only when its report is anchored again (a new analysis, or a new report). The
+  quote changes no Study state, disposition, Current reading
   or Reading history.
 - **Needs the Book's text.** A Book with no text at all, as a Previously read
   Book added by its title alone, has nothing to find a chapter in. When such a
