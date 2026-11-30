@@ -1,0 +1,446 @@
+[
+  {
+    "name": "[P1] pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 13
+  },
+  {
+    "name": "[P1] pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[1].4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 17
+  },
+  {
+    "name": "[P3] pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/p/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 298
+  },
+  {
+    "name": "[P3] pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/p/text().4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 302
+  },
+  {
+    "name": "[P6] pos0",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 638
+  },
+  {
+    "name": "[P6] pos1",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[1]/text().4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 642
+  },
+  {
+    "name": "[P7] pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 731
+  },
+  {
+    "name": "[P7] pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[1].4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 735
+  },
+  {
+    "name": "[P11] pos0",
+    "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].0",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 201
+  },
+  {
+    "name": "[P11] pos1",
+    "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].5",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 206
+  },
+  {
+    "name": "[P12] pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[2].1",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 339
+  },
+  {
+    "name": "[P12] pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[2].6",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 344
+  },
+  {
+    "name": "[P0] pos0",
+    "xpointer": "/body/DocFragment[1]/body/p[2]/text().0",
+    "unit": "epub-unit-v1:0:titel",
+    "offset": 38
+  },
+  {
+    "name": "[P0] pos1",
+    "xpointer": "/body/DocFragment[1]/body/p[2]/text().4",
+    "unit": "epub-unit-v1:0:titel",
+    "offset": 42
+  },
+  {
+    "name": "[P2] pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[1].0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 167
+  },
+  {
+    "name": "[P2] pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[1].4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 171
+  },
+  {
+    "name": "[P4] pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 375
+  },
+  {
+    "name": "[P4] pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[2]/text()[1].4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 379
+  },
+  {
+    "name": "[P5] pos0",
+    "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 533
+  },
+  {
+    "name": "[P5] pos1",
+    "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 537
+  },
+  {
+    "name": "[P8] pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[4]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 866
+  },
+  {
+    "name": "[P8] pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[4]/text().4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 870
+  },
+  {
+    "name": "[P10] pos0",
+    "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].0",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 14
+  },
+  {
+    "name": "[P10] pos1",
+    "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].5",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 19
+  },
+  {
+    "name": "P2-nested-div-2 pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/div/div/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 259
+  },
+  {
+    "name": "P2-nested-div-2 pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/div/div/text().14",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 273
+  },
+  {
+    "name": "P6-table-td pos0",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 650
+  },
+  {
+    "name": "P6-table-td pos1",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[2]/td[2]/text().9",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 659
+  },
+  {
+    "name": "P6-table-row-3 pos0",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 693
+  },
+  {
+    "name": "P6-table-row-3 pos1",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[3]/td[2]/text().18",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 711
+  },
+  {
+    "name": "P7-amp pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 777
+  },
+  {
+    "name": "P7-amp pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].7",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 784
+  },
+  {
+    "name": "P7-after-nbsp pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].45",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 822
+  },
+  {
+    "name": "P7-after-nbsp pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].55",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 832
+  },
+  {
+    "name": "P10 pos0",
+    "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].6",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 20
+  },
+  {
+    "name": "P10 pos1",
+    "xpointer": "/body/DocFragment[4]/body/p[1]/text()[1].20",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 34
+  },
+  {
+    "name": "P0 pos0",
+    "xpointer": "/body/DocFragment[1]/body/p[2]/text().5",
+    "unit": "epub-unit-v1:0:titel",
+    "offset": 43
+  },
+  {
+    "name": "P0 pos1",
+    "xpointer": "/body/DocFragment[1]/body/p[2]/text().33",
+    "unit": "epub-unit-v1:0:titel",
+    "offset": 71
+  },
+  {
+    "name": "P1-nested-span pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 43
+  },
+  {
+    "name": "P1-nested-span pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/span[2]/span/text().5",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 48
+  },
+  {
+    "name": "P1-after-span pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].1",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 49
+  },
+  {
+    "name": "P1-after-span pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[3].10",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 58
+  },
+  {
+    "name": "P3 pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/p/text().5",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 303
+  },
+  {
+    "name": "P3 pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/p/text().38",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 336
+  },
+  {
+    "name": "P5-list-2 pos0",
+    "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 584
+  },
+  {
+    "name": "P5-list-2 pos1",
+    "xpointer": "/body/DocFragment[2]/body/ul/li[2]/text().14",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 598
+  },
+  {
+    "name": "P7-nbsp pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].39",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 816
+  },
+  {
+    "name": "P7-nbsp pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[3]/text()[2].44",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 821
+  },
+  {
+    "name": "P10-after-br pos0",
+    "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].0",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 69
+  },
+  {
+    "name": "P10-after-br pos1",
+    "xpointer": "/body/DocFragment[4]/body/p[1]/text()[2].24",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 93
+  },
+  {
+    "name": "P11 pos0",
+    "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].6",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 207
+  },
+  {
+    "name": "P11 pos1",
+    "xpointer": "/body/DocFragment[4]/body/p[3]/text()[1].23",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 224
+  },
+  {
+    "name": "P1-after-br pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 59
+  },
+  {
+    "name": "P1-after-br pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[4].16",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 75
+  },
+  {
+    "name": "P1-entity pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].3",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 131
+  },
+  {
+    "name": "P1-entity pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/text()[6].18",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 146
+  },
+  {
+    "name": "P4-double-br pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 416
+  },
+  {
+    "name": "P4-double-br pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[2]/text()[2].17",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 433
+  },
+  {
+    "name": "P5-list pos0",
+    "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().5",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 538
+  },
+  {
+    "name": "P5-list pos1",
+    "xpointer": "/body/DocFragment[2]/body/ul/li[1]/text().39",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 572
+  },
+  {
+    "name": "P8-long pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[4]/text().129",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 995
+  },
+  {
+    "name": "P8-long pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[4]/text().157",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 1023
+  },
+  {
+    "name": "P11-last pos0",
+    "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].16",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 336
+  },
+  {
+    "name": "P11-last pos1",
+    "xpointer": "/body/DocFragment[4]/body/p[3]/text()[4].32",
+    "unit": "epub-unit-v1:3:kapitel-zwei",
+    "offset": 352
+  },
+  {
+    "name": "P1-span pos0",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/span[1]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 32
+  },
+  {
+    "name": "P1-span pos1",
+    "xpointer": "/body/DocFragment[2]/body/p[1]/span[1]/text().4",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 36
+  },
+  {
+    "name": "P2-mixed-text pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[1].5",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 172
+  },
+  {
+    "name": "P2-mixed-text pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[1].26",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 193
+  },
+  {
+    "name": "P2-nested-div pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/div/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 220
+  },
+  {
+    "name": "P2-nested-div pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/div/text().13",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 233
+  },
+  {
+    "name": "P12-text-after-block pos0",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[2].7",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 345
+  },
+  {
+    "name": "P12-text-after-block pos1",
+    "xpointer": "/body/DocFragment[2]/body/div/text()[2].21",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 359
+  },
+  {
+    "name": "P6-table-th pos0",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().0",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 622
+  },
+  {
+    "name": "P6-table-th pos1",
+    "xpointer": "/body/DocFragment[2]/body/table/tr[1]/th[1]/text().8",
+    "unit": "epub-unit-v1:1:kapitel-eins",
+    "offset": 630
+  }
+]

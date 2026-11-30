@@ -1,0 +1,97 @@
+-- A progress_sync Position report is anchored to the sentence of the Book's
+-- current analysis where its xpointer falls (#2928). The anchor belongs to its
+-- report, so deleting the report deletes it. Reports whose Document digest is
+-- not the current content revision's are left out: they name another file, which
+-- could not anchor.
+
+-- name: GetBookPositionAnchorSource :one
+-- The bytes, Document digest and extraction contract of the content revision
+-- the Book's current analysis was built from.
+SELECT COALESCE(rev.document_digest, '')::text AS document_digest, rev.content, snap.schema_version
+  FROM current_analysis_identity ca
+  JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
+  JOIN source_material_unit_snapshots snap ON snap.owner_id = ca.owner_id AND snap.source_material_id = ca.source_material_id AND snap.snapshot_id = ca.snapshot_id
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid;
+
+-- name: ListBookReportsToAnchor :many
+-- The Book's progress_sync reports for the current content revision that have
+-- no anchor, oldest first.
+SELECT r.id, r.document_digest::text AS document_digest, r.progress::text AS progress
+  FROM current_analysis_identity ca
+  JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
+  JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
+                                 AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
+  LEFT JOIN reading_position_anchors a ON a.report_id = r.id
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND a.report_id IS NULL
+ ORDER BY r.id;
+
+-- name: CountBookReportsToAnchor :one
+-- How many of the Book's reports await an anchor, the newest of them, and the
+-- analysis run they would anchor to. Pending is 0 for a Book with no analysis.
+SELECT count(r.id)::bigint AS pending, COALESCE(max(r.id), 0)::bigint AS latest, COALESCE(max(ca.analysis_run_id::text), '')::text AS analysis_run
+  FROM current_analysis_identity ca
+  JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
+  JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
+                                 AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
+  LEFT JOIN reading_position_anchors a ON a.report_id = r.id
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND a.report_id IS NULL;
+
+-- name: ListBooksWithReportsToAnchor :many
+-- Every Book with reports awaiting an anchor, for the catch-up at startup.
+SELECT ca.owner_id::text AS owner_id, ca.book_id::text AS book_id, count(r.id)::bigint AS pending,
+       max(r.id)::bigint AS latest, ca.analysis_run_id::text AS analysis_run
+  FROM current_analysis_identity ca
+  JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
+  JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
+                                 AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
+  LEFT JOIN reading_position_anchors a ON a.report_id = r.id
+ WHERE a.report_id IS NULL
+ GROUP BY ca.owner_id, ca.book_id, ca.analysis_run_id
+ ORDER BY ca.owner_id, ca.book_id;
+
+-- name: GetSnapshotUnitText :one
+-- The text of one unit of an extracted snapshot.
+SELECT text
+  FROM source_material_units
+ WHERE owner_id = sqlc.arg('owner')::uuid AND source_material_id = sqlc.arg('source')::uuid
+   AND snapshot_id = sqlc.arg('snapshot')::uuid AND unit_id = sqlc.arg('unit');
+
+-- name: ListUnitSentences :many
+-- The analysed sentences of one unit, in text order. A unit left out of Study
+-- has none.
+SELECT sentence_ordinal, sentence_text, start_offset, end_offset
+  FROM corpus_sentences
+ WHERE owner_id = sqlc.arg('owner')::uuid AND analysis_run_id = sqlc.arg('analysis_run')::uuid
+   AND corpus_id = sqlc.arg('corpus')::uuid AND unit_id = sqlc.arg('unit')
+ ORDER BY sentence_ordinal;
+
+-- name: PutPositionAnchor :execrows
+-- Anchors a report of the owner's Book. A report that no longer exists, as a
+-- thinned one does not, stores nothing; one already anchored keeps its anchor.
+INSERT INTO reading_position_anchors (report_id, owner_id, analysis_run_id, corpus_id, unit_id, unit_offset, sentence_ordinal, precision, resolved_at)
+SELECT r.id, r.owner_id, sqlc.arg('analysis_run')::uuid, sqlc.arg('corpus')::uuid, sqlc.arg('unit'),
+       sqlc.narg('unit_offset')::bigint, sqlc.narg('sentence_ordinal')::bigint, sqlc.arg('precision')::text, sqlc.arg('resolved_at')::timestamptz
+  FROM reading_position_reports r
+ WHERE r.id = sqlc.arg('report')::bigint AND r.owner_id = sqlc.arg('owner')::uuid AND r.book_id = sqlc.arg('book')::uuid
+ON CONFLICT (report_id) DO NOTHING;
+
+-- name: GetLatestReportSentence :one
+-- The sentence the Book's latest Position report is anchored to, when its
+-- anchor is for the Book's current analysis and was placed exactly.
+SELECT s.sentence_ordinal, s.sentence_text, a.precision
+  FROM (SELECT l.id FROM reading_position_reports l
+         WHERE l.owner_id = sqlc.arg('owner')::uuid AND l.book_id = sqlc.arg('book')::uuid
+         ORDER BY l.recorded_at DESC, l.id DESC LIMIT 1) latest
+  JOIN reading_position_anchors a ON a.report_id = latest.id
+  JOIN current_analysis_identity ca ON ca.owner_id = a.owner_id AND ca.book_id = sqlc.arg('book')::uuid
+                                   AND ca.analysis_run_id = a.analysis_run_id AND ca.corpus_id = a.corpus_id
+  JOIN corpus_sentences s ON s.owner_id = a.owner_id AND s.analysis_run_id = a.analysis_run_id
+                         AND s.corpus_id = a.corpus_id AND s.unit_id = a.unit_id AND s.sentence_ordinal = a.sentence_ordinal
+ WHERE a.precision = 'exact';
+
+-- name: CountPositionAnchors :one
+-- How many anchors the owner's Book has, over its reports.
+SELECT count(*)::bigint
+  FROM reading_position_anchors a
+  JOIN reading_position_reports r ON r.id = a.report_id
+ WHERE r.owner_id = sqlc.arg('owner')::uuid AND r.book_id = sqlc.arg('book')::uuid;

@@ -1,0 +1,351 @@
+package epub
+
+import (
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// PositionLocation is where a KOReader xpointer falls in a unit's text: a
+// code-point offset into the unit text with exact precision, or unit precision
+// with no offset when the xpointer cannot be matched to a character.
+type PositionLocation struct {
+	Offset    int
+	Precision domain.PositionPrecision
+}
+
+var unitLocation = PositionLocation{Precision: domain.PositionPrecisionUnit}
+
+// LocatePosition finds the character an xpointer points at in one unit of a
+// content revision. It re-walks the unit's spine document under the extraction
+// contract the snapshot was written with, so the offset is in the very text the
+// analysis read. The path and the text() index are matched in crengine's
+// convention: an element step counts the same-named siblings, a text() step
+// counts the element's text children, and a whitespace-only text node is not
+// counted. unitText is the stored text of the unit; it guards against an
+// extractor that has drifted from the one that wrote the snapshot.
+//
+// Anything it cannot place exactly is unit precision with no error: a contract
+// version it cannot reproduce, a malformed xpointer, an xpointer that names an
+// element rather than a character, a path the document does not have, a spine
+// item with no unit, or a re-walk that does not reproduce unitText. An error is
+// returned only when the revision cannot be read as an EPUB.
+func LocatePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (PositionLocation, error) {
+	if contract != domain.ExtractedUnitsSchemaVersionV2 {
+		return unitLocation, nil
+	}
+	steps, ok := parseXPointer(spineIndex, xpointer)
+	if !ok {
+		return unitLocation, nil
+	}
+	document, err := readSpineDocument(data, spineIndex)
+	if err != nil || document == nil {
+		return unitLocation, err
+	}
+	walk, err := walkSpineDocument(document)
+	if err != nil {
+		return unitLocation, err
+	}
+	if documentText(walk.groups) != unitText {
+		return unitLocation, nil
+	}
+	return walk.locate(steps), nil
+}
+
+// xpointerStep is one step of an xpointer path: an element with its 1-based
+// index among same-named siblings, or the text() step with its index.
+type xpointerStep struct {
+	name  string // lower case; "text()" for the text step
+	index int    // 0 when the step names no index
+}
+
+// xpointerPath is the steps below the DocFragment, with the character offset in
+// the text node the last step names. offset is -1 for none.
+type xpointerPath struct {
+	steps  []xpointerStep
+	offset int
+}
+
+var (
+	elementStepPattern = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_:-]*)(?:\[([0-9]{1,9})\])?$`)
+	textStepPattern    = regexp.MustCompile(`^text\(\)(?:\[([0-9]{1,9})\])?$`)
+	offsetPattern      = regexp.MustCompile(`\.([0-9]{1,9})$`)
+)
+
+// parseXPointer reads the path below DocFragment[spineIndex+1]. It is false for
+// anything that is not a well-formed path in that fragment.
+func parseXPointer(spineIndex uint64, xpointer string) (xpointerPath, bool) {
+	fragment, err := domain.ParseDocFragment(xpointer)
+	if err != nil || fragment != spineIndex {
+		return xpointerPath{}, false
+	}
+	_, rest, _ := strings.Cut(strings.TrimPrefix(xpointer, "/body/DocFragment["), "]")
+	target := xpointerPath{offset: -1}
+	if match := offsetPattern.FindStringSubmatchIndex(rest); match != nil {
+		offset, convErr := strconv.Atoi(rest[match[2]:match[3]])
+		if convErr != nil {
+			return xpointerPath{}, false
+		}
+		target.offset, rest = offset, rest[:match[0]]
+	}
+	rest = strings.TrimPrefix(rest, "/")
+	if rest == "" {
+		return xpointerPath{}, false
+	}
+	for raw := range strings.SplitSeq(rest, "/") {
+		step, ok := parseStep(raw)
+		if !ok {
+			return xpointerPath{}, false
+		}
+		target.steps = append(target.steps, step)
+	}
+	return target, true
+}
+
+func parseStep(raw string) (xpointerStep, bool) {
+	if match := textStepPattern.FindStringSubmatch(raw); match != nil {
+		return stepWithIndex("text()", match[1])
+	}
+	if match := elementStepPattern.FindStringSubmatch(raw); match != nil {
+		return stepWithIndex(strings.ToLower(match[1]), match[2])
+	}
+	return xpointerStep{}, false
+}
+
+func stepWithIndex(name, index string) (xpointerStep, bool) {
+	if index == "" {
+		return xpointerStep{name: name}, true
+	}
+	n, err := strconv.Atoi(index)
+	if err != nil || n < 1 {
+		return xpointerStep{}, false
+	}
+	return xpointerStep{name: name, index: n}, true
+}
+
+// readSpineDocument is the XHTML of the spine item, or nil when the item has no
+// unit: it is non-linear, navigation, not XHTML, or past the spine's end.
+func readSpineDocument(data []byte, spineIndex uint64) ([]byte, error) {
+	files, err := openEPUB(data)
+	if err != nil {
+		return nil, err
+	}
+	pkg, opfPath, err := readPackage(files)
+	if err != nil {
+		return nil, err
+	}
+	items, err := indexManifest(pkg.Manifest)
+	if err != nil {
+		return nil, err
+	}
+	if spineIndex >= uint64(len(pkg.Spine)) {
+		return nil, nil
+	}
+	ref := pkg.Spine[spineIndex]
+	item, ok := items[ref.IDRef]
+	if !ok || strings.EqualFold(ref.Linear, "no") || item.MediaType != "application/xhtml+xml" || hasNavProperty(item.Properties) {
+		return nil, nil
+	}
+	name, err := resolveResourcePath(path.Dir(opfPath), item.Href)
+	if err != nil || files[name] == nil {
+		return nil, nil //nolint:nilerr // an unresolvable href has no unit either
+	}
+	return readFile(files[name])
+}
+
+// domNode is one node of the spine document's tree: an element with children,
+// or a text node with the token it came from.
+type domNode struct {
+	name     string // lower case; empty for a text node
+	children []*domNode
+	token    int
+	text     []rune // a text node's source characters
+}
+
+// spineWalk is the document's tree, with the unit text the extractor made of it
+// and where each source character landed.
+type spineWalk struct {
+	root   *domNode
+	groups []v2Group
+	trace  *textTrace
+}
+
+// walkSpineDocument builds the tree of the document and runs the v2 extractor
+// over the same tokens, tracing where every text character lands.
+func walkSpineDocument(document []byte) (spineWalk, error) {
+	decoder := xml.NewDecoder(strings.NewReader(xhtmlEntityReplacer.Replace(string(document))))
+	extractor := newXHTMLV2Extractor()
+	extractor.trace = newTextTrace()
+	root := &domNode{}
+	stack := []*domNode{root}
+	for token := 0; ; token++ {
+		tok, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return spineWalk{}, fmt.Errorf("malformed XHTML or unsupported encoding: %w", err)
+		}
+		extractor.trace.token = token
+		switch value := tok.(type) {
+		case xml.StartElement:
+			node := &domNode{name: strings.ToLower(value.Name.Local)}
+			stack[len(stack)-1].children = append(stack[len(stack)-1].children, node)
+			stack = append(stack, node)
+		case xml.EndElement:
+			if len(stack) > 1 {
+				stack = stack[:len(stack)-1]
+			}
+		case xml.CharData:
+			node := &domNode{token: token, text: []rune(string(value))}
+			stack[len(stack)-1].children = append(stack[len(stack)-1].children, node)
+		}
+		extractor.visit(tok)
+	}
+	extractor.flush()
+	return spineWalk{root: root, groups: extractor.groups, trace: extractor.trace}, nil
+}
+
+// locate resolves the path and offset to a unit offset, or unit precision.
+func (w spineWalk) locate(target xpointerPath) PositionLocation {
+	if target.offset < 0 || len(target.steps) < 2 || target.steps[len(target.steps)-1].name != "text()" {
+		return unitLocation // an element, or no character: the fallbacks' business
+	}
+	node := w.root
+	if node = child(node, xpointerStep{name: "html", index: 1}); node == nil {
+		return unitLocation
+	}
+	for _, step := range target.steps[:len(target.steps)-1] {
+		if node = child(node, step); node == nil {
+			return unitLocation
+		}
+	}
+	text := textChild(node, target.steps[len(target.steps)-1])
+	if text == nil {
+		return unitLocation
+	}
+	return w.locateCharacter(text, target.offset)
+}
+
+// child is the element child the step names. An omitted index is only valid for
+// a sole sibling of that name, as crengine writes it.
+func child(parent *domNode, step xpointerStep) *domNode {
+	var same []*domNode
+	for _, node := range parent.children {
+		if node.name == step.name {
+			same = append(same, node)
+		}
+	}
+	if step.index == 0 {
+		if len(same) != 1 {
+			return nil
+		}
+		return same[0]
+	}
+	if step.index > len(same) {
+		return nil
+	}
+	return same[step.index-1]
+}
+
+// textChild is the text node a text() step names, counting only the element's
+// text children that are not whitespace alone.
+func textChild(parent *domNode, step xpointerStep) *domNode {
+	var counted []*domNode
+	for _, node := range parent.children {
+		if node.name == "" && !whitespaceOnly(node.text) {
+			counted = append(counted, node)
+		}
+	}
+	if step.index == 0 {
+		if len(counted) != 1 {
+			return nil
+		}
+		return counted[0]
+	}
+	if step.index > len(counted) {
+		return nil
+	}
+	return counted[step.index-1]
+}
+
+func whitespaceOnly(text []rune) bool {
+	for _, r := range text {
+		if !isCrengineSpace(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// isCrengineSpace is the whitespace crengine collapses in a text node: not the
+// no-break space, which it keeps as a character.
+func isCrengineSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f'
+}
+
+// locateCharacter places character offset of the text node in the unit text.
+// crengine collapses a run of whitespace in a text node to one space, so the
+// offset is counted over the collapsed text and mapped back to the source.
+func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
+	marks := w.trace.marks[node.token]
+	if len(marks) != len(node.text) {
+		return unitLocation // text the extractor skipped, such as a script's
+	}
+	source := make([]int, 0, len(node.text)) // source index of each collapsed character
+	for i, r := range node.text {
+		if isCrengineSpace(r) && i > 0 && isCrengineSpace(node.text[i-1]) {
+			continue
+		}
+		source = append(source, i)
+	}
+	if offset > len(source) {
+		return unitLocation
+	}
+	var mark textMark
+	var past int
+	switch {
+	case offset < len(source):
+		mark = marks[source[offset]]
+	default:
+		// The end of the node: just after its last character.
+		last := len(node.text) - 1
+		mark = marks[last]
+		if !isSourceSpace(node.text[last]) {
+			past = 1
+		}
+	}
+	mark.offset += past
+	unit, ok := w.trace.unitOffset(mark)
+	if !ok {
+		return unitLocation
+	}
+	return PositionLocation{Offset: unit, Precision: domain.PositionPrecisionExact}
+}
+
+// PlacePosition is LocatePosition followed by the choice of the unit's sentence
+// at the located offset. A position that is not exact, a unit with no sentences
+// and a revision that cannot be read as an EPUB at all each keep unit precision,
+// so one unreadable file never keeps its reports from anchoring to a chapter.
+func PlacePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error) {
+	unit := domain.PositionPlace{Precision: domain.PositionPrecisionUnit}
+	location, err := LocatePosition(data, spineIndex, xpointer, contract, unitText)
+	if errors.Is(err, ErrInvalidEPUB) {
+		return unit, nil
+	}
+	if err != nil || location.Precision != domain.PositionPrecisionExact {
+		return unit, err
+	}
+	sentence, found := domain.ChooseSentence(sentences, int64(location.Offset))
+	if !found {
+		return unit, nil
+	}
+	return domain.PositionPlace{Precision: domain.PositionPrecisionExact, Offset: int64(location.Offset), Ordinal: sentence.Ordinal}, nil
+}

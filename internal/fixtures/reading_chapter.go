@@ -14,6 +14,11 @@ import (
 type fixtureBookText struct {
 	owner, bookID, digest string
 	units                 []domain.ExtractedUnit
+	// content and contract are the revision's bytes and the extraction
+	// contract of its snapshot, when seeded with them; positions are located in
+	// the bytes.
+	content  []byte
+	contract int
 }
 
 // SeedBookText gives the owner's Book an analysed content revision carrying the
@@ -56,7 +61,11 @@ func (s *Store) attachReadingChapterLocked(book *domain.MyBook) error {
 		text = &revisionText
 	}
 	chapter, err := domain.AnchorChapter(report, text)
-	return domain.SetPositionChapter(position, chapter, err)
+	if err := domain.SetPositionChapter(position, chapter, err); err != nil || position.Chapter == nil {
+		return err
+	}
+	position.Sentence = s.reportSentenceLocked(book.Book.OwnerID, book.Book.ID, latest)
+	return nil
 }
 
 // chapterTextLocked is the Book's seeded text, carrying no units unless an

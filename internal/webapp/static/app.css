@@ -3636,8 +3636,9 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .book-highlights blockquote {
+  .book-highlights blockquote, .reading-position__sentence {
     margin: 0 0 var(--mouseion-space-1);
+    overflow-wrap: anywhere;
     padding-inline-start: var(--mouseion-space-3);
     border-inline-start: 3px solid var(--mouseion-color-border);
   }

@@ -78,6 +78,9 @@ type Querier interface {
 	// when the latest arrived: the revision a write queues the Book's resolution
 	// under.
 	CountBookLookupsToResolve(ctx context.Context, arg CountBookLookupsToResolveParams) (CountBookLookupsToResolveRow, error)
+	// How many of the Book's reports await an anchor, the newest of them, and the
+	// analysis run they would anchor to. Pending is 0 for a Book with no analysis.
+	CountBookReportsToAnchor(ctx context.Context, arg CountBookReportsToAnchorParams) (CountBookReportsToAnchorRow, error)
 	// The Books in the Corpus whose Idiom counts are not ready for their current
 	// analysis, the builder version and the idiom index version, so they add
 	// nothing to the sum yet. A reader must not take a Headword's absence from the
@@ -90,6 +93,8 @@ type Querier interface {
 	// Counts only chosen Books, the same rule BrowseMyBooksEvidence lists by.
 	CountMyBooksAll(ctx context.Context, owner string) (int64, error)
 	CountMyBooksScope(ctx context.Context, arg CountMyBooksScopeParams) (int64, error)
+	// How many anchors the owner's Book has, over its reports.
+	CountPositionAnchors(ctx context.Context, arg CountPositionAnchorsParams) (int64, error)
 	// The reviews still due on one Study day, per language, for the Study tab's due
 	// chip and the Study overview. It is
 	// domain.StudyCountsToday as one count per language: a review whose due time falls before
@@ -206,6 +211,14 @@ type Querier interface {
 	GetBookLibraryFileStateBySHA256(ctx context.Context, arg GetBookLibraryFileStateBySHA256Params) (string, error)
 	GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error)
 	GetBookMetadata(ctx context.Context, arg GetBookMetadataParams) (GetBookMetadataRow, error)
+	// A progress_sync Position report is anchored to the sentence of the Book's
+	// current analysis where its xpointer falls (#2928). The anchor belongs to its
+	// report, so deleting the report deletes it. Reports whose Document digest is
+	// not the current content revision's are left out: they name another file, which
+	// could not anchor.
+	// The bytes, Document digest and extraction contract of the content revision
+	// the Book's current analysis was built from.
+	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)
 	// The pinned translation file a Book's reading unit imported its passage
@@ -300,6 +313,9 @@ type Querier interface {
 	// The Book's Reading position: its latest report by recorded time, the later
 	// insertion winning a tie.
 	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
+	// The sentence the Book's latest Position report is anchored to, when its
+	// anchor is for the Book's current analysis and was placed exactly.
+	GetLatestReportSentence(ctx context.Context, arg GetLatestReportSentenceParams) (GetLatestReportSentenceRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position and the remembered page count load here, in the same
@@ -327,6 +343,8 @@ type Querier interface {
 	// other syntax state stores none, and the caller does not ask.
 	GetSentenceStudyUnprintedNodes(ctx context.Context, arg GetSentenceStudyUnprintedNodesParams) ([]GetSentenceStudyUnprintedNodesRow, error)
 	GetSession(ctx context.Context, tokenHash string) (GetSessionRow, error)
+	// The text of one unit of an extracted snapshot.
+	GetSnapshotUnitText(ctx context.Context, arg GetSnapshotUnitTextParams) (string, error)
 	GetSourceContentRevisionByDigest(ctx context.Context, arg GetSourceContentRevisionByDigestParams) (string, error)
 	GetSourceMaterial(ctx context.Context, arg GetSourceMaterialParams) (GetSourceMaterialRow, error)
 	GetSourceMaterialBookByIdentifierForUpdate(ctx context.Context, arg GetSourceMaterialBookByIdentifierForUpdateParams) (string, error)
@@ -498,6 +516,9 @@ type Querier interface {
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
+	// The Book's progress_sync reports for the current content revision that have
+	// no anchor, oldest first.
+	ListBookReportsToAnchor(ctx context.Context, arg ListBookReportsToAnchorParams) ([]ListBookReportsToAnchorRow, error)
 	// The occurrence each of the Book's Lookups resolved to against the Book's
 	// current analysis, with the analyzer's facts and any learner decision on it, so
 	// the caller counts the Lookups by effective vocabulary identity. A Lookup with
@@ -511,6 +532,8 @@ type Querier interface {
 	// there are and when the latest arrived: a revision that changes when another
 	// Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
+	// Every Book with reports awaiting an anchor, for the catch-up at startup.
+	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)
@@ -766,6 +789,9 @@ type Querier interface {
 	// unit) are left out. The caller classifies To Read as the domain does: a
 	// Current reading, or a persisted To Read disposition.
 	ListToReadFeedBooks(ctx context.Context, arg ListToReadFeedBooksParams) ([]ListToReadFeedBooksRow, error)
+	// The analysed sentences of one unit, in text order. A unit left out of Study
+	// has none.
+	ListUnitSentences(ctx context.Context, arg ListUnitSentencesParams) ([]ListUnitSentencesRow, error)
 	// Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
 	// Document link joins to a Book. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
@@ -853,6 +879,9 @@ type Querier interface {
 	PutLookupResolution(ctx context.Context, arg PutLookupResolutionParams) error
 	PutNormalizedCorpusArtifact(ctx context.Context, arg PutNormalizedCorpusArtifactParams) error
 	PutOccurrenceLemmaCorrection(ctx context.Context, arg PutOccurrenceLemmaCorrectionParams) (PutOccurrenceLemmaCorrectionRow, error)
+	// Anchors a report of the owner's Book. A report that no longer exists, as a
+	// thinned one does not, stores nothing; one already anchored keeps its anchor.
+	PutPositionAnchor(ctx context.Context, arg PutPositionAnchorParams) (int64, error)
 	PutProcessingHistory(ctx context.Context, arg PutProcessingHistoryParams) (PutProcessingHistoryRow, error)
 	PutSharedLemma(ctx context.Context, arg PutSharedLemmaParams) error
 	PutSourceMaterial(ctx context.Context, arg PutSourceMaterialParams) (string, error)
