@@ -3,6 +3,7 @@
 Status: **Proposed; needs human review** · Date: 2026-11-30 ·
 Author: Justin + OpenCode
 
+Tracked by [#3041](https://github.com/justin-hayes/mouseion/issues/3041).
 Acceptance waits on the probe in decision 4. Amends
 [ADR 0005](0005-vocabulary-identity-normalization-ranking.md) (proper-noun
 exclusion), [ADR 0060](0060-persist-dependency-parses.md) (its rejection of
