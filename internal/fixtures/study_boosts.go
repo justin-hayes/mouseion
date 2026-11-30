@@ -87,14 +87,20 @@ func (s *Store) boostUnavailableLocked(owner, language, bookID string) map[domai
 			unavailable[discard.StudyItem] = true
 		}
 	}
+	s.addBoostedItemsLocked(owner, bookID, unavailable)
+	return unavailable
+}
+
+// addBoostedItemsLocked adds, to items, those on the Book's active Boosts. The
+// caller holds s.mu.
+func (s *Store) addBoostedItemsLocked(owner, bookID string, items map[domain.StudyItem]bool) {
 	for _, boost := range s.studyBoosts {
 		if boost.OwnerID == owner && boost.BookID == bookID && !s.boostEndedLocked(boost.ID) {
 			for _, item := range boost.Items {
-				unavailable[item] = true
+				items[item] = true
 			}
 		}
 	}
-	return unavailable
 }
 
 // ListStudyBoostsForBook returns the Book's active Boosts, most recent first,
