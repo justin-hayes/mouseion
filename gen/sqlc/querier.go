@@ -131,6 +131,9 @@ type Querier interface {
 	// about to replace. The content revision it names is not touched.
 	DeleteCurrentLibraryFile(ctx context.Context, arg DeleteCurrentLibraryFileParams) (string, error)
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
+	// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
+	// no digest and other digests' reports differ, so neither matches.
+	DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error)
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
 	// Withdraws the Book's latest Position report when it is manual, in one
 	// statement so a concurrent entry cannot make it delete an older report.
@@ -142,11 +145,11 @@ type Querier interface {
 	// Deletes one progress_sync report of the owner's Book, the replaced latest
 	// report of a thinned push. A manual report is never deleted here.
 	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
-	// Deletes the Book's progress_sync reports of the digest. Manual reports carry
-	// no digest and other digests' reports differ, so neither matches.
-	DeleteProgressSyncReportsForDocument(ctx context.Context, arg DeleteProgressSyncReportsForDocumentParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
+	// Deletes the Book's statistics report of the digest for the Reading day, the
+	// one a fuller day's visits replace.
+	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
 	// (ADR 0135 §2): its Study progress goes, and the report keeps naming the word
 	// (study_report.progress_id is set to null). A word with a graded review is
@@ -428,6 +431,9 @@ type Querier interface {
 	InsertSourceMaterialUnitRoleSpan(ctx context.Context, arg InsertSourceMaterialUnitRoleSpanParams) error
 	InsertSourceMaterialUnitSnapshot(ctx context.Context, arg InsertSourceMaterialUnitSnapshotParams) (string, error)
 	InsertSourceStructureCheck(ctx context.Context, arg InsertSourceStructureCheckParams) error
+	// Records the Reading day's statistics Position report of the Book, from the
+	// Device that sent the day's last Page visit.
+	InsertStatisticsPositionReport(ctx context.Context, arg InsertStatisticsPositionReportParams) error
 	// An Already-known answer or backfilled word: an event, never a grade. The
 	// item identity is copied from the word's progress, so the event is keyed like
 	// Study progress.
@@ -564,6 +570,12 @@ type Querier interface {
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.
 	ListDevices(ctx context.Context, owner string) ([]ListDevicesRow, error)
+	// The owner's stored Page visits of the digest that started on the Reading day
+	// (the day as BookReadingDaySummary names it), with the Device that sent each.
+	ListDigestDayPageVisits(ctx context.Context, arg ListDigestDayPageVisitsParams) ([]ListDigestDayPageVisitsRow, error)
+	// All the owner's stored Page visits of the digest, with the Device that sent
+	// each, for the statistics reports a new Document link starts with.
+	ListDigestPageVisits(ctx context.Context, arg ListDigestPageVisitsParams) ([]ListDigestPageVisitsRow, error)
 	ListEPUBAcquisitionFailures(ctx context.Context, arg ListEPUBAcquisitionFailuresParams) ([]ListEPUBAcquisitionFailuresRow, error)
 	ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExtractedUnitsForSnapshotParams) ([]ListExtractedUnitsForSnapshotRow, error)
 	ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error)

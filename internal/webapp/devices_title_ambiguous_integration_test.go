@@ -103,3 +103,21 @@ func TestAlreadyLinkedDigestStaysLinkedWhenStatisticsReportAnotherTitle(t *testi
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM document_links WHERE owner_id=$1 AND document_digest=$2 AND book_id=$3`, s.alice.ID, unlinkedTitledDigest, s.aliceBook.ID).Scan(&linked))
 	assert.Equal(t, 1, linked)
 }
+
+func TestResolvingAnAmbiguousDigestGivesItsStoredVisitsAStatisticsPosition(t *testing.T) {
+	s := newUnlinkedSetup(t)
+	digest := s.recordSeveralTitles(t)
+	start := time.Now().Add(-time.Hour)
+	_, err := s.store.RecordPageVisits(t.Context(), s.alice.ID, s.aliceDevice, domain.PageVisitBatch{Visits: []domain.PageVisit{
+		{Digest: digest, Page: 150, TotalPages: 300, Start: start, Duration: 60},
+	}}, start)
+	require.NoError(t, err)
+	require.NotContains(t, getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String(), "statistics,")
+
+	response := s.resolve(t, s.aliceBook.ID, s.aliceCSRF, s.aliceCookies)
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+
+	detail := getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String()
+	assert.Contains(t, detail, `data-reading-position="50"`)
+	assert.Contains(t, detail, " statistics,")
+}

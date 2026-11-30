@@ -50,3 +50,20 @@ SELECT d.day::date AS day, SUM(d.duration_seconds)::bigint AS seconds
  GROUP BY d.day
  ORDER BY d.day DESC
  LIMIT sqlc.arg('row_limit')::int OFFSET sqlc.arg('row_offset')::int;
+
+-- name: ListDigestDayPageVisits :many
+-- The owner's stored Page visits of the digest that started on the Reading day
+-- (the day as BookReadingDaySummary names it), with the Device that sent each.
+SELECT p.page, p.total_pages, p.started_at, p.duration_seconds, p.device_id::text AS device_id
+  FROM page_visits p
+ WHERE p.owner_id = sqlc.arg('owner')::uuid
+   AND p.document_digest = sqlc.arg('document')
+   AND ((p.started_at AT TIME ZONE sqlc.arg('zone')::text) - make_interval(hours => sqlc.arg('start_hour')::int))::date = sqlc.arg('reading_day')::date;
+
+-- name: ListDigestPageVisits :many
+-- All the owner's stored Page visits of the digest, with the Device that sent
+-- each, for the statistics reports a new Document link starts with.
+SELECT p.page, p.total_pages, p.started_at, p.duration_seconds, p.device_id::text AS device_id
+  FROM page_visits p
+ WHERE p.owner_id = sqlc.arg('owner')::uuid
+   AND p.document_digest = sqlc.arg('document');

@@ -42,6 +42,7 @@ func (s *Store) RecordPageVisits(_ context.Context, owner, deviceID string, batc
 		s.registerKosyncDocumentLocked(owner, deviceID, document, at)
 	}
 	var receipt domain.PageVisitReceipt
+	var touched []domain.PageVisit
 	for _, v := range batch.Visits {
 		if s.kosyncProgress[kosyncKey{owner, v.Digest}].dismissed {
 			receipt.Accepted++
@@ -53,8 +54,40 @@ func (s *Store) RecordPageVisits(_ context.Context, owner, deviceID string, batc
 		}
 		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v})
 		receipt.Accepted++
+		touched = append(touched, v)
 	}
+	s.replaceStatisticsPositionsLocked(owner, touched)
 	return receipt, nil
+}
+
+// replaceStatisticsPositionsLocked rewrites the statistics Position report of
+// each Reading day the stored visits touched, for each digest linked to a Book,
+// computed over all the day's stored visits as the Postgres store does. The
+// day's earlier report is deleted and the new one appended. Callers hold s.mu.
+func (s *Store) replaceStatisticsPositionsLocked(owner string, touched []domain.PageVisit) {
+	for _, key := range domain.TouchedReadingDays(touched) {
+		bookID, linked := s.linkedBookLocked(owner, key.Digest)
+		if !linked {
+			continue
+		}
+		var visits []domain.PageVisit
+		for _, stored := range s.pageVisits {
+			if stored.owner == owner && stored.visit.Digest == key.Digest && domain.ReadingDay(stored.visit.Start) == key.Day {
+				visit := stored.visit
+				visit.DeviceID = stored.deviceID
+				visits = append(visits, visit)
+			}
+		}
+		s.positionReports = slices.DeleteFunc(s.positionReports, func(r fixturePositionReport) bool {
+			return r.owner == owner && r.bookID == bookID && r.source == domain.PositionSourceStatistics && r.digest == key.Digest && r.readingDay == key.Day
+		})
+		for _, p := range domain.StatisticsPositions(visits) {
+			s.positionReports = append(s.positionReports, fixturePositionReport{
+				owner: owner, bookID: bookID, entry: domain.PositionEntry{Fraction: p.Fraction}, recordedAt: p.RecordedAt,
+				source: domain.PositionSourceStatistics, deviceRef: p.DeviceID, digest: key.Digest, readingDay: p.Day,
+			})
+		}
+	}
 }
 
 func (s *Store) hasPageVisitLocked(owner string, v domain.PageVisit) bool {
@@ -163,7 +196,8 @@ func (s *Store) BookReadingDays(_ context.Context, owner, bookID string, offset,
 }
 
 // SeedBookPageVisits links the Document digest to the Book and stores the Page
-// visits as sent by a Device named deviceName, for browser scenarios.
+// visits as sent by a Device named deviceName, for browser scenarios. The
+// visits give the Book its statistics Position reports.
 func (s *Store) SeedBookPageVisits(owner, bookID, digest, deviceName string, visits []domain.PageVisit) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,10 +207,13 @@ func (s *Store) SeedBookPageVisits(owner, bookID, digest, deviceName string, vis
 	deviceID := "seeded-device-" + deviceName
 	s.deviceNames[deviceID] = deviceName
 	s.linkDocumentLocked(owner, digest, bookID, domain.LinkAutomatic, time.Now())
+	var stored []domain.PageVisit
 	for _, v := range visits {
 		v.Digest = digest
 		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v})
+		stored = append(stored, v)
 	}
+	s.replaceStatisticsPositionsLocked(owner, stored)
 }
 
 // statisticsTitlesLocked is the distinct titles of the owner's statistics

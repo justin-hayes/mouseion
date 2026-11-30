@@ -252,7 +252,7 @@ yet" and links automatically when its digest matches a Book. It is listed under
 the title and authors that kosync or the plugin's Lookups sent; for what they
 sent none of, the statistics document seen most recently under the digest
 supplies them, and the Book suggestion by title uses them. Linking it brings its
-Reading time onto the Book. Visits for a dismissed document are not stored and
+Reading time and a statistics position per Reading day onto the Book. Visits for a dismissed document are not stored and
 count as accepted; ones sent before the dismissal stay stored but count towards
 no Book.
 
@@ -266,7 +266,11 @@ sum of its Page visits' durations over all its linked digests, as hours and
 minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
 Statistics are a signal only: they never change Study, disposition, the Current
-reading or Reading history.
+reading or Reading history. They do place the learner in a linked Book: each
+Reading day a batch touches replaces that digest's statistics Position report
+for the day with the position of the day's last visit, from the Device that sent
+it, and linking a digest records them for the visits already stored (see
+[`reading-workflow.md`](reading-workflow.md)).
 
 ## Progress sync
 
@@ -338,8 +342,9 @@ newest push first, after the Devices. The section is absent when there are none.
   still answers `{}` for it. Registering follows the same automatic-linking
   rules as a push: a digest that exactly one of the learner's Books carries
   links to it, a dismissed one stays hidden. Linking a plugin-only document
-  records no Reading position, since nothing was pushed, and puts its Lookups on
-  the Book.
+  records no push position, since nothing was pushed, but records one statistics
+  Reading position per Reading day of its stored Page visits, and puts its
+  Lookups on the Book.
 - A document that more than one of the learner's Books carries (in any content
   revision, current or superseded), or that KOReader's statistics record under
   several titles, is ambiguous and is not listed here; see "Ambiguous
@@ -348,7 +353,8 @@ newest push first, after the Devices. The section is absent when there are none.
   Books included, and a **Link** button (a CSRF-protected POST to
   `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
   and records the stored push as the Book's Reading position, at the time of the
-  push. It changes no disposition, Current reading or reading history, so a
+  push, and one statistics position per Reading day of the digest's stored Page
+  visits. It changes no disposition, Current reading or reading history, so a
   Previously read Book stays Previously read.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
@@ -405,7 +411,8 @@ KOReader (Book information → Reset settings) and open it again.
 
 The **Link** button is a CSRF-protected POST to
 `/devices/documents/<digest>/resolve`. Resolving makes a confirmed Document
-link and records the stored push as the Book's Reading position, in one
+link and records the stored push as the Book's Reading position, and one
+statistics position per Reading day of the digest's stored Page visits, in one
 transaction that also checks the chosen Book is a valid choice. A Book that is
 not (for a digest several Books carry, one that does not carry it; for a digest
 under several titles, one outside the learner's Reading), another learner's
@@ -422,8 +429,8 @@ link with its Book and last push (a CSRF-protected POST to
 `/library/books/<id>/links/<digest>/unlink`; the form returns to the page it
 came from).
 
-- Unlinking deletes the link and the Book's device reports for that digest, and
-  nothing else: manual entries, the Book's other digests, dispositions and
+- Unlinking deletes the link and the Book's device and statistics reports for
+  that digest, and nothing else: manual entries, the Book's other digests, dispositions and
   reading history stay. The Book's Reading position falls back to its latest
   remaining report.
 - The digest is listed under **Unlinked documents** again, with its stored push.

@@ -82,6 +82,34 @@ func (q *Queries) DeletePositionReport(ctx context.Context, arg DeletePositionRe
 	return result.RowsAffected(), nil
 }
 
+const deleteStatisticsPositionReport = `-- name: DeleteStatisticsPositionReport :exec
+DELETE FROM reading_position_reports
+WHERE owner_id = $1::uuid
+  AND book_id = $2::uuid
+  AND document_digest = $3
+  AND reading_day = $4::date
+  AND source = 'statistics'
+`
+
+type DeleteStatisticsPositionReportParams struct {
+	Owner      string
+	Book       string
+	Document   pgtype.Text
+	ReadingDay pgtype.Date
+}
+
+// Deletes the Book's statistics report of the digest for the Reading day, the
+// one a fuller day's visits replace.
+func (q *Queries) DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error {
+	_, err := q.db.Exec(ctx, deleteStatisticsPositionReport,
+		arg.Owner,
+		arg.Book,
+		arg.Document,
+		arg.ReadingDay,
+	)
+	return err
+}
+
 const getLatestPositionReport = `-- name: GetLatestPositionReport :one
 SELECT fraction, source, page, page_count, recorded_at
 FROM reading_position_reports
@@ -150,6 +178,37 @@ func (q *Queries) InsertManualPositionReport(ctx context.Context, arg InsertManu
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const insertStatisticsPositionReport = `-- name: InsertStatisticsPositionReport :exec
+INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, reading_day)
+VALUES ($1::uuid, $2::uuid, 'statistics', $3::float8, $4::timestamptz,
+        $5::uuid, $6, $7::date)
+`
+
+type InsertStatisticsPositionReportParams struct {
+	Owner      string
+	Book       string
+	Fraction   float64
+	RecordedAt time.Time
+	Device     string
+	Document   pgtype.Text
+	ReadingDay pgtype.Date
+}
+
+// Records the Reading day's statistics Position report of the Book, from the
+// Device that sent the day's last Page visit.
+func (q *Queries) InsertStatisticsPositionReport(ctx context.Context, arg InsertStatisticsPositionReportParams) error {
+	_, err := q.db.Exec(ctx, insertStatisticsPositionReport,
+		arg.Owner,
+		arg.Book,
+		arg.Fraction,
+		arg.RecordedAt,
+		arg.Device,
+		arg.Document,
+		arg.ReadingDay,
+	)
+	return err
 }
 
 const lockLatestPositionReport = `-- name: LockLatestPositionReport :one
