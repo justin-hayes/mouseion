@@ -221,64 +221,88 @@ func sentenceStudyTargetPhrase(target int64, entry sentenceStudyConstructionEntr
 }
 
 // sentenceStudyExtractItem is one piece of the reprinted sentence: an analyzed
-// word (Ordinal set) or the source text between words (Ordinal -1).
+// word, or a verified Multiword token's written form with the ordinals of all
+// its words (Ordinals set), or the source text between words (Ordinals nil).
 type sentenceStudyExtractItem struct {
-	Text    string
-	Ordinal int64
+	Text     string
+	Ordinals []int64
 }
 
-const sentenceStudyGapOrdinal = int64(-1)
+func (item sentenceStudyExtractItem) isGap() bool { return item.Ordinals == nil }
+
+// has reports whether the item is the word with this ordinal, or a Multiword
+// token holding it.
+func (item sentenceStudyExtractItem) has(ordinal int64) bool {
+	return slices.Contains(item.Ordinals, ordinal)
+}
+
+var sentenceStudyGap = []int64(nil)
 
 // sentenceStudyExtractItems reprints the sentence. When the stored sentence can
 // be verified against its source slice and every word aligns, the exact source
-// text is used, gaps included. Otherwise the stored surfaces are reprinted,
-// separated by spaces except before punctuation, so an extract never fails the
-// page.
+// text is used, gaps included, and a Multiword token reads as it is written
+// (zum). Otherwise the stored surfaces are reprinted, separated by spaces
+// except before punctuation, so an extract never fails the page.
 func sentenceStudyExtractItems(study domain.SentenceStudy) []sentenceStudyExtractItem {
 	source := sentenceStudySource{runes: []rune(study.UnitText), start: study.SentenceStartOffset, end: study.SentenceEndOffset}
 	if source.trusts(study.SentenceText) {
 		alignments := sentenceStudyAlignments(study.Tokens, source)
-		if items, ok := sentenceStudyAlignedItems(study.Tokens, alignments, source); ok {
+		groups := sentenceStudyMultiwordGroups(study, source, alignments)
+		if items, ok := sentenceStudyAlignedItems(study.Tokens, alignments, groups, source); ok {
 			return items
 		}
 	}
 	items := make([]sentenceStudyExtractItem, 0, 2*len(study.Tokens))
 	for i, token := range study.Tokens {
 		if i > 0 && !sentenceStudyPunctuationOnly(token.Surface) {
-			items = append(items, sentenceStudyExtractItem{Text: " ", Ordinal: sentenceStudyGapOrdinal})
+			items = append(items, sentenceStudyExtractItem{Text: " ", Ordinals: sentenceStudyGap})
 		}
-		items = append(items, sentenceStudyExtractItem{Text: token.Surface, Ordinal: token.Ordinal})
+		items = append(items, sentenceStudyExtractItem{Text: token.Surface, Ordinals: []int64{token.Ordinal}})
 	}
 	return items
 }
 
-// sentenceStudyAlignedItems interleaves every word's exact source slice with the
-// source text between words. It reports false when any word could not align, so
-// the caller falls back to the stored surfaces.
-func sentenceStudyAlignedItems(tokens []domain.SentenceStudyToken, alignments []sentenceStudyAlignment, source sentenceStudySource) ([]sentenceStudyExtractItem, bool) {
-	order := make([]int, len(tokens))
+// sentenceStudyAlignedItems interleaves every word's exact source slice (a
+// verified Multiword token's written form for its words) with the source text
+// between them. It reports false when any word could not align, so the caller
+// falls back to the stored surfaces.
+func sentenceStudyAlignedItems(tokens []domain.SentenceStudyToken, alignments []sentenceStudyAlignment, groups []sentenceStudyGroup, source sentenceStudySource) ([]sentenceStudyExtractItem, bool) {
+	type unit struct {
+		start, end int64
+		ordinals   []int64
+	}
+	var units []unit
 	for index := range tokens {
+		if alignments[index].grouped {
+			continue
+		}
 		if !alignments[index].safe {
 			return nil, false
 		}
-		order[index] = index
+		units = append(units, unit{alignments[index].start, alignments[index].end, []int64{tokens[index].Ordinal}})
 	}
-	slices.SortStableFunc(order, func(a, b int) int { return int(alignments[a].start - alignments[b].start) })
+	for _, group := range groups {
+		ordinals := make([]int64, len(group.members))
+		for i, member := range group.members {
+			ordinals[i] = tokens[member].Ordinal
+		}
+		units = append(units, unit{group.start, group.end, ordinals})
+	}
+	slices.SortStableFunc(units, func(a, b unit) int { return int(a.start - b.start) })
 	var items []sentenceStudyExtractItem
 	cursor := source.start
-	for _, index := range order {
-		alignment := alignments[index]
-		if alignment.start < cursor {
+	for _, u := range units {
+		if u.start < cursor {
 			return nil, false
 		}
-		if alignment.start > cursor {
-			items = append(items, sentenceStudyExtractItem{Text: source.slice(cursor, alignment.start), Ordinal: sentenceStudyGapOrdinal})
+		if u.start > cursor {
+			items = append(items, sentenceStudyExtractItem{Text: source.slice(cursor, u.start), Ordinals: sentenceStudyGap})
 		}
-		items = append(items, sentenceStudyExtractItem{Text: source.slice(alignment.start, alignment.end), Ordinal: tokens[index].Ordinal})
-		cursor = alignment.end
+		items = append(items, sentenceStudyExtractItem{Text: source.slice(u.start, u.end), Ordinals: u.ordinals})
+		cursor = u.end
 	}
 	if cursor < source.end {
-		items = append(items, sentenceStudyExtractItem{Text: source.slice(cursor, source.end), Ordinal: sentenceStudyGapOrdinal})
+		items = append(items, sentenceStudyExtractItem{Text: source.slice(cursor, source.end), Ordinals: sentenceStudyGap})
 	}
 	return items, true
 }
@@ -301,7 +325,7 @@ func sentenceStudyExtract(items []sentenceStudyExtractItem, entry sentenceStudyC
 	inExtent := sentenceStudyExtentMarks(items, entry)
 	var parts []sentenceStudyExtractPart
 	for i, item := range items {
-		part := sentenceStudyExtractPart{Text: item.Text, InExtent: inExtent[i], Anchor: item.Ordinal == entry.anchor && item.Ordinal != sentenceStudyGapOrdinal}
+		part := sentenceStudyExtractPart{Text: item.Text, InExtent: inExtent[i], Anchor: item.has(entry.anchor)}
 		last := len(parts) - 1
 		if last >= 0 && !part.Anchor && !parts[last].Anchor && parts[last].InExtent == part.InExtent {
 			parts[last].Text += part.Text
@@ -317,7 +341,7 @@ func sentenceStudyExtract(items []sentenceStudyExtractItem, entry sentenceStudyC
 func sentenceStudyExtentMarks(items []sentenceStudyExtractItem, entry sentenceStudyConstructionEntry) []bool {
 	inExtent := make([]bool, len(items))
 	for i, item := range items {
-		inExtent[i] = item.Ordinal != sentenceStudyGapOrdinal && entry.extent[item.Ordinal]
+		inExtent[i] = !item.isGap() && slices.ContainsFunc(item.Ordinals, func(ordinal int64) bool { return entry.extent[ordinal] })
 	}
 	for start := 0; start < len(items); {
 		if inExtent[start] {
