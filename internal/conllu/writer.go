@@ -68,6 +68,10 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	w.line(comment("source_range", strconv.FormatInt(s.StartOffset, 10)+":"+strconv.FormatInt(s.EndOffset, 10)))
 	w.line(comment("text", s.Text))
 	text := []rune(s.Text)
+	if w.syntax != "native_agdt" {
+		// Only AGDT syntax has an enhanced graph; ud and absent runs keep DEPS _.
+		s.UnprintedNodes = nil
+	}
 	graph := newEnhancedGraph(s)
 	emitted := 0
 	for index, token := range s.Tokens {

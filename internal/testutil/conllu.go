@@ -96,7 +96,9 @@ func ParseCoNLLU(t *testing.T, text string) CoNLLUDocument {
 			return
 		}
 		if len(document.Sentences) == 0 {
-			syntax, _ = sentence.Comment("syntax")
+			var ok bool
+			syntax, ok = sentence.Comment("syntax")
+			require.True(t, ok, "the file header names the syntax scheme")
 		}
 		checkCoNLLUSentence(t, sentence, syntax)
 		document.Sentences = append(document.Sentences, sentence)
