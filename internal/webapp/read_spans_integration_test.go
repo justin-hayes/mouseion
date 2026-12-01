@@ -173,6 +173,25 @@ SELECT owner_id,source_material_id,artifact_hash,'complete',$2::uuid
 	return newRun
 }
 
+func TestBookDetailReadSpansLineCountsPiecesOutsideTheAnalysedText(t *testing.T) {
+	s := newReadSpansSetup(t)
+	// A screen that crosses into a unit the analysis leaves out: one piece is
+	// placed and the span names the unit it could not place, as the placement
+	// job stores it.
+	span := s.span(t)
+	s.place(t, span, "")
+	_, err := s.store.Pool().Exec(t.Context(), `
+INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, reason)
+VALUES ($1, $2, $3, $4, $5)`, span, s.runID, s.corpusID, s.unitID, domain.ReadSpanOutsideAnalysedText)
+	require.NoError(t, err)
+
+	detail := s.detail(t)
+
+	assert.Contains(t, detail, `id="book-detail-read-spans"`)
+	assert.Contains(t, detail, "1 reading stretch")
+	assert.Contains(t, detail, "outside the analysed text (1)")
+}
+
 func TestBookDetailReadSpansLineUsesTheSingularForOneSpan(t *testing.T) {
 	s := newReadSpansSetup(t)
 	s.place(t, s.span(t), domain.ReadSpanAnotherFile)
