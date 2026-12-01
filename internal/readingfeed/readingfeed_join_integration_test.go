@@ -11,7 +11,22 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-const joinRevision = "11111111-1111-4111-8111-111111111111"
+// contentRevision records a content revision for a Library file to join.
+// Completing a file records its Document digest with the revision's set, whose
+// foreign key needs the revision to exist (ADR 0149).
+func (f *fixture) contentRevision(identifier string) string {
+	f.t.Helper()
+	source, err := f.store.PutSourceMaterialWithExtractedUnits(f.ctx, domain.SourceMaterial{
+		OwnerID: f.owner, Language: "de", SourceIdentifier: identifier,
+		Title: identifier, MediaType: "application/epub+zip", Content: []byte("Haus."), FullText: "Haus.",
+	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: []domain.ExtractedUnit{{
+		ID: domain.EPUBUnitID(0, "join"), Order: 0, SpineIndex: 0, ManifestID: "join",
+		SourceHref: "join", ResolvedHref: "join", Text: "Haus.",
+		EndOffset: 5, MediaType: "application/xhtml+xml", Linear: true,
+	}}})
+	require.NoError(f.t, err)
+	return source.ContentRevisionID
+}
 
 // push sends one Calibre book through the real push path and returns its id
 // and pending Library file.
@@ -32,10 +47,10 @@ func TestABookPushedFirstButPreparedLastListsAboveOneThatBecameCurrentFirst(t *t
 	f := newFixture(t)
 	first, firstFile := f.push("aa111111-2222-3333-4444-555555555555", "Pushed first")
 	second, secondFile := f.push("bb111111-2222-3333-4444-555555555555", "Pushed second")
-	_, err := f.store.CompleteLibraryFile(f.ctx, f.owner, second, secondFile, joinRevision)
+	_, err := f.store.CompleteLibraryFile(f.ctx, f.owner, second, secondFile, f.contentRevision("join-second"))
 	require.NoError(t, err)
 	// became_current_at is the transaction time, so the second completion is later.
-	_, err = f.store.CompleteLibraryFile(f.ctx, f.owner, first, firstFile, joinRevision)
+	_, err = f.store.CompleteLibraryFile(f.ctx, f.owner, first, firstFile, f.contentRevision("join-first"))
 	require.NoError(t, err)
 
 	require.Equal(t, []string{"Pushed first", "Pushed second"}, f.feed("/opds").titles())
