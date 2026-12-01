@@ -494,9 +494,15 @@ func TestAReportForASecondAcceptedDigestAnchorsAndAnUnacceptedOneDoesNot(t *test
 
 	f.work(t, f.owner, f.book)
 
-	assert.Equal(t, 2, f.anchors(t, f.owner, f.book))
 	sentence := f.sentence(t)
 	require.NotNil(t, sentence)
-	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
-	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
+	t.Run("anchors the reports for both accepted digests", func(t *testing.T) {
+		require.Equal(t, 2, f.anchors(t, f.owner, f.book))
+	})
+	t.Run("anchors to the sentence of the report", func(t *testing.T) {
+		require.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+	})
+	t.Run("anchors with exact precision", func(t *testing.T) {
+		require.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
+	})
 }

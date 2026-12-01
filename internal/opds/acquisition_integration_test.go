@@ -77,7 +77,7 @@ func TestAcquireStoresTheRetainedEPUBEndToEnd(t *testing.T) {
 		require.Equal(t, wantDigest, revisionDocumentDigest(t, ctx, store, owner.ID, result.Source.ID))
 	})
 	t.Run("records the Catalog file's Document digest in the revision's set with origin catalog_file", func(t *testing.T) {
-		require.Equal(t, map[string]string{wantDigest: domain.DocumentDigestOriginCatalogFile}, revisionDigestSet(t, ctx, store, owner.ID, result.Source.ID))
+		require.Equal(t, map[string]string{wantDigest: string(domain.DocumentDigestOriginCatalogFile)}, revisionDigestSet(t, ctx, store, owner.ID, result.Source.ID))
 	})
 	t.Run("records the Catalog file's Document digest in the import history", func(t *testing.T) {
 		require.Equal(t, wantDigest, acquisitionHistoryFor(t, ctx, store, owner.ID, source.ID).DocumentDigest)
@@ -212,7 +212,7 @@ func TestReacquiringFillsAMissingDocumentDigestWithoutANewRevision(t *testing.T)
 		require.True(t, result.AlreadyPresent)
 		require.Equal(t, legacy.Source.ContentRevisionID, result.Source.ContentRevisionID)
 		require.Equal(t, download.PartialMD5Of(catalog), revisionDocumentDigest(t, ctx, store, owner.ID, legacy.Source.ID))
-		require.Equal(t, map[string]string{download.PartialMD5Of(catalog): domain.DocumentDigestOriginCatalogFile}, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID))
+		require.Equal(t, map[string]string{download.PartialMD5Of(catalog): string(domain.DocumentDigestOriginCatalogFile)}, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID))
 	})
 	t.Run("adds no content revision", func(t *testing.T) {
 		require.Equal(t, 1, acquisitionRowCount(t, ctx, store, `SELECT count(*) FROM source_content_revisions WHERE owner_id=$1 AND source_material_id=$2`, owner.ID, legacy.Source.ID))
@@ -221,7 +221,7 @@ func TestReacquiringFillsAMissingDocumentDigestWithoutANewRevision(t *testing.T)
 		const other = "00000000000000000000000000000000"
 		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner.ID, legacy.Source.ContentRevisionID, other, domain.DocumentDigestOriginCatalogFile))
 		require.Equal(t, download.PartialMD5Of(catalog), revisionDocumentDigest(t, ctx, store, owner.ID, legacy.Source.ID))
-		require.Equal(t, map[string]string{download.PartialMD5Of(catalog): domain.DocumentDigestOriginCatalogFile, other: domain.DocumentDigestOriginCatalogFile}, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID), "the other digest joins the set")
+		require.Equal(t, map[string]string{download.PartialMD5Of(catalog): string(domain.DocumentDigestOriginCatalogFile), other: string(domain.DocumentDigestOriginCatalogFile)}, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID), "the other digest joins the set")
 		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner.ID, legacy.Source.ContentRevisionID, other, domain.DocumentDigestOriginLibraryFile))
 		require.Len(t, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID), 2, "a digest the set holds adds no second row")
 		_, err := store.Pool().Exec(ctx, `UPDATE source_content_revisions SET document_digest=$1 WHERE revision_id=$2`, other, legacy.Source.ContentRevisionID)
@@ -238,10 +238,14 @@ func TestTheRevisionDigestSetIsInsertOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, revisionDigestSet(t, ctx, store, owner.ID, imported.Source.ID), 1)
 
-	_, err = store.Pool().Exec(ctx, `UPDATE source_content_revision_document_digests SET origin='library_file' WHERE revision_id=$1`, imported.Source.ContentRevisionID)
-	require.ErrorContains(t, err, "insert-only")
-	_, err = store.Pool().Exec(ctx, `DELETE FROM source_content_revision_document_digests WHERE revision_id=$1`, imported.Source.ContentRevisionID)
-	require.ErrorContains(t, err, "insert-only")
+	t.Run("rejects an UPDATE of a set row", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `UPDATE source_content_revision_document_digests SET origin='library_file' WHERE revision_id=$1`, imported.Source.ContentRevisionID)
+		require.ErrorContains(t, err, "insert-only")
+	})
+	t.Run("rejects a direct DELETE of a set row", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `DELETE FROM source_content_revision_document_digests WHERE revision_id=$1`, imported.Source.ContentRevisionID)
+		require.ErrorContains(t, err, "insert-only")
+	})
 
 	_, err = store.Pool().Exec(ctx, `DELETE FROM source_materials WHERE owner_id=$1 AND id=$2`, owner.ID, imported.Source.ID)
 	require.NoError(t, err, "deleting the source material cascades through the set")

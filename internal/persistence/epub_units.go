@@ -168,7 +168,7 @@ type contentRevisionInput struct {
 	documentDigest string
 	// documentDigestOrigin is the origin recorded with documentDigest in the
 	// revision's set; required when documentDigest is set.
-	documentDigestOrigin string
+	documentDigestOrigin domain.DocumentDigestOrigin
 }
 
 // sourceMaterialContentIdentity resolves the content identity the revision will
@@ -271,14 +271,14 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 // recordRevisionDocumentDigest adds a Document digest to the revision's set
 // with its origin, which the caller must name. An empty digest, and a digest the
 // set already holds, record nothing.
-func recordRevisionDocumentDigest(ctx context.Context, q *sqlcgen.Queries, owner, revisionID, documentDigest, origin string) error {
+func recordRevisionDocumentDigest(ctx context.Context, q *sqlcgen.Queries, owner, revisionID, documentDigest string, origin domain.DocumentDigestOrigin) error {
 	if documentDigest == "" {
 		return nil
 	}
 	if origin == "" {
 		return errors.New("persist document digest: origin is required")
 	}
-	_, err := q.InsertContentRevisionDocumentDigest(ctx, sqlcgen.InsertContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest, Origin: origin})
+	_, err := q.InsertContentRevisionDocumentDigest(ctx, sqlcgen.InsertContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest, Origin: string(origin)})
 	return err
 }
 

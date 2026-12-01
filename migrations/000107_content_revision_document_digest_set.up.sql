@@ -9,7 +9,9 @@
 --
 -- Structural DDL only; the backfill of existing revisions is the next
 -- migration. source_content_revisions.document_digest stays and is written as
--- before until a later migration retires it. Nothing reads the table yet.
+-- before until a later migration retires it. The table is read by
+-- the readers added with it (anchoring, document linking, ambiguity and
+-- unlinked-document queries).
 --
 -- Rows are insert-only, enforced by a trigger. An UPDATE is always rejected. A
 -- DELETE is rejected unless it runs inside another trigger (pg_trigger_depth()

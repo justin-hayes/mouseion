@@ -567,7 +567,7 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 // never overwriting it, and adds the digest to the revision's set with its
 // origin, which must be named. A digest the set holds keeps its
 // row.
-func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest, origin string) error {
+func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string, origin domain.DocumentDigestOrigin) error {
 	// The two writes are not in one transaction. Each is idempotent (the fill
 	// only touches an empty column, the insert ignores a digest the set holds),
 	// so a failure between them is healed by running the call again.

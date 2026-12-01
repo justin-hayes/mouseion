@@ -325,5 +325,5 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 		set[digest] = origin
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, map[string]string{download.PartialMD5Of(data): domain.DocumentDigestOriginCatalogFile, libraryDigest: domain.DocumentDigestOriginLibraryFile}, set)
+	assert.Equal(t, map[string]string{download.PartialMD5Of(data): string(domain.DocumentDigestOriginCatalogFile), libraryDigest: string(domain.DocumentDigestOriginLibraryFile)}, set)
 }
