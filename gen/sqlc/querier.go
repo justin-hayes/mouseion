@@ -354,10 +354,13 @@ type Querier interface {
 	GetSentenceStudyConstructions(ctx context.Context, arg GetSentenceStudyConstructionsParams) ([]GetSentenceStudyConstructionsRow, error)
 	// Stored occurrence decisions addressing the selected sentence, each with the
 	// number of persisted analyzed words its exact owner/Book/analysis/
-	// source-document/span addresses. The count spans the whole addressed scope,
-	// not just the selected sentence, so a filtered-away sibling still proves the
-	// decision is not unique. The decision is attributed only when this count is
-	// exactly one and the addressed word is in the selected sentence.
+	// source-document/span addresses and the token ordinal of the addressed word.
+	// The words of a Multiword token share its span; a decision on that span
+	// addresses only the span's decision word (ADR 0150), so the words count one.
+	// The count spans the whole addressed scope, not just the selected sentence,
+	// so a filtered-away sibling still proves the decision is not unique. The
+	// decision is attributed only when this count is exactly one and the addressed
+	// word is in the selected sentence.
 	GetSentenceStudyDecisions(ctx context.Context, arg GetSentenceStudyDecisionsParams) ([]GetSentenceStudyDecisionsRow, error)
 	// The Multiword tokens of one sentence, in word order. Every syntax state can
 	// carry them; an analysis from before they were stored has none.

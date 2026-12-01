@@ -77,9 +77,15 @@ type SelectionConfig struct {
 	Structure domain.SnapshotStructure
 }
 
+// defaultAllowedPOS is the vocabulary part-of-speech set of DefaultConfig.
+var defaultAllowedPOS = map[string]bool{"NOUN": true, "VERB": true, "ADJ": true, "ADV": true}
+
 func DefaultConfig(corpusID string) SelectionConfig {
-	return SelectionConfig{CorpusID: corpusID, MinOccurrences: 1,
-		AllowedPOS: map[string]bool{"NOUN": true, "VERB": true, "ADJ": true, "ADV": true}}
+	allowed := make(map[string]bool, len(defaultAllowedPOS))
+	for upos := range defaultAllowedPOS {
+		allowed[upos] = true
+	}
+	return SelectionConfig{CorpusID: corpusID, MinOccurrences: 1, AllowedPOS: allowed}
 }
 
 type aggregate struct {
@@ -118,10 +124,14 @@ func validateProjectInput(corpus analyzer.Result, cfg SelectionConfig) error {
 	return nil
 }
 
+// wordPosition is one analyzed word: its sentence index and its token index
+// within that sentence.
+type wordPosition struct{ sentence, token int }
+
 // indexOccurrenceDecisions validates each learner decision and indexes it by
-// occurrence. Each occurrence carries at most one decision, and that decision
-// must match exactly one analyzed occurrence.
-func indexOccurrenceDecisions(corpus analyzer.Result, decisions []OccurrenceDecision) (map[OccurrenceIdentity]OccurrenceDecision, error) {
+// the one analyzed word it applies to. Each occurrence carries at most one
+// decision, and that decision must address a span of exactly one sentence.
+func indexOccurrenceDecisions(corpus analyzer.Result, decisions []OccurrenceDecision) (map[wordPosition]OccurrenceDecision, error) {
 	byOccurrence := make(map[OccurrenceIdentity]OccurrenceDecision, len(decisions))
 	for _, decision := range decisions {
 		if !validOccurrenceDecision(decision) {
@@ -132,13 +142,18 @@ func indexOccurrenceDecisions(corpus analyzer.Result, decisions []OccurrenceDeci
 		}
 		byOccurrence[decision.Occurrence] = decision
 	}
+	byWord := make(map[wordPosition]OccurrenceDecision, len(byOccurrence))
 	if len(byOccurrence) == 0 {
-		return byOccurrence, nil
+		return byWord, nil
 	}
-	if err := requireUniqueOccurrences(corpus, byOccurrence); err != nil {
+	words, err := spanDecisionWords(corpus, byOccurrence)
+	if err != nil {
 		return nil, err
 	}
-	return byOccurrence, nil
+	for identity, decision := range byOccurrence {
+		byWord[words[identity]] = decision
+	}
+	return byWord, nil
 }
 
 // validOccurrenceDecision reports whether a decision addresses an occurrence
@@ -151,24 +166,48 @@ func validOccurrenceDecision(decision OccurrenceDecision) bool {
 	return decision.Excluded != (strings.TrimSpace(decision.Lemma) != "")
 }
 
-// requireUniqueOccurrences verifies that every indexed occurrence matches
-// exactly one analyzed token, so no decision applies to an ambiguous span.
-func requireUniqueOccurrences(corpus analyzer.Result, byOccurrence map[OccurrenceIdentity]OccurrenceDecision) error {
-	occurrenceCounts := make(map[OccurrenceIdentity]int, len(byOccurrence))
-	for _, sentence := range corpus.Sentences {
-		for _, token := range sentence.Tokens {
+// spanDecisionWords finds the one analyzed word each requested occurrence's
+// decision applies to. The words of a Multiword token share its span, so a
+// span can hold several words; the decision applies to the span's decision
+// word (spanDecisionWordFirst, ADR 0150). A span that matches no word, or
+// words of more than one sentence, is ambiguous and rejected.
+func spanDecisionWords(corpus analyzer.Result, byOccurrence map[OccurrenceIdentity]OccurrenceDecision) (map[OccurrenceIdentity]wordPosition, error) {
+	words := make(map[OccurrenceIdentity]wordPosition, len(byOccurrence))
+	for si, sentence := range corpus.Sentences {
+		for ti, token := range sentence.Tokens {
 			identity := occurrenceIdentity(token)
-			if _, requested := byOccurrence[identity]; requested {
-				occurrenceCounts[identity]++
+			if _, requested := byOccurrence[identity]; !requested {
+				continue
+			}
+			current, seen := words[identity]
+			switch {
+			case !seen:
+				words[identity] = wordPosition{si, ti}
+			case current.sentence != si:
+				return nil, ErrInvalidDecision
+			case !spanDecisionWordFirst(sentence.Tokens[current.token].UPOS, sentence.Tokens[current.token].Dependency) &&
+				spanDecisionWordFirst(token.UPOS, token.Dependency):
+				words[identity] = wordPosition{si, ti}
 			}
 		}
 	}
 	for identity := range byOccurrence {
-		if occurrenceCounts[identity] != 1 {
-			return ErrInvalidDecision
+		if _, ok := words[identity]; !ok {
+			return nil, ErrInvalidDecision
 		}
 	}
-	return nil
+	return words, nil
+}
+
+// spanDecisionWordFirst reports whether an analyzed word ranks first among
+// the words sharing its span when a stored occurrence decision picks the word
+// it applies to (ADR 0150). A span decision applies to the lowest-ordinal word
+// with a default vocabulary part of speech that is not a separable verb
+// particle, and to the span's first word when it has none. The test reads only
+// the part of speech and dependency so that SQL states the same rule
+// (spanDecisionWordSQL in persistence, and the sqlc queries).
+func spanDecisionWordFirst(upos, dependency string) bool {
+	return defaultAllowedPOS[strings.ToUpper(strings.TrimSpace(upos))] && dependency != "compound:prt"
 }
 
 // sortedIdentities orders aggregate identities by lemma, then part of speech,
@@ -247,7 +286,7 @@ func AnalyzableStatistics(corpus analyzer.Result, cfg SelectionConfig) domain.An
 	return statistics
 }
 
-func aggregateTokens(corpus analyzer.Result, cfg SelectionConfig, decisions map[OccurrenceIdentity]OccurrenceDecision) map[Identity]*aggregate {
+func aggregateTokens(corpus analyzer.Result, cfg SelectionConfig, decisions map[wordPosition]OccurrenceDecision) map[Identity]*aggregate {
 	aggs := map[Identity]*aggregate{}
 	for si, sentence := range corpus.Sentences {
 		aggregateSentence(aggs, si, sentence, corpus.Language, cfg, decisions)
@@ -260,14 +299,14 @@ func aggregateTokens(corpus analyzer.Result, cfg SelectionConfig, decisions map[
 // a correction names the occurrence. A sentence overlapping a label is never
 // study or card context, so its other eligible tokens still count but supply no
 // sentence reference. Analyzer boundaries are never altered.
-func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.Sentence, language string, cfg SelectionConfig, decisions map[OccurrenceIdentity]OccurrenceDecision) {
+func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.Sentence, language string, cfg SelectionConfig, decisions map[wordPosition]OccurrenceDecision) {
 	studyContext := !cfg.Structure.OverlapsSpeakerLabel(sentence.Location.SourceDocumentID, sentence.Location.StartOffset, sentence.Location.EndOffset)
-	for _, token := range sentence.Tokens {
+	for ti, token := range sentence.Tokens {
 		if cfg.Structure.OverlapsSpeakerLabel(token.Location.SourceDocumentID, token.Location.StartOffset, token.Location.EndOffset) {
 			continue
 		}
 		var decision *OccurrenceDecision
-		if learner, ok := decisions[occurrenceIdentity(token)]; ok {
+		if learner, ok := decisions[wordPosition{si, ti}]; ok {
 			decision = &learner
 		}
 		id, counts := Effective(cfg, language, OccurrenceFact{Lemma: token.CanonicalLemma, UPOS: token.UPOS, Dependency: token.Dependency, LexicalDiscriminator: token.LexicalDiscriminator}, decision)

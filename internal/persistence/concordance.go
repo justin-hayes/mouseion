@@ -433,17 +433,19 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 
 // attributeSentenceStudyDecisions applies each decision only to the single
 // persisted analyzed word its exact owner/Book/analysis/source-document/span
-// addresses. A decision that addresses no word, more than one, or a word the
+// addresses: the span's decision word, which the query names by ordinal
+// (ADR 0150). A decision that addresses no word, more than one, or a word the
 // selected sentence does not present is recorded as unresolved and applied to
 // no word: a narrowed presentation subset never proves uniqueness, and no
 // sibling is chosen by lemma, part of speech or surface.
 func attributeSentenceStudyDecisions(study *domain.SentenceStudy, decisions []sqlcgen.GetSentenceStudyDecisionsRow) {
-	wordBySpan := make(map[[2]int64]int, len(study.Tokens))
+	type addressedWord struct{ start, end, ordinal int64 }
+	wordAt := make(map[addressedWord]int, len(study.Tokens))
 	for index, token := range study.Tokens {
-		wordBySpan[[2]int64{token.StartOffset, token.EndOffset}] = index
+		wordAt[addressedWord{token.StartOffset, token.EndOffset, token.Ordinal}] = index
 	}
 	for _, decision := range decisions {
-		index, matched := wordBySpan[[2]int64{decision.StartOffset, decision.EndOffset}]
+		index, matched := wordAt[addressedWord{decision.StartOffset, decision.EndOffset, decision.WordOrdinal}]
 		// A decision with no addressed word, more than one, or a correction
 		// with no proposed lemma (missing evidence) cannot be attributed.
 		if !matched || decision.AddressedWords != 1 || (!decision.Excluded && decision.CanonicalLemma == "") {

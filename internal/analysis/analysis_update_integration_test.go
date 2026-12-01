@@ -439,8 +439,10 @@ func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
 // TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections
 // holds that a Book analysed under German's earlier normalization version (7)
 // is offered an Analysis update against the raised one (8), and that its Lemma
-// correction and exclusion carry over to the replacement run, whose analysis
-// holds a Multiword token that the replacement run stores.
+// corrections and exclusion carry over to the replacement run, whose analysis
+// holds a Multiword token that the replacement run stores. One correction is on
+// the Multiword token's span: it applies to the span's first eligible word, Gu
+// (ADR 0150), so the update publishes and carries it.
 func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
@@ -457,6 +459,7 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
 	_, err := h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 		VALUES($1,$2,$3,$4,$5,0,3,'tagen','german-standard-post-1996','7',false),
+		      ($1,$2,$3,$4,$5,4,9,'gut','german-standard-post-1996','7',false),
 		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, book.ID, corpusID, original.RunID, documentID)
 	require.NoError(t, err)
 
@@ -472,7 +475,7 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	assert.Equal(t, original.RunID, offer.PublishedRunID)
 	assert.Equal(t, "german-standard-post-1996", offer.Target.NormalizationProfile)
 	assert.Equal(t, "8", offer.Target.NormalizationVersion)
-	assert.Equal(t, 1, offer.LemmaCorrections)
+	assert.Equal(t, 2, offer.LemmaCorrections)
 	assert.Equal(t, 1, offer.OccurrenceExclusions)
 
 	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, offer.PublishedRunID, offer.Target.Key())
@@ -498,7 +501,7 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 		got = append(got, c)
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, []carried{{0, "tagen", false}, {10, "", true}}, got, "the correction and the exclusion carry over")
+	assert.Equal(t, []carried{{0, "tagen", false}, {4, "gut", false}, {10, "", true}}, got, "the corrections and the exclusion carry over")
 
 	var multiword int
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_multiword_tokens WHERE owner_id=$1 AND analysis_run_id=$2 AND written_form='Guten' AND first_word_ordinal=1 AND last_word_ordinal=2`, h.owner, update.RunID).Scan(&multiword))

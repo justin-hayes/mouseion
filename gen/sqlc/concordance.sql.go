@@ -14,13 +14,13 @@ import (
 const concordanceLemmaEvidenced = `-- name: ConcordanceLemmaEvidenced :one
 SELECT EXISTS (
   SELECT 1
-    FROM (SELECT t.analysis_run_id, t.corpus_id, t.sentence_ordinal,
+    FROM (SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
                  t.canonical_lemma, t.start_offset, t.end_offset
             FROM corpus_tokens t
            WHERE t.owner_id = $1::uuid AND t.language = $2::text
              AND t.canonical_lemma = $3::text
           UNION ALL
-          SELECT t.analysis_run_id, t.corpus_id, t.sentence_ordinal,
+          SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
                  t.canonical_lemma, t.start_offset, t.end_offset
             FROM occurrence_lemma_corrections dc
             JOIN corpus_sentences ds ON ds.analysis_run_id = dc.analysis_run_id
@@ -30,6 +30,14 @@ SELECT EXISTS (
               AND t.sentence_ordinal = ds.sentence_ordinal AND t.owner_id = ds.owner_id
               AND t.corpus_id = ds.corpus_id
               AND t.start_offset = dc.start_offset AND t.end_offset = dc.end_offset
+              -- Only the span's decision word carries a decision on its span (ADR 0150).
+              AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+                WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+                  AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+                  AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+                ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                         dw.token_ordinal
+                LIMIT 1)
            WHERE dc.owner_id = $1::uuid AND dc.canonical_lemma = $3::text
              AND t.language = $2::text) c
     JOIN corpus_sentences s ON s.analysis_run_id = c.analysis_run_id
@@ -44,6 +52,14 @@ SELECT EXISTS (
       AND d.book_id = ca.book_id AND d.corpus_id = c.corpus_id
       AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = s.unit_id
       AND d.start_offset = c.start_offset AND d.end_offset = c.end_offset
+      -- Only the span's decision word carries a decision on its span (ADR 0150).
+      AND c.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+        WHERE dw.analysis_run_id = c.analysis_run_id AND dw.sentence_ordinal = c.sentence_ordinal
+          AND dw.owner_id = c.owner_id AND dw.corpus_id = c.corpus_id
+          AND dw.start_offset = c.start_offset AND dw.end_offset = c.end_offset
+        ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                 dw.token_ordinal
+        LIMIT 1)
    WHERE NOT COALESCE(d.excluded, false)
      AND COALESCE(d.canonical_lemma, c.canonical_lemma) = $3::text
      AND EXISTS (
@@ -144,6 +160,14 @@ SELECT sm.book_id::text AS book_id,
   LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = r.owner_id AND d.book_id = sm.book_id
        AND d.corpus_id = r.corpus_id AND d.analysis_run_id = r.id AND d.source_document_id = s.unit_id
        AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset AND NOT d.excluded
+       -- Only the span's decision word carries a decision on its span (ADR 0150).
+       AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+         WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+           AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+           AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+         ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                  dw.token_ordinal
+         LIMIT 1)
   JOIN book_reading_units bru ON bru.owner_id = sm.owner_id AND bru.book_id = sm.book_id
   JOIN reading_units ru ON ru.id = bru.reading_unit_id
   JOIN editions e ON e.id = ru.edition_id
@@ -285,7 +309,31 @@ SELECT d.start_offset::bigint AS start_offset,
             AND ws.sentence_ordinal=w.sentence_ordinal
          WHERE w.owner_id=d.owner_id AND w.analysis_run_id=d.analysis_run_id
            AND w.corpus_id=d.corpus_id AND ws.unit_id=d.source_document_id
-           AND w.start_offset=d.start_offset AND w.end_offset=d.end_offset)::bigint AS addressed_words,
+           AND w.start_offset=d.start_offset AND w.end_offset=d.end_offset
+           -- Only the span's decision word carries a decision on its span (ADR 0150).
+           AND w.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+             WHERE dw.analysis_run_id = w.analysis_run_id AND dw.sentence_ordinal = w.sentence_ordinal
+               AND dw.owner_id = w.owner_id AND dw.corpus_id = w.corpus_id
+               AND dw.start_offset = w.start_offset AND dw.end_offset = w.end_offset
+             ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                      dw.token_ordinal
+             LIMIT 1))::bigint AS addressed_words,
+       COALESCE((SELECT min(w.token_ordinal)
+          FROM corpus_tokens w
+          JOIN corpus_sentences ws ON ws.owner_id=w.owner_id
+            AND ws.analysis_run_id=w.analysis_run_id AND ws.corpus_id=w.corpus_id
+            AND ws.sentence_ordinal=w.sentence_ordinal
+         WHERE w.owner_id=d.owner_id AND w.analysis_run_id=d.analysis_run_id
+           AND w.corpus_id=d.corpus_id AND ws.unit_id=d.source_document_id
+           AND w.start_offset=d.start_offset AND w.end_offset=d.end_offset
+           -- Only the span's decision word carries a decision on its span (ADR 0150).
+           AND w.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+             WHERE dw.analysis_run_id = w.analysis_run_id AND dw.sentence_ordinal = w.sentence_ordinal
+               AND dw.owner_id = w.owner_id AND dw.corpus_id = w.corpus_id
+               AND dw.start_offset = w.start_offset AND dw.end_offset = w.end_offset
+             ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                      dw.token_ordinal
+             LIMIT 1)), -1)::bigint AS word_ordinal,
        -- A correction stores only the lemma key, so its citation form is the
        -- headword of any analyzed word of the owner, in the sentence's
        -- language, that carries the same key. Empty when none does, or for an
@@ -323,15 +371,19 @@ type GetSentenceStudyDecisionsRow struct {
 	CanonicalLemma string
 	Excluded       bool
 	AddressedWords int64
+	WordOrdinal    int64
 	Headword       string
 }
 
 // Stored occurrence decisions addressing the selected sentence, each with the
 // number of persisted analyzed words its exact owner/Book/analysis/
-// source-document/span addresses. The count spans the whole addressed scope,
-// not just the selected sentence, so a filtered-away sibling still proves the
-// decision is not unique. The decision is attributed only when this count is
-// exactly one and the addressed word is in the selected sentence.
+// source-document/span addresses and the token ordinal of the addressed word.
+// The words of a Multiword token share its span; a decision on that span
+// addresses only the span's decision word (ADR 0150), so the words count one.
+// The count spans the whole addressed scope, not just the selected sentence,
+// so a filtered-away sibling still proves the decision is not unique. The
+// decision is attributed only when this count is exactly one and the addressed
+// word is in the selected sentence.
 func (q *Queries) GetSentenceStudyDecisions(ctx context.Context, arg GetSentenceStudyDecisionsParams) ([]GetSentenceStudyDecisionsRow, error) {
 	rows, err := q.db.Query(ctx, getSentenceStudyDecisions,
 		arg.Language,
@@ -356,6 +408,7 @@ func (q *Queries) GetSentenceStudyDecisions(ctx context.Context, arg GetSentence
 			&i.CanonicalLemma,
 			&i.Excluded,
 			&i.AddressedWords,
+			&i.WordOrdinal,
 			&i.Headword,
 		); err != nil {
 			return nil, err
@@ -685,6 +738,14 @@ current AS MATERIALIZED (
             AND d.book_id = e.book_id AND d.corpus_id = c.corpus_id
             AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = s.unit_id
             AND d.start_offset = a.start_offset AND d.end_offset = a.end_offset
+            -- Only the span's decision word carries a decision on its span (ADR 0150).
+            AND a.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+              WHERE dw.analysis_run_id = a.analysis_run_id AND dw.sentence_ordinal = a.sentence_ordinal
+                AND dw.owner_id = a.owner_id AND dw.corpus_id = a.corpus_id
+                AND dw.start_offset = a.start_offset AND dw.end_offset = a.end_offset
+              ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                       dw.token_ordinal
+              LIMIT 1)
          WHERE a.analysis_run_id = c.analysis_run_id AND a.sentence_ordinal = c.sentence_ordinal
            AND a.token_ordinal = c.anchor_token_ordinal
            AND a.owner_id = c.owner_id AND a.corpus_id = c.corpus_id
@@ -1020,6 +1081,14 @@ WITH candidates AS MATERIALIZED (
       AND t.sentence_ordinal = ds.sentence_ordinal AND t.owner_id = ds.owner_id
       AND t.corpus_id = ds.corpus_id
       AND t.start_offset = dc.start_offset AND t.end_offset = dc.end_offset
+      -- Only the span's decision word carries a decision on its span (ADR 0150).
+      AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+        WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+          AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+          AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+        ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                 dw.token_ordinal
+        LIMIT 1)
    WHERE $2::text = 'lemma'
      AND dc.owner_id = $3::uuid AND dc.canonical_lemma = $5::text
      AND t.language = $4::text
@@ -1103,6 +1172,14 @@ matched AS MATERIALIZED (
       AND d.book_id = c.book_id AND d.corpus_id = c.corpus_id
       AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = c.unit_id
       AND d.start_offset = c.start_offset AND d.end_offset = c.end_offset
+      -- Only the span's decision word carries a decision on its span (ADR 0150).
+      AND c.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+        WHERE dw.analysis_run_id = c.analysis_run_id AND dw.sentence_ordinal = c.sentence_ordinal
+          AND dw.owner_id = c.owner_id AND dw.corpus_id = c.corpus_id
+          AND dw.start_offset = c.start_offset AND dw.end_offset = c.end_offset
+        ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                 dw.token_ordinal
+        LIMIT 1)
     LEFT JOIN corpus_multiword_tokens m ON m.owner_id = c.owner_id
       AND m.analysis_run_id = c.analysis_run_id AND m.corpus_id = c.corpus_id
       AND m.sentence_ordinal = c.sentence_ordinal

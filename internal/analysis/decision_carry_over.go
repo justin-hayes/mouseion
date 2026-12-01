@@ -20,9 +20,10 @@ import (
 // content revision, and a changed source has a new revision; both carry nothing.
 // The previous run's decisions are never changed.
 //
-// A token is identical when its source document, offset span, surface and
-// source (raw) lemma all match; UPOS and morphology are deliberately not
-// compared. A correction whose lemma the new token already has is not copied but
+// A decision addresses its span's decision word in each run (ADR 0150: the
+// words of a Multiword token share its span). A token is identical when its
+// source document, offset span, surface and source (raw) lemma all match; UPOS
+// and morphology are deliberately not compared. A correction whose lemma the new token already has is not copied but
 // counts as carried over ("absorbed"). The outcome is recorded in
 // analysis_decision_carry_overs, including 0 of 0, with the River job that
 // published the run (zero when none did).
@@ -58,6 +59,18 @@ func carryDecisionsOntoIdenticalTokens(ctx context.Context, tx pgx.Tx, owner, bo
 			JOIN corpus_tokens nt ON nt.owner_id=ns.owner_id AND nt.analysis_run_id=ns.analysis_run_id AND nt.sentence_ordinal=ns.sentence_ordinal
 			 AND nt.start_offset=o.start_offset AND nt.end_offset=o.end_offset
 			 AND nt.surface=ot.surface AND nt.raw_lemma=ot.raw_lemma
+			 AND ot.token_ordinal=(SELECT dw.token_ordinal FROM corpus_tokens dw
+			  WHERE dw.analysis_run_id=ot.analysis_run_id AND dw.sentence_ordinal=ot.sentence_ordinal
+			   AND dw.owner_id=ot.owner_id AND dw.corpus_id=ot.corpus_id
+			   AND dw.start_offset=ot.start_offset AND dw.end_offset=ot.end_offset
+			  ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN','VERB','ADJ','ADV') AND dw.dependency<>'compound:prt'), dw.token_ordinal
+			  LIMIT 1)
+			 AND nt.token_ordinal=(SELECT dw.token_ordinal FROM corpus_tokens dw
+			  WHERE dw.analysis_run_id=nt.analysis_run_id AND dw.sentence_ordinal=nt.sentence_ordinal
+			   AND dw.owner_id=nt.owner_id AND dw.corpus_id=nt.corpus_id
+			   AND dw.start_offset=nt.start_offset AND dw.end_offset=nt.end_offset
+			  ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN','VERB','ADJ','ADV') AND dw.dependency<>'compound:prt'), dw.token_ordinal
+			  LIMIT 1)
 			WHERE o.owner_id=$1 AND o.book_id=$2 AND o.analysis_run_id=$3
 			ORDER BY o.source_document_id, o.start_offset, o.end_offset, nt.sentence_ordinal, nt.token_ordinal
 		), inserted AS (

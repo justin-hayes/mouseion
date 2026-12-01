@@ -155,6 +155,7 @@ JOIN source_material_units u ON u.owner_id=$1 AND u.source_material_id=$3
 LEFT JOIN occurrence_lemma_corrections d ON d.owner_id=$1 AND d.book_id=$2
  AND d.analysis_run_id=t.analysis_run_id AND d.corpus_id=t.corpus_id
  AND d.source_document_id=s.unit_id AND d.start_offset=t.start_offset AND d.end_offset=t.end_offset
+ AND `+spanDecisionWordOfT+`
 WHERE t.owner_id=$1 AND t.analysis_run_id=$4 AND t.corpus_id=$5 AND t.language=$6
 ORDER BY t.sentence_ordinal,t.token_ordinal`,
 		scope.owner, scope.book, scope.source, scope.run, scope.corpus, scope.language, scope.snapshot)

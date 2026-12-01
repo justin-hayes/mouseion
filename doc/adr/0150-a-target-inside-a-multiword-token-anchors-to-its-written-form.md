@@ -54,3 +54,24 @@ although the sentence is a good example of it.
   sentence text at its span, as before.
 - The written form appears only in the sentence a card shows; nothing stored
   about the word changes, so no schema change is needed.
+
+## A span decision applies to the span's first eligible word
+
+A Lemma correction or Occurrence exclusion is stored against its occurrence's
+source document and span. The words of a Multiword token share that span, so a
+decision on one of them (*dire* in *dirglielo*) used to match every word of the
+token: the correction failed when it was written, and an exclusion made every
+later Browse count rebuild and Analysis-update publication fail. This is older
+than #3039, which only makes such spans common.
+
+Without a schema change, a decision on a span applies to exactly one word, the
+span's **decision word**: the lowest-ordinal word at that span with a default
+vocabulary part of speech (NOUN, VERB, ADJ, ADV) that is not a separable verb
+particle (`compound:prt`), or the span's first word when it has none. Every
+other word at the span carries no decision. The test reads only the stored part
+of speech and dependency so that SQL and Go state the same rule: selection
+(`selection.Project`), the Browse and Idiom count projections, the write and
+delete of a decision, Lemma review, Sentence study, the Concordance, Lookups,
+Study and decision carry-over all apply it. A decision on a word that is not its
+span's decision word cannot be written. A span with one word is its own
+decision word, so nothing changes outside shared spans.

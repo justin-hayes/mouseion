@@ -35,6 +35,14 @@ WITH eligible AS MATERIALIZED (
     LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
      AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
      AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+     -- Only the span's decision word carries a decision on its span (ADR 0150).
+     AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+       WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+         AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+         AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+                dw.token_ordinal
+       LIMIT 1)
     CROSS JOIN LATERAL unnest(sqlc.arg('words')::text[]) AS w(word)
    WHERE t.language = sqlc.arg('language')::text AND NOT COALESCE(d.excluded, false)
      AND (lower(t.surface) = w.word OR lower(COALESCE(d.canonical_lemma, t.canonical_lemma)) = w.word)
@@ -59,5 +67,13 @@ SELECT t.sentence_ordinal, t.token_ordinal, d.canonical_lemma AS decision_lemma,
   JOIN occurrence_lemma_corrections d ON d.owner_id = t.owner_id AND d.book_id = sqlc.arg('book')::uuid
    AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   -- Only the span's decision word carries a decision on its span (ADR 0150).
+   AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+     ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+              dw.token_ordinal
+     LIMIT 1)
  WHERE t.owner_id = sqlc.arg('owner')::uuid AND t.analysis_run_id = sqlc.arg('analysis_run')::uuid
    AND t.corpus_id = sqlc.arg('corpus')::uuid AND t.sentence_ordinal = ANY(sqlc.arg('sentence_ordinals')::bigint[]);

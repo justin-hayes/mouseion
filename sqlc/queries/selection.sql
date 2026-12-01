@@ -27,6 +27,14 @@ JOIN corpus_sentences s ON s.owner_id = t.owner_id AND s.corpus_id = t.corpus_id
 LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = cai.owner_id AND d.book_id = cai.book_id
   AND d.corpus_id = c.id AND d.analysis_run_id = c.analysis_run_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   -- Only the span's decision word carries a decision on its span (ADR 0150).
+   AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+     ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+              dw.token_ordinal
+     LIMIT 1)
 WHERE cai.owner_id = sqlc.arg('owner') AND cai.book_id = sqlc.arg('book')
   AND source.current_content_revision_id = r.content_revision_id
   AND source.current_snapshot_id = r.snapshot_id
@@ -62,6 +70,14 @@ JOIN corpus_sentences s ON s.owner_id = t.owner_id AND s.corpus_id = t.corpus_id
 LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = cai.owner_id AND d.book_id = cai.book_id
   AND d.corpus_id = c.id AND d.analysis_run_id = c.analysis_run_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   -- Only the span's decision word carries a decision on its span (ADR 0150).
+   AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+     ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+              dw.token_ordinal
+     LIMIT 1)
 JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
   AND b.language_state = 'chosen' AND b.language_tag = sqlc.arg('language')::text
 JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
@@ -88,7 +104,16 @@ JOIN corpus_sentences s ON s.owner_id = t.owner_id AND s.corpus_id = t.corpus_id
 WHERE cai.owner_id = sqlc.arg('owner') AND cai.book_id = sqlc.arg('book')
   AND cai.analysis_run_id = sqlc.arg('analysis_run')
   AND s.unit_id = sqlc.arg('source_document_id')
-  AND t.start_offset = sqlc.arg('start_offset') AND t.end_offset = sqlc.arg('end_offset');
+  AND t.start_offset = sqlc.arg('start_offset') AND t.end_offset = sqlc.arg('end_offset')
+  -- Only the span's decision word carries a decision on its span (ADR 0150).
+  AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+    WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+      AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+      AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+    ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+             dw.token_ordinal
+    LIMIT 1)
+  AND TRUE;
 
 -- name: PutOccurrenceLemmaCorrection :one
 INSERT INTO occurrence_lemma_corrections(
@@ -107,6 +132,14 @@ WHERE cai.owner_id = sqlc.arg('owner') AND cai.book_id = sqlc.arg('book')
   AND cai.analysis_run_id = sqlc.arg('analysis_run')
   AND s.unit_id = sqlc.arg('source_document_id')
   AND t.start_offset = sqlc.arg('start_offset') AND t.end_offset = sqlc.arg('end_offset')
+  -- Only the span's decision word carries a decision on its span (ADR 0150).
+  AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+    WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+      AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+      AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+    ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+             dw.token_ordinal
+    LIMIT 1)
   AND t.surface = sqlc.arg('expected_surface') AND t.raw_lemma = sqlc.arg('expected_raw_lemma')
   AND t.canonical_lemma = sqlc.arg('expected_canonical_lemma')
   AND t.upos = sqlc.arg('expected_upos')
@@ -135,6 +168,14 @@ WHERE d.owner_id = sqlc.arg('owner') AND d.book_id = sqlc.arg('book')
   AND s.owner_id = t.owner_id AND s.corpus_id = t.corpus_id AND s.analysis_run_id = t.analysis_run_id
   AND s.sentence_ordinal = t.sentence_ordinal AND s.unit_id = d.source_document_id
    AND t.start_offset = d.start_offset AND t.end_offset = d.end_offset
+   -- Only the span's decision word carries a decision on its span (ADR 0150).
+   AND t.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+     ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+              dw.token_ordinal
+     LIMIT 1)
     AND d.canonical_lemma IS NOT DISTINCT FROM sqlc.narg('expected_corrected_lemma')
     AND d.excluded = sqlc.arg('expected_excluded')
   AND t.surface = sqlc.arg('expected_surface') AND t.raw_lemma = sqlc.arg('expected_raw_lemma')

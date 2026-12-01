@@ -216,6 +216,14 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
     AND d.book_id = cr.book_id AND d.corpus_id = l.corpus_id
     AND d.analysis_run_id = l.analysis_run_id AND d.source_document_id = s.unit_id
     AND d.start_offset = l.start_offset AND d.end_offset = l.end_offset
+    -- Only the span's decision word carries a decision on its span (ADR 0150).
+    AND l.token_ordinal = (SELECT dw.token_ordinal FROM corpus_tokens dw
+      WHERE dw.analysis_run_id = l.analysis_run_id AND dw.sentence_ordinal = l.sentence_ordinal
+        AND dw.owner_id = l.owner_id AND dw.corpus_id = l.corpus_id
+        AND dw.start_offset = l.start_offset AND dw.end_offset = l.end_offset
+      ORDER BY NOT (upper(btrim(dw.upos)) IN ('NOUN', 'VERB', 'ADJ', 'ADV') AND dw.dependency <> 'compound:prt'),
+               dw.token_ordinal
+      LIMIT 1)
  WHERE l.language = sqlc.arg('language')::text;
 
 -- name: StudyBookInLibrary :one

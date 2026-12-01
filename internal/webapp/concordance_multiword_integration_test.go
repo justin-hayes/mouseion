@@ -79,9 +79,10 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(results(body), `class="concordance-row"`))
 	})
 
-	t.Run("a lemma correction on the written token's span still applies", func(t *testing.T) {
-		// Corrections are keyed by span, so this one reaches every word of the
-		// token; the test documents that current keying, not a desired rule.
+	t.Run("a lemma correction on the written token's span applies to its decision word", func(t *testing.T) {
+		// The words share the span, so the correction applies to the span's
+		// decision word (ADR 0150): neither zu nor dem is eligible, so zu, the
+		// first.
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, 'bei', 'de', '1', false
 			  FROM corpus_tokens t
@@ -97,9 +98,9 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})))
 	})
 
-	t.Run("an Occurrence exclusion still applies", func(t *testing.T) {
-		// Corrections are keyed by span, so this one reaches every word of the
-		// token; the test documents that current keying, not a desired rule.
+	t.Run("an Occurrence exclusion applies to the decision word only", func(t *testing.T) {
+		// The exclusion applies to zu, the span's decision word (ADR 0150); dem
+		// keeps the written form in the Concordance.
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, NULL, NULL, NULL, true
 			  FROM corpus_tokens t
@@ -107,8 +108,9 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 			  JOIN current_analysis_identity cai ON cai.analysis_run_id=t.analysis_run_id
 			 WHERE t.analysis_run_id=$1 AND t.surface='zu'`, runID)
 		require.NoError(t, err)
-		assert.Empty(t, highlights(search(t, url.Values{"term": {"zum"}})))
+		assert.Equal(t, []string{"zum"}, highlights(search(t, url.Values{"term": {"zum"}})))
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})))
+		assert.Equal(t, []string{"zum"}, highlights(search(t, url.Values{"term": {"der"}, "as": {"lemma"}})))
 	})
 }
 
