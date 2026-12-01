@@ -144,7 +144,7 @@ func TestImportedExportCarriesHeadwordsAndLexicalDiscriminators(t *testing.T) {
 	}, got)
 }
 
-func TestImportedClassicalExportCarriesTheAGDTPostag(t *testing.T) {
+func TestImportedClassicalExportCarriesTheAGDTNativeTag(t *testing.T) {
 	body, _ := classicalExportBook(t, preparationSource{
 		file: "oga-src-book1.conllu", firstStart: "1.1.1", firstEnd: "1.1.2", firstWords: 4, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
 	})
@@ -155,14 +155,14 @@ func TestImportedClassicalExportCarriesTheAGDTPostag(t *testing.T) {
 		require.True(t, ok, "an imported analysis records its tagset")
 		require.Equal(t, ancientgreek.NativeTagSchemeAGDT, tagset)
 	})
-	t.Run("every word carries the source postag in XPOS", func(t *testing.T) {
+	t.Run("every word carries the source Native tag in XPOS", func(t *testing.T) {
 		var got []string
 		for _, sentence := range document.Sentences {
 			for _, word := range sentence.Words() {
 				got = append(got, word.XPOS)
 			}
 		}
-		// The postags of the two exported sentences of oga-src-book1.conllu,
+		// The Native tags of the two exported sentences of oga-src-book1.conllu,
 		// verbatim.
 		require.Equal(t, []string{
 			"v3spia---", "n-s---mn-", "u--------", "c--------", "v3ppia---", "u--------",
