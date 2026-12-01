@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/epub"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,8 +41,15 @@ SELECT ca.corpus_id::text, u.unit_id
 // span stores one Read span of the Book's linked digest.
 func (s *readSpansSetup) span(t *testing.T) string {
 	t.Helper()
+	return s.spanIn(t, 2)
+}
+
+// spanIn stores one Read span of the Book's linked digest at the given spine
+// item, counted from 1 as KOReader's DocFragment does.
+func (s *readSpansSetup) spanIn(t *testing.T, fragment int) string {
+	t.Helper()
 	s.spans++
-	start := fmt.Sprintf("/body/DocFragment[2]/body/p[%d]/text().0", s.spans)
+	start := fmt.Sprintf("/body/DocFragment[%d]/body/p[%d]/text().0", fragment, s.spans)
 	var id string
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `
 INSERT INTO read_spans (owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds)
@@ -115,6 +124,53 @@ VALUES ($1, $2, $3, $4, $5)`, stale, otherRun, s.corpusID, s.unitID, domain.Read
 	assert.Contains(t, detail, "12 reading stretches")
 	assert.Contains(t, detail, "another file (8), position too coarse (4)")
 	assert.NotContains(t, detail, "position too coarse (5)", "the stale placement is pending and counts nothing")
+}
+
+// locateReadSpanEndForTest is persistence's Read span placer over the epub
+// locator, which the production placement worker passes too.
+func locateReadSpanEndForTest(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (int, domain.PositionPrecision, error) {
+	location, err := epub.LocatePosition(data, spineIndex, xpointer, contract, unitText)
+	return location.Offset, location.Precision, err
+}
+
+func TestBookDetailReadSpansLineCountsTheCurrentRunAfterAReanalysis(t *testing.T) {
+	s := newReadSpansSetup(t)
+	s.place(t, s.spanIn(t, 1), domain.ReadSpanTooCoarse)
+	require.Contains(t, s.detail(t), "position too coarse (1)")
+
+	// Replace the Book's analysis: the span it counted now waits for placement
+	// again, and what the earlier run recorded is not read as current.
+	newRun := s.reanalyse(t)
+	assert.NotContains(t, s.detail(t), `id="book-detail-read-spans"`)
+	assert.NotContains(t, s.detail(t), "position too coarse (1)")
+
+	require.NoError(t, persistence.ResolveBookReadSpans(t.Context(), s.store.Pool(), s.alice.ID, s.book.ID, locateReadSpanEndForTest))
+
+	assert.Contains(t, s.detail(t), "position too coarse (1)", "the placement is made again against the new run")
+	var run string
+	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT analysis_run_id::text FROM read_span_placements`).Scan(&run))
+	assert.Equal(t, newRun, run)
+}
+
+// reanalyse completes a second run over the Book's content and publishes it,
+// returning its id.
+func (s *readSpansSetup) reanalyse(t *testing.T) string {
+	t.Helper()
+	pool := s.store.Pool()
+	var newRun, newCorpus string
+	require.NoError(t, pool.QueryRow(t.Context(), `
+INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at)
+SELECT owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,'2','second','completed',now()
+  FROM analysis_runs WHERE owner_id=$1 AND id=$2 RETURNING id::text`, s.alice.ID, s.runID).Scan(&newRun))
+	require.NoError(t, pool.QueryRow(t.Context(), `
+INSERT INTO corpora(owner_id,source_material_id,artifact_hash,status,analysis_run_id)
+SELECT owner_id,source_material_id,artifact_hash,'complete',$2::uuid
+  FROM corpora WHERE owner_id=$1 AND id=$3 RETURNING id::text`, s.alice.ID, newRun, s.corpusID).Scan(&newCorpus))
+	_, err := pool.Exec(t.Context(), `UPDATE analysis_runs SET corpus_id=$3 WHERE owner_id=$1 AND id=$2`, s.alice.ID, newRun, newCorpus)
+	require.NoError(t, err)
+	_, err = pool.Exec(t.Context(), `UPDATE book_current_analyses SET analysis_run_id=$3 WHERE owner_id=$1 AND book_id=$2`, s.alice.ID, s.book.ID, newRun)
+	require.NoError(t, err)
+	return newRun
 }
 
 func TestBookDetailReadSpansLineUsesTheSingularForOneSpan(t *testing.T) {
