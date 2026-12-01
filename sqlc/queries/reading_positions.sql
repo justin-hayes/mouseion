@@ -1,12 +1,3 @@
--- name: GetLatestPositionReport :one
--- The Book's Reading position: its latest report by recorded time, the later
--- insertion winning a tie.
-SELECT fraction, source, page, page_count, recorded_at
-FROM reading_position_reports
-WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid
-ORDER BY recorded_at DESC, id DESC
-LIMIT 1;
-
 -- name: LockLatestPositionReport :one
 -- The Book's latest report, locked so a concurrent push cannot replace the
 -- same one; the push path reads it to decide whether to replace it.
@@ -19,7 +10,7 @@ FOR UPDATE;
 
 -- name: DeletePositionReport :execrows
 -- Deletes one progress_sync report of the owner's Book, the replaced latest
--- report of a thinned push. A manual report is never deleted here.
+-- report of a thinned push. A report of another source is never deleted here.
 DELETE FROM reading_position_reports
 WHERE id = sqlc.arg('id')::bigint
   AND owner_id = sqlc.arg('owner')::uuid

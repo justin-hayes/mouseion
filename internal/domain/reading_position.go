@@ -5,13 +5,12 @@ import (
 	"time"
 )
 
-// PositionSource is where a Position report came from: the learner's own entry,
-// the progress a Device pushed through KOReader's kosync, or the last Page
-// visit of a Reading day in the statistics a Device sent.
+// PositionSource is where a Position report came from: the progress a Device
+// pushed through KOReader's kosync, or the last Page visit of a Reading day in
+// the statistics a Device sent.
 type PositionSource string
 
 const (
-	PositionSourceManual       PositionSource = "manual"
 	PositionSourceProgressSync PositionSource = "progress_sync"
 	PositionSourceStatistics   PositionSource = "statistics"
 )
@@ -22,12 +21,9 @@ const (
 // the same as 0%.
 type ReadingPosition struct {
 	Fraction float64
-	// Place is the page and page count the learner entered, nil for a
-	// percentage entry.
-	Place  *PagePlace
-	Source PositionSource
+	Source   PositionSource
 	// DeviceName is the name of the Device that pushed a progress_sync report or
-	// sent a statistics one, empty for a manual one.
+	// sent a statistics one.
 	DeviceName string
 	RecordedAt time.Time
 	// Chapter is the unit of the Book's analysed text a Device report points
@@ -41,12 +37,6 @@ type ReadingPosition struct {
 	// is anchored to, read with the Chapter. Nil when the report has no anchor
 	// yet, or only a chapter-level (unit) one.
 	Sentence *PositionSentence
-}
-
-// PagePlace is a page of a Book's page count ("page 120 of 340"). The page
-// count is at least 1 and the page runs from 0 to the page count.
-type PagePlace struct {
-	Page, Count int
 }
 
 // Percent is the whole percentage shown for the position, floored so a

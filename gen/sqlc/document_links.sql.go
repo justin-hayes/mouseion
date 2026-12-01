@@ -50,8 +50,8 @@ type DeleteDevicePositionReportsForDocumentParams struct {
 	Document string
 }
 
-// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
-// no digest and other digests' reports differ, so neither matches.
+// Deletes the Book's progress_sync and statistics reports of the digest. A
+// report without a digest, and other digests' reports, match no row.
 func (q *Queries) DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteDevicePositionReportsForDocument, arg.Owner, arg.Book, arg.Document)
 	if err != nil {

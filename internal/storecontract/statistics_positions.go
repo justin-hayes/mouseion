@@ -19,7 +19,6 @@ func requireStatisticsPosition(t *testing.T, h Harness, bookID string, fraction 
 	assert.InDelta(t, fraction, detail.ReadingPosition.Fraction, 1e-9)
 	assert.Equal(t, domain.PositionSourceStatistics, detail.ReadingPosition.Source)
 	assert.Equal(t, kosyncDeviceName, detail.ReadingPosition.DeviceName)
-	assert.Nil(t, detail.ReadingPosition.Place)
 	assert.True(t, detail.ReadingPosition.RecordedAt.Equal(at), "recorded at %v, want %v", detail.ReadingPosition.RecordedAt, at)
 }
 

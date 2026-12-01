@@ -135,8 +135,8 @@ type Querier interface {
 	// about to replace. The content revision it names is not touched.
 	DeleteCurrentLibraryFile(ctx context.Context, arg DeleteCurrentLibraryFileParams) (string, error)
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
-	// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
-	// no digest and other digests' reports differ, so neither matches.
+	// Deletes the Book's progress_sync and statistics reports of the digest. A
+	// report without a digest, and other digests' reports, match no row.
 	DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error)
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
 	// Removes one Highlight of the owner's by digest and key; none stored removes
@@ -146,7 +146,7 @@ type Querier interface {
 	// Drops the Book's pending Library file row, which a newer push replaces.
 	DeletePendingLibraryFile(ctx context.Context, arg DeletePendingLibraryFileParams) (string, error)
 	// Deletes one progress_sync report of the owner's Book, the replaced latest
-	// report of a thinned push. A manual report is never deleted here.
+	// report of a thinned push. A report of another source is never deleted here.
 	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
@@ -293,9 +293,6 @@ type Querier interface {
 	// registered has no push and matches no row.
 	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
-	// The Book's Reading position: its latest report by recorded time, the later
-	// insertion winning a tie.
-	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no

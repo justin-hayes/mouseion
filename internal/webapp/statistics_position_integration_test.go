@@ -44,7 +44,6 @@ func TestVisitsGiveALinkedBookAStatisticsPositionOnBookDetail(t *testing.T) {
 	t.Run("Book detail shows the day's last visit as a statistics position", func(t *testing.T) {
 		assert.Contains(t, detail, `data-reading-position="50"`)
 		assert.Contains(t, detail, "from Palma statistics,")
-		assert.NotContains(t, detail, "entered by you")
 	})
 	t.Run("a statistics position offers no Undo", func(t *testing.T) {
 		assert.NotContains(t, detail, "Undo last entry")

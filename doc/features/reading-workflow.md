@@ -100,7 +100,8 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   [`devices.md`](devices.md)) reports a place. A push for a Document digest
   linked to the Book is recorded as a Position report with the source progress
   sync, at the time of the push, carrying the Device that pushed it. The latest
-  report wins, so a later push replaces an earlier one, and a later statistics
+  report wins. A push from the same Device less than five minutes after its last
+  report replaces that report; otherwise it adds one, and a later statistics
   report replaces an earlier push.
   Book detail shows a device position as the percentage, "from <Device>, <age>"
   with the age in a `<time>` element. A device report's fraction is KOReader's
@@ -185,9 +186,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   Previously read Book's latest report is a device report, Book detail says
   "Needs the Book's text: add it to To Read" under the position, which tells
   the learner how to get chapter positions. The hint shows for no other reason
-  a chapter is missing (another file, no analysis yet, a manual report, a
-  position outside the text), is only a note with no link, and changes no
-  disposition, Current reading, Reading history or Study.
+  a chapter is missing (another file, no analysis yet, a position outside the
+  text), is only a note with no link, and changes no disposition, Current
+  reading, Reading history or Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision
@@ -206,10 +207,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   A Book with no position shows nothing, never 0%. Removing a Book from Reading
   keeps its reports, so the percentage returns when it is added back.
 - **Display.** The percentage is whole and rounded down, so 99.6% never reads as
-  100%. A stored manual report reads "35% · page 120 of 340 · entered
-  November 28, 2026 · entered by you"; a percentage entry shows no page. The
-  section shows the date entered (a `<time>` element, the same date
-  format as "Reading since") and "entered by you".
+  100%. A position shows where it came from: the Device and how long ago, with
+  the age in a `<time>` element ("35% · from Palma, 2 hours ago"), and
+  "statistics" before the age for one the Page visits of a Reading day gave.
 - **A signal only.** A Position report never finishes, starts or ends a
   reading and never changes a disposition or the Current reading, and 100% does
   not finish a Book. Finish, End, Read next, Read again and Remove leave the
@@ -217,8 +217,8 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept; a statistics report is replaced only by a later batch
-  of its Reading day, and a device report by a newer push within the thinning
-  window.
+  of its Reading day, and a device report only by the same Device's newer push
+  within the five-minute thinning window.
 
 ## Lookups resolve to a word in the Book's text
 

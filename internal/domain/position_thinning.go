@@ -10,8 +10,7 @@ const PushThinningWindow = 5 * time.Minute
 // decides whether a push replaces it.
 type LatestPositionReport struct {
 	Source PositionSource
-	// DeviceID is the Mouseion Device that pushed a progress_sync report, empty
-	// for a manual one.
+	// DeviceID is the Mouseion Device that pushed a progress_sync report.
 	DeviceID   string
 	RecordedAt time.Time
 }
@@ -19,7 +18,7 @@ type LatestPositionReport struct {
 // PushReplacesLatestReport reports whether a push from the Mouseion Device at
 // the server time replaces the Book's latest report rather than adding one: the
 // report came from the same Device's progress sync less than five minutes
-// earlier. A manual report, one from another Device, or one a push does not
+// earlier. A statistics report, one from another Device, or one a push does not
 // follow in time is never replaced.
 func PushReplacesLatestReport(latest LatestPositionReport, deviceID string, at time.Time) bool {
 	if latest.Source != PositionSourceProgressSync || latest.DeviceID != deviceID {
