@@ -10,7 +10,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/require"
 )
@@ -102,11 +101,13 @@ func analyzeZumBook(t *testing.T, s *lookupsSetup, suffix string, form zumForm) 
 	client, err := analysis.NewClient(pool, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
-	testutil.StopOnCleanup(t, "analysis client", client.Stop)
 	service := analysis.NewService(pool, client)
 	handle, err := service.SubmitToReadBookAnalysis(ctx, s.alice.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, s.alice.ID, handle.ID)
+	// Stop this Book's client before returning: a client left running would
+	// also work the next Book's jobs with this Book's fake analyzer.
+	require.NoError(t, client.Stop(ctx))
 	require.NoError(t, err)
 	require.Equal(t, rivertype.JobStateCompleted, status.State, status.Error)
 
