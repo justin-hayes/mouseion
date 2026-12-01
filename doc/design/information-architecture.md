@@ -38,7 +38,7 @@ The product supports these top-level goals:
 5. review current evidence bands for To Read Books without a suggested order;
 6. finish a Book and retain its Read history independently from disposition;
 7. understand derived study languages and investigate vocabulary;
-8. maintain the learner-owned catalog connections that feed Reading.
+8. (retired, ADR 0147) maintain the learner-owned catalog connections that feed Reading.
 
 **Accepted target (partially shipped):** on Reading, the current Book's
 vocabulary Browse lists effective identities in the active language's Current

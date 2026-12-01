@@ -54,7 +54,7 @@ markup.
 | `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
 | `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Book detail, Classical catalog, Vocabulary, and Jobs     |
 | `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis and catalog-sync status on Jobs                  |
-| `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books, Catalog connections, and analysis or source-structure updates |
+| `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books and analysis or source-structure updates |
 | `CoverageBar` | Show the Mature share and the further share with words in study of one Book as one two-segment bar | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
 
@@ -364,22 +364,10 @@ consequential copy without requiring JavaScript. Scope checkboxes and radios
 remain native small controls inside generously clickable labels rather than
 being enlarged into distorted glyphs.
 
-### Catalog connections and operational jobs
+### Operational jobs
 
-Catalog connection create/edit forms use explicitly associated labels, shared
-`.input` fields, and native POST submission. Bounded create forms have deliberate
-interior spacing; connection identity and actions lead, while sync state and its
-explanation sit as a quiet margin note beside the connection. Their workflow
-stylesheet owns only the two-column field composition and connection/status
-layout; it does not
-restate control color, boundary, focus, validation, theme, disabled, or motion
-rules. These form selectors are scoped to the connection forms and cannot alter
-the shell's study-language switcher.
-
-Catalog sync, job retry/cancellation, and recovery use the shared `.button`,
-`.button--outline`, and native `disabled` contracts. A running sync leaves
-**Sync now** disabled and keeps the visible **Sync already in progress**
-explanation and job-status link. Disabled appearance must remain distinct from
+Job retry/cancellation and recovery use the shared `.button`,
+`.button--outline`, and native `disabled` contracts. Disabled appearance must remain distinct from
 an enabled primary action in both themes; its contrast is not measured as an
 enabled-control requirement. Sync status remains a text-backed live region.
 

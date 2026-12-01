@@ -1,6 +1,6 @@
 # Catalog Sync
 
-Status: Implemented, including independent cover retrieval · Date: 2026-09-02 · Updated: 2026-11-22
+Status: **Being retired (ADR 0147, #3011): connection setup, Manage sources and Sync now no longer exist in the app; the remaining sections are removed with the sync worker.** Implemented, including independent cover retrieval · Date: 2026-09-02 · Updated: 2026-11-22
 
 ## Motivation
 

@@ -111,7 +111,7 @@ background watcher. The learner expresses intent again to refresh evidence.
 
 | State | Required presentation | Primary action |
 |---|---|---|
-| No catalog connections | Explain why a connection is needed. | Add catalog connection |
+| No catalog connections (retired by ADR 0147: connections can no longer be added) | Explain why a connection is needed. | Add catalog connection |
 | Connections available | Show recognizable connection names, sync status, and maintenance separately. | Sync catalog |
 | No ready catalog language | Explain that no offered non-English language currently has a ready NLP pipeline. | Retry sync or add a different catalog |
 | Catalog/authentication failure | Name the affected connection and give a recovery path. | Edit connection or retry |
