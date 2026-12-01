@@ -188,6 +188,10 @@ func TestSpaceAfterIndexesFromTheSentenceTextStart(t *testing.T) {
 		_, marked := lines[0].Misc["SpaceAfter"]
 		require.False(t, marked)
 	})
+	t.Run("the range line follows the same text start", func(t *testing.T) {
+		_, marked := lines[1].Misc["SpaceAfter"]
+		require.False(t, marked)
+	})
 	t.Run("the word before the period carries SpaceAfter", func(t *testing.T) {
 		require.Equal(t, "No", lines[4].Misc["SpaceAfter"])
 	})
