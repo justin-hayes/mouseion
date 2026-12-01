@@ -111,7 +111,7 @@ func newAcquisitionWorkerHarness(t *testing.T, serveEPUB bool) *acquisitionWorke
 	}}, time.Now()))
 	added, err := store.AddCatalogueEntry(ctx, owner.ID, connection.ID, "worker-entry")
 	require.NoError(t, err)
-	syncService := cataloguesync.NewService(cataloguesync.StoreDependencies{Connections: store, Catalogue: store, Statuses: store}, nil, nil, nil)
+	syncService := cataloguesync.NewService(cataloguesync.StoreDependencies{Connections: store, Catalogue: store})
 	analysis := &acquisitionAnalysis{}
 	return &acquisitionWorkerHarness{
 		store: store, pool: pool, owner: owner, connection: connection, book: added.Book,

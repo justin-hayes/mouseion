@@ -4,24 +4,22 @@ import (
 	"fmt"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // JobsPage is the operational history surface: one Book preparations list
-// covering Classical preparation, EPUB acquisition and analysis, and one
-// Catalog sync list. A Book preparation row links to its Book only while the
-// Book is still a current Reading member; an analysis row also keeps its
-// link to the analysis detail page, and a Catalog sync row to its own detail
-// page.
-templ JobsPage(user domain.User, csrf string, preparations []domain.BookPreparationJob, syncJobs []cataloguesync.Status, catalogCode, message string) {
+// covering Classical preparation, EPUB acquisition and analysis. A Book
+// preparation row links to its Book only while the Book is still a current
+// Reading member; an analysis row also keeps its link to the analysis detail
+// page. Catalog sync is retired (ADR 0147) and no longer listed.
+templ JobsPage(user domain.User, csrf string, preparations []domain.BookPreparationJob, catalogCode, message string) {
 	@ShellLayout("Jobs", &user, csrf, NavigationReading, shellStyleJobs) {
-		@PageHeader("Jobs", "Operational history for Book preparations and Catalog sync.", nil)
+		@PageHeader("Jobs", "Operational history for Book preparations.", nil)
 		if message != "" {
 			@Feedback(FeedbackInfo, "", message)
 		}
-		if len(preparations) == 0 && len(syncJobs) == 0 && catalogCode == "" {
-			@EmptyState("No jobs yet", "Book preparation and catalog sync work will appear here when submitted.") { <a href="/reading">Go to Reading</a> }
+		if len(preparations) == 0 && catalogCode == "" {
+			@EmptyState("No jobs yet", "Book preparation work will appear here when submitted.") { <a href="/reading">Go to Reading</a> }
 		}
 		if catalogCode != "" {
 			<section aria-labelledby="classical-catalog-job-status-heading">
@@ -79,19 +77,6 @@ templ JobsPage(user domain.User, csrf string, preparations []domain.BookPreparat
 				}
 			</section>
 		}
-		if len(syncJobs) > 0 {
-			<section>
-				<h2>Catalog sync</h2>
-				@ResponsiveTable("Catalog sync") {
-					<thead><tr><th>Connection</th><th>Status</th><th>Created</th><th>Error</th></tr></thead><tbody>
-					for _, job := range syncJobs {
-						{{ lifecycle := jobLifecycleViewFor(job.Lifecycle) }}
-						<tr><td><a href={ templ.SafeURL(fmt.Sprintf("/jobs/%d", job.ID)) }>{ job.ConnectionName }</a></td><td>@StatusBadge(lifecycle.Label, lifecycle.Tone)</td><td>{ completedAtLabel(&job.CreatedAt) }</td><td>{ job.Error }</td></tr>
-					}
-					</tbody>
-				}
-			</section>
-		}
 	}
 }
 
@@ -132,30 +117,5 @@ templ JobStatus(csrf string, status analysis.Status, readingBookURL, bookTitle s
 				<p>Analysis complete. Legacy full-text results are not part of Reading.</p>
 			}
 		}
-	}
-}
-
-templ CatalogueSyncJobPage(user domain.User, csrf string, status cataloguesync.Status) {
-	@ShellLayout(fmt.Sprintf("Catalog sync #%d", status.ID), &user, csrf, NavigationReading, shellStyleJobs) {
-		@PageHeader("Catalog sync", status.ConnectionName, nil)
-		@CatalogueSyncJobStatus(csrf, status)
-	}
-}
-
-templ CatalogueSyncJobStatus(csrf string, status cataloguesync.Status) {
-	{{ lifecycle := jobLifecycleViewFor(status.Lifecycle) }}
-	@AsyncStatus(catalogueSyncJobStatusAttributes(status.ID, catalogueSyncStatusRunning(status)), "catalogue-sync-job-status", lifecycle.Label, catalogueSyncJobSummary(status), status.Progress, 100, catalogueSyncStatusRunning(status), OperationalJobMetadata("Connection", status.ConnectionName, status.CreatedAt, int(status.Attempt), int(status.AttemptCount), status.FinalizedAt)) {
-		if status.Error != "" {
-			@Feedback(FeedbackError, "Catalog sync needs attention", status.Error)
-		}
-		@ActionGroup() {
-			if status.Lifecycle.Retryable() {
-					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/jobs/%d/retry", status.ID)) }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button" type="submit">Retry catalog sync</button></form>
-			}
-			if catalogueSyncStatusRunning(status) {
-				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/jobs/%d/cancel", status.ID)) }><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--outline" type="submit">Cancel catalog sync</button></form>
-			}
-		}
-		<p>Catalog sync reconciles metadata only; it does not download EPUB content.</p>
 	}
 }

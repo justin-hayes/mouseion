@@ -1,6 +1,6 @@
 # Catalog Sync
 
-Status: **Being retired (ADR 0147, #3011): connection setup, Manage sources and Sync now no longer exist in the app; the remaining sections are removed with the sync worker.** Implemented, including independent cover retrieval · Date: 2026-09-02 · Updated: 2026-11-22
+Status: **Retired (ADR 0147, #3011): catalog sync no longer runs. Connection setup, Manage sources, Sync now, the periodic sync, the Catalog entry cover retrieval and the `/jobs` Catalog sync list are gone, and migration 107 discards any queued sync or entry cover job. The sections below describe the retired behavior and are kept only until the connection data is deleted.** Implemented, including independent cover retrieval · Date: 2026-09-02 · Updated: 2026-12-01
 
 ## Motivation
 

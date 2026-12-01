@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
 const (
@@ -231,30 +229,6 @@ func FindEPUBs(entry Entry) []Link {
 	return out
 }
 
-// FindCoverImage returns the entry's full-size cover link, or its thumbnail
-// link when no full-size image is advertised.
-func FindCoverImage(entry Entry) *Link {
-	links := CoverImages(entry)
-	if len(links) > 0 {
-		return &links[0]
-	}
-	return nil
-}
-
-// CoverImages returns valid advertised image links in preferred order. A
-// worker can try the thumbnail when a full-size link is unreachable or invalid.
-func CoverImages(entry Entry) []Link {
-	var links []Link
-	for _, relation := range []string{CoverImageRel, CoverThumbnailRel} {
-		for _, link := range entry.Links {
-			if slices.Contains(strings.Fields(link.Rel), relation) && strings.TrimSpace(link.Href) != "" {
-				links = append(links, link)
-			}
-		}
-	}
-	return links
-}
-
 // FilterEPUBEntries removes catalog entries that do not offer an EPUB.
 // Calibre-Web's language endpoint filters by language but not by file format.
 func FilterEPUBEntries(feed Feed) Feed {
@@ -266,118 +240,6 @@ func FilterEPUBEntries(feed Feed) Feed {
 		return len(FindEPUBs(entry)) == 0
 	})
 	return feed
-}
-
-// LanguageID returns the Calibre-Web numeric language identifier advertised by
-// a language navigation feed. It shares the same link conventions as the web
-// catalog browser and never accepts an identifier that is not present in the
-// owner-scoped feed.
-func LanguageID(feed Feed, language, displayName string) string {
-	normalizedLanguage := canonicalization.NormalizeLanguage(language)
-	if normalizedLanguage != "" {
-		for _, entry := range feed.Entries {
-			if entryLanguage(entry.Title) != normalizedLanguage {
-				continue
-			}
-			if id := languageEntryID(entry); id != "" {
-				return id
-			}
-		}
-	}
-
-	for _, entry := range feed.Entries {
-		name := strings.TrimSpace(entry.Title)
-		if !sameLanguageLabel(name, language) && !strings.EqualFold(name, strings.TrimSpace(displayName)) {
-			continue
-		}
-		if id := languageEntryID(entry); id != "" {
-			return id
-		}
-	}
-	return ""
-}
-
-// periodQualifiedLanguages maps the ISO 639 reference names that qualify a
-// language by period, as Calibre-Web titles its language entries, to the tag
-// the analyzer advertises. Older iso-codes releases separate the qualifier
-// with a comma and newer ones with a semicolon.
-var periodQualifiedLanguages = map[string]string{
-	"greek, modern (1453-)":    "el",
-	"greek; modern (1453-)":    "el",
-	"greek, ancient (to 1453)": "grc",
-	"greek; ancient (to 1453)": "grc",
-}
-
-// entryLanguage returns the normalized language a navigation entry title
-// names, resolving period-qualified ISO 639 reference names to their tag.
-func entryLanguage(title string) string {
-	title = strings.TrimSpace(title)
-	if language, ok := periodQualifiedLanguages[strings.ToLower(strings.Join(strings.Fields(title), " "))]; ok {
-		return language
-	}
-	return canonicalization.NormalizeLanguage(title)
-}
-
-func languageEntryID(entry Entry) string {
-	for _, link := range entry.Links {
-		if !isLanguageEntryLink(entry, link) {
-			continue
-		}
-		id, ok := languageLinkID(link.Href)
-		if !ok {
-			continue
-		}
-		return strconv.Itoa(id)
-	}
-	return ""
-}
-
-// isLanguageEntryLink reports whether a link advertises a language subsection:
-// either by relation, or by an Atom navigation link on an entry that is not
-// itself an EPUB acquisition.
-func isLanguageEntryLink(entry Entry, link Link) bool {
-	if link.Rel == "subsection" || link.Rel == "alternate" {
-		return true
-	}
-	return strings.EqualFold(link.Type, "application/atom+xml") && len(FindEPUBs(entry)) == 0
-}
-
-// languageLinkID derives the numeric language identifier from a link target,
-// preferring the whole trimmed path and falling back to its final segment.
-func languageLinkID(href string) (int, bool) {
-	parsed, err := url.Parse(href)
-	if err != nil {
-		return 0, false
-	}
-	path := strings.Trim(parsed.Path, "/")
-	if id, err := strconv.Atoi(path); err == nil && id >= 1 {
-		return id, true
-	}
-	parts := strings.Split(path, "/")
-	id, err := strconv.Atoi(parts[len(parts)-1])
-	if err != nil || id < 1 {
-		return 0, false
-	}
-	return id, true
-}
-
-func sameLanguageLabel(left, right string) bool {
-	left = canonicalization.NormalizeLanguage(left)
-	right = canonicalization.NormalizeLanguage(right)
-	if left == "" || right == "" {
-		return left == right
-	}
-	if left == right {
-		return true
-	}
-	leftBase, rightBase := left, right
-	if index := strings.IndexByte(leftBase, '-'); index >= 0 {
-		leftBase = leftBase[:index]
-	}
-	if index := strings.IndexByte(rightBase, '-'); index >= 0 {
-		rightBase = rightBase[:index]
-	}
-	return leftBase == rightBase
 }
 
 // DownloadImage fetches an advertised cover image without imposing EPUB

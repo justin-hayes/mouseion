@@ -17,7 +17,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -241,15 +240,6 @@ type SourceStructureUpdates interface {
 	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (analysis.Handle, error)
 }
 
-// CatalogueSync is the catalogue sync seam. The Jobs surface and Library refresh
-// act on sync runs through it without coupling handlers to River.
-type CatalogueSync interface {
-	List(context.Context, string) ([]cataloguesync.Status, error)
-	Get(context.Context, string, int64) (cataloguesync.Status, error)
-	Enqueue(context.Context, string, string) (cataloguesync.Handle, error)
-	Retry(context.Context, string, int64) (cataloguesync.Handle, error)
-	Cancel(context.Context, string, int64) (cataloguesync.Status, error)
-}
 type AnalysisInsights interface {
 	Coverage(context.Context, string, string) (domain.AnalysisCoverage, error)
 }
@@ -289,8 +279,7 @@ type Services struct {
 	Capabilities analyzer.CapabilityProvider
 	// LemmaReview is the lemma review workflow. NewWithError derives one from
 	// the Reading store and Analysis when it is nil.
-	LemmaReview   *lemmareview.Service
-	CatalogueSync CatalogueSync
+	LemmaReview *lemmareview.Service
 	// Classical is the built-in, read-only Classical catalog from the release's
 	// embedded manifest. NewWithError loads the embedded one when nil.
 	Classical       *classical.Catalog

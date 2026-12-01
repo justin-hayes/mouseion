@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -253,20 +252,6 @@ func jobStatusAttributes(id int64, running bool) templ.Attributes {
 	attributes["hx-trigger"] = "every 2s"
 	attributes["hx-swap"] = "outerHTML"
 	return attributes
-}
-
-func catalogueSyncJobStatusAttributes(id int64, running bool) templ.Attributes {
-	attributes := templ.Attributes{"data-workflow": "catalog sync"}
-	if running {
-		attributes["hx-get"] = fmt.Sprintf("/jobs/%d/status", id)
-		attributes["hx-trigger"] = "every 2s"
-		attributes["hx-swap"] = "outerHTML"
-	}
-	return attributes
-}
-
-func catalogueSyncStatusRunning(status cataloguesync.Status) bool {
-	return status.Lifecycle.Active()
 }
 
 func maxOne(value int) int {

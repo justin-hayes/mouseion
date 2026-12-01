@@ -12,7 +12,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -60,7 +59,7 @@ func newUnlinkedSetup(t *testing.T) *unlinkedSetup {
 	deps := storeDependencies(store)
 	deps.Devices = auth.NewDeviceService(store)
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	s.h = New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	s.h = New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	s.aliceCookies, s.aliceCSRF = loginCookies(t, s.h, "unlinked-alice", "alice-password")
 	s.bobCookies, s.bobCSRF = loginCookies(t, s.h, "unlinked-bob", "bob-password")
 	return s

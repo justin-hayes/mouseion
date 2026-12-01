@@ -28,7 +28,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -240,7 +239,6 @@ func newClassicalLoopHarness(t *testing.T) *classicalLoopHarness {
 		Capabilities:         analyzertest.CapabilityProvider{},
 		ClassicalPreparation: service,
 		Classical:            catalog,
-		CatalogueSync:        fixtures.NewCatalogueSync(fixtures.NewStore()),
 		SessionLifetime:      time.Hour,
 	})
 	return &classicalLoopHarness{

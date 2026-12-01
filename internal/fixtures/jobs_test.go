@@ -52,27 +52,3 @@ func TestFixtureAnalysisJobsExposeTheSharedLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.JobLifecycleCancelled, cancelled.Lifecycle)
 }
-
-func TestFixtureCatalogueSyncJobsExposeTheSharedLifecycle(t *testing.T) {
-	ctx := context.Background()
-	store := NewStore()
-	sync := NewCatalogueSync(store)
-
-	jobs, err := sync.List(ctx, OwnerID)
-	require.NoError(t, err)
-	lifecycles := make(map[string]domain.JobLifecycleState, len(jobs))
-	for _, job := range jobs {
-		lifecycles[job.ConnectionID] = job.Lifecycle
-	}
-	assert.Equal(t, domain.JobLifecycleCompleted, lifecycles["fixture-connection"])
-	assert.Equal(t, domain.JobLifecycleFailed, lifecycles["fixture-failed-connection"])
-	assert.Equal(t, domain.JobLifecycleRunning, lifecycles["fixture-syncing-connection"])
-
-	unknown, err := sync.jobStatus(ctx, domain.CatalogueSyncStatus{OwnerID: OwnerID, ConnectionID: "fixture-syncing-connection", State: domain.CatalogueSyncState("unrecognised")})
-	require.NoError(t, err)
-	assert.Equal(t, domain.JobLifecycleRunning, unknown.Lifecycle)
-
-	cancelled, err := sync.Cancel(ctx, OwnerID, fixtureCatalogueSyncJobIDs["fixture-syncing-connection"])
-	require.NoError(t, err)
-	assert.Equal(t, domain.JobLifecycleFailed, cancelled.Lifecycle)
-}

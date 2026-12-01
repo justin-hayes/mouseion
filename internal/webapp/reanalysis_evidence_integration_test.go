@@ -42,7 +42,6 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: fixtures.Analysis{}, AnalysisInsights: analysisinsights.NewService(store), Capabilities: capabilities,
-		CatalogueSync:   fixtures.NewCatalogueSync(fixtures.NewStore()),
 		SessionLifetime: time.Hour,
 	})
 	cookies, csrf := loginCookies(t, h, "reanalysis-alice", "alice-password")
