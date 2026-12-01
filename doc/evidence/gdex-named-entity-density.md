@@ -51,6 +51,8 @@ rule.
   `auge`.
 - This measures German only. GDEX is the German overlay; the committed Italian
   and French excerpts run no GDEX, so they cannot exercise this change.
+- #3060 keeps a Representative sentence's target outside every entity, so GDEX
+  counts every span and does not special-case one that contains the target.
 
 ### Limits
 
