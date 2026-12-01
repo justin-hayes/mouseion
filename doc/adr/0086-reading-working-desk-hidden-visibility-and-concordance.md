@@ -6,6 +6,8 @@ Specified by [issue #1580](https://github.com/justin-hayes/mouseion/issues/1580)
 
 Supersedes the lifecycle and disposition clauses of [ADR 0078](0078-book-dispositions-and-current-reading.md) listed below. Reconciles [ADR 0050](0050-active-study-language.md) and [ADR 0043](0043-study-languages-derived-settings-removed.md). Amends the clauses of ADRs 0081, 0084, and 0085 listed below. Preserves [ADR 0083](0083-concordance-server-rendering-and-htmx-4.md).
 
+Amended by [ADR 0153](0153-book-reading-state-is-a-projection.md): §9's retained disposition-and-lifecycle treatment is superseded by a reading state projected from learner assertions and Device signals, and its append-only completion clause is narrowed so a Device may withdraw the completion it recorded. The other retained clauses stand.
+
 ## Context
 
 The current Book, its vocabulary inventory, and corpus investigation are split across competing surfaces: Reading shows the commitment beside other To Read Books, the full inventory lives under Vocabulary, and Concordance exposes Book, Grammar, and evidence-mode controls the learner rarely needs. The lifecycle also conflates intentions. Set Aside is a durable disposition, Finish writes it, and there is no way to hide a Book without changing its reading intent. Stop is framed as a pause although nothing is paused. Stale tabs can act on a newer reading of the same Book because mutations are bound to the Book rather than the commitment.
