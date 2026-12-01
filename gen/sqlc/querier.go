@@ -714,7 +714,9 @@ type Querier interface {
 	// A Book joins the feed when the later of its membership activation (its
 	// creation when it was never activated) and its current file's receipt
 	// happened. Classical Books (those with a reading unit) and Books with no
-	// disposition are left out.
+	// disposition are left out. status is Currently reading when the Book is a
+	// Current reading in any language, else To Read when its disposition is To
+	// Read, else Read; it orders nothing.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The same by the word's vocabulary identity, which the word's material
