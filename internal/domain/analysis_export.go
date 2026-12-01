@@ -34,7 +34,29 @@ type AnalysisExportSentence struct {
 	// UnprintedNodes are the sentence's unprinted syntax nodes in source order;
 	// only a native_agdt run has any.
 	UnprintedNodes []AnalysisExportNode
+	// NamedEntities are the sentence's typed name spans in word order; a run
+	// whose language has no NER model has none.
+	NamedEntities []AnalysisExportNamedEntity
 }
+
+// AnalysisExportNamedEntity is one Named entity of a sentence: the typed span
+// of the words at 0-based ordinals FirstWord through LastWord, inclusive.
+type AnalysisExportNamedEntity struct {
+	FirstWord, LastWord int64
+	Type                AnalysisExportNamedEntityType
+}
+
+// AnalysisExportNamedEntityType is a Named entity's type, the analysis's
+// mapping of a model's labels onto ADR 0148's four types.
+type AnalysisExportNamedEntityType string
+
+// The four Named-entity types the analysis records (ADR 0148).
+const (
+	AnalysisExportNamedEntityPerson       AnalysisExportNamedEntityType = "person"
+	AnalysisExportNamedEntityPlace        AnalysisExportNamedEntityType = "place"
+	AnalysisExportNamedEntityOrganisation AnalysisExportNamedEntityType = "organisation"
+	AnalysisExportNamedEntityOther        AnalysisExportNamedEntityType = "other"
+)
 
 // AnalysisExportMultiwordToken is one Multiword token of a sentence: the
 // written form the analyzer expanded into the words at ordinals FirstWord
