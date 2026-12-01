@@ -29,14 +29,15 @@ type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // between, and from the start of the end's unit to the end. A piece in a unit the
 // analysis does not select is left out and the span recorded as outside the
 // analysed text, naming the first such unit, since the table allows one reason
-// row per span. An end placed only to its unit is recorded as too coarse, with no
-// pieces, and a start at or after its end as ends out of order. A span whose
-// digest the analysis's content revision does not accept is recorded as another
-// file (ADR 0149), and a Book with no analysis records no analysis. A span naming
-// a spine item the analysis has no unit for, or one whose pieces would all be
-// empty, stays pending. Placing twice changes nothing, and when the Book's
-// analysis changes while it runs it stores nothing, since the new analysis queues
-// its own run.
+// row per span. An end in a spine item the analysis has no unit for is outside
+// the analysed text too, and the end that is in a unit still keeps its piece. An
+// end placed only to its unit is recorded as too coarse, with no pieces, and a
+// start at or after its end as ends out of order. A span whose digest the
+// analysis's content revision does not accept is recorded as another file (ADR
+// 0149), and a Book with no analysis records no analysis. Every linked span
+// records a placement or a reason once the job has run; placing twice changes
+// nothing, and when the Book's analysis changes while it runs it stores nothing,
+// since the new analysis queues its own run.
 func ResolveBookReadSpans(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, place ReadSpanPlacer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
@@ -139,69 +140,110 @@ func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, owner, bookID s
 	return placing, nil
 }
 
-// placeAll is the rows of the spans that could be tried. A span naming a spine
-// item the analysis has no unit for, or one whose pieces would all be empty, is
-// left pending: there is no unit to record it against.
+// placeAll is the rows of every span that could be tried.
 func (p *readSpanPlacing) placeAll(spans []sqlcgen.ListBookReadSpansToPlaceRow) ([]readSpanPlacement, error) {
 	results := make([]readSpanPlacement, 0, len(spans))
 	for _, span := range spans {
-		result, recorded, err := p.placeSpan(span)
+		result, err := p.placeSpan(span)
 		if err != nil {
 			return nil, err
 		}
-		if recorded {
-			results = append(results, result)
-		}
+		results = append(results, result)
 	}
 	return results, nil
 }
 
-// placeSpan is the rows of one span, and false when it is left pending.
-func (p *readSpanPlacing) placeSpan(span sqlcgen.ListBookReadSpansToPlaceRow) (readSpanPlacement, bool, error) {
-	result := readSpanPlacement{spanID: span.ID}
+// placeSpan is the rows of one span.
+func (p *readSpanPlacing) placeSpan(span sqlcgen.ListBookReadSpansToPlaceRow) (readSpanPlacement, error) {
 	// another_file is a reason of the current run: the revision is fixed until
 	// the analysis is replaced.
 	if !p.digests[span.DocumentDigest] {
-		result.puts = []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, "", domain.ReadSpanAnotherFile)}
-		return result, true, nil
+		return readSpanPlacement{spanID: span.ID, puts: []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, "", domain.ReadSpanAnotherFile)}}, nil
 	}
 	startSpine, err := domain.ParseDocFragment(span.StartXpointer)
 	if err != nil {
-		return result, false, fmt.Errorf("place Read span %s: %w", span.ID, err)
+		return readSpanPlacement{}, fmt.Errorf("place Read span %s: %w", span.ID, err)
 	}
 	endSpine, err := domain.ParseDocFragment(span.EndXpointer)
 	if err != nil {
-		return result, false, fmt.Errorf("place Read span %s: %w", span.ID, err)
+		return readSpanPlacement{}, fmt.Errorf("place Read span %s: %w", span.ID, err)
 	}
 	startIndex, startInText := p.bySpine[int64(startSpine)] //nolint:gosec // a spine index has at most nine digits
 	endIndex, endInText := p.bySpine[int64(endSpine)]       //nolint:gosec // a spine index has at most nine digits
 	if !startInText || !endInText {
-		// A spine item the analysis has no unit for is text it leaves out, but
-		// there is no unit to record the reason against.
-		return result, false, nil
+		plan, err := p.missingEndPieces(span, startSpine, endSpine, startIndex, endIndex, startInText, endInText)
+		if err != nil {
+			return readSpanPlacement{}, err
+		}
+		return p.planResult(span.ID, plan), nil
 	}
 	if startIndex > endIndex {
-		result.puts = []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, p.units[startIndex].UnitID, domain.ReadSpanEndsOutOfOrder)}
-		return result, true, nil
+		return readSpanPlacement{spanID: span.ID, puts: []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, p.units[startIndex].UnitID, domain.ReadSpanEndsOutOfOrder)}}, nil
 	}
 	plan, err := p.spanPieces(span, startIndex, endIndex)
 	if err != nil {
-		return result, false, err
+		return readSpanPlacement{}, err
 	}
 	if plan.refused != nil {
-		result.puts = []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, plan.refused.Unit, plan.refused.Reason)}
-		return result, true, nil
+		return readSpanPlacement{spanID: span.ID, puts: []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, plan.refused.Unit, plan.refused.Reason)}}, nil
 	}
 	if len(plan.pieces) == 0 && plan.outside == nil {
-		return result, false, nil // no analysed text shown to place
+		// The span covers no characters: there is no text to place, but it is
+		// no longer pending either.
+		plan.outside = &readSpanRefusal{Reason: domain.ReadSpanOutsideAnalysedText}
 	}
+	return p.planResult(span.ID, plan), nil
+}
+
+// missingEndPieces is the pieces of a span with at least one end in a spine item
+// the analysis has no unit for. That end is outside the analysed text, and the
+// end that is in a unit keeps its piece. Both ends outside is one outside
+// reason and no piece.
+func (p *readSpanPlacing) missingEndPieces(span sqlcgen.ListBookReadSpansToPlaceRow, startSpine, endSpine uint64, startIndex, endIndex int, startInText, endInText bool) (readSpanPieces, error) {
+	plan := readSpanPieces{}
+	switch {
+	case !startInText && !endInText:
+		plan.outside = &readSpanRefusal{Reason: domain.ReadSpanOutsideAnalysedText}
+	case !startInText:
+		if startSpine > endSpine {
+			plan.refused = &readSpanRefusal{Unit: p.units[endIndex].UnitID, Reason: domain.ReadSpanEndsOutOfOrder}
+			break
+		}
+		end, err := p.placeEnd(span.ID, "end", p.units[endIndex], span.EndXpointer)
+		if err != nil {
+			return readSpanPieces{}, err
+		}
+		addTailPiece(&plan, p.units[endIndex], end)
+		if plan.outside == nil {
+			plan.outside = &readSpanRefusal{Reason: domain.ReadSpanOutsideAnalysedText}
+		}
+	default:
+		if startSpine > endSpine {
+			plan.refused = &readSpanRefusal{Unit: p.units[startIndex].UnitID, Reason: domain.ReadSpanEndsOutOfOrder}
+			break
+		}
+		start, err := p.placeEnd(span.ID, "start", p.units[startIndex], span.StartXpointer)
+		if err != nil {
+			return readSpanPieces{}, err
+		}
+		addHeadPiece(&plan, p.units[startIndex], start)
+		if plan.outside == nil {
+			plan.outside = &readSpanRefusal{Reason: domain.ReadSpanOutsideAnalysedText}
+		}
+	}
+	return plan, nil
+}
+
+// planResult is the rows of a span's pieces and its one reason, when it has one.
+func (p *readSpanPlacing) planResult(spanID string, plan readSpanPieces) readSpanPlacement {
+	result := readSpanPlacement{spanID: spanID}
 	for _, piece := range plan.pieces {
-		result.puts = append(result.puts, p.placedParams(span.ID, piece))
+		result.puts = append(result.puts, p.placedParams(spanID, piece))
 	}
 	if plan.outside != nil {
-		result.puts = append(result.puts, p.unplacedParams(span.ID, plan.outside.Unit, plan.outside.Reason))
+		result.puts = append(result.puts, p.unplacedParams(spanID, plan.outside.Unit, plan.outside.Reason))
 	}
-	return result, true, nil
+	return result
 }
 
 // readSpanPiece is one placed piece of a Read span: a unit and the half-open
@@ -386,15 +428,20 @@ func (p *readSpanPlacing) placedParams(spanID string, piece readSpanPiece) sqlcg
 	}
 }
 
-// unplacedParams is a span's reason row. Only another file carries no corpus and
-// unit; every other reason names the unit it was tried against.
+// unplacedParams is a span's reason row. Another file carries no corpus, and a
+// reason tried against a spine item with no unit carries none either; every
+// other reason names its corpus and, when it has one, the unit it was tried
+// against.
 func (p *readSpanPlacing) unplacedParams(spanID, unit string, reason domain.ReadSpanUnplacedReason) sqlcgen.PutReadSpanPlacementParams {
 	put := sqlcgen.PutReadSpanPlacementParams{
 		Owner: p.owner, Span: spanID, AnalysisRun: nullableUUIDArg(p.current.AnalysisRunID),
 		Reason: pgtype.Text{Valid: true, String: string(reason)},
 	}
+	if reason == domain.ReadSpanAnotherFile {
+		return put
+	}
+	put.Corpus = nullableUUIDArg(p.current.CorpusID)
 	if unit != "" {
-		put.Corpus = nullableUUIDArg(p.current.CorpusID)
 		put.Unit = pgtype.Text{Valid: true, String: unit}
 	}
 	return put
@@ -428,8 +475,10 @@ func storeReadSpanPlacementsIfCurrent(ctx context.Context, q *sqlcgen.Queries, o
 	return nil
 }
 
-// BookReadSpans is the owner's Book's unplaced Read spans in its current
-// analysis, by reason. Spans still waiting for placement are not counted.
+// BookReadSpans is the owner's Book's Read spans with no placed piece in its
+// current analysis, by reason, and its spans waiting for an analysis when it has
+// none. A span with at least one placed piece is not counted; a span wholly
+// outside the analysed text is.
 func (s *PostgresStore) BookReadSpans(ctx context.Context, owner, bookID string) (domain.BookReadSpans, error) {
 	rows, err := s.queries().BookReadSpans(ctx, sqlcgen.BookReadSpansParams{Owner: owner, Book: bookID})
 	if err != nil {

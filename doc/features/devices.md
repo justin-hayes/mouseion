@@ -104,8 +104,8 @@ only 0.4.0 or later records Read spans.
 The Devices page also tells the learner when a Device reads without recording it.
 A Device that sent Page visits in the last seven days and no Read span in the
 same seven days shows **Update the Mouseion plugin on this Device to record what
-you read.** It is advisory: the Device keeps syncing, and the notice goes away
-once it sends a Read span.
+you read.** A revoked Device never shows it. It is advisory: the Device keeps
+syncing, and the notice goes away once it sends a Read span.
 
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
@@ -410,8 +410,11 @@ runs while the same start and end are showing: a redraw of them extends it,
 while the next page change, scroll, suspend or document close ends it. Time
 asleep is never read time—suspend ends the span and resume starts a new one for
 the screen that is showing. A span is capped at 120 seconds and one shorter than
-a second is not sent. Values Mouseion would refuse are dropped before queueing,
-so one bad span never refuses a batch.
+a second is not sent. Values Mouseion would refuse for their shape are dropped
+before queueing, so one malformed span never refuses a batch. A batch can still
+be refused when a start is later than the server's clock allows, which a Device
+whose clock runs fast can produce; the plugin then retries and drops it like any
+refused batch.
 
 Spans go into the same persisted queue as Lookups and Highlights, so they
 survive closing or restarting KOReader. They are sent in batches of up to 200 to
@@ -451,18 +454,27 @@ ends fall in different units is placed in every unit it crosses in reading order
 a piece from its start to the end of that unit, the whole text of each unit
 between, and a piece from the start of the end's unit to the end. A piece in a
 unit the analysis leaves out, such as front or back matter, is not placed and the
-span says so. Placement is a durable job queued when a batch arrives, when a
-Document is linked, and at startup, so a span stored before its Book had an
-analysis is placed once it has one. A span whose Document digest the analysis's
-content revision does not accept is recorded as **another file**, one whose end
-could be placed only to its unit as **position too coarse**, one whose placed
-start is at or after its end as **ends out of order**, and one with a piece
-outside the analysed text as **outside the analysed text**. Book detail says how
-many of the Book's linked spans its current analysis could not place, by reason,
-as one line such as "12 reading stretches couldn't be placed: another file (8),
-position too coarse (4)". The line is absent when every span is placed, and spans
-still waiting for placement are not counted: those whose ends name a spine item
-the analysis has no unit for, and those whose pieces would all be empty.
+span says so. So is an end in a spine item the analysis has no unit for, such as
+an image-only cover, while the end that is in a unit still keeps its piece.
+Placement is a durable job queued when a batch arrives, when a Document is
+linked, when an analysis is published, and at startup, so a span stored before
+its Book had an analysis is placed once it has one. A span with no piece at all
+is recorded as outside the analysed text too, so no linked span stays pending
+once the job has run. A span whose Document digest the analysis's content
+revision does not accept is recorded as **another file**, one whose end could be
+placed only to its unit as **position too coarse**, one whose placed start is at
+or after its end as **ends out of order**, and one with no piece in the analysed
+text as **outside the analysed text**. A span with at least one placed piece is
+not unplaced, even when it also names a piece the analysis could not place.
+
+Book detail says how many of the Book's linked spans its current analysis could
+not place, by reason, as one line such as "12 reading stretches couldn't be
+placed: another file (8), position too coarse (4)". The line is absent when every
+span has a placed piece. A span still waiting for placement is not counted.
+While the Book has no analysis, the spans the job recorded wait there and Book
+detail says how many, such as "3 reading stretches couldn't be placed: no
+analysis yet (3)"; the job does not rewrite those rows, and the first published
+analysis places them.
 
 ## Progress sync
 

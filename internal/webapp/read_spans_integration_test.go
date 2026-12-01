@@ -10,7 +10,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/persistence"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -95,8 +94,12 @@ func TestBookDetailReadSpansLineIsAbsentWhenEverySpanIsPlaced(t *testing.T) {
 
 	detail := s.detail(t)
 
-	assert.NotContains(t, detail, `id="book-detail-read-spans"`)
-	assert.NotContains(t, detail, "data-read-spans-unplaced")
+	t.Run("shows no Read spans section", func(t *testing.T) {
+		require.NotContains(t, detail, `id="book-detail-read-spans"`)
+	})
+	t.Run("shows no unplaced count", func(t *testing.T) {
+		require.NotContains(t, detail, "data-read-spans-unplaced")
+	})
 }
 
 func TestBookDetailReadSpansLineCountsCurrentRunReasonsAndIgnoresPendingSpans(t *testing.T) {
@@ -120,10 +123,16 @@ VALUES ($1, $2, $3, $4, $5)`, stale, otherRun, s.corpusID, s.unitID, domain.Read
 
 	detail := s.detail(t)
 
-	assert.Contains(t, detail, `id="book-detail-read-spans"`)
-	assert.Contains(t, detail, "12 reading stretches")
-	assert.Contains(t, detail, "another file (8), position too coarse (4)")
-	assert.NotContains(t, detail, "position too coarse (5)", "the stale placement is pending and counts nothing")
+	t.Run("shows the Read spans section", func(t *testing.T) {
+		require.Contains(t, detail, `id="book-detail-read-spans"`)
+	})
+	t.Run("counts the current run's reasons", func(t *testing.T) {
+		require.Contains(t, detail, "12 reading stretches")
+		require.Contains(t, detail, "another file (8), position too coarse (4)")
+	})
+	t.Run("ignores a stale placement", func(t *testing.T) {
+		require.NotContains(t, detail, "position too coarse (5)", "the stale placement is pending and counts nothing")
+	})
 }
 
 // locateReadSpanEndForTest is persistence's Read span placer over the epub
@@ -141,15 +150,19 @@ func TestBookDetailReadSpansLineCountsTheCurrentRunAfterAReanalysis(t *testing.T
 	// Replace the Book's analysis: the span it counted now waits for placement
 	// again, and what the earlier run recorded is not read as current.
 	newRun := s.reanalyse(t)
-	assert.NotContains(t, s.detail(t), `id="book-detail-read-spans"`)
-	assert.NotContains(t, s.detail(t), "position too coarse (1)")
+	t.Run("a reanalysis does not show the earlier run's reasons", func(t *testing.T) {
+		require.NotContains(t, s.detail(t), `id="book-detail-read-spans"`)
+		require.NotContains(t, s.detail(t), "position too coarse (1)")
+	})
 
 	require.NoError(t, persistence.ResolveBookReadSpans(t.Context(), s.store.Pool(), s.alice.ID, s.book.ID, locateReadSpanEndForTest))
 
-	assert.Contains(t, s.detail(t), "position too coarse (1)", "the placement is made again against the new run")
-	var run string
-	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT analysis_run_id::text FROM read_span_placements`).Scan(&run))
-	assert.Equal(t, newRun, run)
+	t.Run("the placement is made again against the new run", func(t *testing.T) {
+		require.Contains(t, s.detail(t), "position too coarse (1)")
+		var run string
+		require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT analysis_run_id::text FROM read_span_placements`).Scan(&run))
+		require.Equal(t, newRun, run)
+	})
 }
 
 // reanalyse completes a second run over the Book's content and publishes it,
@@ -173,11 +186,11 @@ SELECT owner_id,source_material_id,artifact_hash,'complete',$2::uuid
 	return newRun
 }
 
-func TestBookDetailReadSpansLineCountsPiecesOutsideTheAnalysedText(t *testing.T) {
+func TestBookDetailReadSpansLineDoesNotCountAPartlyPlacedSpan(t *testing.T) {
 	s := newReadSpansSetup(t)
 	// A screen that crosses into a unit the analysis leaves out: one piece is
 	// placed and the span names the unit it could not place, as the placement
-	// job stores it.
+	// job stores it. A span with a placed piece is not unplaced.
 	span := s.span(t)
 	s.place(t, span, "")
 	_, err := s.store.Pool().Exec(t.Context(), `
@@ -187,9 +200,47 @@ VALUES ($1, $2, $3, $4, $5)`, span, s.runID, s.corpusID, s.unitID, domain.ReadSp
 
 	detail := s.detail(t)
 
-	assert.Contains(t, detail, `id="book-detail-read-spans"`)
-	assert.Contains(t, detail, "1 reading stretch")
-	assert.Contains(t, detail, "outside the analysed text (1)")
+	t.Run("shows no Read spans section", func(t *testing.T) {
+		require.NotContains(t, detail, `id="book-detail-read-spans"`)
+	})
+	t.Run("shows no unplaced count", func(t *testing.T) {
+		require.NotContains(t, detail, "data-read-spans-unplaced")
+	})
+}
+
+func TestBookDetailReadSpansLineCountsASpanWhollyOutsideTheAnalysedText(t *testing.T) {
+	s := newReadSpansSetup(t)
+	s.place(t, s.span(t), domain.ReadSpanOutsideAnalysedText)
+
+	detail := s.detail(t)
+
+	t.Run("shows the Read spans section", func(t *testing.T) {
+		require.Contains(t, detail, `id="book-detail-read-spans"`)
+	})
+	t.Run("counts the span", func(t *testing.T) {
+		require.Contains(t, detail, "1 reading stretch")
+		require.Contains(t, detail, "outside the analysed text (1)")
+	})
+}
+
+func TestBookDetailReadSpansLineShowsNoAnalysisYetWhenTheBookHasNone(t *testing.T) {
+	s := newReadSpansSetup(t)
+	span := s.span(t)
+	_, err := s.store.Pool().Exec(t.Context(), `
+INSERT INTO read_span_placements (read_span_id, reason) VALUES ($1, $2)`, span, domain.ReadSpanNoAnalysis)
+	require.NoError(t, err)
+	_, err = s.store.Pool().Exec(t.Context(), `DELETE FROM book_current_analyses WHERE owner_id = $1 AND book_id = $2`, s.alice.ID, s.book.ID)
+	require.NoError(t, err)
+
+	detail := s.detail(t)
+
+	t.Run("shows the Read spans section", func(t *testing.T) {
+		require.Contains(t, detail, `id="book-detail-read-spans"`)
+	})
+	t.Run("names the missing analysis", func(t *testing.T) {
+		require.Contains(t, detail, "1 reading stretch")
+		require.Contains(t, detail, "no analysis yet (1)")
+	})
 }
 
 func TestBookDetailReadSpansLineUsesTheSingularForOneSpan(t *testing.T) {
@@ -198,6 +249,10 @@ func TestBookDetailReadSpansLineUsesTheSingularForOneSpan(t *testing.T) {
 
 	detail := s.detail(t)
 
-	assert.Contains(t, detail, "1 reading stretch")
-	assert.Contains(t, detail, "another file (1)")
+	t.Run("uses the singular", func(t *testing.T) {
+		require.Contains(t, detail, "1 reading stretch")
+	})
+	t.Run("names the reason", func(t *testing.T) {
+		require.Contains(t, detail, "another file (1)")
+	})
 }

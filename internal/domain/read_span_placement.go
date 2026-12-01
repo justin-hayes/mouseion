@@ -5,8 +5,6 @@ package domain
 type ReadSpanUnplacedReason string
 
 const (
-	// ReadSpanNoLink: the span's Document digest is linked to no Book.
-	ReadSpanNoLink ReadSpanUnplacedReason = "no_link"
 	// ReadSpanAnotherFile: the analysis's content revision does not accept the
 	// span's Document digest (ADR 0149).
 	ReadSpanAnotherFile ReadSpanUnplacedReason = "another_file"
@@ -28,9 +26,10 @@ type ReadSpanUnplacedCount struct {
 	Count  int
 }
 
-// BookReadSpans is what Book detail says about a Book's Read spans: how many are
-// unplaced in its current analysis, by reason. Spans still waiting for placement
-// are not counted.
+// BookReadSpans is what Book detail says about a Book's Read spans: how many
+// have no placed piece in its current analysis, by reason, and how many wait for
+// an analysis when it has none. A span with at least one placed piece is not
+// counted.
 type BookReadSpans struct {
 	Unplaced []ReadSpanUnplacedCount
 }

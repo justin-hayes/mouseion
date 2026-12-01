@@ -127,4 +127,15 @@ func TestDevicesAsksToUpdateAPluginThatSendsNoReadSpans(t *testing.T) {
 		assert.Contains(t, page, device.Name)
 		assert.NotContains(t, page, readSpanNotice)
 	})
+
+	t.Run("absent on a revoked Device", func(t *testing.T) {
+		s := newReadSpanNoticeSetup(t)
+		device := s.addDevice(t)
+		s.recordPageVisit(t, device.ID, s.now.Add(-2*24*time.Hour), s.now.Add(-2*24*time.Hour))
+		require.NoError(t, s.store.RevokeDevice(t.Context(), s.alice.ID, device.ID, s.now))
+
+		page := s.devicesPage(t)
+		assert.Contains(t, page, device.Name)
+		assert.NotContains(t, page, readSpanNotice, "a revoked Device is never asked to update its plugin")
+	})
 }

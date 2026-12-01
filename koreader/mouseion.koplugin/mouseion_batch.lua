@@ -2,14 +2,19 @@
 -- lookups, and each document they name once with its title and authors.
 local Batch = {}
 
+--- Adds the document an event names once, with the title and authors it sent.
+local function collectDocument(documents, seen, event)
+    if not seen[event.digest] then
+        seen[event.digest] = true
+        table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
+    end
+end
+
 --- The batch for the events, oldest first.
 function Batch.build(events)
     local documents, lookups, seen = {}, {}, {}
     for _, event in ipairs(events) do
-        if not seen[event.digest] then
-            seen[event.digest] = true
-            table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
-        end
+        collectDocument(documents, seen, event)
         table.insert(lookups, {
             digest = event.digest,
             word = event.word,
@@ -50,10 +55,7 @@ end
 function Batch.buildReadSpans(events)
     local documents, spans, seen = {}, {}, {}
     for _, event in ipairs(events) do
-        if not seen[event.digest] then
-            seen[event.digest] = true
-            table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
-        end
+        collectDocument(documents, seen, event)
         table.insert(spans, {
             digest = event.digest,
             start_xpointer = event.start_xpointer,
@@ -84,10 +86,7 @@ function Batch.buildHighlights(events)
         local superseded = event.kind == "highlight_delete"
             and (lastUpsert[event.digest .. "\0" .. event.key] or 0) > index
         if not superseded then
-            if not seen[event.digest] then
-                seen[event.digest] = true
-                table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
-            end
+            collectDocument(documents, seen, event)
             if event.kind == "highlight_delete" then
                 table.insert(deletes, { digest = event.digest, key = event.key })
             else

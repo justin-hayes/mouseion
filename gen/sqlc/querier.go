@@ -35,9 +35,10 @@ type Querier interface {
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
 	// Whether the Book is the learner's Current reading in a language other than the given one.
 	BookIsCurrentReadingInOtherLanguage(ctx context.Context, arg BookIsCurrentReadingInOtherLanguageParams) (bool, error)
-	// How many of the Book's linked Read spans are unplaced in its current analysis,
-	// by reason. A span with no placement or only placements from an earlier run is
-	// pending and counts nothing.
+	// How many of the Book's linked Read spans have no placed piece in its current
+	// analysis, by reason, and how many wait for an analysis when it has none. A
+	// span with at least one placed piece in the current run is not counted, even
+	// when it also has a reason; one wholly outside the analysed text is.
 	BookReadSpans(ctx context.Context, arg BookReadSpansParams) ([]BookReadSpansRow, error)
 	// How many Reading days the Book has and the latest. A Reading day is the
 	// Berlin calendar date of the visit's start, shifted back by the Study day's
