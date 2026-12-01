@@ -684,12 +684,21 @@ func TestListCorpusSentencesCarriesNamedEntities(t *testing.T) {
 
 	got, err := store.ListCorpusSentences(ctx, owner.ID, corpusID, []int64{0, 1})
 	require.NoError(t, err)
-	assert.Equal(t, []analyzer.NamedEntity{
-		{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
-		{FirstWord: 3, LastWord: 3, Type: analyzer.NamedEntityPlace},
-	}, got[0].Entities)
-	assert.Empty(t, got[1].Entities, "a sentence with no Named entity carries none")
-	assert.Len(t, got[0].Tokens, 4, "the words stay ordinary tokens")
+
+	t.Run("the sentence carries its entity spans", func(t *testing.T) {
+		require.Equal(t, []analyzer.NamedEntity{
+			{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			{FirstWord: 3, LastWord: 3, Type: analyzer.NamedEntityPlace},
+		}, got[0].Entities)
+	})
+
+	t.Run("a sentence without entities carries none", func(t *testing.T) {
+		require.Empty(t, got[1].Entities)
+	})
+
+	t.Run("the words stay ordinary tokens", func(t *testing.T) {
+		require.Len(t, got[0].Tokens, 4)
+	})
 }
 
 func corpusIDForSource(t *testing.T, ctx context.Context, store *PostgresStore, ownerID, sourceID string) string {

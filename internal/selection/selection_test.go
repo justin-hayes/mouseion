@@ -652,13 +652,15 @@ func TestPersonEntityWordsLeaveVocabularyAndOtherEntityWordsStay(t *testing.T) {
 	}}}
 	cfg := DefaultConfig("corpus")
 
-	got, err := Project(corpus, cfg, nil)
-	require.NoError(t, err)
-	lemmas := make([]string, 0, len(got))
-	for _, candidate := range got {
-		lemmas = append(lemmas, candidate.Identity.CanonicalLemma)
-	}
-	assert.Equal(t, []string{"besuchen", "madama", "palazzo"}, lemmas)
+	t.Run("a person entity leaves its word out and other entities keep theirs", func(t *testing.T) {
+		got, err := Project(corpus, cfg, nil)
+		require.NoError(t, err)
+		lemmas := make([]string, 0, len(got))
+		for _, candidate := range got {
+			lemmas = append(lemmas, candidate.Identity.CanonicalLemma)
+		}
+		require.Equal(t, []string{"besuchen", "madama", "palazzo"}, lemmas)
+	})
 
 	t.Run("a person entity excludes a word of any part of speech", func(t *testing.T) {
 		corpus := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{
@@ -675,7 +677,7 @@ func TestPersonEntityWordsLeaveVocabularyAndOtherEntityWordsStay(t *testing.T) {
 		assert.Equal(t, "schreiben", got[0].Identity.CanonicalLemma)
 	})
 
-	t.Run("a correction does not revive a person-entity word", func(t *testing.T) {
+	t.Run("a Lemma correction restores a word inside a person entity", func(t *testing.T) {
 		corpus := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{
 			Text:   "Rosa schrieb.",
 			Tokens: []analyzer.Token{{Surface: "Rosa", CanonicalLemma: "rosa", UPOS: "NOUN", Location: analyzer.SourceLocation{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}}, tok("schrieb", "schreiben", "VERB")},
@@ -686,6 +688,24 @@ func TestPersonEntityWordsLeaveVocabularyAndOtherEntityWordsStay(t *testing.T) {
 
 		got, err := Project(corpus, cfg, []OccurrenceDecision{
 			{Occurrence: OccurrenceIdentity{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}, Lemma: "rose"},
+		})
+		require.NoError(t, err)
+		require.Len(t, got, 2)
+		assert.Equal(t, "rose", got[0].Identity.CanonicalLemma, "the correction is the learner saying it is a word")
+		assert.Equal(t, "schreiben", got[1].Identity.CanonicalLemma)
+	})
+
+	t.Run("an exclusion inside a person entity keeps the word out", func(t *testing.T) {
+		corpus := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{
+			Text:   "Rosa schrieb.",
+			Tokens: []analyzer.Token{{Surface: "Rosa", CanonicalLemma: "rosa", UPOS: "NOUN", Location: analyzer.SourceLocation{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}}, tok("schrieb", "schreiben", "VERB")},
+			Entities: []analyzer.NamedEntity{
+				{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			},
+		}}}
+
+		got, err := Project(corpus, cfg, []OccurrenceDecision{
+			{Occurrence: OccurrenceIdentity{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}, Excluded: true},
 		})
 		require.NoError(t, err)
 		require.Len(t, got, 1)

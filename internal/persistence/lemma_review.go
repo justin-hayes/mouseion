@@ -12,7 +12,10 @@ import (
 )
 
 // listEligibleLemmaReviewRows fetches candidate occurrences and keeps only
-// those selection counts as vocabulary (ADR 0087).
+// those selection counts as vocabulary (ADR 0087). A word inside a person
+// entity stays listed: it is not vocabulary evidence, but it must remain
+// correctable so the learner can restore it with a Lemma correction (ADR 0148
+// decision 5).
 func listEligibleLemmaReviewRows(ctx context.Context, q *sqlcgen.Queries, owner, bookID, surface string) ([]sqlcgen.ListLemmaReviewOccurrencesRow, error) {
 	rows, err := q.ListLemmaReviewOccurrences(ctx, sqlcgen.ListLemmaReviewOccurrencesParams{Owner: owner, Book: bookID, Surface: surface})
 	if err != nil {
@@ -59,7 +62,8 @@ func listLemmaReviewOccurrences(ctx context.Context, q *sqlcgen.Queries, owner, 
 // lemma in the current completed analysis of every Book in the owner's My
 // Books of the language, with each occurrence's learner decision
 // applied. Selection decides which occurrences count as vocabulary, as in a
-// Book's own review.
+// Book's own review. A word inside a person entity is still listed so it stays
+// correctable; only a correction makes it count (ADR 0148 decision 5).
 func (s *PostgresStore) ListCorpusLemmaReviewOccurrences(ctx context.Context, owner, language, surface, lemma string) ([]domain.LemmaReviewOccurrence, error) {
 	rows, err := s.queries().ListCorpusLemmaReviewOccurrences(ctx, sqlcgen.ListCorpusLemmaReviewOccurrencesParams{Owner: owner, Language: language, Surface: surface, Lemma: lemma})
 	if err != nil {
@@ -195,7 +199,9 @@ func putLemmaDecisionTx(ctx context.Context, q *sqlcgen.Queries, decision domain
 
 // validateLemmaDecision rereads the occurrence and its current correction under
 // the caller's locks, and reports whether applying decision would change stored
-// correction state.
+// correction state. A person-entity word passes OccurrenceEligible just like any
+// other, so the learner can correct it and restore it to vocabulary (ADR 0148
+// decision 5).
 func validateLemmaDecision(ctx context.Context, q *sqlcgen.Queries, decision domain.LemmaReviewDecision) (bool, pgtype.Text, error) {
 	occurrence := decision.Occurrence
 	evidence, err := q.GetCurrentAnalysisOccurrenceEvidence(ctx, sqlcgen.GetCurrentAnalysisOccurrenceEvidenceParams{

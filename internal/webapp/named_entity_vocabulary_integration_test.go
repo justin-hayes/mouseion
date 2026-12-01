@@ -9,6 +9,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -96,10 +97,31 @@ func TestPersonEntityWordsLeaveTheBooksVocabulary(t *testing.T) {
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"besuchen", "madama", "palazzo"}, lemmas, "the person name leaves the Book's vocabulary; the place name stays")
 
-	response := getAs(t, s.h, bookDetailURL(fixture.book.ID), s.aliceCookies)
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-	page := response.Body.String()
-	assert.Empty(t, wordRow(page, "rosa"), "the person name is not a word of the Book")
-	assert.NotEmpty(t, wordRow(page, "palazzo"), "the place name's word stays")
-	assert.Contains(t, page, "term=besuchen", "the verb stays")
+	t.Run("the word list leaves the person name out", func(t *testing.T) {
+		response := getAs(t, s.h, bookDetailURL(fixture.book.ID), s.aliceCookies)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		page := response.Body.String()
+		assert.Empty(t, wordRow(page, "rosa"), "the person name is not a word of the Book")
+		assert.NotEmpty(t, wordRow(page, "palazzo"), "the place name's word stays")
+		assert.Contains(t, page, "term=besuchen", "the verb stays")
+	})
+
+	t.Run("a Lemma correction restores the word", func(t *testing.T) {
+		occurrences, listErr := s.store.ListLemmaReviewOccurrences(ctx, s.alice.ID, fixture.book.ID, "Rosa")
+		require.NoError(t, listErr)
+		require.Len(t, occurrences, 1, "the person-entity word remains correctable")
+
+		require.NoError(t, s.store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{
+			Occurrence:           occurrences[0],
+			CanonicalLemma:       "rose",
+			NormalizationProfile: "german-standard-post-1996",
+			NormalizationVersion: "10",
+		}}))
+
+		response := getAs(t, s.h, bookDetailURL(fixture.book.ID), s.aliceCookies)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		page := response.Body.String()
+		assert.NotEmpty(t, wordRow(page, "rose"), "the correction makes the word vocabulary evidence")
+		assert.Empty(t, wordRow(page, "rosa"), "the analyzer's person-name identity is gone")
+	})
 }

@@ -278,21 +278,22 @@ func aggregateTokens(corpus analyzer.Result, cfg SelectionConfig, decisions map[
 // a correction names the occurrence. A sentence overlapping a label is never
 // study or card context, so its other eligible tokens still count but supply no
 // sentence reference. A word inside a person entity is not vocabulary evidence
-// whatever its part of speech (ADR 0148). Analyzer boundaries are never altered.
+// whatever its part of speech, unless a learner Lemma correction names it: the
+// correction is the learner saying it is a word (ADR 0148). Words inside place,
+// organisation and other entities stay vocabulary evidence. Analyzer boundaries
+// are never altered.
 func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.Sentence, language string, cfg SelectionConfig, decisions map[wordPosition]OccurrenceDecision) {
 	studyContext := !cfg.Structure.OverlapsSpeakerLabel(sentence.Location.SourceDocumentID, sentence.Location.StartOffset, sentence.Location.EndOffset)
 	for ti, token := range sentence.Tokens {
 		if cfg.Structure.OverlapsSpeakerLabel(token.Location.SourceDocumentID, token.Location.StartOffset, token.Location.EndOffset) {
 			continue
 		}
-		// A person name is not vocabulary evidence whatever its part of speech;
-		// words inside place, organisation and other entities stay (ADR 0148).
-		if insidePersonEntity(sentence.Entities, ti) {
-			continue
-		}
 		var decision *OccurrenceDecision
 		if learner, ok := decisions[wordPosition{si, ti}]; ok {
 			decision = &learner
+		}
+		if insidePersonEntity(sentence.Entities, ti) && !correctionNamesOccurrence(decision, token) {
+			continue
 		}
 		id, counts := Effective(cfg, language, OccurrenceFact{Lemma: token.CanonicalLemma, UPOS: token.UPOS, Dependency: token.Dependency, LexicalDiscriminator: token.LexicalDiscriminator}, decision)
 		if !counts {
@@ -309,6 +310,17 @@ func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.S
 			a.refs = append(a.refs, SentenceReference{si, sentence.Text, token.Location})
 		}
 	}
+}
+
+// correctionNamesOccurrence reports whether the decision is a learner Lemma
+// correction: it changes the analyzed lemma and is not an exclusion. Such a
+// correction makes the occurrence vocabulary evidence even inside a person
+// entity. An analysis-time keep (the same lemma) is not a correction.
+func correctionNamesOccurrence(decision *OccurrenceDecision, token analyzer.Token) bool {
+	if decision == nil || decision.Excluded {
+		return false
+	}
+	return strings.TrimSpace(decision.Lemma) != "" && strings.TrimSpace(decision.Lemma) != strings.TrimSpace(token.CanonicalLemma)
 }
 
 // insidePersonEntity reports whether the token at ordinal lies inside a person
