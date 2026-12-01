@@ -13,6 +13,7 @@ import (
 // screen is the only route to a correction, so its page and actions are unknown
 // routes.
 func TestLemmaReviewRoutesAreNotFound(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	path := "/reading/books/" + fixtures.BookID
 	form := url.Values{"csrf_token": {csrf}, "stage": {"preview"}, "form": {"Weg"}}

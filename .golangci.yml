@@ -258,11 +258,11 @@ linters:
         linters:
           - thelper
         source: 'Run: func\(t \*testing\.T, h Harness\) \{'
-      # An integration test runs in parallel with the others (each has its own
-      # database) while its subtests often walk one shared harness in order, so
-      # they must stay sequential. tparallel's defer-versus-t.Cleanup check
-      # still applies.
-      - path: _integration_test\.go
+      # An integration test (and an internal/webapp test) runs in parallel with
+      # the others, each with its own database or fixture store, while its
+      # subtests often walk one shared harness in order, so they must stay
+      # sequential. tparallel's defer-versus-t.Cleanup check still applies.
+      - path: (_integration_test\.go|^internal/webapp/.*_test\.go)$
         linters:
           - tparallel
         text: "subtests should call t.Parallel"

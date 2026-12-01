@@ -154,16 +154,16 @@ build tag is not analysed.
   "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1`, the same switch a developer uses to reproduce
   a race failure locally.
-- **Parallel integration tests** — every top-level test in an integration
-  file (`internal/webapp`, `internal/persistence`, `internal/analysis`, and
-  `internal/calibrepush`) calls `t.Parallel()`; its subtests may
-  still walk one shared harness in order. A test that changes process-wide
-  state stays sequential and says why in a `// Not parallel:` comment as its
-  first line. That covers `t.Setenv`, `http.DefaultTransport`, `log.SetOutput`,
-  `cardpolicy.OverrideStudyForTest`, and wall-clock budget assertions that
-  concurrent tests would distort. The web handler takes `MOUSEION_SECRET` in
-  `Services.Secret` rather than reading the environment, so tests need no
-  `t.Setenv` for it.
+- **Parallel tests** — every top-level test in an integration file
+  (`internal/webapp`, `internal/persistence`, `internal/analysis`, and
+  `internal/calibrepush`) and in any `internal/webapp` test file calls
+  `t.Parallel()`; its subtests may still walk one shared harness in order. A
+  test that changes process-wide state stays sequential and says why in a
+  `// Not parallel:` comment as its first line. That covers `t.Setenv`,
+  `http.DefaultTransport`, `log.SetOutput`, `cardpolicy.OverrideStudyForTest`,
+  and wall-clock budget assertions that concurrent tests would distort. The web
+  handler takes `MOUSEION_SECRET` in `Services.Secret` rather than reading the
+  environment, so tests need no `t.Setenv` for it.
 - **Targeted runs** — `make test-go PACKAGES='./internal/webapp ./internal/foo'`
   or `make test-go-integration PACKAGES='./internal/persistence'`. Both put Go
   build temporary files in a per-run directory under `.tmp/go-test`. If a

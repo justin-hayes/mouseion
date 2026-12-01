@@ -24,6 +24,7 @@ func zumSentence(multiwords ...domain.SentenceStudyMultiwordToken) domain.Senten
 }
 
 func TestSentenceStudyLineShowsAMultiwordTokenOnceWithItsWords(t *testing.T) {
+	t.Parallel()
 	line := alignSentenceStudy(zumSentence(domain.SentenceStudyMultiwordToken{FirstWord: 2, LastWord: 3, WrittenForm: "zum", StartOffset: 8, EndOffset: 11}))
 
 	require.False(t, line.WholeLineFallback)
@@ -44,6 +45,7 @@ func TestSentenceStudyLineShowsAMultiwordTokenOnceWithItsWords(t *testing.T) {
 }
 
 func TestSentenceStudyLineWithoutMultiwordTokensDegradesSharedSpansAsBefore(t *testing.T) {
+	t.Parallel()
 	line := alignSentenceStudy(zumSentence())
 
 	assert.True(t, line.Degraded)
@@ -51,6 +53,7 @@ func TestSentenceStudyLineWithoutMultiwordTokensDegradesSharedSpansAsBefore(t *t
 }
 
 func TestSentenceStudyLineIgnoresAMultiwordTokenThatDoesNotMatchTheSource(t *testing.T) {
+	t.Parallel()
 	line := alignSentenceStudy(zumSentence(domain.SentenceStudyMultiwordToken{FirstWord: 2, LastWord: 3, WrittenForm: "zur", StartOffset: 8, EndOffset: 11}))
 
 	assert.True(t, line.Degraded)

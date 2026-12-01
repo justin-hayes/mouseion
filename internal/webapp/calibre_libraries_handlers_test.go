@@ -55,6 +55,7 @@ func calibreFixtureSession(t *testing.T, store auth.CalibreLibraryStore) (http.H
 }
 
 func TestCalibreLibraryAddShowsTheCredentialOnceAndNeverRedirects(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf := calibreFixtureSession(t, fixtures.NewCalibreLibraryStore())
 	empty := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
 	assert.Contains(t, empty.Body.String(), "No Calibre libraries yet")
@@ -82,6 +83,7 @@ func TestCalibreLibraryAddShowsTheCredentialOnceAndNeverRedirects(t *testing.T) 
 }
 
 func TestCalibreLibraryAddRefusesBadInput(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf := calibreFixtureSession(t, fixtures.NewCalibreLibraryStore())
 	for name, token := range map[string]string{"missing": "", "wrong": "wrong"} {
 		response := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {token}, "name": {"Refused"}}, cookies)
@@ -97,6 +99,7 @@ func TestCalibreLibraryAddRefusesBadInput(t *testing.T) {
 }
 
 func TestCalibreLibraryStoreFailuresAreServerErrors(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		store  *failingCalibreStore
 		method string
@@ -122,6 +125,7 @@ func TestCalibreLibraryStoreFailuresAreServerErrors(t *testing.T) {
 }
 
 func TestCalibreLibraryRevokeRedirectsWithNoticeAndRefusesARepeat(t *testing.T) {
+	t.Parallel()
 	store := fixtures.NewCalibreLibraryStore()
 	h, cookies, csrf := calibreFixtureSession(t, store)
 	added := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {csrf}, "name": {"Shelf"}}, cookies)
@@ -142,6 +146,7 @@ func TestCalibreLibraryRevokeRedirectsWithNoticeAndRefusesARepeat(t *testing.T) 
 }
 
 func TestCalibreLibraryRevokeStoreFailureIsAServerError(t *testing.T) {
+	t.Parallel()
 	store := &failingCalibreStore{CalibreLibraryStore: fixtures.NewCalibreLibraryStore(), failRevoke: true}
 	h, cookies, csrf := calibreFixtureSession(t, store)
 	response := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries/any/revoke", url.Values{"csrf_token": {csrf}}, cookies)

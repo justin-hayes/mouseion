@@ -92,6 +92,7 @@ func renderCard(t *testing.T, language string, view *studyCardView, notices []st
 }
 
 func TestSourceCardMarksCitedSensesWhenThePinMatches(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("grc", true))
 	passage := domain.StudyPassage{Text: "He halted his chariot.", Citation: "1.2.17", TranslationPin: brownsonPin}
 	view := newStudyCardView("grc", greekCard(cardLSJPinOne, passage), true)
@@ -114,6 +115,7 @@ func TestSourceCardMarksCitedSensesWhenThePinMatches(t *testing.T) {
 }
 
 func TestSourceCardShowsTheOutlineWithoutMarksWhenThePinDiffers(t *testing.T) {
+	t.Parallel()
 	card := greekCard("lsj-card-old", domain.StudyPassage{})
 	view := newStudyCardView("grc", card, true)
 	attachSourceEvidence(t.Context(), lsjCardLexicon{pin: cardLSJPinOne}, "grc", card, view)
@@ -125,6 +127,7 @@ func TestSourceCardShowsTheOutlineWithoutMarksWhenThePinDiffers(t *testing.T) {
 }
 
 func TestSourceCardHasNoPassageSectionWithoutAPassage(t *testing.T) {
+	t.Parallel()
 	card := greekCard(cardLSJPinOne, domain.StudyPassage{})
 	view := newStudyCardView("grc", card, true)
 	attachSourceEvidence(t.Context(), lsjCardLexicon{pin: cardLSJPinOne}, "grc", card, view)
@@ -136,6 +139,7 @@ func TestSourceCardHasNoPassageSectionWithoutAPassage(t *testing.T) {
 }
 
 func TestSourceCardOmitsAnEntryNoLongerInTheIndex(t *testing.T) {
+	t.Parallel()
 	card := greekCard(cardLSJPinOne, domain.StudyPassage{})
 	card.Progress.CanonicalLemma = "other"
 	view := newStudyCardView("grc", card, true)
@@ -147,6 +151,7 @@ func TestSourceCardOmitsAnEntryNoLongerInTheIndex(t *testing.T) {
 }
 
 func TestSourceCardOmitsACitedEntryTheLemmaNoLongerResolvesTo(t *testing.T) {
+	t.Parallel()
 	card := greekCard(cardLSJPinOne, domain.StudyPassage{})
 	card.Progress.LearnedCitations.EntryIDs = []string{"lsj-gone"}
 	view := newStudyCardView("grc", card, true)
@@ -155,6 +160,7 @@ func TestSourceCardOmitsACitedEntryTheLemmaNoLongerResolvesTo(t *testing.T) {
 }
 
 func TestSourceCardSkipsAWithheldPassageWhoseTranslationIsNotListed(t *testing.T) {
+	t.Parallel()
 	passage := domain.StudyPassage{Text: "He halted.", Citation: "1.2.17", TranslationPin: "sha256:" + "00000000000000000000000000000000000000000000000000000000000000bb"}
 	card := greekCard(cardLSJPinOne, passage)
 	view := newStudyCardView("grc", card, true)
@@ -165,6 +171,7 @@ func TestSourceCardSkipsAWithheldPassageWhoseTranslationIsNotListed(t *testing.T
 }
 
 func TestSourceCardLabelsStackedLatinEntriesWithTheirNumber(t *testing.T) {
+	t.Parallel()
 	cited := domain.StudyCitations{SenseIDs: []string{"n2.s1"}, EntryIDs: []string{"n2"}, DictionaryPin: "ls-pin"}
 	card := domain.StudyCard{
 		Progress: domain.StudyProgress{StudyItem: domain.StudyItem{Language: "la", CanonicalLemma: "ager", UPOS: "NOUN"}, LearnedMeaning: "territory", LearnedCitations: cited},
@@ -182,6 +189,7 @@ func TestSourceCardLabelsStackedLatinEntriesWithTheirNumber(t *testing.T) {
 }
 
 func TestModernCardHasNoSourceSections(t *testing.T) {
+	t.Parallel()
 	card := domain.StudyCard{
 		Progress: domain.StudyProgress{StudyItem: domain.StudyItem{Language: "de", CanonicalLemma: "tisch", UPOS: "NOUN"}, LearnedMeaning: "table"},
 		Material: domain.StudyMaterial{Sentence: "Der Tisch.", TargetWord: "Tisch", SentenceTranslation: "The table."},
@@ -196,6 +204,7 @@ func TestModernCardHasNoSourceSections(t *testing.T) {
 }
 
 func TestSourceCardWithoutADictionaryShowsNoOutline(t *testing.T) {
+	t.Parallel()
 	card := greekCard(cardLSJPinOne, domain.StudyPassage{})
 	view := newStudyCardView("grc", card, true)
 	attachSourceEvidence(t.Context(), nil, "grc", card, view)
@@ -214,6 +223,7 @@ func (sharedSenseLexicon) LookupLatinLS(context.Context, string) ([]enrichment.L
 }
 
 func TestSourceCardMarksTheSenseOnlyInTheCitedHomograph(t *testing.T) {
+	t.Parallel()
 	cited := domain.StudyCitations{SenseIDs: []string{"s1"}, EntryIDs: []string{"n2"}, DictionaryPin: "ls-pin"}
 	card := domain.StudyCard{
 		Progress: domain.StudyProgress{StudyItem: domain.StudyItem{Language: "la", CanonicalLemma: "sum", UPOS: "VERB"}, LearnedMeaning: "be", LearnedCitations: cited},
@@ -238,6 +248,7 @@ func TestSourceCardMarksTheSenseOnlyInTheCitedHomograph(t *testing.T) {
 }
 
 func TestSourceCardKeepsTheDictionaryPinWhenTheCitedEntryIsGone(t *testing.T) {
+	t.Parallel()
 	card := greekCard(cardLSJPinOne, domain.StudyPassage{})
 	card.Progress.LearnedCitations.EntryIDs = []string{"lsj-gone"}
 	view := newStudyCardView("grc", card, true)
@@ -247,6 +258,7 @@ func TestSourceCardKeepsTheDictionaryPinWhenTheCitedEntryIsGone(t *testing.T) {
 }
 
 func TestSourceCardShowsEachCitedGreekHomographSeparatelyWithItsLabel(t *testing.T) {
+	t.Parallel()
 	cited := domain.StudyCitations{SenseIDs: []string{"s0", "s0"}, EntryIDs: []string{"n1", "n2"}, DictionaryPin: cardLSJPinOne}
 	card := domain.StudyCard{
 		Progress: domain.StudyProgress{StudyItem: domain.StudyItem{Language: "grc", CanonicalLemma: "λέγω", UPOS: "VERB"}, LearnedMeaning: "say", LearnedCitations: cited},

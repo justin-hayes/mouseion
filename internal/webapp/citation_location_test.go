@@ -22,6 +22,7 @@ func concordanceBody(t *testing.T, occurrence domain.ConcordanceResultOccurrence
 }
 
 func TestConcordanceLineShowsAClassicalOccurrencesCitation(t *testing.T) {
+	t.Parallel()
 	occurrence := domain.ConcordanceResultOccurrence{
 		BookID: "book-1", BookTitle: "Anabasis 3", SentenceText: "λέγει ὅτι.", Surface: "ὅτι",
 		SentenceStartOffset: 0, SentenceEndOffset: 10, ChapterTitle: "Book 3", SentenceOrdinal: 4,
@@ -39,6 +40,7 @@ func TestConcordanceLineShowsAClassicalOccurrencesCitation(t *testing.T) {
 }
 
 func TestSentenceStudyShowsAClassicalSentencesCitation(t *testing.T) {
+	t.Parallel()
 	render := func(t *testing.T, citations []string) string {
 		t.Helper()
 		study := domain.SentenceStudy{
@@ -60,6 +62,7 @@ func TestSentenceStudyShowsAClassicalSentencesCitation(t *testing.T) {
 }
 
 func TestOneCitationRenderingServesEverySurface(t *testing.T) {
+	t.Parallel()
 	citations := []string{"1.2.17", "1.2.18", "1.2.20"}
 	want := "1.2.17–18, 1.2.20"
 	occurrence := domain.ConcordanceResultOccurrence{BookID: "b", BookTitle: "T", SentenceText: "x", Surface: "x", SentenceEndOffset: 1, Citations: citations}

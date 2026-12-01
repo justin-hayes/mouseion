@@ -45,6 +45,7 @@ func structureUpdateCandidate() domain.SourceStructureUpdateCandidate {
 }
 
 func TestReadingChooserOffersAConfirmedSourceStructureUpdate(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
@@ -73,6 +74,7 @@ func TestReadingChooserOffersAConfirmedSourceStructureUpdate(t *testing.T) {
 }
 
 func TestCurrentReadingCanAdoptSourceStructureWithoutLosingEvidence(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
@@ -86,6 +88,7 @@ func TestCurrentReadingCanAdoptSourceStructureWithoutLosingEvidence(t *testing.T
 }
 
 func TestSourceStructureUpdateConfirmationSubmitsTheCheckedOffer(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
@@ -111,6 +114,7 @@ func TestSourceStructureUpdateConfirmationSubmitsTheCheckedOffer(t *testing.T) {
 }
 
 func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name    string
 		err     error
@@ -143,6 +147,7 @@ func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
 
 //nolint:dupl // mirrors the Analysis update refusal contract with its own route and copy
 func TestSourceStructureUpdateConfirmationWithoutASeamSubmitsNothing(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 
@@ -162,6 +167,7 @@ func TestSourceStructureUpdateConfirmationWithoutASeamSubmitsNothing(t *testing.
 }
 
 func TestSourceStructureAnnotationSkipsBooksWithoutAcquiredSources(t *testing.T) {
+	t.Parallel()
 	handler := &Handler{}
 	handler.annotateSourceStructureUpdates(context.Background(), "owner", []domain.MyBook{{}})
 	handler.services.SourceStructures = &fakeSourceStructures{}
@@ -172,6 +178,7 @@ func TestSourceStructureAnnotationSkipsBooksWithoutAcquiredSources(t *testing.T)
 }
 
 func TestSourceStructureUpdateDecisionsText(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name                    string
 		corrections, exclusions int
@@ -189,6 +196,7 @@ func TestSourceStructureUpdateDecisionsText(t *testing.T) {
 }
 
 func TestMyBookSourceStructureUpdateNeedsAToReadCheckedOffer(t *testing.T) {
+	t.Parallel()
 	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{}))
 	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{Disposition: domain.BookDispositionInbox, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{}}}))
 	book := domain.MyBook{Disposition: domain.BookDispositionToRead, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{SnapshotID: "snapshot"}}}
@@ -197,6 +205,7 @@ func TestMyBookSourceStructureUpdateNeedsAToReadCheckedOffer(t *testing.T) {
 }
 
 func TestSourceStructureUpdateCandidateLookupFailureOffersNothing(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)

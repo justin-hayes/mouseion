@@ -15,6 +15,7 @@ import (
 )
 
 func TestAuthenticatedShellLazilyDefaultsWithoutWritingStoredLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, ""))
 
@@ -56,6 +57,7 @@ func prefixedMyBooksRedirect(path string, response *httptest.ResponseRecorder) (
 }
 
 func TestRequestNamingTheActiveLanguageIsNotStale(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
 	response := getAs(t, h, "/it/reading", cookies)
@@ -64,6 +66,7 @@ func TestRequestNamingTheActiveLanguageIsNotStale(t *testing.T) {
 }
 
 func TestRenderedFormsCarryTheBareCSRFToken(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	body := getAs(t, h, "/de/reading", cookies).Body.String()
 	assert.Contains(t, body, `name="csrf_token" value="`+csrf+`"`)
@@ -72,6 +75,7 @@ func TestRenderedFormsCarryTheBareCSRFToken(t *testing.T) {
 // The URL, or the Book a Book-addressed action names, is the language
 // (ADR 0131): the Last study language never refuses a submission.
 func TestSubmissionsIgnoreTheLastStudyLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
 
@@ -94,12 +98,14 @@ func TestSubmissionsIgnoreTheLastStudyLanguage(t *testing.T) {
 }
 
 func TestForgedCSRFTokenIsRefused(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	forged := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {"forged"}}, cookies)
 	assert.Equal(t, http.StatusForbidden, forged.Code)
 }
 
 func TestSupportedConcordanceAndBrowseURLsCarryLanguage(t *testing.T) {
+	t.Parallel()
 	lookup := domain.ConcordanceLookup{Language: "de", Term: "haus", Match: domain.ConcordanceMatchLemma, UPOS: "NOUN"}
 	assert.Equal(t, "/de/corpus/concordance?as=lemma&page=2&term=haus&upos=NOUN", vocabularyConcordancePageURL(2, lookup))
 	assert.Equal(t, "/de/corpus/concordance?as=lemma&page=1&term=haus&upos=NOUN", vocabularyConcordanceURL("de", "haus", "NOUN"))

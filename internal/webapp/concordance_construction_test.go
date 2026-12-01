@@ -40,6 +40,7 @@ func parseConstructionTestRequest(t *testing.T, values url.Values) concordanceRe
 }
 
 func TestConcordanceConstructionRequestParsesTheOrigin(t *testing.T) {
+	t.Parallel()
 	request := parseConstructionTestRequest(t, constructionTestQuery(map[string]string{"subtype": "genitive"}))
 	assert.Equal(t, domain.ConcordanceMatchConstruction, request.lookup.Match)
 	assert.Equal(t, "genitive", request.lookup.Subtype)
@@ -49,6 +50,7 @@ func TestConcordanceConstructionRequestParsesTheOrigin(t *testing.T) {
 }
 
 func TestConcordanceConstructionRequestDropsAMalformedOrigin(t *testing.T) {
+	t.Parallel()
 	for name, overrides := range map[string]map[string]string{
 		"missing run":      {"from_run": ""},
 		"missing sentence": {"from_sentence": ""},
@@ -64,6 +66,7 @@ func TestConcordanceConstructionRequestDropsAMalformedOrigin(t *testing.T) {
 }
 
 func TestConcordanceConstructionRejectionsSendTheSafeRestart(t *testing.T) {
+	t.Parallel()
 	reject := func(t *testing.T, overrides map[string]string, language string) {
 		t.Helper()
 		request := parseConstructionTestRequest(t, constructionTestQuery(overrides))
@@ -102,12 +105,14 @@ func TestConcordanceConstructionRejectionsSendTheSafeRestart(t *testing.T) {
 }
 
 func TestConcordanceLemmaAndFormRequestsIgnoreConstructionParameters(t *testing.T) {
+	t.Parallel()
 	request := parseConstructionTestRequest(t, url.Values{"as": {"form"}, "term": {"haus"}, "subtype": {"genitive"}, "from_run": {constructionTestRun}})
 	_, _, rejected := concordanceRequestRejection(request, request.lookup, "de")
 	assert.False(t, rejected)
 }
 
 func TestConcordanceConstructionURLsCarryTheOriginAndKeepThePriorityOnRestart(t *testing.T) {
+	t.Parallel()
 	lookup := domain.ConcordanceLookup{
 		Language: "grc", Term: "genitive_absolute", Match: domain.ConcordanceMatchConstruction, Subtype: "",
 		Priority: constructionTestBook, Revision: "rev-1", Page: 2,
@@ -141,6 +146,7 @@ func parseURL(t *testing.T, raw string) url.Values {
 }
 
 func TestSafeConcordanceReturnURLKeepsAConstructionLookup(t *testing.T) {
+	t.Parallel()
 	query := constructionTestQuery(map[string]string{"term": "articular_infinitive", "subtype": "genitive", "page": "2", "focus": "occurrence-b-1-2"})
 	valid := "/grc/corpus/concordance?" + query.Encode() + "#occurrence-b-1-2"
 	assert.Equal(t, valid, safeConcordanceReturnURL(valid, "grc"))
@@ -206,6 +212,7 @@ func renderParallels(t *testing.T, lookup domain.ConcordanceLookup, result domai
 }
 
 func TestConcordanceParallelsPageHeadsEachTierOnceAndReusesTheExtract(t *testing.T) {
+	t.Parallel()
 	lookup, result := fixtureParallels(t, "genitive_absolute", "")
 	body := renderParallels(t, lookup, result)
 	tiers := regexp.MustCompile(`<h3 class="concordance-tier" id="concordance-tier-([a-z_]+)">([^<]+)</h3>`).FindAllStringSubmatch(body, -1)
@@ -222,6 +229,7 @@ func TestConcordanceParallelsPageHeadsEachTierOnceAndReusesTheExtract(t *testing
 }
 
 func TestConcordanceParallelsStudyLinkFocusesTheConstruction(t *testing.T) {
+	t.Parallel()
 	lookup, result := fixtureParallels(t, "genitive_absolute", "")
 	study := vocabularySentenceStudyURL(result.Occurrences[0], concordanceAppliedLookup(lookup, result), browseOrigin{})
 	parsed, err := url.Parse(study)
@@ -233,6 +241,7 @@ func TestConcordanceParallelsStudyLinkFocusesTheConstruction(t *testing.T) {
 }
 
 func TestConcordanceParallelsWidenLinkDropsOnlyTheSubtype(t *testing.T) {
+	t.Parallel()
 	lookup, result := fixtureParallels(t, "indirect_statement", "infinitive")
 	body := renderParallels(t, lookup, result)
 	assert.Contains(t, body, "Parallels of Indirect statement (infinitive)")
@@ -245,12 +254,14 @@ func TestConcordanceParallelsWidenLinkDropsOnlyTheSubtype(t *testing.T) {
 }
 
 func TestConcordanceParallelsEmptyResultIsACorpusResult(t *testing.T) {
+	t.Parallel()
 	lookup, result := fixtureParallels(t, "result", "")
 	assert.Empty(t, result.Occurrences)
 	assert.Contains(t, renderParallels(t, lookup, result), "No other analyzed occurrences of Result clause in your grc Books. This is a corpus result, not a lookup failure.")
 }
 
 func TestConcordanceTierGroupsKeepTheOrderOfOnePage(t *testing.T) {
+	t.Parallel()
 	occurrence := func(tier string) domain.ConcordanceResultOccurrence {
 		return domain.ConcordanceResultOccurrence{Tier: tier}
 	}
@@ -265,10 +276,12 @@ func TestConcordanceTierGroupsKeepTheOrderOfOnePage(t *testing.T) {
 }
 
 func TestConcordanceOriginStudyURLNeedsAnOrigin(t *testing.T) {
+	t.Parallel()
 	assert.Empty(t, concordanceOriginStudyURL(domain.ConcordanceLookup{Term: "purpose"}, domain.ConcordanceResult{}))
 }
 
 func TestSentenceStudyFocusesOnlyTheEntryWhoseAnchorIsTheTarget(t *testing.T) {
+	t.Parallel()
 	study := fixtures.NewStore()
 	got, err := study.GetVocabularySentenceStudy(t.Context(), fixtures.OwnerID, fixtures.SyntaxBookID, fixtures.SyntaxRunID, "corpus", fixtures.SyntaxUnitID, 0, 2, "ἄνδρας")
 	require.NoError(t, err)
@@ -296,6 +309,7 @@ func TestSentenceStudyFocusesOnlyTheEntryWhoseAnchorIsTheTarget(t *testing.T) {
 }
 
 func TestConcordanceConstructionRequestParsesTheLemmaFilter(t *testing.T) {
+	t.Parallel()
 	request := parseConstructionTestRequest(t, constructionTestQuery(map[string]string{"lemma": " λέγω ", "from_lemma": "ὅτι"}))
 	assert.Equal(t, "λέγω", request.lookup.Lemma)
 	assert.Equal(t, "ὅτι", request.lookup.OriginLemma)
@@ -308,6 +322,7 @@ func TestConcordanceConstructionRequestParsesTheLemmaFilter(t *testing.T) {
 }
 
 func TestConcordanceConstructionURLsCarryTheLemmaFilter(t *testing.T) {
+	t.Parallel()
 	lookup := domain.ConcordanceLookup{
 		Language: "grc", Term: "genitive_absolute", Match: domain.ConcordanceMatchConstruction, Subtype: "",
 		Priority: constructionTestBook, Revision: "rev-1", Lemma: "λέγω", OriginLemma: "ὅτι",
@@ -335,6 +350,7 @@ func TestConcordanceConstructionURLsCarryTheLemmaFilter(t *testing.T) {
 }
 
 func TestSafeConcordanceReturnURLKeepsTheLemmaFilterOnlyForAConstructionLookup(t *testing.T) {
+	t.Parallel()
 	query := constructionTestQuery(map[string]string{"lemma": "λέγω", "from_lemma": "ὅτι", "page": "2"})
 	query.Set("focus", "occurrence-b-1-2")
 	valid := "/grc/corpus/concordance?" + query.Encode() + "#occurrence-b-1-2"
@@ -356,6 +372,7 @@ func fixtureParallelsWithLemma(t *testing.T, lemma string) (domain.ConcordanceLo
 }
 
 func TestConcordanceParallelsOffersOnlyWithTheOriginLemma(t *testing.T) {
+	t.Parallel()
 	lookup, result := fixtureParallelsWithLemma(t, "")
 	body := renderParallels(t, lookup, result)
 	assert.Contains(t, body, `id="concordance-parallels-only-with"`)
@@ -369,6 +386,7 @@ func TestConcordanceParallelsOffersOnlyWithTheOriginLemma(t *testing.T) {
 }
 
 func TestConcordanceParallelsFilteredByLemmaOffersAll(t *testing.T) {
+	t.Parallel()
 	lookup, result := fixtureParallelsWithLemma(t, "ἄνδρασ")
 	body := renderParallels(t, lookup, result)
 	assert.Equal(t, 3, strings.Count(body, `<li class="concordance-result">`), "rows with another lemma are left out")
@@ -383,6 +401,7 @@ func TestConcordanceParallelsFilteredByLemmaOffersAll(t *testing.T) {
 }
 
 func TestConcordanceParallelsWithSubtypeAndLemmaKeepsDistinctNames(t *testing.T) {
+	t.Parallel()
 	lookup := domain.ConcordanceLookup{
 		Language: "grc", Term: "indirect_statement", Subtype: "infinitive", Match: domain.ConcordanceMatchConstruction, Page: 1,
 		Priority: fixtures.SyntaxBookID, Lemma: "λέγει", OriginLemma: "λέγει",
@@ -402,6 +421,7 @@ func visibleText(markup string) string {
 }
 
 func TestConcordanceUnsearchedBooksLineWording(t *testing.T) {
+	t.Parallel()
 	render := func(books ...domain.ConcordanceUnsearchedBook) string {
 		var out strings.Builder
 		require.NoError(t, concordanceUnsearchedBooksLine(books).Render(t.Context(), &out))
@@ -434,6 +454,7 @@ func TestConcordanceUnsearchedBooksLineWording(t *testing.T) {
 }
 
 func TestConcordanceParallelsPageNamesUnsearchedBooksOnceEvenWithNoResults(t *testing.T) {
+	t.Parallel()
 	lookup, result := fixtureParallels(t, "result", "")
 	assert.Empty(t, result.Occurrences)
 	body := renderParallels(t, lookup, result)
@@ -445,6 +466,7 @@ func TestConcordanceParallelsPageNamesUnsearchedBooksOnceEvenWithNoResults(t *te
 }
 
 func TestSentenceStudyParallelsLinkCarriesTheAnchorsEffectiveLemma(t *testing.T) {
+	t.Parallel()
 	study, err := fixtures.NewStore().GetVocabularySentenceStudy(t.Context(), fixtures.OwnerID, fixtures.SyntaxBookID, fixtures.SyntaxRunID, "corpus", fixtures.SyntaxUnitID, 0, 2, "ἄνδρας")
 	require.NoError(t, err)
 	entries := sentenceStudyConstructionEntries(study)
