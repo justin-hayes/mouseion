@@ -41,6 +41,11 @@ type AnalysisExportToken struct {
 	HeadUnprintedNode string
 	StartOffset       int64
 	EndOffset         int64
+	// CorrectedLemma is the learner's confirmed Lemma correction of this
+	// occurrence in the published analysis, empty when there is none.
+	CorrectedLemma string
+	// Excluded is whether the learner excluded this occurrence.
+	Excluded bool
 }
 
 // AnalysisExportSink receives a Book's published analysis: the header once,

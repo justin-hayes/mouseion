@@ -102,6 +102,13 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 		"TokenRange="+strconv.FormatInt(token.StartOffset, 10)+":"+strconv.FormatInt(token.EndOffset, 10),
 		"CanonicalLemma="+field(token.CanonicalLemma),
 	)
+	// LEMMA stays the analyzer's raw lemma: a learner decision sits beside it.
+	if token.CorrectedLemma != "" && !token.Excluded {
+		misc = append(misc, "EffectiveLemma="+field(token.CorrectedLemma))
+	}
+	if token.Excluded {
+		misc = append(misc, "Excluded=Yes")
+	}
 	return []string{
 		strconv.Itoa(index + 1), field(token.Surface), field(token.RawLemma), field(token.UPOS), "_",
 		feats(token.Morphology), headColumn, deprel, "_", strings.Join(misc, "|"),
