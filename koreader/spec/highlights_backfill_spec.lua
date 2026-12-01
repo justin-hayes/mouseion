@@ -70,6 +70,9 @@ describe("backfilling the Highlights already on the device", function()
         plugin = setmetatable({ ui = ui or { menu = { registerToMainMenu = function() end } } }, { __index = Mouseion })
         plugin:init()
         plugin.settings:save("http://mouseion", "palma-a1b2", "password")
+        -- These tests count the Highlights backfill's own ticks; the Book status
+        -- first run (its own spec) would add its ticks to the same schedule.
+        plugin.settings:saveNumber(plugin:bookStatusBackfillKey(), 1)
     end
 
     before_each(function()
