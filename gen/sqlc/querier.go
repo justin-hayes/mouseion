@@ -714,6 +714,13 @@ type Querier interface {
 	// Previously read assertion). Classical Books (those with a reading unit) are
 	// left out.
 	ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksParams) ([]ListReadFeedBooksRow, error)
+	// Every Book in Reading with a current Library file that is To Read, a Current
+	// reading in any language, or Read (with reading history), newest join first.
+	// A Book joins the feed when the later of its membership activation (its
+	// creation when it was never activated) and its current file's receipt
+	// happened. Classical Books (those with a reading unit) and Books with no
+	// disposition are left out.
+	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.

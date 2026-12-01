@@ -114,6 +114,76 @@ func (q *Queries) ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksPa
 	return items, nil
 }
 
+const listReadingFeedBooks = `-- name: ListReadingFeedBooks :many
+SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
+       COALESCE(b.language_tag, '')::text AS language_tag,
+       GREATEST(COALESCE(m.activated_at, m.created_at), lf.received_at)::timestamptz AS joined_at,
+       lf.size_bytes,
+       (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
+  FROM books b
+  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
+  JOIN library_files lf ON lf.owner_id = b.owner_id AND lf.book_id = b.id AND lf.state = 'current'
+  JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
+  LEFT JOIN book_cover_states bcs ON bcs.owner_id = b.owner_id AND bcs.book_id = b.id
+ WHERE b.owner_id = $1
+   AND (d.disposition = 'to_read'
+        OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id)
+        OR EXISTS (SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id))
+   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+ ORDER BY joined_at DESC, b.id DESC
+ LIMIT $3 OFFSET $2
+`
+
+type ListReadingFeedBooksParams struct {
+	Owner  string
+	Offset int32
+	Limit  int32
+}
+
+type ListReadingFeedBooksRow struct {
+	BookID      string
+	Title       string
+	Author      string
+	LanguageTag string
+	JoinedAt    time.Time
+	SizeBytes   int64
+	HasCover    bool
+}
+
+// Every Book in Reading with a current Library file that is To Read, a Current
+// reading in any language, or Read (with reading history), newest join first.
+// A Book joins the feed when the later of its membership activation (its
+// creation when it was never activated) and its current file's receipt
+// happened. Classical Books (those with a reading unit) and Books with no
+// disposition are left out.
+func (q *Queries) ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error) {
+	rows, err := q.db.Query(ctx, listReadingFeedBooks, arg.Owner, arg.Offset, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadingFeedBooksRow{}
+	for rows.Next() {
+		var i ListReadingFeedBooksRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.Title,
+			&i.Author,
+			&i.LanguageTag,
+			&i.JoinedAt,
+			&i.SizeBytes,
+			&i.HasCover,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listToReadFeedBooks = `-- name: ListToReadFeedBooks :many
 SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
        COALESCE(b.language_tag, '')::text AS language_tag,

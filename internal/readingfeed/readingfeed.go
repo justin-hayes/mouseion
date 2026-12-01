@@ -35,6 +35,7 @@ const (
 
 // Store is what the feed reads.
 type Store interface {
+	ListReadingFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
 	ListToReadFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
 	ListReadFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
 	GetCurrentLibraryFile(ctx context.Context, owner, bookID string) (domain.ReadingFeedFile, error)
@@ -82,22 +83,9 @@ func (h *Handler) owner(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return device.OwnerID, true
 }
 
+// root serves the whole Reading feed as one acquisition feed.
 func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.owner(w, r); !ok {
-		return
-	}
-	feed := newFeed("urn:mouseion:reading-feed", "Mouseion", h.now(), navigationKind, rootPath)
-	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
-	feed.Entries = []entry{{
-		ID: "urn:mouseion:reading-feed:to-read", Title: "To Read", Updated: formatTime(h.now()),
-		Content: &text{Type: "text", Value: "Books to read with a file"},
-		Links:   []link{{Rel: "subsection", Href: toReadPath, Type: acquisitionType}},
-	}, {
-		ID: "urn:mouseion:reading-feed:read", Title: "Read", Updated: formatTime(h.now()),
-		Content: &text{Type: "text", Value: "Books you have read, with a file"},
-		Links:   []link{{Rel: "subsection", Href: readPath, Type: acquisitionType}},
-	}}
-	writeFeed(w, navigationType, feed)
+	h.acquisition(w, r, "", "Mouseion", rootPath, h.store.ListReadingFeedBooks)
 }
 
 func (h *Handler) toRead(w http.ResponseWriter, r *http.Request) {
@@ -135,8 +123,14 @@ func (h *Handler) acquisition(w http.ResponseWriter, r *http.Request, slug, titl
 		http.NotFound(w, r)
 		return
 	}
-	feed := newFeed("urn:mouseion:reading-feed:"+slug, title, newest(books, h.now()), acquisitionKind, pageHref(path, page))
-	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
+	id := "urn:mouseion:reading-feed"
+	if slug != "" {
+		id += ":" + slug
+	}
+	feed := newFeed(id, title, newest(books, h.now()), acquisitionKind, pageHref(path, page))
+	if path != rootPath { // the root is the top of the feed
+		feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
+	}
 	if page > 1 {
 		feed.Links = append(feed.Links, link{Rel: "previous", Href: pageHref(path, page-1), Type: acquisitionType})
 	}

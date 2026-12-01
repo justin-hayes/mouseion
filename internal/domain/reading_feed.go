@@ -9,7 +9,8 @@ type ReadingFeedBook struct {
 	Title    string
 	Author   string
 	Language string
-	// UpdatedAt is when the current Library file was received.
+	// UpdatedAt is when the Book joined the feed: the later of its membership
+	// activation and the current Library file's receipt.
 	UpdatedAt time.Time
 	// Size is the current Library file's length in bytes.
 	Size int64
