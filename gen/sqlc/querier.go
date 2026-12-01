@@ -662,7 +662,9 @@ type Querier interface {
 	// The words of one analysed sentence that a Highlight's span overlaps, in order,
 	// with the sentence's offsets and the snapshot it was analysed from, for the
 	// Book's current analysis only. A run that is no longer current reads nothing.
-	// The span is in the unit's text, as the words' offsets are.
+	// The span is in the unit's text, as the words' offsets are. A word of a
+	// Multiword token carries the token's range and written form, so the caller
+	// covers the token once.
 	ListHighlightStudyWords(ctx context.Context, arg ListHighlightStudyWordsParams) ([]ListHighlightStudyWordsRow, error)
 	ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error)
 	// The one definition of a legacy classical Book. The catalog precondition
