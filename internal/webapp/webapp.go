@@ -178,6 +178,8 @@ type StoreDependencies struct {
 	DocumentUnlinks  DocumentUnlinkStore
 	CalibreLibraries CalibreLibrariesStore
 	PushProvenance   BookPushProvenanceStore
+	// AnalysisExport streams a Book's published analysis as CoNLL-U.
+	AnalysisExport BookAnalysisExportStore
 	// Lookups lists the Lookups of a Book's linked digests on Book detail.
 	Lookups BookLookupsStore
 	// Highlights lists the Highlights of a Book's linked digests on Book detail.
@@ -188,6 +190,12 @@ type StoreDependencies struct {
 	// ReadSpans reads the Book's Read spans that could not be placed in its
 	// current analysis, by reason, on Book detail.
 	ReadSpans BookReadSpansStore
+}
+
+// BookAnalysisExportStore streams a Book's published analysis for its CoNLL-U
+// download. A nil store offers no download.
+type BookAnalysisExportStore interface {
+	ExportBookAnalysis(ctx context.Context, owner, bookID string, sink domain.AnalysisExportSink) error
 }
 
 type csrfFailureContextKey struct{}
@@ -362,6 +370,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /books/{id}", h.user(http.HandlerFunc(h.bookDetailPage)))
 	h.mux.Handle("POST /books/{id}/boost", h.user(http.HandlerFunc(h.boostBook)))
 	h.mux.Handle("GET /books/{id}/cover", h.user(http.HandlerFunc(h.bookCover)))
+	h.mux.Handle("GET /books/{id}/analysis.conllu", h.user(http.HandlerFunc(h.bookAnalysisExport)))
 	h.mux.Handle("POST /library/books/{id}/to-read", h.user(http.HandlerFunc(h.moveBookToRead)))
 	h.mux.Handle("POST /library/books/{id}/position/withdraw", h.user(http.HandlerFunc(h.withdrawReadingPosition)))
 	h.mux.Handle("POST /library/books/{id}/position", h.user(http.HandlerFunc(h.recordReadingPosition)))

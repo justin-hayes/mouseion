@@ -1267,8 +1267,13 @@ or `absent`. The syntax state names the scheme of every relation and head in the
 run. Consumers show "Syntax unavailable" for an `absent` run. A `native_agdt`
 run stores the source's AGDT relations and heads, with Unprinted syntax nodes;
 generic UD consumers treat it as having no UD syntax, and its relations reach
-the learner only through Constructions and the plain-English Word relations in
-Sentence study.
+the learner through Constructions, the plain-English Word relations in Sentence
+study, and the Book's CoNLL-U download. That export keeps the AGDT relations
+verbatim in DEPREL and, for a `native_agdt` run, writes the whole AGDT graph in
+DEPS, with each Unprinted syntax node as an empty node; the `ud` and `absent`
+runs keep DEPS `_`. The export carries the imported source's notice in its
+header, and an analysis the NLP service produced for the same language carries
+none.
 _Avoid_: NLP analysis, corpus sync.
 
 **Provider payload assessment**:
