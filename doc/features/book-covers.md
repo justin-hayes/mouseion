@@ -8,7 +8,7 @@ sync that retrieved entry covers, and the Catalog entry cover jobs are retired
 ([ADR 0147](../adr/0147-retire-opds-catalog-connections.md)); the sections below
 that describe retrieving covers from a Catalog entry record the earlier design.
 A cover a Book had already selected from an entry stays in place, served as
-before, until a follow-up drops the structure.
+before, until a push replaces it (ADR 0147 decision 5).
 
 ## Motivation
 

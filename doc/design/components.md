@@ -53,7 +53,7 @@ markup.
 | `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | Book detail summary and My Books' current Book (page markup using the `resource-card` class) |
 | `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
 | `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Book detail, Classical catalog, Vocabulary, and Jobs     |
-| `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis and catalog-sync status on Jobs                  |
+| `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis status on Jobs                  |
 | `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books and analysis or source-structure updates |
 | `CoverageBar` | Show the Mature share and the further share with words in study of one Book as one two-segment bar | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
@@ -369,7 +369,7 @@ being enlarged into distorted glyphs.
 Job retry/cancellation and recovery use the shared `.button`,
 `.button--outline`, and native `disabled` contracts. Disabled appearance must remain distinct from
 an enabled primary action in both themes; its contrast is not measured as an
-enabled-control requirement. Sync status remains a text-backed live region.
+enabled-control requirement. Asynchronous status remains a text-backed live region.
 
 Job history remains semantic table markup inside a labeled, keyboard-focusable
 overflow region. Job detail and recovery keep `AsyncStatus`, its native progress
