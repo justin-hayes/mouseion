@@ -23,6 +23,9 @@ type bookDetailView struct {
 	// CanBoost offers the Boost action. Every Book in Reading offers it, so a
 	// refusal (no Book language, no current analysis) shows its reason.
 	CanBoost bool
+	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
+	// analysis.
+	CanExportAnalysis bool
 	// PositionInput fills the Reading position form: what the learner typed
 	// before a refusal, or the remembered page count.
 	PositionInput readingPositionInput
@@ -62,7 +65,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount), Now: h.now()}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount), Now: h.now()}
 	if h.services.Store.PushProvenance != nil {
 		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)
 		if err != nil {

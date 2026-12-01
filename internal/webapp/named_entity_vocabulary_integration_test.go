@@ -3,20 +3,15 @@
 package webapp
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
-	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
-	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,30 +44,15 @@ func newEntityVocabularySetup(t *testing.T) *lookupsSetup {
 // analyzeEntityBook runs a fake analyzer's "Rosa besucht den Palazzo Madama."
 // through analysis persistence and returns the analysed Book. Rosa is tagged
 // NOUN inside a person entity; Palazzo Madama is a place entity.
-func analyzeEntityBook(t *testing.T, s *lookupsSetup, suffix string) zumBook {
+func analyzeEntityBook(t *testing.T, s *lookupsSetup, suffix string) analyzedBook {
 	t.Helper()
-	ctx := t.Context()
-	unitID := domain.EPUBUnitID(0, suffix)
-	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: "Rosa " + suffix, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
-	require.NoError(t, err)
-	source, err := s.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
-		OwnerID: s.alice.ID, Language: "de", SourceIdentifier: suffix, Title: "Rosa " + suffix,
-		MediaType: "application/epub+zip", ContentHash: "sha256:" + suffix, Content: []byte(entityText), FullText: entityText,
-	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: []domain.ExtractedUnit{{
-		ID: unitID, Order: 0, SpineIndex: 0, ManifestID: suffix, SourceHref: suffix, ResolvedHref: suffix,
-		Text: entityText, EndOffset: uint64(len([]rune(entityText))), MediaType: "application/xhtml+xml", Linear: true,
-	}}})
-	require.NoError(t, err)
-	require.NoError(t, s.store.LinkSourceToBook(ctx, s.alice.ID, book.ID, source.ID))
-	require.NoError(t, s.store.SetBookDisposition(ctx, s.alice.ID, book.ID, domain.BookDispositionToRead))
-
-	at := func(start, end uint64) analyzer.SourceLocation {
-		return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
-	}
-	word := func(surface, lemma, upos, dependency string, head uint32, start, end uint64) analyzer.Token {
-		return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, Location: at(start, end)}
-	}
-	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
+	fixture := analyzeBook(t, s, suffix, "de", "Rosa "+suffix, entityText, func(unitID string, req analyzer.AnalyzeRequest) analyzer.Result {
+		at := func(start, end uint64) analyzer.SourceLocation {
+			return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
+		}
+		word := func(surface, lemma, upos, dependency string, head uint32, start, end uint64) analyzer.Token {
+			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, Location: at(start, end)}
+		}
 		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{{
 			Text: entityText, Location: at(0, uint64(len([]rune(entityText)))),
 			Tokens: []analyzer.Token{
@@ -88,23 +68,9 @@ func analyzeEntityBook(t *testing.T, s *lookupsSetup, suffix string) zumBook {
 			},
 		}},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1", NamedEntityLabels: []string{"LOC", "PER"}},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "10"}}, nil
-	}}
-	pool := s.store.Pool()
-	client, err := analysis.NewClient(pool, fake, analyzertest.ReadyDepparseCapabilityProvider())
-	require.NoError(t, err)
-	require.NoError(t, client.Start(ctx))
-	service := analysis.NewService(pool, client)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, s.alice.ID, book.ID, source.ID)
-	require.NoError(t, err)
-	status, err := service.Wait(ctx, s.alice.ID, handle.ID)
-	require.NoError(t, client.Stop(ctx))
-	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State, status.Error)
-
-	fixture := zumBook{book: book, source: source, unitID: unitID}
-	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, s.alice.ID, book.ID).Scan(&fixture.runID, &fixture.corpusID))
-	require.NoError(t, s.store.SetActiveStudyLanguage(ctx, s.alice.ID, "de"))
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "10"}}
+	})
+	require.NoError(t, s.store.SetActiveStudyLanguage(t.Context(), s.alice.ID, "de"))
 	return fixture
 }
 
