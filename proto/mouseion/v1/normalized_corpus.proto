@@ -137,7 +137,8 @@ message Token {
   // canonical_lemma is derived using NormalizedCorpus.normalization_profile.
   string canonical_lemma = 4;
   map<string, string> morphology = 5;
-  optional string named_entity = 6;
+  reserved 6;
+  reserved "named_entity";
   SourceLocation location = 7;
   // dependency is the token's relation, read according to the run's syntax
   // state: Universal Dependencies for a ud run, the source's own relation for a
