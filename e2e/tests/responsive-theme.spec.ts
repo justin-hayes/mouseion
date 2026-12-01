@@ -21,7 +21,6 @@ const representativePages: Array<[string, RegExp]> = [
   ['/books/fixture-book/analyses/fixture-run', /Der lange Weg nach Hause/],
   ['/jobs', /Jobs/],
   ['/catalogs', /Catalog/],
-  ['/catalogs/sources', /Manage sources/],
   ['/de/reading', /Reading/],
   ['/de/corpus', /Corpus/],
 ];
@@ -184,7 +183,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(preparations.getByRole('table')).toBeVisible();
     await expect(preparations).toContainText('Completed');
     await expect(preparations).toContainText('Failed');
-    await expect(page.getByRole('region', { name: 'Catalog sync' })).toContainText('Running');
+    await expect(page.getByRole('region', { name: 'Catalog sync' })).toHaveCount(0);
     await expectNoPageOverflow(page);
     await expect(preparations).toHaveCSS('overflow-x', 'auto');
 
@@ -211,7 +210,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
   });
 
-  test('Catalog and Manage sources own their styling and preserve legible, recoverable controls', async ({ page, browser, baseURL }) => {
+  test('Catalog owns its styling and preserves legible controls', async ({ page, browser, baseURL }) => {
     await signIn(page);
 
     // Runs at the project's viewport; desktop and compact are separate projects.
@@ -221,47 +220,12 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Catalog', exact: true })).toBeVisible();
-    await expect(page.locator('.page-header__actions').getByRole('link', { name: 'Manage sources', exact: true })).toBeVisible();
-    await expect(page.locator('#source-status-fixture-connection')).toContainText('Last synced');
-    await expect(page.locator('#source-status-fixture-failed-connection')).toContainText('Authentication failed for this connection.');
-    await expect(page.locator('#source-status-fixture-failed-connection').getByRole('link', { name: 'Manage sources' })).toHaveAttribute('href', '/catalogs/sources#connection-fixture-failed-connection');
+    await expect(page.locator('#catalog-sources-heading, [id^="source-status-"]')).toHaveCount(0);
+    await expect(page.locator('#catalog-source-classical')).toBeVisible();
     await expectNoPageOverflow(page);
-
-    await page.goto('/catalogs/sources');
-    await expect(page.getByRole('heading', { name: 'Manage sources', exact: true })).toBeVisible();
-    await expect(page.getByLabel('Study language')).toHaveCount(0);
-    const addConnectionForm = page.locator('#catalog-connection-form');
-    await expect(addConnectionForm.getByLabel('Name', { exact: true })).toBeVisible();
-    await expect(addConnectionForm.getByLabel('Catalog URL', { exact: true })).toBeVisible();
-    await expect(addConnectionForm.getByLabel('Username (optional)')).toBeVisible();
-    await expect(addConnectionForm.getByLabel('Password (optional, encrypted at rest)')).toBeVisible();
-    await expect(page.getByRole('status').first()).toContainText('Last synced');
-    await expect(page.getByText('Authentication failed for this connection.')).toBeVisible();
-    const deletionConfirmations = page.locator('.confirmation');
-    await expect(deletionConfirmations).toHaveCount(5);
-    expect(await deletionConfirmations.evaluateAll((nodes) => nodes.every((node) => !(node as HTMLDetailsElement).open))).toBe(true);
-    await expect(deletionConfirmations.first().locator('summary')).toHaveText('Delete catalog connection');
-    await deletionConfirmations.first().locator('summary').click();
-    await expect(deletionConfirmations.first()).toContainText('Books already in Reading and their artifacts remain available.');
-    await expect(deletionConfirmations.first().getByRole('button', { name: 'Confirm deletion' })).toBeVisible();
-    await deletionConfirmations.first().locator('summary').click();
-
-    // Model an unusually long upstream status to ensure it wraps instead of
-    // widening the page or pushing controls beyond the viewport.
-    await page.locator('#connection-status-fixture-failed-connection').evaluate((node) => {
-      const message = document.createElement('p');
-      message.textContent = 'Status detail '.repeat(40);
-      node.append(message);
-    });
-    await expectNoPageOverflow(page);
-
-    const controls = page.locator('#main-content :is(button, input:not([type="hidden"]), summary, a[role="button"]):visible');
-    await expect44pxTouchTargets(controls);
-    await addConnectionForm.getByLabel('Name', { exact: true }).focus();
-    expect(await addConnectionForm.getByLabel('Name', { exact: true }).evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
-    expect(await textContrast(page.getByRole('button', { name: 'Add catalog' }))).toBeGreaterThanOrEqual(4.5);
-    await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
-    await expect.poll(() => textContrast(page.getByRole('button', { name: 'Add catalog' }))).toBeGreaterThanOrEqual(4.5);
+    // The empty Catalog's Calibre pointer fits the viewport too.
+    await page.goto('/catalogs?language=&q=zzzz-nothing');
+    await expect(page.getByRole('link', { name: 'Calibre library settings', exact: true })).toHaveAttribute('href', '/devices#calibre-plugin');
     await expectNoPageOverflow(page);
 
     const noScriptContext = await browser.newContext({
@@ -496,7 +460,7 @@ test.describe('responsive and theme regression coverage', () => {
     expect(colors.background).not.toBe('rgba(0, 0, 0, 0)');
     expect(colors.background).toBe(colors.tokenBackground);
 
-    await page.goto('/catalogs');
+    await page.goto('/catalogs?language=grc');
     const secondaryAction = page.locator('.button--outline:visible').first();
     await expect(secondaryAction).toBeVisible();
     await secondaryAction.hover();

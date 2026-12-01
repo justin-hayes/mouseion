@@ -26,16 +26,7 @@ func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) 
 	testutil.Cleanup(t, "store", store.Close)
 	alice := createAccount(t, ctx, store, "pushed-cover-alice", "alice-password")
 	bob := createAccount(t, ctx, store, "pushed-cover-bob", "bob-password")
-	connection, err := store.CreateOpdsConnection(ctx, alice.ID, domain.OpdsConnection{Name: "Cover catalog", URL: "https://cover.example/opds"})
-	require.NoError(t, err)
-	observed := time.Now()
-	require.NoError(t, store.ReconcileCatalogueIndex(ctx, alice.ID, connection.ID, []domain.CatalogueIndexEntry{
-		{ConnectionID: connection.ID, EntryIdentifier: "both", Title: "Both", LanguageTag: "de", EPUBHref: "https://cover.example/a.epub", CoverHref: "https://cover.example/a.png", CoverMediaType: "image/png"},
-	}, observed))
-	require.NoError(t, store.SaveCatalogEntryCover(ctx, domain.CatalogEntryKey{OwnerID: alice.ID, ConnectionID: connection.ID, EntryIdentifier: "both"}, observed.Truncate(persistence.CatalogEntryCoverFence), "image/png", 2, 3, "entry-v1", []byte("entry cover")))
-	added, err := store.AddCatalogueEntry(ctx, alice.ID, connection.ID, "both")
-	require.NoError(t, err)
-	book := added.Book
+	book := seedWebappSelectedCover(t, ctx, store, alice.ID, "Both", "entry-v1", []byte("entry cover"))
 
 	authService := auth.New(store, time.Hour)
 	h := New(Services{

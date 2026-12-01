@@ -13,8 +13,7 @@ Status: Implemented; French guarded by an opt-in pinned-model golden check · Da
 
 The NLP service is authoritative for language availability. It advertises only
 configured pipelines that warmed successfully, including their display names
-and supported features. Catalog sync uses those capabilities to walk every
-offered non-English language that is ready; the resulting chosen-language Books
+and supported features. Chosen-language Books, pushed or added from the Classical catalog,
 derive each learner's study-language set. The web application does not maintain
 a learner-selected language allowlist; the learner's active study language
 ([ADR 0050](../adr/0050-active-study-language.md)) is a context selection into
@@ -35,7 +34,7 @@ The deterministic Italian regression fixture validates the complete product
 contract where a live model or database is unavailable:
 
 1. capability discovery exposes ready Italian as **Italian**;
-2. the ready Italian capability is used by catalog sync and Italian Books
+2. the ready Italian capability is used for analysis and Italian Books
    become the learner's derived study language;
 3. Go consumes the Python/Stanza fixture with Italian contractions, accents,
    morphology, and clitics intact;
@@ -59,7 +58,7 @@ The deterministic Greek regression fixture proves the same learner loop for
 Modern Greek (`el`):
 
 1. capability discovery exposes a warmed Greek pipeline as **Greek**;
-2. catalogue sync admits offered Greek Books from capability identity, without
+2. a pushed or added Greek Book is admitted from capability identity, without
    an application language allowlist;
 3. chosen Greek Books derive Greek as a study language and can be selected as
    the active study-language context;
@@ -96,7 +95,7 @@ contract.
 1. **Deterministic French regression fixture, in default CI.** It proves the
    full product loop without a live model or database:
    1. capability discovery exposes a warmed French pipeline as **French**;
-   2. catalogue sync admits offered French Books from capability identity,
+   2. a pushed French Book is admitted from capability identity,
       without an application language allowlist;
    3. chosen French Books derive French as a study language, which can be the
       active study-language context;

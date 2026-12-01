@@ -327,6 +327,18 @@ type Corpora struct {
 	AnalysisRunID            pgtype.UUID
 }
 
+type CorpusMultiwordToken struct {
+	OwnerID          string
+	AnalysisRunID    string
+	CorpusID         string
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	WrittenForm      string
+	StartOffset      int64
+	EndOffset        int64
+}
+
 type CorpusSentence struct {
 	OwnerID         string
 	AnalysisRunID   string
@@ -892,6 +904,7 @@ type LibraryFile struct {
 	ReceivedAt        time.Time
 	CalibreLibraryID  string
 	ContentRevisionID pgtype.UUID
+	BecameCurrentAt   pgtype.Timestamptz
 }
 
 type Lookup struct {
@@ -1209,6 +1222,14 @@ type SourceContentRevision struct {
 	FullText         string
 	CreatedAt        time.Time
 	DocumentDigest   pgtype.Text
+}
+
+type SourceContentRevisionDocumentDigest struct {
+	OwnerID        string
+	RevisionID     string
+	DocumentDigest string
+	Origin         string
+	CreatedAt      time.Time
 }
 
 type SourceMaterial struct {

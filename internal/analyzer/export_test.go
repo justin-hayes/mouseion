@@ -63,6 +63,14 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 				HeadUnprintedNode: node.HeadUnprintedNode,
 			})
 		}
+		for _, multiword := range sentence.MultiwordTokens {
+			converted.MultiwordTokens = append(converted.MultiwordTokens, &mouseionv1.MultiwordToken{
+				FirstWordOrdinal: multiword.FirstWord,
+				LastWordOrdinal:  multiword.LastWord,
+				WrittenForm:      multiword.WrittenForm,
+				Location:         locationToProto(multiword.Location),
+			})
+		}
 		corpus.Sentences = append(corpus.Sentences, converted)
 	}
 	return corpus

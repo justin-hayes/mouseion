@@ -31,7 +31,7 @@ func TestScoreSentenceQuality(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := ScoreSentenceQuality("", tc.sentence, tc.target, tc.location, nil, 0)
+			got := ScoreSentenceQuality("", tc.sentence, tc.target, tc.location, nil, 0, nil)
 			assert.Equal(t, tc.accepted, got.Accepted)
 			assert.True(t, slices.Contains(got.Reasons, tc.reason), "quality=%+v", got)
 		})
@@ -50,7 +50,7 @@ func TestScoreSentenceQualityGermanOverlayGatesOnFiniteVerbAndSubject(t *testing
 	}
 	sentence := strings.Join([]string{"Das", "Haus", "steht", "heute", "am", "alten", "See", "ruhig", "."}, " ")
 
-	rejected := ScoreSentenceQuality("de", sentence, "Haus", 10, tokens, 0)
+	rejected := ScoreSentenceQuality("de", sentence, "Haus", 10, tokens, 0, nil)
 	assert.False(t, rejected.Accepted)
 	assert.Contains(t, rejected.Reasons, reasonNoFiniteVerbAndSubject)
 }
@@ -76,7 +76,7 @@ func TestAncientGreekSentenceBoundariesAcceptSourceTerminators(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			quality := ScoreSentenceQuality("grc", tc.sentence, "δῆσαι", 10, nil, 0)
+			quality := ScoreSentenceQuality("grc", tc.sentence, "δῆσαι", 10, nil, 0, nil)
 			assert.Equal(t, tc.accepted, quality.Accepted, "quality=%+v", quality)
 			if tc.accepted {
 				assert.NotContains(t, quality.Reasons, "incomplete sentence boundaries")
@@ -88,7 +88,7 @@ func TestAncientGreekSentenceBoundariesAcceptSourceTerminators(t *testing.T) {
 // The capitalised-start requirement stays in force for every other language.
 func TestLowercaseStartStillRejectedOutsideAncientGreek(t *testing.T) {
 	const sentence = "unter dem alten haus spielen heute viele fröhliche kinder."
-	quality := ScoreSentenceQuality("de", sentence, "haus", 10, nil, 0)
+	quality := ScoreSentenceQuality("de", sentence, "haus", 10, nil, 0, nil)
 	assert.False(t, quality.Accepted)
 	assert.Contains(t, quality.Reasons, "incomplete sentence boundaries")
 }
@@ -113,7 +113,7 @@ func TestSentenceBoundaryAcceptsDialogueStartsAndTerminalEndings(t *testing.T) {
 		for _, dash := range dashes {
 			for _, space := range spaces {
 				t.Run(dash.name+" with "+space.name, func(t *testing.T) {
-					quality := ScoreSentenceQuality("fr", dash.dash+space.space+body+".", "tigre", 10, nil, 0)
+					quality := ScoreSentenceQuality("fr", dash.dash+space.space+body+".", "tigre", 10, nil, 0, nil)
 					assert.True(t, quality.Accepted, "quality=%+v", quality)
 					assert.Contains(t, quality.Reasons, "complete sentence boundaries")
 					assert.NotContains(t, quality.Reasons, "incomplete sentence boundaries")
@@ -136,7 +136,7 @@ func TestSentenceBoundaryAcceptsDialogueStartsAndTerminalEndings(t *testing.T) {
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				quality := ScoreSentenceQuality("fr", tc.sentence, "tigre", 10, nil, 0)
+				quality := ScoreSentenceQuality("fr", tc.sentence, "tigre", 10, nil, 0, nil)
 				assert.True(t, quality.Accepted, "quality=%+v", quality)
 				assert.Contains(t, quality.Reasons, "complete sentence boundaries")
 				assert.NotContains(t, quality.Reasons, "incomplete sentence boundaries")
@@ -153,7 +153,7 @@ func TestSentenceBoundaryAcceptsDialogueStartsAndTerminalEndings(t *testing.T) {
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				quality := ScoreSentenceQuality("fr", tc.sentence, "tigre", 10, nil, 0)
+				quality := ScoreSentenceQuality("fr", tc.sentence, "tigre", 10, nil, 0, nil)
 				assert.False(t, quality.Accepted, "quality=%+v", quality)
 				assert.Contains(t, quality.Reasons, "incomplete sentence boundaries")
 			})
@@ -173,7 +173,7 @@ func TestPreviouslyEligibleSentencesKeepTheirScoreAndReasons(t *testing.T) {
 	wantReasons := []string{"usable length", "target present", "valid source location", "complete sentence boundaries", "no obvious structural noise"}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			quality := ScoreSentenceQuality(tc.language, tc.sentence, tc.target, 10, nil, 0)
+			quality := ScoreSentenceQuality(tc.language, tc.sentence, tc.target, 10, nil, 0, nil)
 			assert.True(t, quality.Accepted, "quality=%+v", quality)
 			assert.Equal(t, 100, quality.Score)
 			assert.Equal(t, wantReasons, quality.Reasons)
@@ -190,10 +190,10 @@ func TestSentenceQualityAcceptsElidedTarget(t *testing.T) {
 		tokenAt("qui", 16, 19), tokenAt("marche", 20, 26), tokenAt("vers", 27, 31), tokenAt("la", 32, 34), tokenAt("gare", 35, 39), tokenAt(".", 39, 40),
 	}
 
-	quality := ScoreSentenceQuality("fr", sentence, "homme", 0, tokens, 0)
+	quality := ScoreSentenceQuality("fr", sentence, "homme", 0, tokens, 0, nil)
 	assert.True(t, quality.Accepted, "quality=%+v", quality)
 	assert.Contains(t, quality.Reasons, "target present")
 
-	assert.Equal(t, -1, targetIndex(sentence, "homme", nil, 0))
-	assert.NotEqual(t, -1, targetIndex(sentence, "homme", tokens, 0))
+	assert.Equal(t, -1, targetIndex(sentence, "homme", nil, 0, nil))
+	assert.NotEqual(t, -1, targetIndex(sentence, "homme", tokens, 0, nil))
 }

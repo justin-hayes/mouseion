@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -135,7 +134,7 @@ func catalogPage(t *testing.T, h http.Handler, cookies []*http.Cookie, path stri
 	return response
 }
 
-func TestCatalogShowsSearchFilterSourceStatusLinesAndOpdsSections(t *testing.T) {
+func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -148,82 +147,61 @@ func TestCatalogShowsSearchFilterSourceStatusLinesAndOpdsSections(t *testing.T) 
 		"<title>Catalog · Mouseion</title>",
 		"<h1>Catalog</h1>",
 		`href="/catalogs" aria-current="page"`,
-		`href="/catalogs/sources">Manage sources</a>`,
 		`<form class="catalog-search" role="search" method="get" action="/catalogs">`,
 		`id="catalog-search-query"`,
 		`placeholder="Title, author, Greek title, or Book number"`,
 		`id="catalog-language-filter"`,
-		`<option value="de" selected>German</option>`,
-		`<option value="">All languages</option>`,
+		`<option value="" selected>All languages</option>`,
 		`<option value="grc">Ancient Greek</option>`,
 		`<button class="button" type="submit">Search</button>`,
-		`id="source-status-fixture-connection"`,
-		`id="source-status-fixture-failed-connection"`,
-		`id="source-status-fixture-syncing-connection"`,
-		`id="source-status-fixture-never-synced-connection"`,
-		"Last synced",
-		"Sync failed",
-		"Syncing",
-		"Never synced",
-		`action="/catalogs/sources/fixture-connection/sync"`,
-		`name="return" value="catalog"`,
-		`href="/catalogs/sources#connection-fixture-failed-connection"`,
 		`id="catalog-result-summary"`,
 		`role="status" aria-live="polite" aria-atomic="true"`,
-		`id="catalog-source-fixture-connection"`,
-		`id="catalog-source-fixture-browser-sync-connection"`,
-		`id="catalog-source-title-fixture-connection"`,
-		"Der lange Weg nach Hause",
-		`class="catalog-cover-grid"`,
-		`href="/catalogs/books/fixture-book/in-my-books">In Reading</a>`,
-		`class="catalog-entry__add"`,
-		`action="/catalogs/sources/fixture-connection/add"`,
-		`name="entry_identifier" value="fixture-sommer"`,
-		`Adding prepares the text for reading.`,
-		`class="catalog-entry__read"`,
-		`action="/catalogs/sources/fixture-connection/previously-read"`,
-		`>I've read this</button>`,
+		`id="catalog-source-classical"`,
 	} {
 		assert.Contains(t, body, want, "GET /catalogs missing %q", want)
 	}
-	assert.NotContains(t, body, `href="/catalogs/classical"`, "the separate Classical catalog button is gone")
-	assert.NotContains(t, body, `id="catalog-connection-form"`, "connection management belongs on Manage sources")
-	assert.NotContains(t, body, "Cyropaedia", "a withdrawn definition is hidden")
-	assert.NotContains(t, body, `id="catalog-source-classical"`, "the default language filter shows German sources, not Ancient Greek")
-	assert.Less(t, strings.Index(body, `id="catalog-sources-heading"`), strings.Index(body, `id="catalog-source-fixture-connection"`), "source status lines sit above the OPDS sections")
+	for _, unwanted := range []string{
+		`href="/catalogs/classical"`,
+		`id="catalog-connection-form"`,
+		"Manage sources",
+		"/catalogs/sources",
+		`id="catalog-sources-heading"`,
+		`id="source-status-`,
+		"OPDS",
+		"Cyropaedia",
+		`<option value="de"`,
+	} {
+		assert.NotContains(t, body, unwanted, "GET /catalogs must not show %q", unwanted)
+	}
 }
 
-func TestCatalogSearchAndLanguageFilterCoverClassicalAndOpdsSources(t *testing.T) {
+func TestCatalogSearchAndLanguageFilterCoverTheClassicalCatalog(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
 
-	// One query, all languages: Homer matches the Classical author and the
-	// accented OPDS author without contacting either server.
 	response := catalogPage(t, h, cookies, "/catalogs?language=&q=homer")
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
 	for _, want := range []string{
-		"2 results from 2 sources.",
+		"1 result from 1 source.",
 		`id="catalog-source-classical"`,
-		`id="catalog-source-fixture-connection"`,
 		`id="catalog-entry-title-classical-homer-iliad"`,
-		"Ödipus auf Kolonos",
-		"Hómēr Nachfolger",
 		`href="/catalogs?language=">Clear search</a>`,
 	} {
-		assert.Contains(t, body, want, "combined search missing %q", want)
+		assert.Contains(t, body, want, "search missing %q", want)
 	}
-	assert.NotContains(t, body, "Der lange Weg nach Hause", "non-matching entries stay out of the results")
-	assert.NotContains(t, body, "Xenophon", "the Classical side uses the same search key")
+	assert.NotContains(t, body, "Xenophon", "non-matching entries stay out of the results")
+}
 
-	// The language filter narrows to one source language and is carried in the
-	// paging link.
-	italian := catalogPage(t, h, cookies, "/catalogs?language=it")
-	require.Equal(t, http.StatusOK, italian.Code)
-	assert.Contains(t, italian.Body.String(), "La città delle meraviglie")
-	assert.NotContains(t, italian.Body.String(), "Der lange Weg nach Hause")
-	assert.Contains(t, italian.Body.String(), `<option value="it" selected>Italian</option>`)
+func TestCatalogLanguageFilterListsOnlyClassicalLanguages(t *testing.T) {
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Classical = catalogFixture(t)
+	})
+
+	body := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
+	assert.Contains(t, body, `<option value="grc">Ancient Greek</option>`)
+	assert.NotContains(t, body, `<option value="nl"`)
 }
 
 func TestCatalogEmptyStatesAreDistinct(t *testing.T) {
@@ -242,36 +220,21 @@ func TestCatalogEmptyStatesAreDistinct(t *testing.T) {
 	assert.Contains(t, nothingInLanguage.Body.String(), "Nothing in fr")
 	assert.Contains(t, nothingInLanguage.Body.String(), "No Catalog entry is in fr.")
 	assert.Contains(t, nothingInLanguage.Body.String(), `href="/catalogs?language=">Show all languages</a>`)
-
-	noSources := catalogPage(t, h, cookies, "/catalogs?language=&q=zzzz-nothing")
-	assert.Contains(t, noSources.Body.String(), "No matches")
+	assert.Contains(t, nothingInLanguage.Body.String(), `href="/devices#calibre-plugin">Calibre library settings</a>`, "an empty Catalog points to Calibre")
 }
 
-func TestCatalogWithoutConnectionsOffersConnectAnOPDSCatalog(t *testing.T) {
-	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
-		services.Classical = catalogFixture(t)
-	})
-	connections, err := store.ListOpdsConnections(t.Context(), fixtures.OwnerID)
+func TestCatalogWithoutAClassicalCatalogPointsToCalibre(t *testing.T) {
+	empty, err := classical.NewCatalog(legacyClassicalTombstones())
 	require.NoError(t, err)
-	for _, connection := range connections {
-		require.NoError(t, store.DeleteOpdsConnection(t.Context(), fixtures.OwnerID, connection.ID))
-	}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) { services.Classical = empty })
 
-	var catalog bytes.Buffer
-	classicalCatalog := catalogFixture(t)
-	cards := classicalCatalogCardsIn(classicalCatalog.Authors(), "", "", classicalCatalogView{})
-	browse := catalogBrowseView{Classical: catalogSection{ID: catalogClassicalSectionID, Title: "Classical catalog", Page: 1, PageCount: 1, Total: len(cards), Cards: cards}, HasClassical: true}
-	require.NoError(t, CatalogPage(domain.User{Username: "learner"}, "csrf", nil, "", "", nil, browse).Render(t.Context(), &catalog))
-	for _, want := range []string{
-		"No OPDS catalogs connected",
-		`href="/catalogs/sources">Connect an OPDS catalog</a>`,
-		"Classical catalog",
-	} {
-		assert.Contains(t, catalog.String(), want, "empty Catalog missing %q", want)
-	}
 	response := catalogPage(t, h, cookies, "/catalogs?language=")
 	require.Equal(t, http.StatusOK, response.Code)
-	assert.Contains(t, response.Body.String(), "No OPDS catalogs connected")
+	body := response.Body.String()
+	assert.Contains(t, body, "Your own books come from Calibre")
+	assert.Contains(t, body, `href="/devices#calibre-plugin">Calibre library settings</a>`)
+	assert.NotContains(t, body, "OPDS")
+	assert.NotContains(t, body, "/catalogs/sources")
 }
 
 func TestRetiredClassicalIndexAndAuthorURLsRedirectToTheGreekCatalog(t *testing.T) {
@@ -320,30 +283,8 @@ func TestClassicalSectionRendersOneOrdinaryCardPerReadingUnit(t *testing.T) {
 		assert.NotContains(t, body, absent, absent)
 	}
 	all := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
-	assert.Less(t, strings.Index(all, `id="catalog-source-classical"`), strings.Index(all, `id="catalog-source-fixture-connection"`), "the Classical section leads the results")
-}
-
-func TestOpdsSectionsPageTwelveAtATimeIndependentlyOfTheClassicalSection(t *testing.T) {
-	var entries []domain.CatalogueIndexEntry
-	for i := range 14 {
-		entries = append(entries, domain.CatalogueIndexEntry{ConnectionID: "fixture-connection", EntryIdentifier: fmt.Sprintf("paged-%02d", i), Title: fmt.Sprintf("Seite %02d", i), LanguageTag: "de"})
-	}
-	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Classical = catalogFixture(t)
-		store, ok := services.Store.Shell.(*fixtures.Store)
-		require.True(t, ok)
-		require.NoError(t, store.SeedCatalogueEntries(fixtures.OwnerID, "fixture-connection", entries))
-	})
-
-	first := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
-	assert.Equal(t, 12, strings.Count(first, `catalog-entry-title-paged-`)/2, "12 OPDS cards on page one")
-	assert.Contains(t, first, `aria-label="Pages of Fixture catalog"`)
-	assert.Contains(t, first, `href="/catalogs?language=&amp;page_fixture-connection=2"`)
-	assert.NotContains(t, first, `aria-label="Pages of Classical catalog"`, "a short Classical section has no paging")
-
-	second := catalogPage(t, h, cookies, "/catalogs?language=&page_fixture-connection=2").Body.String()
-	assert.Contains(t, second, "Seite 13")
-	assert.NotContains(t, second, "Seite 00")
+	assert.Contains(t, all, `id="catalog-source-classical"`)
+	assert.NotContains(t, all, `id="catalog-source-fixture-connection"`, "no OPDS section is rendered")
 }
 
 func TestClassicalSectionsAreOrderedByTitleAndPagedTwelveAtATime(t *testing.T) {
@@ -453,7 +394,7 @@ func TestClassicalCardsOwnershipAndAddInPlaceOnTheCatalog(t *testing.T) {
 	require.Equal(t, http.StatusOK, owned.Code)
 	ownedBody := owned.Body.String()
 	assert.Contains(t, ownedBody, "Added 1 Book to Reading")
-	assert.Contains(t, ownedBody, `id="catalog-add-confirmation"`, "the Add confirms exactly as an OPDS Add does")
+	assert.Contains(t, ownedBody, `id="catalog-add-confirmation"`, "the Add confirms with a link to the added Book")
 	assert.Contains(t, ownedBody, `>View in Reading</a>`)
 	assert.Contains(t, ownedBody, `class="catalog-entry__ownership"`)
 	assert.NotContains(t, ownedBody, `action="/catalogs/classical/units/fixture-odyssey/add"`, "an owned unit offers no Add")
@@ -472,13 +413,7 @@ func TestCatalogClassicalConfirmationNeverLinksAnArbitraryBook(t *testing.T) {
 
 	page := catalogPage(t, h, cookies, "/catalogs?language=grc&message=Added&added_book=fixture-book")
 	require.Equal(t, http.StatusOK, page.Code)
-	assert.NotContains(t, page.Body.String(), `id="catalog-add-confirmation"`, "an OPDS Book is not a Classical Reading unit")
-}
-
-type failingCatalogueAdd struct{}
-
-func (failingCatalogueAdd) AddCatalogueEntry(context.Context, string, string, string) (domain.CatalogueAddResult, error) {
-	return domain.CatalogueAddResult{}, errors.New("catalog Add failed")
+	assert.NotContains(t, page.Body.String(), `id="catalog-add-confirmation"`, "a Book that is not a Classical Reading unit is never linked")
 }
 
 type failingCatalogueRead struct{ err error }
@@ -492,28 +427,6 @@ func (f failingCatalogueRead) MarkClassicalReadingUnitPreviouslyRead(context.Con
 }
 
 func TestCatalogueReadRoutesReportRefusalsOnThePage(t *testing.T) {
-	t.Run("OPDS current reading redirects with feedback", func(t *testing.T) {
-		h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
-			services.Store.CatalogueRead = failingCatalogueRead{err: domain.ErrBookIsCurrentReading}
-		})
-		response := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/previously-read", url.Values{
-			"csrf_token": {csrf}, "entry_identifier": {"fixture-uber"},
-		}, cookies)
-		assert.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Contains(t, response.Header().Get("Location"), "/catalogs?error=")
-		assert.Contains(t, response.Header().Get("Location"), url.QueryEscape(catalogueReadCurrentReadingRefusal))
-	})
-
-	t.Run("OPDS unknown failure is a server error", func(t *testing.T) {
-		h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
-			services.Store.CatalogueRead = failingCatalogueRead{err: errors.New("catalog read failed")}
-		})
-		response := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/previously-read", url.Values{
-			"csrf_token": {csrf}, "entry_identifier": {"fixture-uber"},
-		}, cookies)
-		assert.Equal(t, http.StatusInternalServerError, response.Code)
-	})
-
 	t.Run("classical legacy rows redirect with the stable reason", func(t *testing.T) {
 		h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
 			catalog, err := fixtures.NewClassicalCatalog()
@@ -562,77 +475,6 @@ func TestCatalogueReadMessageCoversCreatedChangedAndReplay(t *testing.T) {
 	assert.Equal(t, "“Book” is already in Read.", catalogueReadMessage(domain.CatalogueReadResult{Book: domain.Book{Title: "Book"}}))
 }
 
-func TestCatalogueAddRouteRejectsMissingCSRFAndUnknownEntries(t *testing.T) {
-	h, cookies, csrf, _ := readingFixtureSession(t)
-
-	noCSRF := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/add", url.Values{
-		"entry_identifier": {"fixture-sommer"},
-	}, cookies)
-	assert.Equal(t, http.StatusForbidden, noCSRF.Code)
-
-	unknown := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/add", url.Values{
-		"csrf_token":       {csrf},
-		"entry_identifier": {"no-such-entry"},
-	}, cookies)
-	assert.Equal(t, http.StatusNotFound, unknown.Code)
-
-	failing, failingCookies, failingCSRF, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.CatalogueAdd = failingCatalogueAdd{}
-	})
-	failed := readingTestRequest(t, failing, "/catalogs/sources/fixture-connection/add", url.Values{
-		"csrf_token":       {failingCSRF},
-		"entry_identifier": {"fixture-sommer"},
-	}, failingCookies)
-	assert.Equal(t, http.StatusInternalServerError, failed.Code)
-}
-
-func TestCataloguePreviouslyReadCreatesAReadBookOnTheCatalog(t *testing.T) {
-	h, cookies, csrf, store := readingFixtureSession(t)
-
-	read := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/previously-read", url.Values{
-		"csrf_token":       {csrf},
-		"entry_identifier": {"fixture-uber"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, read.Code)
-	location, err := url.Parse(read.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "/catalogs", location.Path)
-	assert.Equal(t, "Recorded “Über die Berge” as previously read.", location.Query().Get("message"))
-	bookID := location.Query().Get("read_book")
-	require.NotEmpty(t, bookID)
-
-	detail, err := store.GetBookDetail(t.Context(), fixtures.OwnerID, bookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Read Book is not To Read")
-	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
-	assert.Equal(t, 1, detail.CompletionCount)
-	assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
-	assert.False(t, detail.EverCurrentReading)
-
-	page := catalogPage(t, h, cookies, read.Header().Get("Location"))
-	require.Equal(t, http.StatusOK, page.Code)
-	body := page.Body.String()
-	assert.Contains(t, body, `id="catalog-read-confirmation"`)
-	assert.Contains(t, body, `autofocus`)
-	assert.Contains(t, body, "Recorded “Über die Berge” as previously read.")
-	assert.Contains(t, body, `href="/catalogs/books/`+bookID+`/in-my-books">View in Reading</a>`)
-}
-
-func TestCataloguePreviouslyReadRouteRejectsMissingCSRFAndUnknownEntries(t *testing.T) {
-	h, cookies, csrf, _ := readingFixtureSession(t)
-
-	noCSRF := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/previously-read", url.Values{
-		"entry_identifier": {"fixture-uber"},
-	}, cookies)
-	assert.Equal(t, http.StatusForbidden, noCSRF.Code)
-
-	unknown := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/previously-read", url.Values{
-		"csrf_token":       {csrf},
-		"entry_identifier": {"no-such-entry"},
-	}, cookies)
-	assert.Equal(t, http.StatusNotFound, unknown.Code)
-}
-
 func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testing.T) {
 	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := fixtures.NewClassicalCatalog()
@@ -669,57 +511,6 @@ func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testin
 	assert.Contains(t, body, "Recorded “Iliad” as previously read.")
 	assert.Contains(t, body, `id="catalog-read-confirmation"`)
 	assert.Contains(t, body, `href="/catalogs/books/`+bookID+`/in-my-books">View in Reading</a>`)
-}
-
-func TestCatalogueAddPreparationMessagesStateWhatFollowsTheAdd(t *testing.T) {
-	cases := []struct {
-		name    string
-		outcome readingintent.Outcome
-		want    string
-	}{
-		{name: "queued", outcome: readingintent.Outcome{Kind: readingintent.OutcomeJobQueued}, want: " Downloading and analyzing the text."},
-		{name: "already current", outcome: readingintent.Outcome{Kind: readingintent.OutcomeAlreadyCurrent}, want: " The text is already analyzed."},
-		{name: "no usable units", outcome: readingintent.Outcome{Kind: readingintent.OutcomeNoUsableEPUBUnits}, want: " The current source has no usable EPUB units. The Book stays To Read."},
-		{name: "could not start", outcome: readingintent.Outcome{Kind: readingintent.OutcomeCouldNotStart}, want: catalogueAddCouldNotStart},
-		{name: "no submission", outcome: readingintent.Outcome{Kind: readingintent.OutcomeMoved}, want: ""},
-	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.want, catalogueAddPreparationMessage(test.outcome))
-		})
-	}
-}
-
-func TestCatalogueAddPreparationWithoutAReadingIntentModuleKeepsTheAdd(t *testing.T) {
-	handler := &Handler{}
-	assert.Equal(t, catalogueAddCouldNotStart, handler.prepareAddedCatalogueBook(t.Context(), "owner", domain.Book{ID: "book"}))
-}
-
-func TestCatalogueAddMessageNamesTheBookAndMembershipChange(t *testing.T) {
-	book := domain.Book{Title: "Add Entry"}
-	assert.Equal(t, "Added “Add Entry” to Reading.", catalogueAddMessage(domain.CatalogueAddResult{Book: book, Created: true, Changed: true}))
-	assert.Equal(t, "Restored “Add Entry” to Reading.", catalogueAddMessage(domain.CatalogueAddResult{Book: book, Changed: true}))
-	assert.Equal(t, "“Add Entry” is already in Reading.", catalogueAddMessage(domain.CatalogueAddResult{Book: book}))
-	assert.Equal(t, "Added “the text” to Reading.", catalogueAddMessage(domain.CatalogueAddResult{Created: true}))
-}
-
-func TestCatalogueAddConfirmationLinksOnlyTheEntryTheAddNamed(t *testing.T) {
-	h, cookies, _, _ := readingFixtureSession(t)
-
-	// The fixture Book is linked to fixture-browser-second on its connection.
-	matching := catalogPage(t, h, cookies, "/catalogs?language=de&message=Added&added_book=fixture-book&added_connection=fixture-browser-sync-connection&added_entry=fixture-browser-second")
-	require.Equal(t, http.StatusOK, matching.Code)
-	body := matching.Body.String()
-	assert.Contains(t, body, `id="catalog-add-confirmation"`)
-	assert.Contains(t, body, `autofocus`)
-	assert.Contains(t, body, `href="/catalogs/books/fixture-book/in-my-books">View in Reading</a>`)
-
-	// A Book and entry that do not share an alias render the message without a
-	// link or focus target.
-	mismatched := catalogPage(t, h, cookies, "/catalogs?language=de&message=Added&added_book=fixture-book&added_connection=fixture-browser-sync-connection&added_entry=fixture-other")
-	require.Equal(t, http.StatusOK, mismatched.Code)
-	assert.NotContains(t, mismatched.Body.String(), `id="catalog-add-confirmation"`)
-	assert.NotContains(t, mismatched.Body.String(), `>View in Reading</a>`)
 }
 
 func TestClassicalAddMessageNamesOnlyMembershipChanges(t *testing.T) {
@@ -837,10 +628,9 @@ func TestCatalogLanguageFilterDefaultsToAllWithoutAStudyLanguage(t *testing.T) {
 	body := response.Body.String()
 	assert.Contains(t, body, `<option value="" selected>All languages</option>`)
 	assert.Contains(t, body, `id="catalog-source-classical"`, "all languages includes the Classical catalog")
-	assert.Contains(t, body, "La città delle meraviglie", "all languages includes every OPDS language")
 }
 
-func TestCatalogLanguageFilterDefaultsToTheLastStudyLanguage(t *testing.T) {
+func TestCatalogLanguageFilterIgnoresAStudyLanguageTheClassicalCatalogLacks(t *testing.T) {
 	var fixtureStore *fixtures.Store
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
@@ -853,7 +643,9 @@ func TestCatalogLanguageFilterDefaultsToTheLastStudyLanguage(t *testing.T) {
 	for _, language := range []string{"it", "de"} {
 		require.Equal(t, http.StatusOK, catalogPage(t, h, cookies, "/"+language+"/reading").Code)
 		body := catalogPage(t, h, cookies, "/catalogs").Body.String()
-		assert.Contains(t, body, `<option value="`+language+`" selected`, "the filter follows the last per-language page viewed")
+		assert.Contains(t, body, `<option value="" selected>All languages</option>`, "a study language the Classical catalog lacks never becomes the default filter")
+		assert.Contains(t, body, `id="catalog-source-classical"`, "the Catalog is not empty because of a study language")
+		assert.NotContains(t, body, "Nothing in")
 
 		catalogPage(t, h, cookies, "/catalogs?language=grc")
 		stored, err := fixtureStore.GetStoredActiveStudyLanguage(t.Context(), fixtures.OwnerID)
@@ -862,144 +654,42 @@ func TestCatalogLanguageFilterDefaultsToTheLastStudyLanguage(t *testing.T) {
 	}
 }
 
-func TestManageSourcesRendersConnectionManagement(t *testing.T) {
+func TestManageSourcesRedirectsToCalibreSettings(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSession(t)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/catalogs/sources?error=Sync+failed", nil)
-	for _, cookie := range cookies {
-		request.AddCookie(cookie)
-	}
-	response := httptest.NewRecorder()
-	h.ServeHTTP(response, request)
+	response := catalogPage(t, h, cookies, "/catalogs/sources?error=Sync+failed")
 
-	assert.Equal(t, http.StatusOK, response.Code)
-	body := response.Body.String()
-	for _, want := range []string{
-		"<title>Manage sources · Mouseion</title>",
-		"<h1>Manage sources</h1>",
-		`href="/catalogs" aria-current="page"`,
-		`href="/catalogs">← Catalog</a>`,
-		"Add catalog connection",
-		`action="/catalogs/sources"`,
-		`action="/catalogs/sources/fixture-connection"`,
-		`action="/catalogs/sources/fixture-connection/delete"`,
-		`action="/catalogs/sources/fixture-connection/sync"`,
-		"Authentication failed for this connection.",
-		`class="feedback feedback--error"`,
-		"Sync failed",
-	} {
-		assert.Contains(t, body, want, "GET /catalogs/sources missing %q", want)
-	}
-	assert.NotContains(t, body, "Classical catalog", "connection management does not duplicate the Catalog's classical record")
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/devices#calibre-plugin", response.Header().Get("Location"))
 }
 
-func TestManageSourcesWithoutConnectionsOffersTheFirstConnection(t *testing.T) {
-	var sources bytes.Buffer
-	require.NoError(t, ManageSourcesPage(domain.User{Username: "learner"}, "csrf", nil, "", "", "", nil).Render(t.Context(), &sources))
-	for _, want := range []string{
-		"Add your first catalog connection",
-		`href="#catalog-connection-form"`,
-		`action="/catalogs/sources"`,
-	} {
-		assert.Contains(t, sources.String(), want, "empty Manage sources missing %q", want)
-	}
+func TestLegacyConnectionsRedirectsToCalibreSettings(t *testing.T) {
+	h, cookies, _, _ := readingFixtureSession(t)
+	response := catalogPage(t, h, cookies, "/connections?book_id=book%2F1&message=Catalog+added&error=Try+again")
+
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/devices#calibre-plugin", response.Header().Get("Location"))
 }
 
-func TestConnectionMutationsLandOnManageSources(t *testing.T) {
+func TestConnectionMutationRoutesAreGone(t *testing.T) {
 	h, cookies, csrf, _ := readingFixtureSession(t)
 
-	created := readingTestRequest(t, h, "/catalogs/sources", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"New catalog"},
-		"url":        {"https://example.invalid/opds"},
-		"book_id":    {"book/1"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, created.Code)
-	createdLocation, err := url.Parse(created.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "/catalogs/sources", createdLocation.Path)
-	assert.Equal(t, "Catalog added", createdLocation.Query().Get("message"))
-	assert.Equal(t, "book/1", createdLocation.Query().Get("book_id"))
-
-	updated := readingTestRequest(t, h, "/catalogs/sources/fixture-connection", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Renamed catalog"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, updated.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+updated", updated.Header().Get("Location"))
-
-	synced := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/sync", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, synced.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+sync+submitted.", synced.Header().Get("Location"))
-
-	// The Catalog's own status lines keep returning to the Catalog.
-	catalogSync := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/sync", url.Values{"csrf_token": {csrf}, "return": {"catalog"}}, cookies)
-	require.Equal(t, http.StatusSeeOther, catalogSync.Code)
-	assert.Equal(t, "/catalogs?message=Catalog+sync+submitted.", catalogSync.Header().Get("Location"))
-
-	// The retired legacy sync route remains supported and returns to the Catalog.
-	legacySync := readingTestRequest(t, h, "/connections/fixture-connection/sync", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, legacySync.Code)
-	assert.Equal(t, "/catalogs?message=Catalog+sync+submitted.", legacySync.Header().Get("Location"))
-
-	deleted := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/delete", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, deleted.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+deleted", deleted.Header().Get("Location"))
-
-	missingDelete := readingTestRequest(t, h, "/catalogs/sources/no-such-connection/delete", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, missingDelete.Code)
-	assert.Equal(t, "/catalogs/sources?error=That+catalog+connection+no+longer+exists.", missingDelete.Header().Get("Location"))
-
-	// The legacy mutation endpoints remain supported and land on Manage sources.
-	legacy := readingTestRequest(t, h, "/connections", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Legacy catalog"},
-		"url":        {"https://example.invalid/opds"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, legacy.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+added", legacy.Header().Get("Location"))
-}
-
-func TestManageSourcesShowsValidationAndMissingConnectionErrors(t *testing.T) {
-	h, cookies, csrf, _ := readingFixtureSession(t)
-
-	invalid := readingTestRequest(t, h, "/catalogs/sources", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Bad catalog"},
-		"url":        {"ftp://example.invalid/opds"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, invalid.Code)
-	location, err := url.Parse(invalid.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "/catalogs/sources", location.Path)
-	assert.Equal(t, "The catalog URL must use HTTP or HTTPS.", location.Query().Get("error"))
-
-	invalidUpdate := readingTestRequest(t, h, "/catalogs/sources/fixture-connection", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Bad catalog"},
-		"url":        {"ftp://example.invalid/opds"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, invalidUpdate.Code)
-	assert.Contains(t, invalidUpdate.Header().Get("Location"), "The+catalog+URL+must+use+HTTP+or+HTTPS.")
-}
-
-func TestLegacyConnectionsRoutePermanentlyRedirectsAndPreservesSupportedQuery(t *testing.T) {
-	h, cookies, _, _ := readingFixtureSession(t)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/connections?book_id=book%2F1&message=Catalog+added&error=Try+again&ignored=secret", nil)
-	for _, cookie := range cookies {
-		request.AddCookie(cookie)
+	for _, path := range []string{
+		"/catalogs/sources",
+		"/catalogs/sources/fixture-connection",
+		"/catalogs/sources/fixture-connection/delete",
+		"/catalogs/sources/fixture-connection/sync",
+		"/connections",
+		"/connections/fixture-connection",
+		"/connections/fixture-connection/delete",
+		"/connections/fixture-connection/sync",
+	} {
+		response := readingTestRequest(t, h, path, url.Values{
+			"csrf_token": {csrf},
+			"name":       {"Changed"},
+			"url":        {"https://example.invalid/opds"},
+		}, cookies)
+		assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code, "POST %s", path)
 	}
-	response := httptest.NewRecorder()
-	h.ServeHTTP(response, request)
-
-	assert.Equal(t, http.StatusMovedPermanently, response.Code)
-	location, err := url.Parse(response.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "/catalogs", location.Path)
-	got := location.Query()
-	assert.Equal(t, "book/1", got.Get("book_id"))
-	assert.Equal(t, "Catalog added", got.Get("message"))
-	assert.Equal(t, "Try again", got.Get("error"))
-	assert.False(t, got.Has("ignored"))
 }
 
 func TestClassicalAddPreparationForClassifiesReadingIntentOutcomes(t *testing.T) {
@@ -1113,26 +803,12 @@ func TestCatalogOwnedEntryOpensTheBookInMyBooks(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, unknown.Code)
 }
 
-func TestCatalogSearchNeverReadsAnOpdsServer(t *testing.T) {
-	// The Catalog handler has no OPDS client dependency: search and the OPDS
-	// sections are rendered only from the store's local index. A nil OPDS seam
-	// therefore still returns matches.
-	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Classical = catalogFixture(t)
-		services.OPDS = nil
-	})
-
-	response := catalogPage(t, h, cookies, "/catalogs?language=&q=uber")
-	require.Equal(t, http.StatusOK, response.Code)
-	assert.Contains(t, response.Body.String(), "Über die Berge")
-}
-
-func TestCatalogAndManageSourcesOmitTheShellStudyLanguagePicker(t *testing.T) {
+func TestCatalogOmitsTheShellStudyLanguagePicker(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
 
-	for _, path := range []string{"/catalogs", "/catalogs/sources"} {
+	for _, path := range []string{"/catalogs"} {
 		body := catalogPage(t, h, cookies, path).Body.String()
 		assert.NotContains(t, body, `id="active-study-language"`, "%s shows the shell Study language picker", path)
 		assert.NotContains(t, body, `action="/study-language"`, "%s offers a study-language switch", path)
@@ -1171,24 +847,6 @@ func TestCatalogLanguageFilterAlwaysOffersAncientGreekAndGatesTheClassicalSectio
 	after, err := fixtureStore.GetStoredActiveStudyLanguage(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "the Language filter is never stored as the study language")
-}
-
-func TestCatalogLanguageFilterOffersEveryCatalogIndexLanguage(t *testing.T) {
-	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Classical = catalogFixture(t)
-		store, ok := services.Store.Shell.(*fixtures.Store)
-		require.True(t, ok)
-		require.NoError(t, store.SeedCatalogueEntries(fixtures.OwnerID, "fixture-connection", []domain.CatalogueIndexEntry{
-			{ConnectionID: "fixture-connection", EntryIdentifier: "de-1", Title: "Ein Buch", LanguageTag: "de"},
-			{ConnectionID: "fixture-connection", EntryIdentifier: "nl-1", Title: "Een boek", LanguageTag: "nl"},
-		}))
-	})
-
-	body := catalogPage(t, h, cookies, "/catalogs?language=de").Body.String()
-	assert.Contains(t, body, `<option value="nl"`, "a Dutch entry in the Catalog index makes Dutch selectable although the learner does not study it")
-	assert.Contains(t, body, `<option value="grc"`)
-	assert.Contains(t, body, `<option value="">All languages</option>`)
-	assert.Equal(t, 1, strings.Count(body, `<option value="de"`), "a studied language that the index also holds is offered once")
 }
 
 func TestCatalogLanguageFilterCoversEachClassicalLanguagePresent(t *testing.T) {

@@ -22,10 +22,10 @@ func (s stubJobsStore) ListBookPreparationJobs(context.Context, string) ([]domai
 	return s.rows, s.err
 }
 
-// TestJobsHandlerShowsAllThreePreparationKindsAndCatalogSyncOnOnePage drives
+// TestJobsHandlerShowsAllThreePreparationKindsOnOnePage drives
 // GET /jobs through the real handler with a page holding all three Book
-// preparation kinds plus Catalog sync.
-func TestJobsHandlerShowsAllThreePreparationKindsAndCatalogSyncOnOnePage(t *testing.T) {
+// preparation kinds.
+func TestJobsHandlerShowsAllThreePreparationKindsOnOnePage(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Jobs = stubJobsStore{rows: bookPreparationFixtureRows()}
 	})
@@ -45,14 +45,13 @@ func TestJobsHandlerShowsAllThreePreparationKindsAndCatalogSyncOnOnePage(t *test
 		"<code>source_pin_mismatch</code>",
 		"<code>dependency_parsing_unavailable</code>",
 		`aria-label="Analysis job 2 progress"`,
-		`<h2>Catalog sync</h2>`,
 	} {
 		assert.Contains(t, body, want, "GET /jobs missing %q", want)
 	}
 }
 
 // TestJobsHandlerServesTheFixturePage proves the fixture-backed handler still
-// renders the learner's own analysis rows and sync connections end to end.
+// renders the learner's own analysis rows end to end.
 func TestJobsHandlerServesTheFixturePage(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, nil)
 
@@ -63,7 +62,7 @@ func TestJobsHandlerServesTheFixturePage(t *testing.T) {
 	assert.Contains(t, body, `<h2>Book preparations</h2>`)
 	assert.Contains(t, body, `href="/jobs/43">Analysis #2</a>`)
 	assert.Contains(t, body, `href="/catalogs/books/fixture-failed/in-my-books">Fehlgeschlagene Analyse</a>`)
-	assert.Contains(t, body, `<h2>Catalog sync</h2>`)
+	assert.NotContains(t, body, `<h2>Catalog sync</h2>`)
 	assert.NotContains(t, body, `aria-label="Analysis history"`)
 }
 

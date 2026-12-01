@@ -120,7 +120,6 @@ func (h *postgresHarness) Store() storecontract.Store                      { ret
 func (h *postgresHarness) LemmaReview() storecontract.LemmaReviewStore     { return h }
 func (h *postgresHarness) BookState() storecontract.BookStateStore         { return h }
 func (h *postgresHarness) Classical() storecontract.ClassicalStore         { return h }
-func (h *postgresHarness) Catalogue() storecontract.CatalogueStore         { return h }
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
 func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
@@ -153,18 +152,6 @@ func (h *postgresHarness) Lookups() storecontract.LookupStore            { retur
 func (h *postgresHarness) PageVisits() storecontract.PageVisitStore      { return h }
 func (h *postgresHarness) Highlights() storecontract.HighlightStore      { return h }
 
-func (h *postgresHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
-	return h.store.BrowseCatalogueEntries(h.ctx, owner, connectionID, query)
-}
-
-func (h *postgresHarness) AddCatalogueEntry(owner, connectionID, entryIdentifier string) (domain.CatalogueAddResult, error) {
-	return h.store.AddCatalogueEntry(h.ctx, owner, connectionID, entryIdentifier)
-}
-
-func (h *postgresHarness) MarkCatalogueEntryPreviouslyRead(owner, connectionID, entryIdentifier string) (domain.CatalogueReadResult, error) {
-	return h.store.MarkCatalogueEntryPreviouslyRead(h.ctx, owner, connectionID, entryIdentifier)
-}
-
 func (h *postgresHarness) AddClassicalReadingUnits(owner string, readingUnitKeys []string) (classical.AddReport, error) {
 	return h.store.AddClassicalReadingUnits(h.ctx, owner, readingUnitKeys)
 }
@@ -184,31 +171,6 @@ func (h *postgresHarness) ListStudyLanguages(owner string) ([]domain.StudyLangua
 func (h *postgresHarness) SeedClassicalCatalog(t *testing.T) {
 	t.Helper()
 	require.NoError(t, h.store.ReconcileClassicalManifest(h.ctx, storecontract.ClassicalDefinitions()))
-}
-
-func (h *postgresHarness) SeedCatalogueConnection(t *testing.T, owner, name string) string {
-	t.Helper()
-	connection, err := h.store.CreateOpdsConnection(h.ctx, owner, domain.OpdsConnection{Name: name, URL: "https://contract.example/opds"})
-	require.NoError(t, err)
-	return connection.ID
-}
-
-func (h *postgresHarness) SeedCatalogueEntries(t *testing.T, owner, connectionID string, seeds []storecontract.CatalogueEntrySeed) {
-	t.Helper()
-	entries := make([]domain.CatalogueIndexEntry, 0, len(seeds))
-	for _, seed := range seeds {
-		entry := seed.Entry
-		entry.ConnectionID = connectionID
-		entries = append(entries, entry)
-	}
-	require.NoError(t, h.store.ReconcileCatalogueIndex(h.ctx, owner, connectionID, entries, time.Now()))
-	for _, seed := range seeds {
-		if seed.BookID == "" {
-			continue
-		}
-		h.exec(t, `INSERT INTO book_aliases(owner_id,book_id,connection_id,alias_type,namespace,value)
-			VALUES($1,$2,$3,$4,$5,$6)`, owner, seed.BookID, connectionID, domain.AliasCatalogEntry, domain.NamespaceSourceIdentifier, seed.Entry.EntryIdentifier)
-	}
 }
 
 func (h *postgresHarness) SeedClassicalPreparationFailure(t *testing.T, owner, bookID string, stage domain.BookPreparationStage) {
@@ -270,12 +232,18 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		material.FullText, units, structure, err = seed.Text.Snapshot()
 		require.NoError(t, err)
 		material.DocumentDigest = seed.Text.DocumentDigest
+		material.DocumentDigestOrigin = domain.DocumentDigestOriginCatalogFile
 		if seed.Text.EPUB != nil {
 			material.Content = seed.Text.EPUB
 		}
 	}
 	source, err := h.store.PutSourceMaterialWithExtractedSnapshot(h.ctx, material, units, structure)
 	require.NoError(t, err)
+	if seed.Text != nil {
+		for _, digest := range seed.Text.AcceptedDigests {
+			require.NoError(t, h.store.FillContentRevisionDocumentDigest(h.ctx, owner, source.ContentRevisionID, digest, domain.DocumentDigestOriginLibraryFile))
+		}
+	}
 	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))
@@ -675,15 +643,20 @@ func (h *postgresHarness) seedUnitWords(t *testing.T, owner, sourceID, runID, co
 	}
 }
 
-// SeedBookDocumentDigest adds a content revision carrying the digest to the
-// Book's source, as a superseded file would leave behind.
+// SeedBookDocumentDigest adds a content revision accepting the digest to the
+// Book's source, as a superseded file would leave behind. The digest is held
+// only in the revision's digest set; the revision's own column stays NULL.
 func (h *postgresHarness) SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string) {
 	t.Helper()
 	h.books++
 	_, err := h.store.Pool().Exec(h.ctx, `
-INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content, full_text, document_digest)
-SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, ''::bytea, '', $3
-  FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2`, owner, bookID, digest, strconv.Itoa(h.books))
+WITH revision AS (
+  INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content, full_text)
+  SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, ''::bytea, ''
+    FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2
+  RETURNING owner_id, revision_id)
+INSERT INTO source_content_revision_document_digests (owner_id, revision_id, document_digest, origin)
+SELECT owner_id, revision_id, $3, 'catalog_file' FROM revision`, owner, bookID, digest, strconv.Itoa(h.books))
 	require.NoError(t, err)
 }
 

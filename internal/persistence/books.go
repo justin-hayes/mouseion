@@ -96,9 +96,7 @@ func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner strin
 // BackfillChosenBooks removes the retired Inbox state from My Books. It ends
 // the membership of every active Book that is not To Read, has no reading
 // history and is not the current reading. Membership is the only thing it
-// changes, so Add restores the same Book. The gate refuses to run until every
-// connection's Catalog index has completed a sync, so no entry becomes
-// unfindable during the upgrade. A repeated run changes nothing.
+// changes, so Add restores the same Book. A repeated run changes nothing.
 func (s *PostgresStore) BackfillChosenBooks(ctx context.Context) (report domain.MyBooksBackfillReport, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -106,13 +104,6 @@ func (s *PostgresStore) BackfillChosenBooks(ctx context.Context) (report domain.
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	blocked, err := q.CatalogueIndexBackfillBlocked(ctx)
-	if err != nil {
-		return domain.MyBooksBackfillReport{}, err
-	}
-	if blocked {
-		return domain.MyBooksBackfillReport{}, domain.ErrMyBooksBackfillBlocked
-	}
 	rows, err := q.ListLanguageLessReadBooks(ctx)
 	if err != nil {
 		return domain.MyBooksBackfillReport{}, err
@@ -526,28 +517,6 @@ func (s *PostgresStore) GetBook(ctx context.Context, owner, bookID string) (doma
 	return domain.Book(row), nil
 }
 
-// GetBookCatalogEntryAlias returns the owner's recorded catalogue identity for
-// an active Book. Missing and cross-owner identities are deliberately the same
-// not-found result.
-func (s *PostgresStore) GetBookCatalogEntryAlias(ctx context.Context, owner, bookID string) (domain.BookAlias, error) {
-	row, err := s.queries().GetBookCatalogEntryAlias(ctx, sqlcgen.GetBookCatalogEntryAliasParams{OwnerID: owner, BookID: bookID, AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier})
-	if err != nil {
-		return domain.BookAlias{}, missing(err)
-	}
-	return domain.BookAlias{ID: row.AID, OwnerID: row.AOwnerID, BookID: row.ABookID, ConnectionID: row.ConnectionID, AliasType: row.AliasType, Namespace: row.Namespace, Value: row.Value, CreatedAt: row.CreatedAt}, nil
-}
-
-// GetBookCatalogEntryAliasForConnection returns the owner's recorded catalogue
-// identity for a Book on one specific connection. The cover worker uses it to
-// reload the current entry without trusting job-supplied URLs or credentials.
-func (s *PostgresStore) GetBookCatalogEntryAliasForConnection(ctx context.Context, owner, bookID, connectionID string) (domain.BookAlias, error) {
-	row, err := s.queries().GetBookCatalogEntryAliasForConnection(ctx, sqlcgen.GetBookCatalogEntryAliasForConnectionParams{OwnerID: owner, BookID: bookID, ConnectionID: uuidArg(connectionID), AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier})
-	if err != nil {
-		return domain.BookAlias{}, missing(err)
-	}
-	return domain.BookAlias{ID: row.AID, OwnerID: row.AOwnerID, BookID: row.ABookID, ConnectionID: row.ConnectionID, AliasType: row.AliasType, Namespace: row.Namespace, Value: row.Value, CreatedAt: row.CreatedAt}, nil
-}
-
 // CreateBook creates a Book with active My Books membership. My Books holds
 // only chosen Books (ADR 0117), so the new Book is To Read.
 func (s *PostgresStore) CreateBook(ctx context.Context, b domain.Book) (domain.Book, error) {
@@ -784,89 +753,6 @@ func (s *PostgresStore) LinkSourceToBook(ctx context.Context, owner, bookID, sou
 
 func (s *PostgresStore) ResolveOrCreateBookForAcquisition(ctx context.Context, owner, sourceIdentifier, language, title string) (string, error) {
 	return s.resolveOrCreateBookForAcquisition(ctx, owner, "", sourceIdentifier, language, title)
-}
-
-// CatalogueBookMetadataResult reports whether a sync updated a Book linked to
-// a Catalog index entry. A result with an empty Book means the entry is not
-// linked to any Book, so sync leaves My Books untouched.
-type CatalogueBookMetadataResult struct {
-	Book    domain.Book
-	Updated bool
-}
-
-// UpdateCatalogueBookMetadata propagates one Catalog entry's title and author
-// to the learner's Book linked to that entry by catalog-entry alias. It never
-// creates a Book, activates membership, writes a disposition, or changes the
-// Book's language: entering My Books remains the learner's Add action. Source
-// materials and acquired content are never touched. A pushed Book keeps the
-// title and author its pushes gave it.
-func (s *PostgresStore) UpdateCatalogueBookMetadata(ctx context.Context, owner, connectionID, sourceIdentifier, title, author string) (result CatalogueBookMetadataResult, err error) {
-	owner, connectionID, sourceIdentifier, title, author = strings.TrimSpace(owner), strings.TrimSpace(connectionID), strings.TrimSpace(sourceIdentifier), strings.TrimSpace(title), strings.TrimSpace(author)
-	if owner == "" || connectionID == "" || sourceIdentifier == "" || title == "" {
-		return CatalogueBookMetadataResult{}, errors.New("persistence: catalogue entry identity is incomplete")
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
-	// Advisory lock serializes catalogue identity reconciliation; it is a
-	// domain fence rather than a data query and therefore remains raw SQL.
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,468))`, owner+":"+connectionID+":"+sourceIdentifier); err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	bookID, err := q.GetCatalogueAliasBookForUpdate(ctx, sqlcgen.GetCatalogueAliasBookForUpdateParams{OwnerID: owner, ConnectionID: uuidArg(connectionID), Namespace: domain.NamespaceSourceIdentifier, Value: sourceIdentifier})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return CatalogueBookMetadataResult{}, nil
-	}
-	if err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	if _, err = q.GetBookForUpdate(ctx, sqlcgen.GetBookForUpdateParams{Owner: owner, ID: bookID}); err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	current, err := q.GetBookMetadata(ctx, sqlcgen.GetBookMetadataParams{OwnerID: owner, ID: bookID})
-	if err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	book, err := q.GetBook(ctx, sqlcgen.GetBookParams{OwnerID: owner, ID: bookID})
-	if err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	result.Book = domain.Book(book)
-	keep, err := keepsBookMetadata(ctx, q, owner, bookID, current, title, author)
-	if err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	if keep {
-		if commitErr := tx.Commit(ctx); commitErr != nil {
-			return CatalogueBookMetadataResult{}, commitErr
-		}
-		return result, nil
-	}
-	updated, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
-		OwnerID: owner, ID: bookID, Title: title, Author: author,
-		LanguageState: current.LanguageState, LanguageTag: nullableTextArg(nullableLanguageTag(current.LanguageState, current.LanguageTag)),
-	})
-	if err != nil {
-		return CatalogueBookMetadataResult{}, err
-	}
-	result.Book, result.Updated = domain.Book(updated), true
-	if commitErr := tx.Commit(ctx); commitErr != nil {
-		return CatalogueBookMetadataResult{}, commitErr
-	}
-	return result, nil
-}
-
-// keepsBookMetadata reports whether sync leaves the Book's title and author as
-// they are: they already match the entry, or the Book was pushed and pushes
-// alone own them.
-func keepsBookMetadata(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookMetadataRow, title, author string) (bool, error) {
-	if strings.TrimSpace(current.Title) == title && strings.TrimSpace(current.Author) == author {
-		return true, nil
-	}
-	return bookIsPushed(ctx, q, owner, bookID)
 }
 
 func removeIncompatibleBookGoals(ctx context.Context, q *sqlcgen.Queries, owner, bookID, language string) error {

@@ -11,38 +11,14 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
-	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
-	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// visibilityDiscoveryReader offers one German EPUB through the catalogue, so
-// the real sync worker discovers a brand-new Book.
-type visibilityDiscoveryReader struct{}
-
-func (visibilityDiscoveryReader) Languages(context.Context, string, string) (opds.Feed, error) {
-	return opds.Feed{Entries: []opds.Entry{
-		{Title: "German", Links: []opds.Link{{Rel: "subsection", Href: "https://discovery.example/opds/language/7"}}},
-	}}, nil
-}
-
-func (visibilityDiscoveryReader) BrowseLanguage(_ context.Context, _, _, languageID string) (opds.Feed, error) {
-	if languageID != "7" {
-		return opds.Feed{}, nil
-	}
-	return opds.Feed{Entries: []opds.Entry{{
-		ID: "discovered-entry", Title: "Discovered visible", Author: "Discovery author",
-		Links: []opds.Link{{Rel: opds.AcquisitionRel, Type: opds.EPUBMediaType, Href: "https://discovery.example/opds/epub/discovered-entry"}},
-	}}}, nil
-}
 
 func retiredVisibilityHandler(store *persistence.PostgresStore) http.Handler {
 	authService := auth.New(store, time.Hour)
@@ -106,37 +82,4 @@ func TestRetiredHiddenBookAppearsAsAnOrdinaryToReadBook(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT hidden, revision FROM book_visibility WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&hidden, &revision))
 	assert.True(t, hidden, "the retired row is left in place")
 	assert.EqualValues(t, 1, revision)
-}
-
-func TestCatalogueSyncDoesNotCreateBooks(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "hidden-discovery-secret-0123456789")
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	store := openWebappIntegrationStore(t, ctx)
-	owner := createAccount(t, ctx, store, "hidden-discovery", "learner-password")
-	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{Name: "Discovery catalog", URL: "https://discovery.example/opds"})
-	require.NoError(t, err)
-	worker := &cataloguesync.Worker{
-		Connections: store, Catalogue: store, Statuses: store, Reader: visibilityDiscoveryReader{},
-		Capabilities: staticCapabilities{value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{Language: "de", DisplayName: "German", Ready: true}}}},
-	}
-	require.NoError(t, worker.Work(ctx, &river.Job[cataloguesync.SyncArgs]{Args: cataloguesync.SyncArgs{OwnerID: owner.ID, ConnectionID: connection.ID}}))
-
-	t.Run("sync leaves Reading empty", func(t *testing.T) {
-		books, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 20)
-		require.NoError(t, err)
-		require.Empty(t, books.Items, "sync created a Book and placed it in Reading")
-	})
-	t.Run("sync maintains the Catalog index", func(t *testing.T) {
-		entries, err := store.ListCatalogueEntries(ctx, owner.ID, connection.ID)
-		require.NoError(t, err)
-		require.Len(t, entries, 1, "sync did not maintain the Catalog index")
-		require.Equal(t, "Discovered visible", entries[0].Title)
-	})
-	t.Run("sync activates no membership", func(t *testing.T) {
-		var memberships int
-		err := store.Pool().QueryRow(ctx, `SELECT count(*) FROM book_membership WHERE owner_id=$1`, owner.ID).Scan(&memberships)
-		require.NoError(t, err)
-		require.Zero(t, memberships, "sync activated Reading membership")
-	})
 }

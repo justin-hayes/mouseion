@@ -9,12 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -69,16 +67,7 @@ func newLibraryHarness(t *testing.T, keepFile bool) *libraryHarness {
 }
 
 func (h *libraryHarness) worker() *EPUBAcquisitionWorker {
-	notOPDS := errors.New("a Library file Book must never reach OPDS")
-	worker := &EPUBAcquisitionWorker{
-		Store: h.store, Analysis: h.analysis,
-		FindTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-			return cataloguesync.AcquisitionTarget{}, notOPDS
-		},
-		Acquire: func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error) {
-			return epub.ImportResult{}, notOPDS
-		},
-	}
+	worker := &EPUBAcquisitionWorker{Store: h.store, Analysis: h.analysis}
 	return worker.WithLibraryFiles(LibraryFileAcquisition{
 		Files: h.store,
 		Path:  h.dir.Path,
@@ -117,6 +106,9 @@ func TestEPUBAcquisitionWorkerPreparesAPushedBookFromItsLibraryFile(t *testing.T
 	assert.Equal(t, "current", state, "the pending file becomes current")
 	assert.Equal(t, detail.Acquired.Source.ContentRevisionID, *revision)
 	assert.Equal(t, download.PartialMD5Of(h.epub), documentDigest, "the revision records the Library file's Document digest")
+	var origin string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT origin FROM source_content_revision_document_digests WHERE owner_id = $1 AND revision_id = $2 AND document_digest = $3`, h.owner.ID, *revision, documentDigest).Scan(&origin))
+	assert.Equal(t, string(domain.DocumentDigestOriginLibraryFile), origin, "the set records the digest as a Library file's")
 
 	_, err = h.store.GetPendingLibraryFile(ctx, h.owner.ID, h.bookID)
 	require.ErrorIs(t, err, domain.ErrNotFound)
@@ -460,4 +452,20 @@ func TestABookRemovedFromReadingWithAPendingLibraryFileIsNotPrepared(t *testing.
 	require.NoError(t, h.work(h.worker()))
 
 	assert.Equal(t, map[string]string{"pending": h.digest}, h.libraryFileRows(t))
+}
+
+func TestPushingABookWithAnEntryFailureClearsItAndPreparesIt(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	require.NoError(t, h.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
+		OwnerID: h.owner.ID, BookID: h.bookID,
+		Stage: domain.BookPreparationStageEntry, Code: domain.BookPreparationCodeCatalogEntryMissing,
+	}))
+
+	require.NoError(t, h.work(h.worker()))
+
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	assert.Nil(t, detail.EPUBAcquisition, "the push clears the entry failure")
+	assert.NotNil(t, detail.Acquired, "the pushed file is prepared")
 }

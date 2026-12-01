@@ -6,7 +6,7 @@ import "github.com/justin-hayes/mouseion/internal/domain"
 // carry a stable code or a raw error.
 const (
 	epubAcquisitionInProgressLabel     = classicalAnalysisIncompleteLabel
-	epubAcquisitionEntryMissingLabel   = "The catalog no longer offers this Book."
+	epubAcquisitionEntryMissingLabel   = "Push this Book from Calibre to prepare it."
 	epubAcquisitionDownloadFailedLabel = "The EPUB could not be downloaded."
 	epubAcquisitionFileMissingLabel    = "The pushed file is no longer on this server."
 	epubAcquisitionOversizeLabel       = "The EPUB is too large to store."
@@ -16,8 +16,9 @@ const (
 	epubAcquisitionRetryLabel = "Retry"
 
 	// epubPreparationConfirmation is the one plain confirmation Add, Move to
-	// To Read and Retry return while EPUB preparation runs.
-	epubPreparationConfirmation = "Downloading and analyzing the text."
+	// To Read and Retry return while EPUB preparation runs. The pushed file is
+	// already on the server, so nothing is downloaded.
+	epubPreparationConfirmation = "Preparing the text for reading."
 )
 
 // epubAcquisitionView is the one presentation of a Book's latest failed EPUB

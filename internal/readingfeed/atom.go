@@ -8,14 +8,17 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/opds"
+)
+
+// The OPDS link relations the Reading feed's entries carry.
+const (
+	acquisitionRel    = "http://opds-spec.org/acquisition"
+	coverImageRel     = "http://opds-spec.org/image"
+	coverThumbnailRel = "http://opds-spec.org/image/thumbnail"
 )
 
 const (
 	epubType        = "application/epub+zip"
-	navigationKind  = "navigation"
-	acquisitionKind = "acquisition"
-	navigationType  = "application/atom+xml;profile=opds-catalog;kind=navigation"
 	acquisitionType = "application/atom+xml;profile=opds-catalog;kind=acquisition"
 )
 
@@ -56,17 +59,13 @@ type link struct {
 	Length string `xml:"length,attr,omitempty"`
 }
 
-func newFeed(id, title string, updated time.Time, kind, selfHref string) feed {
-	selfType := navigationType
-	if kind == acquisitionKind {
-		selfType = acquisitionType
-	}
+func newFeed(id, title string, updated time.Time, selfHref string) feed {
 	return feed{
 		Xmlns: "http://www.w3.org/2005/Atom", XmlnsDC: "http://purl.org/dc/terms/",
 		ID: id, Title: title, Updated: formatTime(updated),
 		Links: []link{
-			{Rel: "self", Href: selfHref, Type: selfType},
-			{Rel: "start", Href: rootPath, Type: navigationType},
+			{Rel: "self", Href: selfHref, Type: acquisitionType},
+			{Rel: "start", Href: rootPath, Type: acquisitionType},
 		},
 	}
 }
@@ -74,12 +73,15 @@ func newFeed(id, title string, updated time.Time, kind, selfHref string) feed {
 func bookEntry(b domain.ReadingFeedBook) entry {
 	e := entry{
 		ID: "urn:uuid:" + b.ID, Title: b.Title, Updated: formatTime(b.UpdatedAt), Language: b.Language,
-		Links: []link{{Rel: opds.AcquisitionRel, Href: fileHref(b.ID), Type: epubType, Length: strconv.FormatInt(b.Size, 10)}},
+		Links: []link{{Rel: acquisitionRel, Href: fileHref(b.ID), Type: epubType, Length: strconv.FormatInt(b.Size, 10)}},
+	}
+	if b.Status != "" {
+		e.Content = &text{Type: "text", Value: b.Status}
 	}
 	if b.HasCover {
 		e.Links = append(e.Links,
-			link{Rel: opds.CoverImageRel, Href: coverHref(b.ID)},
-			link{Rel: opds.CoverThumbnailRel, Href: coverHref(b.ID)})
+			link{Rel: coverImageRel, Href: coverHref(b.ID)},
+			link{Rel: coverThumbnailRel, Href: coverHref(b.ID)})
 	}
 	if b.Author != "" {
 		e.Author = &author{Name: b.Author}
@@ -98,7 +100,7 @@ func writeFeed(w http.ResponseWriter, contentType string, f feed) {
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "no-store")
-	if _, err := w.Write(append([]byte(xml.Header), body...)); err != nil {
+	if _, err := w.Write(append([]byte(xml.Header), body...)); err != nil { //nolint:gosec // body is encoding/xml output, which escapes every value
 		log.Printf("opds: write feed: %v", err)
 	}
 }

@@ -13,8 +13,10 @@ only over a private network such as a Tailscale tailnet
   no public registration setting and no administrator role.
 - Passwords are hashed with Argon2id. Sessions use `HttpOnly`, `SameSite=Lax`
   cookies, and state-changing forms carry CSRF tokens.
-- OPDS catalog credentials are encrypted at rest with AES-256-GCM using a key
-  derived from `MOUSEION_SECRET`.
+- Calibre library credentials are separate from the account password and are
+  stored only as a hash; the password is shown once when the library is added.
+  OPDS catalog connections, and the credentials they held, are retired
+  ([ADR 0147](doc/adr/0147-retire-opds-catalog-connections.md)).
 - Learner data (books, analyses, vocabulary, and decks) belongs to its owning
   account, and each learner sees only their own
   ([ADR 0002](doc/adr/0002-multi-user-accounts.md)).

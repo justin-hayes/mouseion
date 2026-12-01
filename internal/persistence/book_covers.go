@@ -10,10 +10,11 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// A Book's cover resolves through the Catalog entry it selected (ADR 0130).
-// book_covers holds only that selection; the retained image and its retrieval
-// state live in catalog_entry_covers (catalog_entry_covers.go). A pushed Book's
-// own cover (book_pushed_covers, ADR 0144) is preferred over that selection.
+// A Book's cover is the cover its push gave it (book_pushed_covers, ADR 0144),
+// or the Catalog entry cover it selected before OPDS catalog connections were
+// retired (ADR 0130, ADR 0147); that selected cover stays until the follow-up
+// structural drop. book_covers holds only the selection; the retained image
+// lives in catalog_entry_covers.
 
 // GetBookCover returns only byte-free metadata for a collection projection.
 func (s *PostgresStore) GetBookCover(ctx context.Context, owner, bookID string) (domain.BookCover, error) {
@@ -70,15 +71,6 @@ func savePushedCover(ctx context.Context, q *sqlcgen.Queries, owner, bookID stri
 	return q.UpsertBookPushedCover(ctx, sqlcgen.UpsertBookPushedCoverParams{
 		Owner: owner, Book: bookID, MediaType: cover.MediaType, Width: cover.Width,
 		Height: cover.Height, ContentHash: cover.ContentHash, Bytes: cover.Bytes,
-	})
-}
-
-// selectBookCoversFromEntry makes every Book aliasing the entry select its
-// image once that is available, unless the Book already selects an available
-// one (first success stays, ADR 0077).
-func selectBookCoversFromEntry(ctx context.Context, q *sqlcgen.Queries, owner, connectionID, entryIdentifier string) error {
-	return q.SelectBookCoversFromEntry(ctx, sqlcgen.SelectBookCoversFromEntryParams{
-		Owner: owner, Connection: uuidArg(connectionID), EntryIdentifier: entryIdentifier,
 	})
 }
 

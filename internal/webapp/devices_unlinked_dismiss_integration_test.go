@@ -11,7 +11,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -41,7 +40,7 @@ func TestDismissingAnUnlinkedDocumentHidesItAndKeepsKOReaderSyncing(t *testing.T
 	deps := storeDependencies(store)
 	deps.Devices = devices
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
 	h.Handle("/", web)
@@ -78,7 +77,7 @@ func TestDismissingAnUnlinkedDocumentHidesItAndKeepsKOReaderSyncing(t *testing.T
 	assert.Equal(t, http.StatusNotFound, dismiss(aliceCSRF, aliceCookies), "a dismissed document is not dismissed again")
 
 	// The Book comes to carry the digest; KOReader keeps pushing and pulling.
-	require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, alice.ID, source.ContentRevisionID, kosyncDocument))
+	require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, alice.ID, source.ContentRevisionID, kosyncDocument, domain.DocumentDigestOriginCatalogFile))
 	push("/body/p.9", "0.8")
 	pulled := kosyncRequest(t, h, http.MethodGet, "/kosync/syncs/progress/"+kosyncDocument, user, key, "")
 	require.Equal(t, http.StatusOK, pulled.Code)

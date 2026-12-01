@@ -106,6 +106,17 @@ type LookupResolution struct {
 	// resolved occurrence that counts as no word: a proper noun, a particle, an
 	// excluded occurrence.
 	Identity *LookupIdentity
+	// Words are the words of the Multiword token the occurrence is part of, in
+	// order, each with its own identity; it is empty for an occurrence outside any
+	// Multiword token.
+	Words []LookupWord
+}
+
+// LookupWord is one word of a Multiword token a Lookup resolved to: its surface
+// and its effective vocabulary identity, nil when it counts as no word.
+type LookupWord struct {
+	Surface  string
+	Identity *LookupIdentity
 }
 
 // BookLookup is a Lookup of a Book's linked digest with the name of the Device

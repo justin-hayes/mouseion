@@ -95,3 +95,40 @@ def test_greek_lemma_classifier_pronoun_with_sym_tagged_dash_does_not_fail() -> 
     tokens = [token for analyzed in artifact.sentences for token in analyzed.tokens]
     assert tokens
     assert all(token.canonical_lemma for token in tokens)
+
+
+# Each sentence holds one contraction that Stanza's mwt expands into several words.
+
+
+@pytest.mark.parametrize(
+    ("language", "sentence", "written_form", "words"),
+    [
+        ("de", "Er geht zum Haus.", "zum", ["zu", "dem"]),
+        ("it", "Voglio dirglielo.", "dirglielo", ["dir", "glie", "lo"]),
+        ("fr", "Il mange du pain.", "du", ["de", "le"]),
+        ("el", "Πάω στο σπίτι.", "στο", ["σε", "το"]),
+    ],
+)
+@requires_provisioned_models
+def test_real_pipeline_records_a_multiword_token(
+    language: str, sentence: str, written_form: str, words: list[str]
+) -> None:
+    from mouseion_nlp import producer as producer_module
+
+    environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
+    producer_module._stanza_pipeline.cache_clear()
+    try:
+        with patch.dict(os.environ, environment, clear=False):
+            producer = Producer()
+            producer.warmup(language)
+            artifact = producer.analyze(sentence, language)
+    finally:
+        producer_module._stanza_pipeline.cache_clear()
+
+    analyzed = artifact.sentences[0]
+    multiword = next(m for m in analyzed.multiword_tokens if m.written_form == written_form)
+    covered = [
+        token.surface.lower()
+        for token in analyzed.tokens[multiword.first_word_ordinal : multiword.last_word_ordinal + 1]
+    ]
+    assert covered == words

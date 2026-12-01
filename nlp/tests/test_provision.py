@@ -84,7 +84,7 @@ def test_empty_directory_provisions_every_configured_language(tmp_path) -> None:
     for language, kwargs in download.calls:
         assert kwargs == {
             "model_dir": str(tmp_path),
-            "processors": "tokenize,pos,lemma,depparse",
+            "processors": "tokenize,mwt,pos,lemma,depparse",
             "verbose": False,
             "resources_url": STANZA_RESOURCES_URL,
             "model_url": stanza_model_url(language),
@@ -92,8 +92,8 @@ def test_empty_directory_provisions_every_configured_language(tmp_path) -> None:
     marker = read_marker(tmp_path)
     assert (marker.stanza_version, marker.languages) == (STANZA_VERSION, ("de", "it"))
     assert marker.model_configs == (
-        LanguageModelConfig(language="de"),
-        LanguageModelConfig(language="it"),
+        model_config_for_language("de"),
+        model_config_for_language("it"),
     )
 
     assert json.loads((tmp_path / MARKER_FILENAME).read_text(encoding="utf-8")) == {
@@ -105,7 +105,7 @@ def test_empty_directory_provisions_every_configured_language(tmp_path) -> None:
                 "model_version": None,
                 "package": None,
                 "pretrain_dependencies": None,
-                "processors": "tokenize,pos,lemma,depparse",
+                "processors": "tokenize,mwt,pos,lemma,depparse",
             },
             {
                 "external_model_dependencies": [],
@@ -113,7 +113,7 @@ def test_empty_directory_provisions_every_configured_language(tmp_path) -> None:
                 "model_version": None,
                 "package": None,
                 "pretrain_dependencies": None,
-                "processors": "tokenize,pos,lemma,depparse",
+                "processors": "tokenize,mwt,pos,lemma,depparse",
             },
         ],
         "stanza_version": STANZA_VERSION,
@@ -179,6 +179,51 @@ def test_changed_model_configuration_wipes_and_provisions_from_scratch(
     assert not sentinel.exists()
     assert upgraded.languages == ["de"]
     assert read_marker(tmp_path).model_configs == (changed_config,)
+
+
+@pytest.mark.parametrize("language", ["de", "it"])
+def test_german_and_italian_list_multiword_token_expansion_explicitly(
+    tmp_path, language: str
+) -> None:
+    download = RecordingDownload()
+
+    provision(tmp_path, [language], stanza_version=STANZA_VERSION, download=download)
+
+    assert download.calls == [
+        (
+            language,
+            {
+                "model_dir": str(tmp_path),
+                "processors": "tokenize,mwt,pos,lemma,depparse",
+                "verbose": False,
+                "resources_url": STANZA_RESOURCES_URL,
+                "model_url": stanza_model_url(language),
+            },
+        )
+    ]
+    assert "mwt" in read_marker(tmp_path).model_configs[0].processors.split(",")
+
+
+@pytest.mark.parametrize("language", ["de", "it"])
+def test_marker_without_multiword_token_expansion_reprovisions(tmp_path, language: str) -> None:
+    old_config = LanguageModelConfig(language=language, processors="tokenize,pos,lemma,depparse")
+    original_resolver = model_config_for_language
+
+    def old_resolver(requested: str) -> LanguageModelConfig:
+        return old_config if requested == language else original_resolver(requested)
+
+    with patch("mouseion_nlp.provision.model_config_for_language", old_resolver):
+        provision(tmp_path, [language], stanza_version=STANZA_VERSION, download=RecordingDownload())
+    sentinel = tmp_path / language / "tokenize" / "stale.pt"
+    sentinel.parent.mkdir(parents=True)
+    sentinel.write_text("stale", encoding="utf-8")
+    current = RecordingDownload()
+
+    provision(tmp_path, [language], stanza_version=STANZA_VERSION, download=current)
+
+    assert not sentinel.exists()
+    assert current.languages == [language]
+    assert read_marker(tmp_path).model_configs == (model_config_for_language(language),)
 
 
 def test_external_model_dependencies_are_marker_data_not_stanza_downloads(tmp_path) -> None:

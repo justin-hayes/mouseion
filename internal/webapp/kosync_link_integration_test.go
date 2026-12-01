@@ -13,7 +13,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -41,7 +40,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 	deps := storeDependencies(store)
 	deps.Devices = devices
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
 	h.Handle("/", web)
@@ -51,7 +50,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		t.Helper()
 		book, source, _ := seedAnalyzedBookIn(t, ctx, store, "de", owner, key, "Link "+key, []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})
 		require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
-		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner, source.ContentRevisionID, kosyncDocument))
+		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner, source.ContentRevisionID, kosyncDocument, domain.DocumentDigestOriginCatalogFile))
 		return book
 	}
 	book := seed(alice.ID, "alice-book")
@@ -129,6 +128,22 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		var progress string
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT progress FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&progress))
 		assert.Equal(t, "/body/DocFragment[7]/body/p.0", progress, "the push reached the removed Book")
+	})
+
+	t.Run("a digest only the revision's set accepts links its Book automatically", func(t *testing.T) {
+		const setOnly = "fedcba9876543210fedcba9876543210"
+		setBook, setSource, _ := seedAnalyzedBookIn(t, ctx, store, "de", alice.ID, "alice-set-book", "Link set", []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})
+		_, err := store.Pool().Exec(ctx, `INSERT INTO source_content_revision_document_digests (owner_id, revision_id, document_digest, origin) VALUES ($1, $2, $3, 'library_file')`, alice.ID, setSource.ContentRevisionID, setOnly)
+		require.NoError(t, err)
+		var column *string
+		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT document_digest FROM source_content_revisions WHERE owner_id=$1 AND revision_id=$2`, alice.ID, setSource.ContentRevisionID).Scan(&column))
+		require.Nil(t, column, "the revision's own column stays empty")
+
+		body := `{"document":"` + setOnly + `","progress":"/body/DocFragment[2]/body/p.0","percentage":0.2,"device":"PocketBook","device_id":"PB-1"}`
+		require.Equal(t, http.StatusOK, kosyncRequest(t, h, http.MethodPut, "/kosync/syncs/progress", username, key, body).Code)
+		var linked int
+		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM document_links WHERE owner_id=$1 AND book_id=$2 AND document_digest=$3`, alice.ID, setBook.ID, setOnly).Scan(&linked))
+		assert.Equal(t, 1, linked)
 	})
 
 	t.Run("another learner's Book and links are untouched", func(t *testing.T) {

@@ -1813,6 +1813,9 @@ const (
 	// under the protocol limit.
 	unprintedNodeInsertBatchSize         = 65535 / 8 / 2
 	normalizedCorpusTokenInsertBatchSize = 65535 / corpusTokenParameterCount
+	// multiwordTokenInsertBatchSize keeps one Multiword token INSERT (9
+	// parameters a row) under the protocol limit.
+	multiwordTokenInsertBatchSize = 65535 / 9 / 2
 )
 
 // persistNormalizedCorpus writes the normalized sentences and then the tokens
@@ -1829,6 +1832,9 @@ func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, 
 	if err := insertCorpusTokens(ctx, tx, ownerID, language, runID, corpusID, result.Sentences); err != nil {
 		return err
 	}
+	if err := insertCorpusMultiwordTokens(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
+		return err
+	}
 	return refreshCorpusStatistics(ctx, tx)
 }
 
@@ -1839,7 +1845,7 @@ func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, 
 // tens of minutes instead of well under a second. ANALYZE samples the caller's
 // uncommitted rows, so running it inside the writing transaction is enough.
 func refreshCorpusStatistics(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens`); err != nil {
+	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens`); err != nil {
 		return fmt.Errorf("refresh corpus planner statistics: %w", err)
 	}
 	return nil
@@ -2203,7 +2209,7 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &PositionAnchorWorker{Pool: pool})
 	river.AddWorker(workers, &ConstructionRebuildWorker{Pool: pool})
-	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "catalogue_sync": {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a
 		// shutdown instead of spending an attempt.
 		Middleware: []rivertype.Middleware{jobstop.Middleware()}})

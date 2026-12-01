@@ -51,13 +51,16 @@ def _language_family(language: str) -> str:
 # Analysis update for Books analysed under the earlier version. A model or
 # dependency upgrade bumps it only when it can change evidence.
 GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
-GERMAN_NORMALIZATION_VERSION = "7"
+GERMAN_NORMALIZATION_VERSION = "8"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
-GREEK_NORMALIZATION_VERSION = "1"
+GREEK_NORMALIZATION_VERSION = "2"
 FRENCH_NORMALIZATION_PROFILE = "french"
-FRENCH_NORMALIZATION_VERSION = "2"
+FRENCH_NORMALIZATION_VERSION = "3"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
+# Italian keeps the default profile but has its own version so that it can be
+# raised alone: Italian analyses now carry Multiword tokens.
+ITALIAN_NORMALIZATION_VERSION = "1.3.0"
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
@@ -417,7 +420,7 @@ class Producer:
         profile_name, profile_version = self.normalization_identity(language)
 
         return normalized_corpus_pb2.NormalizedCorpus(
-            schema_version="1.1.0",
+            schema_version="1.2.0",
             language=language,
             sentences=sentences,
             source_documents=[
@@ -490,11 +493,51 @@ class Producer:
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
 
+        multiword_tokens = self._multiword_tokens(source, sentence, words)
+
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
         return normalized_corpus_pb2.Sentence(
             text=sentence.text,
             tokens=tokens,
+            location=self._location(source, start, end),
+            multiword_tokens=multiword_tokens,
+        )
+
+    def _multiword_tokens(
+        self, source: SourceDocument, sentence: Any, words: list[Any]
+    ) -> list[Any]:
+        """Map the sentence's tokens that expanded to more than one word.
+
+        A token none of whose words were emitted is skipped, so no range dangles.
+        """
+        emitted: dict[int, list[int]] = {}
+        for ordinal, (_word, token, *_rest) in enumerate(words):
+            emitted.setdefault(id(token), []).append(ordinal)
+        return [
+            self._multiword_token(source, token, emitted[id(token)], words)
+            for token in sentence.tokens
+            if len(token.words) > 1 and id(token) in emitted and bool(getattr(token, "text", None))
+        ]
+
+    def _multiword_token(
+        self, source: SourceDocument, token: Any, emitted: list[int], words: list[Any]
+    ) -> Any:
+        """Map a Stanza token that expanded to several words.
+
+        The range covers the emitted words only; the span is the token's own,
+        falling back to the span its first emitted word took.
+        """
+        start = getattr(token, "start_char", None)
+        end = getattr(token, "end_char", None)
+        if start is None:
+            start = words[min(emitted)][2]
+        if end is None:
+            end = words[max(emitted)][3]
+        return normalized_corpus_pb2.MultiwordToken(
+            first_word_ordinal=min(emitted),
+            last_word_ordinal=max(emitted),
+            written_form=token.text,
             location=self._location(source, start, end),
         )
 
@@ -508,6 +551,8 @@ class Producer:
             return GREEK_NORMALIZATION_PROFILE, GREEK_NORMALIZATION_VERSION
         if self._is_french(language):
             return FRENCH_NORMALIZATION_PROFILE, FRENCH_NORMALIZATION_VERSION
+        if _language_family(language) == "it":
+            return DEFAULT_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION
         return DEFAULT_NORMALIZATION_PROFILE, DEFAULT_NORMALIZATION_VERSION
 
     @classmethod

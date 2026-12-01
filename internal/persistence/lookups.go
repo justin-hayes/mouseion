@@ -82,10 +82,16 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 		return domain.BookLookupsPage{}, err
 	}
 	for _, row := range rows {
+		resolution := lookupResolution(structure, row)
+		if resolution.Resolved && row.MultiwordFirstWord >= 0 {
+			if resolution.Words, err = lookupMultiwordWords(ctx, s.queries(), structure, ownerID, bookID, row); err != nil {
+				return domain.BookLookupsPage{}, err
+			}
+		}
 		page.Lookups = append(page.Lookups, domain.BookLookup{
 			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
 			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
-			DeviceName: row.DeviceName, Resolution: lookupResolution(structure, row),
+			DeviceName: row.DeviceName, Resolution: resolution,
 		})
 	}
 	return page, nil

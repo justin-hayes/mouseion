@@ -183,7 +183,7 @@ The interface must answer:
 
 ## Alternate and edge paths
 
-- Repeated OPDS acquisition resolves to the existing owned book.
+- Repeated Calibre push of the same book resolves to the existing owned book.
 - Failed acquisition never presents an invalid source as ready for analysis.
 - Empty or unavailable acquisition states preserve Book/Journey context and offer
   recovery without treating membership as failed.

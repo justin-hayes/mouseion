@@ -53,8 +53,8 @@ markup.
 | `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | Book detail summary and My Books' current Book (page markup using the `resource-card` class) |
 | `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
 | `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Book detail, Classical catalog, Vocabulary, and Jobs     |
-| `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis and catalog-sync status on Jobs                  |
-| `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books, Catalog connections, and analysis or source-structure updates |
+| `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis status on Jobs                  |
+| `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books and analysis or source-structure updates |
 | `CoverageBar` | Show the Mature share and the further share with words in study of one Book as one two-segment bar | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
 
@@ -191,7 +191,7 @@ one-pattern/one-Templ-component implementation.
 | `EvidenceDelta` | State a current, prior, conditional, or lower-bound value and its exact unit/basis without relying on sign, color, or position alone. | Actual change, unchanged current value, future conditional effect, lower bound, stale/unavailable evidence | Journey books |
 | `OutcomeSummary` | Identify the completed Book, report exact newly-Known and already-Known counts, and return to the neutral chooser without implying mastery or selecting another Book. | Non-empty snapshot, empty snapshot, zero counts, retry/idempotent completion | Reading completion receipt |
 | `ClassicalWorkPage` | Show one Work's Editions, each with its Opening, length, one Add and one I've read this, above a read-only contents list. | Owned or not owned; Work with or without constituent books; compact reflow | Classical work page |
-| `CatalogSourceSection` | Group Catalog results under the source that offers them, with one search and the Language filter above every source; every source uses the one `CatalogEntryCard`. | Classical or OPDS section; paged; no sources, no match, nothing in this language; owned or unowned entry; unowned entry offering Add and I've read this; retained cover or Title plate; compact reflow | Catalog |
+| `CatalogSourceSection` | Group Catalog results under the Classical catalog, with one search and the Language filter above it; it uses the one `CatalogEntryCard`. | Classical section; paged; no match, nothing in this language, each beside the Calibre pointer; owned or unowned entry; unowned entry offering Add and I've read this; Title plate; compact reflow | Catalog |
 
 The patterns above should compose mostly through typography, ordered lists,
 definition lists, actions, disclosures, and fine rules. They are not permission
@@ -233,25 +233,22 @@ Canonical surface: Classical work page.
 **Answers:** Which sources offer something for my search in this language, and
 what does each one hold?
 
-The Catalog has one search field and one language filter above every source.
+The Catalog has one search field and one language filter above the Classical catalog.
 The filter defaults to the Last study language and offers **All languages**;
 a learner with no study language starts on all languages. Both controls and any
 per-source page are ordinary GET parameters carried in real links and forms, so
 the surface works without JavaScript. The Language filter is the Catalog's only
 language control: it always offers Ancient Greek, and the shell language picker is
-not shown here. Results are grouped by source and keep document order: the
-Classical section first, shown only when the filter is Ancient Greek or all
-languages, then each OPDS connection in its configured order.
+not shown here. The Classical section is shown only when the filter is Ancient
+Greek or all languages.
 
-Every source uses one `CatalogEntryCard`: image, title, author, one detail line,
-ownership, **Add** and **I've read this**. A Classical card is one Reading unit
-(a Work in one Edition) with its Greek title and Edition label, and its title
-opens the Work page; an OPDS card shows its entry. Each section is a grid ordered
-by title then author and paged 12 at a time, independently of other sections. A
+The Classical section uses one `CatalogEntryCard`: image, title, author, one
+detail line, ownership, **Add** and **I've read this**. A Classical card is one
+Reading unit (a Work in one Edition) with its Greek title and Edition label, and
+its title opens the Work page. The section is a grid ordered by title then author
+and paged 12 at a time. A
 search matches author, English title and Greek title through the Go search key. The
-image slot shows the entry's retained cover, served from Mouseion through an
-owner-scoped endpoint, or the Title plate (see `BookCoverMedia`) while none is
-retained; the Catalog never sends an upstream cover URL to the browser. An entry linked to an active Book
+image slot shows the Title plate (see `BookCoverMedia`). An entry linked to an active Book
 shows **In My Books** as a link to that Book's My Books row. An unowned entry
 offers **Add**, whose copy says "Adding prepares the text for reading."; Add creates or restores the Book as To Read and starts the same
 preparation as **Read again**. The confirmation names
@@ -260,9 +257,9 @@ redirect. Entries never show disposition, analysis or preparation state.
 
 There is one result-summary live region, which announces the number of results
 and sources after every search, filter or page change. Distinct empty states
-explain no OPDS sources, no match for the query, nothing in this language, and
-nothing to browse yet; each says whether to connect a source, rephrase, or
-change the filter. The cover grid reflows to one column on compact screens
+explain no match for the query and nothing in this language; each says whether
+to rephrase or change the filter, and the Catalog points to **Calibre library
+settings** for the learner's own books. The cover grid reflows to one column on compact screens
 without horizontal scrolling, and search, filter, paging, source controls and
 ownership links follow document order with a 44px target.
 
@@ -367,24 +364,12 @@ consequential copy without requiring JavaScript. Scope checkboxes and radios
 remain native small controls inside generously clickable labels rather than
 being enlarged into distorted glyphs.
 
-### Catalog connections and operational jobs
+### Operational jobs
 
-Catalog connection create/edit forms use explicitly associated labels, shared
-`.input` fields, and native POST submission. Bounded create forms have deliberate
-interior spacing; connection identity and actions lead, while sync state and its
-explanation sit as a quiet margin note beside the connection. Their workflow
-stylesheet owns only the two-column field composition and connection/status
-layout; it does not
-restate control color, boundary, focus, validation, theme, disabled, or motion
-rules. These form selectors are scoped to the connection forms and cannot alter
-the shell's study-language switcher.
-
-Catalog sync, job retry/cancellation, and recovery use the shared `.button`,
-`.button--outline`, and native `disabled` contracts. A running sync leaves
-**Sync now** disabled and keeps the visible **Sync already in progress**
-explanation and job-status link. Disabled appearance must remain distinct from
+Job retry/cancellation and recovery use the shared `.button`,
+`.button--outline`, and native `disabled` contracts. Disabled appearance must remain distinct from
 an enabled primary action in both themes; its contrast is not measured as an
-enabled-control requirement. Sync status remains a text-backed live region.
+enabled-control requirement. Asynchronous status remains a text-backed live region.
 
 Job history remains semantic table markup inside a labeled, keyboard-focusable
 overflow region. Job detail and recovery keep `AsyncStatus`, its native progress
@@ -392,18 +377,15 @@ element, polite live updates, and ordinary retry/cancellation forms. Native
 `details`/`summary` confirmations retain their visible disclosure affordance,
 consequences, and submission behavior without JavaScript.
 
-Book preparations and Catalog sync are the two operational tables on `/jobs`:
-one Book preparations table carries Classical preparation, EPUB acquisition and
-analysis rows with the same columns (kind, Book, status, stage, code, progress
-where known, created), while Catalog sync carries the shared status badge, its
-connection and its error text. A preparation row links to its Book only while
+Book preparations are the operational table on `/jobs`: one table carries
+Classical preparation, EPUB acquisition and analysis rows with the same columns
+(kind, Book, status, stage, code, progress where known, created). A preparation row links to its Book only while
 that Book is still a current My Books member, and a failed row keeps the raw
 stage and code with the learner reason My Books explains for that Book as quiet
 text beneath the code. Analysis detail keeps the Book title distinct from the
 operational job number; detail keeps task state, progress, and recovery
-together, with Book/connection identity, creation/finish timestamps, attempt,
-and provenance in an adjacent definition-list margin note. Catalog-sync detail
-names its connection and retains the metadata-only explanation. Focused Book deck
+together, with Book identity, creation/finish timestamps, attempt,
+and provenance in an adjacent definition-list margin note. Focused Book deck
 preparation uses the same compact page heading and an intentionally spaced
 bounded form; Book and analysis identity, eligibility, external-translation
 consent, artifact state, download, cancellation/retry, and re-prepare
@@ -549,6 +531,22 @@ Use existing typography and semantic tones. Check 375px and 1200px, both themes,
 enlarged text, long Greek sentences without horizontal page overflow, and
 no-JavaScript operation.
 
+### Sentence study Multiword unit
+
+Status: **Shipped.** [Vocabulary browse and Concordance](../features/vocabulary-browse-and-concordance.md#concordance-and-sentence-study)
+owns behavior; this is the one presentation variant of the aligned word unit.
+
+A Multiword token (*zum* = *zu* + *dem*) appears in the morphology line as one
+unit that wraps as a whole: the written form once, in the same word style as its
+neighbours, with its words beneath it in the metadata size, each word stacking
+its own labels as an ordinary aligned word does. The identified target is
+emphasised on the written form when it is one of the token's words. The words
+are static, as every word of the line is. The text alternative and the Anki
+front are unchanged; the construction extract reprints the written form. A token
+that cannot be verified against the source slice is not shown as a unit: its
+words degrade locally as before. Check 375px and 1200px, both themes and
+enlarged text.
+
 ### Content hierarchy
 
 - A full page has one `h1`, normally supplied by `PageHeader`.
@@ -651,8 +649,7 @@ how can I reach the main task quickly?
 
 Use native `header`, `nav`, and `main` landmarks. The navigation label is
 `Primary navigation`. The canonical authenticated destinations are exactly Reading,
-Study, Corpus, and Catalog. Catalog owns the Classical catalog section, every OPDS source section and source status at `/catalogs`;
-Manage sources owns catalogue setup and sync maintenance at `/catalogs/sources`.
+Study, Corpus, and Catalog. Catalog owns the Classical catalog section at `/catalogs`.
 Reading is the page of the learner's chosen Books, opening with the Current
 reading hero; the Catalog owns per-book acquisition. The shipped shell
 marks the current context while compatibility routes redirect without exposing

@@ -17,13 +17,11 @@ language Study serves (each language's Today stays at `/{language}/study`),
 Concordance at `/{language}/corpus/concordance`) and **Catalog** at `/catalogs`.
 The old `/{language}/library` and `/vocabulary/...` addresses redirect to their
 Reading and Corpus counterparts with their query intact.
-Catalog browses the Classical catalog and each connection's local Catalog index
-through one search and language filter; source setup, credentials and sync
-maintenance live on Manage sources at `/catalogs/sources`.
-The legacy `GET /connections` route permanently redirects there while preserving
-`book_id`, `message`, and `error`. Reading is the sole browse surface for Books,
-and EPUB content is acquired when a Book is moved to To Read. The upstream catalog
-browser is retired. `/` redirects to Reading.
+Catalog browses the Classical catalog through one search and language filter.
+The retired `/catalogs/sources` and `/connections` addresses redirect to Calibre
+library settings on `/devices`. Reading is the sole browse surface for Books,
+and a learner's own books arrive by Calibre push (ADR 0144, ADR 0147).
+The upstream catalog browser is retired. `/` redirects to Reading.
 
 Reading (formerly My Books) is one page per study language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)):
 the Current reading pinned at the top with its coverage,
@@ -84,7 +82,7 @@ general comprehension of a language. At one cutover it made
 - [EPUB Analysis Scope — Phase 1](features/epub-analysis-scope.md) — preserves ordered EPUB units, stable identity, provenance, and navigation data for analysis.
 - [Main text selection](features/main-text-selection.md) — derives the analyzed main-text run from declared EPUB structure with a whole-snapshot fallback.
 - [Language Support](features/language-support.md) — capability-driven German, Italian, French, and Modern Greek analysis, deployment, and end-to-end validation.
-- [Catalog Sync](features/catalog-sync.md) — metadata-first, ready-language reconciliation from learner-owned catalogs with lazy content acquisition.
+- [Catalog Sync](archive/features/catalog-sync.md) — **retired by ADR 0147**: metadata-first reconciliation from learner-owned OPDS catalogs.
 - [Reading Collection Browsing](features/collection-browsing.md) — paging and text search scoped to the active study language.
 - [Book Covers](features/book-covers.md) — implemented cover-led Reading grid, retained catalog-supplied images, and supporting thumbnails.
 - [Study](features/study.md) — the only vocabulary workflow: Today's graded reviews, New-word batches with an Already known answer, Fluency, Study reports and their remediation screen, and the Boosts and Corpus that order new words.
@@ -272,6 +270,7 @@ amendments.
 147. [ADR 0147: Retire OPDS catalog connections](adr/0147-retire-opds-catalog-connections.md) — **proposed; needs human review (#2997)**: connections, catalog sync, the Catalog index, Manage sources and the Catalog's OPDS sections are retired, not frozen; before connections go, every `urn:uuid:<uuid>` catalog-entry alias becomes the Calibre book alias for that UUID without marking the Book pushed, and ambiguous or other aliases are reported; a never-pushed Book with no acquired EPUB is prepared by pushing it rather than Retry; the Catalog holds the Classical catalog and points to Calibre; chosen covers and recorded Document digests stay; a data-only migration deletes connections, credentials, the index and sync state, and a separate change drops the structure; no readiness gate. Supersedes ADR 0041; amends ADRs 0117, 0142 and 0144 decision 10.
 148. [ADR 0148: Named entities from the analysis](adr/0148-named-entities-from-the-analysis.md) — **proposed; needs human review (#3041); acceptance waits on its NER probe**: the analysis records Named entities as typed spans (person, place, organisation, other) in their own table, and the never-written `corpus_tokens.named_entity` column is dropped separately; NER is a per-language capability for German (`germeval2014`), Italian (`fbk`) and French (`wikinergold_charlm`), with consumers falling back to `PROPN` for Modern Greek and imported analyses; words inside person entities are not vocabulary evidence, while place, organisation and other names stay; GDEX and the speaker-label test use entities where they exist; existing Books get entities by Analysis update; entity corrections and entity indices come later; constituency, coreference, sentiment and language identification are deferred. Amends ADRs 0005, 0060 and 0102.
 149. [ADR 0149: An unchanged Library file joins the current content revision](adr/0149-an-unchanged-library-file-joins-the-current-content-revision.md) — **proposed; needs human review**: a pushed file is an Unchanged Library file when its extraction identity (the Source structure check's) and every spine XHTML document match the Book's current content revision, compared in EPUB preparation under the current extraction contract and only for a Book whose published analysis matches its content; it becomes the current Library file but joins that revision, so no analysis runs and decisions, snapshot and Readings stay; a revision accepts a set of Document digests, held in a new table filled by a separate backfill, the old column retired later; changed text is a new revision as before; shown only as a `/jobs` result line; no retroactive merge. Amends ADRs 0142 and 0144 decisions 5 and 7.
+150. [ADR 0150: A target inside a Multiword token anchors to its written form](adr/0150-a-target-inside-a-multiword-token-anchors-to-its-written-form.md) — **proposed; needs human review (#3039)**: a target word that sits inside a Multiword token (*dire* in *dirglielo*) anchors a sentence to the token's whole written form, accepted only when the sentence text there is that form; the word stays the target and the card bolds the written form, amending the token-anchor check of ADR 0102.
 
 ### Superseded or historical decisions
 

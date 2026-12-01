@@ -47,11 +47,11 @@ owners or merge their exploratory branches.
 - Fetch `https://www.gutenberg.org/ebooks/21000.epub.noimages`; require SHA-256
   `93d5a2bd657dc0ffdb39dbff0ab0979cb1229be05e1efbf69ca08691b1430b01`
   (179,103 bytes). A changed digest is a different input, not a passing rerun.
-- Exercise the existing Calibre-Web/OPDS route: serve the unchanged EPUB from
-  the catalog's own origin, declare German, sync metadata, then acquire through
-  Catalog **Add** with the German NLP capability ready. A Gutenberg download
-  link on another catalog origin is not an equivalent supported acquisition.
-- Neither a new importer nor a public Gutenberg OPDS connection is required.
+- Exercise the existing Calibre push route: push the unchanged EPUB from a
+  Calibre library with its language declared as German, with the German NLP
+  capability ready. A Gutenberg download link is not an equivalent supported
+  acquisition.
+- Neither a new importer nor a public Gutenberg catalog connection is required.
   This edition is a test input, not the learner's recommended reading edition.
 - Keep the stored original byte-for-byte unchanged. Never commit or ship the
   complete EPUB. Committed fixtures contain only short excerpts of Goethe's

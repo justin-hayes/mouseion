@@ -147,7 +147,7 @@ func TestStudyHarnessFakeIdiomAnswers(t *testing.T) {
 // them pass vacuously.
 func TestWeakenedSentenceScoresBelowTheSeededSentence(t *testing.T) {
 	score := func(sentence testutil.SeededSentence) float64 {
-		quality := sentencequality.ScoreSentenceQuality("de", sentence.Text, "haus", 0, sentence.Tokens, 0)
+		quality := sentencequality.ScoreSentenceQuality("de", sentence.Text, "haus", 0, sentence.Tokens, 0, nil)
 		require.True(t, quality.Accepted)
 		return quality.GDEXScore + float64(quality.Score)
 	}

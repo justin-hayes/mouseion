@@ -173,3 +173,26 @@ func TestProtoRoundTripCarriesNativeSyntax(t *testing.T) {
 		assert.Equal(t, uint32(0), *got.Sentences[0].UnprintedNodes[2].HeadTokenOrdinal)
 	})
 }
+
+func TestProtoRoundTripCarriesMultiwordTokens(t *testing.T) {
+	want := analyzer.Result{
+		SchemaVersion: "1.2.0",
+		Language:      "de",
+		Sentences: []analyzer.Sentence{{
+			Text: "zum",
+			Tokens: []analyzer.Token{
+				{Surface: "zu", UPOS: "ADP", Dependency: "root"},
+				{Surface: "dem", UPOS: "DET", Dependency: "det", Head: 0},
+			},
+			MultiwordTokens: []analyzer.MultiwordToken{{
+				FirstWord: 0, LastWord: 1, WrittenForm: "zum",
+				Location: analyzer.SourceLocation{SourceDocumentID: "d", StartOffset: 0, EndOffset: 3},
+			}},
+		}},
+	}
+
+	got, err := analyzer.FromProto(analyzer.ToProto(want))
+	require.NoError(t, err)
+
+	assert.Equal(t, want.Sentences[0].MultiwordTokens, got.Sentences[0].MultiwordTokens)
+}

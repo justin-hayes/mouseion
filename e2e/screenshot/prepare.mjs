@@ -1,12 +1,12 @@
-// Fetches the pinned Gutenberg sources, verifies them, and prepares the EPUBs,
-// covers, and static OPDS catalog that the isolated stack serves. Everything it
-// writes lives under the repository's ignored .tmp directory.
+// Fetches the pinned Gutenberg sources, verifies them, and prepares the EPUBs
+// and covers that the screenshot workflow pushes to the isolated stack the way
+// the Calibre plugin does. Everything it writes lives under the repository's
+// ignored .tmp directory.
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { renderCovers } from './cover.mjs';
 import { bodyParagraphs, buildEpub, sourceCredits, stripGutenberg } from './epub.mjs';
-import { catalogFiles } from './opds.mjs';
 
 export const USER_AGENT =
   'MouseionDocsScreenshot/1.0 (+https://github.com/justin-hayes/mouseion; documentation screenshot, one request at a time)';
@@ -119,20 +119,12 @@ export async function prepareLibrary({ manifest, paths, log = console.log }) {
   });
   const covers = await renderCovers(books);
 
-  await rm(paths.catalog, { recursive: true, force: true });
-  await mkdir(join(paths.catalog, 'opds', 'books'), { recursive: true });
-  await mkdir(join(paths.catalog, 'opds', 'covers'), { recursive: true });
   for (const { book, work, credits } of editions) {
     const cover = covers.get(book.gutenberg);
     const epub = buildEpub({ book, bodyParagraphs: work, credits, cover });
     await writeAtomic(join(paths.books, `${book.gutenberg}.epub`), epub);
     await writeAtomic(join(paths.covers, `${book.gutenberg}.png`), cover);
-    await copyFile(join(paths.books, `${book.gutenberg}.epub`), join(paths.catalog, 'opds', 'books', `${book.gutenberg}.epub`));
-    await copyFile(join(paths.covers, `${book.gutenberg}.png`), join(paths.catalog, 'opds', 'covers', `${book.gutenberg}.png`));
     log(`  epub     #${book.gutenberg} ${book.title} (${epub.length} bytes)`);
-  }
-  for (const feed of catalogFiles(books)) {
-    await writeAtomic(join(paths.catalog, feed.path), feed.body);
   }
   return { books: editions.map(edition => edition.book) };
 }

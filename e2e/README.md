@@ -1,7 +1,7 @@
 # Browser acceptance smoke
 
 The harness uses a Go in-memory fixture server and Playwright, as decided in
-ADR 0033. It binds no PostgreSQL, River, NLP, OPDS, or other network service.
+ADR 0033. It binds no PostgreSQL, River, NLP, or other network service.
 The fixture credentials are `fixture-learner` / `fixture-password` and are
 testing data only.
 
@@ -175,10 +175,11 @@ tab), `doc/images/reading.png`, `doc/images/concordance.png`, and
 The procedure, durations, and clean-up are in the
 [development guide](../doc/development.md#regenerating-screenshots).
 
-- The learner workflow adds every scenario Book from the Catalog: **Add** for
-  each Book that is read in Mouseion, and **I've read this** for the one marked
-  `previously-read`, which is recorded as Read without downloading or analyzing
-  it. It waits for each analyzed Book through Reading's chooser, then seeds Known
+- The learner workflow adds a Calibre library on Devices and pushes every
+  scenario Book from it, as the Calibre plugin does (`POST /calibre/v1/books`
+  with the EPUB and cover): a plain push for each Book that is read in
+  Mouseion, and a push sent as read for the one marked `previously-read`, which
+  is recorded as Read. It waits for each analyzed Book through Reading's chooser, then seeds Known
   vocabulary the only way [ADR 0092](../doc/adr/0092-retire-known-vocabulary-import.md)
   allows: by finishing readings. It finishes every baseline Book (every analyzed
   Book except the `current` one) in manifest order, returning each finished To

@@ -228,41 +228,6 @@ func (q *Queries) FindSourceMaterialForAcquisition(ctx context.Context, arg Find
 	return i, err
 }
 
-const getCatalogueSyncStatus = `-- name: GetCatalogueSyncStatus :one
-SELECT owner_id::text, connection_id::text, state, last_synced_at, last_upserted_count, last_error, updated_at
-FROM catalogue_sync_status WHERE owner_id = $1 AND connection_id = $2
-`
-
-type GetCatalogueSyncStatusParams struct {
-	OwnerID      string
-	ConnectionID string
-}
-
-type GetCatalogueSyncStatusRow struct {
-	OwnerID           string
-	ConnectionID      string
-	State             string
-	LastSyncedAt      pgtype.Timestamptz
-	LastUpsertedCount int
-	LastError         string
-	UpdatedAt         time.Time
-}
-
-func (q *Queries) GetCatalogueSyncStatus(ctx context.Context, arg GetCatalogueSyncStatusParams) (GetCatalogueSyncStatusRow, error) {
-	row := q.db.QueryRow(ctx, getCatalogueSyncStatus, arg.OwnerID, arg.ConnectionID)
-	var i GetCatalogueSyncStatusRow
-	err := row.Scan(
-		&i.OwnerID,
-		&i.ConnectionID,
-		&i.State,
-		&i.LastSyncedAt,
-		&i.LastUpsertedCount,
-		&i.LastError,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getCorpus = `-- name: GetCorpus :one
 SELECT id::text,
        owner_id::text,
@@ -733,49 +698,6 @@ func (q *Queries) ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListA
 	return items, nil
 }
 
-const listCatalogueSyncStatuses = `-- name: ListCatalogueSyncStatuses :many
-SELECT owner_id::text, connection_id::text, state, last_synced_at, last_upserted_count, last_error, updated_at
-FROM catalogue_sync_status WHERE owner_id = $1 ORDER BY connection_id
-`
-
-type ListCatalogueSyncStatusesRow struct {
-	OwnerID           string
-	ConnectionID      string
-	State             string
-	LastSyncedAt      pgtype.Timestamptz
-	LastUpsertedCount int
-	LastError         string
-	UpdatedAt         time.Time
-}
-
-func (q *Queries) ListCatalogueSyncStatuses(ctx context.Context, ownerID string) ([]ListCatalogueSyncStatusesRow, error) {
-	rows, err := q.db.Query(ctx, listCatalogueSyncStatuses, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCatalogueSyncStatusesRow{}
-	for rows.Next() {
-		var i ListCatalogueSyncStatusesRow
-		if err := rows.Scan(
-			&i.OwnerID,
-			&i.ConnectionID,
-			&i.State,
-			&i.LastSyncedAt,
-			&i.LastUpsertedCount,
-			&i.LastError,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listSharedLemmas = `-- name: ListSharedLemmas :many
 SELECT content_hash, language, canonical_lemma, upos, morphology, frequency
 FROM shared_lemmas WHERE content_hash = $1 ORDER BY id
@@ -1209,38 +1131,6 @@ func (q *Queries) SetActiveStudyLanguage(ctx context.Context, arg SetActiveStudy
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const setCatalogueSyncStatus = `-- name: SetCatalogueSyncStatus :exec
-INSERT INTO catalogue_sync_status(owner_id, connection_id, state, last_synced_at, last_upserted_count, last_error)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT(owner_id, connection_id) DO UPDATE SET
-  state = excluded.state,
-  last_synced_at = COALESCE(excluded.last_synced_at, catalogue_sync_status.last_synced_at),
-  last_upserted_count = excluded.last_upserted_count,
-  last_error = excluded.last_error,
-  updated_at = now()
-`
-
-type SetCatalogueSyncStatusParams struct {
-	OwnerID           string
-	ConnectionID      string
-	State             string
-	LastSyncedAt      pgtype.Timestamptz
-	LastUpsertedCount int
-	LastError         string
-}
-
-func (q *Queries) SetCatalogueSyncStatus(ctx context.Context, arg SetCatalogueSyncStatusParams) error {
-	_, err := q.db.Exec(ctx, setCatalogueSyncStatus,
-		arg.OwnerID,
-		arg.ConnectionID,
-		arg.State,
-		arg.LastSyncedAt,
-		arg.LastUpsertedCount,
-		arg.LastError,
-	)
-	return err
 }
 
 const setUserPassword = `-- name: SetUserPassword :execrows

@@ -133,13 +133,27 @@ type SourceMaterial struct {
 	ContentSnapshotID                                                                string
 	ContentDigest                                                                    string
 	ContentDigestVersion                                                             int
-	// DocumentDigest is KOReader's partial MD5 of the Catalog file the content
-	// revision was acquired from (ADR 0142). It is input to a revision write
-	// and is empty when unknown.
+	// DocumentDigest is KOReader's partial MD5 of the file the content revision
+	// was acquired from: a Catalog file or a pushed Library file (ADR 0142,
+	// ADR 0149). It is input to a revision write and is empty when unknown.
 	DocumentDigest string
-	Content        []byte
-	CreatedAt      time.Time
+	// DocumentDigestOrigin says where the file behind DocumentDigest came from
+	// (DocumentDigestOriginCatalogFile or DocumentDigestOriginLibraryFile). It is
+	// required whenever DocumentDigest is set.
+	DocumentDigestOrigin DocumentDigestOrigin
+	Content              []byte
+	CreatedAt            time.Time
 }
+
+// DocumentDigestOrigin says where a Document digest recorded in a content
+// revision's set came from; the constants are its values
+// (ADR 0149).
+type DocumentDigestOrigin string
+
+const (
+	DocumentDigestOriginCatalogFile DocumentDigestOrigin = "catalog_file"
+	DocumentDigestOriginLibraryFile DocumentDigestOrigin = "library_file"
+)
 
 // SourceMaterialSummary adds the learner-facing state and current-analysis
 // identity without loading the book's content. Analysis IDs are populated only
@@ -191,10 +205,6 @@ func (s SourceMaterialSummary) EvidenceState() BookEvidenceState {
 	return s.EvidenceClassification().Evidence
 }
 
-type OpdsConnection struct {
-	ID, OwnerID, Name, URL, Username, Password string
-	CreatedAt, UpdatedAt                       time.Time
-}
 type Corpus struct {
 	ID, OwnerID, SourceMaterialID, ArtifactHash, AnalysisRunID, Status string
 	Statistics                                                         *AnalysisStatistics
@@ -526,6 +536,10 @@ type SentenceStudy struct {
 	// UnprintedNodes are the sentence's Unprinted syntax nodes, read only for a
 	// native_agdt run. They have no form, lemma or occurrence.
 	UnprintedNodes []UnprintedSyntaxNode
+	// MultiwordTokens are the written tokens of the sentence that expand to
+	// several of its words, ordered by first word. An analysis without any
+	// (older or imported) has none.
+	MultiwordTokens []SentenceStudyMultiwordToken
 	// Constructions are the sentence's Construction occurrences, present only
 	// when the run's marker carries the current detector version.
 	Constructions []SentenceStudyConstruction
@@ -574,6 +588,15 @@ type SentenceStudyConstruction struct {
 	// Extent holds the sorted printed token ordinals of the construction. It may
 	// be discontinuous and contains the anchor.
 	Extent []int
+}
+
+// SentenceStudyMultiwordToken is one stored Multiword token of a sentence: the
+// written form of a token the analyzer expanded into the words at ordinals
+// FirstWord through LastWord, with the span the words share.
+type SentenceStudyMultiwordToken struct {
+	FirstWord, LastWord    int64
+	WrittenForm            string
+	StartOffset, EndOffset int64
 }
 
 // UnprintedSyntaxNode is one stored AGDT ellipsis node of a sentence: a node

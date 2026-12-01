@@ -518,7 +518,7 @@ func (f *pushFixture) prepare(t *testing.T, bookID string) {
 	path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
 	require.NoError(t, err)
 	imported, err := epub.ImportLocalFile(ctx, epub.NewService(f.store), f.alice.ID, "de", bookID, epub.LocalFile{
-		Path: path, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest,
+		Path: path, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile,
 	})
 	require.NoError(t, err)
 	_, err = f.store.CompleteLibraryFile(ctx, f.alice.ID, bookID, pending, imported.Source.ContentRevisionID)
@@ -986,21 +986,28 @@ func TestARepeatPushAsReadOfAReadBookAddsNoSecondRecordAndNoPreparation(t *testi
 	assert.Len(t, f.jobs.submitted, 1, "unchanged bytes submit no preparation")
 }
 
-// addCatalogueBook adds the owner's To Read Book from a Catalog entry whose
-// identifier is entryID, on a new connection.
+// addCatalogueBook seeds the owner's To Read Book as an OPDS Add left it before
+// catalog connections were retired (ADR 0147): it carries a catalog-entry alias
+// whose identifier is entryID, on a new connection. The rows are written
+// directly because nothing creates them any more.
 func (f *pushFixture) addCatalogueBook(t *testing.T, owner, name, entryID string) string {
 	t.Helper()
 	ctx := context.Background()
-	connection, err := f.store.CreateOpdsConnection(ctx, owner, domain.OpdsConnection{Name: name, URL: "https://" + name + ".example/opds"})
+	var connectionID string
+	require.NoError(t, f.store.Pool().QueryRow(ctx,
+		`INSERT INTO opds_connections(owner_id, name, url, language) VALUES($1, $2, $3, '') RETURNING id::text`,
+		owner, name, "https://"+name+".example/opds").Scan(&connectionID))
+	book, err := f.store.CreateBook(ctx, domain.Book{
+		OwnerID: owner, Title: "Old title", Author: "Old author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
+		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+	})
 	require.NoError(t, err)
-	entry := domain.CatalogueIndexEntry{
-		ConnectionID: connection.ID, EntryIdentifier: entryID, Title: "Old title", Author: "Old author",
-		LanguageTag: "de", EPUBHref: "https://" + name + ".example/book.epub",
-	}
-	require.NoError(t, f.store.ReconcileCatalogueIndex(ctx, owner, connection.ID, []domain.CatalogueIndexEntry{entry}, time.Now()))
-	added, err := f.store.AddCatalogueEntry(ctx, owner, connection.ID, entryID)
+	_, err = f.store.Pool().Exec(ctx,
+		`INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value) VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', $4)`,
+		owner, book.ID, connectionID, entryID)
 	require.NoError(t, err)
-	return added.Book.ID
+	require.NoError(t, f.store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
+	return book.ID
 }
 
 func (f *pushFixture) aliasCount(t *testing.T) (calibre, books int) {
@@ -1069,11 +1076,12 @@ func TestAConnectionThatSeesTheSameBookTwiceIsNotAmbiguous(t *testing.T) {
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addCatalogueBook(t, f.alice.ID, "first", "urn:uuid:"+uuidOne)
-	second, err := f.store.CreateOpdsConnection(ctx, f.alice.ID, domain.OpdsConnection{Name: "second", URL: "https://second.example/opds"})
-	require.NoError(t, err)
-	_, err = f.store.Pool().Exec(ctx,
+	var secondID string
+	require.NoError(t, f.store.Pool().QueryRow(ctx,
+		`INSERT INTO opds_connections(owner_id, name, url, language) VALUES($1, 'second', 'https://second.example/opds', '') RETURNING id::text`, f.alice.ID).Scan(&secondID))
+	_, err := f.store.Pool().Exec(ctx,
 		`INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value) VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', $4)`,
-		f.alice.ID, bookID, second.ID, "urn:uuid:"+uuidOne)
+		f.alice.ID, bookID, secondID, "urn:uuid:"+uuidOne)
 	require.NoError(t, err)
 
 	assert.Equal(t, bookID, f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne)).BookID)
@@ -1120,24 +1128,6 @@ func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *
 	require.NoError(t, err)
 	assert.Equal(t, bookID, goal.BookID)
 	assert.Len(t, f.jobs.submitted, 1)
-}
-
-func TestAddingACatalogEntryForAPushedCalibreBookReachesThatBook(t *testing.T) {
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	pushed := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, pushed.BookID))
-
-	added := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+strings.ToUpper(uuidOne))
-
-	assert.Equal(t, pushed.BookID, added, "Add reaches the pushed Book")
-	_, books := f.aliasCount(t)
-	assert.Equal(t, 1, books, "no second Book")
-	book, err := f.store.GetBookDetail(ctx, f.alice.ID, pushed.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, "Faust", book.Book.Title, "pushes keep owning the title")
-	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	assert.Equal(t, pushed.BookID, again.BookID)
 }
 
 func TestRestoringAPreparedBookWithItsOwnFileIsUpdatedAndStartsNoJob(t *testing.T) {
@@ -1264,20 +1254,6 @@ func TestAPushReachesABookConvertedByTheCalibreAliasMigration(t *testing.T) {
 	_, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
 	require.False(t, pushed, "the converted Book is not marked pushed")
-
-	// Before a push, catalog sync still gives the converted Book its cover.
-	var connectionID string
-	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT connection_id::text FROM book_aliases WHERE book_id = $1 AND alias_type = 'catalog_entry'`, bookID).Scan(&connectionID))
-	observed := time.Now()
-	require.NoError(t, f.store.ReconcileCatalogueIndex(ctx, f.alice.ID, connectionID, []domain.CatalogueIndexEntry{{
-		ConnectionID: connectionID, EntryIdentifier: "urn:uuid:" + uuidOne, Title: "Old title", Author: "Old author", LanguageTag: "de",
-		EPUBHref: "https://calibre-web.example/book.epub", CoverHref: "https://calibre-web.example/cover.png", CoverMediaType: "image/png",
-	}}, observed))
-	require.NoError(t, f.store.SaveCatalogEntryCover(ctx, domain.CatalogEntryKey{OwnerID: f.alice.ID, ConnectionID: connectionID, EntryIdentifier: "urn:uuid:" + uuidOne},
-		observed.Truncate(persistence.CatalogEntryCoverFence), "image/png", 4, 6, "hash-cover", []byte("cover")))
-	var selected string
-	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT COALESCE(max(selected_source_identifier), '') FROM book_covers WHERE owner_id = $1 AND book_id = $2`, f.alice.ID, bookID).Scan(&selected))
-	require.Equal(t, "urn:uuid:"+uuidOne, selected, "the converted Book's cover follows catalog sync")
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 

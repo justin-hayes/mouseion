@@ -48,6 +48,8 @@ type LocalFile struct {
 	Digest string
 	// DocumentDigest is KOReader's partial MD5 of the file (ADR 0142).
 	DocumentDigest string
+	// DocumentDigestOrigin is where the file came from (domain.DocumentDigestOrigin*);
+	DocumentDigestOrigin domain.DocumentDigestOrigin
 	// RetainedLimit bounds the Retained EPUB; zero uses DefaultRetainedLimit.
 	RetainedLimit int64
 }
@@ -75,12 +77,13 @@ func ImportLocalFile(ctx context.Context, importer AcquisitionImporter, ownerID,
 		}
 	}
 	acquisition := AcquisitionContent{
-		Content:         retained.Content,
-		CatalogDigest:   digest,
-		DocumentDigest:  documentDigest,
-		CatalogSize:     file.Size,
-		SlimmingVersion: retained.SlimmingVersion,
-		Removed:         retained.Removed,
+		Content:              retained.Content,
+		CatalogDigest:        digest,
+		DocumentDigest:       documentDigest,
+		DocumentDigestOrigin: file.DocumentDigestOrigin,
+		CatalogSize:          file.Size,
+		SlimmingVersion:      retained.SlimmingVersion,
+		Removed:              retained.Removed,
 	}
 	var result ImportResult
 	if bookID != "" {

@@ -105,11 +105,14 @@ func (s *PostgresStore) highlightStudy(ctx context.Context, ownerID, bookID stri
 		return domain.HighlightStudy{}, false, err
 	}
 	var words []domain.HighlightWord
+	var multiwords []domain.MultiwordRange
 	for _, row := range rows {
 		if row.TokenOrdinal.Valid {
 			words = append(words, domain.HighlightWord{Ordinal: row.TokenOrdinal.Int64, Surface: row.Surface.String, Punctuation: row.Upos.String == "PUNCT"})
+			multiwords = append(multiwords, domain.MultiwordRange{First: row.MultiwordFirst.Int64, Last: row.MultiwordLast.Int64, WrittenForm: row.MultiwordWrittenForm.String})
 		}
 	}
+	words = domain.CollapseMultiwordHighlightWords(words, multiwords)
 	target, through, ok := domain.HighlightStudyWords(words)
 	if len(rows) == 0 || !ok {
 		return domain.HighlightStudy{}, false, nil
@@ -119,7 +122,7 @@ func (s *PostgresStore) highlightStudy(ctx context.Context, ownerID, bookID stri
 		return domain.HighlightStudy{}, false, err
 	}
 	return domain.HighlightStudy{
-		Sentence: sentence, Target: target.Ordinal, Through: through.Ordinal, Surface: target.Surface,
+		Sentence: sentence, Target: target.Ordinal, Through: through.End(), Surface: target.Surface,
 		Unavailable: speakerLabelOverlap(structure, resolution.Unit, rows[0].SentenceStart, rows[0].SentenceEnd),
 	}, true, nil
 }

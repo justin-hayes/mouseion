@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 )
@@ -86,23 +85,6 @@ func TestAnalysisStatusSummaryCoversEveryLifecycle(t *testing.T) {
 	}
 }
 
-func TestCatalogueSyncJobSummaryUsesLifecycle(t *testing.T) {
-	assert.Equal(t, "Catalog metadata sync complete. No EPUB content was downloaded.", catalogueSyncJobSummary(cataloguesync.Status{Lifecycle: domain.JobLifecycleCompleted}))
-	assert.Equal(t, "Authentication failed.", catalogueSyncJobSummary(cataloguesync.Status{Lifecycle: domain.JobLifecycleFailed, Error: "Authentication failed."}))
-	assert.Equal(t, "35% complete · attempt 2", catalogueSyncJobSummary(cataloguesync.Status{Lifecycle: domain.JobLifecycleRunning, Progress: 35, Attempt: 2}))
-}
-
-func TestCatalogueSyncStatusRunningUsesLifecycle(t *testing.T) {
-	assert.True(t, catalogueSyncStatusRunning(cataloguesync.Status{Lifecycle: domain.JobLifecycleQueued}))
-	assert.True(t, catalogueSyncStatusRunning(cataloguesync.Status{Lifecycle: domain.JobLifecycleRunning}))
-	assert.False(t, catalogueSyncStatusRunning(cataloguesync.Status{Lifecycle: domain.JobLifecycleCompleted}))
-	assert.False(t, catalogueSyncStatusRunning(cataloguesync.Status{Lifecycle: domain.JobLifecycleFailed}))
-	assert.False(t, catalogueSyncStatusRunning(cataloguesync.Status{Lifecycle: domain.JobLifecycleCancelled}))
-}
-
-// TestBookPreparationFailureReasonReusesMyBooksReasons pins the learner
-// reason a failed row adds under its stable code to the wording Reading
-// already explains for the same failure, for every kind and stage.
 func TestBookPreparationFailureReasonReusesMyBooksReasons(t *testing.T) {
 	tests := []struct {
 		name string

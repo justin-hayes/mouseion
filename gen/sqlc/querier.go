@@ -13,12 +13,6 @@ import (
 
 type Querier interface {
 	ActivateBookMembership(ctx context.Context, arg ActivateBookMembershipParams) error
-	// Retained Catalog entry covers (ADR 0130). The row is keyed by the owner and
-	// the entry's connection-scoped identity and has no foreign keys, so every
-	// query scopes by owner_id. Bytes are read only by GetCatalogEntryCoverResource.
-	// Starts a retrieval generation. A retained image stays available until the
-	// replacement validates; any other state restarts as pending.
-	AdvertiseCatalogEntryCover(ctx context.Context, arg AdvertiseCatalogEntryCoverParams) error
 	// Appends the learner's answer to a context of theirs that agrees with the
 	// learned meaning. A missing, foreign or disagreeing context returns no row.
 	AppendStudyFluencyResponse(ctx context.Context, arg AppendStudyFluencyResponseParams) (string, error)
@@ -50,7 +44,6 @@ type Querier interface {
 	// linked digests, and how many visits there are.
 	BookReadingSeconds(ctx context.Context, arg BookReadingSecondsParams) (BookReadingSecondsRow, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
-	CatalogueIndexBackfillBlocked(ctx context.Context) (bool, error)
 	// Replaces the Book of the language's current reading.
 	ChangeCurrentReadingBook(ctx context.Context, arg ChangeCurrentReadingBookParams) (ChangeCurrentReadingBookRow, error)
 	// Returns the resolutions of the digest's Highlights to unresolved for want of a
@@ -80,7 +73,7 @@ type Querier interface {
 	// entered through the term (the indexed analyzer lemma, or a decision that
 	// names it), so a term that is not a lemma never reads the whole corpus
 	// (#2595). Keep the eligibility identical to the concordance_occurrences view
-	// and to ListVocabularyConcordance's located, eligible, current and ranked stages.
+	// and to ListVocabularyConcordance's located, eligible, current and matched stages.
 	// The decision branch omits the listing's DISTINCT and analyzer-lemma
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
@@ -120,9 +113,6 @@ type Querier interface {
 	// so SQL needs no time zone.
 	CountStudyReviewsDueByLanguage(ctx context.Context, arg CountStudyReviewsDueByLanguageParams) ([]CountStudyReviewsDueByLanguageRow, error)
 	CreateFirstUserAndSession(ctx context.Context, arg CreateFirstUserAndSessionParams) (CreateFirstUserAndSessionRow, error)
-	// OPDS connection queries. Credential decryption stays in Go; these queries
-	// own the row iteration and RETURNING composition.
-	CreateOpdsConnection(ctx context.Context, arg CreateOpdsConnectionParams) (CreateOpdsConnectionRow, error)
 	// Study reports (ADR 0135, spec #2714): a learner's report that a word's Study
 	// material is wrong. See migration 000073.
 	// Records a report of the word's current Study material, copying the
@@ -136,12 +126,6 @@ type Querier interface {
 	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)
 	DeleteBookGoals(ctx context.Context, arg DeleteBookGoalsParams) error
 	DeleteBookGoalsExceptLanguage(ctx context.Context, arg DeleteBookGoalsExceptLanguageParams) error
-	// Removes the covers of entries that left the index or no longer advertise an
-	// image, except one a Book still selects: a Book keeps the image of an entry
-	// that left the index (ADR 0077). An entry that explicitly stopped advertising
-	// one has already had its Books demoted.
-	DeleteCatalogEntryCoversNotAdvertised(ctx context.Context, arg DeleteCatalogEntryCoversNotAdvertisedParams) (int64, error)
-	DeleteCatalogueEntriesNotSeen(ctx context.Context, arg DeleteCatalogueEntriesNotSeenParams) (int64, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
 	// Deletes the owner's confirmed link of the digest to the Book. An automatic
 	// link, a link of another Book and another owner's link match no row.
@@ -162,7 +146,6 @@ type Querier interface {
 	// statement so a concurrent entry cannot make it delete an older report.
 	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
 	DeleteOccurrenceLemmaCorrection(ctx context.Context, arg DeleteOccurrenceLemmaCorrectionParams) (int64, error)
-	DeleteOpdsConnection(ctx context.Context, arg DeleteOpdsConnectionParams) (int64, error)
 	// Drops the Book's pending Library file row, which a newer push replaces.
 	DeletePendingLibraryFile(ctx context.Context, arg DeletePendingLibraryFileParams) (string, error)
 	// Deletes one progress_sync report of the owner's Book, the replaced latest
@@ -182,12 +165,7 @@ type Querier interface {
 	// (study_report.progress_id is set to null). A word with a graded review is
 	// left alone.
 	DeleteUnreviewedStudyProgress(ctx context.Context, arg DeleteUnreviewedStudyProgressParams) (int64, error)
-	// A deleted connection takes the covers no Book selects; a selected image stays.
-	DeleteUnusedCatalogEntryCoversForConnection(ctx context.Context, arg DeleteUnusedCatalogEntryCoversForConnectionParams) error
 	DeleteUserSessions(ctx context.Context, userID string) error
-	// Explicit absence (ADR 0077): the entry is in the index but advertises no
-	// image, so every Book that selected it gives the selection up.
-	DemoteBookCoversForAbsentEntries(ctx context.Context, arg DemoteBookCoversForAbsentEntriesParams) ([]string, error)
 	// Dismisses the owner's pushed Document that no link joins to a Book. An
 	// unknown digest, another owner's, a linked one and one already dismissed match
 	// no row. The row stays, so pushes keep updating it and KOReader's sync works.
@@ -209,8 +187,6 @@ type Querier interface {
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
 	GetBookByUnscopedAliasForUpdate(ctx context.Context, arg GetBookByUnscopedAliasForUpdateParams) (GetBookByUnscopedAliasForUpdateRow, error)
-	GetBookCatalogEntryAlias(ctx context.Context, arg GetBookCatalogEntryAliasParams) (GetBookCatalogEntryAliasRow, error)
-	GetBookCatalogEntryAliasForConnection(ctx context.Context, arg GetBookCatalogEntryAliasForConnectionParams) (GetBookCatalogEntryAliasForConnectionRow, error)
 	// A Book's cover resolves through the Catalog entry it selected (ADR 0130).
 	// book_covers is only the selection pointer; the image and its retrieval state
 	// live in catalog_entry_covers. Cover bytes are read only by the authenticated
@@ -233,10 +209,10 @@ type Querier interface {
 	// A progress_sync Position report is anchored to the sentence of the Book's
 	// current analysis where its xpointer falls (#2928). The anchor belongs to its
 	// report, so deleting the report deletes it. Reports whose Document digest is
-	// not the current content revision's are left out: they name another file, which
-	// could not anchor.
-	// The bytes, Document digest and extraction contract of the content revision
-	// the Book's current analysis was built from.
+	// not one the current content revision accepts (its digest set, ADR 0149) are
+	// left out: they name another file, which could not anchor.
+	// The bytes and extraction contract of the content revision the Book's current
+	// analysis was built from.
 	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)
@@ -249,11 +225,6 @@ type Querier interface {
 	GetCalibreBookAliasForUpdate(ctx context.Context, arg GetCalibreBookAliasForUpdateParams) (string, error)
 	// Any Calibre library with the username, revoked ones included; the auth service decides.
 	GetCalibreLibraryByUsername(ctx context.Context, username string) (GetCalibreLibraryByUsernameRow, error)
-	GetCatalogEntryCoverForRetrieval(ctx context.Context, arg GetCatalogEntryCoverForRetrievalParams) (GetCatalogEntryCoverForRetrievalRow, error)
-	GetCatalogEntryCoverResource(ctx context.Context, arg GetCatalogEntryCoverResourceParams) (GetCatalogEntryCoverResourceRow, error)
-	GetCatalogueAliasBookForUpdate(ctx context.Context, arg GetCatalogueAliasBookForUpdateParams) (string, error)
-	GetCatalogueEntry(ctx context.Context, arg GetCatalogueEntryParams) (GetCatalogueEntryRow, error)
-	GetCatalogueSyncStatus(ctx context.Context, arg GetCatalogueSyncStatusParams) (GetCatalogueSyncStatusRow, error)
 	GetClassicalPreparationFailure(ctx context.Context, arg GetClassicalPreparationFailureParams) (GetClassicalPreparationFailureRow, error)
 	// An owned Book in the study language, with whether it has a current analysis
 	// that can contribute occurrences.
@@ -274,10 +245,6 @@ type Querier interface {
 	// The run's syntax state, its corpus and its language. A run with no corpus
 	// yet has nothing to build from.
 	GetConstructionRunSource(ctx context.Context, arg GetConstructionRunSourceParams) (GetConstructionRunSourceRow, error)
-	// The chapter a Device position points into is derived on the Book detail read
-	// only, from the Document digest of the content revision the Book's analysis was
-	// built from and that snapshot's units. Nothing here is stored.
-	GetContentRevisionDocumentDigest(ctx context.Context, arg GetContentRevisionDocumentDigestParams) (string, error)
 	GetCorpus(ctx context.Context, arg GetCorpusParams) (GetCorpusRow, error)
 	GetCurrentAnalysisOccurrenceEvidence(ctx context.Context, arg GetCurrentAnalysisOccurrenceEvidenceParams) (GetCurrentAnalysisOccurrenceEvidenceRow, error)
 	// The current, non-withdrawn Reading unit a catalog Add names, with the Work
@@ -290,7 +257,7 @@ type Querier interface {
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
-	// filename. Only a Book either feed lists has a row: a To Read Book (a Current
+	// filename. Only a Book the feed lists has a row: a To Read Book (a Current
 	// reading or a To Read disposition) or a Read Book (with reading history,
 	// which includes a Previously read assertion), in Reading, not Classical.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
@@ -315,7 +282,7 @@ type Querier interface {
 	// Document links (ADR 0143, spec #2873): a learner's Document digest joined to
 	// one of their Books. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
-	// source_content_revisions on the digest, book_id not null) is written out in
+	// source_content_revisions and its digest set on the digest, book_id not null) is written out in
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 	// sqlc has no way to share a fragment between queries short of a view, which
 	// needs a migration, so the three copies stay and must change together.
@@ -338,7 +305,6 @@ type Querier interface {
 	// query, so a Book costs no extra read for them.
 	GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (GetMyBookDetailRow, error)
 	GetNormalizedCorpusArtifact(ctx context.Context, contentHash string) (NormalizedCorpusArtifact, error)
-	GetOpdsConnection(ctx context.Context, arg GetOpdsConnectionParams) (GetOpdsConnectionRow, error)
 	GetOpenStudyReport(ctx context.Context, arg GetOpenStudyReportParams) (StudyReport, error)
 	GetOpenStudyReportOfMaterial(ctx context.Context, arg GetOpenStudyReportOfMaterialParams) (StudyReport, error)
 	GetPendingLibraryFile(ctx context.Context, arg GetPendingLibraryFileParams) (GetPendingLibraryFileRow, error)
@@ -358,11 +324,17 @@ type Querier interface {
 	GetSentenceStudyConstructions(ctx context.Context, arg GetSentenceStudyConstructionsParams) ([]GetSentenceStudyConstructionsRow, error)
 	// Stored occurrence decisions addressing the selected sentence, each with the
 	// number of persisted analyzed words its exact owner/Book/analysis/
-	// source-document/span addresses. The count spans the whole addressed scope,
-	// not just the selected sentence, so a filtered-away sibling still proves the
-	// decision is not unique. The decision is attributed only when this count is
-	// exactly one and the addressed word is in the selected sentence.
+	// source-document/span addresses and the token ordinal of the addressed word.
+	// The words of a Multiword token share its span; a decision on that span
+	// addresses only the span's first word (ADR 0150), so the words count one.
+	// The count spans the whole addressed scope, not just the selected sentence,
+	// so a filtered-away sibling still proves the decision is not unique. The
+	// decision is attributed only when this count is exactly one and the addressed
+	// word is in the selected sentence.
 	GetSentenceStudyDecisions(ctx context.Context, arg GetSentenceStudyDecisionsParams) ([]GetSentenceStudyDecisionsRow, error)
+	// The Multiword tokens of one sentence, in word order. Every syntax state can
+	// carry them; an analysis from before they were stored has none.
+	GetSentenceStudyMultiwordTokens(ctx context.Context, arg GetSentenceStudyMultiwordTokensParams) ([]GetSentenceStudyMultiwordTokensRow, error)
 	// The Unprinted syntax nodes of one sentence of a native_agdt run. A run of any
 	// other syntax state stores none, and the caller does not ask.
 	GetSentenceStudyUnprintedNodes(ctx context.Context, arg GetSentenceStudyUnprintedNodesParams) ([]GetSentenceStudyUnprintedNodesRow, error)
@@ -432,8 +404,10 @@ type Querier interface {
 	// query is scoped to the owner; the key hash never leaves the database in a list.
 	// Stores a new Calibre library. A taken username violates calibre_libraries_username_key.
 	InsertCalibreLibrary(ctx context.Context, arg InsertCalibreLibraryParams) (InsertCalibreLibraryRow, error)
-	InsertCatalogueEntryAlias(ctx context.Context, arg InsertCatalogueEntryAliasParams) error
 	InsertConstructionOccurrence(ctx context.Context, arg InsertConstructionOccurrenceParams) error
+	// Adds a Document digest to the revision's set. A digest the revision already
+	// holds keeps its row and origin.
+	InsertContentRevisionDocumentDigest(ctx context.Context, arg InsertContentRevisionDocumentDigestParams) (int64, error)
 	// Records an imported file as the Book's current Library file when a newer
 	// push replaced its pending row during the import.
 	InsertCurrentLibraryFile(ctx context.Context, arg InsertCurrentLibraryFileParams) error
@@ -517,14 +491,13 @@ type Querier interface {
 	// The occurrences of one word's agreeing contexts, to count those a retired
 	// sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
-	ListAllOpdsConnectionIDs(ctx context.Context) ([]ListAllOpdsConnectionIDsRow, error)
 	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
 	// digest that two or more of the owner's Books carry in a content revision,
 	// current or superseded, or that statistics report under several titles. The
 	// first kind is computed here, the second in Go from the titles below. Ambiguity
 	// is never stored. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
-	// source_content_revisions on the digest, book_id not null) is written out in
+	// source_content_revisions and its digest set on the digest, book_id not null) is written out in
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 	// sqlc has no way to share a fragment between queries short of a view, which
 	// needs a migration, so the three copies stay and must change together.
@@ -573,6 +546,9 @@ type Querier interface {
 	// the caller counts the Lookups by effective vocabulary identity. A Lookup with
 	// no resolution, an unresolved one or a stale one is not listed.
 	ListBookResolvedLookupOccurrences(ctx context.Context, arg ListBookResolvedLookupOccurrencesParams) ([]ListBookResolvedLookupOccurrencesRow, error)
+	// The Document digests the content revision the Book's current analysis was
+	// built from accepts, in order.
+	ListBookRevisionDocumentDigests(ctx context.Context, arg ListBookRevisionDocumentDigestsParams) ([]string, error)
 	// Up to two distinct Books of the owner with a content revision, current or
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.
@@ -589,12 +565,6 @@ type Querier interface {
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
-	ListCatalogEntryCoverGeneration(ctx context.Context, arg ListCatalogEntryCoverGenerationParams) ([]string, error)
-	ListCatalogueEntries(ctx context.Context, arg ListCatalogueEntriesParams) ([]ListCatalogueEntriesRow, error)
-	// The learner's active Books linked by catalog-entry alias, keyed by the entry
-	// identifier the index browses. A removed Book contributes no ownership.
-	ListCatalogueEntryBooksForConnection(ctx context.Context, arg ListCatalogueEntryBooksForConnectionParams) ([]ListCatalogueEntryBooksForConnectionRow, error)
-	ListCatalogueSyncStatuses(ctx context.Context, ownerID string) ([]ListCatalogueSyncStatusesRow, error)
 	// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
 	// connection, locked. A Book appears once per connection that names it.
 	ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error)
@@ -637,6 +607,10 @@ type Querier interface {
 	// or a Stanza-path run. A native_agdt run is never listed, even when its marker
 	// is behind: that is a rebuild, and it stays silent.
 	ListConstructionUnsearchedBooks(ctx context.Context, arg ListConstructionUnsearchedBooksParams) ([]ListConstructionUnsearchedBooksRow, error)
+	// The chapter a Device position points into is derived on the Book detail read
+	// only, from the Document digests the content revision the Book's analysis was
+	// built from accepts and that snapshot's units. Nothing here is stored.
+	ListContentRevisionDocumentDigests(ctx context.Context, arg ListContentRevisionDocumentDigestsParams) ([]string, error)
 	// Per-Book Idiom candidate counts (ADR 0137). The Corpus sums the counts of
 	// every Book whose counts are ready for its current analysis.
 	// Each Idiom headword's candidate count across the owner's currently analyzed
@@ -648,6 +622,10 @@ type Querier interface {
 	// The same occurrences across every Book in the learner's My Books of one
 	// language, for one observed form and its analyzer lemma (ADR 0136 §6).
 	ListCorpusLemmaReviewOccurrences(ctx context.Context, arg ListCorpusLemmaReviewOccurrencesParams) ([]ListCorpusLemmaReviewOccurrencesRow, error)
+	// The Multiword tokens of the requested sentences, for the same analysis run
+	// ListCorpusSentences reads, in word order. Card export and representative
+	// sentence selection anchor a target inside one to its written form.
+	ListCorpusMultiwordTokens(ctx context.Context, arg ListCorpusMultiwordTokensParams) ([]ListCorpusMultiwordTokensRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.
@@ -663,7 +641,9 @@ type Querier interface {
 	// The words of one analysed sentence that a Highlight's span overlaps, in order,
 	// with the sentence's offsets and the snapshot it was analysed from, for the
 	// Book's current analysis only. A run that is no longer current reads nothing.
-	// The span is in the unit's text, as the words' offsets are.
+	// The span is in the unit's text, as the words' offsets are. A word of a
+	// Multiword token carries the token's range and written form, so the caller
+	// covers the token once.
 	ListHighlightStudyWords(ctx context.Context, arg ListHighlightStudyWordsParams) ([]ListHighlightStudyWordsRow, error)
 	ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error)
 	// The one definition of a legacy classical Book. The catalog precondition
@@ -686,6 +666,10 @@ type Querier interface {
 	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
+	// The words of one Multiword token a Lookup resolved to, in order, with the
+	// analyzer's facts and any learner decision on each, so the caller applies
+	// confirmed corrections and exclusions as it does for a single word.
+	ListLookupMultiwordWords(ctx context.Context, arg ListLookupMultiwordWordsParams) ([]ListLookupMultiwordWordsRow, error)
 	// The titles of the owner's statistics documents under every digest that more
 	// than one statistics document reports, one row per document. Whether the
 	// titles differ is decided in Go, with the title normaliser SQL cannot call.
@@ -701,7 +685,6 @@ type Querier interface {
 	// row, so it never shows a stale or scanned figure.
 	ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error)
 	ListOccurrenceLemmaCorrections(ctx context.Context, arg ListOccurrenceLemmaCorrectionsParams) ([]ListOccurrenceLemmaCorrectionsRow, error)
-	ListOpdsConnections(ctx context.Context, ownerID pgtype.UUID) ([]ListOpdsConnectionsRow, error)
 	ListOpenStudyReports(ctx context.Context, arg ListOpenStudyReportsParams) ([]StudyReport, error)
 	ListOpenStudyReportsForBook(ctx context.Context, arg ListOpenStudyReportsForBookParams) ([]StudyReport, error)
 	// The learner's active Books associated with a Reading unit. The catalog uses
@@ -713,11 +696,16 @@ type Querier interface {
 	// produces no row. A ready projection with no counts produces one row with an
 	// empty identity so the two cases stay distinguishable.
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
-	// Read Books with a current Library file in Reading's title order: not a
-	// Current reading, not To Read, with reading history (which includes a
-	// Previously read assertion). Classical Books (those with a reading unit) are
-	// left out.
-	ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksParams) ([]ListReadFeedBooksRow, error)
+	// Every Book in Reading with a current Library file that is To Read, a Current
+	// reading in any language, or Read (with reading history), newest join first.
+	// A Book joins the feed when the later of its membership activation (its
+	// creation when it was never activated) and its current file's becoming
+	// current (its receipt, for a file without that time) happened. Classical
+	// Books (those with a reading unit) and Books with no disposition are left
+	// out. status is Currently reading when the Book is a Current reading in any
+	// language, else To Read when its disposition is To Read, else Read; it orders
+	// nothing.
+	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
@@ -850,11 +838,6 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
-	// To Read Books with a current Library file, Current readings first ordered by
-	// language, then Reading's title order. Classical Books (those with a reading
-	// unit) are left out. The caller classifies To Read as the domain does: a
-	// Current reading, or a persisted To Read disposition.
-	ListToReadFeedBooks(ctx context.Context, arg ListToReadFeedBooksParams) ([]ListToReadFeedBooksRow, error)
 	// The analysed sentences of one unit of an analysis run, in order, with their
 	// offsets in the unit's text.
 	ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenceSpansParams) ([]ListUnitSentenceSpansRow, error)
@@ -864,7 +847,7 @@ type Querier interface {
 	// Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
 	// Document link joins to a Book. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
-	// source_content_revisions on the digest, book_id not null) is written out in
+	// source_content_revisions and its digest set on the digest, book_id not null) is written out in
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 	// sqlc has no way to share a fragment between queries short of a view, which
 	// needs a migration, so the three copies stay and must change together.
@@ -890,8 +873,9 @@ type Querier interface {
 	//   located     each candidate's sentence, giving its unit.
 	//   eligible    the owner's current analyses of chosen-language Books.
 	//   current     candidates in an eligible analysis, with their Book.
-	//   ranked      the candidate's current-snapshot unit and occurrence
-	//               decision, then the filter, order and page as narrow rows.
+	//   matched     the candidate's current-snapshot unit and occurrence
+	//               decision, the filter, and one word per written token.
+	//   ranked      the order and page of matched, as narrow rows.
 	//   (final)     the page's at most 27 rows fetch the wide text.
 	// Each stage joins one relation to the previous stage. Later stages restrict
 	// big and unit tables only through join keys, never a literal owner, so the
@@ -902,7 +886,7 @@ type Querier interface {
 	// immutable) does not state the membership, so it is wider than the lookups.
 	// The same eligibility is stated three times: in the concordance_occurrences
 	// view, here across located, eligible, current
-	// and the units join in ranked, and in ConcordanceLemmaEvidenced. Change all
+	// and the units join in matched, and in ConcordanceLemmaEvidenced. Change all
 	// three together; TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
 	// Holds the owner's Book shared until the transaction ends. Analysis publication
@@ -910,10 +894,6 @@ type Querier interface {
 	// holds it, and the job reads the analysis and the links they would change as
 	// they stand until it commits. A Book that is gone locks nothing (no rows).
 	LockBookShared(ctx context.Context, arg LockBookSharedParams) error
-	// Catalog index queries. A sync reconciles one connection's run of entries in
-	// a single transaction: upsert everything it saw, then delete what the
-	// complete run did not see. Ownership is checked through the connection.
-	LockCatalogueIndexConnection(ctx context.Context, arg LockCatalogueIndexConnectionParams) (string, error)
 	// Waits for a resolution job holding the digest's Highlights, so an unlink
 	// clears after it and its result cannot overwrite the clear.
 	LockDocumentHighlights(ctx context.Context, arg LockDocumentHighlightsParams) error
@@ -923,7 +903,6 @@ type Querier interface {
 	// The Book's latest report, locked so a concurrent push cannot replace the
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
-	LockOpdsConnection(ctx context.Context, arg LockOpdsConnectionParams) (string, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	// The Study progress an item keeps while it is discarded, locked so restoring
@@ -933,17 +912,14 @@ type Querier interface {
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
 	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
-	// A failed retrieval keeps any retained image and records the reason.
-	MarkCatalogEntryCoverUnavailable(ctx context.Context, arg MarkCatalogEntryCoverUnavailableParams) (int64, error)
 	// A source-evidence word the dictionary has no entry for, with the pin of the
 	// dictionary that was asked (ADR 0138 §2).
 	MarkStudyMaterialNoDictionaryEntry(ctx context.Context, arg MarkStudyMaterialNoDictionaryEntryParams) (int64, error)
 	MarkStudyMaterialReady(ctx context.Context, arg MarkStudyMaterialReadyParams) (int64, error)
 	MarkStudyMaterialUnpreparable(ctx context.Context, arg MarkStudyMaterialUnpreparableParams) (int64, error)
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error)
-	OpdsConnectionExists(ctx context.Context, arg OpdsConnectionExistsParams) (bool, error)
 	// Makes the Book's pending Library file current, recording the content revision
-	// imported from it. A file already current, or replaced, matches nothing.
+	// imported from it and when it became current. A file already current, or replaced, matches nothing.
 	PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error)
 	// One Book preparation failure record (ADR 0121). Classical preparation and
 	// EPUB acquisition share the table, key, stage and code vocabulary; they differ
@@ -1017,17 +993,7 @@ type Querier interface {
 	RevokeCalibreLibrary(ctx context.Context, arg RevokeCalibreLibraryParams) (int64, error)
 	// Revokes the owner's active Device; a foreign, unknown or already revoked id matches no row.
 	RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int64, error)
-	// Fenced by the advertisement generation: a stale completion changes nothing.
-	SaveCatalogEntryCover(ctx context.Context, arg SaveCatalogEntryCoverParams) (int64, error)
-	// First success selects (ADR 0077): every Book aliasing the entry selects it
-	// once its image is available, unless it already selects an available image.
-	// A selection whose entry has no image yet gives way to an available one.
-	// A pushed Book is skipped: pushes alone own its cover (ADR 0144).
-	SelectBookCoversFromEntry(ctx context.Context, arg SelectBookCoversFromEntryParams) error
-	// Another alias with an available image becomes the demoted Books' fallback.
-	SelectFallbackBookCovers(ctx context.Context, arg SelectFallbackBookCoversParams) error
 	SetActiveStudyLanguage(ctx context.Context, arg SetActiveStudyLanguageParams) (int64, error)
-	SetCatalogueSyncStatus(ctx context.Context, arg SetCatalogueSyncStatusParams) error
 	SetCurrentContentRevision(ctx context.Context, arg SetCurrentContentRevisionParams) error
 	SetCurrentSnapshot(ctx context.Context, arg SetCurrentSnapshotParams) error
 	SetSourceMaterialBook(ctx context.Context, arg SetSourceMaterialBookParams) error
@@ -1036,9 +1002,6 @@ type Querier interface {
 	SetStudyMaterialEvidence(ctx context.Context, arg SetStudyMaterialEvidenceParams) (int64, error)
 	SetStudyProgressWithdrawn(ctx context.Context, arg SetStudyProgressWithdrawnParams) (int64, error)
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error)
-	// A retrieval that can never run again, because its connection is gone, is
-	// unavailable rather than pending forever.
-	SettlePendingCatalogEntryCoversForConnection(ctx context.Context, arg SettlePendingCatalogEntryCoversForConnectionParams) error
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
 	// report or discard. Times are the database's own clock. The report or
@@ -1074,14 +1037,12 @@ type Querier interface {
 	UpdateBookMetadata(ctx context.Context, arg UpdateBookMetadataParams) (UpdateBookMetadataRow, error)
 	UpdateCorpusArtifactHash(ctx context.Context, arg UpdateCorpusArtifactHashParams) error
 	UpdateExampleSentenceText(ctx context.Context, arg UpdateExampleSentenceTextParams) error
-	UpdateOpdsConnection(ctx context.Context, arg UpdateOpdsConnectionParams) (UpdateOpdsConnectionRow, error)
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error
 	UpsertBookDisposition(ctx context.Context, arg UpsertBookDispositionParams) error
 	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error
 	// A pushed cover replaces the Book's earlier one.
 	UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushedCoverParams) error
-	UpsertCatalogueEntry(ctx context.Context, arg UpsertCatalogueEntryParams) error
 	UpsertConstructionRunMarker(ctx context.Context, arg UpsertConstructionRunMarkerParams) error
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)
 	UpsertEdition(ctx context.Context, arg UpsertEditionParams) (UpsertEditionRow, error)

@@ -133,6 +133,57 @@ func TestProjectRejectsAmbiguousOrMalformedOccurrenceDecisions(t *testing.T) {
 	}
 }
 
+// TestProjectAppliesASpanDecisionToTheSpansFirstWord holds ADR 0150: the
+// words of a Multiword token share its span, and a decision on that span
+// applies to the span's first word only, whatever its part of speech. A span
+// in two sentences stays ambiguous.
+func TestProjectAppliesASpanDecisionToTheSpansFirstWord(t *testing.T) {
+	at := func(start, end uint64) analyzer.SourceLocation {
+		return analyzer.SourceLocation{SourceDocumentID: "book", StartOffset: start, EndOffset: end}
+	}
+	word := func(surface, lemma, upos string, start, end uint64) analyzer.Token {
+		return analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: upos, Location: at(start, end)}
+	}
+	span := func(start, end uint64) OccurrenceIdentity {
+		return OccurrenceIdentity{SourceDocumentID: "book", StartOffset: start, EndOffset: end}
+	}
+	lemmas := func(candidates []Candidate) map[string]int {
+		counts := map[string]int{}
+		for _, candidate := range candidates {
+			counts[candidate.Identity.CanonicalLemma] = candidate.OccurrenceCount
+		}
+		return counts
+	}
+	// dirglielo: dir + glie + lo share the written token's span.
+	dirglielo := analyzer.Result{Language: "it", Sentences: []analyzer.Sentence{{Text: "dirglielo casa", Tokens: []analyzer.Token{
+		word("dir", "dire", "VERB", 0, 9), word("glie", "gli", "PRON", 0, 9), word("lo", "lo", "PRON", 0, 9), word("casa", "casa", "NOUN", 10, 14),
+	}}}}
+
+	excluded, err := Project(dirglielo, DefaultConfig("corpus"), []OccurrenceDecision{{Occurrence: span(0, 9), Excluded: true}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"casa": 1}, lemmas(excluded), "the exclusion reaches dir, the span's first word")
+
+	corrected, err := Project(dirglielo, DefaultConfig("corpus"), []OccurrenceDecision{{Occurrence: span(0, 9), Lemma: "dirsi"}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"dirsi": 1, "casa": 1}, lemmas(corrected))
+
+	// An invented expansion whose first word is not eligible: the decision
+	// still applies to that first word, so the eligible word keeps counting.
+	pronounFirst := analyzer.Result{Language: "it", Sentences: []analyzer.Sentence{{Text: "glielodir", Tokens: []analyzer.Token{
+		word("glie", "gli", "PRON", 0, 9), word("dir", "dire", "VERB", 0, 9),
+	}}}}
+	excluded, err = Project(pronounFirst, DefaultConfig("corpus"), []OccurrenceDecision{{Occurrence: span(0, 9), Excluded: true}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"dire": 1}, lemmas(excluded))
+
+	twoSentences := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{
+		{Text: "Haus", Tokens: []analyzer.Token{word("Haus", "haus", "NOUN", 0, 4)}},
+		{Text: "Haus", Tokens: []analyzer.Token{word("Haus", "haus", "NOUN", 0, 4)}},
+	}}
+	_, err = Project(twoSentences, DefaultConfig("corpus"), []OccurrenceDecision{{Occurrence: span(0, 4), Excluded: true}})
+	assert.ErrorIs(t, err, ErrInvalidDecision)
+}
+
 func TestDefaultRulesExcludeSeparableParticlesButKeepAdverbs(t *testing.T) {
 	corpus := fixture(
 		analyzer.Token{Surface: "steht", CanonicalLemma: "aufstehen", UPOS: "VERB"},

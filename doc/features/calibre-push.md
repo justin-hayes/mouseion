@@ -50,13 +50,15 @@ Calibre library sends it, so a second Calibre library of the same learner
 reaches the same Book. The first push records a **Calibre-book alias** for the
 UUID.
 
-A Book added from a Catalog entry whose identifier is `urn:uuid:<that UUID>`
-(Calibre-Web uses this form) is the same Book: the push finds it by that match,
-ignoring the case of the UUID, adds the Calibre-book alias to it, and creates no
-duplicate. If the UUID names different Books through different connections, the
-push is refused as `ambiguous_book`. The reverse holds too: adding a Catalog
-entry whose `urn:uuid:` identifier matches a pushed Book reaches that Book
-instead of creating a second one. Another learner's Books are never matched.
+A Book added from a Calibre-Web Catalog entry before OPDS catalog connections
+were retired (ADR 0147) carries a catalog-entry alias whose identifier is
+`urn:uuid:<that UUID>`. That Book is the same Book: the push finds it by that
+match, ignoring the case of the UUID, adds the Calibre-book alias to it, and
+creates no duplicate. If the UUID names different Books through different
+connections, the push is refused as `ambiguous_book`. Migration 105 already
+converted such aliases to Calibre-book aliases, and Catalog entries can no
+longer be added, so this match is a fallback only. Another learner's Books are
+never matched.
 
 ## Placement
 
@@ -117,7 +119,7 @@ on the content revision, so a copy already on a device still links.
 ## Metadata ownership
 
 Once a Book has been pushed, pushes alone own its title, author and cover:
-catalog sync, Add from the Catalog and I've read this no longer change them.
+Add from the Catalog and I've read this no longer change them.
 Calibre's title, authors (joined with " & ") and language are the Book's on
 every push. The cover is normalized under the Catalog cover bounds and stored
 with the push, in the same transaction, so a refused or failed push changes no
@@ -143,8 +145,10 @@ missing file on the volume is recorded as `library_file_missing`.
   changes nothing else.
 - The **Devices** page also has a **Reading feed** section with the address
   (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
-  catalog with a Device's username and password. The feed lists To Read and
-  Read Books that have a current Library file and serves that file unchanged.
+  catalog with a Device's username and password and syncing it (Sync catalog,
+  a sync folder, "max files" raised or Force sync once). The feed is one list, newest
+  join first, of the To Read, Currently reading and Read Books that have a
+  current Library file, and serves that file unchanged.
 - The **Book detail** page shows "Pushed from <Calibre library>, <date>" for a
   pushed Book.
 

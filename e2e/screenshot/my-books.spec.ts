@@ -1,7 +1,7 @@
 // Learner workflow for the documentation screenshots. It creates the first
-// account, adds the static catalog, waits for catalog sync, adds each scenario
-// Book from the Catalog (Add, or I've read this for a Previously read text
-// outside Mouseion) and waits for covers and each analysis, seeds the Known
+// account and a Calibre library, pushes each scenario Book from that library
+// the way the Calibre plugin does (POST /calibre/v1/books, sent as read for a
+// Previously read text) and waits for covers and each analysis, seeds the Known
 // vocabulary baseline by finishing a reading of every baseline Book (ADR 0092's
 // only source of Known vocabulary), starts the target Book, and then captures
 // the Reading view and the My Books To Read and Read tabs in light and dark
@@ -10,9 +10,10 @@
 // reports the Book or step that stalled.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-// `previously-read` is a Book recorded as Previously read with the Catalog's
-// I've read this; it is never downloaded or analyzed and lands in the Read tab.
+// `previously-read` is a Book pushed from Calibre as read: it is recorded as
+// Previously read and lands in the Read tab.
 type Journey = 'to-read' | 'read' | 'current' | 'previously-read';
 
 interface ManifestBook {
@@ -37,8 +38,9 @@ function requiredEnv(name: string): string {
 
 const username = requiredEnv('MOUSEION_SCREENSHOT_USERNAME');
 const password = requiredEnv('MOUSEION_SCREENSHOT_PASSWORD');
-const catalogName = requiredEnv('MOUSEION_SCREENSHOT_CATALOG_NAME');
-const catalogURL = requiredEnv('MOUSEION_SCREENSHOT_CATALOG_URL');
+const calibreLibraryName = requiredEnv('MOUSEION_SCREENSHOT_CALIBRE_LIBRARY_NAME');
+const booksDir = requiredEnv('MOUSEION_SCREENSHOT_BOOKS_DIR');
+const coversDir = requiredEnv('MOUSEION_SCREENSHOT_COVERS_DIR');
 const myBooksOutputPath = requiredEnv('MOUSEION_SCREENSHOT_OUTPUT');
 const myBooksDarkOutputPath = requiredEnv('MOUSEION_SCREENSHOT_DARK_OUTPUT');
 const myBooksReadOutputPath = requiredEnv('MOUSEION_SCREENSHOT_READ_OUTPUT');
@@ -64,7 +66,6 @@ const { concordance } = manifest;
 const COVERAGE_MIN_PERCENT = 82;
 const COVERAGE_MAX_PERCENT = 88;
 
-const SYNC_TIMEOUT_MS = 5 * 60_000;
 const COVER_TIMEOUT_MS = 6 * 60_000;
 // Stanza analysis of full-length EPUBs runs on CPU and the Books are analyzed
 // in parallel, so this bounds the whole To Read analysis set.
@@ -92,8 +93,8 @@ async function pollUntil(check: () => Promise<boolean>, timeoutMs: number, descr
   throw new Error(`Timed out after ${timeoutMs / 1000}s waiting for ${description}`);
 }
 
-// A Previously read Book is recorded from the Catalog without its EPUB, so it is
-// never downloaded, analyzed, or used for the Known vocabulary baseline.
+// A Previously read Book is pushed as read: it joins the Corpus, but it is never
+// finished in the scenario or used for the Known vocabulary baseline.
 function isPreviouslyRead(book: ManifestBook): boolean {
   return book.journey === 'previously-read';
 }
@@ -111,45 +112,49 @@ async function createAccount(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/library/, { timeout: 30_000 });
 }
 
-function connectionRecord(page: Page) {
-  return page.locator('article.catalog-record', {
-    has: page.getByRole('heading', { name: catalogName, exact: true }),
-  });
+interface CalibreCredential {
+  username: string;
+  password: string;
 }
 
-async function addCatalog(page: Page): Promise<void> {
-  await page.goto('/catalogs/sources');
-  const form = page.locator('#catalog-connection-form form');
-  await form.getByLabel('Name', { exact: true }).fill(catalogName);
-  await form.getByLabel('Catalog URL', { exact: true }).fill(catalogURL);
-  await form.getByRole('button', { name: 'Add catalog' }).click();
-  await expect(connectionRecord(page)).toBeVisible({ timeout: 30_000 });
+// Adds the Calibre library on the Devices page and reads the credential it
+// shows once, as a learner copies it into the plugin.
+async function addCalibreLibrary(page: Page): Promise<CalibreCredential> {
+  await page.goto('/devices');
+  await page.locator('#add-calibre-library input[name="name"]').fill(calibreLibraryName);
+  await page.getByRole('button', { name: 'Add Calibre library' }).click();
+  await expect(page.locator('#calibre-credential')).toBeVisible({ timeout: 30_000 });
+  return {
+    username: ((await page.locator('#calibre-username').textContent()) ?? '').trim(),
+    password: ((await page.locator('#calibre-password').textContent()) ?? '').trim(),
+  };
 }
 
-async function syncCatalog(page: Page): Promise<void> {
-  await page.goto('/catalogs/sources');
-  await connectionRecord(page).getByRole('button', { name: 'Sync now' }).click();
-  await pollUntil(
-    async () => {
-      await page.goto('/catalogs/sources');
-      const text = await connectionRecord(page).innerText();
-      if (text.includes('Sync failed')) {
-        throw new Error(`Catalog sync failed. Connection status: ${text.replace(/\s+/g, ' ').trim()}`);
-      }
-      return text.includes('Last synced');
+// The Calibre book UUID is stable per Gutenberg number, so a rerun against the
+// same database would reach the same Book.
+function calibreUUID(book: ManifestBook): string {
+  return `00000000-0000-4000-8000-${String(book.gutenberg).padStart(12, '0')}`;
+}
+
+// Pushes one scenario Book exactly as the plugin does: metadata first, then the
+// unchanged EPUB and the cover.
+async function pushFromCalibre(page: Page, credential: CalibreCredential, book: ManifestBook): Promise<void> {
+  const response = await page.request.post('/calibre/v1/books', {
+    headers: { 'X-Auth-User': credential.username, 'X-Auth-Key': credential.password },
+    multipart: {
+      metadata: JSON.stringify({
+        uuid: calibreUUID(book),
+        title: book.title,
+        authors: [book.author],
+        languages: ['deu'],
+        as_read: isPreviouslyRead(book),
+        plugin_version: '0.1.1',
+      }),
+      epub: { name: `${book.gutenberg}.epub`, mimeType: 'application/epub+zip', buffer: readFileSync(join(booksDir, `${book.gutenberg}.epub`)) },
+      cover: { name: `${book.gutenberg}.png`, mimeType: 'image/png', buffer: readFileSync(join(coversDir, `${book.gutenberg}.png`)) },
     },
-    SYNC_TIMEOUT_MS,
-    'catalog sync to finish',
-  );
-}
-
-// Starts another sync without waiting for it: the Catalog index already shows
-// Last synced, so the covers it retrieves are awaited through My Books instead.
-async function requestSync(page: Page): Promise<void> {
-  await page.goto('/catalogs/sources');
-  const sync = connectionRecord(page).getByRole('button', { name: 'Sync now' });
-  await expect(sync, 'Sync now is available once the first sync has finished').toBeEnabled({ timeout: SYNC_TIMEOUT_MS });
-  await sync.click();
+  });
+  expect(response.status(), `Calibre push of ${book.title}: ${await response.text()}`).toBe(200);
 }
 
 const TO_READ_TAB = '/library?disposition=to_read';
@@ -200,13 +205,13 @@ async function waitForScenarioBooks(page: Page): Promise<void> {
       return [...statuses.values()].every(status => status === 'ready');
     },
     COVER_TIMEOUT_MS,
-    'every scenario book with its catalog cover in My Books',
+    'every scenario book with its pushed cover in My Books',
   ).catch(() => undefined);
 
   const unresolved = manifest.books
     .filter(book => statuses.get(book.gutenberg) !== 'ready')
     .map(book => `${book.title} (${statuses.get(book.gutenberg) ?? 'not checked'})`);
-  expect(unresolved, 'scenario books missing from My Books or without a loaded catalog cover').toEqual([]);
+  expect(unresolved, 'scenario books missing from My Books or without a loaded cover').toEqual([]);
 }
 
 // The My Books membership badge names the Book's status (To Read, Currently
@@ -217,22 +222,14 @@ async function workflowLabel(page: Page, book: ManifestBook): Promise<string> {
   return (await item.locator('.library-book__membership').innerText()).replace(/\s+/g, ' ').trim();
 }
 
-// Adds a Book from the Catalog as a learner does: search the title and press Add
-// (downloads and analyzes the text) or I've read this (records a text read
-// outside Mouseion without downloading it).
-async function addFromCatalog(page: Page, book: ManifestBook): Promise<void> {
-  await page.goto(`/catalogs?language=${encodeURIComponent(manifest.language)}&q=${encodeURIComponent(book.title)}`);
-  const entry = page.locator('.catalog-entry', {
-    has: page.getByRole('heading', { name: book.title, exact: true }),
-  });
-  await expect(entry, `${book.title} is listed in the Catalog`).toHaveCount(1, { timeout: 30_000 });
-  const action = isPreviouslyRead(book) ? "I've read this" : 'Add to Reading';
-  await entry.getByRole('button', { name: action, exact: true }).click();
-  await expect(page, `${action} for ${book.title}`).toHaveURL(/\/catalogs\?.*message=/, { timeout: MEMBERSHIP_TIMEOUT_MS });
+// Pushes a Book from Calibre and waits for it to appear in My Books: To Read, or
+// Read when it was sent as read.
+async function addFromCalibre(page: Page, credential: CalibreCredential, book: ManifestBook): Promise<void> {
+  await pushFromCalibre(page, credential, book);
   await pollUntil(
     async () => (await workflowLabel(page, book)) === (isPreviouslyRead(book) ? WORKFLOW_LABEL['previously-read'] : WORKFLOW_LABEL['to-read']),
     MEMBERSHIP_TIMEOUT_MS,
-    `${book.title} to appear in My Books after ${action}`,
+    `${book.title} to appear in My Books after the Calibre push`,
   );
 }
 
@@ -515,15 +512,11 @@ test('the scenario Books are analyzed, readings seed Known vocabulary, and Readi
   expect(booksWithJourney('to-read').length, 'manifest keeps at least one To Read Book').toBeGreaterThan(0);
 
   await createAccount(page);
-  await addCatalog(page);
-  await syncCatalog(page);
+  const credential = await addCalibreLibrary(page);
 
   for (const book of manifest.books) {
-    await addFromCatalog(page, book);
+    await addFromCalibre(page, credential, book);
   }
-  // Sync retrieves covers only for Books already linked to a Catalog entry, and
-  // the first sync ran before any Book was added, so the learner syncs again.
-  await requestSync(page);
   await waitForScenarioBooks(page);
 
   const toRead = manifest.books.filter(book => !isPreviouslyRead(book));

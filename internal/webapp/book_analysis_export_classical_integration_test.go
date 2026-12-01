@@ -15,7 +15,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -58,7 +57,7 @@ func classicalExportBook(t *testing.T, source preparationSource) (body, syntaxSt
 	exporting := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
 		Analysis: service, ClassicalPreparation: service, Classical: catalog,
-		CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour,
+		SessionLifetime: time.Hour,
 	})
 	exportCookies, _ := loginCookies(t, exporting, learner.Username, "learner-password")
 	response := getAs(t, exporting, "/books/"+firstID+"/analysis.conllu", exportCookies)

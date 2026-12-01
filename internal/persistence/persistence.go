@@ -3,14 +3,8 @@ package persistence
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
-	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/justin-hayes/mouseion/migrations"
@@ -130,139 +123,6 @@ func missing(err error) error {
 		return ErrNotFound
 	}
 	return err
-}
-
-func credentialAEAD() (cipher.AEAD, error) {
-	secret := os.Getenv("MOUSEION_SECRET")
-	if err := deploysecret.ValidateSecret(secret); err != nil {
-		return nil, err
-	}
-	key := sha256.Sum256([]byte(secret))
-	block, err := aes.NewCipher(key[:])
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCM(block)
-}
-func encryptCredential(value string) ([]byte, error) {
-	if value == "" {
-		return []byte{}, nil
-	}
-	aead, err := credentialAEAD()
-	if err != nil {
-		return nil, err
-	}
-	nonce := make([]byte, aead.NonceSize())
-	if _, err = io.ReadFull(rand.Reader, nonce); err != nil {
-		return nil, fmt.Errorf("generate credential nonce: %w", err)
-	}
-	return aead.Seal(nonce, nonce, []byte(value), nil), nil
-}
-func decryptCredential(value []byte) (string, error) {
-	if len(value) == 0 {
-		return "", nil
-	}
-	aead, err := credentialAEAD()
-	if err != nil {
-		return "", err
-	}
-	if len(value) < aead.NonceSize() {
-		return "", errors.New("persistence: invalid encrypted OPDS credential")
-	}
-	plain, err := aead.Open(nil, value[:aead.NonceSize()], value[aead.NonceSize():], nil)
-	if err != nil {
-		return "", fmt.Errorf("decrypt OPDS credential: %w", err)
-	}
-	return string(plain), nil
-}
-
-func (s *PostgresStore) CreateOpdsConnection(ctx context.Context, ownerID string, v domain.OpdsConnection) (domain.OpdsConnection, error) {
-	encrypted, err := encryptCredential(v.Password)
-	if err != nil {
-		return domain.OpdsConnection{}, err
-	}
-	row, err := s.queries().CreateOpdsConnection(ctx, sqlcgen.CreateOpdsConnectionParams{
-		OwnerID: uuidArg(ownerID), Name: v.Name, Url: v.URL, Username: v.Username, PasswordEncrypted: encrypted,
-	})
-	if err != nil {
-		return domain.OpdsConnection{}, missing(err)
-	}
-	return opdsFromFields(row.ID, row.OwnerID, row.Name, row.Url, row.Username, row.PasswordEncrypted, row.CreatedAt, row.UpdatedAt)
-}
-func (s *PostgresStore) GetOpdsConnection(ctx context.Context, ownerID, id string) (domain.OpdsConnection, error) {
-	row, err := s.queries().GetOpdsConnection(ctx, sqlcgen.GetOpdsConnectionParams{OwnerID: uuidArg(ownerID), ID: id})
-	if err != nil {
-		return domain.OpdsConnection{}, missing(err)
-	}
-	return opdsFromFields(row.ID, row.OwnerID, row.Name, row.Url, row.Username, row.PasswordEncrypted, row.CreatedAt, row.UpdatedAt)
-}
-
-// OpdsConnectionExists checks ownership without decrypting the credential.
-// Callers that only enqueue work can use this at request time; workers load
-// the full connection when the job executes.
-func (s *PostgresStore) OpdsConnectionExists(ctx context.Context, ownerID, id string) (bool, error) {
-	return s.queries().OpdsConnectionExists(ctx, sqlcgen.OpdsConnectionExistsParams{OwnerID: uuidArg(ownerID), ID: id})
-}
-func (s *PostgresStore) ListOpdsConnections(ctx context.Context, ownerID string) ([]domain.OpdsConnection, error) {
-	rows, err := s.queries().ListOpdsConnections(ctx, uuidArg(ownerID))
-	if err != nil {
-		return nil, err
-	}
-	var out []domain.OpdsConnection
-	for _, row := range rows {
-		v, err := opdsFromFields(row.ID, row.OwnerID, row.Name, row.Url, row.Username, row.PasswordEncrypted, row.CreatedAt, row.UpdatedAt)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, nil
-}
-
-// ListAllOpdsConnectionIDs enumerates only the owner and connection identity
-// needed to restore periodic schedules. It intentionally does not decrypt
-// credentials during process startup; decryption happens in job execution.
-func (s *PostgresStore) ListAllOpdsConnectionIDs(ctx context.Context) ([]domain.OpdsConnection, error) {
-	rows, err := s.queries().ListAllOpdsConnectionIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []domain.OpdsConnection
-	for _, row := range rows {
-		out = append(out, domain.OpdsConnection{ID: row.ID, OwnerID: row.OwnerID})
-	}
-	return out, nil
-}
-func (s *PostgresStore) UpdateOpdsConnection(ctx context.Context, ownerID string, v domain.OpdsConnection) (domain.OpdsConnection, error) {
-	encrypted, err := encryptCredential(v.Password)
-	if err != nil {
-		return domain.OpdsConnection{}, err
-	}
-	row, err := s.queries().UpdateOpdsConnection(ctx, sqlcgen.UpdateOpdsConnectionParams{
-		OwnerID: uuidArg(ownerID), ID: v.ID, Name: v.Name, Url: v.URL, Username: v.Username, PasswordEncrypted: encrypted,
-	})
-	if err != nil {
-		return domain.OpdsConnection{}, missing(err)
-	}
-	return opdsFromFields(row.ID, row.OwnerID, row.Name, row.Url, row.Username, row.PasswordEncrypted, row.CreatedAt, row.UpdatedAt)
-}
-func (s *PostgresStore) DeleteOpdsConnection(ctx context.Context, ownerID, id string) error {
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		affected, err := q.DeleteOpdsConnection(ctx, sqlcgen.DeleteOpdsConnectionParams{OwnerID: uuidArg(ownerID), ID: id})
-		if err != nil {
-			return err
-		}
-		if affected == 0 {
-			return ErrNotFound
-		}
-		// A cover a Book selects outlives its connection (ADR 0130); the rest go
-		// with it, and a retrieval that can no longer run is unavailable.
-		if err := q.DeleteUnusedCatalogEntryCoversForConnection(ctx, sqlcgen.DeleteUnusedCatalogEntryCoversForConnectionParams{OwnerID: ownerID, ConnectionID: id}); err != nil {
-			return err
-		}
-		return q.SettlePendingCatalogEntryCoversForConnection(ctx, sqlcgen.SettlePendingCatalogEntryCoversForConnectionParams{OwnerID: ownerID, ConnectionID: id})
-	})
 }
 
 func (s *PostgresStore) CreateUser(ctx context.Context, username string, admin bool) (u domain.User, err error) {
@@ -493,35 +353,6 @@ WHERE aj.owner_id=$1 AND aj.river_job_id=ANY($2)`, owner, active)
 	return nil
 }
 
-// SetCatalogueSyncStatus writes one owner-scoped connection status. A nil
-// LastSyncedAt preserves the previous successful timestamp, which lets a
-// later failure retain the last durable success.
-func (s *PostgresStore) SetCatalogueSyncStatus(ctx context.Context, status domain.CatalogueSyncStatus) error {
-	return s.queries().SetCatalogueSyncStatus(ctx, sqlcgen.SetCatalogueSyncStatusParams{
-		OwnerID: status.OwnerID, ConnectionID: status.ConnectionID, State: string(status.State),
-		LastSyncedAt: pgTimeArgPtr(status.LastSyncedAt), LastUpsertedCount: status.LastUpsertedCount, LastError: status.LastError,
-	})
-}
-
-func (s *PostgresStore) GetCatalogueSyncStatus(ctx context.Context, owner, connectionID string) (domain.CatalogueSyncStatus, error) {
-	row, err := s.queries().GetCatalogueSyncStatus(ctx, sqlcgen.GetCatalogueSyncStatusParams{OwnerID: owner, ConnectionID: connectionID})
-	if err != nil {
-		return domain.CatalogueSyncStatus{}, missing(err)
-	}
-	return catalogueSyncStatusFromRow(row.OwnerID, row.ConnectionID, row.State, row.LastSyncedAt, row.LastUpsertedCount, row.LastError, row.UpdatedAt), nil
-}
-
-func (s *PostgresStore) ListCatalogueSyncStatuses(ctx context.Context, owner string) ([]domain.CatalogueSyncStatus, error) {
-	rows, err := s.queries().ListCatalogueSyncStatuses(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
-	var out []domain.CatalogueSyncStatus
-	for _, row := range rows {
-		out = append(out, catalogueSyncStatusFromRow(row.OwnerID, row.ConnectionID, row.State, row.LastSyncedAt, row.LastUpsertedCount, row.LastError, row.UpdatedAt))
-	}
-	return out, nil
-}
 func (s *PostgresStore) PutSourceMaterial(ctx context.Context, v domain.SourceMaterial) (out domain.SourceMaterial, err error) {
 	content := v.Content
 	if content == nil {
@@ -562,12 +393,20 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 	return sourceMaterialFromFields(row.SID, row.SOwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, row.ContentDigest, row.ContentRevisionID, row.Content, row.FullText, row.DigestVersion, row.CreatedAt), true, nil
 }
 
-// FillContentRevisionDocumentDigest records the Catalog file's Document digest
-// on a content revision that has none. A revision that already has a digest is
-// left as it is, whatever it holds.
-func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string) error {
-	err := s.queries().FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest})
-	return err
+// FillContentRevisionDocumentDigest records a file's Document digest on a
+// content revision: it fills the revision's digest column when that is empty,
+// never overwriting it, and adds the digest to the revision's set with its
+// origin, which must be named. A digest the set holds keeps its
+// row.
+func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string, origin domain.DocumentDigestOrigin) error {
+	// The two writes are not in one transaction. Each is idempotent (the fill
+	// only touches an empty column, the insert ignores a digest the set holds),
+	// so a failure between them is healed by running the call again.
+	q := s.queries()
+	if err := q.FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest}); err != nil {
+		return err
+	}
+	return recordRevisionDocumentDigest(ctx, q, owner, revisionID, documentDigest, origin)
 }
 
 // ListSourceMaterials returns an owner's library with lifecycle state and the

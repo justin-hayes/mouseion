@@ -513,40 +513,6 @@ func TestLibraryHandlerOmitsRetiredLanguageView(t *testing.T) {
 	}
 }
 
-// libraryExtrasFailStore fails one of the Reading reads that decorate the
-// result rows after the browse itself has succeeded.
-type libraryExtrasFailStore struct {
-	*browseRecordingStore
-	connectionsErr error
-}
-
-func (s libraryExtrasFailStore) ListOpdsConnections(ctx context.Context, owner string) ([]domain.OpdsConnection, error) {
-	if s.connectionsErr != nil {
-		return nil, s.connectionsErr
-	}
-	return s.browseRecordingStore.ListOpdsConnections(ctx, owner)
-}
-
-func TestLibraryHandlerDoesNotReadCatalogConnections(t *testing.T) {
-	h, cookies, _, fixtureStore := readingFixtureSession(t)
-	handler := requireHandler(t, h)
-	base := &browseRecordingStore{Store: fixtureStore, result: persistence.MyBooksBrowseResult{
-		Items: []domain.MyBook{{Book: domain.Book{ID: "book-1", OwnerID: fixtures.OwnerID, Title: "Book 1", LanguageState: domain.LanguageChosen, LanguageTag: "de"}}},
-		Total: 1, ScopeTotal: 1, AllCount: 1,
-	}}
-	handler.services.Store = storeDependencies(libraryExtrasFailStore{browseRecordingStore: base, connectionsErr: errors.New("connections must not be read")})
-
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading", nil)
-	for _, cookie := range cookies {
-		request.AddCookie(cookie)
-	}
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-
-	assert.Equal(t, http.StatusOK, response.Code)
-	assert.NotContains(t, response.Body.String(), myBooksLoadFailureMessage)
-}
-
 func TestLibraryHandlerClampsAnEmptyScopeToItsFirstPage(t *testing.T) {
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)

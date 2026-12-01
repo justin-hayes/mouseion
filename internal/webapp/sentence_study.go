@@ -42,8 +42,27 @@ type sentenceStudyLine struct {
 type sentenceStudySegment struct {
 	// Word is set for a run covered by one safely aligned analyzed word.
 	Word *sentenceStudyWord
+	// Multiword is set for a run covered by one Multiword token: its written form
+	// shown once, with its words beneath.
+	Multiword *sentenceStudyMultiword
 	// Text is the exact source slice for an unaligned run.
 	Text string
+}
+
+// sentenceStudyMultiword is one written token (zum) with the words it expands
+// to (zu, dem), each with its own labels.
+type sentenceStudyMultiword struct {
+	Text   string
+	Target bool
+	Words  []sentenceStudyWord
+}
+
+// sentenceStudyGroup is a Multiword token whose written form verifies against
+// the source slice at its span, with the indexes of its words.
+type sentenceStudyGroup struct {
+	start, end int64
+	text       string
+	members    []int
 }
 
 // sentenceStudyWord is a single aligned source word with the labels stacked
@@ -101,7 +120,8 @@ func alignSentenceStudy(study domain.SentenceStudy) sentenceStudyLine {
 	}
 
 	alignments := sentenceStudyAlignments(study.Tokens, source)
-	line := sentenceStudyLine{Segments: sentenceStudySegments(study, source, alignments)}
+	groups := sentenceStudyMultiwordGroups(study, source, alignments)
+	line := sentenceStudyLine{Segments: sentenceStudySegments(study, source, alignments, groups)}
 	sentenceStudyFlags(&line, study.Tokens, alignments, source)
 	return line
 }
@@ -111,6 +131,9 @@ func alignSentenceStudy(study domain.SentenceStudy) sentenceStudyLine {
 type sentenceStudyAlignment struct {
 	start, end int64
 	safe       bool
+	// grouped reports that the token is a word of a verified Multiword token,
+	// which shows it instead; it neither aligns alone nor degrades.
+	grouped bool
 }
 
 // sentenceStudyFlags records the subtle states the view reacts to: unannotated
@@ -122,24 +145,35 @@ func sentenceStudyFlags(line *sentenceStudyLine, tokens []domain.SentenceStudyTo
 
 func sentenceStudyWordFlags(line *sentenceStudyLine) {
 	for _, segment := range line.Segments {
-		if segment.Word == nil {
-			continue
-		}
-		if len(segment.Word.Labels) == 0 {
-			line.HasUnannotated = true
-		}
-		for _, label := range segment.Word.Labels {
-			if len(label.Parts) > 1 {
-				line.HasAlternatives = true
+		for _, word := range segment.words() {
+			if len(word.Labels) == 0 {
+				line.HasUnannotated = true
+			}
+			for _, label := range word.Labels {
+				if len(label.Parts) > 1 {
+					line.HasAlternatives = true
+				}
 			}
 		}
 	}
 }
 
+// words lists the aligned words a segment carries: its one word, or the words
+// of its Multiword token.
+func (segment sentenceStudySegment) words() []sentenceStudyWord {
+	switch {
+	case segment.Word != nil:
+		return []sentenceStudyWord{*segment.Word}
+	case segment.Multiword != nil:
+		return segment.Multiword.Words
+	}
+	return nil
+}
+
 func sentenceStudyDegraded(line *sentenceStudyLine, tokens []domain.SentenceStudyToken, alignments []sentenceStudyAlignment, source sentenceStudySource) {
 	seen := make(map[string]struct{})
 	for index, alignment := range alignments {
-		if alignment.safe || !sentenceStudyTokenIsWord(tokens[index]) {
+		if alignment.safe || alignment.grouped || !sentenceStudyTokenIsWord(tokens[index]) {
 			continue
 		}
 		line.Degraded = true
@@ -185,34 +219,107 @@ func sentenceStudyAlignments(tokens []domain.SentenceStudyToken, source sentence
 // sentence is never reconstructed from word surfaces. A word whose span covers
 // stripped edge decoration emits the trimmed word unit and the stripped edges as
 // plain source text.
-func sentenceStudySegments(study domain.SentenceStudy, source sentenceStudySource, alignments []sentenceStudyAlignment) []sentenceStudySegment {
-	order := make([]int, 0, len(study.Tokens))
+func sentenceStudySegments(study domain.SentenceStudy, source sentenceStudySource, alignments []sentenceStudyAlignment, groups []sentenceStudyGroup) []sentenceStudySegment {
+	// A unit is one safe word (group < 0) or one verified Multiword token.
+	type unit struct {
+		start, end int64
+		index      int
+		group      int
+	}
+	units := make([]unit, 0, len(study.Tokens))
 	for index := range alignments {
 		if alignments[index].safe {
-			order = append(order, index)
+			units = append(units, unit{alignments[index].start, alignments[index].end, index, -1})
 		}
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		return int(alignments[a].start - alignments[b].start)
-	})
+	for group := range groups {
+		units = append(units, unit{groups[group].start, groups[group].end, 0, group})
+	}
+	slices.SortStableFunc(units, func(a, b unit) int { return int(a.start - b.start) })
 
-	segments := make([]sentenceStudySegment, 0, 2*len(order)+1)
+	segments := make([]sentenceStudySegment, 0, 2*len(units)+1)
 	cursor := source.start
-	for _, index := range order {
-		alignment := alignments[index]
-		if alignment.start < cursor {
+	for _, u := range units {
+		if u.start < cursor {
 			continue // Defensive: a safe span never reorders the source.
 		}
-		if alignment.start > cursor {
-			segments = append(segments, sentenceStudySegment{Text: source.slice(cursor, alignment.start)})
+		if u.start > cursor {
+			segments = append(segments, sentenceStudySegment{Text: source.slice(cursor, u.start)})
 		}
-		segments = append(segments, sentenceStudyWordSegment(study, study.Tokens[index], alignment, source))
-		cursor = alignment.end
+		if u.group >= 0 {
+			segments = append(segments, sentenceStudyMultiwordSegment(study, groups[u.group]))
+		} else {
+			segments = append(segments, sentenceStudyWordSegment(study, study.Tokens[u.index], alignments[u.index], source))
+		}
+		cursor = u.end
 	}
 	if cursor < source.end {
 		segments = append(segments, sentenceStudySegment{Text: source.slice(cursor, source.end)})
 	}
 	return segments
+}
+
+// sentenceStudyMultiwordGroups finds the Multiword tokens that can be shown as
+// one unit: the written form equals the source slice at its span, the words are
+// stored tokens of the sentence, and neither another group nor a word outside
+// the group overlaps the span. It marks their words grouped in alignments. Any
+// other Multiword token is ignored, so its words degrade as before.
+func sentenceStudyMultiwordGroups(study domain.SentenceStudy, source sentenceStudySource, alignments []sentenceStudyAlignment) []sentenceStudyGroup {
+	var groups []sentenceStudyGroup
+	for _, multiword := range study.MultiwordTokens {
+		if !source.contains(multiword.StartOffset, multiword.EndOffset) || source.slice(multiword.StartOffset, multiword.EndOffset) != multiword.WrittenForm {
+			continue
+		}
+		var members []int
+		for index, token := range study.Tokens {
+			if token.Ordinal >= multiword.FirstWord && token.Ordinal <= multiword.LastWord {
+				members = append(members, index)
+			}
+		}
+		if len(members) == 0 || sentenceStudyGroupConflicts(study, members, multiword, groups) {
+			continue
+		}
+		for _, index := range members {
+			alignments[index].grouped = true
+			alignments[index].safe = false
+		}
+		groups = append(groups, sentenceStudyGroup{start: multiword.StartOffset, end: multiword.EndOffset, text: multiword.WrittenForm, members: members})
+	}
+	return groups
+}
+
+// sentenceStudyGroupConflicts reports whether a Multiword token's span is taken
+// by an earlier group or by a stored word that is not one of its own.
+func sentenceStudyGroupConflicts(study domain.SentenceStudy, members []int, multiword domain.SentenceStudyMultiwordToken, groups []sentenceStudyGroup) bool {
+	for _, group := range groups {
+		if multiword.StartOffset < group.end && group.start < multiword.EndOffset {
+			return true
+		}
+	}
+	for index, token := range study.Tokens {
+		if slices.Contains(members, index) {
+			continue
+		}
+		if token.StartOffset < multiword.EndOffset && multiword.StartOffset < token.EndOffset {
+			return true
+		}
+	}
+	return false
+}
+
+// sentenceStudyMultiwordSegment shows a Multiword token's written form once,
+// with each of its words, and their own labels, beneath it.
+func sentenceStudyMultiwordSegment(study domain.SentenceStudy, group sentenceStudyGroup) sentenceStudySegment {
+	multiword := &sentenceStudyMultiword{Text: group.text}
+	for _, index := range group.members {
+		token := study.Tokens[index]
+		target := sentenceStudyEmphasised(study, token.Ordinal)
+		multiword.Target = multiword.Target || target
+		multiword.Words = append(multiword.Words, sentenceStudyWord{
+			Text: token.Surface, Target: target, Labels: sentenceStudyCoreLabels(token.Morphology),
+		})
+	}
+	return sentenceStudySegment{Multiword: multiword}
 }
 
 // sentenceStudyLineRow is one authorial source line of the morphology line.
@@ -228,7 +335,7 @@ type sentenceStudyLineRow struct {
 func sentenceStudyRows(line sentenceStudyLine) []sentenceStudyLineRow {
 	rows := []sentenceStudyLineRow{{}}
 	for _, segment := range line.Segments {
-		if segment.Word != nil {
+		if segment.Word != nil || segment.Multiword != nil {
 			rows[len(rows)-1].Segments = append(rows[len(rows)-1].Segments, segment)
 			continue
 		}
@@ -745,6 +852,20 @@ func sentenceStudyWordLabels(word sentenceStudyWord) string {
 	return strings.Join(rendered, ".")
 }
 
+// appendNewKeyParts appends the word's label parts not yet seen to entries.
+func appendNewKeyParts(entries []sentenceStudyLabelPart, seen map[sentenceStudyLabelPart]struct{}, word sentenceStudyWord) []sentenceStudyLabelPart {
+	for _, label := range word.Labels {
+		for _, part := range label.Parts {
+			if _, ok := seen[part]; ok {
+				continue
+			}
+			seen[part] = struct{}{}
+			entries = append(entries, part)
+		}
+	}
+	return entries
+}
+
 // sentenceStudyKey lists only the abbreviations and spelled-out labels used in
 // this line, sorted deterministically, each with a plain-English explanation of
 // the term rather than just its expanded name.
@@ -752,17 +873,8 @@ func sentenceStudyKey(line sentenceStudyLine) []sentenceStudyLabelPart {
 	seen := map[sentenceStudyLabelPart]struct{}{}
 	entries := make([]sentenceStudyLabelPart, 0)
 	for _, segment := range line.Segments {
-		if segment.Word == nil {
-			continue
-		}
-		for _, label := range segment.Word.Labels {
-			for _, part := range label.Parts {
-				if _, ok := seen[part]; ok {
-					continue
-				}
-				seen[part] = struct{}{}
-				entries = append(entries, part)
-			}
+		for _, word := range segment.words() {
+			entries = appendNewKeyParts(entries, seen, word)
 		}
 	}
 	slices.SortFunc(entries, func(a, b sentenceStudyLabelPart) int {

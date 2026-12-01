@@ -17,7 +17,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -95,7 +94,7 @@ func newLatinFailureHarness(t *testing.T, behaviour *atomic.Pointer[latinServerB
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: service, ClassicalPreparation: service, Classical: catalog,
-		CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour,
+		SessionLifetime: time.Hour,
 	})
 	return &classicalFailureHarness{
 		t: t, ctx: ctx, store: store, pool: pool, h: h, service: service, client: client,

@@ -120,17 +120,6 @@ test.describe('authenticated learner smoke', () => {
     await expect(switcher.locator('option[value="fr"]')).not.toBeDisabled();
     await expect(switcher.locator('option[value="fr"]')).toContainText('(no books)');
 
-    await page.goto('/catalogs');
-    await page.locator('#source-status-fixture-connection').getByRole('button', { name: 'Sync now' }).click();
-    await expect(page).toHaveURL(/\/catalogs\?message=/);
-    await page.goto('/de/reading');
-    const arrivedNewLanguageOption = page.getByLabel('Study language').locator('option').filter({ hasText: '(new)' });
-    await expect(arrivedNewLanguageOption).toHaveCount(1);
-    const arrivedNewLanguage = await arrivedNewLanguageOption.getAttribute('value');
-    expect(arrivedNewLanguage).toBeTruthy();
-    if (arrivedNewLanguage !== initialNewLanguage) {
-      await expect(page.getByLabel('Study language').locator(`option[value="${initialNewLanguage}"]`)).not.toContainText('(new)');
-    }
     await expect(page.getByLabel('Study language')).toHaveValue('de');
 
     await switcher.selectOption('it');
@@ -839,7 +828,8 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
   });
   test('acquisition, Reading Journey, Corpus, and operational jobs are reachable', async ({ page }) => {
     await page.goto('/catalogs');
-    await expect(page.locator('#source-status-fixture-connection')).toContainText('Fixture catalog');
+    await expect(page.getByRole('heading', { name: 'Catalog', exact: true })).toBeVisible();
+    await expect(page.locator('[id^="source-status-"]')).toHaveCount(0);
     await page.goto('/de/reading');
     const libraryLanguage = page.getByLabel('Study language');
     if (await libraryLanguage.inputValue() !== 'de') await libraryLanguage.selectOption('de');
