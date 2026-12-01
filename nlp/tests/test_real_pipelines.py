@@ -104,9 +104,7 @@ def test_greek_lemma_classifier_pronoun_with_sym_tagged_dash_does_not_fail() -> 
     ("language", "sentence", "written_form", "words"),
     [
         ("de", "Er geht zum Haus.", "zum", ["zu", "dem"]),
-        pytest.param(
-            "it", "Voglio dirglielo.", "dirglielo", ["dir", "glie", "lo"], marks=_needs_mwt
-        ),
+        ("it", "Voglio dirglielo.", "dirglielo", ["dir", "glie", "lo"]),
         ("fr", "Il mange du pain.", "du", ["de", "le"]),
         ("el", "Πάω στο σπίτι.", "στο", ["σε", "το"]),
     ],
