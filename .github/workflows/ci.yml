@@ -241,6 +241,22 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # golangci-lint's analysis cache is content-addressed, so a stale one is
+      # safe and only saves work. Each run saves its own key, so a re-push to the
+      # same pull request restores it. A new pull request can read only main's
+      # caches; CI does not run on main, but the SonarQube workflow's
+      # golangci-lint-action saves the same directory there under the
+      # golangci-lint.cache-Linux- prefix, which is the best-effort fallback.
+      - name: Restore golangci-lint cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-ci-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
+          restore-keys: |
+            golangci-lint-ci-${{ hashFiles('go.sum', '.golangci.yml') }}-
+            golangci-lint-ci-
+            golangci-lint.cache-Linux-
+
       # GitHub's release-download redirect has intermittently returned 504 on
       # shared runners. Resolve the pinned upstream archive through the API
       # instead; the Makefile still enforces the exact version.
