@@ -20,6 +20,7 @@ import (
 type Writer struct {
 	out      *bufio.Writer
 	header   []string
+	syntax   string
 	unit     string
 	sentence int
 }
@@ -33,6 +34,7 @@ func NewWriter(w io.Writer) *Writer {
 
 // Header records the file header comments, written ahead of the first sentence.
 func (w *Writer) Header(h domain.AnalysisExportHeader) error {
+	w.syntax = h.SyntaxState
 	w.header = []string{
 		"# generator = mouseion",
 		comment("language", h.Language),
@@ -61,7 +63,7 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	w.line(comment("text", s.Text))
 	text := []rune(s.Text)
 	for index, token := range s.Tokens {
-		w.line(strings.Join(tokenColumns(s, text, index, token), "\t"))
+		w.line(strings.Join(w.tokenColumns(s, text, index, token), "\t"))
 	}
 	w.line("")
 	return w.out.Flush()
@@ -81,11 +83,16 @@ func (w *Writer) line(text string) {
 	_, _ = w.out.WriteString(text + "\n") //nolint:errcheck // bufio.Writer remembers the first error and Flush returns it
 }
 
-func tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken) []string {
+func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken) []string {
 	// A root is its own head in the stored analysis and 0 in CoNLL-U.
 	head := token.Head + 1
 	if token.Head == int64(index) {
 		head = 0
+	}
+	headColumn, deprel := strconv.FormatInt(head, 10), field(token.Dependency)
+	if w.syntax == "absent" {
+		// A run with no syntax never invents a head or a relation.
+		headColumn, deprel = "_", "_"
 	}
 	misc := []string{}
 	if spaceAfterNo(s, text, token) {
@@ -97,7 +104,7 @@ func tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token
 	)
 	return []string{
 		strconv.Itoa(index + 1), field(token.Surface), field(token.RawLemma), field(token.UPOS), "_",
-		feats(token.Morphology), strconv.FormatInt(head, 10), field(token.Dependency), "_", strings.Join(misc, "|"),
+		feats(token.Morphology), headColumn, deprel, "_", strings.Join(misc, "|"),
 	}
 }
 

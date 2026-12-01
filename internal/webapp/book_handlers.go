@@ -104,7 +104,7 @@ func (h *Handler) bookAnalysisExport(w http.ResponseWriter, r *http.Request) {
 	}
 	header := w.Header()
 	header.Set("Content-Type", "text/plain; charset=utf-8")
-	header.Set("Content-Disposition", analysisDownloadDisposition(detail.Book.Title))
+	header.Set("Content-Disposition", analysisDownloadDisposition(myBookDisplayTitle(detail)))
 	header.Set("Cache-Control", "private, no-cache")
 	out := conllu.NewWriter(w)
 	err := h.services.Store.AnalysisExport.ExportBookAnalysis(r.Context(), u.ID, detail.Book.ID, out)
