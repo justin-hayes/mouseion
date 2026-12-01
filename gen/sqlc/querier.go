@@ -512,8 +512,6 @@ type Querier interface {
 	// The owner's undismissed, unlinked pushed digests that several Books carry,
 	// one row per carrying Book, newest push first.
 	ListAmbiguousDocumentCandidates(ctx context.Context, owner string) ([]ListAmbiguousDocumentCandidatesRow, error)
-	// Every Named entity of a run, in sentence and word order.
-	ListAnalysisExportNamedEntities(ctx context.Context, arg ListAnalysisExportNamedEntitiesParams) ([]ListAnalysisExportNamedEntitiesRow, error)
 	ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error)
 	ListBookDispositions(ctx context.Context, ownerID string) ([]ListBookDispositionsRow, error)
 	// The Book's Document links with the Device of the digest's last push and when

@@ -75,12 +75,14 @@ func TestAnalysisExportWritesANamedEntitySpanAsBAndI(t *testing.T) {
 		require.Equal(t, "I-place", words[3].Misc["NE"])
 	})
 	t.Run("words outside the entity carry no NE", func(t *testing.T) {
-		var got []string
+		var marked []string
 		words := sentences[0].Words()
 		for _, index := range []int{0, 1, 4, 5} {
-			got = append(got, words[index].Misc["NE"])
+			if ne, ok := words[index].Misc["NE"]; ok {
+				marked = append(marked, words[index].ID+"="+ne)
+			}
 		}
-		require.Equal(t, []string{"", "", "", ""}, got)
+		require.Empty(t, marked, "a word outside the entity has no NE key")
 	})
 	t.Run("another sentence writes its own single-word entities", func(t *testing.T) {
 		var got []string

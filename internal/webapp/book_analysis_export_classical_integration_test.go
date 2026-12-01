@@ -115,12 +115,15 @@ func TestNativeAGDTExportWritesTheEllipsisGraphInDEPS(t *testing.T) {
 		}, rowsOf(document.Sentences[1]))
 	})
 	t.Run("an imported run writes no Named entities", func(t *testing.T) {
+		var marked []string
 		for _, sentence := range document.Sentences {
 			for _, word := range sentence.Words() {
-				_, marked := word.Misc["NE"]
-				require.False(t, marked, "an imported analysis has no entities")
+				if ne, ok := word.Misc["NE"]; ok {
+					marked = append(marked, word.ID+"="+ne)
+				}
 			}
 		}
+		require.Empty(t, marked, "an imported analysis has no entities")
 	})
 }
 

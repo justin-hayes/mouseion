@@ -43,9 +43,20 @@ type AnalysisExportSentence struct {
 // of the words at 0-based ordinals FirstWord through LastWord, inclusive.
 type AnalysisExportNamedEntity struct {
 	FirstWord, LastWord int64
-	// Type is person, place, organisation or other.
-	Type string
+	Type                AnalysisExportNamedEntityType
 }
+
+// AnalysisExportNamedEntityType is a Named entity's type, the analysis's
+// mapping of a model's labels onto ADR 0148's four types.
+type AnalysisExportNamedEntityType string
+
+// The four Named-entity types the analysis records (ADR 0148).
+const (
+	AnalysisExportNamedEntityPerson       AnalysisExportNamedEntityType = "person"
+	AnalysisExportNamedEntityPlace        AnalysisExportNamedEntityType = "place"
+	AnalysisExportNamedEntityOrganisation AnalysisExportNamedEntityType = "organisation"
+	AnalysisExportNamedEntityOther        AnalysisExportNamedEntityType = "other"
+)
 
 // AnalysisExportMultiwordToken is one Multiword token of a sentence: the
 // written form the analyzer expanded into the words at ordinals FirstWord
