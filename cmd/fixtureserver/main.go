@@ -59,6 +59,7 @@ func main() {
 	seedBookHighlights(store)
 	seedBookReadingTime(store)
 	seedBookReadSpans(store)
+	seedDeviceCompletion(store)
 	seedReadSpanDevices(store, deviceStore)
 	seedChapterPosition(store)
 	seedNeedsTextPosition(store)
@@ -429,6 +430,28 @@ func seedBookReadingTime(store *fixtures.Store) {
 		visits = append(visits, domain.PageVisit{Page: i + 1, TotalPages: 300, Start: starts[i], Duration: seconds})
 	}
 	store.SeedBookPageVisits(fixtures.OwnerID, fixtures.LemmaFlagBookID, "22222222222222222222222222222222", "Fixture Boox", visits)
+}
+
+// deviceCompletionDocument is the Document digest the Device completion
+// fixture links to its Book.
+const deviceCompletionDocument = "33333333333333333333333333333333"
+
+// deviceCompletionDate is the status date the seeded Device completion reports,
+// fixed so the Read history reads the same on every run.
+const deviceCompletionDate = "2026-01-15"
+
+// seedDeviceCompletion records a Finished Book status from a Device named Palma
+// for a To Read Book, so Read history shows a Device completion, when the
+// browser spec asks. Every other spec starts with no Device completion.
+func seedDeviceCompletion(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_DEVICE_COMPLETION") != "1" {
+		return
+	}
+	store.SeedBookDeviceCompletion(
+		fixtures.OwnerID, fixtures.LemmaFlagBookID, deviceCompletionDocument,
+		"fixture-device-completion", "Palma", deviceCompletionDate,
+		time.Date(2026, time.January, 15, 18, 0, 0, 0, time.UTC),
+	)
 }
 
 // seedBookReadSpans gives a fixture Book Read spans its current analysis cannot

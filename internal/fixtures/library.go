@@ -233,6 +233,7 @@ func (s *Store) applyFixtureBookCompletions(book *domain.MyBook) {
 			completedAt := completion.CompletedAt
 			book.LatestCompletionAt = &completedAt
 			book.LatestCompletionSource = completion.Source
+			book.LatestCompletionDeviceName = s.deviceNames[completion.DeviceID]
 		}
 	}
 }

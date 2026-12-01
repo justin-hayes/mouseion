@@ -105,6 +105,18 @@ func bookStatusDate(s string) bool {
 	return err == nil && date.Format(time.DateOnly) == s
 }
 
+// BookStatusCompletionTime is when a Finished Book status records its Reading
+// completion: observedAt when it is within one day of the status date, else
+// noon UTC on the status date. The status date has no time zone, so the day
+// either side covers a Device whose clock is on another calendar day.
+func BookStatusCompletionTime(statusDate, observedAt time.Time) time.Time {
+	const day = 24 * time.Hour
+	if observedAt.Before(statusDate.Add(-day)) || observedAt.After(statusDate.Add(day)) {
+		return statusDate.Add(12 * time.Hour)
+	}
+	return observedAt
+}
+
 // PluginDocuments are the batch's documents as the registration of a document
 // the plugin saw takes them: the digest, title and authors.
 func (b BookStatusBatch) PluginDocuments() []PluginDocument {

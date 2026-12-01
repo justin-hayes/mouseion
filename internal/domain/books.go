@@ -68,6 +68,9 @@ const (
 const (
 	ReadingCompletionCurrentReading ReadingCompletionSource = "primary_goal"
 	ReadingCompletionPreviouslyRead ReadingCompletionSource = "previously_read_import"
+	// ReadingCompletionDevice is a completion a Device's Finished Book status
+	// recorded. Only that Device may withdraw it, by taking the status back.
+	ReadingCompletionDevice ReadingCompletionSource = "device"
 )
 
 type Book struct {
@@ -155,9 +158,12 @@ type MyBook struct {
 	CompletionCount        int
 	LatestCompletionAt     *time.Time
 	LatestCompletionSource ReadingCompletionSource
-	CoverageMatureTokens   int64
-	CoverageInStudyTokens  int64
-	CoverageTotalTokens    int64
+	// LatestCompletionDeviceName names the Device whose Finished Book status
+	// recorded the latest completion, when that completion came from a Device.
+	LatestCompletionDeviceName string
+	CoverageMatureTokens       int64
+	CoverageInStudyTokens      int64
+	CoverageTotalTokens        int64
 	// ReadingPosition is the Book's latest Position report, nil when none was
 	// recorded.
 	ReadingPosition *ReadingPosition

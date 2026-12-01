@@ -1169,6 +1169,9 @@ type ReadingHistory struct {
 	AlreadyKnownVocabularyCount int
 	CompletionID                string
 	CompletionSource            string
+	DeviceID                    pgtype.UUID
+	DocumentDigest              pgtype.Text
+	StatusReportID              pgtype.UUID
 }
 
 type ReadingPositionAnchor struct {

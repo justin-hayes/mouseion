@@ -525,6 +525,27 @@ file browser reaches Mouseion at the next of those. A book whose sidecar is
 missing or unreadable is skipped, as is a book listed twice, which is reported
 once. A reading history that cannot be read is skipped without an error.
 
+### Finishing a Book
+
+A live (not backfill) `complete` report for a digest linked to a Book in Reading
+records a Reading completion for that Book in the same transaction: the Book
+becomes Read, and if it holds the Current reading role in its language, the role
+ends. It records nothing when the Device's latest report for the digest was
+already Finished, so a status the plugin resends, even with a new observed time
+or an edited sidecar date, records no second completion. A Book whose status
+goes back to reading and is then finished again records a second completion.
+
+The completion is dated `observed_at` when that is within one day of the status
+date, since the status date carries no time zone; otherwise it is dated noon UTC
+on the status date, which is how a change the plugin noticed late is recorded.
+Live statuses only: reports from the first-run sweep do not finish a Book yet.
+A report for a digest that is not linked, and a report for a Book outside
+Reading, are kept and change nothing. Unlinking a Document, removing a Book from
+Reading and revoking a Device never withdraw a completion. Finishing this way
+changes no vocabulary, Study, Boost or coverage, as **Mark reading finished**
+does. Reading history shows the completion as
+`<date> · Finished on <Device>`.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes
