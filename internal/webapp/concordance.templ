@@ -359,10 +359,29 @@ templ sentenceStudyLineSegments(segments []sentenceStudySegment) {
 	for _, segment := range segments {
 		if segment.Word != nil {
 			@sentenceStudyWordUnit(*segment.Word)
+		} else if segment.Multiword != nil {
+			@sentenceStudyMultiwordUnit(*segment.Multiword)
 		} else {
 			<span class="sentence-study-source">{ segment.Text }</span>
 		}
 	}
+}
+
+// sentenceStudyMultiwordUnit shows a Multiword token's written form once, with
+// its words, each with its own labels, beneath it.
+templ sentenceStudyMultiwordUnit(multiword sentenceStudyMultiword) {
+	<span class="sentence-study-multiword">
+		if multiword.Target {
+			<strong class="sentence-study-word">{ multiword.Text }</strong>
+		} else {
+			<span class="sentence-study-word">{ multiword.Text }</span>
+		}
+		<span class="sentence-study-multiword-words">
+			for _, word := range multiword.Words {
+				@sentenceStudyWordUnit(word)
+			}
+		</span>
+	</span>
 }
 
 // sentenceStudyWordUnit stacks one aligned source word with its labels so the

@@ -327,6 +327,18 @@ type Corpora struct {
 	AnalysisRunID            pgtype.UUID
 }
 
+type CorpusMultiwordToken struct {
+	OwnerID          string
+	AnalysisRunID    string
+	CorpusID         string
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	WrittenForm      string
+	StartOffset      int64
+	EndOffset        int64
+}
+
 type CorpusSentence struct {
 	OwnerID         string
 	AnalysisRunID   string

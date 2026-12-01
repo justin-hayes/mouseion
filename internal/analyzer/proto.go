@@ -64,6 +64,14 @@ func FromProto(corpus *mouseionv1.NormalizedCorpus) (Result, error) {
 				HeadUnprintedNode: node.GetHeadUnprintedNode(),
 			})
 		}
+		for _, multiword := range sentence.GetMultiwordTokens() {
+			converted.MultiwordTokens = append(converted.MultiwordTokens, MultiwordToken{
+				FirstWord:   multiword.GetFirstWordOrdinal(),
+				LastWord:    multiword.GetLastWordOrdinal(),
+				WrittenForm: multiword.GetWrittenForm(),
+				Location:    locationFromProto(multiword.GetLocation()),
+			})
+		}
 		if canonicalization.NormalizeLanguage(result.Language) == "de" {
 			normalizeRecoveredParticles(converted.Tokens)
 		}

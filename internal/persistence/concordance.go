@@ -416,6 +416,9 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 	if err := s.loadNativeSentenceStudy(ctx, &study, owner, run, corpus, sentence); err != nil {
 		return domain.SentenceStudy{}, err
 	}
+	if study.MultiwordTokens, err = s.sentenceStudyMultiwordTokens(ctx, owner, run, corpus, sentence); err != nil {
+		return domain.SentenceStudy{}, err
+	}
 	decisions, err := s.queries().GetSentenceStudyDecisions(ctx, sqlcgen.GetSentenceStudyDecisionsParams{
 		Owner: owner, Book: book, AnalysisRun: run, Corpus: corpus, UnitID: unit,
 		SentenceStart: first.SentenceStartOffset, SentenceEnd: first.SentenceEndOffset,
@@ -496,6 +499,25 @@ func (s *PostgresStore) loadNativeSentenceStudy(ctx context.Context, study *doma
 	}
 	study.Constructions, err = s.sentenceStudyConstructions(ctx, owner, run, corpus, sentence)
 	return err
+}
+
+// sentenceStudyMultiwordTokens reads the Multiword tokens of one sentence, for
+// a run of any syntax state.
+func (s *PostgresStore) sentenceStudyMultiwordTokens(ctx context.Context, owner, run, corpus string, sentence int64) ([]domain.SentenceStudyMultiwordToken, error) {
+	rows, err := s.queries().GetSentenceStudyMultiwordTokens(ctx, sqlcgen.GetSentenceStudyMultiwordTokensParams{
+		Owner: owner, AnalysisRun: run, Corpus: corpus, SentenceOrdinal: sentence,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var multiwords []domain.SentenceStudyMultiwordToken
+	for _, row := range rows {
+		multiwords = append(multiwords, domain.SentenceStudyMultiwordToken{
+			FirstWord: row.FirstWordOrdinal, LastWord: row.LastWordOrdinal,
+			WrittenForm: row.WrittenForm, StartOffset: row.StartOffset, EndOffset: row.EndOffset,
+		})
+	}
+	return multiwords, nil
 }
 
 // sentenceStudyUnprintedNodes reads the Unprinted syntax nodes of one sentence
