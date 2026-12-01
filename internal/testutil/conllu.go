@@ -70,6 +70,15 @@ func (s CoNLLUSentence) Words() []CoNLLULine {
 	return words
 }
 
+// LineIDs returns the IDs of the sentence's token lines in file order.
+func (s CoNLLUSentence) LineIDs() []string {
+	ids := make([]string, len(s.Lines))
+	for index, line := range s.Lines {
+		ids[index] = line.ID
+	}
+	return ids
+}
+
 var (
 	conlluRangeID = regexp.MustCompile(`^([1-9][0-9]*)-([1-9][0-9]*)$`)
 	conlluEmptyID = regexp.MustCompile(`^([0-9]+)\.([1-9][0-9]*)$`)
@@ -183,7 +192,9 @@ func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence, syntax string) {
 			last, _ := strconv.Atoi(match[2])  //nolint:errcheck // the pattern admits digits only
 			require.Equal(t, words+1, first, "a range line precedes its first word: %s", line.ID)
 			require.Greater(t, first, rangeEnd, "a range does not overlap the one before it: %s", line.ID)
-			require.Greater(t, last, first, "a range spans at least two words: %s", line.ID)
+			// The UD validator accepts equal endpoints (N-N), which a Multiword
+			// token reduced to one emitted word writes.
+			require.GreaterOrEqual(t, last, first, "a range spans at least one word: %s", line.ID)
 			rangeEnd = last
 		case CoNLLUEmpty:
 			match := conlluEmptyID.FindStringSubmatch(line.ID)

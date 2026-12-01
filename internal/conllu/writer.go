@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -77,6 +78,7 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 		s.UnprintedNodes = nil
 	}
 	graph := newEnhancedGraph(s)
+	textStart := sentenceTextStart(s)
 	nextRange := 0
 	rangeEnd := int64(-1)
 	emitted := 0
@@ -86,17 +88,15 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 		for ; emitted < len(graph.nodes) && graph.nodes[emitted].after <= index; emitted++ {
 			w.line(graph.nodeLine(emitted))
 		}
-		for ; nextRange < len(s.Multiwords) && s.Multiwords[nextRange].FirstWord == int64(index); nextRange++ {
-			multiword := s.Multiwords[nextRange]
-			// A range line must span at least two words. A token the analyzer
-			// reported with one word has no words to group.
-			if multiword.LastWord <= multiword.FirstWord {
-				continue
-			}
-			rangeEnd = multiword.LastWord
-			w.line(w.rangeLine(s, text, multiword))
+		for ; nextRange < len(s.MultiwordTokens) && s.MultiwordTokens[nextRange].FirstWord == int64(index); nextRange++ {
+			multiwordToken := s.MultiwordTokens[nextRange]
+			// A token the analyzer expanded to one word keeps its range line:
+			// the written form would otherwise be lost. The UD validator accepts
+			// equal endpoints (N-N).
+			rangeEnd = multiwordToken.LastWord
+			w.line(w.rangeLine(text, textStart, multiwordToken))
 		}
-		w.line(strings.Join(w.tokenColumns(s, text, index, token, graph, int64(index) <= rangeEnd), "\t"))
+		w.line(strings.Join(w.tokenColumns(text, textStart, index, token, graph, int64(index) <= rangeEnd), "\t"))
 	}
 	for ; emitted < len(graph.nodes); emitted++ {
 		w.line(graph.nodeLine(emitted))
@@ -118,18 +118,18 @@ func (w *Writer) line(text string) {
 
 // rangeLine is the CoNLL-U line of a Multiword token: its word range and
 // written form, empty for every other column, with the spacing of its span.
-func (w *Writer) rangeLine(s domain.AnalysisExportSentence, text []rune, multiword domain.AnalysisExportMultiword) string {
+func (w *Writer) rangeLine(text []rune, textStart int64, multiwordToken domain.AnalysisExportMultiwordToken) string {
 	misc := "_"
-	if spaceAfterNo(s, text, multiword.EndOffset) {
+	if spaceAfterNo(text, textStart, multiwordToken.EndOffset) {
 		misc = "SpaceAfter=No"
 	}
 	return strings.Join([]string{
-		strconv.FormatInt(multiword.FirstWord+1, 10) + "-" + strconv.FormatInt(multiword.LastWord+1, 10),
-		field(multiword.WrittenForm), "_", "_", "_", "_", "_", "_", "_", misc,
+		strconv.FormatInt(multiwordToken.FirstWord+1, 10) + "-" + strconv.FormatInt(multiwordToken.LastWord+1, 10),
+		field(multiwordToken.WrittenForm), "_", "_", "_", "_", "_", "_", "_", misc,
 	}, "\t")
 }
 
-func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken, graph *enhancedGraph, coveredByMultiword bool) []string {
+func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token domain.AnalysisExportToken, graph *enhancedGraph, coveredByMultiword bool) []string {
 	// A root is its own head in the stored analysis and 0 in CoNLL-U.
 	head := token.Head + 1
 	if token.Head == int64(index) {
@@ -146,7 +146,7 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 		headColumn, deprel = "_", "_"
 	}
 	misc := []string{}
-	if !coveredByMultiword && spaceAfterNo(s, text, token.EndOffset) {
+	if !coveredByMultiword && spaceAfterNo(text, textStart, token.EndOffset) {
 		misc = append(misc, "SpaceAfter=No")
 	}
 	misc = append(misc,
@@ -174,11 +174,33 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 	}
 }
 
+// sentenceTextStart is the source offset of the first rune of the sentence
+// text. The persisted sentence start is its first emitted word, which can
+// follow a leading word the analyzer rejected; the text keeps that word, so
+// the offsets are anchored by where the first emitted token appears in it.
+func sentenceTextStart(s domain.AnalysisExportSentence) int64 {
+	if len(s.Tokens) == 0 {
+		return s.StartOffset
+	}
+	first := s.Tokens[0]
+	anchor := first.Surface
+	if len(s.MultiwordTokens) > 0 && s.MultiwordTokens[0].FirstWord == 0 {
+		// The first word of a Multiword token shares the written form's span,
+		// so its surface may not appear in the text on its own.
+		anchor = s.MultiwordTokens[0].WrittenForm
+	}
+	index := strings.Index(s.Text, anchor)
+	if index < 0 {
+		return first.StartOffset
+	}
+	return first.StartOffset - int64(utf8.RuneCountInString(s.Text[:index]))
+}
+
 // spaceAfterNo reports whether text continues straight after the span ending
 // at endOffset, with no whitespace between them. The end of the sentence
 // carries no marker.
-func spaceAfterNo(s domain.AnalysisExportSentence, text []rune, endOffset int64) bool {
-	next := endOffset - s.StartOffset
+func spaceAfterNo(text []rune, textStart, endOffset int64) bool {
+	next := endOffset - textStart
 	if next < 0 || next >= int64(len(text)) {
 		return false
 	}
