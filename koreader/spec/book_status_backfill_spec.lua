@@ -39,17 +39,23 @@ describe("backfilling the Book statuses already on the device", function()
         remember(files, sidecars)
     end
 
-    --- A plugin in the file browser: no document is open unless given one.
-    local function install(ui)
-        stubs = Support.install()
+    --- Starts a plugin, as a fresh install or a restart does; the stubs keep the
+    --- settings and queue files between instances.
+    local function start(ui)
         local Mouseion = require("main")
         plugin = setmetatable(
             { ui = ui or { menu = { registerToMainMenu = function() end } } },
             { __index = Mouseion })
         plugin:init()
-        plugin.settings:save("http://mouseion", "palma-a1b2", "password")
-        clock = 1790000000
         plugin.now = function() return clock end
+    end
+
+    --- A plugin in the file browser: no document is open unless given one.
+    local function install(ui)
+        stubs = Support.install()
+        clock = 1790000000
+        start(ui)
+        plugin.settings:save("http://mouseion", "palma-a1b2", "password")
     end
 
     --- Runs the backfill's scheduled ticks (delay 0) until none is left, one
@@ -226,7 +232,7 @@ describe("backfilling the Book statuses already on the device", function()
             assert.equals(0, #queued(), "a second connection does not queue them again")
         end)
 
-        it("is done again for another server or username", function()
+        it("is done again for another server address", function()
             connect()
             plugin.settings:save("http://elsewhere", "palma-a1b2", "password")
             plugin.queue:remove(2)
@@ -234,6 +240,47 @@ describe("backfilling the Book statuses already on the device", function()
             connect()
 
             assert.equals(2, #queued())
+        end)
+
+        it("is done again for another username", function()
+            connect()
+            plugin.settings:save("http://mouseion", "other-a1b2", "password")
+            plugin.queue:remove(2)
+
+            connect()
+
+            assert.equals(2, #queued())
+        end)
+
+        it("does not send again what a restart already cached", function()
+            plugin.settings:saveNumber(plugin:highlightsBackfillKey(), 1)
+            stubs.response = { code = 200, body = '{"expected_version":"0.5.0"}' }
+            plugin:testConnection()
+            -- Run one of the two ticks, as if the plugin stopped mid-sweep.
+            for i, entry in ipairs(stubs.scheduled) do
+                if entry.seconds == 0 then
+                    table.remove(stubs.scheduled, i)
+                    entry.fn()
+                    break
+                end
+            end
+            assert.equals(1, #queued(), "the first book is queued before the restart")
+
+            stubs.scheduled = {}
+            start()
+            assert.equals(1, plugin.queue:count(), "the queue survives the restart")
+            plugin:testConnection()
+            drainBackfill()
+
+            local events = plugin.queue:peek(10)
+            assert.equals(2, #events)
+            local faust = 0
+            for _, event in ipairs(events) do
+                if event.digest == FAUST then
+                    faust = faust + 1
+                end
+            end
+            assert.equals(1, faust, "the status cached before the restart is not queued again")
         end)
 
         it("fills the cache, so the following sweeps report nothing", function()
