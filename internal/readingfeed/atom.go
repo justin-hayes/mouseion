@@ -13,7 +13,6 @@ import (
 
 const (
 	epubType        = "application/epub+zip"
-	navigationKind  = "navigation"
 	acquisitionKind = "acquisition"
 	navigationType  = "application/atom+xml;profile=opds-catalog;kind=navigation"
 	acquisitionType = "application/atom+xml;profile=opds-catalog;kind=acquisition"

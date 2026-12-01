@@ -709,11 +709,6 @@ type Querier interface {
 	// produces no row. A ready projection with no counts produces one row with an
 	// empty identity so the two cases stay distinguishable.
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
-	// Read Books with a current Library file in Reading's title order: not a
-	// Current reading, not To Read, with reading history (which includes a
-	// Previously read assertion). Classical Books (those with a reading unit) are
-	// left out.
-	ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksParams) ([]ListReadFeedBooksRow, error)
 	// Every Book in Reading with a current Library file that is To Read, a Current
 	// reading in any language, or Read (with reading history), newest join first.
 	// A Book joins the feed when the later of its membership activation (its
@@ -853,11 +848,6 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
-	// To Read Books with a current Library file, Current readings first ordered by
-	// language, then Reading's title order. Classical Books (those with a reading
-	// unit) are left out. The caller classifies To Read as the domain does: a
-	// Current reading, or a persisted To Read disposition.
-	ListToReadFeedBooks(ctx context.Context, arg ListToReadFeedBooksParams) ([]ListToReadFeedBooksRow, error)
 	// The analysed sentences of one unit of an analysis run, in order, with their
 	// offsets in the unit's text.
 	ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenceSpansParams) ([]ListUnitSentenceSpansRow, error)
