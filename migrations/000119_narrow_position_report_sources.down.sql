@@ -1,4 +1,4 @@
--- Reverse 000117 structurally, but restore no data (ADR 0038): the printed-page
+-- Reverse 000119 structurally, but restore no data (ADR 0038): the printed-page
 -- place is gone with the manual source, and every restored page and page_count
 -- is NULL. This is not a production rollback; recovery from a mistaken
 -- migration is by restoring a pre-migration backup and rerunning the forward

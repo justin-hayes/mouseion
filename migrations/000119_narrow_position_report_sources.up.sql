@@ -13,10 +13,10 @@
 -- progress_sync or statistics row never held a page. Forward-only in
 -- production (ADR 0038, ADR 0070).
 --
--- Rollout: this runs at server startup, in the same pass as 000116, before the
+-- Rollout: this runs at server startup, in the same pass as 000118, before the
 -- new binary serves traffic. No old binary may be running while it does: after
 -- this migration it could not read the dropped columns, and a manual report it
--- wrote between 000116 and this migration makes the new CHECK fail its
+-- wrote between 000118 and this migration makes the new CHECK fail its
 -- validation of existing rows. That failure is loud: adding the constraint
 -- validates every existing row and raises, so golang-migrate leaves the version
 -- dirty rather than accepting the row. Stop the old server, then start the new

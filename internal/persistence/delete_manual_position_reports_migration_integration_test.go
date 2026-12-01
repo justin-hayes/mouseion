@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const deleteManualPositionReportsMigration = 116
+const deleteManualPositionReportsMigration = 118
 
 // TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports seeds one
-// report of each source and an anchor on the device report, runs migration 116,
+// report of each source and an anchor on the device report, runs migration 118,
 // and proves it deletes the manual report alone, keeps the anchor, and changes
 // nothing when its statement runs again.
 func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing.T) {
@@ -79,7 +79,7 @@ func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing
 	})
 
 	t.Run("a rerun changes nothing", func(t *testing.T) {
-		up, err := migrations.FS.ReadFile("000116_delete_manual_position_reports.up.sql")
+		up, err := migrations.FS.ReadFile("000118_delete_manual_position_reports.up.sql")
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, string(up))
 		require.NoError(t, err)

@@ -13,8 +13,8 @@
 --
 -- Rollout: this runs at server startup, before the new binary serves traffic.
 -- No old binary may be running while it does: the previous binary still records
--- manual reports, and one written between this migration and 000117 would fail
--- 000117's new CHECK. Stop the old server, then start the new one.
+-- manual reports, and one written between this migration and 000119 would fail
+-- 000119's new CHECK. Stop the old server, then start the new one.
 --
 -- Idempotency and retry safety: one DELETE over one table. A rerun finds no
 -- manual row and deletes nothing, so it changes nothing. The file runs in one
@@ -27,8 +27,8 @@
 --
 -- Failure detection and recovery: golang-migrate marks the version dirty when
 -- the file fails and refuses to start until it is cleared. The operator reads
--- the error in the server log, forces the version back to the one before 000116
--- (the highest migration below it: 000115, so migrate force 115), and restarts
+-- the error in the server log, forces the version back to the one before 000118
+-- (the highest migration below it: 000117, so migrate force 117), and restarts
 -- so this migration runs again; the rerun is safe because it only matches rows
 -- that still need removing.
 --
