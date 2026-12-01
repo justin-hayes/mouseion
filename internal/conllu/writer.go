@@ -1,0 +1,173 @@
+// Package conllu writes a Book's published analysis as CoNLL-U
+// (https://universaldependencies.org/format.html). The Writer is a
+// domain.AnalysisExportSink, so a store streams sentences straight into it.
+package conllu
+
+import (
+	"bufio"
+	"io"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// Writer writes the export to an io.Writer one sentence at a time. Comment
+// lines of the file header lead the first sentence's block, so the file is one
+// run of well-formed sentence blocks. Call Close after the last sentence.
+type Writer struct {
+	out      *bufio.Writer
+	header   []string
+	syntax   string
+	unit     string
+	sentence int
+}
+
+var _ domain.AnalysisExportSink = (*Writer)(nil)
+
+// NewWriter returns a Writer that writes to w.
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{out: bufio.NewWriter(w)}
+}
+
+// Header records the file header comments, written ahead of the first sentence.
+func (w *Writer) Header(h domain.AnalysisExportHeader) error {
+	w.syntax = h.SyntaxState
+	w.header = []string{
+		"# generator = mouseion",
+		comment("language", h.Language),
+		comment("analyzer", strings.TrimSpace(h.AnalyzerName+" "+h.AnalyzerVersion)),
+		comment("config_identity", h.ConfigIdentity),
+		comment("normalization", strings.TrimSpace(h.NormalizationProfile+" "+h.NormalizationVersion)),
+		comment("syntax", h.SyntaxState),
+	}
+	return nil
+}
+
+// Sentence writes one sentence block: its comments, a line per printed token
+// and a closing blank line. Unprinted syntax nodes are not written.
+func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
+	for _, line := range w.header {
+		w.line(line)
+	}
+	w.header = nil
+	if w.sentence == 0 || s.UnitID != w.unit {
+		w.line(comment("newdoc id", s.UnitID))
+		w.unit = s.UnitID
+	}
+	w.sentence++
+	w.line(comment("sent_id", "s"+strconv.FormatInt(s.Ordinal, 10)))
+	w.line(comment("source_range", strconv.FormatInt(s.StartOffset, 10)+":"+strconv.FormatInt(s.EndOffset, 10)))
+	w.line(comment("text", s.Text))
+	text := []rune(s.Text)
+	for index, token := range s.Tokens {
+		w.line(strings.Join(w.tokenColumns(s, text, index, token), "\t"))
+	}
+	w.line("")
+	return w.out.Flush()
+}
+
+// Close writes a header that no sentence carried, and flushes.
+func (w *Writer) Close() error {
+	for _, line := range w.header {
+		w.line(line)
+	}
+	w.header = nil
+	return w.out.Flush()
+}
+
+func (w *Writer) line(text string) {
+	// A failed write surfaces from the Flush that follows each sentence.
+	_, _ = w.out.WriteString(text + "\n") //nolint:errcheck // bufio.Writer remembers the first error and Flush returns it
+}
+
+func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken) []string {
+	// A root is its own head in the stored analysis and 0 in CoNLL-U.
+	head := token.Head + 1
+	if token.Head == int64(index) {
+		head = 0
+	}
+	headColumn, deprel := strconv.FormatInt(head, 10), field(token.Dependency)
+	if w.syntax == "absent" {
+		// A run with no syntax never invents a head or a relation.
+		headColumn, deprel = "_", "_"
+	}
+	misc := []string{}
+	if spaceAfterNo(s, text, token) {
+		misc = append(misc, "SpaceAfter=No")
+	}
+	misc = append(misc,
+		"TokenRange="+strconv.FormatInt(token.StartOffset, 10)+":"+strconv.FormatInt(token.EndOffset, 10),
+		"CanonicalLemma="+field(token.CanonicalLemma),
+	)
+	return []string{
+		strconv.Itoa(index + 1), field(token.Surface), field(token.RawLemma), field(token.UPOS), "_",
+		feats(token.Morphology), headColumn, deprel, "_", strings.Join(misc, "|"),
+	}
+}
+
+// spaceAfterNo reports whether text continues straight after the token, with no
+// whitespace between them. The end of the sentence carries no marker.
+func spaceAfterNo(s domain.AnalysisExportSentence, text []rune, token domain.AnalysisExportToken) bool {
+	next := token.EndOffset - s.StartOffset
+	if next < 0 || next >= int64(len(text)) {
+		return false
+	}
+	return !unicode.IsSpace(text[next])
+}
+
+// feats renders the FEATS column: attributes sorted by name without regard to
+// case, the values of one attribute sorted, and _ when there are none.
+func feats(morphology map[string]string) string {
+	names := make([]string, 0, len(morphology))
+	for name, value := range morphology {
+		if name != "" && value != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return "_"
+	}
+	sort.Slice(names, func(i, j int) bool {
+		a, b := strings.ToLower(names[i]), strings.ToLower(names[j])
+		if a != b {
+			return a < b
+		}
+		return names[i] < names[j]
+	})
+	pairs := make([]string, len(names))
+	for i, name := range names {
+		values := strings.Split(morphology[name], ",")
+		sort.Strings(values)
+		pairs[i] = field(name) + "=" + field(strings.Join(values, ","))
+	}
+	return strings.Join(pairs, "|")
+}
+
+// comment is a "# key = value" line whose value is one line.
+func comment(key, value string) string {
+	return "# " + key + " = " + oneLine(value)
+}
+
+// field is a column value: whitespace controls become spaces, so a value never
+// breaks the tab-separated layout, and an empty value is _.
+func field(value string) string {
+	value = oneLine(value)
+	if value == "" {
+		return "_"
+	}
+	return value
+}
+
+// oneLine replaces each tab and line break with a space, rune for rune, so
+// offsets into the text still hold.
+func oneLine(value string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f' || r == ' ' || r == ' ' || r == '\u0085' {
+			return ' '
+		}
+		return r
+	}, value)
+}
