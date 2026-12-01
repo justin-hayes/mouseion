@@ -59,6 +59,12 @@ message NormalizedCorpus {
   repeated SourceDocument source_documents = 4;
   AnalysisProvenance analysis = 5;
   NormalizationProfile normalization_profile = 6;
+  // native_tag_scheme names the Native tagset the producer gave this corpus's
+  // tokens (for example stts). It is the same declaration the capabilities
+  // report, carried with the corpus so a run records the scheme it analysed
+  // under rather than the service's current one. It is empty when the corpus
+  // carries no Native tag.
+  string native_tag_scheme = 7;
 }
 
 message Sentence {

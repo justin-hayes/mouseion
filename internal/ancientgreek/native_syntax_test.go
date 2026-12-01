@@ -37,9 +37,9 @@ func TestCutUnitStoresNativeAGDTSyntax(t *testing.T) {
 	})
 
 	t.Run("each token stores its AGDT postag as the Native tag", func(t *testing.T) {
-		assert.Equal(t, "n-s---mn-", unit.Result.Sentences[0].Tokens[0].NativeTag)
-		assert.Equal(t, "n-p---ma-", unit.Result.Sentences[0].Tokens[1].NativeTag)
-		assert.Equal(t, "v3spia---", unit.Result.Sentences[1].Tokens[1].NativeTag)
+		require.Equal(t, "n-s---mn-", unit.Result.Sentences[0].Tokens[0].NativeTag)
+		require.Equal(t, "n-p---ma-", unit.Result.Sentences[0].Tokens[1].NativeTag)
+		require.Equal(t, "v3spia---", unit.Result.Sentences[1].Tokens[1].NativeTag)
 	})
 
 	require.Len(t, unit.Result.Sentences, 3)

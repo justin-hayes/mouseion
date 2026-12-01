@@ -509,7 +509,7 @@ Classical Analysis update. No new mechanism.
 - **Native tags.** `oga-agdt-syntax/2` stores each token's AGDT postag as its
   Native tag and records the run's `agdt` Native tag scheme, so Sentence study
   shows the postag and its tagset name beside UPOS. Its note says, in
-  substance, "Adds the Greek postag and its AGDT tagset name in Sentence
+  substance, "Adds the Greek Native tag and its AGDT tagset name in Sentence
   study." A Book prepared under an earlier interpretation version is offered
   this update by the same path as any other version raise.
 - **Per-Book confirmation:** change note (if any); "The published analysis stays

@@ -392,12 +392,9 @@ body.corpus-shell .sentence-study-token-constructions {
   color: var(--mouseion-color-text-muted);
 }
 
-/* A token's Native tag is quiet secondary detail beside its UPOS, never
-   competing with the tag or the morphology. */
-body.corpus-shell .sentence-study-native-tag {
-  color: var(--mouseion-color-text-muted);
-  font-size: var(--mouseion-font-size-metadata);
-}
+/* A token's Native tag uses the metadata typography role (mouseion.css), so
+   it stays quiet secondary detail beside its UPOS and never competes with the
+   tag or the morphology. */
 
 /* A focused construction (arriving from Concordance's Study) gets a thicker
    accent edge and visible text; the others are not dimmed. */

@@ -3057,8 +3057,10 @@ def test_native_tag_is_emitted_per_word_including_multiword_words() -> None:
     tokens[2].words[0].xpos = "APPR"
     tokens[2].words[1].xpos = "ART"
     tokens[3].words[0].xpos = "NN"
-    sentence = _multiword_producer(tokens).analyze("Er geht zum Haus", "de").sentences[0]
+    artifact = _multiword_producer(tokens).analyze("Er geht zum Haus", "de")
+    sentence = artifact.sentences[0]
 
+    assert artifact.native_tag_scheme == "stts"
     assert [token.native_tag for token in sentence.tokens] == ["PIS", "VVFIN", "APPR", "ART", "NN"]
     assert sentence.multiword_tokens[0].written_form == "zum"
 
@@ -3080,4 +3082,5 @@ def test_french_emits_no_native_tag_even_when_the_pipeline_supplies_xpos() -> No
         "Le chien dort.", "fr"
     )
 
+    assert artifact.native_tag_scheme == ""
     assert [token.native_tag for token in artifact.sentences[0].tokens] == ["", "", ""]

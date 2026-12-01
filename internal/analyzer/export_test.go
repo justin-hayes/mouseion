@@ -27,6 +27,7 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 			Name:    result.NormalizationProfile.Name,
 			Version: result.NormalizationProfile.Version,
 		},
+		NativeTagScheme: result.NativeTagScheme,
 	}
 
 	for _, document := range result.SourceDocuments {

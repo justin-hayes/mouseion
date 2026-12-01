@@ -1332,9 +1332,6 @@ type snapshotPlan struct {
 	totalUnits    int
 	selectedUnits int
 	inputs        []snapshotDocumentInput
-	// nativeTagScheme is the language's declared Native tagset, empty when the
-	// service reports none. It is recorded on the run at completion.
-	nativeTagScheme string
 }
 
 // snapshotAnalysis is the analyzed result plus the derived persistence inputs.
@@ -1401,13 +1398,8 @@ func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan
 	if !valid {
 		return snapshotPlan{}, errors.New("the source content revision is no longer current")
 	}
-	capabilities, err := requireDependencyParsing(ctx, w.Capabilities, a.Language)
-	if err != nil {
+	if err := requireDependencyParsing(ctx, w.Capabilities, a.Language); err != nil {
 		return snapshotPlan{}, err
-	}
-	nativeTagScheme := ""
-	if capability, ok := capabilities.Language(a.Language); ok {
-		nativeTagScheme = capability.NativeTagScheme
 	}
 	allUnits, err := loadSnapshotUnits(ctx, w.Pool, a.OwnerID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID)
 	if err != nil {
@@ -1427,7 +1419,7 @@ func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan
 		}
 		inputs = append(inputs, snapshotDocumentInput{id: unit.UnitID, identifier: identifier, title: unit.Title, text: unit.Text})
 	}
-	return snapshotPlan{decision: decision, trimmedText: trimmedText, structure: structure, totalUnits: len(allUnits), selectedUnits: len(selectedUnits), inputs: inputs, nativeTagScheme: nativeTagScheme}, nil
+	return snapshotPlan{decision: decision, trimmedText: trimmedText, structure: structure, totalUnits: len(allUnits), selectedUnits: len(selectedUnits), inputs: inputs}, nil
 }
 
 // snapshotChunkMerge folds analyzed chunks into the snapshot's merged result
@@ -1573,7 +1565,7 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 	if err := persistNormalizedCorpus(ctx, tx, a.OwnerID, analyzed.result.Language, a.RunID, corpusID, analyzed.result); err != nil {
 		return false, err
 	}
-	if err := completeSnapshotRun(ctx, tx, a, plan, corpusID); err != nil {
+	if err := completeSnapshotRun(ctx, tx, a, plan, analyzed.result.NativeTagScheme, corpusID); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1619,7 +1611,7 @@ func insertCompletedCorpus(ctx context.Context, tx pgx.Tx, a JobArgs, analyzed s
 
 // completeSnapshotRun records the completion history, completes the run and job,
 // and takes the source Book lock before the caller commits.
-func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, corpusID string) error {
+func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme, corpusID string) error {
 	details, err := analysisHistoryDetails(a, plan.decision, plan.totalUnits, plan.selectedUnits)
 	if err != nil {
 		return err
@@ -1627,12 +1619,7 @@ func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapsho
 	if _, err = tx.Exec(ctx, `INSERT INTO processing_history(owner_id,corpus_id,operation,status,details,completed_at) VALUES($1,$2,'analysis','complete',$3,now())`, a.OwnerID, corpusID, details); err != nil {
 		return err
 	}
-	// A run that recorded no Native tag scheme stores NULL, not ''.
-	var nativeTagScheme any
-	if plan.nativeTagScheme != "" {
-		nativeTagScheme = plan.nativeTagScheme
-	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now(),native_tag_scheme=$4 WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID, nativeTagScheme); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now(),native_tag_scheme=$4 WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID, nullText(nativeTagScheme)); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE analysis_jobs SET corpus_id=$3::uuid,progress=100,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID, corpusID); err != nil {
@@ -2109,14 +2096,9 @@ func corpusTokenRow(ownerID, language, runID, corpusID string, sentenceOrdinal, 
 	if token.HeadUnprintedNode != "" {
 		headUnprintedNode = token.HeadUnprintedNode
 	}
-	// A token whose run records no Native tag scheme stores NULL, not ''.
-	var nativeTag any
-	if token.NativeTag != "" {
-		nativeTag = token.NativeTag
-	}
 	var tuple strings.Builder
 	fmt.Fprintf(&tuple, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5, firstArg+6, firstArg+7, firstArg+8, firstArg+9, firstArg+10, firstArg+11, firstArg+12, firstArg+13, firstArg+14, firstArg+15, firstArg+16, firstArg+17, firstArg+18, firstArg+19)
-	args := []any{ownerID, language, runID, corpusID, int64(sentenceOrdinal), int64(tokenOrdinal), token.Surface, token.RawLemma, token.CanonicalLemma, token.UPOS, token.Dependency, int64(token.Head), morphologyJSON, startOffset, endOffset, token.LexicalDiscriminator, token.Headword, token.SearchKey, nativeTag, headUnprintedNode}
+	args := []any{ownerID, language, runID, corpusID, int64(sentenceOrdinal), int64(tokenOrdinal), token.Surface, token.RawLemma, token.CanonicalLemma, token.UPOS, token.Dependency, int64(token.Head), morphologyJSON, startOffset, endOffset, token.LexicalDiscriminator, token.Headword, token.SearchKey, nullText(token.NativeTag), headUnprintedNode}
 	return tuple.String(), args, nil
 }
 
@@ -2130,21 +2112,29 @@ func analysisFailureCode(err error) domain.BookPreparationCode {
 	return domain.BookPreparationCodeAnalysisFailed
 }
 
+// nullText stores NULL for an empty string and the string otherwise: the one
+// conversion for a nullable text column whose "none" is empty in Go.
+func nullText(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
 // requireDependencyParsing loads the service's capabilities and requires that
-// the language can be dependency-parsed. It returns them so the run can record
-// what the service declared for the language.
-func requireDependencyParsing(ctx context.Context, provider analyzer.CapabilityProvider, language string) (analyzer.Capabilities, error) {
+// the language can be dependency-parsed.
+func requireDependencyParsing(ctx context.Context, provider analyzer.CapabilityProvider, language string) error {
 	if provider == nil {
-		return analyzer.Capabilities{}, fmt.Errorf("%w: capability provider is not configured", ErrDependencyParsingUnavailable)
+		return fmt.Errorf("%w: capability provider is not configured", ErrDependencyParsingUnavailable)
 	}
 	capabilities, err := provider.GetCapabilities(ctx)
 	if err != nil {
-		return analyzer.Capabilities{}, fmt.Errorf("load NLP capabilities: %w", err)
+		return fmt.Errorf("load NLP capabilities: %w", err)
 	}
-	if capabilities.SupportsLanguage(language, analyzer.FeatureDepparse) {
-		return capabilities, nil
+	if !capabilities.SupportsLanguage(language, analyzer.FeatureDepparse) {
+		return fmt.Errorf("%w for language %q", ErrDependencyParsingUnavailable, language)
 	}
-	return capabilities, fmt.Errorf("%w for language %q", ErrDependencyParsingUnavailable, language)
+	return nil
 }
 
 func normalizedArtifactHash(contentHash, scopeID, analysisIdentity, analyzerName, analyzerVersion, configIdentity string, result analyzer.Result) string {

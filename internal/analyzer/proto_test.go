@@ -50,10 +50,12 @@ func TestProtoRoundTrip(t *testing.T) {
 			AnalyzerVersion: "1.2.3",
 		},
 		NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard", Version: "1"},
+		NativeTagScheme:      "stts",
 	}
 
 	message := analyzer.ToProto(want)
 	require.Len(t, message.GetSentences(), 1)
+	assert.Equal(t, "stts", message.GetNativeTagScheme())
 	wireTokens := message.GetSentences()[0].GetTokens()
 	require.Len(t, wireTokens, 2)
 	assert.Equal(t, "nsubj", wireTokens[0].GetDependency())
