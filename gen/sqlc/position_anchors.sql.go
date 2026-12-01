@@ -17,7 +17,9 @@ SELECT count(r.id)::bigint AS pending, COALESCE(max(r.id), 0)::bigint AS latest,
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
   JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
-                                 AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
+                                 AND r.source = 'progress_sync'
+                                 AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d
+                                              WHERE d.owner_id = rev.owner_id AND d.revision_id = rev.revision_id AND d.document_digest = r.document_digest)
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
  WHERE ca.owner_id = $1::uuid AND ca.book_id = $2::uuid AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
 `
@@ -91,7 +93,7 @@ func (q *Queries) DeleteStalePositionAnchor(ctx context.Context, arg DeleteStale
 
 const getBookPositionAnchorSource = `-- name: GetBookPositionAnchorSource :one
 
-SELECT COALESCE(rev.document_digest, '')::text AS document_digest, rev.content, snap.schema_version
+SELECT rev.content, snap.schema_version
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
   JOIN source_material_unit_snapshots snap ON snap.owner_id = ca.owner_id AND snap.source_material_id = ca.source_material_id AND snap.snapshot_id = ca.snapshot_id
@@ -104,22 +106,21 @@ type GetBookPositionAnchorSourceParams struct {
 }
 
 type GetBookPositionAnchorSourceRow struct {
-	DocumentDigest string
-	Content        []byte
-	SchemaVersion  int
+	Content       []byte
+	SchemaVersion int
 }
 
 // A progress_sync Position report is anchored to the sentence of the Book's
 // current analysis where its xpointer falls (#2928). The anchor belongs to its
 // report, so deleting the report deletes it. Reports whose Document digest is
-// not the current content revision's are left out: they name another file, which
-// could not anchor.
-// The bytes, Document digest and extraction contract of the content revision
-// the Book's current analysis was built from.
+// not one the current content revision accepts (its digest set, ADR 0149) are
+// left out: they name another file, which could not anchor.
+// The bytes and extraction contract of the content revision the Book's current
+// analysis was built from.
 func (q *Queries) GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error) {
 	row := q.db.QueryRow(ctx, getBookPositionAnchorSource, arg.Owner, arg.Book)
 	var i GetBookPositionAnchorSourceRow
-	err := row.Scan(&i.DocumentDigest, &i.Content, &i.SchemaVersion)
+	err := row.Scan(&i.Content, &i.SchemaVersion)
 	return i, err
 }
 
@@ -187,7 +188,9 @@ SELECT r.id, r.document_digest::text AS document_digest, r.progress::text AS pro
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
   JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
-                                 AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
+                                 AND r.source = 'progress_sync'
+                                 AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d
+                                              WHERE d.owner_id = rev.owner_id AND d.revision_id = rev.revision_id AND d.document_digest = r.document_digest)
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
  WHERE ca.owner_id = $1::uuid AND ca.book_id = $2::uuid AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
  ORDER BY r.id
@@ -226,13 +229,50 @@ func (q *Queries) ListBookReportsToAnchor(ctx context.Context, arg ListBookRepor
 	return items, nil
 }
 
+const listBookRevisionDocumentDigests = `-- name: ListBookRevisionDocumentDigests :many
+SELECT d.document_digest::text AS document_digest
+  FROM current_analysis_identity ca
+  JOIN source_content_revision_document_digests d ON d.owner_id = ca.owner_id AND d.revision_id = ca.content_revision_id
+ WHERE ca.owner_id = $1::uuid AND ca.book_id = $2::uuid
+ ORDER BY d.document_digest
+`
+
+type ListBookRevisionDocumentDigestsParams struct {
+	Owner string
+	Book  string
+}
+
+// The Document digests the content revision the Book's current analysis was
+// built from accepts, in order.
+func (q *Queries) ListBookRevisionDocumentDigests(ctx context.Context, arg ListBookRevisionDocumentDigestsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listBookRevisionDocumentDigests, arg.Owner, arg.Book)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var document_digest string
+		if err := rows.Scan(&document_digest); err != nil {
+			return nil, err
+		}
+		items = append(items, document_digest)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBooksWithReportsToAnchor = `-- name: ListBooksWithReportsToAnchor :many
 SELECT ca.owner_id::text AS owner_id, ca.book_id::text AS book_id, count(r.id)::bigint AS pending,
        max(r.id)::bigint AS latest, ca.analysis_run_id::text AS analysis_run
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
   JOIN reading_position_reports r ON r.owner_id = ca.owner_id AND r.book_id = ca.book_id
-                                 AND r.source = 'progress_sync' AND r.document_digest = rev.document_digest
+                                 AND r.source = 'progress_sync'
+                                 AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d
+                                              WHERE d.owner_id = rev.owner_id AND d.revision_id = rev.revision_id AND d.document_digest = r.document_digest)
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
  WHERE (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
  GROUP BY ca.owner_id, ca.book_id, ca.analysis_run_id

@@ -9,28 +9,6 @@ import (
 	"context"
 )
 
-const getContentRevisionDocumentDigest = `-- name: GetContentRevisionDocumentDigest :one
-
-SELECT COALESCE(document_digest, '')::text AS document_digest
-FROM source_content_revisions
-WHERE owner_id = $1 AND revision_id = $2
-`
-
-type GetContentRevisionDocumentDigestParams struct {
-	Owner    string
-	Revision string
-}
-
-// The chapter a Device position points into is derived on the Book detail read
-// only, from the Document digest of the content revision the Book's analysis was
-// built from and that snapshot's units. Nothing here is stored.
-func (q *Queries) GetContentRevisionDocumentDigest(ctx context.Context, arg GetContentRevisionDocumentDigestParams) (string, error) {
-	row := q.db.QueryRow(ctx, getContentRevisionDocumentDigest, arg.Owner, arg.Revision)
-	var document_digest string
-	err := row.Scan(&document_digest)
-	return document_digest, err
-}
-
 const listChapterUnitsForSnapshot = `-- name: ListChapterUnitsForSnapshot :many
 SELECT unit_id, unit_order, spine_index, title, title_source
 FROM source_material_units
@@ -70,6 +48,42 @@ func (q *Queries) ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapt
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listContentRevisionDocumentDigests = `-- name: ListContentRevisionDocumentDigests :many
+
+SELECT document_digest::text AS document_digest
+FROM source_content_revision_document_digests
+WHERE owner_id = $1 AND revision_id = $2
+ORDER BY document_digest
+`
+
+type ListContentRevisionDocumentDigestsParams struct {
+	Owner    string
+	Revision string
+}
+
+// The chapter a Device position points into is derived on the Book detail read
+// only, from the Document digests the content revision the Book's analysis was
+// built from accepts and that snapshot's units. Nothing here is stored.
+func (q *Queries) ListContentRevisionDocumentDigests(ctx context.Context, arg ListContentRevisionDocumentDigestsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listContentRevisionDocumentDigests, arg.Owner, arg.Revision)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var document_digest string
+		if err := rows.Scan(&document_digest); err != nil {
+			return nil, err
+		}
+		items = append(items, document_digest)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
