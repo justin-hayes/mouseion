@@ -283,7 +283,8 @@ func bookStatusScenarios() []Scenario {
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
 			observed := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
-			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			otherFinished := observed.Add(30 * time.Minute)
+			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatch(completeBookStatus(bookStatusDate, otherFinished, false)), otherFinished)
 			// Finish records the manual completion on top of both Device ones.
 			require.NoError(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionToRead))
 			_, err := h.Store().StartCurrentReading(owner, Language, bookID)
@@ -292,12 +293,18 @@ func bookStatusScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Equal(t, 3, requireDetail(t, h, owner, bookID).CompletionCount)
 
-			reading := observed.Add(time.Hour)
+			// The other Device taking its own Finished back leaves this
+			// Device's completion and the manual one.
+			otherReading := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, otherReading, false)), otherReading)
+			assert.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount, "another Device's report withdraws only its own completion")
+
+			reading := observed.Add(2 * time.Hour)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, reading, false)), reading)
 
 			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, 2, detail.CompletionCount, "the other Device's completion and the manual one stay")
-			assert.Equal(t, domain.ReadingCompletionCurrentReading, detail.LatestCompletionSource, "the manual completion is the latest")
+			assert.Equal(t, 1, detail.CompletionCount, "the manual completion stays")
+			assert.Equal(t, domain.ReadingCompletionCurrentReading, detail.LatestCompletionSource)
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 		},
 	}, {
