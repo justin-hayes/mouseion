@@ -1101,6 +1101,18 @@ type ProcessingHistory struct {
 	CompletedAt pgtype.Timestamptz
 }
 
+type ReadSpan struct {
+	ID              string
+	OwnerID         string
+	DocumentDigest  string
+	DeviceID        string
+	StartXpointer   string
+	EndXpointer     string
+	StartedAt       time.Time
+	DurationSeconds int
+	ReceivedAt      time.Time
+}
+
 type ReadingHistory struct {
 	OwnerID                     string
 	Language                    string

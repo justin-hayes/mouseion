@@ -382,6 +382,36 @@ for the day with the position of the day's last visit, from the Device that sent
 it, and linking a digest records them for the visits already stored (see
 [`reading-workflow.md`](reading-workflow.md)).
 
+## Read spans
+
+The plugin records a **Read span** each time the screen shows new text: the
+screen's start and end positions in the document (crengine xpointers that begin
+with a `DocFragment` step), when it was shown and for how long. Only EPUB
+documents with a Document digest are recorded. Spans are queued and sent with
+the other plugin data.
+
+`POST /koreader/v1/read-spans` takes the Device credential and the JSON body
+`{documents: [{digest, title, authors}], spans: [{digest, start_xpointer,
+end_xpointer, start, duration}]}`, of at most 200 spans, 200 documents and
+1 MiB. `start` is Unix seconds and `duration` whole seconds from 1 to 120. A
+span may not start later than a small tolerance after the server receives it,
+since it cannot have been read yet. It answers `200 {"accepted": n,
+"duplicates": n}`, `400` for a malformed batch (413 for a body over the cap) and
+`401` without a valid credential. A span with the same learner, Device, digest,
+start time and start xpointer as a stored one is a duplicate, so a resend records
+nothing new. One value outside the rules refuses the whole batch.
+
+The batch's documents are registered as for Lookups, so a document seen only
+through its Read spans appears in Unlinked documents with its title and authors
+and links automatically when its digest matches a Book.
+
+Read spans are kept under their Document digest, not a Book: a Book's Read spans
+are those of its linked digests, so linking brings them onto the Book and
+unlinking takes them off without moving data, and linking again brings them
+back. They are kept indefinitely: unlinking, removing a Book from Reading and
+revoking a Device keep them. Read spans are a signal only: they never change
+Study, Boosts, coverage, the Current reading, Reading position or Reading time.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes

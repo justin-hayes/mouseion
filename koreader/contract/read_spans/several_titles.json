@@ -1,0 +1,45 @@
+{
+  "setup": [],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      },
+      {
+        "digest": "fedcba9876543210fedcba9876543210",
+        "title": "Romeo und Julia",
+        "authors": "Shakespeare"
+      }
+    ],
+    "spans": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "start_xpointer": "/body/DocFragment[2]/body/p[1]/text().0",
+        "end_xpointer": "/body/DocFragment[2]/body/p[1]/text().180",
+        "start": 1790000000,
+        "duration": 60
+      },
+      {
+        "digest": "fedcba9876543210fedcba9876543210",
+        "start_xpointer": "/body/DocFragment[1]/body/p[3]/text().0",
+        "end_xpointer": "/body/DocFragment[1]/body/p[3]/text().90",
+        "start": 1790000060,
+        "duration": 25
+      },
+      {
+        "digest": "fedcba9876543210fedcba9876543210",
+        "start_xpointer": "/body/DocFragment[1]/body/p[3]/text().90",
+        "end_xpointer": "/body/DocFragment[1]/body/p[4]/text().40",
+        "start": 1790000085,
+        "duration": 15
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "accepted": 3,
+    "duplicates": 0
+  }
+}

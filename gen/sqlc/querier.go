@@ -445,6 +445,12 @@ type Querier interface {
 	// report of the Book, at the time of the push. A document only the plugin
 	// registered has no push and records nothing.
 	InsertProgressSyncReportFromPush(ctx context.Context, arg InsertProgressSyncReportFromPushParams) (int64, error)
+	// Read spans (#3093, spec #3091, ADR 0152): what the KOReader plugin showed
+	// the learner, keyed by Document digest. Every query is scoped to the owner.
+	// Stores one Read span. The same owner, Device, digest, start time and start
+	// xpointer is a duplicate and stores nothing, so zero rows affected means a
+	// duplicate.
+	InsertReadSpan(ctx context.Context, arg InsertReadSpanParams) (int64, error)
 	// Finish appends one completion with no snapshot and no vocabulary counts
 	// (ADR 0136 §4). Every Finish is a new row, so a Book can be completed again.
 	InsertReadingCompletion(ctx context.Context, arg InsertReadingCompletionParams) error

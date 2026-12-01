@@ -85,6 +85,8 @@ type Store struct {
 	// what statistics know of each document.
 	pageVisits          []fixturePageVisit
 	statisticsDocuments []fixtureStatisticsDocument
+	// readSpans are the Read spans in order of arrival.
+	readSpans []fixtureReadSpan
 	// reanalyses counts, per owner and Book, the analyses published after the first.
 	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest
