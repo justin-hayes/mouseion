@@ -36,15 +36,18 @@ func cliticStore() *fakeStore {
 	}
 }
 
-func TestWorkAcceptsASentenceWhoseTargetSitsInAMultiwordTokenAndMarksItsWrittenForm(t *testing.T) {
+func TestWorkAcceptsASentenceWhoseTargetSitsInAMultiwordTokenAndKeepsTheWordAsTarget(t *testing.T) {
 	store := cliticStore()
-	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
+	enricher := &fakeEnricher{meaning: resolved()}
+	worker := newWorker(store, enricher)
 	store.material.Language, store.material.CanonicalLemma, store.material.UPOS = "it", "dire", "VERB"
 	require.NoError(t, work(worker))
 
 	require.NotNil(t, store.ready, "the sentence is no longer rejected for a missing target")
 	assert.Equal(t, clitic, store.ready.Sentence)
-	assert.Equal(t, "dirglielo", store.ready.TargetWord, "the card bolds the written form once")
+	assert.Equal(t, "dire", store.ready.TargetWord, "the target stays the word; the card bolds the written form from the sentence")
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, "dire", enricher.requests[0].TargetWord, "enrichment receives the word, not the written form")
 	assert.Equal(t, int64(3), store.ready.TokenOrdinal)
 }
 

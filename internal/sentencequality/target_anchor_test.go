@@ -264,25 +264,42 @@ func TestTargetSpanAnchorsAWordInsideAMultiwordTokenToItsWrittenForm(t *testing.
 	multiwords := []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: whole}}
 
 	for _, target := range []string{"dire", "gli", "lo"} {
-		start, end, ok := targetSpan(sentence, target, tokens, 0, multiwords)
-		require.True(t, ok, target)
-		assert.Equal(t, "dirglielo", sentence[start:end], target)
+		t.Run("the word "+target+" anchors to the written form", func(t *testing.T) {
+			start, end, ok := targetSpan(sentence, target, tokens, 0, multiwords)
+			require.True(t, ok)
+			assert.Equal(t, "dirglielo", sentence[start:end])
+		})
 	}
 
-	start, end, ok := targetSpan(sentence, "domani", tokens, 0, multiwords)
-	require.True(t, ok)
-	assert.Equal(t, "domani", sentence[start:end], "a target outside a Multiword token anchors as before")
+	t.Run("a target outside a Multiword token anchors as before", func(t *testing.T) {
+		start, end, ok := targetSpan(sentence, "domani", tokens, 0, multiwords)
+		require.True(t, ok)
+		assert.Equal(t, "domani", sentence[start:end])
+	})
 
-	_, _, ok = targetSpan(sentence, "dire", tokens, 0, nil)
-	assert.False(t, ok, "without Multiword data the shared span is still rejected")
-	_, _, ok = targetSpan(sentence, "dire", tokens, 0, []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirgliela", Location: whole}})
-	assert.False(t, ok, "a written form the sentence text does not carry is rejected")
-	_, _, ok = targetSpan(sentence, "dire", tokens, 0, []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: analyzer.SourceLocation{StartOffset: 90, EndOffset: 99}}})
-	assert.False(t, ok, "an out-of-sentence written span is rejected")
+	t.Run("without Multiword data the shared span is still rejected", func(t *testing.T) {
+		_, _, ok := targetSpan(sentence, "dire", tokens, 0, nil)
+		assert.False(t, ok)
+	})
 
-	quality := ScoreSentenceQuality("it", sentence, "dire", 10, tokens, 0, multiwords)
-	assert.True(t, quality.Accepted, quality.Reasons)
-	assert.Equal(t, "dirglielo", WrittenFormOf(multiwords, 3))
-	assert.Empty(t, WrittenFormOf(multiwords, 6))
-	assert.Empty(t, WrittenFormOf(multiwords, -1))
+	t.Run("a written form the sentence text does not carry is rejected", func(t *testing.T) {
+		_, _, ok := targetSpan(sentence, "dire", tokens, 0, []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirgliela", Location: whole}})
+		assert.False(t, ok)
+	})
+
+	t.Run("an out-of-sentence written span is rejected", func(t *testing.T) {
+		_, _, ok := targetSpan(sentence, "dire", tokens, 0, []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: analyzer.SourceLocation{StartOffset: 90, EndOffset: 99}}})
+		assert.False(t, ok)
+	})
+
+	t.Run("a sentence with the word inside a Multiword token passes the quality gate", func(t *testing.T) {
+		quality := ScoreSentenceQuality("it", sentence, "dire", 10, tokens, 0, multiwords)
+		assert.True(t, quality.Accepted, quality.Reasons)
+	})
+
+	t.Run("WrittenFormOf names the token holding a word", func(t *testing.T) {
+		assert.Equal(t, "dirglielo", WrittenFormOf(multiwords, 3))
+		assert.Empty(t, WrittenFormOf(multiwords, 6))
+		assert.Empty(t, WrittenFormOf(multiwords, -1))
+	})
 }

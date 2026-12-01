@@ -12,28 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestConcordanceMatchesAMultiwordTokensWrittenForm reads a stored analysis of
-// "Er geht zum Haus." in which zum is expanded to zu + dem. The words share the
-// written token's span (tokens 2 and 3 of the sentence).
+// TestConcordanceMatchesAMultiwordTokensWrittenForm reads an analysis of "Er
+// geht zum Haus." in which zum is expanded to zu + dem. The words share the
+// written token's span (words 2 and 3 of the sentence).
 func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 	s := newLookupsSetup(t)
 	ctx := t.Context()
-	_, _, runID := seedTextBook(t, ctx, s.store, s.alice.ID, "multiword-concordance", "Er geht zum Haus.")
 	pool := s.store.Pool()
-	require.NoError(t, s.store.SetActiveStudyLanguage(ctx, s.alice.ID, "de"))
-
-	_, err := pool.Exec(ctx, `UPDATE corpus_tokens SET token_ordinal=4 WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='Haus'`, runID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE corpus_tokens SET surface='zu', raw_lemma='zu', canonical_lemma='zu', upos='ADP' WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='zum'`, runID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset)
-		SELECT owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,3,'dem','der','der','DET',dependency,head,'{}',start_offset,end_offset
-		  FROM corpus_tokens WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='zu'`, runID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `INSERT INTO corpus_multiword_tokens(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,written_form,start_offset,end_offset)
-		SELECT owner_id,analysis_run_id,corpus_id,sentence_ordinal,2,3,'zum',start_offset,end_offset
-		  FROM corpus_tokens WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='zu'`, runID)
-	require.NoError(t, err)
+	runID := analyzeZumBook(t, s, "multiword-concordance", zumMultiword).runID
 
 	search := func(t *testing.T, values url.Values) string {
 		t.Helper()
@@ -60,10 +46,25 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(results(body), `class="concordance-row"`))
 	})
 
+	t.Run("a surface query for a word inside the token does not match it", func(t *testing.T) {
+		assert.Empty(t, highlights(search(t, url.Values{"term": {"dem"}, "as": {"form"}})))
+		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"form"}})))
+	})
+
 	t.Run("a lemma query finds the word inside the written form once", func(t *testing.T) {
 		body := search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})
 		assert.Equal(t, []string{"zum"}, highlights(body))
 		assert.Equal(t, 1, strings.Count(results(body), `class="concordance-row"`))
+	})
+
+	t.Run("the Study link of a lemma query row names the written form", func(t *testing.T) {
+		body := search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})
+		_, after, _ := strings.Cut(results(body), `class="concordance-study-link"`)
+		_, href, _ := strings.Cut(after, `href="`)
+		href, _, _ = strings.Cut(href, `"`)
+		link, err := url.Parse(strings.ReplaceAll(href, "&amp;", "&"))
+		require.NoError(t, err)
+		assert.Equal(t, "zum", link.Query().Get("target_surface"))
 	})
 
 	t.Run("a query matching two words of one token returns one row", func(t *testing.T) {
@@ -79,6 +80,8 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 	})
 
 	t.Run("a lemma correction on the written token's span still applies", func(t *testing.T) {
+		// Corrections are keyed by span, so this one reaches every word of the
+		// token; the test documents that current keying, not a desired rule.
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, 'bei', 'de', '1', false
 			  FROM corpus_tokens t
@@ -95,6 +98,8 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 	})
 
 	t.Run("an Occurrence exclusion still applies", func(t *testing.T) {
+		// Corrections are keyed by span, so this one reaches every word of the
+		// token; the test documents that current keying, not a desired rule.
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, NULL, NULL, NULL, true
 			  FROM corpus_tokens t
@@ -105,4 +110,39 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zum"}})))
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})))
 	})
+}
+
+// concordanceForms searches the Concordance for a written form and returns the
+// highlighted surface of each result.
+func concordanceForms(t *testing.T, s *lookupsSetup, term string) []string {
+	t.Helper()
+	response := getAs(t, s.h, "/de/corpus/concordance?"+url.Values{"term": {term}, "as": {"form"}}.Encode(), s.aliceCookies)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	_, after, _ := strings.Cut(response.Body.String(), `<section id="concordance-results"`)
+	var found []string
+	for _, part := range strings.Split(after, `<strong class="concordance-observed-target">`)[1:] {
+		surface, _, _ := strings.Cut(part, "<")
+		found = append(found, surface)
+	}
+	return found
+}
+
+// TestConcordanceSurfaceQueryDoesNotMatchAWordInsideAMultiwordToken searches
+// the forms of "Er geht zum Haus." analysed with zum as zu + dem.
+func TestConcordanceSurfaceQueryDoesNotMatchAWordInsideAMultiwordToken(t *testing.T) {
+	s := newLookupsSetup(t)
+	analyzeZumBook(t, s, "multiword-surface", zumMultiword)
+	assert.Empty(t, concordanceForms(t, s, "dem"))
+	assert.Empty(t, concordanceForms(t, s, "zu"))
+	assert.Equal(t, []string{"zum"}, concordanceForms(t, s, "zum"))
+}
+
+// TestConcordanceSurfaceQueryMatchesZuDemWrittenOut searches the forms of "Er
+// geht zu dem Haus." analysed with zu and dem as words of their own.
+func TestConcordanceSurfaceQueryMatchesZuDemWrittenOut(t *testing.T) {
+	s := newLookupsSetup(t)
+	analyzeZumBook(t, s, "multiword-written-out", zumWrittenOut)
+	assert.Equal(t, []string{"dem"}, concordanceForms(t, s, "dem"))
+	assert.Equal(t, []string{"zu"}, concordanceForms(t, s, "zu"))
+	assert.Empty(t, concordanceForms(t, s, "zum"))
 }

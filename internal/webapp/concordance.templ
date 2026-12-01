@@ -743,10 +743,16 @@ func concordanceFocusFallsBackToSummary(occurrences []domain.ConcordanceResultOc
 }
 
 func vocabularySentenceStudyURL(occurrence domain.ConcordanceResultOccurrence, lookup domain.ConcordanceLookup, origin browseOrigin) string {
+	// The row highlights the source text at the occurrence's span, which is a
+	// Multiword token's written form (zum) for a word inside one (zu).
+	surface := occurrence.Surface
+	if _, written, _ := concordanceSentenceParts(occurrence); written != "" {
+		surface = written
+	}
 	values := url.Values{
 		"book": {occurrence.BookID}, "run": {occurrence.AnalysisRunID}, "corpus": {occurrence.CorpusID},
 		"unit": {occurrence.UnitID}, "sentence": {fmt.Sprintf("%d", occurrence.SentenceOrdinal)},
-		"target": {fmt.Sprintf("%d", occurrence.TokenOrdinal)}, "target_surface": {occurrence.Surface},
+		"target": {fmt.Sprintf("%d", occurrence.TokenOrdinal)}, "target_surface": {surface},
 	}
 	focusTarget := concordanceOccurrenceID(occurrence)
 	backValues, _ := url.Parse(vocabularyConcordancePageURL(lookup.Page, lookup))
