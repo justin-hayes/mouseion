@@ -57,6 +57,16 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(results(body), `class="concordance-row"`))
 	})
 
+	t.Run("the Study link of a lemma query row names the written form", func(t *testing.T) {
+		body := search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})
+		_, after, _ := strings.Cut(results(body), `class="concordance-study-link"`)
+		_, href, _ := strings.Cut(after, `href="`)
+		href, _, _ = strings.Cut(href, `"`)
+		link, err := url.Parse(strings.ReplaceAll(href, "&amp;", "&"))
+		require.NoError(t, err)
+		assert.Equal(t, "zum", link.Query().Get("target_surface"))
+	})
+
 	t.Run("a query matching two words of one token returns one row", func(t *testing.T) {
 		_, err := pool.Exec(ctx, `UPDATE corpus_tokens SET canonical_lemma='zu' WHERE analysis_run_id=$1 AND surface='dem'`, runID)
 		require.NoError(t, err)
