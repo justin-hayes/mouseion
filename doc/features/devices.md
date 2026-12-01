@@ -525,6 +525,21 @@ file browser reaches Mouseion at the next of those. A book whose sidecar is
 missing or unreadable is skipped, as is a book listed twice, which is reported
 once. A reading history that cannot be read is skipped without an error.
 
+### The first run
+
+On the first successful connection for a server and username, the plugin queues
+the status of every EPUB in KOReader's reading history, whatever it is, and
+marks each report as a backfill. It reads one book's settings per scheduled
+tick, so a long reading history does not hold the reader, and records that the
+sweep is done, per server and username, only after the last book. The cache is
+filled as it goes, so a restarted plugin does not send the statuses again and
+the later sweeps report only changes; a new server address or username runs the
+first-run sweep again. The open Book's sidecar may still hold its previous
+status until KOReader flushes it, so the first run leaves that digest out just
+as the file-browser sweep does: the open Book's live status is reported by the
+ordinary triggers. Mouseion de-duplicates a backfilled report against a status
+it already holds.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes
