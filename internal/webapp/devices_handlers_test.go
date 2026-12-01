@@ -206,6 +206,12 @@ func TestDevicesPageShowsTheReadingFeedAddressAndKOReaderSteps(t *testing.T) {
 	require.Contains(t, page.Body.String(), "Reading feed")
 	require.Contains(t, page.Body.String(), `<code id="reading-feed-address">http://example.com/opds</code>`)
 	require.Contains(t, page.Body.String(), "OPDS catalog")
+	require.Contains(t, page.Body.String(), "the Books in Reading that have a file")
+	require.Contains(t, page.Body.String(), "Sync catalog")
+	require.Contains(t, page.Body.String(), "sync folder")
+	require.Contains(t, page.Body.String(), "max files")
+	require.Contains(t, page.Body.String(), "Force sync")
+	require.NotContains(t, page.Body.String(), "choose To Read or Read")
 }
 
 func TestDevicesPageShowsAnHTTPSReadingFeedAddressOverTLS(t *testing.T) {
