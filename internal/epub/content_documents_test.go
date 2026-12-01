@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -13,18 +12,27 @@ func TestContentDocumentsReadsTheSpineXHTML(t *testing.T) {
 	documents, err := ContentDocuments(fixtureDirectory(t, "testfixtures/epub3-main-text"))
 	require.NoError(t, err)
 	require.Len(t, documents, 4)
-	for _, name := range []string{
-		"OPS/Text/front.xhtml",
-		"OPS/Text/chapter-one.xhtml",
-		"OPS/Text/chapter-two.xhtml",
-		"OPS/Text/back/bibliography.xhtml",
-	} {
-		assert.Contains(t, documents, name)
-	}
-	chapter, err := os.ReadFile(filepath.Join("testfixtures", "epub3-main-text", "OPS", "Text", "chapter-one.xhtml"))
-	require.NoError(t, err)
-	assert.Equal(t, chapter, documents["OPS/Text/chapter-one.xhtml"], "the document bytes are returned unchanged")
-	assert.NotContains(t, documents, "OPS/Navigation/nav.xhtml", "the navigation document is not a content document")
+
+	t.Run("the spine's content documents are returned", func(t *testing.T) {
+		for _, name := range []string{
+			"OPS/Text/front.xhtml",
+			"OPS/Text/chapter-one.xhtml",
+			"OPS/Text/chapter-two.xhtml",
+			"OPS/Text/back/bibliography.xhtml",
+		} {
+			require.Contains(t, documents, name)
+		}
+	})
+
+	t.Run("the document bytes are returned unchanged", func(t *testing.T) {
+		chapter, err := os.ReadFile(filepath.Join("testfixtures", "epub3-main-text", "OPS", "Text", "chapter-one.xhtml"))
+		require.NoError(t, err)
+		require.Equal(t, chapter, documents["OPS/Text/chapter-one.xhtml"])
+	})
+
+	t.Run("the navigation document is not a content document", func(t *testing.T) {
+		require.NotContains(t, documents, "OPS/Navigation/nav.xhtml")
+	})
 }
 
 func TestContentDocumentsSkipsItemsExtractionDoesNotRead(t *testing.T) {
@@ -46,8 +54,17 @@ func TestContentDocumentsSkipsItemsExtractionDoesNotRead(t *testing.T) {
 	)
 	documents, err := ContentDocuments(data)
 	require.NoError(t, err)
-	require.Len(t, documents, 1)
-	assert.Contains(t, documents, "OPS/chapter.xhtml")
+
+	t.Run("only the linear item extraction reads is a content document", func(t *testing.T) {
+		require.Len(t, documents, 1)
+		require.Contains(t, documents, "OPS/chapter.xhtml")
+	})
+
+	t.Run("non-linear, navigation and image items are skipped", func(t *testing.T) {
+		require.NotContains(t, documents, "OPS/appendix.xhtml")
+		require.NotContains(t, documents, "OPS/nav.xhtml")
+		require.NotContains(t, documents, "OPS/cover.jpg")
+	})
 }
 
 func TestContentDocumentsIncludesDocumentWithoutText(t *testing.T) {
@@ -62,13 +79,20 @@ func TestContentDocumentsIncludesDocumentWithoutText(t *testing.T) {
 	)
 	documents, err := ContentDocuments(data)
 	require.NoError(t, err)
-	assert.Contains(t, documents, "OPS/empty.xhtml", "a document extraction reads but drops still needs matching bytes")
-	assert.Contains(t, documents, "OPS/full.xhtml")
+
+	t.Run("a document extraction reads but drops still needs matching bytes", func(t *testing.T) {
+		require.Contains(t, documents, "OPS/empty.xhtml")
+	})
+	t.Run("a document with readable text is included", func(t *testing.T) {
+		require.Contains(t, documents, "OPS/full.xhtml")
+	})
 }
 
 func TestContentDocumentsRejectsInvalidContainers(t *testing.T) {
-	_, err := ContentDocuments([]byte("not an EPUB"))
-	require.ErrorIs(t, err, ErrInvalidEPUB)
+	t.Run("a non-EPUB is rejected", func(t *testing.T) {
+		_, err := ContentDocuments([]byte("not an EPUB"))
+		require.ErrorIs(t, err, ErrInvalidEPUB)
+	})
 
 	validManifest := `<item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/>`
 	validSpine := `<itemref idref="chapter"/>`
@@ -106,7 +130,7 @@ func TestContentDocumentsRejectsInvalidContainers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := ContentDocuments(tt.data)
 			require.ErrorIs(t, err, ErrInvalidEPUB)
-			assert.Contains(t, err.Error(), tt.want)
+			require.Contains(t, err.Error(), tt.want)
 		})
 	}
 }

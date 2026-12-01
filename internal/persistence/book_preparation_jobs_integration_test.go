@@ -565,10 +565,8 @@ func insertFailedAnalysisJob(t *testing.T, ctx context.Context, pool *pgxpool.Po
 
 // seedJoinedLibraryFile seeds the durable facts an Unchanged Library file join
 // leaves (ADR 0149): the Book's published analysis names its current content
-// revision, its current Library file names that same revision, and the file
-// became current at becameCurrentAt. It returns the Book and when the revision
-// was created, so a test can place the acquisition job around both times.
-func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationFailureFixture, title string, becameCurrentAt time.Time) (bookID string, revisionCreatedAt time.Time) {
+// revision, and its current Library file names that same revision.
+func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationFailureFixture, title string) (bookID string) {
 	t.Helper()
 	book, err := f.store.CreateBook(ctx, domain.Book{
 		OwnerID: f.owner, Title: title,
@@ -589,8 +587,8 @@ func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationF
 	require.NoError(t, err)
 	var snapshotID string
 	require.NoError(t, f.pool.QueryRow(ctx,
-		`SELECT current_snapshot_id::text, created_at FROM source_materials WHERE owner_id=$1 AND id=$2`,
-		f.owner, source.ID).Scan(&snapshotID, &revisionCreatedAt))
+		`SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`,
+		f.owner, source.ID).Scan(&snapshotID))
 	var runID, corpusID string
 	require.NoError(t, f.pool.QueryRow(ctx, `
 		INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,
@@ -616,34 +614,38 @@ func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationF
 	require.NoError(t, err)
 	_, err = f.pool.Exec(ctx, `
 		INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id, became_current_at)
-		VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, $7)`,
-		f.owner, book.ID, strings.Repeat("a", 64), strings.Repeat("b", 32), library.ID, source.ContentRevisionID, becameCurrentAt)
+		VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, now())`,
+		f.owner, book.ID, strings.Repeat("a", 64), strings.Repeat("b", 32), library.ID, source.ContentRevisionID)
 	require.NoError(t, err)
-	return book.ID, revisionCreatedAt
+	return book.ID
 }
 
-// TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile derives the
-// acquisition result line from the join's durable facts: a completed
-// preparation whose current Library file named a revision that existed before it
-// and became current while it ran reports the unchanged text; every other
-// preparation reports nothing.
-func TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile(t *testing.T) {
+// setPreparationRiverJobOutput records a result on a preparation job the way
+// River stores recorded output.
+func setPreparationRiverJobOutput(t *testing.T, ctx context.Context, pool *pgxpool.Pool, jobID int64, output domain.EPUBAcquisitionOutput) {
+	t.Helper()
+	encoded, err := json.Marshal(output)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE river_job SET metadata = jsonb_set(metadata, '{output}', $2::jsonb) WHERE id=$1`, jobID, encoded)
+	require.NoError(t, err)
+}
+
+// TestListBookPreparationJobsAttributesAJoinToItsJob proves the result line
+// belongs to the job that performed the join. An earlier completed preparation
+// that left the same file current reports nothing, and neither does a job that
+// has not completed.
+func TestListBookPreparationJobsAttributesAJoinToItsJob(t *testing.T) {
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 
-	joinedBook, joinedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Joined book", time.Now().UTC().Add(2*time.Minute))
-	joinedJobAt := joinedRevisionAt.Add(time.Minute)
-	joinedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, joinedBook,
-		nil, "completed", joinedJobAt)
-	importedBook, importedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Imported book", time.Now().UTC())
-	importedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, importedBook,
-		nil, "completed", importedRevisionAt.Add(-time.Hour))
-	skippedBook, skippedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Skipped book", time.Now().UTC())
-	skippedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, skippedBook,
-		nil, "completed", skippedRevisionAt.Add(time.Minute))
-	runningBook, runningRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Running book", time.Now().UTC())
-	runningJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, runningBook,
-		nil, "running", runningRevisionAt.Add(time.Minute))
+	bookID := seedJoinedLibraryFile(t, ctx, f, "Joined book")
+	earlierJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, bookID,
+		nil, "completed", time.Now().UTC().Add(-time.Hour))
+	joinedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, bookID,
+		nil, "completed", time.Now().UTC())
+	setPreparationRiverJobOutput(t, ctx, f.pool, joinedJobID, domain.EPUBAcquisitionOutput{TextUnchanged: true})
+	runningJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, bookID,
+		nil, "running", time.Now().UTC())
 
 	jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
 	require.NoError(t, err)
@@ -651,12 +653,14 @@ func TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile(t *testing.T)
 	for _, job := range jobs {
 		byJob[job.JobID] = job
 	}
-	assert.True(t, byJob[joinedJobID].TextUnchanged,
-		"the joined file's revision existed before the completed preparation and became current during it")
-	assert.False(t, byJob[importedJobID].TextUnchanged,
-		"the preparation created the revision its file names")
-	assert.False(t, byJob[skippedJobID].TextUnchanged,
-		"a preparation that promoted nothing reports no result")
-	assert.False(t, byJob[runningJobID].TextUnchanged,
-		"a preparation that has not completed reports no result")
+
+	t.Run("the completed job that joined reports the unchanged text", func(t *testing.T) {
+		require.True(t, byJob[joinedJobID].TextUnchanged)
+	})
+	t.Run("an earlier completed preparation is not credited with a later join", func(t *testing.T) {
+		require.False(t, byJob[earlierJobID].TextUnchanged)
+	})
+	t.Run("a preparation that has not completed reports no result", func(t *testing.T) {
+		require.False(t, byJob[runningJobID].TextUnchanged)
+	})
 }

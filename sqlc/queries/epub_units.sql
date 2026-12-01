@@ -23,6 +23,23 @@ FROM source_materials
 WHERE owner_id = $1 AND id = $2
 FOR UPDATE;
 
+-- name: GetSettledBookSourceForUpdate :one
+-- The Book's evidence source, locked, with the view's analysis signals. A
+-- source that is not the Book's evidence source, or is no longer linked to the
+-- Book, matches no row. Reusing the view keeps a join's re-check on the same
+-- evidence as the Book detail that chose to compare.
+SELECT e.source_id,
+       e.source_media_type,
+       e.source_content_revision_id,
+       e.source_content_snapshot_id,
+       e.analysis_status,
+       e.analysis_state,
+       e.analysis_run_id
+FROM source_materials s
+JOIN my_books_evidence e ON e.source_id = s.id::text AND e.book_owner_id = s.owner_id::text
+WHERE s.owner_id = $1 AND s.id = $2 AND s.book_id = sqlc.arg('book')::uuid
+FOR UPDATE OF s;
+
 -- name: GetSourceContentRevisionByDigest :one
 SELECT revision_id::text
 FROM source_content_revisions

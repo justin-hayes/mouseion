@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -353,28 +354,34 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 	return jobs, nil
 }
 
+// RecordEPUBAcquisitionOutput writes an acquisition job's result to its River
+// job metadata, the key river.RecordOutput uses. Writing it eagerly, from the
+// join's own job, is what lets /jobs attribute the result to that job rather
+// than infer it from when a file became current (ADR 0149).
+func (s *PostgresStore) RecordEPUBAcquisitionOutput(ctx context.Context, jobID int64, output domain.EPUBAcquisitionOutput) error {
+	encoded, err := json.Marshal(output)
+	if err != nil {
+		return fmt.Errorf("encode EPUB acquisition output: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE river_job SET metadata = jsonb_set(metadata, '{output}', $2::jsonb) WHERE id = $1 AND kind = 'epub_acquisition'`, jobID, encoded); err != nil {
+		return fmt.Errorf("record EPUB acquisition output: %w", err)
+	}
+	return nil
+}
+
 // attachTextUnchanged reports, on an acquisition row that completed, that its
-// file was an Unchanged Library file and the published analysis stayed (ADR
-// 0149). A join leaves the Book's current Library file naming a revision that
-// existed before the job ran and becoming current while that job ran, with the
-// published analysis naming the same revision. A preparation that imported new
-// bytes names a revision the job created, and one that prepared nothing
-// promoted nothing, so neither reports a result. The flag is evidence read at
-// page time, not stored on the job.
+// file joined the Book's published revision and the analysis stayed (ADR 0149).
+// The acquisition records that result as the River job's output, so the line
+// belongs to the job that performed the join, not to whichever later job
+// happened to leave the same file current. The flag is evidence read at page
+// time, not stored on the job.
 func (s *PostgresStore) attachTextUnchanged(ctx context.Context, owner string, jobs []domain.BookPreparationJob) error {
 	rows, err := s.pool.Query(ctx, `
 		SELECT job.id
 		FROM river_job job
-		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'
-		JOIN library_files file ON file.owner_id = book.owner_id AND file.book_id = book.id AND file.state = 'current'
-		JOIN source_content_revisions revision ON revision.owner_id = file.owner_id AND revision.revision_id = file.content_revision_id
-		JOIN current_analysis_identity published ON published.owner_id = file.owner_id
-		                                       AND published.book_id = file.book_id
-		                                       AND published.content_revision_id = revision.revision_id
 		WHERE job.kind = 'epub_acquisition' AND job.args->>'owner_id' = $1::text
 		  AND job.state = 'completed'
-		  AND revision.created_at < job.created_at
-		  AND COALESCE(file.became_current_at, file.received_at) >= job.created_at`, owner)
+		  AND job.metadata->'output'->>'text_unchanged' = 'true'`, owner)
 	if err != nil {
 		return fmt.Errorf("list unchanged Library files: %w", err)
 	}

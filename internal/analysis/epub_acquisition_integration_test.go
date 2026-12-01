@@ -13,6 +13,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,6 +52,12 @@ func (f untouchedLibraryFiles) CompleteLibraryFile(context.Context, string, stri
 	return "", nil
 }
 
+func (f untouchedLibraryFiles) JoinUnchangedLibraryFile(context.Context, string, string, string, string, domain.LibraryFile) (bool, string, error) {
+	f.t.Helper()
+	f.t.Fatal("a skipped Book must not be joined")
+	return false, "", nil
+}
+
 type acquisitionWorkerHarness struct {
 	store    *persistence.PostgresStore
 	pool     *pgxpool.Pool
@@ -85,7 +92,8 @@ func (h *acquisitionWorkerHarness) worker(files LibraryFiles) *EPUBAcquisitionWo
 func (h *acquisitionWorkerHarness) work(t *testing.T, worker *EPUBAcquisitionWorker, bookID string) error {
 	t.Helper()
 	return worker.Work(context.Background(), &river.Job[EPUBAcquisitionArgs]{
-		Args: EPUBAcquisitionArgs{OwnerID: h.owner.ID, BookID: bookID},
+		JobRow: &rivertype.JobRow{},
+		Args:   EPUBAcquisitionArgs{OwnerID: h.owner.ID, BookID: bookID},
 	})
 }
 
