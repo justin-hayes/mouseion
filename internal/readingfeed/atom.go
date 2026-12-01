@@ -76,6 +76,9 @@ func bookEntry(b domain.ReadingFeedBook) entry {
 		ID: "urn:uuid:" + b.ID, Title: b.Title, Updated: formatTime(b.UpdatedAt), Language: b.Language,
 		Links: []link{{Rel: opds.AcquisitionRel, Href: fileHref(b.ID), Type: epubType, Length: strconv.FormatInt(b.Size, 10)}},
 	}
+	if b.Status != "" {
+		e.Content = &text{Type: "text", Value: b.Status}
+	}
 	if b.HasCover {
 		e.Links = append(e.Links,
 			link{Rel: opds.CoverImageRel, Href: coverHref(b.ID)},

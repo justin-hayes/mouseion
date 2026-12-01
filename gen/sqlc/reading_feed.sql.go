@@ -119,6 +119,10 @@ SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
        COALESCE(b.language_tag, '')::text AS language_tag,
        GREATEST(COALESCE(m.activated_at, m.created_at), lf.received_at)::timestamptz AS joined_at,
        lf.size_bytes,
+       (CASE WHEN EXISTS (SELECT 1 FROM primary_goals pg WHERE pg.owner_id = b.owner_id AND pg.book_id = b.id)
+             THEN 'Currently reading'
+             WHEN d.disposition = 'to_read' THEN 'To Read'
+             ELSE 'Read' END)::text AS status,
        (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
   FROM books b
   JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
@@ -147,6 +151,7 @@ type ListReadingFeedBooksRow struct {
 	LanguageTag string
 	JoinedAt    time.Time
 	SizeBytes   int64
+	Status      string
 	HasCover    bool
 }
 
@@ -155,7 +160,9 @@ type ListReadingFeedBooksRow struct {
 // A Book joins the feed when the later of its membership activation (its
 // creation when it was never activated) and its current file's receipt
 // happened. Classical Books (those with a reading unit) and Books with no
-// disposition are left out.
+// disposition are left out. status is Currently reading when the Book is a
+// Current reading in any language, else To Read when its disposition is To
+// Read, else Read; it orders nothing.
 func (q *Queries) ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error) {
 	rows, err := q.db.Query(ctx, listReadingFeedBooks, arg.Owner, arg.Offset, arg.Limit)
 	if err != nil {
@@ -172,6 +179,7 @@ func (q *Queries) ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedB
 			&i.LanguageTag,
 			&i.JoinedAt,
 			&i.SizeBytes,
+			&i.Status,
 			&i.HasCover,
 		); err != nil {
 			return nil, err
