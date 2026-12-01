@@ -198,6 +198,21 @@ WITH candidates AS MATERIALIZED (
      AND ((sqlc.arg('form_on_key')::boolean AND t.search_key = sqlc.arg('term')::text)
        OR (NOT sqlc.arg('form_on_key')::boolean
            AND translate(lower(t.surface), 'ς', 'σ') = sqlc.arg('term')::text))
+  UNION ALL
+  -- A Multiword token's written form (zum) is no word's surface: its words
+  -- (zu, dem) carry their own. A written-form query starts at the token's
+  -- first word, which shares the written token's span. Dedicated-profile
+  -- languages have no Multiword tokens, and their stored search key is
+  -- word-level.
+  SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
+         t.canonical_lemma, t.start_offset, t.end_offset
+    FROM corpus_multiword_tokens m
+    JOIN corpus_tokens t ON t.owner_id = m.owner_id AND t.analysis_run_id = m.analysis_run_id
+      AND t.corpus_id = m.corpus_id AND t.sentence_ordinal = m.sentence_ordinal
+      AND t.token_ordinal = m.first_word_ordinal
+   WHERE sqlc.arg('match')::text = 'form' AND NOT sqlc.arg('form_on_key')::boolean
+     AND m.owner_id = sqlc.arg('owner')::uuid AND t.language = sqlc.arg('language')::text
+     AND translate(lower(m.written_form), 'ς', 'σ') = sqlc.arg('term')::text
 ),
 located AS MATERIALIZED (
   SELECT c.*, s.unit_id
@@ -221,13 +236,17 @@ current AS MATERIALIZED (
     JOIN eligible e ON e.owner_id = l.owner_id
       AND e.analysis_run_id = l.analysis_run_id AND e.corpus_id = l.corpus_id
 ),
-ranked AS MATERIALIZED (
+matched AS MATERIALIZED (
   SELECT c.analysis_run_id, c.corpus_id, c.sentence_ordinal, c.token_ordinal,
          c.book_id, c.source_material_id, c.snapshot_id, c.book_title,
          c.unit_id, u.unit_order,
          d.canonical_lemma AS decision_lemma, d.excluded AS decision_excluded,
-         -- Computed over the whole matched set, before paging.
-         COALESCE(bool_or(c.book_id::text = sqlc.arg('priority_book')::text) OVER (), false) AS priority_matched
+         -- A written token holding several matching words is one match: its
+         -- words rank by ordinal and only the first stays (#3051).
+         row_number() OVER (
+           PARTITION BY c.analysis_run_id, c.sentence_ordinal,
+                        COALESCE(m.first_word_ordinal, c.token_ordinal)
+           ORDER BY c.token_ordinal) AS word_rank
     FROM current c
     JOIN source_material_units u ON u.owner_id = c.owner_id
       AND u.source_material_id = c.source_material_id
@@ -236,12 +255,25 @@ ranked AS MATERIALIZED (
       AND d.book_id = c.book_id AND d.corpus_id = c.corpus_id
       AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = c.unit_id
       AND d.start_offset = c.start_offset AND d.end_offset = c.end_offset
+    LEFT JOIN corpus_multiword_tokens m ON m.owner_id = c.owner_id
+      AND m.analysis_run_id = c.analysis_run_id AND m.corpus_id = c.corpus_id
+      AND m.sentence_ordinal = c.sentence_ordinal
+      AND c.token_ordinal BETWEEN m.first_word_ordinal AND m.last_word_ordinal
    WHERE NOT COALESCE(d.excluded, false)
      AND (sqlc.arg('match')::text <> 'lemma'
        OR COALESCE(d.canonical_lemma, c.canonical_lemma) = sqlc.arg('term')::text)
-   ORDER BY (c.book_id::text = sqlc.arg('priority_book')::text) DESC,
-            lower(c.book_title), c.book_title, c.book_id::text,
-            u.unit_order, c.sentence_ordinal, c.token_ordinal
+),
+ranked AS MATERIALIZED (
+  SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
+         x.book_id, x.source_material_id, x.snapshot_id, x.book_title,
+         x.unit_id, x.unit_order, x.decision_lemma, x.decision_excluded,
+         -- Computed over the whole matched set, before paging.
+         COALESCE(bool_or(x.book_id::text = sqlc.arg('priority_book')::text) OVER (), false) AS priority_matched
+    FROM matched x
+   WHERE x.word_rank = 1
+   ORDER BY (x.book_id::text = sqlc.arg('priority_book')::text) DESC,
+            lower(x.book_title), x.book_title, x.book_id::text,
+            x.unit_order, x.sentence_ordinal, x.token_ordinal
    -- The caller starts one row early on later pages and reads one row past
    -- the page: the first row decides "continued", the last decides "next".
    LIMIT 27 OFFSET sqlc.arg('offset')::bigint
