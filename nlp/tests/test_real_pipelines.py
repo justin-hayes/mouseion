@@ -97,16 +97,13 @@ def test_greek_lemma_classifier_pronoun_with_sym_tagged_dash_does_not_fail() -> 
     assert all(token.canonical_lemma for token in tokens)
 
 
-# Each sentence holds one contraction that Stanza's mwt expands into several
-# words. German and Italian configure no mwt processor until #3054, so their
-# cases may not yet expand.
-_needs_mwt = pytest.mark.xfail(strict=False, reason="de and it get the mwt processor in #3054")
+# Each sentence holds one contraction that Stanza's mwt expands into several words.
 
 
 @pytest.mark.parametrize(
     ("language", "sentence", "written_form", "words"),
     [
-        pytest.param("de", "Er geht zum Haus.", "zum", ["zu", "dem"], marks=_needs_mwt),
+        ("de", "Er geht zum Haus.", "zum", ["zu", "dem"]),
         pytest.param(
             "it", "Voglio dirglielo.", "dirglielo", ["dir", "glie", "lo"], marks=_needs_mwt
         ),

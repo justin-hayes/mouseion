@@ -281,6 +281,7 @@ func sentenceStudyMultiwordGroups(study domain.SentenceStudy, source sentenceStu
 		}
 		for _, index := range members {
 			alignments[index].grouped = true
+			alignments[index].safe = false
 		}
 		groups = append(groups, sentenceStudyGroup{start: multiword.StartOffset, end: multiword.EndOffset, text: multiword.WrittenForm, members: members})
 	}
