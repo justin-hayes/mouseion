@@ -39,12 +39,17 @@ func bookStatusObservedAt(t *testing.T) time.Time {
 	return at
 }
 
-// completeBookStatus is one Finished report of the scenario digest.
-func completeBookStatus(statusDate string, observedAt time.Time, backfill bool) domain.BookStatusReport {
+// bookStatusReport is one report of the scenario digest.
+func bookStatusReport(status domain.BookStatus, statusDate string, observedAt time.Time, backfill bool) domain.BookStatusReport {
 	return domain.BookStatusReport{
-		Digest: kosyncDigest, Status: domain.BookStatusComplete, StatusDate: statusDate,
+		Digest: kosyncDigest, Status: status, StatusDate: statusDate,
 		ObservedAt: observedAt, Backfill: backfill,
 	}
+}
+
+// completeBookStatus is one Finished report of the scenario digest.
+func completeBookStatus(statusDate string, observedAt time.Time, backfill bool) domain.BookStatusReport {
+	return bookStatusReport(domain.BookStatusComplete, statusDate, observedAt, backfill)
 }
 
 // bookStatusBatch is one batch naming the scenario digest and carrying the
@@ -128,6 +133,11 @@ func bookStatusScenarios() []Scenario {
 			resent := recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, later, false)), later)
 			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, resent, "a resend with a new observed time is a new report")
 			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "an unchanged status records no second completion")
+
+			edited := observed.Add(2 * time.Hour)
+			reported := recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus("2026-01-16", edited, false)), edited)
+			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, reported, "an edited sidecar date is still the same Finished status")
+			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "a second Finished report records nothing while the latest was Finished")
 		},
 	}, {
 		Name: "a Finished Book status for a Book not in Reading is unaffected",
@@ -171,10 +181,15 @@ func bookStatusScenarios() []Scenario {
 			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
 
 			require.NoError(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionToRead))
+			// A reread turns the status back to reading before it is finished
+			// again; the reading report in between is what makes the new
+			// Finished report a second completion rather than a resend.
+			reading := observed.AddDate(0, 0, 29)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-02-13", reading, false)), reading)
 			reread := observed.AddDate(0, 0, 30)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus("2026-02-14", reread, false)), reread)
 
-			assert.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount, "a reread finished on another day is a second completion")
+			assert.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount, "a reread finished after reading again is a second completion")
 		},
 	}, {
 		Name: "a Device completion leaves Study candidates and Boosts unchanged",

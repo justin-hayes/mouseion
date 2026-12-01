@@ -24,11 +24,10 @@ import (
 // A live Finished report for a digest linked to a Book in Reading records a
 // Reading completion with the effects Finish has today: the disposition becomes
 // Inbox and the Book's Current reading role ends. It records nothing when the
-// Device's latest report for the digest was already Finished on the same status
-// date, so a re-sent status records nothing. A Book reread and finished on
-// another day is a second report and so a second completion. A backfill report,
-// an unlinked digest and a Book outside Reading record nothing (later tickets
-// apply those).
+// Device's latest report for the digest was already Finished, so a re-sent
+// status records nothing. A Book whose status goes back to reading and is
+// finished again records a second completion. A backfill report, an unlinked
+// digest and a Book outside Reading record nothing (later tickets apply those).
 func (s *PostgresStore) RecordBookStatuses(ctx context.Context, ownerID, deviceID string, batch domain.BookStatusBatch, at time.Time) (receipt domain.BookStatusReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -88,7 +87,7 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 
 // recordDeviceCompletion applies a live Finished report to the Book its digest
 // is linked to, when that Book is in Reading and the Device has not already
-// reported this status date as Finished.
+// reported Finished as its latest status.
 func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate time.Time) error {
 	book, err := q.GetBookInReadingForDocument(ctx, sqlcgen.GetBookInReadingForDocumentParams{Owner: ownerID, Document: report.Digest})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -97,9 +96,13 @@ func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, de
 	if err != nil {
 		return err
 	}
-	alreadyComplete, err := q.DeviceReportedBookCompleteOn(ctx, sqlcgen.DeviceReportedBookCompleteOnParams{
-		Owner: ownerID, Device: deviceID, Document: report.Digest,
-		StatusDate: pgtype.Date{Time: statusDate, Valid: true}, ObservedAt: report.ObservedAt,
+	if book.Language == "" {
+		// A Book in Reading without a Book language has no study language to
+		// record a completion in.
+		return nil
+	}
+	alreadyComplete, err := q.DeviceReportedBookCompleteBefore(ctx, sqlcgen.DeviceReportedBookCompleteBeforeParams{
+		Owner: ownerID, Device: deviceID, Document: report.Digest, ObservedAt: report.ObservedAt,
 	})
 	if err != nil {
 		return err

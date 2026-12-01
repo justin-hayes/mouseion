@@ -520,9 +520,9 @@ A live (not backfill) `complete` report for a digest linked to a Book in Reading
 records a Reading completion for that Book in the same transaction: the Book
 becomes Read, and if it holds the Current reading role in its language, the role
 ends. It records nothing when the Device's latest report for the digest was
-already Finished on the same status date, so a status the plugin resends records
-no second completion; a Book reread and finished on another day is a second
-report and so a second completion.
+already Finished, so a status the plugin resends, even with a new observed time
+or an edited sidecar date, records no second completion. A Book whose status
+goes back to reading and is then finished again records a second completion.
 
 The completion is dated `observed_at` when that is within one day of the status
 date, since the status date carries no time zone; otherwise it is dated noon UTC

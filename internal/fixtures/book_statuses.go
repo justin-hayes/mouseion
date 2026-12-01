@@ -35,8 +35,8 @@ func (s *Store) nextBookStatusReportID() string {
 //
 // A live Finished report for a digest linked to a Book in Reading records a
 // Reading completion with the effects Finish has today, unless the Device's
-// latest report for the digest was already Finished on the same status date.
-// A Book reread and finished on another day is a second completion. A backfill
+// latest report for the digest was already Finished. A Book whose status goes
+// back to reading and is finished again records a second completion. A backfill
 // report, an unlinked digest and a Book outside Reading record nothing.
 func (s *Store) RecordBookStatuses(_ context.Context, owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error) {
 	s.mu.Lock()
@@ -111,7 +111,7 @@ func (s *Store) applyBookStatusCompletionLocked(report fixtureBookStatusReport) 
 		return
 	}
 	if previous, ok := s.previousBookStatusLocked(report.owner, report.deviceID, report.digest, report.observedAt); ok &&
-		previous.status == domain.BookStatusComplete && previous.statusDate.Equal(report.statusDate) {
+		previous.status == domain.BookStatusComplete {
 		return
 	}
 	language := normalizeFixtureLanguage(book.Book.LanguageTag)

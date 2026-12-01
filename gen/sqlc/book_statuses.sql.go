@@ -12,21 +12,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const deviceReportedBookCompleteOn = `-- name: DeviceReportedBookCompleteOn :one
+const deviceReportedBookCompleteBefore = `-- name: DeviceReportedBookCompleteBefore :one
 SELECT COALESCE((
-    SELECT r.status = 'complete' AND r.status_date = $1::date
+    SELECT r.status = 'complete'
       FROM book_status_reports r
-     WHERE r.owner_id = $2::uuid
-       AND r.device_id = $3::uuid
-       AND r.document_digest = $4
-       AND r.observed_at < $5::timestamptz
+     WHERE r.owner_id = $1::uuid
+       AND r.device_id = $2::uuid
+       AND r.document_digest = $3
+       AND r.observed_at < $4::timestamptz
      ORDER BY r.observed_at DESC
      LIMIT 1
 ), false)::boolean
 `
 
-type DeviceReportedBookCompleteOnParams struct {
-	StatusDate pgtype.Date
+type DeviceReportedBookCompleteBeforeParams struct {
 	Owner      string
 	Device     string
 	Document   string
@@ -34,13 +33,11 @@ type DeviceReportedBookCompleteOnParams struct {
 }
 
 // Whether the Device's latest report for the digest before observed_at was
-// Finished on the same status date. The status date is the day KOReader last
-// changed the status, so an unchanged status resent with a new observed time
-// records no second completion, while a Book reread and finished on another day
-// does.
-func (q *Queries) DeviceReportedBookCompleteOn(ctx context.Context, arg DeviceReportedBookCompleteOnParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deviceReportedBookCompleteOn,
-		arg.StatusDate,
+// Finished. The status date is not consulted: a status the plugin sends again,
+// even with a new observed time or an edited sidecar date, is not a second
+// completion.
+func (q *Queries) DeviceReportedBookCompleteBefore(ctx context.Context, arg DeviceReportedBookCompleteBeforeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deviceReportedBookCompleteBefore,
 		arg.Owner,
 		arg.Device,
 		arg.Document,

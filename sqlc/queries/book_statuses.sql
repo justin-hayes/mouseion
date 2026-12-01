@@ -22,14 +22,13 @@ SELECT id::text
    AND status_date = sqlc.arg('status_date')::date
    AND observed_at = sqlc.arg('observed_at')::timestamptz;
 
--- name: DeviceReportedBookCompleteOn :one
+-- name: DeviceReportedBookCompleteBefore :one
 -- Whether the Device's latest report for the digest before observed_at was
--- Finished on the same status date. The status date is the day KOReader last
--- changed the status, so an unchanged status resent with a new observed time
--- records no second completion, while a Book reread and finished on another day
--- does.
+-- Finished. The status date is not consulted: a status the plugin sends again,
+-- even with a new observed time or an edited sidecar date, is not a second
+-- completion.
 SELECT COALESCE((
-    SELECT r.status = 'complete' AND r.status_date = sqlc.arg('status_date')::date
+    SELECT r.status = 'complete'
       FROM book_status_reports r
      WHERE r.owner_id = sqlc.arg('owner')::uuid
        AND r.device_id = sqlc.arg('device')::uuid

@@ -179,11 +179,10 @@ type Querier interface {
 	DeleteUnreviewedStudyProgress(ctx context.Context, arg DeleteUnreviewedStudyProgressParams) (int64, error)
 	DeleteUserSessions(ctx context.Context, userID string) error
 	// Whether the Device's latest report for the digest before observed_at was
-	// Finished on the same status date. The status date is the day KOReader last
-	// changed the status, so an unchanged status resent with a new observed time
-	// records no second completion, while a Book reread and finished on another day
-	// does.
-	DeviceReportedBookCompleteOn(ctx context.Context, arg DeviceReportedBookCompleteOnParams) (bool, error)
+	// Finished. The status date is not consulted: a status the plugin sends again,
+	// even with a new observed time or an edited sidecar date, is not a second
+	// completion.
+	DeviceReportedBookCompleteBefore(ctx context.Context, arg DeviceReportedBookCompleteBeforeParams) (bool, error)
 	// The owner's Devices that sent Page visits in the window but no Read span in
 	// it: a plugin older than the one that records spans, so the Devices page asks
 	// for an update (ADR 0152). Measured by when the server received each send, so
