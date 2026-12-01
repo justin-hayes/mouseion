@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
@@ -18,6 +20,7 @@ const exportTokensQuery = /* #nosec G101 -- SQL text, not a credential */ `
 SELECT s.unit_id, s.sentence_ordinal, s.sentence_text, s.start_offset, s.end_offset,
        t.token_ordinal, t.surface, t.raw_lemma, t.canonical_lemma, t.upos, t.morphology,
        t.dependency, t.head, COALESCE(t.head_unprinted_node, ''), t.start_offset, t.end_offset,
+       t.headword, t.lexical_discriminator,
        COALESCE(d.canonical_lemma, ''), COALESCE(d.excluded, false)
 FROM corpus_sentences s
 JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.corpus_id = s.corpus_id
@@ -53,7 +56,11 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	}); err != nil {
 		return err
 	}
-	var group sentenceGroup
+	nodes, err := s.exportUnprintedNodes(ctx, owner, header.AnalysisRunID)
+	if err != nil {
+		return err
+	}
+	group := sentenceGroup{nodes: nodes}
 	for rows.Next() {
 		sentence, token, err := scanExportRow(rows)
 		if err != nil {
@@ -77,6 +84,7 @@ func scanExportRow(rows pgx.Rows) (domain.AnalysisExportSentence, domain.Analysi
 	if err := rows.Scan(&sentence.UnitID, &sentence.Ordinal, &sentence.Text, &sentence.StartOffset, &sentence.EndOffset,
 		&token.Ordinal, &token.Surface, &token.RawLemma, &token.CanonicalLemma, &token.UPOS, &morphology,
 		&token.Dependency, &token.Head, &token.HeadUnprintedNode, &token.StartOffset, &token.EndOffset,
+		&token.Headword, &token.LexicalDiscriminator,
 		&token.CorrectedLemma, &token.Excluded); err != nil {
 		return sentence, token, fmt.Errorf("scan published analysis: %w", err)
 	}
@@ -86,11 +94,51 @@ func scanExportRow(rows pgx.Rows) (domain.AnalysisExportSentence, domain.Analysi
 	return sentence, token, nil
 }
 
+// exportUnprintedNodes reads the run's unprinted syntax nodes by sentence
+// ordinal, each sentence's nodes in source order. Only an elliptical sentence
+// of a native_agdt run has any, so the set is small beside the tokens.
+func (s *PostgresStore) exportUnprintedNodes(ctx context.Context, owner, runID string) (map[int64][]domain.AnalysisExportNode, error) {
+	rows, err := sqlcgen.New(s.pool).ListConstructionUnprintedNodes(ctx, sqlcgen.ListConstructionUnprintedNodesParams{Owner: owner, AnalysisRun: runID})
+	if err != nil {
+		return nil, fmt.Errorf("read unprinted syntax nodes: %w", err)
+	}
+	nodes := map[int64][]domain.AnalysisExportNode{}
+	for _, row := range rows {
+		node := domain.AnalysisExportNode{SourceID: row.SourceID, Dependency: row.Dependency, HeadNode: row.HeadUnprintedNode}
+		if row.HeadTokenOrdinal.Valid {
+			ordinal := row.HeadTokenOrdinal.Int64
+			node.HeadToken = &ordinal
+		}
+		nodes[row.SentenceOrdinal] = append(nodes[row.SentenceOrdinal], node)
+	}
+	for _, sentence := range nodes {
+		sort.SliceStable(sentence, func(i, j int) bool { return sourceIDBefore(sentence[i].SourceID, sentence[j].SourceID) })
+	}
+	return nodes, nil
+}
+
+// sourceIDBefore orders source IDs numerically, so 10 follows 9; an ID that is
+// not a number follows every number.
+func sourceIDBefore(a, b string) bool {
+	x, errA := strconv.Atoi(a)
+	y, errB := strconv.Atoi(b)
+	switch {
+	case errA == nil && errB == nil:
+		return x < y
+	case errA == nil:
+		return true
+	case errB == nil:
+		return false
+	}
+	return a < b
+}
+
 // sentenceGroup collects the token rows of one sentence and hands the finished
 // sentence to the sink when the next one starts.
 type sentenceGroup struct {
 	current domain.AnalysisExportSentence
 	open    bool
+	nodes   map[int64][]domain.AnalysisExportNode
 }
 
 func (g *sentenceGroup) add(sentence domain.AnalysisExportSentence, token domain.AnalysisExportToken, sink domain.AnalysisExportSink) error {
@@ -99,6 +147,7 @@ func (g *sentenceGroup) add(sentence domain.AnalysisExportSentence, token domain
 			return err
 		}
 		g.current, g.open = sentence, true
+		g.current.UnprintedNodes = g.nodes[sentence.Ordinal]
 	}
 	g.current.Tokens = append(g.current.Tokens, token)
 	return nil

@@ -78,19 +78,29 @@ var (
 // ParseCoNLLU parses a CoNLL-U file and fails the test on any breach of the
 // format rules: ten tab-separated columns on every token line, word IDs
 // counting 1..n, a range line followed by exactly the words it spans, empty
-// nodes numbered k=1.. after the word they follow, and every word's HEAD being
-// 0 or the ID of a word in its sentence. A later ticket that writes more of the
-// format extends the checks here.
+// nodes numbered k=1.. after the word they follow with "_" for HEAD and DEPREL
+// and a DEPS of their own, every DEPS entry naming 0 or the ID of a word or
+// empty node in its sentence, and every word's HEAD being 0 or the ID of a word
+// in its sentence. A file's "# syntax" header decides the rest: an absent run
+// writes "_" for every HEAD and DEPREL, and a ud run's relations match the
+// Universal Dependencies pattern. A native_agdt run's relations are the
+// source's own and are not checked, because the header names the scheme.
 func ParseCoNLLU(t *testing.T, text string) CoNLLUDocument {
 	t.Helper()
 	require.True(t, strings.HasSuffix(text, "\n"), "a CoNLL-U file ends with a newline")
 	var document CoNLLUDocument
 	var sentence CoNLLUSentence
+	syntax := ""
 	flush := func() {
 		if len(sentence.Lines) == 0 {
 			return
 		}
-		checkCoNLLUSentence(t, sentence)
+		if len(document.Sentences) == 0 {
+			var ok bool
+			syntax, ok = sentence.Comment("syntax")
+			require.True(t, ok, "the file header names the syntax scheme")
+		}
+		checkCoNLLUSentence(t, sentence, syntax)
 		document.Sentences = append(document.Sentences, sentence)
 		sentence = CoNLLUSentence{}
 	}
@@ -145,8 +155,19 @@ func parseCoNLLULine(t *testing.T, number int, row string) CoNLLULine {
 	return line
 }
 
-func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence) {
+var (
+	conlluUDRelation = regexp.MustCompile(`^[a-z]+(:[a-z]+)?$`)
+	conlluDepsEntry  = regexp.MustCompile(`^([0-9]+(?:\.[1-9][0-9]*)?):(.+)$`)
+)
+
+func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence, syntax string) {
 	t.Helper()
+	ids := map[string]bool{"0": true}
+	for _, line := range sentence.Lines {
+		if line.Kind != CoNLLURange {
+			ids[line.ID] = true
+		}
+	}
 	words := 0
 	rangeEnd := 0
 	emptyAfter := 0
@@ -170,6 +191,12 @@ func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence) {
 			require.Equal(t, words, after, "an empty node follows its word: %s", line.ID)
 			emptyAfter++
 			require.Equal(t, emptyAfter, index, "empty nodes count 1..k: %s", line.ID)
+			require.Equal(t, -1, line.Head, "empty node %s has no HEAD", line.ID)
+			require.Equal(t, "_", line.DepRel, "empty node %s has no DEPREL", line.ID)
+			require.NotEqual(t, "_", line.Deps, "empty node %s has DEPS", line.ID)
+		}
+		if line.Kind != CoNLLURange {
+			checkCoNLLUDeps(t, line, ids)
 		}
 	}
 	require.GreaterOrEqual(t, words, rangeEnd, "a range line spans words the sentence has")
@@ -177,9 +204,46 @@ func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence) {
 		if line.Kind != CoNLLUWord {
 			continue
 		}
+		if syntax == "absent" {
+			require.Equal(t, -1, line.Head, "word %s: an absent run has no HEAD", line.ID)
+			require.Equal(t, "_", line.DepRel, "word %s: an absent run has no DEPREL", line.ID)
+			continue
+		}
+		if syntax == "ud" {
+			require.Regexp(t, conlluUDRelation, line.DepRel, "word %s: a ud run's DEPREL", line.ID)
+		}
 		require.GreaterOrEqual(t, line.Head, 0, "word %s has a HEAD", line.ID)
 		require.LessOrEqual(t, line.Head, words, "word %s: HEAD %d lies within the sentence", line.ID, line.Head)
 		id, _ := strconv.Atoi(line.ID) //nolint:errcheck // checked above
 		require.NotEqual(t, id, line.Head, "word %s is not its own head", line.ID)
+	}
+}
+
+// depsOrder is a DEPS head ID as a sortable number: 3.1 follows 3 and
+// precedes 4. The empty string, before any entry, sorts lowest.
+func depsOrder(id string) float64 {
+	if id == "" {
+		return -1
+	}
+	word, empty, _ := strings.Cut(id, ".")
+	value, _ := strconv.ParseFloat(word+"."+strings.Repeat("0", 3-min(3, len(empty)))+empty, 64) //nolint:errcheck // the DEPS pattern admits digits only
+	return value
+}
+
+// checkCoNLLUDeps checks a line's DEPS: head:relation entries ascending by
+// head, each head being 0 or the ID of a word or empty node of the sentence.
+func checkCoNLLUDeps(t *testing.T, line CoNLLULine, ids map[string]bool) {
+	t.Helper()
+	if line.Deps == "_" {
+		return
+	}
+	previous := ""
+	for entry := range strings.SplitSeq(line.Deps, "|") {
+		match := conlluDepsEntry.FindStringSubmatch(entry)
+		require.NotNil(t, match, "%s: DEPS entry %q is head:relation", line.ID, entry)
+		require.True(t, ids[match[1]], "%s: DEPS head %s names a node of the sentence", line.ID, match[1])
+		require.NotEqual(t, line.ID, match[1], "%s is not its own DEPS head", line.ID)
+		require.Greater(t, depsOrder(match[1]), depsOrder(previous), "%s: DEPS entries ascend by head", line.ID)
+		previous = match[1]
 	}
 }
