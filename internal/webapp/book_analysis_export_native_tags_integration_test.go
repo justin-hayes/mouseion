@@ -13,10 +13,9 @@ import (
 func TestAnalysisExportWritesAGermanBooksSTTSTags(t *testing.T) {
 	s := newLookupsSetup(t)
 	fixture := analyzeNativeTagBook(t, s, "export-native-stts", "stts")
-	h := multiwordExportHandler(s.store)
-	cookies, _ := loginCookies(t, h, s.alice.Username, "alice-password")
+	exports := newAnalysisExportRequester(t, s)
 
-	first := downloadExport(t, h, fixture.book.ID, cookies).Sentences[0]
+	first := exports.download(fixture.book.ID).Sentences[0]
 	t.Run("the header names the STTS tagset", func(t *testing.T) {
 		tagset, ok := first.Comment("tagset")
 		require.True(t, ok, "a run that records a tagset names it in the header")
@@ -62,17 +61,18 @@ func frenchExportBook(t *testing.T, s *lookupsSetup, suffix string) analyzedBook
 func TestAnalysisExportOfAFrenchBookWritesNoNativeTag(t *testing.T) {
 	s := newLookupsSetup(t)
 	fixture := frenchExportBook(t, s, "export-native-fr")
-	h := multiwordExportHandler(s.store)
-	cookies, _ := loginCookies(t, h, s.alice.Username, "alice-password")
+	exports := newAnalysisExportRequester(t, s)
 
-	first := downloadExport(t, h, fixture.book.ID, cookies).Sentences[0]
+	first := exports.download(fixture.book.ID).Sentences[0]
 	t.Run("the header names no tagset", func(t *testing.T) {
 		_, ok := first.Comment("tagset")
 		require.False(t, ok, "a run with no scheme names no tagset")
 	})
 	t.Run("every word writes _ for XPOS", func(t *testing.T) {
+		var got []string
 		for _, word := range first.Words() {
-			require.Equal(t, "_", word.XPOS, "word %s", word.Form)
+			got = append(got, word.XPOS)
 		}
+		require.Equal(t, []string{"_", "_", "_", "_"}, got)
 	})
 }

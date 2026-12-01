@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/stretchr/testify/require"
 )
@@ -136,6 +137,11 @@ func parseCoNLLULine(t *testing.T, number int, row string) CoNLLULine {
 	require.Len(t, columns, 10, "line %d: a token line has ten columns: %q", number, row)
 	for index, column := range columns {
 		require.NotEmpty(t, column, "line %d column %d is empty (use _)", number, index+1)
+	}
+	// CoNLL-U forbids whitespace in every column but FORM, LEMMA and MISC.
+	for _, index := range []int{3, 4, 5, 7, 8} {
+		require.False(t, strings.ContainsFunc(columns[index], unicode.IsSpace),
+			"line %d column %d %q contains whitespace", number, index+1, columns[index])
 	}
 	line := CoNLLULine{
 		ID: columns[0], Form: columns[1], Lemma: columns[2], UPOS: columns[3], XPOS: columns[4],

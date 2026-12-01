@@ -146,7 +146,7 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 		// ancestor stands in, and DEPS carries the real head.
 		head = graph.printedAncestor(token.HeadUnprintedNode)
 	}
-	headColumn, deprel := strconv.FormatInt(head, 10), field(token.Dependency)
+	headColumn, deprel := strconv.FormatInt(head, 10), spaceFree(token.Dependency)
 	if w.syntax == "absent" {
 		// A run with no syntax never invents a head or a relation.
 		headColumn, deprel = "_", "_"
@@ -178,10 +178,10 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 	// never presents a bare tag.
 	xpos := "_"
 	if w.tagset != "" {
-		xpos = field(token.NativeTag)
+		xpos = spaceFree(token.NativeTag)
 	}
 	return []string{
-		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), field(token.UPOS), xpos,
+		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), spaceFree(token.UPOS), xpos,
 		feats(token.Morphology), headColumn, deprel, graph.wordDeps(token, index), strings.Join(misc, "|"),
 	}
 }
@@ -242,7 +242,7 @@ func feats(morphology map[string]string) string {
 	for i, name := range names {
 		values := strings.Split(morphology[name], ",")
 		sort.Strings(values)
-		pairs[i] = field(name) + "=" + field(strings.Join(values, ","))
+		pairs[i] = spaceFree(name) + "=" + spaceFree(strings.Join(values, ","))
 	}
 	return strings.Join(pairs, "|")
 }
@@ -252,11 +252,22 @@ func comment(key, value string) string {
 	return "# " + key + " = " + oneLine(value)
 }
 
-// field is a column value: whitespace controls become spaces, so a value never
-// breaks the tab-separated layout, and an empty value is _.
+// field is a value in a column that allows spaces: whitespace controls become
+// spaces, so a value never breaks the tab-separated layout, and an empty value
+// is _.
 func field(value string) string {
 	value = oneLine(value)
 	if value == "" {
+		return "_"
+	}
+	return value
+}
+
+// spaceFree is a column CoNLL-U forbids spaces in. A stored value that
+// contains whitespace is malformed, so the export leaves it out as _ rather
+// than altering it; an empty value is _ too.
+func spaceFree(value string) string {
+	if value == "" || strings.IndexFunc(value, unicode.IsSpace) >= 0 {
 		return "_"
 	}
 	return value

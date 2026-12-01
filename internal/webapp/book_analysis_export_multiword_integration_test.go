@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// multiwordExportHandler serves the web application with the store behind the
+// analysisExportHandler serves the web application with the store behind the
 // CoNLL-U download.
-func multiwordExportHandler(store *persistence.PostgresStore) http.Handler {
+func analysisExportHandler(store *persistence.PostgresStore) http.Handler {
 	authService := auth.New(store, time.Hour)
 	deps := storeDependencies(store)
 	deps.AnalysisExport = store
@@ -30,6 +30,29 @@ func downloadExport(t *testing.T, h http.Handler, bookID string, cookies []*http
 	response := getAs(t, h, "/books/"+bookID+"/analysis.conllu", cookies)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	return testutil.ParseCoNLLU(t, response.Body.String())
+}
+
+// analysisExportRequester downloads a Book's CoNLL-U export as one
+// authenticated learner of a Lookups setup.
+type analysisExportRequester struct {
+	t       *testing.T
+	h       http.Handler
+	cookies []*http.Cookie
+}
+
+// newAnalysisExportRequester serves the export for the setup's learner and
+// signs in as them.
+func newAnalysisExportRequester(t *testing.T, s *lookupsSetup) *analysisExportRequester {
+	t.Helper()
+	h := analysisExportHandler(s.store)
+	cookies, _ := loginCookies(t, h, s.alice.Username, "alice-password")
+	return &analysisExportRequester{t: t, h: h, cookies: cookies}
+}
+
+// download requests the Book's export and parses it.
+func (r *analysisExportRequester) download(bookID string) testutil.CoNLLUDocument {
+	r.t.Helper()
+	return downloadExport(r.t, r.h, bookID, r.cookies)
 }
 
 const dirglieloText = "Voglio dirglielo."
@@ -68,10 +91,9 @@ func analyzeDirglieloBook(t *testing.T, s *lookupsSetup, suffix string) analyzed
 func TestAnalysisExportWritesGermanMultiwordTokenRangeLine(t *testing.T) {
 	s := newLookupsSetup(t)
 	fixture := analyzeZumBook(t, s, "export-zum", zumMultiword)
-	h := multiwordExportHandler(s.store)
-	cookies, _ := loginCookies(t, h, s.alice.Username, "alice-password")
+	exports := newAnalysisExportRequester(t, s)
 
-	document := downloadExport(t, h, fixture.book.ID, cookies)
+	document := exports.download(fixture.book.ID)
 	require.Len(t, document.Sentences, 1)
 	lines := document.Sentences[0].Lines
 	sentence := testutil.CoNLLUSentence{Lines: lines}
@@ -88,10 +110,9 @@ func TestAnalysisExportWritesGermanMultiwordTokenRangeLine(t *testing.T) {
 func TestAnalysisExportWritesItalianMultiwordTokenOverThreeWords(t *testing.T) {
 	s := newLookupsSetup(t)
 	fixture := analyzeDirglieloBook(t, s, "export-dirglielo")
-	h := multiwordExportHandler(s.store)
-	cookies, _ := loginCookies(t, h, s.alice.Username, "alice-password")
+	exports := newAnalysisExportRequester(t, s)
 
-	lines := downloadExport(t, h, fixture.book.ID, cookies).Sentences[0].Lines
+	lines := exports.download(fixture.book.ID).Sentences[0].Lines
 	sentence := testutil.CoNLLUSentence{Lines: lines}
 	require.Equal(t, []string{"1", "2-4", "2", "3", "4", "5"}, sentence.LineIDs())
 	t.Run("one range line covers the three words", func(t *testing.T) {
@@ -115,10 +136,9 @@ func TestAnalysisExportWritesItalianMultiwordTokenOverThreeWords(t *testing.T) {
 func TestAnalysisExportWithoutMultiwordTokensWritesNoRangeLine(t *testing.T) {
 	s := newLookupsSetup(t)
 	fixture := analyzeZumBook(t, s, "export-one-word", zumOneWord)
-	h := multiwordExportHandler(s.store)
-	cookies, _ := loginCookies(t, h, s.alice.Username, "alice-password")
+	exports := newAnalysisExportRequester(t, s)
 
-	document := downloadExport(t, h, fixture.book.ID, cookies)
+	document := exports.download(fixture.book.ID)
 	require.Len(t, document.Sentences, 1)
 	require.Equal(t, []string{"1", "2", "3", "4"}, (testutil.CoNLLUSentence{Lines: document.Sentences[0].Lines}).LineIDs())
 }
