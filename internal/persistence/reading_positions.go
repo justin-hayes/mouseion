@@ -5,43 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// RecordManualPosition records the learner's own Position report for a Book in
-// their Reading. The Book's Reading position is its latest report by recorded
-// time, with insertion order breaking ties. A Book outside the owner's Reading,
-// or another owner's, is ErrNotFound. Recording changes no disposition and no
-// Current reading.
-func (s *PostgresStore) RecordManualPosition(ctx context.Context, owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
-	if owner == "" || bookID == "" {
-		return errors.New("persistence: reading position identity is incomplete")
-	}
-	params := sqlcgen.InsertManualPositionReportParams{
-		Fraction: entry.Fraction, RecordedAt: recordedAt, Owner: owner, Book: bookID,
-	}
-	if entry.Place != nil {
-		params.Page, params.PageCount = int4Arg(entry.Place.Page), int4Arg(entry.Place.Count)
-	}
-	inserted, err := s.queries().InsertManualPositionReport(ctx, params)
-	if err != nil {
-		return err
-	}
-	if inserted == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 // attachReadingPosition sets the Book's Reading position when the detail row
-// has one, with its page place, and the page count remembered for the next
-// entry. Both arrive in the detail query itself.
+// has one, with its page place. Both arrive in the detail query itself.
 func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) {
-	book.RememberedPageCount = row.RememberedPageCount
 	if !row.HasReadingPosition {
 		return
 	}

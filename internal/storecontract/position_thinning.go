@@ -57,18 +57,6 @@ func positionThinningScenarios() []Scenario {
 			requireDevicePosition(t, h, bookID, 0.4, positionEpoch.Add(12*time.Minute))
 		},
 	}, {
-		Name: "a manual latest report is not replaced by a push",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, device := linkedBookWithDevice(t, h, owner)
-			pushDocument(t, h, owner, device, "a", 0.1, positionEpoch)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), positionEpoch.Add(time.Minute)))
-			later := positionEpoch.Add(2 * time.Minute)
-			pushDocument(t, h, owner, device, "b", 0.6, later)
-			assert.Equal(t, 3, h.Kosync().PositionReportCount(t, owner, bookID))
-			requireDevicePosition(t, h, bookID, 0.6, later)
-		},
-	}, {
 		Name: "another Device's latest report is not replaced by a push",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

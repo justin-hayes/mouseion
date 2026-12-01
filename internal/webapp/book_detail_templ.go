@@ -105,7 +105,7 @@ func BookDetailPage(user domain.User, csrf string, view bookDetailView, message 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ReadingPositionSection(view.Book, csrf, view.PositionInput, view.Now).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ReadingPositionSection(view.Book, csrf, view.Now).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

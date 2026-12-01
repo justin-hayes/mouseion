@@ -215,10 +215,6 @@ func (h *contractHarness) MarkBookPreviouslyRead(owner, bookID string) error {
 	return h.store.MarkBookPreviouslyRead(context.Background(), owner, bookID)
 }
 
-func (h *contractHarness) RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
-	return h.store.RecordManualPosition(context.Background(), owner, bookID, entry, recordedAt)
-}
-
 func (h *contractHarness) ResolvePositionAnchors(owner, bookID string) error {
 	return h.store.ResolveBookPositionAnchors(context.Background(), owner, bookID)
 }

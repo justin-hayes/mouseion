@@ -25,12 +25,8 @@ type readingBookView struct {
 	Coverage                *domain.AnalysisCoverage
 	StatisticsUnavailable   bool
 	CountsUpdating          bool
-	// Position is the Book's Reading position, nil when it has none;
-	// RememberedPageCount (zero when none) is the page count its form offers,
-	// and PositionInput what that form shows in its fields.
-	Position            *domain.ReadingPosition
-	RememberedPageCount int
-	PositionInput       readingPositionInput
+	// Position is the Book's Reading position, nil when it has none.
+	Position *domain.ReadingPosition
 	// Now is the time a device position's age counts from.
 	Now time.Time
 	// LanguageMissing is true when the Book has no chosen Book language.
@@ -218,9 +214,9 @@ func (h *Handler) addCurrentReadingDetails(ctx context.Context, owner string, bo
 	return h.addReadingBoosts(ctx, owner, book)
 }
 
-// addReadingPosition loads the Current reading's Reading position and the page
-// count its form offers: one read for the one Book. The chapter read carries the
-// Reading position's chapter, so the hero shows it and no list entry does.
+// addReadingPosition loads the Current reading's Reading position: one read for
+// the one Book. The chapter read carries the Reading position's chapter, so the
+// hero shows it and no list entry does.
 func (h *Handler) addReadingPosition(ctx context.Context, owner string, book *readingBookView) error {
 	detail, err := h.services.Store.MyBooks.GetBookDetailWithChapter(ctx, owner, readingBookID(*book))
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -233,8 +229,6 @@ func (h *Handler) addReadingPosition(ctx context.Context, owner string, book *re
 		book.Position.Sentence = nil
 	}
 	book.Now = h.now()
-	book.RememberedPageCount = detail.RememberedPageCount
-	book.PositionInput = readingPositionInputFrom(nil, detail.RememberedPageCount)
 	return nil
 }
 

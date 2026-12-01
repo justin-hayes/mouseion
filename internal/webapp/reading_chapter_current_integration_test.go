@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -58,23 +57,6 @@ func TestCurrentReadingShowsNoChapterForAReadingListBook(t *testing.T) {
 		require.Contains(t, page, `data-reading-position="43"`)
 	})
 	t.Run("Reading's lists load no anchors", func(t *testing.T) {
-		require.NotContains(t, page, "data-reading-chapter")
-	})
-}
-
-func TestANewerManualEntryRemovesTheChapterFromTheCurrentReading(t *testing.T) {
-	s := newChapterSetup(t)
-	s.startReading(t, s.alice, s.aliceBook)
-	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
-	require.Contains(t, s.readingPage(t, s.aliceCookies), "in <span data-reading-chapter>Vorwort</span>")
-
-	form := url.Values{"csrf_token": {s.aliceCSRF}, "percent": {"10"}}
-	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, readingPositionURL(s.aliceBook.ID), form, s.aliceCookies).Code)
-	page := s.readingPage(t, s.aliceCookies)
-	t.Run("the position is the learner's own", func(t *testing.T) {
-		require.Contains(t, page, "entered by you")
-	})
-	t.Run("it shows no chapter", func(t *testing.T) {
 		require.NotContains(t, page, "data-reading-chapter")
 	})
 }

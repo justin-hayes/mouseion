@@ -58,6 +58,7 @@ func main() {
 	seedBookHighlights(store)
 	seedBookReadingTime(store)
 	seedChapterPosition(store)
+	seedReadingPositionBook(store)
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
@@ -67,7 +68,7 @@ func main() {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -331,6 +332,21 @@ func seedChapterPosition(store *fixtures.Store) {
 		Device: "Palma", DeviceID: "palma-1",
 	}, time.Now().UTC().Add(-3*time.Hour))
 	store.SeedPositionSentence(fixtures.OwnerID, fixtures.ItalianGoalBookID, domain.PositionSentence{Text: "Entrò nel capitolo «" + longChapterTitle + "» e non uscì più.", Ordinal: 0, Precision: domain.PositionPrecisionExact})
+}
+
+// readingPositionDocument is the Document digest of the fixture Book whose
+// Reading position a browser spec reads.
+const readingPositionDocument = "77777777777777777777777777777777"
+
+// seedReadingPositionBook gives one fixture Book, which no other browser spec
+// reads, a Device position, so Book detail and the Reading list show a stored
+// position without a form to enter one.
+func seedReadingPositionBook(store *fixtures.Store) {
+	store.SeedBookText(fixtures.OwnerID, "fixture-route-tie-a", readingPositionDocument, nil)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Palma", domain.KosyncPush{
+		Document: readingPositionDocument, Progress: "/body/DocFragment[1]/body/p[1]/text().0", Percentage: 0.35,
+		Device: "Palma", DeviceID: "palma-1",
+	}, time.Now().UTC().Add(-time.Hour))
 }
 
 // positionSentence is the analysed sentence the fixture Device position is

@@ -145,17 +145,6 @@ func positionAnchorScenarios() []Scenario {
 			assert.Contains(t, requireChapterPosition(t, h, bookID).Sentence.Text, "[P7]")
 		},
 	}, {
-		Name: "a manual entry later than the Device's shows no sentence",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedProbeBook(t, h)
-			anchoredPosition(t, h, bookID, probeStop)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), positionEpoch.Add(time.Hour)))
-			position := requireChapterPosition(t, h, bookID)
-			assert.Nil(t, position.Sentence)
-			assert.Nil(t, position.Chapter)
-		},
-	}, {
 		Name: "the plain Book detail read carries no sentence",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

@@ -129,15 +129,15 @@ func statisticsPositionScenarios() []Scenario {
 			assert.Zero(t, h.Kosync().PositionReportCount(t, owner, bookID))
 		},
 	}, {
-		Name: "a newer manual entry is the position and a later statistics day beats an older manual entry",
+		Name: "a newer push is the position and a later statistics day beats an earlier push",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := linkedStatisticsBook(t, h, owner, device)
 			recordVisits(t, h, owner, device, visitAt(20, 30, day(t, 9, 0)))
 
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), day(t, 12, 0)))
-			requirePosition(t, h, bookID, 0.5)
+			pushDocument(t, h, owner, device, "p", 0.5, day(t, 12, 0))
+			requireDevicePosition(t, h, bookID, 0.5, day(t, 12, 0))
 
 			recordVisits(t, h, owner, device, visitAt(60, 30, berlinTime(t, time.November, 21, 9, 0)))
 			requireStatisticsPosition(t, h, bookID, 0.6, berlinTime(t, time.November, 21, 9, 0).Add(30*time.Second))
