@@ -194,7 +194,7 @@ _LANGUAGE_MODEL_CONFIGS = {
     "de": LanguageModelConfig(language="de", processors=MWT_PROCESSORS),
     "el": LanguageModelConfig(
         language="el",
-        processors="tokenize,mwt,pos,lemma,depparse",
+        processors=MWT_PROCESSORS,
         package={
             "tokenize": "gdt",
             "mwt": "gdt",
@@ -208,7 +208,7 @@ _LANGUAGE_MODEL_CONFIGS = {
     ),
     "fr": LanguageModelConfig(
         language="fr",
-        processors="tokenize,mwt,pos,lemma,depparse",
+        processors=MWT_PROCESSORS,
         package={
             "tokenize": "combined_nocharlm",
             "mwt": "combined",
