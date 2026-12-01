@@ -114,7 +114,7 @@ class UnprintedSyntaxNode(_message.Message):
     def __init__(self, source_id: _Optional[str] = ..., dependency: _Optional[str] = ..., head_token_ordinal: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ...) -> None: ...
 
 class Token(_message.Message):
-    __slots__ = ("surface", "raw_lemma", "pos", "canonical_lemma", "morphology", "named_entity", "location", "dependency", "head", "head_unprinted_node", "native_tag")
+    __slots__ = ("surface", "raw_lemma", "pos", "canonical_lemma", "morphology", "location", "dependency", "head", "head_unprinted_node", "native_tag")
     class MorphologyEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -127,7 +127,6 @@ class Token(_message.Message):
     POS_FIELD_NUMBER: _ClassVar[int]
     CANONICAL_LEMMA_FIELD_NUMBER: _ClassVar[int]
     MORPHOLOGY_FIELD_NUMBER: _ClassVar[int]
-    NAMED_ENTITY_FIELD_NUMBER: _ClassVar[int]
     LOCATION_FIELD_NUMBER: _ClassVar[int]
     DEPENDENCY_FIELD_NUMBER: _ClassVar[int]
     HEAD_FIELD_NUMBER: _ClassVar[int]
@@ -138,13 +137,12 @@ class Token(_message.Message):
     pos: str
     canonical_lemma: str
     morphology: _containers.ScalarMap[str, str]
-    named_entity: str
     location: SourceLocation
     dependency: str
     head: int
     head_unprinted_node: str
     native_tag: str
-    def __init__(self, surface: _Optional[str] = ..., raw_lemma: _Optional[str] = ..., pos: _Optional[str] = ..., canonical_lemma: _Optional[str] = ..., morphology: _Optional[_Mapping[str, str]] = ..., named_entity: _Optional[str] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., dependency: _Optional[str] = ..., head: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ..., native_tag: _Optional[str] = ...) -> None: ...
+    def __init__(self, surface: _Optional[str] = ..., raw_lemma: _Optional[str] = ..., pos: _Optional[str] = ..., canonical_lemma: _Optional[str] = ..., morphology: _Optional[_Mapping[str, str]] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., dependency: _Optional[str] = ..., head: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ..., native_tag: _Optional[str] = ...) -> None: ...
 
 class SourceDocument(_message.Message):
     __slots__ = ("id", "source_identifier", "title")
