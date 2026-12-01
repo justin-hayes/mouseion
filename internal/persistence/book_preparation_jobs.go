@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -295,10 +296,12 @@ func (s *PostgresStore) listClassicalPreparationJobs(ctx context.Context, owner 
 // stays visible as its own synthetic failed row; while the latest job is
 // queued or running the failure is hidden, exactly as
 // populateEPUBAcquisitionStatuses reads it. Older jobs never repeat the
-// failure. Book ids are compared as text, so malformed job args can never
-// abort the page. The query is parameterized by the owner's uuid ($1).
+// failure. A completed preparation whose file joined the Book's published
+// content revision reports the unchanged text as its result. Book ids are
+// compared as text, so malformed job args can never abort the page. The query
+// is parameterized by the owner's uuid ($1).
 func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner string) ([]domain.BookPreparationJob, error) {
-	return s.queryPreparationJobs(ctx, domain.BookPreparationKindEPUBAcquisition, "EPUB acquisition jobs", `
+	jobs, err := s.queryPreparationJobs(ctx, domain.BookPreparationKindEPUBAcquisition, "EPUB acquisition jobs", `
 		WITH history AS (
 			SELECT job.id, book.id::text AS book_id, book.title, job.state::text AS state,
 			       CASE WHEN job.state IN ('discarded', 'cancelled') AND job.id = latest.id
@@ -342,4 +345,60 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 		  AND (latest.state IS NULL OR latest.state = 'completed')
 		ORDER BY created_at DESC, id DESC
 		LIMIT 100`, owner)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTextUnchanged(ctx, owner, jobs); err != nil {
+		return nil, err
+	}
+	return jobs, nil
+}
+
+// RecordEPUBAcquisitionOutput writes an acquisition job's result to its River
+// job metadata, the key river.RecordOutput uses. Writing it eagerly, from the
+// join's own job, is what lets /jobs attribute the result to that job rather
+// than infer it from when a file became current (ADR 0149).
+func (s *PostgresStore) RecordEPUBAcquisitionOutput(ctx context.Context, jobID int64, output domain.EPUBAcquisitionOutput) error {
+	encoded, err := json.Marshal(output)
+	if err != nil {
+		return fmt.Errorf("encode EPUB acquisition output: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE river_job SET metadata = jsonb_set(metadata, '{output}', $2::jsonb) WHERE id = $1 AND kind = 'epub_acquisition'`, jobID, encoded); err != nil {
+		return fmt.Errorf("record EPUB acquisition output: %w", err)
+	}
+	return nil
+}
+
+// attachTextUnchanged reports, on an acquisition row that completed, that its
+// file joined the Book's published revision and the analysis stayed (ADR 0149).
+// The acquisition records that result as the River job's output, so the line
+// belongs to the job that performed the join, not to whichever later job
+// happened to leave the same file current. The flag is evidence read at page
+// time, not stored on the job.
+func (s *PostgresStore) attachTextUnchanged(ctx context.Context, owner string, jobs []domain.BookPreparationJob) error {
+	rows, err := s.pool.Query(ctx, `
+		SELECT job.id
+		FROM river_job job
+		WHERE job.kind = 'epub_acquisition' AND job.args->>'owner_id' = $1::text
+		  AND job.state = 'completed'
+		  AND job.metadata->'output'->>'text_unchanged' = 'true'`, owner)
+	if err != nil {
+		return fmt.Errorf("list unchanged Library files: %w", err)
+	}
+	defer rows.Close()
+	unchanged := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return fmt.Errorf("scan unchanged Library file: %w", err)
+		}
+		unchanged[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read unchanged Library files: %w", err)
+	}
+	for i := range jobs {
+		jobs[i].TextUnchanged = unchanged[jobs[i].JobID]
+	}
+	return nil
 }

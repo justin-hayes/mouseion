@@ -40,6 +40,10 @@ type Result struct {
 	SourceDocuments      []SourceDocumentMetadata
 	Analysis             AnalysisProvenance
 	NormalizationProfile NormalizationProfile
+	// NativeTagScheme names the Native tagset the analyzer gave this corpus's
+	// tokens, verbatim (for example stts). It is empty when the corpus carries
+	// no Native tag.
+	NativeTagScheme string
 }
 
 // Sentence is a source-ordered sentence and its source-ordered tokens.
@@ -100,6 +104,10 @@ type UnprintedSyntaxNode struct {
 // language profile's key for the surface form, used so a dedicated-profile
 // language's form search never relies on SQL case folding. All are empty for
 // every modern-language token.
+//
+// NativeTag is the analyzer's language-specific part-of-speech tag, preserved
+// verbatim. It is empty when the run has no Native tag scheme. It is never part
+// of vocabulary identity.
 type Token struct {
 	Surface              string            `json:"Surface"`
 	RawLemma             string            `json:"RawLemma"`
@@ -112,6 +120,7 @@ type Token struct {
 	Headword             string            `json:"Headword,omitempty"`
 	LexicalDiscriminator string            `json:"LexicalDiscriminator,omitempty"`
 	SearchKey            string            `json:"SearchKey,omitempty"`
+	NativeTag            string            `json:"NativeTag,omitempty"`
 	HeadUnprintedNode    string            `json:"HeadUnprintedNode,omitempty"`
 }
 

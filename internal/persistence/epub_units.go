@@ -268,6 +268,18 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 	return revisionID, true, nil
 }
 
+// GetSourceContentRevisionContent returns one content revision's stored
+// Retained EPUB bytes. The revision is named exactly; it need not be the
+// source's current one, so a caller comparing a file with a revision says which
+// revision it means.
+func (s *PostgresStore) GetSourceContentRevisionContent(ctx context.Context, owner, revisionID string) ([]byte, error) {
+	content, err := s.queries().GetSourceContentRevisionContent(ctx, sqlcgen.GetSourceContentRevisionContentParams{OwnerID: owner, RevisionID: revisionID})
+	if err != nil {
+		return nil, missing(err)
+	}
+	return content, nil
+}
+
 // recordRevisionDocumentDigest adds a Document digest to the revision's set
 // with its origin, which the caller must name. An empty digest, and a digest the
 // set already holds, record nothing.

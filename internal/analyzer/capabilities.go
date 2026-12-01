@@ -28,6 +28,9 @@ type LanguageCapability struct {
 	// service does not report them.
 	NormalizationProfile string
 	NormalizationVersion string
+	// NativeTagScheme is the language's declared Native tagset (for example
+	// stts). It is empty when the service does not report one.
+	NativeTagScheme string
 }
 
 const FeatureDepparse = "depparse"

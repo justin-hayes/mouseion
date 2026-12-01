@@ -506,6 +506,12 @@ Classical Analysis update. No new mechanism.
   Mouseion-authored change note, held as data next to the definition and looked
   up at render. This version's note says, in substance, "Adds sentence
   constructions in Sentence study." A version with no note shows no line.
+- **Native tags.** `oga-agdt-syntax/2` stores each token's AGDT postag as its
+  Native tag and records the run's `agdt` Native tag scheme, so Sentence study
+  shows the postag and its tagset name beside UPOS. Its note says, in
+  substance, "Adds the Greek Native tag and its AGDT tagset name in Sentence
+  study." A Book prepared under an earlier interpretation version is offered
+  this update by the same path as any other version raise.
 - **Per-Book confirmation:** change note (if any); "The published analysis stays
   in effect until the update publishes."; "Your N confirmed lemma corrections
   and M occurrence exclusions carry over wherever the word is unchanged in the
@@ -552,9 +558,9 @@ recorded in [ADR 0124](../adr/0124-grammar-references-and-concept-notes.md).
 ## Register and notices
 
 - **No new register row and no new `layers.json` layer.** The
-  `oga-src-v0.2.0-annotations` row and layer already name syntax. The new
-  interpretation version bumps `interpretationVersion` and `revision` on the 22
-  manifest definitions.
+  `oga-src-v0.2.0-annotations` row and layer already name syntax. Each
+  interpretation-version bump refreshes `interpretationVersion` and `revision`
+  on every affected Greek manifest definition.
 - When syntax ships, the implementation issue adds one sentence to that
   register row's use column: relations, heads and constructions derived from
   them are shown in Sentence study and Concordance.

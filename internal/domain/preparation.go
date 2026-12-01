@@ -127,5 +127,18 @@ type BookPreparationJob struct {
 	// and Occurrence exclusions carried over (ADR 0126). The row reports them
 	// only when DecisionsTotal is above zero.
 	DecisionsCarried, DecisionsTotal int
-	CreatedAt                        time.Time
+	// TextUnchanged reports an EPUB acquisition that kept the Book's published
+	// analysis and content revision because the prepared file was an Unchanged
+	// Library file (ADR 0149). The row reports it as its result line.
+	TextUnchanged bool
+	CreatedAt     time.Time
+}
+
+// EPUBAcquisitionOutput is the result an EPUB acquisition records on its River
+// job, so /jobs can attribute the result to the job that produced it rather
+// than guessing from when a file became current (ADR 0149).
+type EPUBAcquisitionOutput struct {
+	// TextUnchanged reports that the job joined an Unchanged Library file and
+	// imported no new content revision.
+	TextUnchanged bool `json:"text_unchanged,omitempty"`
 }

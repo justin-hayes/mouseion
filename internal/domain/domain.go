@@ -523,6 +523,10 @@ type SentenceStudy struct {
 	// dependency and head are a non-committal skeleton. An empty state is an
 	// ordinary run for callers that construct a study without a run.
 	SyntaxState string
+	// NativeTagScheme is the analysis run's recorded Native tag scheme (for
+	// example stts), empty when the run recorded none. A token's NativeTag is
+	// shown only when the scheme is non-empty.
+	NativeTagScheme string
 	// SpeakerLabelOverlap reports that the sentence overlaps a recorded speaker
 	// label in its exact source snapshot. Such a sentence is raw evidence, not
 	// study context, so a direct Study request is refused (ADR 0103).
@@ -555,6 +559,9 @@ type SentenceStudyToken struct {
 	// modern-language tokens. A learner-facing view shows it instead of the
 	// stored canonical key.
 	Headword string
+	// NativeTag is the analyzer's language-specific part-of-speech tag,
+	// preserved verbatim. It is empty when the run has no Native tag scheme.
+	NativeTag string
 	// CorrectedHeadword is the citation form of an attributed correction's
 	// lemma: the headword of any of the owner's words that carry the corrected
 	// key. It is empty when the token is not corrected or no such word stores

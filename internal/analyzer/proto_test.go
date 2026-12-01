@@ -27,6 +27,7 @@ func TestProtoRoundTrip(t *testing.T) {
 					Head:           1,
 					Morphology:     map[string]string{"Case": "Nom"},
 					Location:       analyzer.SourceLocation{SourceDocumentID: "doc-1", Chapter: "1", Section: "opening", StartOffset: 0, EndOffset: 2},
+					NativeTag:      "PIS",
 				},
 				{
 					Surface:        "grüßte",
@@ -49,14 +50,18 @@ func TestProtoRoundTrip(t *testing.T) {
 			AnalyzerVersion: "1.2.3",
 		},
 		NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard", Version: "1"},
+		NativeTagScheme:      "stts",
 	}
 
 	message := analyzer.ToProto(want)
 	require.Len(t, message.GetSentences(), 1)
+	assert.Equal(t, "stts", message.GetNativeTagScheme())
 	wireTokens := message.GetSentences()[0].GetTokens()
 	require.Len(t, wireTokens, 2)
 	assert.Equal(t, "nsubj", wireTokens[0].GetDependency())
 	assert.Equal(t, uint32(1), wireTokens[0].GetHead())
+	assert.Equal(t, "PIS", wireTokens[0].GetNativeTag())
+	assert.Empty(t, wireTokens[1].GetNativeTag())
 	assert.Equal(t, "root", wireTokens[1].GetDependency())
 	assert.Equal(t, uint32(1), wireTokens[1].GetHead())
 

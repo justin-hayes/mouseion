@@ -40,12 +40,12 @@ tokenization, multi-word-token expansion where the language needs it, universal
 part-of-speech (UPOS) tags, morphological features, lemmas, and basic
 dependency relations.
 
-| Language | Pipeline |
-| --- | --- |
-| German (`de`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse |
-| Italian (`it`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse |
-| French (`fr`) | Stanza combined package: tokenize, multi-word-token expansion, POS, lemma, dependency parse ([ADR 0102](adr/0102-french-language-support.md)) |
-| Modern Greek (`el`) | Greek Dependency Treebank (GDT) models with multi-word-token expansion, and the [Greek-BERT](https://huggingface.co/nlpaueb/bert-base-greek-uncased-v1) dependency parser |
+| Language | Pipeline | Native tag scheme |
+| --- | --- | --- |
+| German (`de`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse | STTS (`stts`) |
+| Italian (`it`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse | ISDT (`isdt`) |
+| French (`fr`) | Stanza combined package: tokenize, multi-word-token expansion, POS, lemma, dependency parse ([ADR 0102](adr/0102-french-language-support.md)) | none |
+| Modern Greek (`el`) | Greek Dependency Treebank (GDT) models with multi-word-token expansion, and the [Greek-BERT](https://huggingface.co/nlpaueb/bert-base-greek-uncased-v1) dependency parser | GDT (`gdt`) |
 
 The Greek choice followed a survey of available Modern Greek tools
 ([research](research/modern-greek-nlp.md),
@@ -61,8 +61,9 @@ language identification are not run; [ADR 0148](adr/0148-named-entities-from-the
 proposes named entities and records why the others are deferred.
 
 The full annotation is persisted: surface form, the analyzer's raw lemma, the
-canonical lemma, UPOS, morphological features, dependency relation and head,
-and source offsets. Everything downstream (coverage, selection, the
+canonical lemma, UPOS, the language-specific Native tag when the analysis
+records a scheme, morphological features, dependency relation and head, and
+source offsets. Everything downstream (coverage, selection, the
 concordance, sentence scoring, and learner review) reads this stored corpus
 instead of re-running the models
 ([ADR 0059](adr/0059-persisted-normalized-corpus-for-concordance.md),

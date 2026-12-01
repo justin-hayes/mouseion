@@ -197,6 +197,7 @@ func importGreekSource(ctx context.Context, req greekImportRequest, writer ancie
 		UnitTitle:       req.Definition.WorkTitle,
 		Result:          unit.Result,
 		SyntaxState:     unit.SyntaxState,
+		NativeTagScheme: unit.NativeTagScheme,
 		AnalyzerName:    unit.AnalyzerName,
 		AnalyzerVersion: unit.AnalyzerVersion,
 		ConfigIdentity:  unit.ConfigIdentity,

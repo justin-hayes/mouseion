@@ -114,8 +114,12 @@ type LanguageCapability struct {
 	// (ADR 0107).
 	NormalizationProfile string `protobuf:"bytes,6,opt,name=normalization_profile,json=normalizationProfile,proto3" json:"normalization_profile,omitempty"`
 	NormalizationVersion string `protobuf:"bytes,7,opt,name=normalization_version,json=normalizationVersion,proto3" json:"normalization_version,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// native_tag_scheme is the producer's declaration of the Native tagset it
+	// emits for this language (for example stts). It is empty when the producer
+	// emits no Native tag for the language.
+	NativeTagScheme string `protobuf:"bytes,8,opt,name=native_tag_scheme,json=nativeTagScheme,proto3" json:"native_tag_scheme,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *LanguageCapability) Reset() {
@@ -193,6 +197,13 @@ func (x *LanguageCapability) GetNormalizationProfile() string {
 func (x *LanguageCapability) GetNormalizationVersion() string {
 	if x != nil {
 		return x.NormalizationVersion
+	}
+	return ""
+}
+
+func (x *LanguageCapability) GetNativeTagScheme() string {
+	if x != nil {
+		return x.NativeTagScheme
 	}
 	return ""
 }
@@ -278,8 +289,14 @@ type NormalizedCorpus struct {
 	SourceDocuments      []*SourceDocument     `protobuf:"bytes,4,rep,name=source_documents,json=sourceDocuments,proto3" json:"source_documents,omitempty"`
 	Analysis             *AnalysisProvenance   `protobuf:"bytes,5,opt,name=analysis,proto3" json:"analysis,omitempty"`
 	NormalizationProfile *NormalizationProfile `protobuf:"bytes,6,opt,name=normalization_profile,json=normalizationProfile,proto3" json:"normalization_profile,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// native_tag_scheme names the Native tagset the producer gave this corpus's
+	// tokens (for example stts). It is the same declaration the capabilities
+	// report, carried with the corpus so a run records the scheme it analysed
+	// under rather than the service's current one. It is empty when the corpus
+	// carries no Native tag.
+	NativeTagScheme string `protobuf:"bytes,7,opt,name=native_tag_scheme,json=nativeTagScheme,proto3" json:"native_tag_scheme,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *NormalizedCorpus) Reset() {
@@ -352,6 +369,13 @@ func (x *NormalizedCorpus) GetNormalizationProfile() *NormalizationProfile {
 		return x.NormalizationProfile
 	}
 	return nil
+}
+
+func (x *NormalizedCorpus) GetNativeTagScheme() string {
+	if x != nil {
+		return x.NativeTagScheme
+	}
+	return ""
 }
 
 type Sentence struct {
@@ -610,8 +634,11 @@ type Token struct {
 	// head_unprinted_node is the source id of the unprinted syntax node that is
 	// this token's head. When set, head is the token's own ordinal.
 	HeadUnprintedNode string `protobuf:"bytes,10,opt,name=head_unprinted_node,json=headUnprintedNode,proto3" json:"head_unprinted_node,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// native_tag is the analyzer's language-specific part-of-speech tag,
+	// preserved verbatim. It is empty when the run has no Native tag scheme.
+	NativeTag     string `protobuf:"bytes,11,opt,name=native_tag,json=nativeTag,proto3" json:"native_tag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Token) Reset() {
@@ -710,6 +737,13 @@ func (x *Token) GetHead() uint32 {
 func (x *Token) GetHeadUnprintedNode() string {
 	if x != nil {
 		return x.HeadUnprintedNode
+	}
+	return ""
+}
+
+func (x *Token) GetNativeTag() string {
+	if x != nil {
+		return x.NativeTag
 	}
 	return ""
 }
@@ -983,7 +1017,7 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"#mouseion/v1/normalized_corpus.proto\x12\vmouseion.v1\"\x18\n" +
 	"\x16GetCapabilitiesRequest\"X\n" +
 	"\x17GetCapabilitiesResponse\x12=\n" +
-	"\tlanguages\x18\x01 \x03(\v2\x1f.mouseion.v1.LanguageCapabilityR\tlanguages\"\xa7\x02\n" +
+	"\tlanguages\x18\x01 \x03(\v2\x1f.mouseion.v1.LanguageCapabilityR\tlanguages\"\xd3\x02\n" +
 	"\x12LanguageCapability\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12#\n" +
@@ -991,18 +1025,20 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"\x12supported_features\x18\x04 \x03(\tR\x11supportedFeatures\x12\x14\n" +
 	"\x05ready\x18\x05 \x01(\bR\x05ready\x123\n" +
 	"\x15normalization_profile\x18\x06 \x01(\tR\x14normalizationProfile\x123\n" +
-	"\x15normalization_version\x18\a \x01(\tR\x14normalizationVersion\"\x97\x01\n" +
+	"\x15normalization_version\x18\a \x01(\tR\x14normalizationVersion\x12*\n" +
+	"\x11native_tag_scheme\x18\b \x01(\tR\x0fnativeTagScheme\"\x97\x01\n" +
 	"\x0eAnalyzeRequest\x12\x1a\n" +
 	"\blanguage\x18e \x01(\tR\blanguage\x12#\n" +
 	"\rdocument_text\x18f \x01(\tR\fdocumentText\x12D\n" +
-	"\x0fsource_document\x18g \x01(\v2\x1b.mouseion.v1.SourceDocumentR\x0esourceDocument\"\xe7\x02\n" +
+	"\x0fsource_document\x18g \x01(\v2\x1b.mouseion.v1.SourceDocumentR\x0esourceDocument\"\x93\x03\n" +
 	"\x10NormalizedCorpus\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x123\n" +
 	"\tsentences\x18\x03 \x03(\v2\x15.mouseion.v1.SentenceR\tsentences\x12F\n" +
 	"\x10source_documents\x18\x04 \x03(\v2\x1b.mouseion.v1.SourceDocumentR\x0fsourceDocuments\x12;\n" +
 	"\banalysis\x18\x05 \x01(\v2\x1f.mouseion.v1.AnalysisProvenanceR\banalysis\x12V\n" +
-	"\x15normalization_profile\x18\x06 \x01(\v2!.mouseion.v1.NormalizationProfileR\x14normalizationProfile\"\x96\x02\n" +
+	"\x15normalization_profile\x18\x06 \x01(\v2!.mouseion.v1.NormalizationProfileR\x14normalizationProfile\x12*\n" +
+	"\x11native_tag_scheme\x18\a \x01(\tR\x0fnativeTagScheme\"\x96\x02\n" +
 	"\bSentence\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12*\n" +
 	"\x06tokens\x18\x02 \x03(\v2\x12.mouseion.v1.TokenR\x06tokens\x127\n" +
@@ -1021,7 +1057,7 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"dependency\x121\n" +
 	"\x12head_token_ordinal\x18\x03 \x01(\rH\x00R\x10headTokenOrdinal\x88\x01\x01\x12.\n" +
 	"\x13head_unprinted_node\x18\x04 \x01(\tR\x11headUnprintedNodeB\x15\n" +
-	"\x13_head_token_ordinal\"\xd2\x03\n" +
+	"\x13_head_token_ordinal\"\xf1\x03\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x1b\n" +
 	"\traw_lemma\x18\x02 \x01(\tR\brawLemma\x12\x10\n" +
@@ -1037,7 +1073,9 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"dependency\x12\x12\n" +
 	"\x04head\x18\t \x01(\rR\x04head\x12.\n" +
 	"\x13head_unprinted_node\x18\n" +
-	" \x01(\tR\x11headUnprintedNode\x1a=\n" +
+	" \x01(\tR\x11headUnprintedNode\x12\x1d\n" +
+	"\n" +
+	"native_tag\x18\v \x01(\tR\tnativeTag\x1a=\n" +
 	"\x0fMorphologyEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +

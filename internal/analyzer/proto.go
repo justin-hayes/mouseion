@@ -17,7 +17,7 @@ func FromProto(corpus *mouseionv1.NormalizedCorpus) (Result, error) {
 		return Result{}, errors.New("convert normalized corpus: nil corpus")
 	}
 
-	result := Result{SchemaVersion: corpus.GetSchemaVersion(), Language: corpus.GetLanguage()}
+	result := Result{SchemaVersion: corpus.GetSchemaVersion(), Language: corpus.GetLanguage(), NativeTagScheme: corpus.GetNativeTagScheme()}
 	if analysis := corpus.GetAnalysis(); analysis != nil {
 		analyzedAt, err := parseTime(analysis.GetAnalyzedAt())
 		if err != nil {
@@ -53,6 +53,7 @@ func FromProto(corpus *mouseionv1.NormalizedCorpus) (Result, error) {
 				Morphology:     cloneMap(token.GetMorphology()),
 				Location:       locationFromProto(token.GetLocation()),
 
+				NativeTag:         token.GetNativeTag(),
 				HeadUnprintedNode: token.GetHeadUnprintedNode(),
 			})
 		}

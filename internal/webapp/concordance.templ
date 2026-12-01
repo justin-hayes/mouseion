@@ -254,7 +254,7 @@ templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domai
 									<strong>{ token.Surface }</strong>
 								}
 								<span>(token { fmt.Sprintf("%d", token.Ordinal+1) })</span>
-								: <code>{ token.UPOS }</code>if sentenceStudyImportedRun(study) {
+								: <code>{ token.UPOS }</code>@sentenceStudyNativeTagDetail(study.NativeTagScheme, token.NativeTag)if sentenceStudyImportedRun(study) {
 									@sentenceStudyImportedTokenEvidence(study.Language, token)
 								} else {
 									@sentenceStudyModernTokenEvidence(study.Language, token)
@@ -399,6 +399,16 @@ templ sentenceStudyWordUnit(word sentenceStudyWord) {
 			<span class="sentence-study-labels">{ labels }</span>
 		}
 	</span>
+}
+
+// sentenceStudyNativeTagDetail renders a token's Native tag and tagset name as
+// quiet secondary detail after its UPOS code, or nothing when the run records
+// no scheme or the token carries no tag.
+templ sentenceStudyNativeTagDetail(scheme, tag string) {
+	{{ nativeTag := sentenceStudyNativeTag(scheme, tag) }}
+	if nativeTag != "" {
+		<span class="metadata">{ " · " }{ nativeTag }</span>
+	}
 }
 
 // sentenceStudyModernTokenEvidence renders one ordinary analyzed word's evidence

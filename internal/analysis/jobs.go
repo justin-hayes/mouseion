@@ -1565,7 +1565,7 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 	if err := persistNormalizedCorpus(ctx, tx, a.OwnerID, analyzed.result.Language, a.RunID, corpusID, analyzed.result); err != nil {
 		return false, err
 	}
-	if err := completeSnapshotRun(ctx, tx, a, plan, corpusID); err != nil {
+	if err := completeSnapshotRun(ctx, tx, a, plan, analyzed.result.NativeTagScheme, corpusID); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1611,7 +1611,7 @@ func insertCompletedCorpus(ctx context.Context, tx pgx.Tx, a JobArgs, analyzed s
 
 // completeSnapshotRun records the completion history, completes the run and job,
 // and takes the source Book lock before the caller commits.
-func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, corpusID string) error {
+func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme, corpusID string) error {
 	details, err := analysisHistoryDetails(a, plan.decision, plan.totalUnits, plan.selectedUnits)
 	if err != nil {
 		return err
@@ -1619,7 +1619,7 @@ func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapsho
 	if _, err = tx.Exec(ctx, `INSERT INTO processing_history(owner_id,corpus_id,operation,status,details,completed_at) VALUES($1,$2,'analysis','complete',$3,now())`, a.OwnerID, corpusID, details); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now() WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now(),native_tag_scheme=$4 WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID, nullText(nativeTagScheme)); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE analysis_jobs SET corpus_id=$3::uuid,progress=100,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID, corpusID); err != nil {
@@ -1807,7 +1807,7 @@ const (
 	// corpusTokenParameterCount is the number of bind parameters in one
 	// corpus-token INSERT row. The token batch below derives from it so the
 	// batch stays under PostgreSQL's 65,535-parameter protocol limit.
-	corpusTokenParameterCount               = 19
+	corpusTokenParameterCount               = 20
 	normalizedCorpusSentenceInsertBatchSize = 500
 	// unprintedNodeInsertBatchSize keeps one node INSERT (8 parameters a row)
 	// under the protocol limit.
@@ -1915,7 +1915,7 @@ func (b *corpusTokenInserter) add(ctx context.Context, tx pgx.Tx, ownerID, langu
 		}
 	}
 	if b.count == 0 {
-		b.query.WriteString(`INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword,search_key,head_unprinted_node) VALUES `)
+		b.query.WriteString(`INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword,search_key,native_tag,head_unprinted_node) VALUES `)
 	} else {
 		b.query.WriteString(",")
 	}
@@ -2097,8 +2097,8 @@ func corpusTokenRow(ownerID, language, runID, corpusID string, sentenceOrdinal, 
 		headUnprintedNode = token.HeadUnprintedNode
 	}
 	var tuple strings.Builder
-	fmt.Fprintf(&tuple, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5, firstArg+6, firstArg+7, firstArg+8, firstArg+9, firstArg+10, firstArg+11, firstArg+12, firstArg+13, firstArg+14, firstArg+15, firstArg+16, firstArg+17, firstArg+18)
-	args := []any{ownerID, language, runID, corpusID, int64(sentenceOrdinal), int64(tokenOrdinal), token.Surface, token.RawLemma, token.CanonicalLemma, token.UPOS, token.Dependency, int64(token.Head), morphologyJSON, startOffset, endOffset, token.LexicalDiscriminator, token.Headword, token.SearchKey, headUnprintedNode}
+	fmt.Fprintf(&tuple, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5, firstArg+6, firstArg+7, firstArg+8, firstArg+9, firstArg+10, firstArg+11, firstArg+12, firstArg+13, firstArg+14, firstArg+15, firstArg+16, firstArg+17, firstArg+18, firstArg+19)
+	args := []any{ownerID, language, runID, corpusID, int64(sentenceOrdinal), int64(tokenOrdinal), token.Surface, token.RawLemma, token.CanonicalLemma, token.UPOS, token.Dependency, int64(token.Head), morphologyJSON, startOffset, endOffset, token.LexicalDiscriminator, token.Headword, token.SearchKey, nullText(token.NativeTag), headUnprintedNode}
 	return tuple.String(), args, nil
 }
 
@@ -2112,6 +2112,17 @@ func analysisFailureCode(err error) domain.BookPreparationCode {
 	return domain.BookPreparationCodeAnalysisFailed
 }
 
+// nullText stores NULL for an empty string and the string otherwise: the one
+// conversion for a nullable text column whose "none" is empty in Go.
+func nullText(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+// requireDependencyParsing loads the service's capabilities and requires that
+// the language can be dependency-parsed.
 func requireDependencyParsing(ctx context.Context, provider analyzer.CapabilityProvider, language string) error {
 	if provider == nil {
 		return fmt.Errorf("%w: capability provider is not configured", ErrDependencyParsingUnavailable)
@@ -2120,10 +2131,10 @@ func requireDependencyParsing(ctx context.Context, provider analyzer.CapabilityP
 	if err != nil {
 		return fmt.Errorf("load NLP capabilities: %w", err)
 	}
-	if capabilities.SupportsLanguage(language, analyzer.FeatureDepparse) {
-		return nil
+	if !capabilities.SupportsLanguage(language, analyzer.FeatureDepparse) {
+		return fmt.Errorf("%w for language %q", ErrDependencyParsingUnavailable, language)
 	}
-	return fmt.Errorf("%w for language %q", ErrDependencyParsingUnavailable, language)
+	return nil
 }
 
 func normalizedArtifactHash(contentHash, scopeID, analysisIdentity, analyzerName, analyzerVersion, configIdentity string, result analyzer.Result) string {
