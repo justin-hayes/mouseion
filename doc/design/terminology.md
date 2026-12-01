@@ -153,6 +153,7 @@ knowledge remain independent facts.
 | **Browse** | The read-only **Words** list on a Book's detail page: owner-specific effective lemma + POS identities with current analyzed evidence in that Book, including singletons, frequency-ranked, each with its Study state (**Mature**, **In study** or **Not yet introduced**). | Book prepared-deck candidates, Known-vocabulary list, cross-Book inventory |
 | **Concordance** | Occurrence exploration with both sentence/KWIC context and a focused, morphology-first sentence study view backed by analyzer-attributed evidence; effective lookup remains distinct from observed surface and analyzer-evidence lookup. | KWIC as the whole feature, global correction |
 | **Sentence study** | The focused **Study this sentence** view reached from a Concordance occurrence: the complete sentence, a source-word-aligned morphology line with a notation key, and a named complete text alternative. | Analyzer-attributed token list, dependency chart, Gloss |
+| **Multiword token** | One written token that the analysis expands into several words, such as German *zum* (*zu* + *dem*). Learners meet it as the written form with its words beneath it; it is never a word to study or count. | Contraction, fused token |
 
 These terms follow the [current Vocabulary specification](../features/vocabulary-browse-and-concordance.md).
 Browse selection and Custom decks are retired; do not use them for new

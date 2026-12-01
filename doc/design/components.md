@@ -549,6 +549,22 @@ Use existing typography and semantic tones. Check 375px and 1200px, both themes,
 enlarged text, long Greek sentences without horizontal page overflow, and
 no-JavaScript operation.
 
+### Sentence study Multiword unit
+
+Status: **Shipped.** [Vocabulary browse and Concordance](../features/vocabulary-browse-and-concordance.md#concordance-and-sentence-study)
+owns behavior; this is the one presentation variant of the aligned word unit.
+
+A Multiword token (*zum* = *zu* + *dem*) appears in the morphology line as one
+unit that wraps as a whole: the written form once, in the same word style as its
+neighbours, with its words beneath it in the metadata size, each word stacking
+its own labels as an ordinary aligned word does. The identified target is
+emphasised on the written form when it is one of the token's words. The words
+are static, as every word of the line is. The text alternative and the Anki
+front are unchanged; the construction extract reprints the written form. A token
+that cannot be verified against the source slice is not shown as a unit: its
+words degrade locally as before. Check 375px and 1200px, both themes and
+enlarged text.
+
 ### Content hierarchy
 
 - A full page has one `h1`, normally supplied by `PageHeader`.
