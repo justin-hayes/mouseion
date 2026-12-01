@@ -296,22 +296,12 @@ type spineExtractor struct {
 // references the reader must skip, including non-linear, navigation, and empty
 // documents.
 func (x *spineExtractor) readDocument(spineIndex uint64, ref spineItem) (ExtractedUnit, bool, error) {
-	if strings.TrimSpace(ref.IDRef) == "" {
-		return ExtractedUnit{}, false, invalid("spine item has no idref", nil)
-	}
-	item, ok := x.items[ref.IDRef]
-	if !ok {
-		return ExtractedUnit{}, false, invalid("spine references missing manifest item "+ref.IDRef, nil)
-	}
-	if strings.EqualFold(ref.Linear, "no") {
-		return ExtractedUnit{}, false, nil
-	}
-	if item.MediaType != "application/xhtml+xml" || hasNavProperty(item.Properties) {
-		return ExtractedUnit{}, false, nil
-	}
-	name, err := resolveResourcePath(x.base, item.Href)
+	item, name, include, err := contentDocument(x.items, x.base, ref)
 	if err != nil {
-		return ExtractedUnit{}, false, invalid("resolve manifest resource "+item.Href, err)
+		return ExtractedUnit{}, false, err
+	}
+	if !include {
+		return ExtractedUnit{}, false, nil
 	}
 	text, title, groups, err := x.extractDocument(name)
 	if err != nil {
@@ -347,6 +337,29 @@ func (x *spineExtractor) readDocument(spineIndex uint64, ref spineItem) (Extract
 		}
 	}
 	return unit, true, nil
+}
+
+// contentDocument resolves one spine reference to the manifest item and
+// container path of a content document extraction reads. It reports
+// include=false for references extraction skips: non-linear items, the
+// navigation document and non-XHTML resources. It does not check that the
+// container holds the document.
+func contentDocument(items map[string]manifestItem, base string, ref spineItem) (manifestItem, string, bool, error) {
+	if strings.TrimSpace(ref.IDRef) == "" {
+		return manifestItem{}, "", false, invalid("spine item has no idref", nil)
+	}
+	item, ok := items[ref.IDRef]
+	if !ok {
+		return manifestItem{}, "", false, invalid("spine references missing manifest item "+ref.IDRef, nil)
+	}
+	if strings.EqualFold(ref.Linear, "no") || item.MediaType != "application/xhtml+xml" || hasNavProperty(item.Properties) {
+		return manifestItem{}, "", false, nil
+	}
+	name, err := resolveResourcePath(base, item.Href)
+	if err != nil {
+		return manifestItem{}, "", false, invalid("resolve manifest resource "+item.Href, err)
+	}
+	return item, name, true, nil
 }
 
 // extractDocument extracts one XHTML resource under the active contract. v2

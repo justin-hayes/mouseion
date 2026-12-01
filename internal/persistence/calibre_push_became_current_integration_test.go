@@ -7,10 +7,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
-const becameCurrentRevision = "11111111-1111-4111-8111-111111111111"
+// createContentRevision records the revision the Book's Library file belongs to,
+// so completing the file resolves both the file's and the digest set's foreign
+// keys.
+func (f pushFailureFixture) createContentRevision(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	source, err := f.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
+		OwnerID: f.owner, Language: "de", SourceIdentifier: "became-current-" + f.owner,
+		Title: "Faust", MediaType: "application/epub+zip", Content: []byte("Haus."), FullText: "Haus.",
+	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: []domain.ExtractedUnit{{
+		ID: domain.EPUBUnitID(0, "became-current"), Order: 0, SpineIndex: 0, ManifestID: "became-current",
+		SourceHref: "became-current", ResolvedHref: "became-current", Text: "Haus.",
+		EndOffset: 5, MediaType: "application/xhtml+xml", Linear: true,
+	}}})
+	require.NoError(t, err)
+	return source.ContentRevisionID
+}
 
 // currentFileTimes returns the received_at and became_current_at of the Book's
 // current Library file; became is nil while the column is NULL.
@@ -25,14 +41,13 @@ func (f pushFailureFixture) currentFileTimes(t *testing.T, ctx context.Context, 
 func TestPromotingAPendingFileSetsWhenItBecameCurrent(t *testing.T) {
 	ctx := t.Context()
 	f := newPushFailureFixture(t, ctx)
-	_, err := f.store.Pool().Exec(ctx, `ALTER TABLE library_files DROP CONSTRAINT library_files_revision_fkey`)
-	require.NoError(t, err)
+	revision := f.createContentRevision(t, ctx)
 	pushed, err := f.push(ctx, "Faust", "aa", false)
 	require.NoError(t, err)
 	pending, err := f.store.GetPendingLibraryFile(ctx, f.owner, pushed.BookID)
 	require.NoError(t, err)
 
-	_, err = f.store.CompleteLibraryFile(ctx, f.owner, pushed.BookID, pending, becameCurrentRevision)
+	_, err = f.store.CompleteLibraryFile(ctx, f.owner, pushed.BookID, pending, revision)
 	require.NoError(t, err)
 
 	received, became := f.currentFileTimes(t, ctx, pushed.BookID)
@@ -48,15 +63,14 @@ func TestPromotingAPendingFileSetsWhenItBecameCurrent(t *testing.T) {
 func TestInsertingTheCurrentFileDirectlySetsWhenItBecameCurrentAndKeepsReceipt(t *testing.T) {
 	ctx := t.Context()
 	f := newPushFailureFixture(t, ctx)
-	_, err := f.store.Pool().Exec(ctx, `ALTER TABLE library_files DROP CONSTRAINT library_files_revision_fkey`)
-	require.NoError(t, err)
+	revision := f.createContentRevision(t, ctx)
 	pushed, err := f.push(ctx, "Faust", "aa", false)
 	require.NoError(t, err)
 	pending, err := f.store.GetPendingLibraryFile(ctx, f.owner, pushed.BookID)
 	require.NoError(t, err)
 	pending.ID = "00000000-0000-0000-0000-000000000000" // a newer push replaced the pending row
 
-	_, err = f.store.CompleteLibraryFile(ctx, f.owner, pushed.BookID, pending, becameCurrentRevision)
+	_, err = f.store.CompleteLibraryFile(ctx, f.owner, pushed.BookID, pending, revision)
 	require.NoError(t, err)
 
 	received, became := f.currentFileTimes(t, ctx, pushed.BookID)

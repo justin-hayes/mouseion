@@ -3,19 +3,24 @@
 package analysis
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/sourcecheck"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,6 +41,13 @@ type libraryHarness struct {
 // push handler leaves it, and keeps the file on a temporary directory.
 func newLibraryHarness(t *testing.T, keepFile bool) *libraryHarness {
 	t.Helper()
+	return newLibraryHarnessFrom(t, keepFile, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+}
+
+// newLibraryHarnessFrom is newLibraryHarness with the EPUB fixture directory the
+// pushed file is built from.
+func newLibraryHarnessFrom(t *testing.T, keepFile bool, fixture string) *libraryHarness {
+	t.Helper()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -46,7 +58,7 @@ func newLibraryHarness(t *testing.T, keepFile bool) *libraryHarness {
 	library, err := store.CreateCalibreLibrary(ctx, owner.ID, "Shelf", "shelf-k3f9", "keyhash")
 	require.NoError(t, err)
 
-	content := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+	content := testutil.ZipEPUBDirectory(t, fixture)
 	sum := domain.EPUBContentDigest(content)
 	sha := sum[len("sha256:"):]
 	dir := libraryfile.NewDir(t.TempDir())
@@ -81,7 +93,19 @@ func (h *libraryHarness) worker() *EPUBAcquisitionWorker {
 }
 
 func (h *libraryHarness) work(worker *EPUBAcquisitionWorker) error {
-	return worker.Work(context.Background(), &river.Job[EPUBAcquisitionArgs]{Args: EPUBAcquisitionArgs{OwnerID: h.owner.ID, BookID: h.bookID}})
+	return worker.Work(context.Background(), &river.Job[EPUBAcquisitionArgs]{
+		JobRow: &rivertype.JobRow{},
+		Args:   EPUBAcquisitionArgs{OwnerID: h.owner.ID, BookID: h.bookID},
+	})
+}
+
+// workAs runs the worker as the River job with id, so a result it records on
+// the job is stored where /jobs reads it.
+func (h *libraryHarness) workAs(worker *EPUBAcquisitionWorker, id int64) error {
+	return worker.Work(context.Background(), &river.Job[EPUBAcquisitionArgs]{
+		JobRow: &rivertype.JobRow{ID: id},
+		Args:   EPUBAcquisitionArgs{OwnerID: h.owner.ID, BookID: h.bookID},
+	})
 }
 
 func TestEPUBAcquisitionWorkerPreparesAPushedBookFromItsLibraryFile(t *testing.T) {
@@ -154,6 +178,25 @@ func (f *failingCompletion) CompleteLibraryFile(ctx context.Context, owner, book
 	return f.LibraryFiles.CompleteLibraryFile(ctx, owner, bookID, file, revisionID)
 }
 
+func (f *failingCompletion) JoinUnchangedLibraryFile(ctx context.Context, owner, bookID, sourceID, revisionID string, file domain.LibraryFile) (bool, string, error) {
+	if f.fail {
+		return false, "", errors.New("join refused")
+	}
+	return f.LibraryFiles.JoinUnchangedLibraryFile(ctx, owner, bookID, sourceID, revisionID, file)
+}
+
+// racingJoin queues another run between the worker's unchanged-file comparison
+// and its join transaction, as a concurrent submission would.
+type racingJoin struct {
+	LibraryFiles
+	race func()
+}
+
+func (r *racingJoin) JoinUnchangedLibraryFile(ctx context.Context, owner, bookID, sourceID, revisionID string, file domain.LibraryFile) (bool, string, error) {
+	r.race()
+	return r.LibraryFiles.JoinUnchangedLibraryFile(ctx, owner, bookID, sourceID, revisionID, file)
+}
+
 func TestEPUBAcquisitionWorkerFailsWhenTheLibraryFileCannotBeCompleted(t *testing.T) {
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
@@ -198,11 +241,10 @@ func TestRetryAfterARestoredLibraryFilePreparesTheBookAndPromotesTheFile(t *test
 	assert.Equal(t, "current", state, "the pending file is promoted")
 }
 
-// pushNewFile pushes the next bytes of the harness's Calibre book, keeping them
-// on the Library file directory as the push handler does.
-func (h *libraryHarness) pushNewFile(t *testing.T) (content []byte, sha string) {
+// pushFile pushes content as the next version of the harness's Calibre book,
+// keeping it on the Library file directory as the push handler does.
+func (h *libraryHarness) pushFile(t *testing.T, content []byte) (sha string) {
 	t.Helper()
-	content = testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-reimport"))
 	sum := domain.EPUBContentDigest(content)
 	sha = sum[len("sha256:"):]
 	source := filepath.Join(t.TempDir(), "new.epub")
@@ -215,6 +257,15 @@ func (h *libraryHarness) pushNewFile(t *testing.T) (content []byte, sha string) 
 	})
 	require.NoError(t, err)
 	require.Equal(t, domain.CalibrePushNewFile, result.Outcome)
+	return sha
+}
+
+// pushNewFile pushes the next bytes of the harness's Calibre book, keeping them
+// on the Library file directory as the push handler does.
+func (h *libraryHarness) pushNewFile(t *testing.T) (content []byte, sha string) {
+	t.Helper()
+	content = testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-reimport"))
+	sha = h.pushFile(t, content)
 	return content, sha
 }
 
@@ -468,4 +519,586 @@ func TestPushingABookWithAnEntryFailureClearsItAndPreparesIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, detail.EPUBAcquisition, "the push clears the entry failure")
 	assert.NotNil(t, detail.Acquired, "the pushed file is prepared")
+}
+
+// prepareAndPublish prepares the harness's Book from its first file and
+// publishes the analysis, as a later push finds it. It returns the detail the
+// published Book reads.
+func (h *libraryHarness) prepareAndPublish(t *testing.T) domain.MyBook {
+	t.Helper()
+	ctx := context.Background()
+	require.NoError(t, h.work(h.worker()))
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, detail.Acquired)
+	publishCurrentAnalysis(t, ctx, h.store, h.owner.ID, h.bookID, detail.Acquired.Source.ID)
+	detail, err = h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.Equal(t, domain.PublishedCurrent, detail.Acquired.Signals.Published)
+	require.Equal(t, domain.RunCompleted, detail.Acquired.Signals.LatestRun)
+	return detail
+}
+
+// preparationCounts is what a join must leave unchanged: no content revision,
+// snapshot, unit or analysis run is created.
+type preparationCounts struct {
+	revisions int
+	snapshots int
+	units     int
+	runs      int
+}
+
+// preparationCounts reports the content revisions, snapshots, units and analysis
+// runs the Book's source holds, so a test can prove a join created none.
+func (h *libraryHarness) preparationCounts(t *testing.T) preparationCounts {
+	t.Helper()
+	var sourceID string
+	require.NoError(t, h.store.Pool().QueryRow(context.Background(),
+		`SELECT id::text FROM source_materials WHERE owner_id=$1 AND book_id=$2`, h.owner.ID, h.bookID).Scan(&sourceID))
+	var counts preparationCounts
+	require.NoError(t, h.store.Pool().QueryRow(context.Background(), `
+		SELECT (SELECT count(*) FROM source_content_revisions WHERE owner_id=$1 AND source_material_id=$2),
+		       (SELECT count(*) FROM source_material_unit_snapshots WHERE owner_id=$1 AND source_material_id=$2),
+		       (SELECT count(*) FROM source_material_units WHERE owner_id=$1 AND source_material_id=$2),
+		       (SELECT count(*) FROM analysis_runs WHERE owner_id=$1 AND source_material_id=$2)`,
+		h.owner.ID, sourceID).Scan(&counts.revisions, &counts.snapshots, &counts.units, &counts.runs))
+	return counts
+}
+
+// recordAcquisitionJob inserts the River job row the test is about to run as, as
+// River records a running job, and returns its id. Completing it afterwards lets
+// /jobs read the preparation's result.
+func (h *libraryHarness) recordAcquisitionJob(t *testing.T) int64 {
+	t.Helper()
+	args, err := json.Marshal(EPUBAcquisitionArgs{OwnerID: h.owner.ID, BookID: h.bookID})
+	require.NoError(t, err)
+	var id int64
+	require.NoError(t, h.store.Pool().QueryRow(context.Background(), `
+		INSERT INTO river_job(kind, args, state, queue, max_attempts, priority, attempt)
+		VALUES ('epub_acquisition', $1::jsonb, 'running', 'epub_acquisition', 1, 1, 1)
+		RETURNING id`, args).Scan(&id))
+	return id
+}
+
+// completeAcquisitionJob settles the River job row a test inserted, as River
+// does when Work returns nil.
+func (h *libraryHarness) completeAcquisitionJob(t *testing.T, id int64) {
+	t.Helper()
+	_, err := h.store.Pool().Exec(context.Background(),
+		`UPDATE river_job SET state='completed', finalized_at=now() WHERE id=$1`, id)
+	require.NoError(t, err)
+}
+
+// revisionDocumentDigests returns the Document digests the revision accepts.
+func (h *libraryHarness) revisionDocumentDigests(t *testing.T, revisionID string) []string {
+	t.Helper()
+	rows, err := h.store.Pool().Query(context.Background(),
+		`SELECT document_digest FROM source_content_revision_document_digests WHERE owner_id=$1 AND revision_id=$2`, h.owner.ID, revisionID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var digests []string
+	for rows.Next() {
+		var digest string
+		require.NoError(t, rows.Scan(&digest))
+		digests = append(digests, digest)
+	}
+	require.NoError(t, rows.Err())
+	return digests
+}
+
+// structureOffer returns the Source structure update offer the Book's source has.
+func (h *libraryHarness) structureOffer(t *testing.T, sourceID string) domain.SourceStructureUpdateCandidate {
+	t.Helper()
+	service := &Service{pool: h.store.Pool()}
+	candidates, err := service.SourceStructureUpdateCandidates(context.Background(), h.owner.ID, []string{sourceID})
+	require.NoError(t, err)
+	return candidates[sourceID]
+}
+
+// metadataOnlyVariant returns the harness's EPUB with only the package
+// document's title changed, as Calibre rewrites it when its metadata changes.
+func (h *libraryHarness) metadataOnlyVariant(t *testing.T) []byte {
+	t.Helper()
+	return testutil.MutateEPUB(t, h.epub, func(files map[string][]byte) {
+		testutil.ReplaceOnce(t, files, "OPS/package.opf",
+			"<dc:title>Main Text Fixture</dc:title>",
+			"<dc:title>Main Text Fixture, revised by Calibre</dc:title>")
+	})
+}
+
+func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	worker := h.worker()
+	before := h.prepareAndPublish(t)
+	revisionID, runID := before.Acquired.Source.ContentRevisionID, before.Acquired.AnalysisRunID
+	beforeCounts := h.preparationCounts(t)
+	target := sourcecheck.ConfiguredTarget()
+	_, err := h.store.Pool().Exec(ctx, `
+		INSERT INTO source_structure_checks(owner_id, source_material_id, content_revision_id, snapshot_id,
+			target_contract_version, structure_convention_set, outcome, result_identity)
+		VALUES ($1, $2, $3, $4, $5, $6, 'update_available', 'checked-identity')`,
+		h.owner.ID, before.Acquired.Source.ID, revisionID, before.Acquired.Source.ContentSnapshotID,
+		target.ContractVersion, target.ConventionSet)
+	require.NoError(t, err)
+	offerBefore := h.structureOffer(t, before.Acquired.Source.ID)
+	require.NotEmpty(t, offerBefore.ResultIdentity)
+	_, err = h.store.StartCurrentReading(ctx, h.owner.ID, "de", h.bookID)
+	require.NoError(t, err)
+
+	variant := h.metadataOnlyVariant(t)
+	variantSHA := h.pushFile(t, variant)
+	jobID := h.recordAcquisitionJob(t)
+	require.NoError(t, h.workAs(worker, jobID))
+	h.completeAcquisitionJob(t, jobID)
+
+	after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, after.Acquired)
+	digests := h.revisionDocumentDigests(t, revisionID)
+
+	device, err := h.store.CreateDevice(ctx, h.owner.ID, "Palma", "palma-join", "hash")
+	require.NoError(t, err)
+	h.store.SetPositionAnchorEnqueuer(EnqueuePositionAnchorsTx)
+	require.NoError(t, h.store.RecordKosyncPush(ctx, h.owner.ID, device.ID, domain.KosyncPush{
+		Document:   download.PartialMD5Of(variant),
+		Progress:   "/body/DocFragment[2]/body/p[1]/text().0",
+		Percentage: 0.2,
+		Device:     "Palma",
+		DeviceID:   "palma-join",
+	}, time.Now()))
+	var rawArgs []byte
+	require.NoError(t, h.store.Pool().QueryRow(ctx,
+		`SELECT args FROM river_job WHERE kind=$1 ORDER BY id DESC LIMIT 1`,
+		(PositionAnchorArgs{}).Kind()).Scan(&rawArgs))
+	var anchorArgs PositionAnchorArgs
+	require.NoError(t, json.Unmarshal(rawArgs, &anchorArgs))
+	require.NoError(t, (&PositionAnchorWorker{Pool: h.store.Pool()}).Work(ctx, &river.Job[PositionAnchorArgs]{Args: anchorArgs}))
+
+	t.Run("the Book keeps its content revision, snapshot and published analysis", func(t *testing.T) {
+		require.Equal(t, revisionID, after.Acquired.Source.ContentRevisionID, "the Book keeps its content revision")
+		require.Equal(t, before.Acquired.Source.ContentSnapshotID, after.Acquired.Source.ContentSnapshotID, "the snapshot stays current")
+		require.Equal(t, runID, after.Acquired.AnalysisRunID, "the published analysis stays")
+	})
+	t.Run("no analysis is submitted for a joined file", func(t *testing.T) {
+		require.Equal(t, 1, h.analysis.calls)
+	})
+	t.Run("the pushed file becomes current and the replaced bytes are deleted", func(t *testing.T) {
+		require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t), "the pushed file becomes current")
+		require.False(t, h.dir.Has(h.digest), "the replaced file's bytes are deleted")
+	})
+	t.Run("no revision, snapshot, unit or analysis run is created", func(t *testing.T) {
+		require.Equal(t, beforeCounts, h.preparationCounts(t))
+	})
+	t.Run("the revision accepts the joined file's Document digest", func(t *testing.T) {
+		require.ElementsMatch(t, []string{download.PartialMD5Of(h.epub), download.PartialMD5Of(variant)}, digests,
+			"the revision accepts the joined file's Document digest as well as its own")
+		var origin string
+		require.NoError(t, h.store.Pool().QueryRow(ctx, `
+			SELECT origin FROM source_content_revision_document_digests
+			 WHERE owner_id=$1 AND revision_id=$2 AND document_digest=$3`,
+			h.owner.ID, revisionID, download.PartialMD5Of(variant)).Scan(&origin))
+		require.Equal(t, string(domain.DocumentDigestOriginLibraryFile), origin)
+	})
+	t.Run("the revision's single Document digest column is untouched", func(t *testing.T) {
+		var legacy string
+		require.NoError(t, h.store.Pool().QueryRow(ctx,
+			`SELECT document_digest FROM source_content_revisions WHERE owner_id=$1 AND revision_id=$2`,
+			h.owner.ID, revisionID).Scan(&legacy))
+		require.Equal(t, download.PartialMD5Of(h.epub), legacy, "the single Document digest column is untouched")
+	})
+	t.Run("the Calibre copy's digest links and anchors progress through device sync", func(t *testing.T) {
+		var links int
+		require.NoError(t, h.store.Pool().QueryRow(ctx,
+			`SELECT count(*) FROM document_links WHERE owner_id=$1 AND book_id=$2 AND document_digest=$3`,
+			h.owner.ID, h.bookID, download.PartialMD5Of(variant)).Scan(&links))
+		require.Equal(t, 1, links, "the digest links automatically to the Book")
+		var reports int
+		require.NoError(t, h.store.Pool().QueryRow(ctx,
+			`SELECT count(*) FROM reading_position_reports
+			  WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync' AND document_digest=$3`,
+			h.owner.ID, h.bookID, download.PartialMD5Of(variant)).Scan(&reports))
+		require.Equal(t, 1, reports, "the device's push becomes a report of the Book")
+		var anchored int
+		require.NoError(t, h.store.Pool().QueryRow(ctx,
+			`SELECT count(*) FROM reading_position_anchors anchor
+			   JOIN reading_position_reports report ON report.id = anchor.report_id
+			  WHERE report.owner_id = $1 AND report.book_id = $2`, h.owner.ID, h.bookID).Scan(&anchored))
+		require.Equal(t, 1, anchored, "the Calibre copy's Document digest anchors progress after joining")
+	})
+	t.Run("a pending structure update offer is unaffected", func(t *testing.T) {
+		require.Equal(t, offerBefore, h.structureOffer(t, before.Acquired.Source.ID))
+	})
+	t.Run("the Book stays the Current reading in its place in Reading", func(t *testing.T) {
+		reading, err := h.store.GetCurrentReading(ctx, h.owner.ID, "de")
+		require.NoError(t, err)
+		require.Equal(t, h.bookID, reading.BookID, "the Book stays the Current reading")
+		require.Equal(t, domain.BookDispositionToRead, after.Disposition, "the Book's place in Reading is untouched")
+	})
+	t.Run("the preparation's result says its text was unchanged", func(t *testing.T) {
+		rows, err := h.store.ListBookPreparationJobs(ctx, h.owner.ID)
+		require.NoError(t, err)
+		var joined *domain.BookPreparationJob
+		for i := range rows {
+			if rows[i].Kind == domain.BookPreparationKindEPUBAcquisition && rows[i].JobID == jobID {
+				joined = &rows[i]
+			}
+		}
+		require.NotNil(t, joined, "the preparation row is listed")
+		require.True(t, joined.TextUnchanged, "the preparation's result says its text was unchanged")
+	})
+}
+
+func TestACoverOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
+	h := newLibraryHarnessFrom(t, true, filepath.Join("..", "epub", "testfixtures", "illustrated"))
+	worker := h.worker()
+	before := h.prepareAndPublish(t)
+	beforeCounts := h.preparationCounts(t)
+
+	variant := testutil.MutateEPUB(t, h.epub, func(files map[string][]byte) {
+		files["OPS/images/cover.jpg"] = []byte("a cover Calibre rewrote")
+	})
+	variantSHA := h.pushFile(t, variant)
+	require.NoError(t, h.work(worker))
+
+	after, err := h.store.GetBookDetail(context.Background(), h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, after.Acquired)
+	digests := h.revisionDocumentDigests(t, before.Acquired.Source.ContentRevisionID)
+
+	t.Run("the Book keeps its content revision", func(t *testing.T) {
+		require.Equal(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+	})
+	t.Run("no analysis is submitted", func(t *testing.T) {
+		require.Equal(t, 1, h.analysis.calls)
+	})
+	t.Run("the pushed file becomes current", func(t *testing.T) {
+		require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+	})
+	t.Run("the revision accepts the joined file's Document digest", func(t *testing.T) {
+		require.Contains(t, digests, download.PartialMD5Of(variant))
+	})
+	t.Run("nothing is created", func(t *testing.T) {
+		require.Equal(t, beforeCounts, h.preparationCounts(t))
+	})
+}
+
+func TestAChangedLibraryFileIsPreparedAsToday(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(t *testing.T, files map[string][]byte)
+	}{
+		{
+			name: "changed text is a new content revision",
+			mutate: func(t *testing.T, files map[string][]byte) {
+				t.Helper()
+				testutil.ReplaceOnce(t, files, "OPS/Text/chapter-two.xhtml", "Haupttext zwei", "Haupttext drei")
+			},
+		},
+		{
+			name: "reformatted markup with the same text is a new content revision",
+			mutate: func(t *testing.T, files map[string][]byte) {
+				t.Helper()
+				testutil.ReplaceOnce(t, files, "OPS/Text/chapter-one.xhtml",
+					"<p>Dies ist Haupttext eins.</p>",
+					`<p class="polished">Dies ist Haupttext eins.</p>`)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newLibraryHarness(t, true)
+			worker := h.worker()
+			before := h.prepareAndPublish(t)
+
+			variant := testutil.MutateEPUB(t, h.epub, func(files map[string][]byte) {
+				tt.mutate(t, files)
+			})
+			variantSHA := h.pushFile(t, variant)
+			require.NoError(t, h.work(worker))
+
+			after, err := h.store.GetBookDetail(context.Background(), h.owner.ID, h.bookID)
+			require.NoError(t, err)
+			require.NotNil(t, after.Acquired)
+
+			t.Run("the file is a new content revision", func(t *testing.T) {
+				require.NotEqual(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+			})
+			t.Run("the file is analysed", func(t *testing.T) {
+				require.Equal(t, 2, h.analysis.calls)
+			})
+			t.Run("the pushed file becomes current", func(t *testing.T) {
+				require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+			})
+		})
+	}
+}
+
+func TestAPushedFileForAnUnpublishedBookIsPreparedAsToday(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	worker := h.worker()
+	require.NoError(t, h.work(worker))
+	before, err := h.store.GetBookDetail(context.Background(), h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.Equal(t, domain.PublishedNone, before.Acquired.Signals.Published)
+	variantSHA := h.pushFile(t, h.metadataOnlyVariant(t))
+	require.NoError(t, h.work(worker))
+
+	after, err := h.store.GetBookDetail(context.Background(), h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, after.Acquired)
+
+	t.Run("a Book with no published analysis compares nothing", func(t *testing.T) {
+		require.NotEqual(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+	})
+	t.Run("the pushed file is analysed", func(t *testing.T) {
+		require.Equal(t, 2, h.analysis.calls)
+	})
+	t.Run("the pushed file becomes current", func(t *testing.T) {
+		require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+	})
+}
+
+func TestAFilePushedWhileANewerRunIsNotCompletedIsPreparedAsToday(t *testing.T) {
+	tests := []struct {
+		state string
+		want  domain.LatestRunSignal
+	}{
+		{state: "queued", want: domain.RunQueued},
+		{state: "running", want: domain.RunRunning},
+		{state: "failed", want: domain.RunFailed},
+		{state: "cancelled", want: domain.RunCancelled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.state, func(t *testing.T) {
+			h := newLibraryHarness(t, true)
+			ctx := context.Background()
+			worker := h.worker()
+			before := h.prepareAndPublish(t)
+			var jobID int64
+			require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT COALESCE(MAX(river_job_id),0)+1000 FROM analysis_jobs`).Scan(&jobID))
+			var runID string
+			require.NoError(t, h.store.Pool().QueryRow(ctx, `
+				INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,
+					analyzer_name, analyzer_version, config_identity, state)
+				VALUES ($1, $2, $3, $4, 'test', '1', 'newer-run', $5)
+				RETURNING id::text`,
+				h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentRevisionID, before.Acquired.Source.ContentSnapshotID, tt.state).Scan(&runID))
+			_, err := h.store.Pool().Exec(ctx, `
+				INSERT INTO analysis_jobs(river_job_id, owner_id, source_material_id, content_hash, display_number, analysis_run_id)
+				VALUES ($1, $2, $3, $4, 1, $5)`,
+				jobID, h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentHash, runID)
+			require.NoError(t, err)
+			reloaded, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, reloaded.Acquired.Signals.LatestRun)
+
+			variantSHA := h.pushFile(t, h.metadataOnlyVariant(t))
+			require.NoError(t, h.work(worker))
+
+			after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+			require.NoError(t, err)
+			require.NotNil(t, after.Acquired)
+			t.Run("a newer run that is not completed is prepared as today", func(t *testing.T) {
+				require.NotEqual(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+			})
+			t.Run("the file is analysed", func(t *testing.T) {
+				require.Equal(t, 2, h.analysis.calls)
+			})
+			t.Run("the pushed file becomes current", func(t *testing.T) {
+				require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+			})
+		})
+	}
+}
+
+func TestAnUnchangedFileJoinsWhenTheSnapshotPredatesTheExtractionContract(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	retained, err := epub.Retain(bytes.NewReader(h.epub), int64(len(h.epub)), epub.DefaultRetainedLimit)
+	require.NoError(t, err)
+	source, err := h.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
+		OwnerID: h.owner.ID, Language: "de", SourceIdentifier: "older-contract-" + h.bookID,
+		Title: "Pushed", MediaType: "application/epub+zip", Content: retained.Content, FullText: "Haupttext eins.",
+	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: []domain.ExtractedUnit{{
+		ID: domain.EPUBUnitID(0, h.bookID), Order: 0, SpineIndex: 0, ManifestID: h.bookID,
+		SourceHref: h.bookID, ResolvedHref: h.bookID, Text: "Haupttext eins.",
+		EndOffset: 15, MediaType: "application/xhtml+xml", Linear: true,
+	}}})
+	require.NoError(t, err)
+	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner.ID, h.bookID, source.ID))
+	require.NoError(t, h.store.SetBookDisposition(ctx, h.owner.ID, h.bookID, domain.BookDispositionToRead))
+	publishCurrentAnalysis(t, ctx, h.store, h.owner.ID, h.bookID, source.ID)
+	before, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.Equal(t, source.ID, before.Acquired.Source.ID)
+
+	variantSHA := h.pushFile(t, h.metadataOnlyVariant(t))
+	require.NoError(t, h.work(h.worker()))
+
+	after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, after.Acquired)
+
+	t.Run("the older snapshot's contract does not make the file changed", func(t *testing.T) {
+		require.Equal(t, source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+	})
+	t.Run("no analysis is submitted", func(t *testing.T) {
+		require.Zero(t, h.analysis.calls)
+	})
+	t.Run("the pushed file becomes current", func(t *testing.T) {
+		require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+	})
+}
+
+func TestRetryAfterAFailedJoinCompletesTheJoin(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	before := h.prepareAndPublish(t)
+	variantSHA := h.pushFile(t, h.metadataOnlyVariant(t))
+	files := &failingCompletion{LibraryFiles: h.store, fail: true}
+	worker := h.worker()
+	worker.Library.Files = files
+
+	require.Error(t, h.work(worker), "the join fails rather than succeeding with a pending file")
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, detail.EPUBAcquisition, "the failure is recorded for Retry")
+
+	t.Run("the failed join records a retryable failure and keeps the revision", func(t *testing.T) {
+		require.Equal(t, before.Acquired.Source.ContentRevisionID, detail.Acquired.Source.ContentRevisionID, "the revision is unchanged")
+		require.Equal(t, 1, h.analysis.calls, "a failed join submits no analysis")
+	})
+	t.Run("the file stays pending beside the current one", func(t *testing.T) {
+		require.Equal(t, map[string]string{"current": h.digest, "pending": variantSHA}, h.libraryFileRows(t))
+	})
+
+	files.fail = false
+	require.NoError(t, h.work(worker), "Retry completes the join")
+
+	after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+
+	t.Run("Retry completes the join without analysing", func(t *testing.T) {
+		require.Equal(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+		require.Equal(t, 1, h.analysis.calls, "Retry submits no analysis")
+		require.Nil(t, after.EPUBAcquisition, "the failure is cleared")
+	})
+	t.Run("the file becomes current", func(t *testing.T) {
+		require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+	})
+}
+
+func TestPushingTheSameJoinedFileAgainChangesNothing(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	before := h.prepareAndPublish(t)
+	variant := h.metadataOnlyVariant(t)
+	variantSHA := h.pushFile(t, variant)
+	require.NoError(t, h.work(h.worker()))
+	joined, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+
+	result, err := h.store.PushCalibreBook(ctx, domain.CalibrePushBook{
+		OwnerID: h.owner.ID, CalibreLibraryID: h.library, CalibreUUID: "11111111-2222-3333-4444-555555555555",
+		Title: "Pushed", Author: "Author", Language: "de",
+		File: domain.LibraryFile{SHA256: variantSHA, DocumentDigest: download.PartialMD5Of(variant), Size: int64(len(variant))},
+	})
+	require.NoError(t, err)
+	after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+
+	t.Run("a repeat push of the file it already holds is unchanged", func(t *testing.T) {
+		require.Equal(t, domain.CalibrePushUnchanged, result.Outcome)
+	})
+	t.Run("nothing is left for preparation", func(t *testing.T) {
+		_, err = h.store.GetPendingLibraryFile(ctx, h.owner.ID, h.bookID)
+		require.ErrorIs(t, err, domain.ErrNotFound)
+	})
+	t.Run("the revision and published analysis stay", func(t *testing.T) {
+		require.Equal(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+		require.Equal(t, joined.Acquired.AnalysisRunID, after.Acquired.AnalysisRunID)
+		require.Equal(t, 1, h.analysis.calls)
+	})
+}
+
+func TestARunQueuedBetweenTheComparisonAndTheJoinIsPreparedAsToday(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	before := h.prepareAndPublish(t)
+	variant := h.metadataOnlyVariant(t)
+	variantSHA := h.pushFile(t, variant)
+
+	files := &racingJoin{LibraryFiles: h.store}
+	worker := h.worker()
+	worker.Library.Files = files
+	queued := false
+	files.race = func() {
+		if queued {
+			return
+		}
+		queued = true
+		var jobID int64
+		require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT COALESCE(MAX(river_job_id),0)+1000 FROM analysis_jobs`).Scan(&jobID))
+		var runID string
+		require.NoError(t, h.store.Pool().QueryRow(ctx, `
+			INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,
+				analyzer_name, analyzer_version, config_identity, state)
+			VALUES ($1, $2, $3, $4, 'test', '1', 'raced-run', 'queued')
+			RETURNING id::text`,
+			h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentRevisionID, before.Acquired.Source.ContentSnapshotID).Scan(&runID))
+		_, err := h.store.Pool().Exec(ctx, `
+			INSERT INTO analysis_jobs(river_job_id, owner_id, source_material_id, content_hash, display_number, analysis_run_id)
+			VALUES ($1, $2, $3, $4, 1, $5)`,
+			jobID, h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentHash, runID)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, h.work(worker))
+	require.True(t, queued, "the run was queued between the comparison and the join")
+	after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, after.Acquired)
+
+	t.Run("the join re-check falls back to preparing the file", func(t *testing.T) {
+		require.NotEqual(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+	})
+	t.Run("the fallback submits analysis", func(t *testing.T) {
+		require.Equal(t, 2, h.analysis.calls)
+	})
+	t.Run("the pushed file becomes current", func(t *testing.T) {
+		require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+	})
+}
+
+func TestAReplacedFilePushedAgainDoesNotRecordItsDigestOnTheReplacementRevision(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	worker := h.worker()
+	h.prepareAndPublish(t)
+	changed := testutil.MutateEPUB(t, h.epub, func(files map[string][]byte) {
+		testutil.ReplaceOnce(t, files, "OPS/Text/chapter-two.xhtml", "Haupttext zwei", "Haupttext drei")
+	})
+	h.pushFile(t, changed)
+	require.NoError(t, h.work(worker))
+	replaced, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, replaced.Acquired)
+
+	h.pushFile(t, h.epub)
+	require.NoError(t, h.work(worker))
+	after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, after.Acquired)
+	digests := h.revisionDocumentDigests(t, replaced.Acquired.Source.ContentRevisionID)
+
+	t.Run("the replaced file's stale source hash still resolves to the replacement revision", func(t *testing.T) {
+		require.Equal(t, replaced.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+	})
+	t.Run("the replaced file's Document digest is not recorded on the replacement revision", func(t *testing.T) {
+		require.NotContains(t, digests, download.PartialMD5Of(h.epub))
+	})
+	t.Run("the replacement revision keeps its own Document digest", func(t *testing.T) {
+		require.Contains(t, digests, download.PartialMD5Of(changed))
+	})
 }

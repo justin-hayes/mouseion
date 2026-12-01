@@ -335,9 +335,17 @@ type Querier interface {
 	// other syntax state stores none, and the caller does not ask.
 	GetSentenceStudyUnprintedNodes(ctx context.Context, arg GetSentenceStudyUnprintedNodesParams) ([]GetSentenceStudyUnprintedNodesRow, error)
 	GetSession(ctx context.Context, tokenHash string) (GetSessionRow, error)
+	// The Book's evidence source, locked, with the view's analysis signals. A
+	// source that is not the Book's evidence source, or is no longer linked to the
+	// Book, matches no row. Reusing the view keeps a join's re-check on the same
+	// evidence as the Book detail that chose to compare.
+	GetSettledBookSourceForUpdate(ctx context.Context, arg GetSettledBookSourceForUpdateParams) (GetSettledBookSourceForUpdateRow, error)
 	// The text of one unit of an extracted snapshot.
 	GetSnapshotUnitText(ctx context.Context, arg GetSnapshotUnitTextParams) (string, error)
 	GetSourceContentRevisionByDigest(ctx context.Context, arg GetSourceContentRevisionByDigestParams) (string, error)
+	// One content revision's stored Retained EPUB bytes, named by the caller. It
+	// never implies that the revision is the source's current one.
+	GetSourceContentRevisionContent(ctx context.Context, arg GetSourceContentRevisionContentParams) ([]byte, error)
 	GetSourceMaterial(ctx context.Context, arg GetSourceMaterialParams) (GetSourceMaterialRow, error)
 	GetSourceMaterialBookByIdentifierForUpdate(ctx context.Context, arg GetSourceMaterialBookByIdentifierForUpdateParams) (string, error)
 	GetSourceMaterialBookForUpdate(ctx context.Context, arg GetSourceMaterialBookForUpdateParams) (string, error)

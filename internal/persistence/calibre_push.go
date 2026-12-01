@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -356,6 +357,69 @@ func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, bookID s
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
+	superseded, err = completeLibraryFile(ctx, q, owner, bookID, file, revisionID)
+	if err != nil {
+		return "", err
+	}
+	return superseded, tx.Commit(ctx)
+}
+
+// JoinUnchangedLibraryFile makes a pushed file the Book's current Library file
+// without importing it, when the Book is still settled on revisionID (ADR 0149).
+// Under the owner's analysis lock it re-reads the Book's evidence and source, so
+// a run queued, started, failed or cancelled between the caller's comparison and
+// this write makes it join nothing and report false. On a join the revision
+// accepts the file's Document digest with its set, in the same transaction: the
+// revision's retained bytes came from another file. The revision's own bytes and
+// Document digest column are not touched. It returns the replaced current file's
+// SHA-256, or "" when there was none; the caller deletes those bytes once no
+// Library file row references them.
+func (s *PostgresStore) JoinUnchangedLibraryFile(ctx context.Context, owner, bookID, sourceID, revisionID string, file domain.LibraryFile) (joined bool, superseded string, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, "", err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	q := sqlcgen.New(tx)
+	// Analysis submission, cancellation, retry and publication use this same
+	// per-owner lock, so a run cannot be queued between the re-check and the
+	// join.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
+		return false, "", fmt.Errorf("lock unchanged Library file join: %w", err)
+	}
+	settlement, err := q.GetSettledBookSourceForUpdate(ctx, sqlcgen.GetSettledBookSourceForUpdateParams{OwnerID: owner, ID: sourceID, Book: bookID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, "", nil
+	}
+	if err != nil {
+		return false, "", err
+	}
+	if settlement.SourceContentRevisionID != revisionID || !settledSourceSignals(settlement).SettledForUnchangedLibraryFile() {
+		return false, "", nil
+	}
+	superseded, err = completeLibraryFile(ctx, q, owner, bookID, file, revisionID)
+	if err != nil {
+		return false, "", err
+	}
+	if err := recordRevisionDocumentDigest(ctx, q, owner, revisionID, file.DocumentDigest, domain.DocumentDigestOriginLibraryFile); err != nil {
+		return false, "", err
+	}
+	return true, superseded, tx.Commit(ctx)
+}
+
+// settledSourceSignals maps a locked evidence row to its typed signals. It is
+// the same mapping Book detail uses, so a join and the Book detail that chose to
+// compare agree on what settled means.
+func settledSourceSignals(row sqlcgen.GetSettledBookSourceForUpdateRow) domain.AnalysisSignals {
+	return analysisSignalsFromView(row.SourceID, row.SourceMediaType, row.SourceContentRevisionID,
+		row.SourceContentSnapshotID, row.AnalysisStatus, row.AnalysisState, row.AnalysisRunID, "")
+}
+
+// completeLibraryFile replaces the Book's current Library file with file in the
+// caller's transaction, naming the content revision the file belongs to. It
+// records no Document digest: the import path already recorded the revision it
+// created, and a joined digest belongs to the join path.
+func completeLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error) {
 	superseded, err = q.DeleteCurrentLibraryFile(ctx, sqlcgen.DeleteCurrentLibraryFileParams{Owner: owner, Book: bookID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
@@ -372,7 +436,7 @@ func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, bookID s
 			return "", err
 		}
 	}
-	return superseded, tx.Commit(ctx)
+	return superseded, nil
 }
 
 // LibraryFileReferenced reports whether any Library file row, of any owner,

@@ -51,6 +51,9 @@ templ JobsPage(user domain.User, csrf string, preparations []domain.BookPreparat
 							if job.DecisionsTotal > 0 {
 								<p class="metadata">{ fmt.Sprintf("%d of %d decisions carried over", job.DecisionsCarried, job.DecisionsTotal) }</p>
 							}
+							if job.TextUnchanged {
+								<p class="metadata">Text unchanged; the published analysis stays.</p>
+							}
 						</td><td>
 							if job.Stage == "" {
 								—

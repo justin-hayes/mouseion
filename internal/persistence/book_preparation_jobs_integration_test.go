@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
@@ -560,4 +561,106 @@ func insertFailedAnalysisJob(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		jobID, displayNumber int64
 		bookID, sourceID     string
 	}{jobID, displayNumber, book.ID, source.ID}
+}
+
+// seedJoinedLibraryFile seeds the durable facts an Unchanged Library file join
+// leaves (ADR 0149): the Book's published analysis names its current content
+// revision, and its current Library file names that same revision.
+func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationFailureFixture, title string) (bookID string) {
+	t.Helper()
+	book, err := f.store.CreateBook(ctx, domain.Book{
+		OwnerID: f.owner, Title: title,
+		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
+		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
+	})
+	require.NoError(t, err)
+	source, err := f.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
+		OwnerID: f.owner, Language: "de", SourceIdentifier: "joined-" + book.ID, Title: title,
+		MediaType: "application/epub+zip", Content: []byte("Haupttext."), FullText: "Haupttext.",
+	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: []domain.ExtractedUnit{{
+		ID: domain.EPUBUnitID(0, book.ID), Order: 0, SpineIndex: 0, ManifestID: book.ID,
+		SourceHref: book.ID, ResolvedHref: book.ID, Text: "Haupttext.",
+		EndOffset: 10, MediaType: "application/xhtml+xml", Linear: true,
+	}}})
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `UPDATE source_materials SET book_id=$1 WHERE id=$2`, book.ID, source.ID)
+	require.NoError(t, err)
+	var snapshotID string
+	require.NoError(t, f.pool.QueryRow(ctx,
+		`SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`,
+		f.owner, source.ID).Scan(&snapshotID))
+	var runID, corpusID string
+	require.NoError(t, f.pool.QueryRow(ctx, `
+		INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,
+			analyzer_name, analyzer_version, config_identity, state, completed_at)
+		VALUES ($1, $2, $3, $4, 'test', '1', 'joined', 'completed', now())
+		RETURNING id::text`, f.owner, source.ID, source.ContentRevisionID, snapshotID).Scan(&runID))
+	artifactHash := "sha256:joined-" + book.ID
+	require.NoError(t, f.store.PutArtifact(ctx, domain.NormalizedArtifact{
+		ContentHash: artifactHash, Language: "de", SchemaVersion: "1",
+		NormalizationProfile: "de", NormalizationVersion: "1", AnalyzerName: "test", AnalyzerVersion: "1",
+	}, nil))
+	require.NoError(t, f.pool.QueryRow(ctx, `
+		INSERT INTO corpora(owner_id, source_material_id, artifact_hash, analysis_run_id, status)
+		VALUES ($1, $2, $3, $4, 'complete')
+		RETURNING id::text`, f.owner, source.ID, artifactHash, runID).Scan(&corpusID))
+	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET corpus_id=$1 WHERE owner_id=$2 AND id=$3`, corpusID, f.owner, runID)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `
+		INSERT INTO book_current_analyses(owner_id, book_id, source_material_id, analysis_run_id)
+		VALUES ($1, $2, $3, $4)`, f.owner, book.ID, source.ID, runID)
+	require.NoError(t, err)
+	library, err := f.store.CreateCalibreLibrary(ctx, f.owner, "Shelf "+title, "shelf-"+book.ID, "keyhash")
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `
+		INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id, became_current_at)
+		VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, now())`,
+		f.owner, book.ID, strings.Repeat("a", 64), strings.Repeat("b", 32), library.ID, source.ContentRevisionID)
+	require.NoError(t, err)
+	return book.ID
+}
+
+// setPreparationRiverJobOutput records a result on a preparation job the way
+// River stores recorded output.
+func setPreparationRiverJobOutput(t *testing.T, ctx context.Context, pool *pgxpool.Pool, jobID int64, output domain.EPUBAcquisitionOutput) {
+	t.Helper()
+	encoded, err := json.Marshal(output)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE river_job SET metadata = jsonb_set(metadata, '{output}', $2::jsonb) WHERE id=$1`, jobID, encoded)
+	require.NoError(t, err)
+}
+
+// TestListBookPreparationJobsAttributesAJoinToItsJob proves the result line
+// belongs to the job that performed the join. An earlier completed preparation
+// that left the same file current reports nothing, and neither does a job that
+// has not completed.
+func TestListBookPreparationJobsAttributesAJoinToItsJob(t *testing.T) {
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+
+	bookID := seedJoinedLibraryFile(t, ctx, f, "Joined book")
+	earlierJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, bookID,
+		nil, "completed", time.Now().UTC().Add(-time.Hour))
+	joinedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, bookID,
+		nil, "completed", time.Now().UTC())
+	setPreparationRiverJobOutput(t, ctx, f.pool, joinedJobID, domain.EPUBAcquisitionOutput{TextUnchanged: true})
+	runningJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, bookID,
+		nil, "running", time.Now().UTC())
+
+	jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
+	require.NoError(t, err)
+	byJob := make(map[int64]domain.BookPreparationJob, len(jobs))
+	for _, job := range jobs {
+		byJob[job.JobID] = job
+	}
+
+	t.Run("the completed job that joined reports the unchanged text", func(t *testing.T) {
+		require.True(t, byJob[joinedJobID].TextUnchanged)
+	})
+	t.Run("an earlier completed preparation is not credited with a later join", func(t *testing.T) {
+		require.False(t, byJob[earlierJobID].TextUnchanged)
+	})
+	t.Run("a preparation that has not completed reports no result", func(t *testing.T) {
+		require.False(t, byJob[runningJobID].TextUnchanged)
+	})
 }
