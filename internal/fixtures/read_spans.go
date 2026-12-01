@@ -4,6 +4,7 @@ package fixtures
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -11,8 +12,14 @@ import (
 
 // fixtureReadSpan is one stored Read span and the Device that sent it.
 type fixtureReadSpan struct {
+	id              string
 	owner, deviceID string
 	span            domain.ReadSpan
+}
+
+// nextReadSpanID names a new Read span. Callers hold s.mu.
+func (s *Store) nextReadSpanID() string {
+	return "read-span-" + strconv.Itoa(len(s.readSpans)+1)
 }
 
 // RecordReadSpans stores the batch's Read spans as the Postgres store does: one
@@ -31,7 +38,7 @@ func (s *Store) RecordReadSpans(_ context.Context, owner, deviceID string, batch
 			receipt.Duplicates++
 			continue
 		}
-		s.readSpans = append(s.readSpans, fixtureReadSpan{owner: owner, deviceID: deviceID, span: span})
+		s.readSpans = append(s.readSpans, fixtureReadSpan{id: s.nextReadSpanID(), owner: owner, deviceID: deviceID, span: span})
 		receipt.Accepted++
 	}
 	return receipt, nil

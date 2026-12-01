@@ -110,12 +110,16 @@ func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, dev
 }
 
 // registerAndAnchorPluginDocuments registers the batch's documents and queues,
-// in the caller's transaction, the anchoring of the Book each one is linked to.
+// in the caller's transaction, the anchoring of the Book each one is linked to
+// and the placement of its Read spans.
 func (s *PostgresStore) registerAndAnchorPluginDocuments(ctx context.Context, tx pgx.Tx, owner, deviceID string, documents []domain.PluginDocument) error {
 	if err := registerPluginDocuments(ctx, sqlcgen.New(tx), owner, deviceID, documents); err != nil {
 		return err
 	}
-	return s.queuePluginDocumentAnchors(ctx, tx, owner, documents)
+	if err := s.queuePluginDocumentAnchors(ctx, tx, owner, documents); err != nil {
+		return err
+	}
+	return s.queuePluginDocumentReadSpans(ctx, tx, owner, documents)
 }
 
 // digestDismissed reports whether the owner dismissed the digest, asking the

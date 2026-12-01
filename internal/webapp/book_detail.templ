@@ -23,6 +23,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		@BookDetailSummary(view.Book, csrf, view.Pushed)
 		@ReadingPositionSection(view.Book, csrf, view.PositionInput, view.Now)
 		@BookReadingTime(view.ReadingTime)
+		@BookReadSpans(view.ReadSpans)
 		@BookLookups(view.Lookups)
 		@BookHighlights(view.Highlights)
 		@BookDetailActions(view.Book, csrf)

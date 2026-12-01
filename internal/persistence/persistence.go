@@ -66,6 +66,10 @@ type PostgresStore struct {
 	// enqueuePositionAnchors queues the anchoring of a Book's Device position
 	// reports in the transaction of the push that added one. Nil queues nothing.
 	enqueuePositionAnchors PositionAnchorEnqueuer
+	// enqueueReadSpanPlacements queues the placement of a Book's Read spans in
+	// the transaction of the write that stored or linked them. Nil queues
+	// nothing.
+	enqueueReadSpanPlacements ReadSpanPlacementEnqueuer
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to

@@ -175,6 +175,9 @@ type StoreDependencies struct {
 	// ReadingTime reads a Book's Reading time from its linked digests' Page
 	// visits on Book detail.
 	ReadingTime BookReadingTimeStore
+	// ReadSpans reads the Book's Read spans that could not be placed in its
+	// current analysis, by reason, on Book detail.
+	ReadSpans BookReadSpansStore
 }
 
 type csrfFailureContextKey struct{}
