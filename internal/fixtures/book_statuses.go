@@ -42,10 +42,10 @@ func (s *Store) nextBookStatusReportID() string {
 //
 // A backfill Finished report records a completion dated noon UTC on its status
 // date, with the same effects, when the Book has no completion on or after that
-// date; the batch's backfill reports are applied after the batch is stored,
+// date; the batch's received backfill reports are applied after it is stored,
 // oldest status date first. A backfill report of another status, an unlinked
-// digest and a Book outside Reading record nothing here; an unlinked digest's
-// backfill reports are applied when it links.
+// digest and a Book outside Reading record nothing here; a report stored while
+// its digest was unlinked is applied when the digest links.
 func (s *Store) RecordBookStatuses(_ context.Context, owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -57,7 +57,7 @@ func (s *Store) recordBookStatusesLocked(owner, deviceID string, batch domain.Bo
 		s.registerKosyncDocumentLocked(owner, deviceID, document, at)
 	}
 	var receipt domain.BookStatusReceipt
-	var backfillDigests []string
+	var receivedBackfill []fixtureBookStatusReport
 	for _, report := range batch.Statuses {
 		statusDate, err := time.Parse(time.DateOnly, report.StatusDate)
 		if err != nil {
@@ -74,8 +74,8 @@ func (s *Store) recordBookStatusesLocked(owner, deviceID string, batch domain.Bo
 		s.bookStatusReports = append(s.bookStatusReports, stored)
 		receipt.Accepted++
 		if report.Backfill {
-			if report.Status == domain.BookStatusComplete && !slices.Contains(backfillDigests, report.Digest) {
-				backfillDigests = append(backfillDigests, report.Digest)
+			if report.Status == domain.BookStatusComplete {
+				receivedBackfill = append(receivedBackfill, stored)
 			}
 			continue
 		}
@@ -83,8 +83,11 @@ func (s *Store) recordBookStatusesLocked(owner, deviceID string, batch domain.Bo
 			s.applyBookStatusCompletionLocked(stored)
 		}
 	}
-	for _, digest := range backfillDigests {
-		s.applyStoredBackfillBookStatusesLocked(owner, digest)
+	// Apply only the backfill reports this batch received, oldest status date
+	// first. A report held while its Book was outside Reading stays held.
+	sortBackfillReports(receivedBackfill)
+	for _, report := range receivedBackfill {
+		s.applyBackfillBookStatusCompletionLocked(report)
 	}
 	return receipt
 }
@@ -134,30 +137,6 @@ func (s *Store) applyBookStatusCompletionLocked(report fixtureBookStatusReport) 
 	s.recordDeviceCompletionLocked(report, bookID, book, domain.BookStatusCompletionTime(report.statusDate, report.observedAt))
 }
 
-// ApplyBackfillBookStatuses applies the backfill Finished reports stored before
-// the backfill rule existed: every such report no completion names yet, oldest
-// status date first, and reports how many completions it recorded. Running it
-// again records nothing, because a completion names the report that produced
-// it.
-func (s *Store) ApplyBackfillBookStatuses(_ context.Context) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var pending []fixtureBookStatusReport
-	for _, report := range s.bookStatusReports {
-		if s.unappliedBackfillReportLocked(report) {
-			pending = append(pending, report)
-		}
-	}
-	sortBackfillReports(pending)
-	applied := 0
-	for _, report := range pending {
-		if s.applyBackfillBookStatusCompletionLocked(report) {
-			applied++
-		}
-	}
-	return applied, nil
-}
-
 // applyStoredBackfillBookStatusesLocked applies the owner's digest's stored
 // backfill Finished reports with no completion yet, oldest status date first.
 // Callers hold s.mu.
@@ -204,29 +183,29 @@ func sortBackfillReports(reports []fixtureBookStatusReport) {
 // backfill Finished report produces: noon UTC on its status date, with Finish's
 // effects. It records nothing when the digest is not linked to a Book in
 // Reading, the Book has no Book language, or the Book already has a completion
-// on or after the status date. It reports whether it recorded a completion.
-func (s *Store) applyBackfillBookStatusCompletionLocked(report fixtureBookStatusReport) bool {
+// on or after the status date.
+func (s *Store) applyBackfillBookStatusCompletionLocked(report fixtureBookStatusReport) {
 	bookID, linked := s.linkedBookLocked(report.owner, report.digest)
 	if !linked {
-		return false
+		return
 	}
 	book, inReading := s.bookInReadingLocked(report.owner, bookID)
 	if !inReading {
-		return false
+		return
 	}
 	if s.bookHasCompletionOnOrAfterDateLocked(report.owner, bookID, report.statusDate) {
-		return false
+		return
 	}
-	return s.recordDeviceCompletionLocked(report, bookID, book, domain.BookStatusBackfillCompletionTime(report.statusDate))
+	s.recordDeviceCompletionLocked(report, bookID, book, domain.BookStatusBackfillCompletionTime(report.statusDate))
 }
 
 // recordDeviceCompletionLocked records the completion a stored report produces,
 // in the same steps as the Postgres transaction, and marks the report applied.
 // Callers hold s.mu.
-func (s *Store) recordDeviceCompletionLocked(report fixtureBookStatusReport, bookID string, book domain.MyBook, completedAt time.Time) bool {
+func (s *Store) recordDeviceCompletionLocked(report fixtureBookStatusReport, bookID string, book domain.MyBook, completedAt time.Time) {
 	language := normalizeFixtureLanguage(book.Book.LanguageTag)
 	if language == "" {
-		return false
+		return
 	}
 	s.readingHistory[fixtureReadingHistoryKey(report.owner, language, len(s.readingHistory))] = domain.ReadingCompletion{
 		OwnerID: report.owner, Language: language, BookID: bookID,
@@ -239,7 +218,6 @@ func (s *Store) recordDeviceCompletionLocked(report fixtureBookStatusReport, boo
 	if current, ok := s.currentReadings[key]; ok && current.BookID == bookID {
 		delete(s.currentReadings, key)
 	}
-	return true
 }
 
 // bookHasCompletionOnOrAfterDateLocked reports whether the Book has a
@@ -259,22 +237,6 @@ func (s *Store) bookHasCompletionOnOrAfterDateLocked(owner, bookID string, statu
 		}
 	}
 	return false
-}
-
-// SeedStoredBookStatusReport stores one Book status report as the first reporter
-// did, without applying the backfill rule, so a scenario can prove the startup
-// catch-up applies reports stored before the rule existed.
-func (s *Store) SeedStoredBookStatusReport(owner, deviceID string, report domain.BookStatusReport) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	statusDate, err := time.Parse(time.DateOnly, report.StatusDate)
-	if err != nil {
-		return
-	}
-	s.bookStatusReports = append(s.bookStatusReports, fixtureBookStatusReport{
-		id: s.nextBookStatusReportID(), owner: owner, deviceID: deviceID, digest: report.Digest,
-		status: report.Status, statusDate: statusDate, observedAt: report.ObservedAt, backfill: report.Backfill, received: report.ObservedAt,
-	})
 }
 
 // bookInReadingLocked is the Book when it has a persisted disposition and

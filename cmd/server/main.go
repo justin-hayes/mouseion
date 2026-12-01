@@ -126,12 +126,6 @@ func run() (err error) {
 		return fmt.Errorf("reconcile Classical catalog manifest: %w", err)
 	}
 	log.Print("classical catalog manifest reconciled")
-	// Backfill Book status reports stored before the rule existed record their
-	// completions once; a completion names its report, so later starts record
-	// nothing.
-	if err := applyBookStatusBackfill(signalCtx, store); err != nil {
-		return err
-	}
 	conversion, err := analysis.ConvertLegacyClassicalBooks(signalCtx, store)
 	if err != nil {
 		// Conversion is a fail-closed catalog precondition, not a startup gate:
@@ -333,25 +327,6 @@ func acquisitionTempDirFromEnv() (string, error) {
 		return "", errors.New("invalid MOUSEION_ACQUISITION_TEMP_DIR: not a directory")
 	}
 	return dir, nil
-}
-
-// bookStatusBackfiller is the startup catch-up's store dependency, so the step
-// run makes before its dependencies start is testable.
-type bookStatusBackfiller interface {
-	ApplyBackfillBookStatuses(context.Context) (int, error)
-}
-
-// applyBookStatusBackfill records the Reading completions for backfill Finished
-// Book status reports stored before the backfill rule existed. A completion
-// names its report, so a report already applied records nothing on a later
-// start; a report that could not apply yet is retried.
-func applyBookStatusBackfill(ctx context.Context, store bookStatusBackfiller) error {
-	applied, err := store.ApplyBackfillBookStatuses(ctx)
-	if err != nil {
-		return fmt.Errorf("apply Book status backfill completions: %w", err)
-	}
-	log.Printf("Book status backfill: applied %d completion(s)", applied)
-	return nil
 }
 
 // migrateAndOpenStore migrates before opening, so the shared store only ever

@@ -426,10 +426,6 @@ type Seeder interface {
 	// SeedDismissedDocument marks the owner's already pushed Document digest
 	// dismissed, as dismissing an Unlinked document will.
 	SeedDismissedDocument(t *testing.T, owner, digest string)
-	// SeedStoredBookStatusReport stores one Book status report as the first
-	// reporter did, without applying the backfill rule, so a scenario can prove
-	// the startup catch-up applies a report stored before the rule existed.
-	SeedStoredBookStatusReport(t *testing.T, owner, deviceID string, report domain.BookStatusReport)
 }
 
 // Scenario is one behavior every adapter must hold.

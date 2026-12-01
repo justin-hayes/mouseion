@@ -219,61 +219,6 @@ func (q *Queries) InsertDeviceReadingCompletion(ctx context.Context, arg InsertD
 	return result.RowsAffected(), nil
 }
 
-const listUnappliedBackfillBookStatusReports = `-- name: ListUnappliedBackfillBookStatusReports :many
-SELECT r.id::text AS id,
-       r.owner_id::text AS owner,
-       r.device_id::text AS device,
-       r.document_digest AS document,
-       r.status_date,
-       r.observed_at
-  FROM book_status_reports r
- WHERE r.backfill
-   AND r.status = 'complete'
-   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
- ORDER BY r.owner_id, r.status_date, r.observed_at, r.id
-`
-
-type ListUnappliedBackfillBookStatusReportsRow struct {
-	ID         string
-	Owner      string
-	Device     string
-	Document   string
-	StatusDate pgtype.Date
-	ObservedAt time.Time
-}
-
-// Every stored backfill Finished report that no Reading completion names yet,
-// for the startup catch-up. Ordering is the order they are applied: oldest
-// status date first, then the time the plugin saw the change, then the report
-// ID. Oldest first lets a later backfill record a reread while an earlier
-// completion blocks only a report of its own date or earlier.
-func (q *Queries) ListUnappliedBackfillBookStatusReports(ctx context.Context) ([]ListUnappliedBackfillBookStatusReportsRow, error) {
-	rows, err := q.db.Query(ctx, listUnappliedBackfillBookStatusReports)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListUnappliedBackfillBookStatusReportsRow{}
-	for rows.Next() {
-		var i ListUnappliedBackfillBookStatusReportsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Owner,
-			&i.Device,
-			&i.Document,
-			&i.StatusDate,
-			&i.ObservedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUnappliedBackfillBookStatusReportsForDigest = `-- name: ListUnappliedBackfillBookStatusReportsForDigest :many
 SELECT r.id::text AS id,
        r.owner_id::text AS owner,
@@ -304,8 +249,12 @@ type ListUnappliedBackfillBookStatusReportsForDigestRow struct {
 	ObservedAt time.Time
 }
 
-// The same reports for one owner's digest, in the same order, for applying when
-// a digest links and when a backfill report is stored.
+// The stored backfill Finished reports for one owner's digest that no Reading
+// completion names yet, for applying when the digest links. Ordering is the
+// order they are applied: oldest status date first, then the time the plugin
+// saw the change, then the report ID. Oldest first lets a later backfill record
+// a reread while an earlier completion blocks only a report of its own date or
+// earlier.
 func (q *Queries) ListUnappliedBackfillBookStatusReportsForDigest(ctx context.Context, arg ListUnappliedBackfillBookStatusReportsForDigestParams) ([]ListUnappliedBackfillBookStatusReportsForDigestRow, error) {
 	rows, err := q.db.Query(ctx, listUnappliedBackfillBookStatusReportsForDigest, arg.Owner, arg.Document)
 	if err != nil {

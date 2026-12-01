@@ -22,10 +22,6 @@ type BookStatusStore interface {
 	// report records one dated noon UTC on its status date, and only when the
 	// Book has no completion on or after that date.
 	RecordBookStatuses(owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error)
-	// ApplyBackfillBookStatuses applies the backfill Finished reports stored
-	// without a completion, oldest status date first, and returns how many
-	// completions it recorded. A second run records nothing.
-	ApplyBackfillBookStatuses() (int, error)
 }
 
 const (
@@ -73,14 +69,6 @@ func recordBookStatuses(t *testing.T, h Harness, owner, device string, batch dom
 	receipt, err := h.BookStatuses().RecordBookStatuses(owner, device, batch, at)
 	require.NoError(t, err)
 	return receipt
-}
-
-// applyBackfillBookStatuses runs the startup catch-up and fails on error.
-func applyBackfillBookStatuses(t *testing.T, h Harness) int {
-	t.Helper()
-	applied, err := h.BookStatuses().ApplyBackfillBookStatuses()
-	require.NoError(t, err)
-	return applied
 }
 
 // linkedReadingBook seeds a To Read Book, links the scenario digest to it, and
@@ -260,35 +248,19 @@ func bookStatusScenarios() []Scenario {
 			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
 		},
 	}, {
-		Name: "a backfill report stored before the rule existed is applied by the catch-up, and a second run changes nothing",
+		Name: "several backfill reports stored before linking apply oldest status date first",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			bookID, device := linkedReadingBook(t, h)
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
 			observed := bookStatusObservedAt(t)
-			h.Seeds().SeedStoredBookStatusReport(t, owner, device, completeBookStatus("2026-01-12", observed, true))
-			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "a stored report alone records no completion")
+			// The later date is stored first, so applying them in storage order
+			// would let its completion block the earlier report.
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus("2026-01-14", observed, true)), observed)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus("2026-01-12", observed, true)), observed)
+			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "an unlinked digest records nothing")
 
-			assert.Equal(t, 1, applyBackfillBookStatuses(t, h))
-			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, 1, detail.CompletionCount)
-			require.NotNil(t, detail.LatestCompletionAt)
-			want := time.Date(2026, time.January, 12, 12, 0, 0, 0, time.UTC)
-			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
-
-			assert.Zero(t, applyBackfillBookStatuses(t, h), "a second catch-up finds no unapplied report")
-			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
-		},
-	}, {
-		Name: "several stored backfill reports apply oldest status date first",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, device := linkedReadingBook(t, h)
-			observed := bookStatusObservedAt(t)
-			h.Seeds().SeedStoredBookStatusReport(t, owner, device, completeBookStatus("2026-01-14", observed, true))
-			h.Seeds().SeedStoredBookStatusReport(t, owner, device, completeBookStatus("2026-01-12", observed, true))
-
-			assert.Equal(t, 2, applyBackfillBookStatuses(t, h), "applying the later date first would block the earlier one")
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
 
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, 2, detail.CompletionCount)

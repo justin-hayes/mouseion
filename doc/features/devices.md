@@ -549,9 +549,7 @@ backfill report of another status changes nothing. When several backfill
 reports for one Book are stored, they apply oldest status date first. A report
 for a digest that is not linked, and a report for a Book outside Reading, are
 kept and change nothing; a digest that links later applies its stored backfill
-reports then, under the same rule. Reports stored before this rule existed are
-applied by a catch-up at the next server start that finds them applicable: the
-completion names the report that produced it, so a later start records nothing.
+reports then, under the same rule.
 
 Unlinking a Document, removing a Book from Reading and revoking a Device never
 withdraw a completion. Finishing this way changes no vocabulary, Study, Boost or

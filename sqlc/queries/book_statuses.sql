@@ -52,27 +52,13 @@ SELECT EXISTS (
        AND (h.completed_at AT TIME ZONE 'UTC')::date >= sqlc.arg('status_date')::date
 )::boolean;
 
--- name: ListUnappliedBackfillBookStatusReports :many
--- Every stored backfill Finished report that no Reading completion names yet,
--- for the startup catch-up. Ordering is the order they are applied: oldest
--- status date first, then the time the plugin saw the change, then the report
--- ID. Oldest first lets a later backfill record a reread while an earlier
--- completion blocks only a report of its own date or earlier.
-SELECT r.id::text AS id,
-       r.owner_id::text AS owner,
-       r.device_id::text AS device,
-       r.document_digest AS document,
-       r.status_date,
-       r.observed_at
-  FROM book_status_reports r
- WHERE r.backfill
-   AND r.status = 'complete'
-   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
- ORDER BY r.owner_id, r.status_date, r.observed_at, r.id;
-
 -- name: ListUnappliedBackfillBookStatusReportsForDigest :many
--- The same reports for one owner's digest, in the same order, for applying when
--- a digest links and when a backfill report is stored.
+-- The stored backfill Finished reports for one owner's digest that no Reading
+-- completion names yet, for applying when the digest links. Ordering is the
+-- order they are applied: oldest status date first, then the time the plugin
+-- saw the change, then the report ID. Oldest first lets a later backfill record
+-- a reread while an earlier completion blocks only a report of its own date or
+-- earlier.
 SELECT r.id::text AS id,
        r.owner_id::text AS owner,
        r.device_id::text AS device,

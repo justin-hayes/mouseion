@@ -1,9 +1,7 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -77,35 +75,6 @@ func TestRunRequiresDatabaseURL(t *testing.T) {
 	err := run()
 
 	require.EqualError(t, err, "MOUSEION_DATABASE_URL is required")
-}
-
-// stubBookStatusBackfiller records the startup catch-up's call.
-type stubBookStatusBackfiller struct {
-	applied int
-	err     error
-	calls   int
-}
-
-func (s *stubBookStatusBackfiller) ApplyBackfillBookStatuses(context.Context) (int, error) {
-	s.calls++
-	return s.applied, s.err
-}
-
-func TestApplyBookStatusBackfillAppliesStoredReports(t *testing.T) {
-	store := &stubBookStatusBackfiller{applied: 3}
-
-	require.NoError(t, applyBookStatusBackfill(t.Context(), store))
-
-	assert.Equal(t, 1, store.calls)
-}
-
-func TestApplyBookStatusBackfillReportsAFailure(t *testing.T) {
-	failure := errors.New("database unavailable")
-
-	err := applyBookStatusBackfill(t.Context(), &stubBookStatusBackfiller{err: failure})
-
-	require.ErrorIs(t, err, failure)
-	assert.EqualError(t, err, "apply Book status backfill completions: database unavailable")
 }
 
 func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {

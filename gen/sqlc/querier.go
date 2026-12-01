@@ -910,14 +910,12 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
-	// Every stored backfill Finished report that no Reading completion names yet,
-	// for the startup catch-up. Ordering is the order they are applied: oldest
-	// status date first, then the time the plugin saw the change, then the report
-	// ID. Oldest first lets a later backfill record a reread while an earlier
-	// completion blocks only a report of its own date or earlier.
-	ListUnappliedBackfillBookStatusReports(ctx context.Context) ([]ListUnappliedBackfillBookStatusReportsRow, error)
-	// The same reports for one owner's digest, in the same order, for applying when
-	// a digest links and when a backfill report is stored.
+	// The stored backfill Finished reports for one owner's digest that no Reading
+	// completion names yet, for applying when the digest links. Ordering is the
+	// order they are applied: oldest status date first, then the time the plugin
+	// saw the change, then the report ID. Oldest first lets a later backfill record
+	// a reread while an earlier completion blocks only a report of its own date or
+	// earlier.
 	ListUnappliedBackfillBookStatusReportsForDigest(ctx context.Context, arg ListUnappliedBackfillBookStatusReportsForDigestParams) ([]ListUnappliedBackfillBookStatusReportsForDigestRow, error)
 	// The analysed sentences of one unit of an analysis run, in order, with their
 	// offsets in the unit's text.
