@@ -20,8 +20,8 @@
 --
 -- Failure detection and recovery: golang-migrate marks the version dirty when
 -- the file fails and refuses to start until it is cleared. The operator reads
--- the error in the server log, forces the version back to the one before 000114
--- (the highest migration below it: 000113, so migrate force 113), and restarts
+-- the error in the server log, forces the version back to the one before 000116
+-- (the highest migration below it: 000115, so migrate force 115), and restarts
 -- so this migration runs again; the rerun is safe because it only matches rows
 -- that still need removing.
 --

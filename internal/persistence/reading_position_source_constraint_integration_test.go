@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestThePositionReportSchemaAllowsOnlyDeviceSources proves migration 115: a
+// TestThePositionReportSchemaAllowsOnlyDeviceSources proves migration 117: a
 // manual report is refused, the printed-page columns and their CHECK are gone,
 // and a progress sync and a statistics report still insert and read back.
 func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
