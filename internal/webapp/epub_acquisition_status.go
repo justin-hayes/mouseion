@@ -16,8 +16,9 @@ const (
 	epubAcquisitionRetryLabel = "Retry"
 
 	// epubPreparationConfirmation is the one plain confirmation Add, Move to
-	// To Read and Retry return while EPUB preparation runs.
-	epubPreparationConfirmation = "Downloading and analyzing the text."
+	// To Read and Retry return while EPUB preparation runs. The pushed file is
+	// already on the server, so nothing is downloaded.
+	epubPreparationConfirmation = "Preparing the text for reading."
 )
 
 // epubAcquisitionView is the one presentation of a Book's latest failed EPUB

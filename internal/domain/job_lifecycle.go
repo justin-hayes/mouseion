@@ -1,7 +1,7 @@
 package domain
 
 // JobLifecycleState is the one learner-facing lifecycle shared by every durable
-// job on /jobs. Analysis, Classical preparation and Catalog sync describe
+// job on /jobs. Analysis and Classical preparation describe
 // themselves with these five values and no other state vocabulary.
 type JobLifecycleState string
 

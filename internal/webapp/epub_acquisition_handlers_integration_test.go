@@ -96,7 +96,7 @@ func TestEPUBAcquisitionRetryEnqueuesOneJobForANeverPushedBook(t *testing.T) {
 	}, fixture.cookies)
 
 	require.Equal(t, http.StatusSeeOther, added.Code, added.Body.String())
-	assert.Contains(t, added.Header().Get("Location"), url.QueryEscape("Downloading and analyzing the text."))
+	assert.Contains(t, added.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
 	assert.Equal(t, 1, fixture.acquisitionJobCount(t))
 	assert.Zero(t, fixture.analysis.calls, "preparing must not submit analysis before the EPUB exists")
 
@@ -227,14 +227,14 @@ func TestEPUBAcquisitionMoveAndRetryEnqueueOneLiveJob(t *testing.T) {
 		"expected_revision": {strconv.FormatInt(state.DispositionRevision, 10)},
 	}, fixture.cookies)
 	require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
-	assert.Contains(t, moved.Header().Get("Location"), url.QueryEscape("Downloading and analyzing the text."))
+	assert.Contains(t, moved.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
 	assert.Equal(t, 1, fixture.acquisitionJobCount(t))
 
 	retried := perform(t, fixture.handler, http.MethodPost, "/reading/books/"+book.ID+"/reanalyze", url.Values{
 		"csrf_token": {fixture.csrf},
 	}, fixture.cookies)
 	require.Equal(t, http.StatusSeeOther, retried.Code, retried.Body.String())
-	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape("Downloading and analyzing the text."))
+	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
 	assert.Equal(t, 1, fixture.acquisitionJobCount(t), "a second Retry while the job is queued enqueues nothing")
 
 	_, err = fixture.pool.Exec(context.Background(), `UPDATE river_job SET state='running' WHERE kind=$1`, analysis.EPUBAcquisitionQueue)

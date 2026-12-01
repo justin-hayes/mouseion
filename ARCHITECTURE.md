@@ -99,7 +99,7 @@ sequenceDiagram
 
     L->>W: Push from Calibre, Move to To Read, or Retry
     W->>DB: Insert EPUB acquisition job
-    W-->>L: "Downloading and analyzing the text."
+    W-->>L: "Preparing the text for reading."
 
     A->>DB: Claim acquisition job
     A->>DB: Confirm Book is still To Read and not current
