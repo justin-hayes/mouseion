@@ -6,9 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/classical"
@@ -26,17 +24,6 @@ func renderPattern(t *testing.T, component templ.Component, child string) string
 	var output bytes.Buffer
 	require.NoError(t, component.Render(ctx, &output), "render component")
 	return output.String()
-}
-
-func TestCatalogueSyncConnectionViewExplainsEmptySyncResult(t *testing.T) {
-	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	view := catalogueSyncConnectionViewFor(domain.OpdsConnection{ID: "catalog", Name: "Home"}, map[string]domain.CatalogueSyncStatus{
-		"catalog": {State: domain.CatalogueSyncSynced, LastSyncedAt: &now},
-	})
-	html := renderPattern(t, CatalogueSyncConnectionStatus(view), "")
-	requireMarkup(t, html,
-		"Sync completed. The Catalog index is current; no Book metadata changed.",
-	)
 }
 
 func TestActiveStudyLanguageSwitcherMarksReadOnlyAndNewOptions(t *testing.T) {
@@ -92,14 +79,6 @@ func TestActiveStudyLanguageSwitcherIsHiddenOnBookAddressedPages(t *testing.T) {
 func TestActiveStudyLanguageSwitcherIsHiddenWithoutOptions(t *testing.T) {
 	html := renderPattern(t, ActiveStudyLanguageSwitcher(&shellView{}, NavigationReading), "")
 	assert.Empty(t, html, "empty language switcher rendered markup")
-}
-
-func TestCatalogueSyncConnectionViewDoesNotExposeSyncScope(t *testing.T) {
-	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	view := catalogueSyncConnectionViewFor(domain.OpdsConnection{ID: "catalog", Name: "Home"}, map[string]domain.CatalogueSyncStatus{
-		"catalog": {State: domain.CatalogueSyncSynced, LastSyncedAt: &now},
-	})
-	assert.False(t, strings.Contains(view.Message, "study language") || strings.Contains(view.Message, "German"), "sync view exposes a learner scope=%+v", view)
 }
 
 func requireMarkup(t *testing.T, html string, fragments ...string) {

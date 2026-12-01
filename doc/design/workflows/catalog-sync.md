@@ -4,7 +4,7 @@ Current reading intent uses the **To Read** disposition and is documented in
 [`../../features/reading-workflow.md`](../../features/reading-workflow.md).
 Journey-specific wording in this supporting workflow is historical.
 
-Status: **Canonical learner-facing workflow.** It is the automated,
+Status: **Being retired (ADR 0147, #3011): connection setup, Manage sources and Sync now no longer exist in the app; the sections that describe them are removed with the sync worker.** Formerly the canonical learner-facing workflow. It is the automated,
 metadata-first path to the local My Books collection. Product behavior is defined
 by the metadata-first and non-destructive contract in
 [ADR 0041](../../adr/0041-catalog-sync-metadata-first.md), with its language
@@ -129,9 +129,8 @@ analysis, prepares a deck, or invalidates existing evidence.
 
 - The authenticated shell remains exactly My Books, Reading Journey, Vocabulary,
   and Catalogs; My Books is the sole browse surface.
-- `/catalogs` owns configuration and concise sync status. `GET /connections` is a
-  permanent compatibility redirect that preserves `book_id`, `message`, and
-  `error`; `/jobs` owns
+- `GET /catalogs/sources` and `GET /connections` permanently redirect to Calibre
+  library settings (`/devices#calibre-plugin`); `/jobs` owns
   attempts, progress, cancellation, retry, and detailed failures. Neither is a
   new destination.
 - My Books owns active-language-scoped browse, search, paging, and the per-Book

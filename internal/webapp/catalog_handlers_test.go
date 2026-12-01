@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -659,144 +658,48 @@ func TestCatalogLanguageFilterDefaultsToTheLastStudyLanguage(t *testing.T) {
 	}
 }
 
-func TestManageSourcesRendersConnectionManagement(t *testing.T) {
+func TestManageSourcesRedirectsToCalibreSettings(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSession(t)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/catalogs/sources?error=Sync+failed", nil)
-	for _, cookie := range cookies {
-		request.AddCookie(cookie)
-	}
-	response := httptest.NewRecorder()
-	h.ServeHTTP(response, request)
-
-	assert.Equal(t, http.StatusOK, response.Code)
-	body := response.Body.String()
-	for _, want := range []string{
-		"<title>Manage sources · Mouseion</title>",
-		"<h1>Manage sources</h1>",
-		`href="/catalogs" aria-current="page"`,
-		`href="/catalogs">← Catalog</a>`,
-		"Add catalog connection",
-		`action="/catalogs/sources"`,
-		`action="/catalogs/sources/fixture-connection"`,
-		`action="/catalogs/sources/fixture-connection/delete"`,
-		`action="/catalogs/sources/fixture-connection/sync"`,
-		"Authentication failed for this connection.",
-		`class="feedback feedback--error"`,
-		"Sync failed",
-	} {
-		assert.Contains(t, body, want, "GET /catalogs/sources missing %q", want)
-	}
-	assert.NotContains(t, body, "Classical catalog", "connection management does not duplicate the Catalog's classical record")
-}
-
-func TestManageSourcesWithoutConnectionsOffersTheFirstConnection(t *testing.T) {
-	var sources bytes.Buffer
-	require.NoError(t, ManageSourcesPage(domain.User{Username: "learner"}, "csrf", nil, "", "", "", nil).Render(t.Context(), &sources))
-	for _, want := range []string{
-		"Add your first catalog connection",
-		`href="#catalog-connection-form"`,
-		`action="/catalogs/sources"`,
-	} {
-		assert.Contains(t, sources.String(), want, "empty Manage sources missing %q", want)
-	}
-}
-
-func TestConnectionMutationsLandOnManageSources(t *testing.T) {
-	h, cookies, csrf, _ := readingFixtureSession(t)
-
-	created := readingTestRequest(t, h, "/catalogs/sources", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"New catalog"},
-		"url":        {"https://example.invalid/opds"},
-		"book_id":    {"book/1"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, created.Code)
-	createdLocation, err := url.Parse(created.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "/catalogs/sources", createdLocation.Path)
-	assert.Equal(t, "Catalog added", createdLocation.Query().Get("message"))
-	assert.Equal(t, "book/1", createdLocation.Query().Get("book_id"))
-
-	updated := readingTestRequest(t, h, "/catalogs/sources/fixture-connection", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Renamed catalog"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, updated.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+updated", updated.Header().Get("Location"))
-
-	synced := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/sync", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, synced.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+sync+submitted.", synced.Header().Get("Location"))
-
-	// The Catalog's own status lines keep returning to the Catalog.
-	catalogSync := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/sync", url.Values{"csrf_token": {csrf}, "return": {"catalog"}}, cookies)
-	require.Equal(t, http.StatusSeeOther, catalogSync.Code)
-	assert.Equal(t, "/catalogs?message=Catalog+sync+submitted.", catalogSync.Header().Get("Location"))
-
-	// The retired legacy sync route remains supported and returns to the Catalog.
-	legacySync := readingTestRequest(t, h, "/connections/fixture-connection/sync", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, legacySync.Code)
-	assert.Equal(t, "/catalogs?message=Catalog+sync+submitted.", legacySync.Header().Get("Location"))
-
-	deleted := readingTestRequest(t, h, "/catalogs/sources/fixture-connection/delete", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, deleted.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+deleted", deleted.Header().Get("Location"))
-
-	missingDelete := readingTestRequest(t, h, "/catalogs/sources/no-such-connection/delete", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, missingDelete.Code)
-	assert.Equal(t, "/catalogs/sources?error=That+catalog+connection+no+longer+exists.", missingDelete.Header().Get("Location"))
-
-	// The legacy mutation endpoints remain supported and land on Manage sources.
-	legacy := readingTestRequest(t, h, "/connections", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Legacy catalog"},
-		"url":        {"https://example.invalid/opds"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, legacy.Code)
-	assert.Equal(t, "/catalogs/sources?message=Catalog+added", legacy.Header().Get("Location"))
-}
-
-func TestManageSourcesShowsValidationAndMissingConnectionErrors(t *testing.T) {
-	h, cookies, csrf, _ := readingFixtureSession(t)
-
-	invalid := readingTestRequest(t, h, "/catalogs/sources", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Bad catalog"},
-		"url":        {"ftp://example.invalid/opds"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, invalid.Code)
-	location, err := url.Parse(invalid.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "/catalogs/sources", location.Path)
-	assert.Equal(t, "The catalog URL must use HTTP or HTTPS.", location.Query().Get("error"))
-
-	invalidUpdate := readingTestRequest(t, h, "/catalogs/sources/fixture-connection", url.Values{
-		"csrf_token": {csrf},
-		"name":       {"Bad catalog"},
-		"url":        {"ftp://example.invalid/opds"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, invalidUpdate.Code)
-	assert.Contains(t, invalidUpdate.Header().Get("Location"), "The+catalog+URL+must+use+HTTP+or+HTTPS.")
-}
-
-func TestLegacyConnectionsRoutePermanentlyRedirectsAndPreservesSupportedQuery(t *testing.T) {
-	h, cookies, _, _ := readingFixtureSession(t)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/connections?book_id=book%2F1&message=Catalog+added&error=Try+again&ignored=secret", nil)
-	for _, cookie := range cookies {
-		request.AddCookie(cookie)
-	}
-	response := httptest.NewRecorder()
-	h.ServeHTTP(response, request)
+	response := catalogPage(t, h, cookies, "/catalogs/sources?error=Sync+failed")
 
 	assert.Equal(t, http.StatusMovedPermanently, response.Code)
-	location, err := url.Parse(response.Header().Get("Location"))
+	assert.Equal(t, "/devices#calibre-plugin", response.Header().Get("Location"))
+}
+
+func TestLegacyConnectionsRedirectsToCalibreSettings(t *testing.T) {
+	h, cookies, _, _ := readingFixtureSession(t)
+	response := catalogPage(t, h, cookies, "/connections?book_id=book%2F1&message=Catalog+added&error=Try+again")
+
+	assert.Equal(t, http.StatusMovedPermanently, response.Code)
+	assert.Equal(t, "/devices#calibre-plugin", response.Header().Get("Location"))
+}
+
+func TestConnectionMutationRoutesAreGone(t *testing.T) {
+	h, cookies, csrf, store := readingFixtureSession(t)
+	before, err := store.ListOpdsConnections(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
-	assert.Equal(t, "/catalogs", location.Path)
-	got := location.Query()
-	assert.Equal(t, "book/1", got.Get("book_id"))
-	assert.Equal(t, "Catalog added", got.Get("message"))
-	assert.Equal(t, "Try again", got.Get("error"))
-	assert.False(t, got.Has("ignored"))
+
+	for _, path := range []string{
+		"/catalogs/sources",
+		"/catalogs/sources/fixture-connection",
+		"/catalogs/sources/fixture-connection/delete",
+		"/catalogs/sources/fixture-connection/sync",
+		"/connections",
+		"/connections/fixture-connection",
+		"/connections/fixture-connection/delete",
+		"/connections/fixture-connection/sync",
+	} {
+		response := readingTestRequest(t, h, path, url.Values{
+			"csrf_token": {csrf},
+			"name":       {"Changed"},
+			"url":        {"https://example.invalid/opds"},
+		}, cookies)
+		assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code, "POST %s", path)
+	}
+
+	after, err := store.ListOpdsConnections(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	assert.Equal(t, before, after, "no route creates, updates or deletes a connection")
 }
 
 func TestClassicalAddPreparationForClassifiesReadingIntentOutcomes(t *testing.T) {
@@ -910,12 +813,12 @@ func TestCatalogOwnedEntryOpensTheBookInMyBooks(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, unknown.Code)
 }
 
-func TestCatalogAndManageSourcesOmitTheShellStudyLanguagePicker(t *testing.T) {
+func TestCatalogOmitsTheShellStudyLanguagePicker(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
 
-	for _, path := range []string{"/catalogs", "/catalogs/sources"} {
+	for _, path := range []string{"/catalogs"} {
 		body := catalogPage(t, h, cookies, path).Body.String()
 		assert.NotContains(t, body, `id="active-study-language"`, "%s shows the shell Study language picker", path)
 		assert.NotContains(t, body, `action="/study-language"`, "%s offers a study-language switch", path)

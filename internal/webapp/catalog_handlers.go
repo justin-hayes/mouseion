@@ -10,10 +10,8 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 )
 
@@ -110,49 +108,6 @@ func (h *Handler) catalogClassicalView(r *http.Request, owner string) (classical
 		return classicalCatalogView{}, nil
 	}
 	return h.loadClassicalCatalogView(r.Context(), owner)
-}
-
-// manageSources configures the OPDS connections that feed the Catalog.
-func (h *Handler) manageSources(w http.ResponseWriter, r *http.Request) {
-	u, connections, statuses, err := h.catalogPageState(r)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	render(w, r, ManageSourcesPage(u, h.csrf(w, r), connections, r.URL.Query().Get("message"), r.URL.Query().Get("error"), r.URL.Query().Get("book_id"), statuses))
-}
-
-func (h *Handler) catalogPageState(r *http.Request) (domain.User, []domain.OpdsConnection, map[string]domain.CatalogueSyncStatus, error) {
-	u := user(r)
-	connections, err := h.services.Store.Catalogs.ListOpdsConnections(r.Context(), u.ID)
-	if err != nil {
-		return u, nil, nil, err
-	}
-	items, err := h.services.CatalogueSync.ListCatalogueSyncStatuses(r.Context(), u.ID)
-	if err != nil {
-		return u, nil, nil, err
-	}
-	statuses := make(map[string]domain.CatalogueSyncStatus, len(items))
-	for _, status := range items {
-		statuses[status.ConnectionID] = status
-	}
-	return u, connections, statuses, nil
-}
-
-// redirectManageSources returns to the Manage sources page with one outcome.
-func redirectManageSources(w http.ResponseWriter, r *http.Request, key, message, bookID string) {
-	query := url.Values{}
-	if message != "" {
-		query.Set(key, message)
-	}
-	if bookID != "" {
-		query.Set("book_id", bookID)
-	}
-	location := "/catalogs/sources"
-	if encoded := query.Encode(); encoded != "" {
-		location += "?" + encoded
-	}
-	redirect(w, r, location)
 }
 
 // classicalCatalogView is the learner-specific state the release catalog pages
@@ -566,127 +521,9 @@ func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, book
 	redirect(w, r, myBookBucketURL(book, page)+"#"+myBookRowID(book.Book.ID))
 }
 
-func (h *Handler) legacyConnections(w http.ResponseWriter, r *http.Request) {
-	query := url.Values{}
-	for _, key := range []string{"book_id", "message", "error"} {
-		if values, ok := r.URL.Query()[key]; ok {
-			query[key] = append([]string(nil), values...)
-		}
-	}
-	location := "/catalogs"
-	if encoded := query.Encode(); encoded != "" {
-		location += "?" + encoded
-	}
-	http.Redirect(w, r, location, http.StatusMovedPermanently)
-}
-
-// syncConnection enqueues the connection's ordinary sync. Its return target
-// follows the page that submitted it: the Catalog's status line or Manage
-// sources.
-func (h *Handler) syncConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	_, err := h.services.CatalogueSync.Enqueue(r.Context(), user(r).ID, r.PathValue("id"))
-	if errors.Is(err, cataloguesync.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		h.redirectSyncOutcome(w, r, "error", "The catalog sync could not be started. Try again.")
-		return
-	}
-	h.redirectSyncOutcome(w, r, "message", "Catalog sync submitted.")
-}
-
-func (h *Handler) redirectSyncOutcome(w http.ResponseWriter, r *http.Request, key, message string) {
-	target := "/catalogs/sources"
-	// The hidden field is the current contract; the legacy path stays a
-	// fallback for the retired POST /connections form while it is supported.
-	if r.PostFormValue("return") == "catalog" || strings.HasPrefix(r.URL.Path, "/connections") {
-		target = "/catalogs"
-	}
-	redirect(w, r, target+"?"+key+"="+url.QueryEscape(message))
-}
-
-func (h *Handler) createConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	u := user(r)
-	bookID := strings.TrimSpace(r.FormValue("book_id"))
-	connectionURL, err := opds.NormalizeCatalogURL(r.FormValue("url"))
-	if err != nil {
-		redirectManageSources(w, r, "error", "The catalog URL must use HTTP or HTTPS.", bookID)
-		return
-	}
-	created, e := h.services.Store.Catalogs.CreateOpdsConnection(r.Context(), u.ID, domain.OpdsConnection{Name: strings.TrimSpace(r.FormValue("name")), URL: connectionURL, Username: r.FormValue("username"), Password: r.FormValue("password")})
-	if e != nil {
-		fail(w, e)
-		return
-	}
-	if h.services.CatalogueSync != nil {
-		if e = h.services.CatalogueSync.RegisterConnection(r.Context(), u.ID, created.ID); e != nil {
-			fail(w, e)
-			return
-		}
-	}
-	redirectManageSources(w, r, "message", "Catalog added", bookID)
-}
-func (h *Handler) updateConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	u := user(r)
-	current, e := h.services.Store.Catalogs.GetOpdsConnection(r.Context(), u.ID, r.PathValue("id"))
-	if e != nil {
-		http.NotFound(w, r)
-		return
-	}
-	password := r.FormValue("password")
-	if password == "" {
-		password = current.Password
-	}
-	connectionURL := strings.TrimSpace(r.FormValue("url"))
-	if connectionURL == "" {
-		connectionURL = current.URL
-	}
-	connectionURL, e = opds.NormalizeCatalogURL(connectionURL)
-	if e != nil {
-		redirectManageSources(w, r, "error", "The catalog URL must use HTTP or HTTPS.", "")
-		return
-	}
-	_, e = h.services.Store.Catalogs.UpdateOpdsConnection(r.Context(), u.ID, domain.OpdsConnection{ID: current.ID, Name: strings.TrimSpace(r.FormValue("name")), URL: connectionURL, Username: r.FormValue("username"), Password: password})
-	if e != nil {
-		fail(w, e)
-		return
-	}
-	redirectManageSources(w, r, "message", "Catalog updated", "")
-}
-func (h *Handler) deleteConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	u := user(r)
-	if e := h.services.Store.Catalogs.DeleteOpdsConnection(r.Context(), u.ID, r.PathValue("id")); e != nil {
-		if errors.Is(e, domain.ErrNotFound) {
-			redirectManageSources(w, r, "error", "That catalog connection no longer exists.", "")
-			return
-		}
-		fail(w, e)
-		return
-	}
-	if h.services.CatalogueSync != nil {
-		if e := h.services.CatalogueSync.UnregisterConnection(u.ID, r.PathValue("id")); e != nil {
-			fail(w, e)
-			return
-		}
-	}
-	redirectManageSources(w, r, "message", "Catalog deleted", "")
-}
-func credentialSummary(connection domain.OpdsConnection) string {
-	if connection.Username != "" {
-		return "Credentials saved securely for " + connection.Username + "."
-	}
-	return "No credentials configured."
+// redirectToCalibreSettings sends a retired connection-management address to
+// Calibre library settings, the only way left to bring Books into the Catalog
+// owner's library. The query string is dropped.
+func redirectToCalibreSettings(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/devices#calibre-plugin", http.StatusMovedPermanently)
 }

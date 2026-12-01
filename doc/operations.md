@@ -483,9 +483,10 @@ These commands run against `MOUSEION_DATABASE_URL`.
   one `removed <id> ("<title>") from My Books: no chosen language; its reading
   history is kept, ...` line for each language-less Book with history. Its
   completions are kept, and adding the Book again with a language restores it. The refusal `refusing to run: every catalog connection must
-  complete a sync first` means a connection has never completed a sync: run
-  **Sync now** for that connection from Manage sources, or
-  delete a connection that no longer exists, then re-run. The command is
+  complete a sync first` means a connection has never completed a sync: connection
+  management (Manage sources) is retired (ADR 0147), so the connection can no
+  longer be synced or deleted from the app; its data is removed by the
+  connection-deletion migration, after which the command runs. The command is
   idempotent and retry-safe: a repeated run removes nothing new, and re-running
   it restores nothing, because membership is the only thing it changes. Recover
   a removed Book through Catalog **Add**, which restores the same Book with its

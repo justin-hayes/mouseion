@@ -407,9 +407,7 @@ overflow.
 - Canonical authenticated destinations are exactly My Books, Reading,
   Vocabulary, and Catalog. The shared top bar owns these destinations, the
   active study-language switcher, and the account disclosure. Catalog owns
-  the built-in, read-only Classical catalog and per-source sync status at
-  `/catalogs`; Manage sources owns catalogue setup and sync maintenance on
-  `/catalogs/sources`. My Books is the sole bibliographic Book browse surface for synced
+  the built-in, read-only Classical catalog at `/catalogs`. My Books is the sole bibliographic Book browse surface for synced
   metadata, and its items own per-book disposition and acquisition intent.
   Reading owns the current Book or the between-Books candidate chooser.
 - The Classical catalog is a section of the Catalog, one ordinary card per

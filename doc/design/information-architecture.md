@@ -38,7 +38,7 @@ The product supports these top-level goals:
 5. review current evidence bands for To Read Books without a suggested order;
 6. finish a Book and retain its Read history independently from disposition;
 7. understand derived study languages and investigate vocabulary;
-8. maintain the learner-owned catalog connections that feed Reading.
+8. (retired, ADR 0147) maintain the learner-owned catalog connections that feed Reading.
 
 **Accepted target (partially shipped):** on Reading, the current Book's
 vocabulary Browse lists effective identities in the active language's Current
@@ -88,8 +88,7 @@ Reading is browsed within the active study language: browse, paging, and search
 are scoped to it, and no "All languages" default exists. It has two tabs, **To
 Read** (including the current Book) and **Read**. A Book without a chosen
 language is not listed in Reading. For a fresh account, its empty state leads to
-`/catalogs`; catalogue setup and sync maintenance are owned by the Catalog
-destination and its Manage sources page. Reading holds only Books the learner
+`/catalogs`; Manage sources is retired. Reading holds only Books the learner
 chose from the Catalog; sync maintains each connection's local Catalog index
 instead of adding Books.
 
@@ -193,8 +192,8 @@ shown on the Catalog. The language filter defaults to the Last study language, o
 to all languages when the learner has none. When nothing is listed the Catalog
 says so and points to **Calibre library settings** on `/devices`, where the
 learner's own books come from.
-Connection setup, credentials, editing, deletion, sync and failure recovery live
-on **Manage sources** at `/catalogs/sources`. The Catalog is not a fifth
+Manage sources is retired; `/catalogs/sources` redirects to Calibre library
+settings. The Catalog is not a fifth
 destination. Reading remains the sole **bibliographic Book** browse surface;
 the Catalog browses entries, and the Browse working desk on Reading lists
 vocabulary identities, not Books or catalog entries. Marking a Book To Read
@@ -227,7 +226,7 @@ newly arrived study language "new", and never auto-switches on navigation or
 sync.
 
 There is no separate **Catalogues / Browse** sub-navigation. `/catalogs` is the
-Catalog, `/catalogs/sources` is Manage sources, and `/reading` is the
+Catalog, and `/reading` is the
 canonical local browse surface.
 
 ## Route and screen hierarchy
@@ -265,8 +264,6 @@ Catalog
         `/catalogs?language=grc`
     In Reading (`/catalogs/books/{book-id}/in-my-books`)
     Calibre library settings (`/devices#calibre-plugin`) when nothing is listed
-    Manage sources (`/catalogs/sources`): connection setup, credentials,
-        editing, deletion, sync, and failure recovery
 
 Study (active study language)
     Today: due cards, the day's New-word batch, Fluency
@@ -325,7 +322,7 @@ surface:
 /deck-preparations/{id}/status
 /deck-preparations/{id}/download
 /catalogs
-/connections (compatibility redirect to `/catalogs`)
+/connections and /catalogs/sources (compatibility redirects to `/devices#calibre-plugin`)
 /settings (compatibility redirect to `/reading`)
 /devices (account panel: add a Device, see its credential once, list Devices, revoke; Calibre libraries section: download the Calibre plugin and its setup steps, add a Calibre library, see its credential once, list Calibre libraries)
 /corpus (Concordance)
