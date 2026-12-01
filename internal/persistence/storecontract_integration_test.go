@@ -277,6 +277,11 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	}
 	source, err := h.store.PutSourceMaterialWithExtractedSnapshot(h.ctx, material, units, structure)
 	require.NoError(t, err)
+	if seed.Text != nil {
+		for _, digest := range seed.Text.AcceptedDigests {
+			require.NoError(t, h.store.FillContentRevisionDocumentDigest(h.ctx, owner, source.ContentRevisionID, digest, domain.DocumentDigestOriginLibraryFile))
+		}
+	}
 	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))

@@ -4,6 +4,7 @@ package fixtures
 
 import (
 	"context"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -46,9 +47,9 @@ func (s *Store) ResolveBookPositionAnchors(_ context.Context, owner, bookID stri
 		if seeded.owner != owner || seeded.bookID != bookID {
 			continue
 		}
-		text := domain.ChapterText{Analysed: true, DocumentDigest: seeded.digest, Units: seeded.units}
+		text := domain.ChapterText{Analysed: true, DocumentDigests: seeded.digests(), Units: seeded.units}
 		for i, report := range s.positionReports {
-			if report.owner != owner || report.bookID != bookID || report.source != domain.PositionSourceProgressSync || (report.anchor != nil && report.anchor.analysis == generation) || report.digest != seeded.digest {
+			if report.owner != owner || report.bookID != bookID || report.source != domain.PositionSourceProgressSync || (report.anchor != nil && report.anchor.analysis == generation) || !slices.Contains(seeded.digests(), report.digest) {
 				continue
 			}
 			anchor, err := anchorFixtureReport(seeded, text, report, generation)

@@ -78,7 +78,10 @@ type BookSeed struct {
 // its current content revision and the snapshot's units in reading order.
 type BookTextSeed struct {
 	DocumentDigest string
-	Units          []UnitSeed
+	// AcceptedDigests are further Document digests the revision accepts
+	// (ADR 0149), as a Library file with the same text leaves behind.
+	AcceptedDigests []string
+	Units           []UnitSeed
 	// EPUB, when set, replaces Units: the Book's text is the EPUB's v2
 	// extraction and its bytes are the content revision, so a Device position
 	// can be located in it.

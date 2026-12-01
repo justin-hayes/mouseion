@@ -3,6 +3,7 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -97,6 +98,10 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 			t.Fatalf("seed the Book's text: %v", err)
 		}
 		h.store.seedBookTextLocked(owner, bookID, seed.Text.DocumentDigest, extracted.Units)
+		h.store.bookTexts[len(h.store.bookTexts)-1].acceptedDigests = slices.Clone(seed.Text.AcceptedDigests)
+		for _, digest := range seed.Text.AcceptedDigests {
+			h.store.bookDocumentDigests = append(h.store.bookDocumentDigests, fixtureBookDigest{owner: owner, bookID: bookID, digest: digest})
+		}
 		for i, text := range h.store.bookTexts {
 			if text.owner != owner || text.bookID != bookID {
 				continue

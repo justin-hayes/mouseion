@@ -13,7 +13,9 @@ import (
 // in reading order.
 type fixtureBookText struct {
 	owner, bookID, digest string
-	units                 []domain.ExtractedUnit
+	// acceptedDigests are further digests the revision accepts, beside digest.
+	acceptedDigests []string
+	units           []domain.ExtractedUnit
 	// unselected holds the spine indexes of units Study leaves out, such as
 	// front matter. Only contract scenarios set it.
 	unselected map[uint64]bool
@@ -22,6 +24,11 @@ type fixtureBookText struct {
 	// the bytes.
 	content  []byte
 	contract int
+}
+
+// digests is every Document digest the Book's revision accepts.
+func (t fixtureBookText) digests() []string {
+	return append([]string{t.digest}, t.acceptedDigests...)
 }
 
 // SeedBookText gives the owner's Book an analysed content revision carrying the
@@ -79,8 +86,8 @@ func (s *Store) chapterTextLocked(owner, bookID, reportDigest string, analysed b
 		if seeded.owner != owner || seeded.bookID != bookID {
 			continue
 		}
-		text := domain.ChapterText{Analysed: analysed, DocumentDigest: seeded.digest}
-		if analysed && seeded.digest == reportDigest {
+		text := domain.ChapterText{Analysed: analysed, DocumentDigests: seeded.digests()}
+		if analysed && slices.Contains(seeded.digests(), reportDigest) {
 			text.Units = seeded.units
 		}
 		return text
