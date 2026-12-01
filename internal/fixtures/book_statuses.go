@@ -75,8 +75,8 @@ func (s *Store) recordBookStatusesLocked(owner, deviceID string, batch domain.Bo
 // is linked to, with the same effects a newly arrived one has: a live Finished
 // report records a Device completion, and a backfill report records nothing
 // yet. Live recording and a link that applies the digest's stored reports both
-// go through it, so a rule added here applies whichever stored the report.
-// Callers hold s.mu.
+// go through it, so a later ticket's Reading/On hold withdrawal and backfill
+// rule belong here and apply whichever stored the report. Callers hold s.mu.
 func (s *Store) applyBookStatusReportLocked(report fixtureBookStatusReport) {
 	switch {
 	case report.status == domain.BookStatusComplete && !report.backfill:

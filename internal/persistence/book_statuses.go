@@ -86,7 +86,8 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 // linked to, with the same effects a newly arrived one has: a live Finished
 // report records a Device completion, and a backfill report records nothing
 // yet. Live recording and a link that applies the digest's stored reports both
-// go through it, so a rule added here applies whichever stored the report.
+// go through it, so a later ticket's Reading/On hold withdrawal and backfill
+// rule belong here and apply whichever stored the report.
 func applyBookStatusReport(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate time.Time) error {
 	switch {
 	case report.Status == domain.BookStatusComplete && !report.Backfill:
