@@ -230,6 +230,11 @@ func bookDetailURL(bookID string) string {
 	return "/books/" + url.PathEscape(bookID)
 }
 
+// bookAnalysisExportURL is the CoNLL-U download of a Book's published analysis.
+func bookAnalysisExportURL(bookID string) string {
+	return bookDetailURL(bookID) + "/analysis.conllu"
+}
+
 // bookBoostURL is the action that boosts a Book.
 func bookBoostURL(bookID string) string {
 	return bookDetailURL(bookID) + "/boost"
