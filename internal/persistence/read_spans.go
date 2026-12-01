@@ -1,0 +1,49 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
+)
+
+// RecordReadSpans stores the batch's Read spans under the owner's Document
+// digests on behalf of the Device, in one transaction. A span with the same
+// digest, start time and start xpointer as one already stored is a duplicate
+// and stores nothing. The batch's documents are registered first, as for
+// Lookups, so a document seen only through the plugin is listed as Unlinked.
+// Read spans need no Document link: they follow the digest, so unlinking moves
+// no data, and they are kept indefinitely.
+func (s *PostgresStore) RecordReadSpans(ctx context.Context, ownerID, deviceID string, batch domain.ReadSpanBatch, at time.Time) (receipt domain.ReadSpanReceipt, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return domain.ReadSpanReceipt{}, err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	if err := s.registerAndAnchorPluginDocuments(ctx, tx, ownerID, deviceID, batch.LookupDocuments()); err != nil {
+		return domain.ReadSpanReceipt{}, err
+	}
+	q := sqlcgen.New(tx)
+	for _, span := range batch.Spans {
+		inserted, err := q.InsertReadSpan(ctx, sqlcgen.InsertReadSpanParams{
+			Owner: ownerID, Document: span.Digest, Device: deviceID,
+			StartXpointer: span.StartXPointer, EndXpointer: span.EndXPointer,
+			StartedAt: span.Start, DurationSeconds: span.Duration, ReceivedAt: at,
+		})
+		if err != nil {
+			return domain.ReadSpanReceipt{}, err
+		}
+		if inserted == 0 {
+			receipt.Duplicates++
+		} else {
+			receipt.Accepted++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.ReadSpanReceipt{}, err
+	}
+	return receipt, nil
+}
