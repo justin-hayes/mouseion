@@ -1,5 +1,6 @@
 //go:build integration
 
+//nolint:dupl // the Read span integration tests mirror the Book status ones: each endpoint has its own route and store.
 package webauth
 
 import (
@@ -48,7 +49,7 @@ func newReadSpansSetup(t *testing.T) *readSpansSetup {
 	require.NoError(t, err)
 
 	return &readSpansSetup{
-		h:     NewKoreader(auth.NewDeviceService(store), store, store, store, store),
+		h:     NewKoreader(auth.NewDeviceService(store), store, store, store, store, store),
 		store: store, owner: user.ID, device: device.ID, user: "palma-read-spans", key: key,
 	}
 }

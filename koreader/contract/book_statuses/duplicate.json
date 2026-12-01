@@ -1,0 +1,45 @@
+{
+  "setup": [
+    {
+      "documents": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "title": "Faust",
+          "authors": "Johann Wolfgang von Goethe"
+        }
+      ],
+      "statuses": [
+        {
+          "digest": "0123456789abcdef0123456789abcdef",
+          "status": "complete",
+          "status_date": "2026-09-20",
+          "observed_at": 1790000000,
+          "backfill": false
+        }
+      ]
+    }
+  ],
+  "request": {
+    "documents": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "title": "Faust",
+        "authors": "Johann Wolfgang von Goethe"
+      }
+    ],
+    "statuses": [
+      {
+        "digest": "0123456789abcdef0123456789abcdef",
+        "status": "complete",
+        "status_date": "2026-09-20",
+        "observed_at": 1790000000,
+        "backfill": false
+      }
+    ]
+  },
+  "status": 200,
+  "answer": {
+    "accepted": 0,
+    "duplicates": 1
+  }
+}
