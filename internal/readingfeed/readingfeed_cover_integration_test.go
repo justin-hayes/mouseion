@@ -35,7 +35,7 @@ func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
 	f.seed(f.owner, bookSpec{title: "Without cover", language: "de", disposition: "to_read", file: "current"})
 	f.pushCover(withCover, "image/png", "v1", []byte("cover bytes"))
 
-	feed := f.feed("/opds/to-read")
+	feed := f.feed("/opds")
 
 	require.Len(t, feed.Entries, 2)
 	rels := func(i int) map[string]string {
@@ -45,11 +45,25 @@ func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
 		}
 		return m
 	}
-	assert.Equal(t, "/opds/books/"+withCover+"/cover", rels(0)["http://opds-spec.org/image"])
-	assert.Equal(t, "/opds/books/"+withCover+"/cover", rels(0)["http://opds-spec.org/image/thumbnail"])
-	assert.NotContains(t, rels(1), "http://opds-spec.org/image")
-	assert.NotContains(t, rels(1), "http://opds-spec.org/image/thumbnail")
-	assert.Equal(t, []string{"With cover", "Without cover"}, feed.titles())
+	with, without := 0, 1
+	if feed.Entries[0].Title != "With cover" {
+		with, without = 1, 0
+	}
+	t.Run("a Book with a cover links the image", func(t *testing.T) {
+		require.Equal(t, "/opds/books/"+withCover+"/cover", rels(with)["http://opds-spec.org/image"])
+	})
+	t.Run("a Book with a cover links the thumbnail", func(t *testing.T) {
+		require.Equal(t, "/opds/books/"+withCover+"/cover", rels(with)["http://opds-spec.org/image/thumbnail"])
+	})
+	t.Run("a Book without a cover links no image", func(t *testing.T) {
+		require.NotContains(t, rels(without), "http://opds-spec.org/image")
+	})
+	t.Run("a Book without a cover links no thumbnail", func(t *testing.T) {
+		require.NotContains(t, rels(without), "http://opds-spec.org/image/thumbnail")
+	})
+	t.Run("both Books are listed", func(t *testing.T) {
+		require.ElementsMatch(t, []string{"With cover", "Without cover"}, feed.titles())
+	})
 }
 
 func TestCoverRouteServesThePushedCoverAheadOfACatalogCover(t *testing.T) {
@@ -141,7 +155,7 @@ func TestACatalogEntryCoverAloneIsLinkedAndServed(t *testing.T) {
 	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO book_covers(owner_id, book_id, selected_connection_id, selected_source_identifier) VALUES ($1, $2, $3, 'e')`, f.owner, id, connection)
 	require.NoError(t, err)
 
-	feed := f.feed("/opds/to-read")
+	feed := f.feed("/opds")
 	require.Len(t, feed.Entries, 1)
 	var rels []string
 	for _, l := range feed.Entries[0].Links {

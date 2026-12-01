@@ -37,7 +37,7 @@ type GetCurrentLibraryFileRow struct {
 
 // Reading feed queries (ADR 0144). Every read is owner-scoped.
 // The Book's current Library file, joined to its metadata for the download
-// filename. Only a Book either feed lists has a row: a To Read Book (a Current
+// filename. Only a Book the feed lists has a row: a To Read Book (a Current
 // reading or a To Read disposition) or a Read Book (with reading history,
 // which includes a Previously read assertion), in Reading, not Classical.
 func (q *Queries) GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error) {
@@ -47,10 +47,15 @@ func (q *Queries) GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibra
 	return i, err
 }
 
-const listReadFeedBooks = `-- name: ListReadFeedBooks :many
+const listReadingFeedBooks = `-- name: ListReadingFeedBooks :many
 SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
        COALESCE(b.language_tag, '')::text AS language_tag,
-       lf.received_at, lf.size_bytes,
+       GREATEST(COALESCE(m.activated_at, m.created_at), COALESCE(lf.became_current_at, lf.received_at))::timestamptz AS joined_at,
+       lf.size_bytes,
+       (CASE WHEN EXISTS (SELECT 1 FROM primary_goals pg WHERE pg.owner_id = b.owner_id AND pg.book_id = b.id)
+             THEN 'Currently reading'
+             WHEN d.disposition = 'to_read' THEN 'To Read'
+             ELSE 'Read' END)::text AS status,
        (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
   FROM books b
   JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
@@ -58,119 +63,57 @@ SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
   JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
   LEFT JOIN book_cover_states bcs ON bcs.owner_id = b.owner_id AND bcs.book_id = b.id
  WHERE b.owner_id = $1
-   AND d.disposition <> 'to_read'
-   AND NOT EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id)
-   AND EXISTS (SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id)
+   AND (d.disposition = 'to_read'
+        OR EXISTS (SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id)
+        OR EXISTS (SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id))
    AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
- ORDER BY lower(b.title), b.title, b.id
+ ORDER BY joined_at DESC, b.id DESC
  LIMIT $3 OFFSET $2
 `
 
-type ListReadFeedBooksParams struct {
+type ListReadingFeedBooksParams struct {
 	Owner  string
 	Offset int32
 	Limit  int32
 }
 
-type ListReadFeedBooksRow struct {
+type ListReadingFeedBooksRow struct {
 	BookID      string
 	Title       string
 	Author      string
 	LanguageTag string
-	ReceivedAt  time.Time
+	JoinedAt    time.Time
 	SizeBytes   int64
+	Status      string
 	HasCover    bool
 }
 
-// Read Books with a current Library file in Reading's title order: not a
-// Current reading, not To Read, with reading history (which includes a
-// Previously read assertion). Classical Books (those with a reading unit) are
-// left out.
-func (q *Queries) ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksParams) ([]ListReadFeedBooksRow, error) {
-	rows, err := q.db.Query(ctx, listReadFeedBooks, arg.Owner, arg.Offset, arg.Limit)
+// Every Book in Reading with a current Library file that is To Read, a Current
+// reading in any language, or Read (with reading history), newest join first.
+// A Book joins the feed when the later of its membership activation (its
+// creation when it was never activated) and its current file's becoming
+// current (its receipt, for a file without that time) happened. Classical
+// Books (those with a reading unit) and Books with no disposition are left
+// out. status is Currently reading when the Book is a Current reading in any
+// language, else To Read when its disposition is To Read, else Read; it orders
+// nothing.
+func (q *Queries) ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error) {
+	rows, err := q.db.Query(ctx, listReadingFeedBooks, arg.Owner, arg.Offset, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListReadFeedBooksRow{}
+	items := []ListReadingFeedBooksRow{}
 	for rows.Next() {
-		var i ListReadFeedBooksRow
+		var i ListReadingFeedBooksRow
 		if err := rows.Scan(
 			&i.BookID,
 			&i.Title,
 			&i.Author,
 			&i.LanguageTag,
-			&i.ReceivedAt,
+			&i.JoinedAt,
 			&i.SizeBytes,
-			&i.HasCover,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listToReadFeedBooks = `-- name: ListToReadFeedBooks :many
-SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
-       COALESCE(b.language_tag, '')::text AS language_tag,
-       lf.received_at, lf.size_bytes,
-       (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
-  FROM books b
-  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
-  JOIN library_files lf ON lf.owner_id = b.owner_id AND lf.book_id = b.id AND lf.state = 'current'
-  JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
-  LEFT JOIN book_cover_states bcs ON bcs.owner_id = b.owner_id AND bcs.book_id = b.id
-  LEFT JOIN LATERAL (
-        SELECT min(g.language) AS language FROM primary_goals g
-         WHERE g.owner_id = b.owner_id AND g.book_id = b.id
-       ) cur ON true
- WHERE b.owner_id = $1
-   AND (cur.language IS NOT NULL OR d.disposition = 'to_read')
-   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
- ORDER BY (cur.language IS NULL), cur.language, lower(b.title), b.title, b.id
- LIMIT $3 OFFSET $2
-`
-
-type ListToReadFeedBooksParams struct {
-	Owner  string
-	Offset int32
-	Limit  int32
-}
-
-type ListToReadFeedBooksRow struct {
-	BookID      string
-	Title       string
-	Author      string
-	LanguageTag string
-	ReceivedAt  time.Time
-	SizeBytes   int64
-	HasCover    bool
-}
-
-// To Read Books with a current Library file, Current readings first ordered by
-// language, then Reading's title order. Classical Books (those with a reading
-// unit) are left out. The caller classifies To Read as the domain does: a
-// Current reading, or a persisted To Read disposition.
-func (q *Queries) ListToReadFeedBooks(ctx context.Context, arg ListToReadFeedBooksParams) ([]ListToReadFeedBooksRow, error) {
-	rows, err := q.db.Query(ctx, listToReadFeedBooks, arg.Owner, arg.Offset, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListToReadFeedBooksRow{}
-	for rows.Next() {
-		var i ListToReadFeedBooksRow
-		if err := rows.Scan(
-			&i.BookID,
-			&i.Title,
-			&i.Author,
-			&i.LanguageTag,
-			&i.ReceivedAt,
-			&i.SizeBytes,
+			&i.Status,
 			&i.HasCover,
 		); err != nil {
 			return nil, err

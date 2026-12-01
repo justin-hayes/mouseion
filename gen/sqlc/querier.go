@@ -290,7 +290,7 @@ type Querier interface {
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
-	// filename. Only a Book either feed lists has a row: a To Read Book (a Current
+	// filename. Only a Book the feed lists has a row: a To Read Book (a Current
 	// reading or a To Read disposition) or a Read Book (with reading history,
 	// which includes a Previously read assertion), in Reading, not Classical.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
@@ -354,10 +354,13 @@ type Querier interface {
 	GetSentenceStudyConstructions(ctx context.Context, arg GetSentenceStudyConstructionsParams) ([]GetSentenceStudyConstructionsRow, error)
 	// Stored occurrence decisions addressing the selected sentence, each with the
 	// number of persisted analyzed words its exact owner/Book/analysis/
-	// source-document/span addresses. The count spans the whole addressed scope,
-	// not just the selected sentence, so a filtered-away sibling still proves the
-	// decision is not unique. The decision is attributed only when this count is
-	// exactly one and the addressed word is in the selected sentence.
+	// source-document/span addresses and the token ordinal of the addressed word.
+	// The words of a Multiword token share its span; a decision on that span
+	// addresses only the span's first word (ADR 0150), so the words count one.
+	// The count spans the whole addressed scope, not just the selected sentence,
+	// so a filtered-away sibling still proves the decision is not unique. The
+	// decision is attributed only when this count is exactly one and the addressed
+	// word is in the selected sentence.
 	GetSentenceStudyDecisions(ctx context.Context, arg GetSentenceStudyDecisionsParams) ([]GetSentenceStudyDecisionsRow, error)
 	// The Multiword tokens of one sentence, in word order. Every syntax state can
 	// carry them; an analysis from before they were stored has none.
@@ -722,11 +725,16 @@ type Querier interface {
 	// produces no row. A ready projection with no counts produces one row with an
 	// empty identity so the two cases stay distinguishable.
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
-	// Read Books with a current Library file in Reading's title order: not a
-	// Current reading, not To Read, with reading history (which includes a
-	// Previously read assertion). Classical Books (those with a reading unit) are
-	// left out.
-	ListReadFeedBooks(ctx context.Context, arg ListReadFeedBooksParams) ([]ListReadFeedBooksRow, error)
+	// Every Book in Reading with a current Library file that is To Read, a Current
+	// reading in any language, or Read (with reading history), newest join first.
+	// A Book joins the feed when the later of its membership activation (its
+	// creation when it was never activated) and its current file's becoming
+	// current (its receipt, for a file without that time) happened. Classical
+	// Books (those with a reading unit) and Books with no disposition are left
+	// out. status is Currently reading when the Book is a Current reading in any
+	// language, else To Read when its disposition is To Read, else Read; it orders
+	// nothing.
+	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
@@ -859,11 +867,6 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
-	// To Read Books with a current Library file, Current readings first ordered by
-	// language, then Reading's title order. Classical Books (those with a reading
-	// unit) are left out. The caller classifies To Read as the domain does: a
-	// Current reading, or a persisted To Read disposition.
-	ListToReadFeedBooks(ctx context.Context, arg ListToReadFeedBooksParams) ([]ListToReadFeedBooksRow, error)
 	// The analysed sentences of one unit of an analysis run, in order, with their
 	// offsets in the unit's text.
 	ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenceSpansParams) ([]ListUnitSentenceSpansRow, error)
@@ -953,7 +956,7 @@ type Querier interface {
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error)
 	OpdsConnectionExists(ctx context.Context, arg OpdsConnectionExistsParams) (bool, error)
 	// Makes the Book's pending Library file current, recording the content revision
-	// imported from it. A file already current, or replaced, matches nothing.
+	// imported from it and when it became current. A file already current, or replaced, matches nothing.
 	PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error)
 	// One Book preparation failure record (ADR 0121). Classical preparation and
 	// EPUB acquisition share the table, key, stage and code vocabulary; they differ

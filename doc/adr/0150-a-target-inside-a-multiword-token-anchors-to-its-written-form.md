@@ -54,3 +54,28 @@ although the sentence is a good example of it.
   sentence text at its span, as before.
 - The written form appears only in the sentence a card shows; nothing stored
   about the word changes, so no schema change is needed.
+
+## A span decision applies to the span's first word
+
+A Lemma correction or Occurrence exclusion is stored against its occurrence's
+source document and span. The words of a Multiword token share that span, so a
+decision on one of them (*dire* in *dirglielo*) used to match every word of the
+token: the correction failed when it was written, and an exclusion made every
+later Browse count rebuild and Analysis-update publication fail. This is older
+than #3039, which only makes such spans common.
+
+Without a schema change, a decision on a span applies to exactly one word: the
+**first word at that span**, the one with the lowest token ordinal. Every other
+word at the span carries no decision. The rule reads only the token ordinal, so
+no vocabulary eligibility test enters SQL ([ADR 0087](0087-vocabulary-counts-come-only-from-selection.md)).
+Selection (`selection.Project`), the Browse and Idiom count projections, the
+write and delete of a decision, Lemma review, Sentence study, the Concordance,
+Lookups, Study and decision carry-over all apply it. A decision on any other
+word at a shared span cannot be written. A span with one word is its own first
+word, so nothing changes outside shared spans.
+
+The first word is the one a learner can study in every known case. In Italian
+clitic verbs (*dirglielo*, *dammi*) the verb comes first and the clitics
+follow. Contractions (German *zum*, French *du*, Italian *della*) are a
+preposition and an article, so none of their words is eligible vocabulary and a
+decision on any of them changes no count.

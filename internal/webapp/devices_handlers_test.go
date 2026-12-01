@@ -203,9 +203,28 @@ func TestDevicesPageShowsTheReadingFeedAddressAndKOReaderSteps(t *testing.T) {
 	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
 
 	require.Equal(t, http.StatusOK, page.Code)
-	require.Contains(t, page.Body.String(), "Reading feed")
-	require.Contains(t, page.Body.String(), `<code id="reading-feed-address">http://example.com/opds</code>`)
-	require.Contains(t, page.Body.String(), "OPDS catalog")
+	body := page.Body.String()
+	for name, want := range map[string]string{
+		"names the Reading feed section":      "Reading feed",
+		"shows the feed address":              `<code id="reading-feed-address">http://example.com/opds</code>`,
+		"tells KOReader's OPDS catalog step":  "OPDS catalog",
+		"describes Books with a Library file": "the Books in Reading that have a Library file in Mouseion",
+		"says Books download when you Sync":   "when you choose Sync",
+		"mentions the Sync catalog setting":   "Sync catalog",
+		"mentions the sync folder":            "sync folder",
+		"mentions raising max files":          "max files",
+		"mentions Force sync":                 "Force sync",
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Contains(t, body, want)
+		})
+	}
+	t.Run("does not send the reader to the retired sections", func(t *testing.T) {
+		require.NotContains(t, body, "choose To Read or Read")
+	})
+	t.Run("does not suggest the file is already on the e-reader", func(t *testing.T) {
+		require.NotContains(t, body, "have a file on a KOReader")
+	})
 }
 
 func TestDevicesPageShowsAnHTTPSReadingFeedAddressOverTLS(t *testing.T) {
