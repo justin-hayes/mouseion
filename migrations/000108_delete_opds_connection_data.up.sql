@@ -27,8 +27,11 @@
 -- What it keeps: books, source_content_revisions, library_files, Document
 -- digests and document_links, analysis and Study progress, book_covers rows,
 -- and every calibre_book and strong_bibliographic alias. A Book that was added
--- from a Calibre-Web entry already has its calibre_book alias (migration
--- 000105), so a push of it still reaches that Book and creates no duplicate.
+-- from a Calibre-Web entry whose identifier is urn:uuid:<uuid> already has its
+-- calibre_book alias (migration 000105), so a push of it still reaches that Book
+-- and creates no duplicate. A Book 000105 skipped (ambiguous or conflicting
+-- UUID, or an entry identifier that is not urn:uuid:<uuid>) loses its only
+-- catalog identity here; a later push of it would create a new Book.
 --
 -- Credential loss: connection credentials cannot be recovered. A learner who
 -- ever needs a catalog again would enter it afresh; nothing uses one after this.
