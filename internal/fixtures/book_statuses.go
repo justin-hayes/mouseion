@@ -3,6 +3,7 @@ package fixtures
 // Contract status: contractual. Held to internal/storecontract parity.
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strconv"
@@ -82,20 +83,61 @@ func (s *Store) recordBookStatusesLocked(owner, deviceID string, batch domain.Bo
 			}
 			continue
 		}
-		switch report.Status {
-		case domain.BookStatusComplete:
-			s.applyBookStatusCompletionLocked(stored)
-		case domain.BookStatusReading, domain.BookStatusAbandoned:
-			s.withdrawBookStatusCompletionLocked(stored)
-		}
+		s.applyBookStatusReportLocked(stored)
 	}
 	// Apply only the backfill reports this batch received, oldest status date
 	// first. A report held while its Book was outside Reading stays held.
 	sortBackfillReports(receivedBackfill)
 	for _, report := range receivedBackfill {
-		s.applyBackfillBookStatusCompletionLocked(report)
+		s.applyBookStatusReportLocked(report)
 	}
 	return receipt
+}
+
+// applyBookStatusReportLocked applies one stored report to the Book its digest
+// is linked to: a live Finished report records a Device completion, a live
+// Reading or On hold report withdraws that Device's most recent one, and a
+// backfill Finished report records a completion dated noon UTC on its status
+// date unless the Book already has a completion on or after it. Live recording
+// and a link that applies the digest's stored reports both go through it, so
+// the withdrawal and backfill rules apply whichever stored the report. Callers
+// hold s.mu.
+func (s *Store) applyBookStatusReportLocked(report fixtureBookStatusReport) {
+	switch {
+	case report.backfill:
+		if report.status == domain.BookStatusComplete {
+			s.applyBackfillBookStatusCompletionLocked(report)
+		}
+	case report.status == domain.BookStatusComplete:
+		s.applyBookStatusCompletionLocked(report)
+	case report.status == domain.BookStatusReading || report.status == domain.BookStatusAbandoned:
+		s.withdrawBookStatusCompletionLocked(report)
+	}
+}
+
+// applyStoredBookStatusesLocked applies the owner's stored Book status reports
+// of the digest to the Book a new link just joined, oldest first, so a status
+// the plugin reported before the link takes effect when the learner links it.
+// Each live report goes through the same rule as a newly arrived one; the
+// digest's stored backfill Finished reports are then applied oldest status date
+// first. Callers hold s.mu.
+func (s *Store) applyStoredBookStatusesLocked(owner, digest string) {
+	var live []fixtureBookStatusReport
+	for _, stored := range s.bookStatusReports {
+		if stored.owner == owner && stored.digest == digest && !stored.backfill {
+			live = append(live, stored)
+		}
+	}
+	// Observed time is the order the statuses changed, and the received time
+	// breaks a tie; the stable sort keeps reports received together in the
+	// order they were stored.
+	slices.SortStableFunc(live, func(left, right fixtureBookStatusReport) int {
+		return cmp.Or(left.observedAt.Compare(right.observedAt), left.received.Compare(right.received))
+	})
+	for _, stored := range live {
+		s.applyBookStatusReportLocked(stored)
+	}
+	s.applyStoredBackfillBookStatusesLocked(owner, digest)
 }
 
 func (s *Store) hasBookStatusReportLocked(owner, deviceID string, report domain.BookStatusReport, statusDate time.Time) bool {
@@ -155,7 +197,7 @@ func (s *Store) applyStoredBackfillBookStatusesLocked(owner, digest string) {
 	}
 	sortBackfillReports(pending)
 	for _, report := range pending {
-		s.applyBackfillBookStatusCompletionLocked(report)
+		s.applyBookStatusReportLocked(report)
 	}
 }
 

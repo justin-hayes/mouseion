@@ -73,6 +73,20 @@ SELECT r.id::text AS id,
    AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
  ORDER BY r.status_date, r.observed_at, r.id;
 
+-- name: ListDigestLiveBookStatusReports :many
+-- The owner's stored live Book status reports of the digest, oldest first, for
+-- the reports a new Document link applies to its Book. Time order is the
+-- observed time the plugin reported, then the time the server received the
+-- report, then the stored row: the order the statuses changed, not the order
+-- they arrived. Backfill reports are applied separately, oldest status date
+-- first.
+SELECT device_id::text AS device_id, status, status_date, observed_at
+  FROM book_status_reports
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND document_digest = sqlc.arg('document')
+   AND NOT backfill
+ ORDER BY observed_at, received_at, id;
+
 -- name: GetBookInReadingForDocument :one
 -- The Book the owner's linked Document digest belongs to, with the Book's
 -- language, only while it is in Reading: a persisted disposition and active My

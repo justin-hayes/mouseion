@@ -122,12 +122,13 @@ func lockDocumentAndBook(ctx context.Context, q *sqlcgen.Queries, owner, digest,
 
 // linkDocument links the owner's Document digest to the Book and records the
 // digest's stored push, if any, as the Book's report at the push's own time,
-// and each Reading day of its stored Page visits as a statistics report. The
-// digest's stored backfill Finished Book status reports with no completion yet
-// are applied under the backfill rule, so a sweep stored while the digest was
-// unlinked finishes the Book when the digest links. A digest that is already
-// linked keeps its link and gets no report. Callers run it in a transaction;
-// every way of linking (automatic, manual) uses it.
+// each Reading day of its stored Page visits as a statistics report, and the
+// digest's stored Book status reports as they would have applied live: a live
+// Finished report records a completion, a live Reading or On hold report takes
+// one back, and a backfill Finished report finishes the Book under the backfill
+// rule. A digest that is already linked keeps its link and gets no report.
+// Callers run it in a transaction; every way of linking (automatic, manual) uses
+// it.
 func linkDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string, how domain.LinkHow) error {
 	linked, err := q.InsertDocumentLink(ctx, sqlcgen.InsertDocumentLinkParams{Owner: owner, Document: digest, Book: bookID, How: string(how)})
 	if err != nil || linked == 0 {
@@ -139,7 +140,7 @@ func linkDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID
 	if err := addStatisticsReports(ctx, q, owner, digest, bookID); err != nil {
 		return err
 	}
-	return applyStoredBackfillBookStatuses(ctx, q, owner, digest)
+	return applyStoredBookStatuses(ctx, q, owner, digest)
 }
 
 // addPushReport records the owner's stored push for the digest as a

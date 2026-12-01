@@ -717,6 +717,13 @@ type Querier interface {
 	// The owner's stored Page visits of the digest that started on the Reading day
 	// (the day as BookReadingDaySummary names it), with the Device that sent each.
 	ListDigestDayPageVisits(ctx context.Context, arg ListDigestDayPageVisitsParams) ([]ListDigestDayPageVisitsRow, error)
+	// The owner's stored live Book status reports of the digest, oldest first, for
+	// the reports a new Document link applies to its Book. Time order is the
+	// observed time the plugin reported, then the time the server received the
+	// report, then the stored row: the order the statuses changed, not the order
+	// they arrived. Backfill reports are applied separately, oldest status date
+	// first.
+	ListDigestLiveBookStatusReports(ctx context.Context, arg ListDigestLiveBookStatusReportsParams) ([]ListDigestLiveBookStatusReportsRow, error)
 	// All the owner's stored Page visits of the digest, with the Device that sent
 	// each, for the statistics reports a new Document link starts with.
 	ListDigestPageVisits(ctx context.Context, arg ListDigestPageVisitsParams) ([]ListDigestPageVisitsRow, error)

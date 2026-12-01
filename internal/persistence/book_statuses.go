@@ -154,18 +154,65 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	if inserted == 0 {
 		return false, nil
 	}
-	switch {
-	case report.Backfill:
+	if report.Backfill {
 		// A backfill report is only stored here: the transaction applies the
-		// batch's received backfill Finished reports once it is stored.
-		return true, nil
-	case report.Status == domain.BookStatusComplete:
-		return true, recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
-	case report.Status == domain.BookStatusReading || report.Status == domain.BookStatusAbandoned:
-		return true, withdrawDeviceCompletion(ctx, q, ownerID, deviceID, report.Digest)
-	default:
+		// batch's received backfill reports once it is stored.
 		return true, nil
 	}
+	return true, applyBookStatusReport(ctx, q, ownerID, deviceID, report, statusDate)
+}
+
+// applyBookStatusReport applies one stored report to the Book its digest is
+// linked to: a live Finished report records a Device completion, a live Reading
+// or On hold report withdraws that Device's most recent one, and a backfill
+// Finished report records a completion dated noon UTC on its status date unless
+// the Book already has a completion on or after it. Live recording and a link
+// that applies the digest's stored reports both go through it, so the
+// withdrawal and backfill rules apply whichever stored the report.
+func applyBookStatusReport(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate time.Time) error {
+	switch {
+	case report.Backfill:
+		if report.Status != domain.BookStatusComplete {
+			return nil
+		}
+		reportID, err := q.GetBookStatusReportID(ctx, sqlcgen.GetBookStatusReportIDParams{
+			Owner: ownerID, Device: deviceID, Document: report.Digest, Status: string(report.Status),
+			StatusDate: pgtype.Date{Time: statusDate, Valid: true}, ObservedAt: report.ObservedAt,
+		})
+		if err != nil {
+			return err
+		}
+		return applyBackfillBookStatusCompletion(ctx, q, ownerID, deviceID, report.Digest, reportID, statusDate)
+	case report.Status == domain.BookStatusComplete:
+		return recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
+	case report.Status == domain.BookStatusReading || report.Status == domain.BookStatusAbandoned:
+		return withdrawDeviceCompletion(ctx, q, ownerID, deviceID, report.Digest)
+	default:
+		return nil
+	}
+}
+
+// applyStoredBookStatuses applies the owner's stored Book status reports of the
+// digest to the Book a new link just joined, oldest first, so a status the
+// plugin reported before the link takes effect when the learner links it. Each
+// live report goes through the same rule as a newly arrived one; the digest's
+// stored backfill Finished reports are then applied oldest status date first. A
+// Book outside Reading records nothing. Callers hold the digest's Document row
+// and the Book row.
+func applyStoredBookStatuses(ctx context.Context, q *sqlcgen.Queries, owner, digest string) error {
+	rows, err := q.ListDigestLiveBookStatusReports(ctx, sqlcgen.ListDigestLiveBookStatusReportsParams{Owner: owner, Document: digest})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		report := domain.BookStatusReport{
+			Digest: digest, DeviceID: row.DeviceID, Status: domain.BookStatus(row.Status), ObservedAt: row.ObservedAt,
+		}
+		if err := applyBookStatusReport(ctx, q, owner, row.DeviceID, report, row.StatusDate.Time); err != nil {
+			return err
+		}
+	}
+	return applyStoredBackfillBookStatuses(ctx, q, owner, digest)
 }
 
 // applyStoredBackfillBookStatuses applies the owner's digest's stored backfill
@@ -180,7 +227,11 @@ func applyStoredBackfillBookStatuses(ctx context.Context, q *sqlcgen.Queries, ow
 		return err
 	}
 	for _, report := range reports {
-		if err := applyBackfillBookStatusCompletion(ctx, q, ownerID, report.Device, report.Document, report.ID, report.StatusDate.Time); err != nil {
+		stored := domain.BookStatusReport{
+			Digest: report.Document, DeviceID: report.Device, Status: domain.BookStatusComplete,
+			ObservedAt: report.ObservedAt, Backfill: true,
+		}
+		if err := applyBookStatusReport(ctx, q, ownerID, report.Device, stored, report.StatusDate.Time); err != nil {
 			return err
 		}
 	}

@@ -548,9 +548,10 @@ completion is dated in. A completion after the status date blocks the backfill;
 an earlier one does not, so a backfilled reread keeps both completions. A
 backfill report of another status changes nothing. When several backfill
 reports for one Book are stored, they apply oldest status date first. A report
-for a digest that is not linked, and a report for a Book outside Reading, are
-kept and change nothing; a digest that links later applies its stored backfill
-reports then, under the same rule.
+for a digest not linked yet is kept and takes effect when the Document is
+linked: linking applies the digest's stored reports in time order, with the same
+rules, live reports first and the backfill reports after them oldest status date
+first. A report for a Book outside Reading is kept and changes nothing.
 
 Unlinking a Document, removing a Book from Reading and revoking a Device never
 withdraw a completion. Finishing this way changes no vocabulary, Study, Boost or

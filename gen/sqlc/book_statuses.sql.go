@@ -300,6 +300,58 @@ func (q *Queries) InsertDeviceReadingCompletion(ctx context.Context, arg InsertD
 	return result.RowsAffected(), nil
 }
 
+const listDigestLiveBookStatusReports = `-- name: ListDigestLiveBookStatusReports :many
+SELECT device_id::text AS device_id, status, status_date, observed_at
+  FROM book_status_reports
+ WHERE owner_id = $1::uuid
+   AND document_digest = $2
+   AND NOT backfill
+ ORDER BY observed_at, received_at, id
+`
+
+type ListDigestLiveBookStatusReportsParams struct {
+	Owner    string
+	Document string
+}
+
+type ListDigestLiveBookStatusReportsRow struct {
+	DeviceID   string
+	Status     string
+	StatusDate pgtype.Date
+	ObservedAt time.Time
+}
+
+// The owner's stored live Book status reports of the digest, oldest first, for
+// the reports a new Document link applies to its Book. Time order is the
+// observed time the plugin reported, then the time the server received the
+// report, then the stored row: the order the statuses changed, not the order
+// they arrived. Backfill reports are applied separately, oldest status date
+// first.
+func (q *Queries) ListDigestLiveBookStatusReports(ctx context.Context, arg ListDigestLiveBookStatusReportsParams) ([]ListDigestLiveBookStatusReportsRow, error) {
+	rows, err := q.db.Query(ctx, listDigestLiveBookStatusReports, arg.Owner, arg.Document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDigestLiveBookStatusReportsRow{}
+	for rows.Next() {
+		var i ListDigestLiveBookStatusReportsRow
+		if err := rows.Scan(
+			&i.DeviceID,
+			&i.Status,
+			&i.StatusDate,
+			&i.ObservedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnappliedBackfillBookStatusReportsForDigest = `-- name: ListUnappliedBackfillBookStatusReportsForDigest :many
 SELECT r.id::text AS id,
        r.owner_id::text AS owner,
