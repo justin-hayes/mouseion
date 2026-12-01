@@ -488,7 +488,7 @@ class Producer:
             self._reattach_separable_verbs(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence, words)
-        named_entities, _labels = self._named_entities(sentence, words)
+        named_entities = self._named_entities(sentence, words)
 
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
@@ -566,7 +566,7 @@ class Producer:
             )
         return tokens
 
-    def _named_entities(self, sentence: Any, words: list[Any]) -> tuple[list[Any], list[str]]:
+    def _named_entities(self, sentence: Any, words: list[Any]) -> list[Any]:
         """Map the sentence's Named entities onto the emitted words they cover.
 
         Each entity's character span must lie inside emitted words: every word
@@ -581,11 +581,8 @@ class Producer:
             for ordinal, (_word, _token, start, end, *_rest) in enumerate(words)
         ]
         entities: list[Any] = []
-        labels: set[str] = set()
         for entity in getattr(sentence, "ents", None) or []:
             label = getattr(entity, "type", None) or ""
-            if label:
-                labels.add(label)
             start: int | None = getattr(entity, "start_char", None)
             end: int | None = getattr(entity, "end_char", None)
             entity_type = NAMED_ENTITY_TYPES.get(label)
@@ -629,7 +626,7 @@ class Producer:
                     type=entity_type,
                 )
             )
-        return entities, sorted(labels)
+        return entities
 
     def _multiword_tokens(
         self, source: SourceDocument, sentence: Any, words: list[Any]
