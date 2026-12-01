@@ -10,8 +10,13 @@
 --       file is current for (state = 'current', which implies a revision), with
 --       origin library_file. When it differs from the revision's digest this adds
 --       a second row for that revision.
--- The same digest from both sources is one row: the primary key collapses it, and
--- (a) already gives it the library_file origin when a Library file records it.
+-- The same digest from both sources is one row: the statement keeps one row per
+-- (owner, revision, digest) and ranks library_file first, so the origin never
+-- depends on the order of the two sources, even if a current Library file's Book
+-- differs from the revision's Book.
+-- In (a), a Library file of the Book in any state, pending or current, that
+-- records the digest makes the origin library_file (ADR 0149): a pending file
+-- still shows the bytes came from the Library.
 --
 -- This changes data in the set table only. source_content_revisions.document_digest,
 -- document_links, reading_position_reports, reading_position_anchors and
@@ -36,7 +41,8 @@
 -- recreates the trigger from 000107_*.up.sql before COMMIT.
 --
 -- Completion check: this counts the (revision, digest) pairs the rule above wants
--- that the set does not yet hold. It returns 0 once the backfill has run.
+-- that the set does not yet hold. It returns 0 once the backfill has run. It
+-- counts missing rows only; it does not check origins.
 --   WITH wanted AS (
 --       SELECT r.owner_id, r.revision_id, r.document_digest
 --       FROM public.source_content_revisions r
@@ -52,17 +58,22 @@
 --       WHERE d.owner_id = w.owner_id AND d.revision_id = w.revision_id
 --         AND d.document_digest = w.document_digest);
 INSERT INTO public.source_content_revision_document_digests (owner_id, revision_id, document_digest, origin)
-SELECT r.owner_id, r.revision_id, r.document_digest,
-       CASE WHEN EXISTS (
-                SELECT 1 FROM public.library_files lf
-                WHERE lf.owner_id = r.owner_id AND lf.book_id = s.book_id
-                  AND lf.document_digest = r.document_digest)
-            THEN 'library_file' ELSE 'catalog_file' END
-FROM public.source_content_revisions r
-JOIN public.source_materials s ON s.owner_id = r.owner_id AND s.id = r.source_material_id
-WHERE r.document_digest IS NOT NULL
-UNION ALL
-SELECT lf.owner_id, lf.content_revision_id, lf.document_digest, 'library_file'
-FROM public.library_files lf
-WHERE lf.state = 'current'
+SELECT DISTINCT ON (c.owner_id, c.revision_id, c.document_digest)
+       c.owner_id, c.revision_id, c.document_digest, c.origin
+FROM (
+    SELECT r.owner_id, r.revision_id, r.document_digest,
+           CASE WHEN EXISTS (
+                    SELECT 1 FROM public.library_files lf
+                    WHERE lf.owner_id = r.owner_id AND lf.book_id = s.book_id
+                      AND lf.document_digest = r.document_digest)
+                THEN 'library_file' ELSE 'catalog_file' END AS origin
+    FROM public.source_content_revisions r
+    JOIN public.source_materials s ON s.owner_id = r.owner_id AND s.id = r.source_material_id
+    WHERE r.document_digest IS NOT NULL
+    UNION ALL
+    SELECT lf.owner_id, lf.content_revision_id, lf.document_digest, 'library_file'
+    FROM public.library_files lf
+    WHERE lf.state = 'current') c
+ORDER BY c.owner_id, c.revision_id, c.document_digest,
+         CASE c.origin WHEN 'library_file' THEN 0 ELSE 1 END
 ON CONFLICT DO NOTHING;

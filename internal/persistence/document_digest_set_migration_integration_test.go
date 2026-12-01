@@ -47,26 +47,27 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 		libraryOwn    = "dddddddddddddddddddddddddddddddd"
 		pendingOnly   = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 		noRevisionHas = "ffffffffffffffffffffffffffffffff"
+		pendingSame   = "99999999999999999999999999999999"
 	)
 	type seeded struct{ revision, book string }
 	// seed makes a Book, its source material and one revision. revisionDigest
 	// "" leaves the revision without a digest; libraryDigest "" adds no
 	// Library file; state is the Library file's state.
-	seed := func(identifier, revisionDigest, libraryDigest, state string) seeded {
+	seed := func(ownerID, identifier, revisionDigest, libraryDigest, state string) seeded {
 		var book string
 		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag)
-			VALUES ($1, $2, 'catalog_sync', 'chosen', 'de') RETURNING id::text`, owner.ID, identifier).Scan(&book))
+			VALUES ($1, $2, 'catalog_sync', 'chosen', 'de') RETURNING id::text`, ownerID, identifier).Scan(&book))
 		source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
-			OwnerID: owner.ID, Language: "de", SourceIdentifier: identifier, Title: identifier,
+			OwnerID: ownerID, Language: "de", SourceIdentifier: identifier, Title: identifier,
 			MediaType: "application/epub+zip", Content: zipMagicPadded(len(identifier), 4000), FullText: extraction.Book.FullText,
 		}, extraction.Book.ExtractedUnits, extraction.Structure)
 		require.NoError(t, err)
-		_, err = pool.Exec(ctx, `UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2`, owner.ID, source.ID, book)
+		_, err = pool.Exec(ctx, `UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2`, ownerID, source.ID, book)
 		require.NoError(t, err)
 		var revision string
-		require.NoError(t, pool.QueryRow(ctx, `SELECT revision_id::text FROM source_content_revisions WHERE owner_id = $1 AND source_material_id = $2`, owner.ID, source.ID).Scan(&revision))
+		require.NoError(t, pool.QueryRow(ctx, `SELECT revision_id::text FROM source_content_revisions WHERE owner_id = $1 AND source_material_id = $2`, ownerID, source.ID).Scan(&revision))
 		if revisionDigest != "" {
-			_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET document_digest = $3 WHERE owner_id = $1 AND revision_id = $2`, owner.ID, revision, revisionDigest)
+			_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET document_digest = $3 WHERE owner_id = $1 AND revision_id = $2`, ownerID, revision, revisionDigest)
 			require.NoError(t, err)
 		}
 		if libraryDigest != "" {
@@ -75,17 +76,24 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 				linked = nil
 			}
 			_, err = pool.Exec(ctx, `INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id)
-				VALUES ($1, $2, $3, repeat('a', 64), $4, 10, $5, $6)`, owner.ID, book, state, libraryDigest, libraryID, linked)
+				VALUES ($1, $2, $3, repeat('a', 64), $4, 10, $5, $6)`, ownerID, book, state, libraryDigest, libraryID, linked)
 			require.NoError(t, err)
 		}
 		return seeded{revision: revision, book: book}
 	}
-	catalog := seed("catalog", catalogOnly, "", "")
-	none := seed("none", "", "", "")
-	same := seed("same", sameAsLibrary, sameAsLibrary, "current")
-	differs := seed("differs", differing, libraryOwn, "current")
-	pending := seed("pending", "", pendingOnly, "pending")
-	libraryOnly := seed("library-only", "", noRevisionHas, "current")
+	catalog := seed(owner.ID, "catalog", catalogOnly, "", "")
+	none := seed(owner.ID, "none", "", "", "")
+	same := seed(owner.ID, "same", sameAsLibrary, sameAsLibrary, "current")
+	differs := seed(owner.ID, "differs", differing, libraryOwn, "current")
+	pending := seed(owner.ID, "pending", "", pendingOnly, "pending")
+	pendingSameFile := seed(owner.ID, "pending-same", pendingSame, pendingSame, "pending")
+	libraryOnly := seed(owner.ID, "library-only", "", noRevisionHas, "current")
+
+	// A second owner with a revision of the same digest as owner one's Library
+	// file, and no Library file of their own.
+	other, err := store.CreateUser(ctx, "document-digest-set-other", false)
+	require.NoError(t, err)
+	otherOwner := seed(other.ID, "other-owner", sameAsLibrary, "", "")
 
 	// Rows the backfill must leave alone.
 	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "palma-set", "hash")
@@ -147,13 +155,21 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 	t.Run("a current Library file on a revision without a digest adds its own row", func(t *testing.T) {
 		require.Equal(t, "library_file", got[libraryOnly.revision+":"+noRevisionHas])
 	})
-	t.Run("a pending Library file adds no row", func(t *testing.T) {
+	t.Run("a pending Library file recording the revision's digest makes it library_file", func(t *testing.T) {
+		require.Equal(t, "library_file", got[pendingSameFile.revision+":"+pendingSame])
+	})
+	t.Run("another owner's Library file does not make a revision library_file", func(t *testing.T) {
+		var origin string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT origin FROM source_content_revision_document_digests WHERE owner_id = $1 AND revision_id = $2`, other.ID, otherOwner.revision).Scan(&origin))
+		require.Equal(t, "catalog_file", origin)
+	})
+	t.Run("a pending Library file adds no row of its own", func(t *testing.T) {
 		for key := range got {
 			require.False(t, strings.HasPrefix(key, pending.revision+":"), key)
 		}
 	})
 	t.Run("writes exactly those rows", func(t *testing.T) {
-		require.Len(t, got, 5)
+		require.Len(t, got, 6)
 	})
 	t.Run("running it again changes nothing", func(t *testing.T) {
 		statement, err := migrations.FS.ReadFile(documentDigestSetBackfillFile)
