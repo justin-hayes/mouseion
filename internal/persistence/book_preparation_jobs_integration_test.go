@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
@@ -560,4 +561,102 @@ func insertFailedAnalysisJob(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		jobID, displayNumber int64
 		bookID, sourceID     string
 	}{jobID, displayNumber, book.ID, source.ID}
+}
+
+// seedJoinedLibraryFile seeds the durable facts an Unchanged Library file join
+// leaves (ADR 0149): the Book's published analysis names its current content
+// revision, its current Library file names that same revision, and the file
+// became current at becameCurrentAt. It returns the Book and when the revision
+// was created, so a test can place the acquisition job around both times.
+func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationFailureFixture, title string, becameCurrentAt time.Time) (bookID string, revisionCreatedAt time.Time) {
+	t.Helper()
+	book, err := f.store.CreateBook(ctx, domain.Book{
+		OwnerID: f.owner, Title: title,
+		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
+		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
+	})
+	require.NoError(t, err)
+	source, err := f.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
+		OwnerID: f.owner, Language: "de", SourceIdentifier: "joined-" + book.ID, Title: title,
+		MediaType: "application/epub+zip", Content: []byte("Haupttext."), FullText: "Haupttext.",
+	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: []domain.ExtractedUnit{{
+		ID: domain.EPUBUnitID(0, book.ID), Order: 0, SpineIndex: 0, ManifestID: book.ID,
+		SourceHref: book.ID, ResolvedHref: book.ID, Text: "Haupttext.",
+		EndOffset: 10, MediaType: "application/xhtml+xml", Linear: true,
+	}}})
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `UPDATE source_materials SET book_id=$1 WHERE id=$2`, book.ID, source.ID)
+	require.NoError(t, err)
+	var snapshotID string
+	require.NoError(t, f.pool.QueryRow(ctx,
+		`SELECT current_snapshot_id::text, created_at FROM source_materials WHERE owner_id=$1 AND id=$2`,
+		f.owner, source.ID).Scan(&snapshotID, &revisionCreatedAt))
+	var runID, corpusID string
+	require.NoError(t, f.pool.QueryRow(ctx, `
+		INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,
+			analyzer_name, analyzer_version, config_identity, state, completed_at)
+		VALUES ($1, $2, $3, $4, 'test', '1', 'joined', 'completed', now())
+		RETURNING id::text`, f.owner, source.ID, source.ContentRevisionID, snapshotID).Scan(&runID))
+	artifactHash := "sha256:joined-" + book.ID
+	require.NoError(t, f.store.PutArtifact(ctx, domain.NormalizedArtifact{
+		ContentHash: artifactHash, Language: "de", SchemaVersion: "1",
+		NormalizationProfile: "de", NormalizationVersion: "1", AnalyzerName: "test", AnalyzerVersion: "1",
+	}, nil))
+	require.NoError(t, f.pool.QueryRow(ctx, `
+		INSERT INTO corpora(owner_id, source_material_id, artifact_hash, analysis_run_id, status)
+		VALUES ($1, $2, $3, $4, 'complete')
+		RETURNING id::text`, f.owner, source.ID, artifactHash, runID).Scan(&corpusID))
+	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET corpus_id=$1 WHERE owner_id=$2 AND id=$3`, corpusID, f.owner, runID)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `
+		INSERT INTO book_current_analyses(owner_id, book_id, source_material_id, analysis_run_id)
+		VALUES ($1, $2, $3, $4)`, f.owner, book.ID, source.ID, runID)
+	require.NoError(t, err)
+	library, err := f.store.CreateCalibreLibrary(ctx, f.owner, "Shelf "+title, "shelf-"+book.ID, "keyhash")
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `
+		INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id, became_current_at)
+		VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, $7)`,
+		f.owner, book.ID, strings.Repeat("a", 64), strings.Repeat("b", 32), library.ID, source.ContentRevisionID, becameCurrentAt)
+	require.NoError(t, err)
+	return book.ID, revisionCreatedAt
+}
+
+// TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile derives the
+// acquisition result line from the join's durable facts: a completed
+// preparation whose current Library file named a revision that existed before it
+// and became current while it ran reports the unchanged text; every other
+// preparation reports nothing.
+func TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile(t *testing.T) {
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+
+	joinedBook, joinedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Joined book", time.Now().UTC().Add(2*time.Minute))
+	joinedJobAt := joinedRevisionAt.Add(time.Minute)
+	joinedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, joinedBook,
+		nil, "completed", joinedJobAt)
+	importedBook, importedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Imported book", time.Now().UTC())
+	importedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, importedBook,
+		nil, "completed", importedRevisionAt.Add(-time.Hour))
+	skippedBook, skippedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Skipped book", time.Now().UTC())
+	skippedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, skippedBook,
+		nil, "completed", skippedRevisionAt.Add(time.Minute))
+	runningBook, runningRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Running book", time.Now().UTC())
+	runningJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, runningBook,
+		nil, "running", runningRevisionAt.Add(time.Minute))
+
+	jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
+	require.NoError(t, err)
+	byJob := make(map[int64]domain.BookPreparationJob, len(jobs))
+	for _, job := range jobs {
+		byJob[job.JobID] = job
+	}
+	assert.True(t, byJob[joinedJobID].TextUnchanged,
+		"the joined file's revision existed before the completed preparation and became current during it")
+	assert.False(t, byJob[importedJobID].TextUnchanged,
+		"the preparation created the revision its file names")
+	assert.False(t, byJob[skippedJobID].TextUnchanged,
+		"a preparation that promoted nothing reports no result")
+	assert.False(t, byJob[runningJobID].TextUnchanged,
+		"a preparation that has not completed reports no result")
 }

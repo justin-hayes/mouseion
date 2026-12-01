@@ -14,6 +14,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/jobstop"
+	"github.com/justin-hayes/mouseion/internal/sourcecheck"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 )
@@ -82,6 +83,9 @@ func (s *Service) SubmitEPUBAcquisition(ctx context.Context, owner, bookID strin
 type EPUBAcquisitionStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
+	// GetSourceContentRevisionContent returns one content revision's stored
+	// Retained EPUB bytes, which a pushed file is compared against.
+	GetSourceContentRevisionContent(ctx context.Context, owner, revisionID string) ([]byte, error)
 	RecordEPUBAcquisitionFailure(context.Context, domain.EPUBAcquisitionFailureRecord) error
 	ClearEPUBAcquisitionFailure(context.Context, string, string) error
 }
@@ -92,10 +96,11 @@ type LibraryFiles interface {
 	// GetPendingLibraryFile returns the Book's pending file, or
 	// domain.ErrNotFound when it has none.
 	GetPendingLibraryFile(ctx context.Context, owner, bookID string) (domain.LibraryFile, error)
-	// CompleteLibraryFile makes the imported file current, recording the
-	// content revision imported from it, even when a newer push replaced its
-	// pending row meanwhile, and returns the SHA-256 of the current file it
-	// replaced, or "" when there was none.
+	// CompleteLibraryFile makes the prepared file current, recording the
+	// content revision it belongs to and adding its Document digest to that
+	// revision's set, even when a newer push replaced its pending row
+	// meanwhile. It returns the SHA-256 of the current file it replaced, or ""
+	// when there was none.
 	CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error)
 }
 
@@ -235,17 +240,20 @@ func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, boo
 }
 
 // acquireFromLibraryFile prepares the Book from its pending Library file on
-// disk. On success the file becomes
-// current, recording the content revision imported from it. A newer file
-// pushed during the import is imported next in the same job, so the learner
-// never has to retry it. The newest revision is then analysed, whatever the
-// Book's disposition: a Book sent as read joins the Corpus, and the Current
-// reading stays in place.
+// disk. On success the file becomes current, recording the content revision it
+// belongs to. A newer file pushed during the preparation is prepared next in
+// the same job, so the learner never has to retry it. A file that was unchanged
+// joins the published analysis's revision instead, so nothing is analysed. The
+// newest revision is then analysed, whatever the Book's disposition: a Book sent
+// as read joins the Corpus, and the Current reading stays in place.
 func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) error {
+	imported := false
 	for {
-		if err := w.importLibraryFile(ctx, owner, bookID, file); err != nil {
+		importedRevision, err := w.importLibraryFile(ctx, owner, bookID, file)
+		if err != nil {
 			return err
 		}
+		imported = imported || importedRevision
 		next, err := w.Library.Files.GetPendingLibraryFile(ctx, owner, bookID)
 		if errors.Is(err, domain.ErrNotFound) {
 			break
@@ -257,40 +265,50 @@ func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owne
 		file = next
 	}
 	w.clearFailure(ctx, owner, bookID)
+	if !imported {
+		logEPUBAcquisitionComplete(owner, bookID)
+		return nil
+	}
 	return w.submitAnalysis(ctx, owner, bookID)
 }
 
-// importLibraryFile imports one Library file and makes it the Book's current
-// file, deleting the bytes of the file it replaced.
-func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) error {
+// importLibraryFile prepares one Library file: it joins the Book's current
+// content revision when the file is unchanged, and otherwise imports it and
+// makes it the Book's current file, deleting the bytes of the file it replaced.
+// It reports whether a new content revision was imported.
+func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) (bool, error) {
 	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return err
+		return false, err
 	}
 	path, err := w.Library.Path(file.SHA256)
 	if err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
-		return err
+		return false, err
 	}
 	if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
 		w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
-		return ErrLibraryFileMissing
+		return false, ErrLibraryFileMissing
+	}
+	joined, err := w.joinUnchangedLibraryFile(ctx, owner, bookID, book, file, path)
+	if err != nil || joined {
+		return false, err
 	}
 	local := epub.LocalFile{Path: path, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
 	if _, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local); err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
-		return err
+		return false, err
 	}
 	imported, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return err
+		return false, err
 	}
 	if imported.Acquired == nil || imported.Acquired.Source.ContentRevisionID == "" {
 		err = errors.New("analysis: Library file import produced no current content revision")
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return err
+		return false, err
 	}
 	superseded, err := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, imported.Acquired.Source.ContentRevisionID)
 	if err != nil {
@@ -299,10 +317,63 @@ func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bo
 		logAcquisitionStepFailure(owner, bookID, "library file completion", err)
 		err = epub.ImportError{Err: err}
 		w.recordFailure(ctx, owner, bookID, err)
-		return err
+		return false, err
 	}
 	w.discardSuperseded(ctx, owner, bookID, superseded)
-	return nil
+	return true, nil
+}
+
+// joinUnchangedLibraryFile compares the pending Library file with the Book's
+// current content revision before anything is written and, when the file is
+// unchanged, makes it the Book's current Library file of that same revision
+// (ADR 0149). It reports whether the file joined. Only a settled Book is
+// compared: one whose published analysis matches its current content revision,
+// with no newer run queued, running, failed or cancelled. A comparison that
+// cannot run leaves the file to be prepared as today.
+func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, owner, bookID string, book domain.MyBook, file domain.LibraryFile, path string) (bool, error) {
+	if !settledForUnchangedLibraryFile(book) {
+		return false, nil
+	}
+	pending, err := os.ReadFile(path) //nolint:gosec // the Library file directory's own path.
+	if err != nil {
+		logAcquisitionStepFailure(owner, bookID, "unchanged Library file read", err)
+		return false, nil
+	}
+	revisionID := book.Acquired.Source.ContentRevisionID
+	retained, err := w.Store.GetSourceContentRevisionContent(ctx, owner, revisionID)
+	if err != nil {
+		logAcquisitionStepFailure(owner, bookID, "current content revision read", err)
+		return false, nil
+	}
+	if !sourcecheck.IsUnchangedLibraryFile(pending, retained) {
+		return false, nil
+	}
+	superseded, err := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, revisionID)
+	if err != nil {
+		// The revision and the published analysis stay; only the file is still
+		// pending, so fail the job for a retryable preparation.
+		logAcquisitionStepFailure(owner, bookID, "library file completion", err)
+		err = epub.ImportError{Err: err}
+		w.recordFailure(ctx, owner, bookID, err)
+		return false, err
+	}
+	w.discardSuperseded(ctx, owner, bookID, superseded)
+	return true, nil
+}
+
+// settledForUnchangedLibraryFile reports whether the Book's published analysis
+// matches its current EPUB revision with no newer run queued or running. Only a
+// settled Book compares a pushed file with its revision; a Book whose
+// preparation never published, or whose latest run is queued, running, failed or
+// cancelled, is prepared as before (ADR 0149 decision 3).
+func settledForUnchangedLibraryFile(book domain.MyBook) bool {
+	if book.Acquired == nil {
+		return false
+	}
+	signals := book.Acquired.Signals
+	return signals.Content == domain.ContentCurrentEPUB &&
+		signals.Published == domain.PublishedCurrent &&
+		signals.LatestRun == domain.RunCompleted
 }
 
 // discardSuperseded deletes the file the new current file replaced from the

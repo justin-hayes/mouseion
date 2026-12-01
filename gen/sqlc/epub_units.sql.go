@@ -203,6 +203,26 @@ func (q *Queries) GetSourceContentRevisionByDigest(ctx context.Context, arg GetS
 	return revision_id, err
 }
 
+const getSourceContentRevisionContent = `-- name: GetSourceContentRevisionContent :one
+SELECT content
+FROM source_content_revisions
+WHERE owner_id = $1 AND revision_id = $2
+`
+
+type GetSourceContentRevisionContentParams struct {
+	OwnerID    string
+	RevisionID string
+}
+
+// One content revision's stored Retained EPUB bytes, named by the caller. It
+// never implies that the revision is the source's current one.
+func (q *Queries) GetSourceContentRevisionContent(ctx context.Context, arg GetSourceContentRevisionContentParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getSourceContentRevisionContent, arg.OwnerID, arg.RevisionID)
+	var content []byte
+	err := row.Scan(&content)
+	return content, err
+}
+
 const getSourceMaterialUnitSnapshotByExtractionIdentity = `-- name: GetSourceMaterialUnitSnapshotByExtractionIdentity :one
 SELECT snapshot_id::text
 FROM source_material_unit_snapshots

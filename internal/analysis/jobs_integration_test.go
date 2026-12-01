@@ -61,23 +61,35 @@ func makeCurrentAnalyzedBook(t *testing.T, ctx context.Context, store *persisten
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
 	require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
+	publishCurrentAnalysis(t, ctx, store, owner, book.ID, source.ID)
+	return book, source
+}
+
+// publishCurrentAnalysis records a completed analysis run with a complete corpus
+// for the source's current content revision and snapshot, and promotes it as the
+// Book's published analysis. The Book's evidence then classifies as analysed
+// with no newer run, exactly as a finished publication leaves it.
+func publishCurrentAnalysis(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, bookID, sourceID string) {
+	t.Helper()
+	var revisionID, snapshotID, contentHash, language string
+	require.NoError(t, store.Pool().QueryRow(ctx,
+		`SELECT current_content_revision_id::text, current_snapshot_id::text, content_hash, language
+		   FROM source_materials WHERE owner_id=$1 AND id=$2`, owner, sourceID).
+		Scan(&revisionID, &snapshotID, &contentHash, &language))
 	require.NoError(t, store.PutArtifact(ctx, domain.NormalizedArtifact{
-		ContentHash: source.ContentHash, Language: source.Language, SchemaVersion: "1",
-		NormalizationProfile: source.Language, NormalizationVersion: "1", AnalyzerName: "test", AnalyzerVersion: "1",
+		ContentHash: contentHash, Language: language, SchemaVersion: "1",
+		NormalizationProfile: language, NormalizationVersion: "1", AnalyzerName: "test", AnalyzerVersion: "1",
 	}, nil))
-	var snapshotID string
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`, owner, source.ID).Scan(&snapshotID))
 	var runID string
-	require.NoError(t, store.Pool().QueryRow(ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at) VALUES($1,$2,$3,$4,'test','1',$5,'completed',now()) RETURNING id::text`, owner, source.ID, source.ContentRevisionID, snapshotID, source.ID).Scan(&runID))
-	corpus, err := store.PutCorpus(ctx, owner, source.ID, source.ContentHash)
+	require.NoError(t, store.Pool().QueryRow(ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at) VALUES($1,$2,$3,$4,'test','1',$5,'completed',now()) RETURNING id::text`, owner, sourceID, revisionID, snapshotID, sourceID).Scan(&runID))
+	corpus, err := store.PutCorpus(ctx, owner, sourceID, contentHash)
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `UPDATE corpora SET analysis_run_id=$1,status='complete' WHERE owner_id=$2 AND id=$3`, runID, owner, corpus.ID)
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `UPDATE analysis_runs SET corpus_id=$1 WHERE owner_id=$2 AND id=$3`, corpus.ID, owner, runID)
 	require.NoError(t, err)
-	_, err = store.Pool().Exec(ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) VALUES($1,$2,$3,$4)`, owner, book.ID, source.ID, runID)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) VALUES($1,$2,$3,$4)`, owner, bookID, sourceID, runID)
 	require.NoError(t, err)
-	return book, source
 }
 
 func TestSubmitToReadBookAnalysisRejectsCurrentBookBeforeOperationalWrites(t *testing.T) {

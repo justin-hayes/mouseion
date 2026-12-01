@@ -16,7 +16,8 @@ import (
 // bookPreparationFixtureRows is one row of each Book preparation kind in the
 // states the /jobs page must tell apart: a failed Classical preparation with
 // the stage and code Reading explains, a running EPUB acquisition with no
-// stage or code yet, and a failed analysis with its code at the analysis
+// stage or code yet, a completed EPUB acquisition whose unchanged file joined
+// the published analysis, and a failed analysis with its code at the analysis
 // stage. Every row's Book is a current Reading member, so every row links.
 func bookPreparationFixtureRows() []domain.BookPreparationJob {
 	analysisProgress := 42
@@ -53,6 +54,16 @@ func bookPreparationFixtureRows() []domain.BookPreparationJob {
 			Code:          domain.BookPreparationCodeDependencyParsingUnavailable,
 			Progress:      &analysisProgress,
 			CreatedAt:     time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			Kind:          domain.BookPreparationKindEPUBAcquisition,
+			JobID:         14,
+			BookID:        "book-joined",
+			BookInMyBooks: true,
+			BookTitle:     "Der ferne Spiegel",
+			Lifecycle:     domain.JobLifecycleCompleted,
+			TextUnchanged: true,
+			CreatedAt:     time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC),
 		},
 	}
 }
@@ -124,8 +135,14 @@ func TestJobsPageShowsEveryPreparationKindInOneTable(t *testing.T) {
 		assert.NotContains(t, row, "<code", "no code exists to show")
 	})
 
+	t.Run("a joined unchanged file says the published analysis stays", func(t *testing.T) {
+		row := preparationRow(t, html, "Der ferne Spiegel")
+		assert.Contains(t, row, "Text unchanged; the published analysis stays.")
+		assert.NotContains(t, preparationRow(t, html, "Analysis #2"), "Text unchanged")
+	})
+
 	t.Run("every row states its status with the shared badge", func(t *testing.T) {
-		for _, label := range []string{"Failed", "Running"} {
+		for _, label := range []string{"Failed", "Running", "Completed"} {
 			assert.Contains(t, html, label)
 		}
 		assert.NotContains(t, html, "Processing")
@@ -135,6 +152,7 @@ func TestJobsPageShowsEveryPreparationKindInOneTable(t *testing.T) {
 		assert.Contains(t, html, "2026-11-09 12:00:00 UTC")
 		assert.Contains(t, html, "2026-11-10 12:00:00 UTC")
 		assert.Contains(t, html, "2026-11-11 12:00:00 UTC")
+		assert.Contains(t, html, "2026-11-12 12:00:00 UTC")
 	})
 
 	t.Run("Catalog sync is retired and not listed", func(t *testing.T) {
