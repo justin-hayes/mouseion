@@ -31,7 +31,7 @@ func (s *Store) nextReadSpanID() string {
 func (s *Store) RecordReadSpans(_ context.Context, owner, deviceID string, batch domain.ReadSpanBatch, at time.Time) (domain.ReadSpanReceipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, document := range batch.LookupDocuments() {
+	for _, document := range batch.PluginDocuments() {
 		s.registerKosyncDocumentLocked(owner, deviceID, document, at)
 	}
 	var receipt domain.ReadSpanReceipt

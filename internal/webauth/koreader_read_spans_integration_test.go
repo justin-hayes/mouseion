@@ -4,6 +4,7 @@ package webauth
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -74,7 +75,7 @@ func (s *readSpansSetup) stored(t *testing.T) int {
 }
 
 func TestKoreaderReadSpanContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
-	for _, name := range []string{"live", "several_titles", "duplicate", "malformed"} {
+	for _, name := range []string{"live", "several_titles", "cap", "redraw", "sub_second", "duplicate", "malformed"} {
 		t.Run(name, func(t *testing.T) {
 			fixture := loadReadSpanContractCase(t, name)
 			s := newReadSpansSetup(t)
@@ -84,14 +85,22 @@ func TestKoreaderReadSpanContractFixturesReplayAsThePluginSendsThem(t *testing.T
 			}
 
 			w := s.post(t, string(fixture.Request))
-
-			assert.Equal(t, fixture.Status, w.Code, w.Body.String())
-			assert.JSONEq(t, string(fixture.Answer), w.Body.String())
-			want := 3
+			var request struct {
+				Spans []json.RawMessage `json:"spans"`
+			}
+			require.NoError(t, json.Unmarshal(fixture.Request, &request))
+			want := len(request.Spans)
 			if fixture.Status != http.StatusOK {
 				want = 0
 			}
-			assert.Equal(t, want, s.stored(t))
+
+			t.Run("answers", func(t *testing.T) {
+				require.Equal(t, fixture.Status, w.Code, w.Body.String())
+				require.JSONEq(t, string(fixture.Answer), w.Body.String())
+			})
+			t.Run("stores", func(t *testing.T) {
+				require.Equal(t, want, s.stored(t))
+			})
 		})
 	}
 }

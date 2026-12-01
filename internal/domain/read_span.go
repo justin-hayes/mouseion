@@ -100,9 +100,9 @@ func readSpanXPointer(s string) bool {
 	return err == nil
 }
 
-// LookupDocuments are the batch's documents as the registration of a document
-// the plugin saw takes them: the digest, title and authors, as for Lookups.
-func (b ReadSpanBatch) LookupDocuments() []PluginDocument {
+// PluginDocuments are the batch's documents as the registration of a document
+// the plugin saw takes them: the digest, title and authors.
+func (b ReadSpanBatch) PluginDocuments() []PluginDocument {
 	documents := make([]PluginDocument, 0, len(b.Documents))
 	for _, d := range b.Documents {
 		documents = append(documents, PluginDocument(d))

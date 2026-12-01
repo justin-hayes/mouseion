@@ -492,22 +492,48 @@ function Mouseion:scheduleFlush()
     UIManager:scheduleIn(IDLE_SECONDS, self.flush_callback)
 end
 
+--- The endpoints an event can go to: how to recognise one, the client call that
+--- sends its batch, the batch builder, and the most one batch holds. Lookups
+--- catch every event the other two do not.
+local DISPATCH = {
+    highlights = {
+        matches = Highlights.isHighlightEvent,
+        build = Batch.buildHighlights,
+        send = function(client, batch) return client:sendHighlights(batch) end,
+        limit = HIGHLIGHT_BATCH_SIZE,
+    },
+    read_spans = {
+        matches = ReadSpans.isEvent,
+        build = Batch.buildReadSpans,
+        send = function(client, batch) return client:sendReadSpans(batch) end,
+        limit = READ_SPAN_BATCH_SIZE,
+    },
+    lookups = {
+        build = Batch.build,
+        send = function(client, batch) return client:sendLookups(batch) end,
+        limit = BATCH_SIZE,
+    },
+}
+
+--- The endpoint an event goes to.
+local function kindOf(event)
+    for kind, dispatch in pairs(DISPATCH) do
+        if dispatch.matches and dispatch.matches(event) then
+            return kind
+        end
+    end
+    return "lookups"
+end
+
 --- Sends the batch and removes what Mouseion settled. A refused batch is
 --- split so one bad Lookup does not take the good ones with it; a Lookup it
 --- refuses on its own is dropped and logged. Returns OK, REJECTED (a single
 --- Lookup was dropped), UNAUTHORIZED or UNREACHABLE. Splitting stops once
 --- over_budget() says so, leaving the rest of the events queued.
 local function deliver(self, events, over_budget)
-    local highlights = Highlights.isHighlightEvent(events[1])
-    local read_spans = ReadSpans.isEvent(events[1])
-    local outcome
-    if highlights then
-        outcome = self.client:sendHighlights(Batch.buildHighlights(events))
-    elseif read_spans then
-        outcome = self.client:sendReadSpans(Batch.buildReadSpans(events))
-    else
-        outcome = self.client:sendLookups(Batch.build(events))
-    end
+    local kind = kindOf(events[1])
+    local highlights = kind == "highlights"
+    local outcome = DISPATCH[kind].send(self.client, DISPATCH[kind].build(events))
     if outcome == Client.REJECTED and #events > 1 then
         for i, event in ipairs(events) do
             local single = deliver(self, { event }, over_budget)
@@ -543,21 +569,6 @@ local function deliver(self, events, over_budget)
     return outcome
 end
 
---- The endpoint an event goes to.
-local function kindOf(event)
-    if Highlights.isHighlightEvent(event) then
-        return "highlights"
-    elseif ReadSpans.isEvent(event) then
-        return "read_spans"
-    end
-    return "lookups"
-end
-
---- The most events of each kind one batch holds.
-local BATCH_LIMITS = {
-    lookups = BATCH_SIZE, highlights = HIGHLIGHT_BATCH_SIZE, read_spans = READ_SPAN_BATCH_SIZE,
-}
-
 --- The first events of the queue that go to one endpoint: Lookups, Highlight
 --- upserts and deletes (mixed, in queue order), or Read spans, at most a batch
 --- of them.
@@ -566,7 +577,7 @@ local function nextRun(queue)
     local run = {}
     local kind = first[1] and kindOf(first[1])
     for _, event in ipairs(first) do
-        if kindOf(event) ~= kind or #run >= BATCH_LIMITS[kind] then
+        if kindOf(event) ~= kind or #run >= DISPATCH[kind].limit then
             break
         end
         table.insert(run, event)

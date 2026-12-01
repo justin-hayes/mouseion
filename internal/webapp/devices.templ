@@ -71,7 +71,7 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 			<div class="catalog-list">
 				for _, device := range view.Devices {
 					<article class="catalog-record" id={ "device-" + device.ID } aria-labelledby={ "device-name-" + device.ID }><header><h3 id={ "device-name-" + device.ID }>{ device.Name }</h3></header><div class="catalog-record__details"><p>Username: <code>{ device.Username }</code></p><p>Added: { completedAtLabel(&device.CreatedAt) }</p><p>Last seen: { deviceLastSeen(device) }</p>
-					if view.PluginUpdateDevices[device.ID] {
+					if view.PluginUpdateDevices[device.ID] && device.RevokedAt == nil {
 						<p class="plugin-update-notice">Update the Mouseion plugin on this Device to record what you read.</p>
 					}
 					if device.RevokedAt != nil {

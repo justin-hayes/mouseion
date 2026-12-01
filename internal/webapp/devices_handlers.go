@@ -186,12 +186,14 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 	if h.services.Store.DeviceReadSpans != nil {
 		ids, err := h.services.Store.DeviceReadSpans.DevicesWithoutReadSpans(r.Context(), u.ID, h.now().Add(-deviceReadSpanNoticeWindow))
 		if err != nil {
-			fail(w, err)
-			return
-		}
-		view.PluginUpdateDevices = make(map[string]bool, len(ids))
-		for _, id := range ids {
-			view.PluginUpdateDevices[id] = true
+			// The notice is advisory: a check that fails leaves the page and
+			// every Device working, with no notice.
+			log.Printf("mouseion: check which Devices send no Read spans: %v", err)
+		} else {
+			view.PluginUpdateDevices = make(map[string]bool, len(ids))
+			for _, id := range ids {
+				view.PluginUpdateDevices[id] = true
+			}
 		}
 	}
 	view.CalibreLibraries = libraries

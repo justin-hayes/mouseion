@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,10 +25,19 @@ func TestFixtureRecordReadSpansStoresEachSpanOnceAndRegistersTheDocument(t *test
 
 	receipt, err := store.RecordReadSpans(t.Context(), OwnerID, "device", batch, at)
 	require.NoError(t, err)
-	assert.Equal(t, domain.ReadSpanReceipt{Accepted: 1}, receipt)
+	t.Run("accepts the first batch", func(t *testing.T) {
+		require.Equal(t, domain.ReadSpanReceipt{Accepted: 1}, receipt)
+	})
+
 	again, err := store.RecordReadSpans(t.Context(), OwnerID, "device", batch, at)
 	require.NoError(t, err)
-	assert.Equal(t, domain.ReadSpanReceipt{Duplicates: 1}, again)
-	assert.Len(t, store.readSpans, 1)
-	assert.Equal(t, "Faust", store.kosyncProgress[kosyncKey{OwnerID, digest}].metadata.Title)
+	t.Run("counts the same span again as a duplicate", func(t *testing.T) {
+		require.Equal(t, domain.ReadSpanReceipt{Duplicates: 1}, again)
+	})
+	t.Run("stores the span once", func(t *testing.T) {
+		require.Len(t, store.readSpans, 1)
+	})
+	t.Run("registers the document", func(t *testing.T) {
+		require.Equal(t, "Faust", store.kosyncProgress[kosyncKey{OwnerID, digest}].metadata.Title)
+	})
 }

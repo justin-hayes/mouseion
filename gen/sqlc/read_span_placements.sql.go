@@ -17,10 +17,17 @@ SELECT p.reason, count(*)::bigint AS count
   FROM read_span_placements p
   JOIN read_spans s ON s.id = p.read_span_id
   JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
-  JOIN current_analysis_identity ca ON ca.owner_id = k.owner_id AND ca.book_id = k.book_id
+  LEFT JOIN current_analysis_identity ca ON ca.owner_id = k.owner_id AND ca.book_id = k.book_id
  WHERE k.owner_id = $1::uuid AND k.book_id = $2::uuid
-   AND p.analysis_run_id = ca.analysis_run_id
    AND p.reason IS NOT NULL
+   AND (
+       (ca.analysis_run_id IS NULL AND p.reason = 'no_analysis')
+       OR (p.analysis_run_id = ca.analysis_run_id
+           AND NOT EXISTS (
+               SELECT 1 FROM read_span_placements placed
+                WHERE placed.read_span_id = p.read_span_id
+                  AND placed.reason IS NULL
+                  AND placed.analysis_run_id = ca.analysis_run_id)))
  GROUP BY p.reason
  ORDER BY p.reason
 `
@@ -35,9 +42,10 @@ type BookReadSpansRow struct {
 	Count  int64
 }
 
-// How many of the Book's linked Read spans are unplaced in its current analysis,
-// by reason. A span with no placement or only placements from an earlier run is
-// pending and counts nothing.
+// How many of the Book's linked Read spans have no placed piece in its current
+// analysis, by reason, and how many wait for an analysis when it has none. A
+// span with at least one placed piece in the current run is not counted, even
+// when it also has a reason; one wholly outside the analysed text is.
 func (q *Queries) BookReadSpans(ctx context.Context, arg BookReadSpansParams) ([]BookReadSpansRow, error) {
 	rows, err := q.db.Query(ctx, bookReadSpans, arg.Owner, arg.Book)
 	if err != nil {

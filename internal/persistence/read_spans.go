@@ -21,22 +21,32 @@ func (s *PostgresStore) DevicesWithoutReadSpans(ctx context.Context, ownerID str
 // RecordReadSpans stores the batch's Read spans under the owner's Document
 // digests on behalf of the Device, in one transaction. A span with the same
 // digest, start time and start xpointer as one already stored is a duplicate
-// and stores nothing. The batch's documents are registered first, as for
-// Lookups, so a document seen only through the plugin is listed as Unlinked.
-// Read spans need no Document link: they follow the digest, so unlinking moves
-// no data, and they are kept indefinitely.
+// and stores nothing. A span of a digest the owner dismissed is dropped and
+// counted as accepted, as for Lookups. The batch's documents are registered
+// first, as for Lookups, so a document seen only through the plugin is listed as
+// Unlinked. Read spans need no Document link: they follow the digest, so
+// unlinking moves no data, and they are kept indefinitely.
 func (s *PostgresStore) RecordReadSpans(ctx context.Context, ownerID, deviceID string, batch domain.ReadSpanBatch, at time.Time) (receipt domain.ReadSpanReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return domain.ReadSpanReceipt{}, err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if err := s.registerAndAnchorPluginDocuments(ctx, tx, ownerID, deviceID, batch.LookupDocuments()); err != nil {
+	if err := s.registerAndAnchorPluginDocuments(ctx, tx, ownerID, deviceID, batch.PluginDocuments()); err != nil {
 		return domain.ReadSpanReceipt{}, err
 	}
 	q := sqlcgen.New(tx)
+	dismissed := map[string]bool{}
 	digests := make([]string, 0, len(batch.Spans))
 	for _, span := range batch.Spans {
+		drop, err := digestDismissed(ctx, q, dismissed, ownerID, span.Digest)
+		if err != nil {
+			return domain.ReadSpanReceipt{}, err
+		}
+		if drop {
+			receipt.Accepted++
+			continue
+		}
 		inserted, err := q.InsertReadSpan(ctx, sqlcgen.InsertReadSpanParams{
 			Owner: ownerID, Document: span.Digest, Device: deviceID,
 			StartXpointer: span.StartXPointer, EndXpointer: span.EndXPointer,

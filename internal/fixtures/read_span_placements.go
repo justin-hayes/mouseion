@@ -20,32 +20,31 @@ type fixtureReadSpanPlacement struct {
 	reason   domain.ReadSpanUnplacedReason
 }
 
-// BookReadSpans is the owner's Book's unplaced Read spans in its current
-// analysis, by reason, as the Postgres store reads them. A span still waiting
-// for placement is not counted.
+// BookReadSpans is the owner's Book's Read spans with no placed piece in its
+// current analysis, by reason, as the Postgres store reads them, and its spans
+// waiting for an analysis when it has none. A span with at least one placed
+// piece is not counted; one wholly outside the analysed text is.
 func (s *Store) BookReadSpans(_ context.Context, owner, bookID string) (domain.BookReadSpans, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	generation := s.analysisGenerationLocked(owner, bookID)
-	if generation == 0 {
-		return domain.BookReadSpans{}, nil
-	}
 	linked := map[string]bool{}
 	for _, link := range s.documentLinks {
 		if link.owner == owner && link.bookID == bookID {
 			linked[link.digest] = true
 		}
 	}
+	placed := map[string]bool{}
+	for _, placement := range s.readSpanPlacements {
+		if placement.analysis == generation && placement.reason == "" {
+			placed[placement.spanID] = true
+		}
+	}
 	counts := map[domain.ReadSpanUnplacedReason]int{}
 	for _, placement := range s.readSpanPlacements {
-		if placement.analysis != generation || placement.reason == "" {
-			continue
+		if s.countsUnplacedLocked(owner, placement, generation, linked, placed) {
+			counts[placement.reason]++
 		}
-		span, ok := s.readSpanLocked(owner, placement.spanID)
-		if !ok || !linked[span.span.Digest] {
-			continue
-		}
-		counts[placement.reason]++
 	}
 	reasons := make([]domain.ReadSpanUnplacedReason, 0, len(counts))
 	for reason := range counts {
@@ -59,6 +58,24 @@ func (s *Store) BookReadSpans(_ context.Context, owner, bookID string) (domain.B
 		spans.Unplaced = append(spans.Unplaced, domain.ReadSpanUnplacedCount{Reason: reason, Count: counts[reason]})
 	}
 	return spans, nil
+}
+
+// countsUnplacedLocked reports whether a placement's reason explains a span
+// with no placed piece in the Book's current analysis. A no_analysis row counts
+// only while the Book has no analysis. Callers hold s.mu.
+func (s *Store) countsUnplacedLocked(owner string, placement fixtureReadSpanPlacement, generation int, linked, placed map[string]bool) bool {
+	if placement.reason == "" {
+		return false
+	}
+	if generation == 0 {
+		if placement.analysis != 0 || placement.reason != domain.ReadSpanNoAnalysis {
+			return false
+		}
+	} else if placement.analysis != generation || placed[placement.spanID] {
+		return false
+	}
+	span, ok := s.readSpanLocked(owner, placement.spanID)
+	return ok && linked[span.span.Digest]
 }
 
 // readSpanLocked is the owner's stored Read span by ID. Callers hold s.mu.

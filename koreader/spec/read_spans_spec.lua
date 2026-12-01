@@ -225,45 +225,60 @@ describe("recording Read spans", function()
     end)
 
     describe("the clock", function()
-        it("extends the open span when a redraw shows the same text", function()
+        it("extends the open span when a redraw shows the same text, as the redraw fixture says", function()
+            local redraw = fixture("redraw").request
+            local first = redraw.spans[1]
             local ui = reader()
             install(ui)
-            ui.show(P1 .. ".0", P1 .. ".120")
-            plugin:onPageUpdate(1)
 
+            ui.show(first.start_xpointer, first.end_xpointer)
+            plugin:onPageUpdate(1)
             clock = clock + 40
             plugin:onPageUpdate(1) -- a redraw, not a page turn
             clock = clock + 5
             ui.show(P2 .. ".0", P2 .. ".240")
             plugin:onPageUpdate(2)
+            plugin:onCloseDocument()
+            accepted(#redraw.spans)
 
-            assert.equals(1, plugin.queue:count())
-            local event = plugin.queue:peek(1)[1]
-            assert.equals(1790000000, event.start)
-            assert.equals(45, event.duration)
+            plugin:flush(true)
+
+            assert.same(redraw, sentSpans()[1])
         end)
 
-        it("caps a long stay at 120 seconds", function()
+        it("caps a long stay at 120 seconds, as the cap fixture says", function()
+            local cap = fixture("cap").request
+            local first = cap.spans[1]
             local ui = reader()
             install(ui)
-            ui.show(P1 .. ".0", P1 .. ".120")
-            plugin:onPageUpdate(1)
 
+            ui.show(first.start_xpointer, first.end_xpointer)
+            plugin:onPageUpdate(1)
             clock = clock + 300
             plugin:onCloseDocument()
+            accepted(#cap.spans)
 
-            assert.equals(1, plugin.queue:count())
-            assert.equals(120, plugin.queue:peek(1)[1].duration)
+            plugin:flush(true)
+
+            assert.same(cap, sentSpans()[1])
         end)
 
-        it("drops a page shown for less than a second", function()
+        it("drops a page shown for less than a second, as the sub-second fixture says", function()
+            local subSecond = fixture("sub_second").request
             local ui = reader()
             install(ui)
+
             ui.show(P1 .. ".0", P1 .. ".120")
             plugin:onPageUpdate(1)
+            ui.show(subSecond.spans[1].start_xpointer, subSecond.spans[1].end_xpointer)
+            plugin:onPageUpdate(2)
+            clock = clock + subSecond.spans[1].duration
             plugin:onCloseDocument()
+            accepted(#subSecond.spans)
 
-            assert.equals(0, plugin.queue:count())
+            plugin:flush(true)
+
+            assert.same(subSecond, sentSpans()[1])
         end)
     end)
 

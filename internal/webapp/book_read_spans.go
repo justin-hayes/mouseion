@@ -65,8 +65,6 @@ func (h *Handler) loadBookReadSpans(r *http.Request, owner, bookID string) bookR
 // readSpanReasonLabel is how the Book detail line names a reason.
 func readSpanReasonLabel(reason domain.ReadSpanUnplacedReason) string {
 	switch reason {
-	case domain.ReadSpanNoLink:
-		return "not linked"
 	case domain.ReadSpanAnotherFile:
 		return "another file"
 	case domain.ReadSpanNoAnalysis:

@@ -67,21 +67,27 @@ func TestKoreaderReadSpansStoreTheBatchForTheDevicesOwner(t *testing.T) {
 
 	w := postReadSpans(newReadSpanHandler(store), "good", string(fixture.Request))
 
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, string(fixture.Answer), w.Body.String())
-	require.Len(t, store.batches, 1)
-	assert.Equal(t, "owner", store.owner)
-	require.Len(t, store.batches[0].Spans, 3)
-	assert.Equal(t, domain.ReadSpan{
-		Digest:        "0123456789abcdef0123456789abcdef",
-		StartXPointer: "/body/DocFragment[1]/body/p[1]/text().0",
-		EndXPointer:   "/body/DocFragment[1]/body/p[1]/text().120",
-		Start:         time.Unix(1790000000, 0).UTC(),
-		Duration:      45,
-	}, store.batches[0].Spans[0])
-	assert.Equal(t, domain.ReadSpanDocument{
-		Digest: "0123456789abcdef0123456789abcdef", Title: "Faust", Authors: "Johann Wolfgang von Goethe",
-	}, store.batches[0].Documents[0])
+	t.Run("answers as the fixture says", func(t *testing.T) {
+		require.Equal(t, http.StatusOK, w.Code)
+		require.JSONEq(t, string(fixture.Answer), w.Body.String())
+	})
+	t.Run("stores the batch for the Device's owner", func(t *testing.T) {
+		require.Len(t, store.batches, 1)
+		require.Equal(t, "owner", store.owner)
+		require.Len(t, store.batches[0].Spans, 3)
+	})
+	t.Run("stores each span as sent", func(t *testing.T) {
+		require.Equal(t, domain.ReadSpan{
+			Digest:        "0123456789abcdef0123456789abcdef",
+			StartXPointer: "/body/DocFragment[1]/body/p[1]/text().0",
+			EndXPointer:   "/body/DocFragment[1]/body/p[1]/text().120",
+			Start:         time.Unix(1790000000, 0).UTC(),
+			Duration:      45,
+		}, store.batches[0].Spans[0])
+		require.Equal(t, domain.ReadSpanDocument{
+			Digest: "0123456789abcdef0123456789abcdef", Title: "Faust", Authors: "Johann Wolfgang von Goethe",
+		}, store.batches[0].Documents[0])
+	})
 }
 
 func TestKoreaderReadSpansPostTheMultiDocumentContractFixture(t *testing.T) {
@@ -90,11 +96,15 @@ func TestKoreaderReadSpansPostTheMultiDocumentContractFixture(t *testing.T) {
 
 	w := postReadSpans(newReadSpanHandler(store), "good", string(fixture.Request))
 
-	assert.Equal(t, fixture.Status, w.Code)
-	assert.JSONEq(t, string(fixture.Answer), w.Body.String())
-	require.Len(t, store.batches, 1)
-	assert.Len(t, store.batches[0].Documents, 2)
-	assert.Len(t, store.batches[0].Spans, 3)
+	t.Run("answers as the fixture says", func(t *testing.T) {
+		require.Equal(t, fixture.Status, w.Code)
+		require.JSONEq(t, string(fixture.Answer), w.Body.String())
+	})
+	t.Run("stores the batch it sent", func(t *testing.T) {
+		require.Len(t, store.batches, 1)
+		require.Len(t, store.batches[0].Documents, 2)
+		require.Len(t, store.batches[0].Spans, 3)
+	})
 }
 
 func TestKoreaderReadSpansRefuseWithoutAValidCredential(t *testing.T) {
@@ -103,9 +113,13 @@ func TestKoreaderReadSpansRefuseWithoutAValidCredential(t *testing.T) {
 
 	w := postReadSpans(newReadSpanHandler(store), "bad", string(fixture.Request))
 
-	assert.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.JSONEq(t, `{"code":2001,"message":"Unauthorized"}`, w.Body.String())
-	assert.Empty(t, store.batches)
+	t.Run("refuses the batch", func(t *testing.T) {
+		require.Equal(t, http.StatusUnauthorized, w.Code)
+		require.JSONEq(t, `{"code":2001,"message":"Unauthorized"}`, w.Body.String())
+	})
+	t.Run("stores nothing", func(t *testing.T) {
+		require.Empty(t, store.batches)
+	})
 }
 
 func TestKoreaderReadSpansRefuseAMalformedBatch(t *testing.T) {
@@ -156,13 +170,21 @@ func TestKoreaderReadSpansCapTheBody(t *testing.T) {
 
 	w := postReadSpans(newReadSpanHandler(store), "good", `{"spans":[],"pad":"`+strings.Repeat("x", maxReadSpansBody)+`"}`)
 
-	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
-	assert.Empty(t, store.batches)
+	t.Run("refuses the body", func(t *testing.T) {
+		require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+	})
+	t.Run("stores nothing", func(t *testing.T) {
+		require.Empty(t, store.batches)
+	})
 }
 
 func TestKoreaderReadSpansAnswerAStoreFailureWithoutDetail(t *testing.T) {
 	w := postReadSpans(newReadSpanHandler(&fakeReadSpans{err: assert.AnError}), "good", string(loadReadSpanContractCase(t, "live").Request))
 
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.NotContains(t, w.Body.String(), assert.AnError.Error())
+	t.Run("answers with a server error", func(t *testing.T) {
+		require.Equal(t, http.StatusInternalServerError, w.Code)
+	})
+	t.Run("does not leak the store's error", func(t *testing.T) {
+		require.NotContains(t, w.Body.String(), assert.AnError.Error())
+	})
 }

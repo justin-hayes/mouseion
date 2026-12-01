@@ -307,7 +307,7 @@ func DevicesPage(user domain.User, csrf string, view DevicesView) templ.Componen
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					if view.PluginUpdateDevices[device.ID] {
+					if view.PluginUpdateDevices[device.ID] && device.RevokedAt == nil {
 						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<p class=\"plugin-update-notice\">Update the Mouseion plugin on this Device to record what you read.</p>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
