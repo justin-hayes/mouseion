@@ -280,6 +280,23 @@ func bookStatusScenarios() []Scenario {
 			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
 		},
 	}, {
+		Name: "several stored backfill reports apply oldest status date first",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+			h.Seeds().SeedStoredBookStatusReport(t, owner, device, completeBookStatus("2026-01-14", observed, true))
+			h.Seeds().SeedStoredBookStatusReport(t, owner, device, completeBookStatus("2026-01-12", observed, true))
+
+			assert.Equal(t, 2, applyBackfillBookStatuses(t, h), "applying the later date first would block the earlier one")
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 2, detail.CompletionCount)
+			require.NotNil(t, detail.LatestCompletionAt)
+			want := time.Date(2026, time.January, 14, 12, 0, 0, 0, time.UTC)
+			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
+		},
+	}, {
 		Name: "a reread Book gains a second Device completion",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
