@@ -461,7 +461,8 @@ outside the analysed text as **outside the analysed text**. Book detail says how
 many of the Book's linked spans its current analysis could not place, by reason,
 as one line such as "12 reading stretches couldn't be placed: another file (8),
 position too coarse (4)". The line is absent when every span is placed, and spans
-still waiting for placement are not counted.
+still waiting for placement are not counted: those whose ends name a spine item
+the analysis has no unit for, and those whose pieces would all be empty.
 
 ## Progress sync
 
