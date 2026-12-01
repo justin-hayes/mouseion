@@ -186,8 +186,9 @@ func TestGetVocabularySentenceStudyReadsStoredMorphology(t *testing.T) {
 // TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions holds the
 // correction/exclusion gate: a decision is attributed only when its exact
 // owner/Book/analysis/source-document/span addresses exactly one persisted
-// analyzed word. A span shared by siblings stays unresolved and is applied to
-// no word, while an attributed exclusion keeps every grammar feature.
+// analyzed word. A span shared by the words of a Multiword token addresses only
+// its first word (ADR 0150), while an attributed exclusion keeps every grammar
+// feature.
 func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
@@ -208,8 +209,8 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
 
 	// A decision whose span is shared by the two words of the contraction
-	// addresses two analyzed words, so it is unresolved and applied to neither.
-	insertOccurrenceDecision(t, ctx, store, owner.ID, book.ID, corpus, run, "epub-unit-v1:0:chapter", 0, 3, "zu", false)
+	// addresses only the first of them, zu.
+	insertOccurrenceDecision(t, ctx, store, owner.ID, book.ID, corpus, run, "epub-unit-v1:0:chapter", 0, 3, "bei", false)
 	// A decision whose span addresses exactly one word is attributed to it.
 	insertOccurrenceDecision(t, ctx, store, owner.ID, book.ID, corpus, run, "epub-unit-v1:0:chapter", 4, 8, "heim", false)
 	// An exclusion that addresses exactly one word is attributed to it.
@@ -219,10 +220,10 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, study.Tokens, 4)
 
-	t.Run("shared-span siblings carry no decision", func(t *testing.T) {
-		require.False(t, study.Tokens[0].Corrected, "a shared-span sibling is never corrected")
-		require.Equal(t, "zu", study.Tokens[0].EffectiveLemma)
-		require.False(t, study.Tokens[1].Corrected, "the other shared-span sibling is never corrected")
+	t.Run("a shared-span decision reaches only the span's first word", func(t *testing.T) {
+		require.True(t, study.Tokens[0].Corrected)
+		require.Equal(t, "bei", study.Tokens[0].EffectiveLemma)
+		require.False(t, study.Tokens[1].Corrected, "a later word at the shared span is never corrected")
 		require.Equal(t, "der", study.Tokens[1].EffectiveLemma)
 	})
 
@@ -242,12 +243,8 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 		require.Equal(t, "root", study.Tokens[3].Dependency, "an exclusion keeps its dependency")
 	})
 
-	t.Run("the shared-span decision is unresolved", func(t *testing.T) {
-		require.Len(t, study.UnresolvedDecisions, 1)
-		require.Equal(t, int64(0), study.UnresolvedDecisions[0].StartOffset)
-		require.Equal(t, int64(3), study.UnresolvedDecisions[0].EndOffset)
-		require.Equal(t, "zu", study.UnresolvedDecisions[0].CanonicalLemma)
-		require.Equal(t, int64(2), study.UnresolvedDecisions[0].AddressedWords)
+	t.Run("no decision is unresolved", func(t *testing.T) {
+		require.Empty(t, study.UnresolvedDecisions)
 	})
 }
 

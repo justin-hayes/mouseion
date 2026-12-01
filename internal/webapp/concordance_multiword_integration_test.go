@@ -79,9 +79,9 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(results(body), `class="concordance-row"`))
 	})
 
-	t.Run("a lemma correction on the written token's span still applies", func(t *testing.T) {
-		// Corrections are keyed by span, so this one reaches every word of the
-		// token; the test documents that current keying, not a desired rule.
+	t.Run("a lemma correction on the written token's span applies to its first word", func(t *testing.T) {
+		// The words share the span, so the correction applies to the span's
+		// first word, zu (ADR 0150).
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, 'bei', 'de', '1', false
 			  FROM corpus_tokens t
@@ -97,9 +97,10 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})))
 	})
 
-	t.Run("an Occurrence exclusion still applies", func(t *testing.T) {
-		// Corrections are keyed by span, so this one reaches every word of the
-		// token; the test documents that current keying, not a desired rule.
+	t.Run("an Occurrence exclusion applies to the first word only", func(t *testing.T) {
+		// The exclusion applies to zu, the span's first word (ADR 0150). The
+		// written-form row starts at zu, so it is excluded with it; dem keeps
+		// its lemma row.
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, NULL, NULL, NULL, true
 			  FROM corpus_tokens t
@@ -109,6 +110,7 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zum"}})))
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})))
+		assert.Equal(t, []string{"zum"}, highlights(search(t, url.Values{"term": {"der"}, "as": {"lemma"}})))
 	})
 }
 

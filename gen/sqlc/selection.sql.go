@@ -25,6 +25,12 @@ WHERE d.owner_id = $1 AND d.book_id = $2
   AND s.owner_id = t.owner_id AND s.corpus_id = t.corpus_id AND s.analysis_run_id = t.analysis_run_id
   AND s.sentence_ordinal = t.sentence_ordinal AND s.unit_id = d.source_document_id
    AND t.start_offset = d.start_offset AND t.end_offset = d.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
     AND d.canonical_lemma IS NOT DISTINCT FROM $7
     AND d.excluded = $8
   AND t.surface = $9 AND t.raw_lemma = $10
@@ -78,6 +84,12 @@ WHERE cai.owner_id = $1 AND cai.book_id = $2
   AND cai.analysis_run_id = $3
   AND s.unit_id = $4
   AND t.start_offset = $5 AND t.end_offset = $6
+  -- A decision on a shared span applies to its first word only (ADR 0150).
+  AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+    WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+      AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+      AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+      AND dw.token_ordinal < t.token_ordinal)
 `
 
 type GetCurrentAnalysisOccurrenceEvidenceParams struct {
@@ -142,6 +154,12 @@ JOIN corpus_sentences s ON s.owner_id = t.owner_id AND s.corpus_id = t.corpus_id
 LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = cai.owner_id AND d.book_id = cai.book_id
   AND d.corpus_id = c.id AND d.analysis_run_id = c.analysis_run_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
 JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
   AND b.language_state = 'chosen' AND b.language_tag = $1::text
 JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
@@ -258,6 +276,12 @@ JOIN corpus_sentences s ON s.owner_id = t.owner_id AND s.corpus_id = t.corpus_id
 LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = cai.owner_id AND d.book_id = cai.book_id
   AND d.corpus_id = c.id AND d.analysis_run_id = c.analysis_run_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
 WHERE cai.owner_id = $1 AND cai.book_id = $2
   AND source.current_content_revision_id = r.content_revision_id
   AND source.current_snapshot_id = r.snapshot_id
@@ -633,6 +657,12 @@ WHERE cai.owner_id = $5 AND cai.book_id = $6
   AND cai.analysis_run_id = $7
   AND s.unit_id = $8
   AND t.start_offset = $9 AND t.end_offset = $10
+  -- A decision on a shared span applies to its first word only (ADR 0150).
+  AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+    WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+      AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+      AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+      AND dw.token_ordinal < t.token_ordinal)
   AND t.surface = $11 AND t.raw_lemma = $12
   AND t.canonical_lemma = $13
   AND t.upos = $14

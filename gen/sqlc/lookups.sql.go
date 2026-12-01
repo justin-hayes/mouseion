@@ -243,6 +243,12 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
    AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
    AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
  WHERE l.owner_id = $1::uuid
    AND k.book_id = $2::uuid
  ORDER BY l.looked_up_at DESC, l.id
@@ -429,6 +435,12 @@ SELECT COALESCE(r.unit_id, '')::text AS unit_id,
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
    AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
    AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
  WHERE l.owner_id = $1::uuid
    AND k.book_id = $2::uuid
 `
@@ -550,6 +562,12 @@ SELECT t.token_ordinal::bigint AS token_ordinal,
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = t.owner_id AND c.book_id = $1::uuid
    AND c.corpus_id = t.corpus_id AND c.analysis_run_id = t.analysis_run_id
    AND c.source_document_id = $2::text AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
  WHERE t.owner_id = $3::uuid AND t.analysis_run_id = $4::uuid
    AND t.corpus_id = $5::uuid AND t.sentence_ordinal = $6::bigint
    AND t.token_ordinal BETWEEN $7::bigint AND $8::bigint
