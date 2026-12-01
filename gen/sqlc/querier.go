@@ -309,6 +309,10 @@ type Querier interface {
 	GetOpenStudyReportOfMaterial(ctx context.Context, arg GetOpenStudyReportOfMaterialParams) (StudyReport, error)
 	GetPendingLibraryFile(ctx context.Context, arg GetPendingLibraryFileParams) (GetPendingLibraryFileRow, error)
 	GetPreviouslyReadImport(ctx context.Context, arg GetPreviouslyReadImportParams) (GetPreviouslyReadImportRow, error)
+	// CoNLL-U export of a Book's published analysis.
+	// The published analysis only (ADR 0040): the run the Book's current analysis
+	// points at while it still matches the source's content, never a newer run.
+	GetPublishedAnalysisExportHeader(ctx context.Context, arg GetPublishedAnalysisExportHeaderParams) (GetPublishedAnalysisExportHeaderRow, error)
 	GetRegisteredBookID(ctx context.Context, arg GetRegisteredBookIDParams) (string, error)
 	// The sentence one Position report of the Book is anchored to, when its anchor
 	// is for the Book's current analysis and names a sentence (any precision but

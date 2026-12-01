@@ -50,9 +50,9 @@ func (p GermanPost1996Profile) Version() string {
 func (GermanPost1996Profile) Language() string { return "de" }
 func (p GermanPost1996Profile) Canonical(s string) string {
 	if p.Version() == "3" {
-		s = primaryAnalyzerLemma(s)
+		s = PrimaryAnalyzerLemma(s)
 	} else if p.Version() == "4" || p.Version() == "5" || p.Version() == "6" {
-		s = cleanLemmaEdges(primaryAnalyzerLemma(s))
+		s = cleanLemmaEdges(PrimaryAnalyzerLemma(s))
 	}
 	s = Lemma(s)
 	if modern, ok := germanPost1996PolicyData.Equivalences[s]; ok {
@@ -66,7 +66,9 @@ func (p GermanPost1996Profile) Canonical(s string) string {
 	return s
 }
 
-func primaryAnalyzerLemma(value string) string {
+// PrimaryAnalyzerLemma is the first non-empty alternative of an analyzer lemma
+// that lists several, separated by "|".
+func PrimaryAnalyzerLemma(value string) string {
 	for alternative := range strings.SplitSeq(value, "|") {
 		if alternative = strings.TrimSpace(alternative); alternative != "" {
 			return alternative

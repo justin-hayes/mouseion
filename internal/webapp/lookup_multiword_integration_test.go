@@ -13,7 +13,7 @@ import (
 
 // zumLookups sends a plugin Lookup of zum and of Haus in "Er geht zum Haus."
 // analysed as fixture, links the Book and resolves them.
-func zumLookups(t *testing.T, s *lookupsSetup, fixture zumBook) *resolutionSetup {
+func zumLookups(t *testing.T, s *lookupsSetup, fixture analyzedBook) *resolutionSetup {
 	t.Helper()
 	setup := &resolutionSetup{lookupsSetup: s, book: fixture.book, source: fixture.source, runID: fixture.runID}
 	status, body := s.postAsAlice(t, lookupBatchJSON(t,
