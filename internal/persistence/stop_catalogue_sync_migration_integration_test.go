@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const stopCatalogueSyncMigration = 107
+const stopCatalogueSyncMigration = 108
 
 var (
 	catalogueSyncJobKinds = []string{"catalogue_sync", "catalog_entry_cover"}
@@ -31,7 +31,7 @@ func countRiverJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kinds
 }
 
 // TestStopCatalogueSyncMigrationDiscardsQueuedJobs seeds both retired kinds in
-// every state next to an unrelated kind, runs migration 107, and proves it
+// every state next to an unrelated kind, runs migration 108, and proves it
 // leaves no pending job of either kind, keeps history and other kinds, and
 // changes nothing when its statement runs again.
 func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
@@ -77,7 +77,7 @@ func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
 	assert.Equal(t, len(catalogueLiveStates), countRiverJobs(t, ctx, pool, []string{"epub_acquisition"}, append(append([]string{}, catalogueLiveStates...), catalogueFinalStates...)), "another kind must stay untouched")
 
 	t.Run("a rerun changes nothing", func(t *testing.T) {
-		up, err := migrations.FS.ReadFile("000107_stop_catalogue_sync.up.sql")
+		up, err := migrations.FS.ReadFile("000108_stop_catalogue_sync.up.sql")
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, string(up))
 		require.NoError(t, err)
