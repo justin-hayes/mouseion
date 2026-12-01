@@ -219,14 +219,13 @@ func TestStartupCatchUpQueuesAReadSpanPlacedInAnEarlierAnalysis(t *testing.T) {
 	require.Zero(t, f.placementJobs(t), "nothing is missing once the spans are placed in the current analysis")
 }
 
-func TestPublishingAnAnalysisQueuesNoPlacementForABookWithoutReadSpans(t *testing.T) {
-	f := newIdiomCountFixture(t)
-	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
+func TestPublishingAReanalysisQueuesNoPlacementForABookWithoutReadSpans(t *testing.T) {
+	f := newReadSpanFixture(t)
+	_, err := f.pool.Exec(f.ctx, `DELETE FROM read_spans WHERE owner_id=$1 AND document_digest IN ($2,$3)`, f.owner, readSpanProbeDigest, readSpanOtherDigest)
 	require.NoError(t, err)
+	f.forgetJobs(t)
 
-	f.publish(t)
+	f.publishReanalysis(t)
 
-	var n int
-	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`, (ReadSpanPlacementArgs{}).Kind(), f.book).Scan(&n))
-	require.Zero(t, n, "a Book with no Read spans queues nothing")
+	require.Zero(t, f.placementJobs(t), "a Book with no Read spans queues nothing")
 }
