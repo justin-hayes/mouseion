@@ -23,6 +23,9 @@ type bookDetailView struct {
 	// CanBoost offers the Boost action. Every Book in Reading offers it, so a
 	// refusal (no Book language, no current analysis) shows its reason.
 	CanBoost bool
+	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
+	// analysis.
+	CanExportAnalysis bool
 	// Pushed names the Calibre library that pushed the Book and when. It is nil
 	// for a Book that was never pushed.
 	Pushed *domain.BookPushProvenance
@@ -59,7 +62,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, Now: h.now()}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now()}
 	if h.services.Store.PushProvenance != nil {
 		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)
 		if err != nil {

@@ -25,7 +25,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		@BookReadingTime(view.ReadingTime)
 		@BookLookups(view.Lookups)
 		@BookHighlights(view.Highlights)
-		@BookDetailActions(view.Book, csrf)
+		@BookDetailActions(view.Book, csrf, view.CanExportAnalysis)
 		@BookBoosts(view, csrf)
 		if view.Words != nil {
 			@BookWords(*view.Words)
@@ -62,8 +62,8 @@ templ BookDetailSummary(book domain.MyBook, csrf string, pushed *domain.BookPush
 
 // BookDetailActions hosts the Book's analysis actions. They are the same
 // actions Reading offers, unchanged: retry, Analysis update and the checked
-// source-structure update.
-templ BookDetailActions(book domain.MyBook, csrf string) {
+// source-structure update, and the CoNLL-U download of the published analysis.
+templ BookDetailActions(book domain.MyBook, csrf string, canExport bool) {
 	<section id="book-detail-analysis" class="reading-note" aria-labelledby="book-detail-analysis-heading">
 		<h2 id="book-detail-analysis-heading">Analysis</h2>
 		if evidence := myBookMarginEvidence(book); evidence != "" {
@@ -74,6 +74,9 @@ templ BookDetailActions(book domain.MyBook, csrf string) {
 		}
 		@AnalysisUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "btn btn-outline")
 		@SourceStructureUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "btn btn-outline")
+		if canExport {
+			<p><a class="btn btn-outline" href={ templ.SafeURL(bookAnalysisExportURL(book.Book.ID)) } data-analysis-export>Download analysis (CoNLL-U)</a></p>
+		}
 	</section>
 }
 
