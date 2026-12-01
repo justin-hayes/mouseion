@@ -99,13 +99,12 @@ type serverConfig struct {
 // instances, so requests and workers share one capability cache and one River
 // client.
 type serverDependencies struct {
-	authService       *auth.Service
-	authHandler       *webauth.Handler
-	opdsService       *opds.Service
-	capabilities      analyzer.CapabilityProvider
-	catalogueSyncDeps cataloguesync.StoreDependencies
-	riverClient       *river.Client[pgx.Tx]
-	studyService      *study.Service
+	authService  *auth.Service
+	authHandler  *webauth.Handler
+	opdsService  *opds.Service
+	capabilities analyzer.CapabilityProvider
+	riverClient  *river.Client[pgx.Tx]
+	studyService *study.Service
 }
 
 func run() (err error) {
@@ -401,15 +400,14 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 			return nil, err
 		}
 	}
-	catalogueSyncDeps := cataloguesync.StoreDependencies{Connections: store, Catalogue: store, Statuses: store, Pool: store.Pool()}
+	catalogueSyncDeps := cataloguesync.StoreDependencies{Connections: store, Catalogue: store}
 	workers := river.NewWorkers()
-	catalogueWorker := cataloguesync.AddWorker(workers, catalogueSyncDeps, opdsService, capabilities)
 	sourcecheck.AddWorker(workers, store)
 	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir)
 	if err != nil {
 		return nil, err
 	}
-	acquisitionWorker := registerEPUBAcquisitionWorker(workers, store, catalogueSyncDeps, opdsService, capabilities)
+	acquisitionWorker := registerEPUBAcquisitionWorker(workers, store, catalogueSyncDeps, opdsService)
 	studyIdioms, err := newStudyIdioms(ctx, dictionaryIndex, idiomLanguages, codec)
 	if err != nil {
 		return nil, err
@@ -436,7 +434,6 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	classicalWorker.Client = riverClient
 	sourceStructureChecks := sourcecheck.NewService(store, riverClient, sourcecheck.ConfiguredTarget())
 	epubService.WithSourceStructureCheckEnqueuer(sourceStructureChecks)
-	catalogueWorker.Client = riverClient
 	studyService := study.NewService(store, riverClient).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
 	studyPlanWorker.Planner = studyService
 	if err := sourceStructureChecks.EnqueueStartupChecks(ctx); err != nil {
@@ -446,13 +443,12 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		return nil, err
 	}
 	return &serverDependencies{
-		authService:       authService,
-		authHandler:       authHandler,
-		opdsService:       opdsService,
-		capabilities:      capabilities,
-		catalogueSyncDeps: catalogueSyncDeps,
-		riverClient:       riverClient,
-		studyService:      studyService,
+		authService:  authService,
+		authHandler:  authHandler,
+		opdsService:  opdsService,
+		capabilities: capabilities,
+		riverClient:  riverClient,
+		studyService: studyService,
 	}, nil
 }
 
@@ -562,8 +558,8 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 // registerEPUBAcquisitionWorker wires the acquisition worker to the Catalog
 // index and the OPDS downloader. Its target lookup needs no River client, so it
 // is registered with the rest of the worker set.
-func registerEPUBAcquisitionWorker(workers *river.Workers, store *persistence.PostgresStore, deps cataloguesync.StoreDependencies, opdsService *opds.Service, capabilities analyzer.CapabilityProvider) *analysis.EPUBAcquisitionWorker {
-	catalogueIndex := cataloguesync.NewService(deps, nil, opdsService, capabilities)
+func registerEPUBAcquisitionWorker(workers *river.Workers, store *persistence.PostgresStore, deps cataloguesync.StoreDependencies, opdsService *opds.Service) *analysis.EPUBAcquisitionWorker {
+	catalogueIndex := cataloguesync.NewService(deps)
 	return analysis.AddEPUBAcquisitionWorker(workers, store, catalogueIndex.FindAcquisitionTarget, opdsService.AcquireForBook)
 }
 
@@ -573,7 +569,7 @@ func attachEPUBAcquisitionAnalysis(worker *analysis.EPUBAcquisitionWorker, pool 
 	worker.Analysis = analysis.NewService(pool, client)
 }
 
-// buildWebHandler registers the catalogue-sync schedules, then assembles the web
+// buildWebHandler assembles the web
 // application from the dependencies the workers share.
 func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, dictionaryIndex *dictionary.Index, hasDictionaryIndex bool, deps *serverDependencies) (*webapp.Handler, readingintent.Preparation, error) {
 	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store)
@@ -599,10 +595,6 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)
 	}
-	catalogueSyncService := cataloguesync.NewService(deps.catalogueSyncDeps, deps.riverClient, deps.opdsService, deps.capabilities)
-	if err := catalogueSyncService.RegisterAll(ctx); err != nil {
-		return nil, nil, err
-	}
 	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Positions: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(store), PushProvenance: store, Lookups: store, Highlights: store, ReadingTime: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{Store: store, BrowseCounts: analysisService})
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{
@@ -624,7 +616,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, OPDS: deps.opdsService, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, CatalogueSync: catalogueSyncService, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, OPDS: deps.opdsService, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}

@@ -183,7 +183,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(preparations.getByRole('table')).toBeVisible();
     await expect(preparations).toContainText('Completed');
     await expect(preparations).toContainText('Failed');
-    await expect(page.getByRole('region', { name: 'Catalog sync' })).toContainText('Running');
+    await expect(page.getByRole('region', { name: 'Catalog sync' })).toHaveCount(0);
     await expectNoPageOverflow(page);
     await expect(preparations).toHaveCSS('overflow-x', 'auto');
 

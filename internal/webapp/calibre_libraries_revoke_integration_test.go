@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -35,7 +34,7 @@ func TestCalibreLibraryRevokeAgainstPostgres(t *testing.T) {
 	deps := storeDependencies(store)
 	deps.Devices = auth.NewDeviceService(store)
 	deps.CalibreLibraries = libraries
-	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
 	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries, nil))
 	h.Handle("/", web)

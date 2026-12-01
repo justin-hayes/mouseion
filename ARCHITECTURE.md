@@ -380,7 +380,7 @@ flowchart TB
 | [`enrichment`](internal/enrichment) | Dictionary and LLM enrichment, caching, and the external-provider privacy boundary |
 | [`study`](internal/study) | Study: FSRS scheduling, New-word batches, Study material and Fluency preparation, Study reports, Idioms |
 | [`lemmareview`](internal/lemmareview) | The preview-and-confirm step for a Lemma correction or Occurrence exclusion, used by the remediation screen |
-| [`opds`](internal/opds), [`cataloguesync`](internal/cataloguesync), [`bookcover`](internal/bookcover) | OPDS client, metadata sync, and cover retrieval |
+| [`opds`](internal/opds), [`cataloguesync`](internal/cataloguesync), [`bookcover`](internal/bookcover) | OPDS client, catalog acquisition lookup, and cover retrieval |
 | [`auth`](internal/auth), [`webauth`](internal/webauth) | Local accounts, Argon2id passwords, sessions |
 | [`webapp`](internal/webapp) | Handlers, templ views, styles, and static assets |
 | [`fixtures`](internal/fixtures) | In-memory data for the browser acceptance suite |

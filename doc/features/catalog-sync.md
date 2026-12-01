@@ -1,6 +1,6 @@
 # Catalog Sync
 
-Status: **Being retired (ADR 0147, #3011): connection setup, Manage sources and Sync now no longer exist in the app; the remaining sections are removed with the sync worker.** Implemented, including independent cover retrieval · Date: 2026-09-02 · Updated: 2026-11-22
+Status: **Retired (ADR 0147, #3011): catalog sync no longer runs. Connection setup, Manage sources, Sync now, the periodic sync, the Catalog entry cover retrieval and the `/jobs` Catalog sync list are gone, and migration 107 discards any queued sync or entry cover job. The sections below describe the retired behavior and are kept only until the connection data is deleted.** Implemented, including independent cover retrieval · Date: 2026-09-02 · Updated: 2026-12-01
 
 ## Motivation
 
@@ -56,7 +56,7 @@ bibliographic Book surface. Its metadata-first and non-destructive behavior is g
 - **Sync now** enqueues the same River work used by the periodic schedule. It
   must not create a parallel execution contract.
 - A failure names the connection and preserves prior Reading data; the learner
-  retries from `/jobs`, since Manage sources is retired.
+  retried when the connection data is removed (sync is retired).
 - Detailed attempts, retry, cancellation, and errors remain operationally
   visible through `/jobs`.
 
@@ -160,7 +160,7 @@ shipped independent retrieval of optional catalog-supplied display metadata.
   once with one confirmation that the Book is being downloaded and analyzed.
   The worker resolves the EPUB acquisition link stored in the Catalog index and
   never walks the connection's language feeds. The Book's metadata follows the
-  next sync.
+  next sync (retired; metadata no longer refreshes).
 - Add on a Catalog entry expresses the same intent: it creates or restores the
   Book as To Read and then uses the same acquisition route. A failure never
   appears in the Add response; it stays on the Book as its recorded reason, with

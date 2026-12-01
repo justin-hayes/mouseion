@@ -288,7 +288,7 @@ func TestOpenDictionaryIndexOpensAnAncientGreekIndex(t *testing.T) {
 
 func TestRegisterEPUBAcquisitionWorkerRegistersTheJobKind(t *testing.T) {
 	workers := river.NewWorkers()
-	worker := registerEPUBAcquisitionWorker(workers, nil, cataloguesync.StoreDependencies{}, nil, nil)
+	worker := registerEPUBAcquisitionWorker(workers, nil, cataloguesync.StoreDependencies{}, nil)
 
 	require.NotNil(t, worker)
 	assert.Error(t, river.AddWorkerSafely(workers, &analysis.EPUBAcquisitionWorker{}), "worker kind must already be registered")

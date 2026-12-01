@@ -12,7 +12,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/opds"
@@ -107,14 +106,13 @@ func newCatalogueAddFixture(t *testing.T) catalogueAddFixture {
 		EPUBHref:        catalog.URL + "/book.epub",
 	}}, time.Now()))
 	opdsService := opds.NewService(store, epub.NewService(store), catalog.Client())
-	syncService := cataloguesync.NewService(cataloguesync.StoreDependencies{Connections: store, Catalogue: store, Statuses: store}, nil, opdsService, readyGerman())
 	recorder := &recordingAnalysis{}
 	acquisition := &recordingEPUBAcquisition{}
 	deps := storeDependencies(store)
 	deps.PushProvenance = store
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
-		OPDS: opdsService, Analysis: recorder, EPUBAcquisition: acquisition, CatalogueSync: syncService,
+		OPDS: opdsService, Analysis: recorder, EPUBAcquisition: acquisition,
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 	cookies, csrf := loginCookies(t, h, owner.Username, "owner-password")

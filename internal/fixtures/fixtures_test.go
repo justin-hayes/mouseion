@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -485,27 +484,6 @@ func TestMigrationFixturesPinTheMetadataOnlyBook(t *testing.T) {
 		assert.Nil(t, book.Acquired, "metadata-only fixture acquired evidence=%+v", book)
 		assert.Equal(t, domain.BookNotAcquired, book.EvidenceState(), "metadata-only fixture acquired evidence=%+v", book)
 	}
-}
-
-func TestFixtureCatalogueAliasScopesAcquisition(t *testing.T) {
-	ctx := context.Background()
-	store := NewStore()
-	sync := NewCatalogueSync(store)
-
-	alias, err := store.GetBookCatalogEntryAlias(ctx, OwnerID, "fixture-metadata-only")
-	require.NoError(t, err, "catalogue alias=%+v err=%v", alias, err)
-	assert.Equal(t, "fixture-connection", alias.ConnectionID, "catalogue alias=%+v err=%v", alias, err)
-	assert.Equal(t, "fixture-entry", alias.Value, "catalogue alias=%+v err=%v", alias, err)
-	target, err := sync.FindAcquisitionTarget(ctx, OwnerID, "fixture-metadata-only")
-	require.NoError(t, err)
-	assert.Equal(t, alias.ConnectionID, target.ConnectionID, "acquisition target=%+v alias=%+v", target, alias)
-	assert.Equal(t, alias.Value, target.Entry.ID, "acquisition target=%+v alias=%+v", target, alias)
-
-	store.aliases[0].ConnectionID = "fixture-failed-connection"
-	t.Run("wrong connection acquisition is not found", func(t *testing.T) {
-		_, err := sync.FindAcquisitionTarget(ctx, OwnerID, "fixture-metadata-only")
-		require.ErrorIs(t, err, cataloguesync.ErrNotFound, "wrong connection acquisition error=%v", err)
-	})
 }
 
 func TestVocabularyBrowseScenariosSetTheWorkingDeskStates(t *testing.T) {

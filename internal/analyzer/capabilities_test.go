@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -108,18 +107,6 @@ func TestCachedCapabilityProviderPreservesReadyFrenchLabelsWhenDiscoveryFails(t 
 	require.Len(t, stale.Languages, 4)
 	assert.Equal(t, []string{"de", "it", "el", "fr"}, []string{stale.Languages[0].Language, stale.Languages[1].Language, stale.Languages[2].Language, stale.Languages[3].Language})
 	assert.Equal(t, "French", stale.Languages[3].DisplayName, "stored French label stays legible")
-}
-
-func TestReadySupportedLanguagesReportsFrenchDisplayName(t *testing.T) {
-	got := ReadySupportedLanguages(Capabilities{Languages: []LanguageCapability{
-		{Language: "de", DisplayName: "German", Ready: true},
-		{Language: "fr", DisplayName: "French", Ready: true},
-		{Language: "it", DisplayName: "Italian", Ready: false},
-	}})
-
-	require.Len(t, got, 2)
-	assert.Equal(t, domain.SupportedLanguage{Language: "de", DisplayName: "German"}, got[0])
-	assert.Equal(t, domain.SupportedLanguage{Language: "fr", DisplayName: "French"}, got[1])
 }
 
 func TestCachedCapabilityProviderSharesInFlightLookup(t *testing.T) {

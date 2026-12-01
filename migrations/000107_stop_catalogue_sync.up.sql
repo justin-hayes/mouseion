@@ -1,0 +1,39 @@
+-- Discard queued Catalog sync and Catalog entry cover River jobs (ADR 0147,
+-- ADR 0038).
+--
+-- Data-only: no schema changes. The Catalog sync worker (`catalogue_sync`) and
+-- the Catalog entry cover worker (`catalog_entry_cover`) are retired in the
+-- same deploy, so a job still queued would fail as an unregistered kind until
+-- River discarded it. Nothing enqueues either kind any more.
+--
+-- Ownership: the release operator, through the normal migration Up. Only
+-- non-final states are removed ("queued": available, pending, retryable,
+-- scheduled; and running); completed, cancelled and discarded rows stay as
+-- queue history. The to_regclass guard keeps a fresh install working, since
+-- application migrations run before River's schema exists. The file runs in
+-- one implicit transaction, takes row locks only, and matches only rows that
+-- still need removing, so a rerun changes nothing and a retry after a failure
+-- is safe. A final check raises, and so rolls the file back, if any live job
+-- of either kind remains.
+--
+-- Rollback: nothing is restored; the discarded jobs cannot run without their
+-- workers. Periodic sync schedules were in-memory and are not persisted.
+DO $$
+DECLARE
+    remaining bigint;
+BEGIN
+    IF to_regclass('public.river_job') IS NOT NULL THEN
+        DELETE FROM public.river_job
+        WHERE kind IN ('catalogue_sync', 'catalog_entry_cover')
+          AND state IN ('available', 'pending', 'running', 'retryable', 'scheduled');
+
+        SELECT count(*) INTO remaining
+        FROM public.river_job
+        WHERE kind IN ('catalogue_sync', 'catalog_entry_cover')
+          AND state IN ('available', 'pending', 'running', 'retryable', 'scheduled');
+        IF remaining <> 0 THEN
+            RAISE EXCEPTION 'migration 107: % live catalog sync or entry cover jobs remain', remaining;
+        END IF;
+    END IF;
+END
+$$;

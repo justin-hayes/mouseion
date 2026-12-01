@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -10,7 +9,6 @@ import (
 	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -22,11 +20,6 @@ func (h *Handler) jobs(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	syncJobs, syncErr := h.services.CatalogueSync.List(r.Context(), u.ID)
-	if syncErr != nil {
-		fail(w, syncErr)
-		return
-	}
 	catalogCode := ""
 	legacy, legacyErr := h.services.Store.Catalogs.ListLegacyLanguageRows(r.Context(), classical.Language)
 	if legacyErr != nil {
@@ -36,16 +29,10 @@ func (h *Handler) jobs(w http.ResponseWriter, r *http.Request) {
 	if len(legacy) > 0 {
 		catalogCode = classical.LegacyRowsCode
 	}
-	render(w, r, JobsPage(u, h.csrf(w, r), preparations, syncJobs, catalogCode, r.URL.Query().Get("message")))
+	render(w, r, JobsPage(u, h.csrf(w, r), preparations, catalogCode, r.URL.Query().Get("message")))
 }
 func (h *Handler) job(w http.ResponseWriter, r *http.Request) {
 	u := user(r)
-	if status, found, ok := h.loadCatalogueJob(r.Context(), u.ID, r.PathValue("id")); ok {
-		if found {
-			render(w, r, CatalogueSyncJobPage(u, h.csrf(w, r), status))
-		}
-		return
-	}
 	status, ok := h.loadJob(w, r, u.ID)
 	if !ok {
 		return
@@ -58,12 +45,6 @@ func (h *Handler) job(w http.ResponseWriter, r *http.Request) {
 	render(w, r, JobPage(u, h.csrf(w, r), status, book.ReadingURL, book.Title))
 }
 func (h *Handler) jobStatus(w http.ResponseWriter, r *http.Request) {
-	if status, found, ok := h.loadCatalogueJob(r.Context(), user(r).ID, r.PathValue("id")); ok {
-		if found {
-			render(w, r, CatalogueSyncJobStatus(h.csrf(w, r), status))
-		}
-		return
-	}
 	status, ok := h.loadJob(w, r, user(r).ID)
 	if !ok {
 		return
@@ -105,19 +86,6 @@ func (h *Handler) retryJob(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, getErr := h.services.CatalogueSync.Get(r.Context(), user(r).ID, id); getErr == nil {
-		handle, retryErr := h.services.CatalogueSync.Retry(r.Context(), user(r).ID, id)
-		if retryErr != nil {
-			if errors.Is(retryErr, cataloguesync.ErrNotFound) {
-				http.NotFound(w, r)
-				return
-			}
-			redirect(w, r, "/jobs/"+r.PathValue("id")+"?error="+url.QueryEscape("This catalog sync is not available for retry."))
-			return
-		}
-		redirect(w, r, fmt.Sprintf("/jobs/%d?message=%s", handle.ID, url.QueryEscape("Catalog sync retry submitted.")))
-		return
-	}
 	if _, err = h.services.Analysis.Retry(r.Context(), user(r).ID, id); err != nil {
 		if errors.Is(err, analysis.ErrNotFound) {
 			http.NotFound(w, r)
@@ -138,18 +106,6 @@ func (h *Handler) cancelJob(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, getErr := h.services.CatalogueSync.Get(r.Context(), user(r).ID, id); getErr == nil {
-		if _, cancelErr := h.services.CatalogueSync.Cancel(r.Context(), user(r).ID, id); cancelErr != nil {
-			if errors.Is(cancelErr, cataloguesync.ErrNotFound) {
-				http.NotFound(w, r)
-				return
-			}
-			redirect(w, r, "/jobs/"+r.PathValue("id")+"?error="+url.QueryEscape("This catalog sync could not be cancelled."))
-			return
-		}
-		redirect(w, r, "/jobs/"+r.PathValue("id")+"?message="+url.QueryEscape("Catalog sync cancelled."))
-		return
-	}
 	if _, err = h.services.Analysis.Cancel(r.Context(), user(r).ID, id); err != nil {
 		if errors.Is(err, analysis.ErrNotFound) {
 			http.NotFound(w, r)
@@ -159,18 +115,6 @@ func (h *Handler) cancelJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/jobs/"+r.PathValue("id")+"?message="+url.QueryEscape("Analysis cancelled."))
-}
-
-func (h *Handler) loadCatalogueJob(ctx context.Context, owner, rawID string) (cataloguesync.Status, bool, bool) {
-	id, err := strconv.ParseInt(rawID, 10, 64)
-	if err != nil {
-		return cataloguesync.Status{}, false, false
-	}
-	status, err := h.services.CatalogueSync.Get(ctx, owner, id)
-	if err != nil {
-		return cataloguesync.Status{}, false, false
-	}
-	return status, true, true
 }
 
 // jobLifecycleView is the one learner-facing label and tone mapping from the
@@ -316,14 +260,4 @@ func analysisNeedsAttention(status analysis.Status) bool {
 
 func jobRetryable(status analysis.Status) bool {
 	return status.Lifecycle.Retryable()
-}
-
-func catalogueSyncJobSummary(status cataloguesync.Status) string {
-	if status.Lifecycle == domain.JobLifecycleCompleted {
-		return "Catalog metadata sync complete. No EPUB content was downloaded."
-	}
-	if status.Error != "" {
-		return status.Error
-	}
-	return fmt.Sprintf("%d%% complete · attempt %d", status.Progress, maxOne(int(status.Attempt)))
 }

@@ -246,20 +246,6 @@ func TestUnavailableFormat(t *testing.T) {
 	assert.Empty(t, FindEPUBs(Entry{Links: []Link{{Rel: AcquisitionRel, Type: "application/pdf"}}}))
 }
 
-func TestFindCoverImagePrefersFullImageOverThumbnail(t *testing.T) {
-	entry := Entry{Links: []Link{
-		{Rel: CoverThumbnailRel, Href: "/cover-small.jpg"},
-		{Rel: CoverImageRel, Href: "/cover.jpg"},
-	}}
-
-	cover := FindCoverImage(entry)
-	require.NotNil(t, cover)
-	assert.Equal(t, "/cover.jpg", cover.Href)
-	cover = FindCoverImage(Entry{Links: []Link{{Rel: CoverThumbnailRel, Href: "/cover-small.jpg"}}})
-	require.NotNil(t, cover)
-	assert.Equal(t, "/cover-small.jpg", cover.Href)
-}
-
 func TestDownloadImageIsUnrestrictedButBounded(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -288,58 +274,6 @@ func TestDownloadImageIsUnrestrictedButBounded(t *testing.T) {
 	_, _, err = client.DownloadImage(context.Background(), server.URL+"/too-large")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "8 MiB")
-}
-
-func TestLanguageIDPrefersExactLanguageOverBaseLanguage(t *testing.T) {
-	feed := Feed{Entries: []Entry{
-		{Title: "German", Links: []Link{{Rel: "subsection", Href: "/language/7"}}},
-		{Title: "de-DE", Links: []Link{{Rel: "subsection", Href: "/language/8"}}},
-	}}
-
-	assert.Equal(t, "8", LanguageID(feed, "de-DE", "German (Germany)"))
-}
-
-// TestLanguageIDMatchesISO639PeriodQualifiedGreekNames pins the ISO 639
-// reference names Calibre-Web uses to title its Greek language entries, which
-// qualify the language by period instead of naming it plainly.
-func TestLanguageIDMatchesISO639PeriodQualifiedGreekNames(t *testing.T) {
-	for _, titles := range [][2]string{
-		{"Greek, Modern (1453-)", "Greek, Ancient (to 1453)"},
-		{"Greek; Modern (1453-)", "Greek; Ancient (to 1453)"},
-	} {
-		feed := Feed{Entries: []Entry{
-			{Title: titles[1], Links: []Link{{Rel: "subsection", Href: "/language/3"}}},
-			{Title: titles[0], Links: []Link{{Rel: "subsection", Href: "/language/4"}}},
-		}}
-
-		assert.Equal(t, "4", LanguageID(feed, "el", "Greek"), titles[0])
-		assert.Equal(t, "3", LanguageID(feed, "grc", "Ancient_Greek"), titles[1])
-	}
-}
-
-// TestLanguageIDDerivesIdentifiersFromLanguageLinks pins each way a language
-// navigation entry can advertise its identifier, through the public language
-// seam, so splitting identification into private steps cannot change it.
-func TestLanguageIDDerivesIdentifiersFromLanguageLinks(t *testing.T) {
-	acquired := Link{Rel: AcquisitionRel, Type: EPUBMediaType, Href: "/one.epub"}
-	tests := []struct {
-		name  string
-		entry Entry
-		want  string
-	}{
-		{name: "subsection link with a trailing slash", entry: Entry{Links: []Link{{Rel: "subsection", Href: "/language/7/"}}}, want: "7"},
-		{name: "alternate link whose whole path is numeric", entry: Entry{Links: []Link{{Rel: "alternate", Href: "/8"}}}, want: "8"},
-		{name: "atom link without an EPUB acquisition", entry: Entry{Links: []Link{{Type: "application/atom+xml", Href: "/language/9"}}}, want: "9"},
-		{name: "atom link alongside an EPUB acquisition", entry: Entry{Links: []Link{{Type: "application/atom+xml", Href: "/language/10"}, acquired}}, want: ""},
-		{name: "unparseable link target", entry: Entry{Links: []Link{{Rel: "subsection", Href: "%"}}}, want: ""},
-		{name: "non-numeric language path", entry: Entry{Links: []Link{{Rel: "subsection", Href: "/language/german"}}}, want: ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.entry.Title = "German"
-			require.Equal(t, tt.want, LanguageID(Feed{Entries: []Entry{tt.entry}}, "de", "German"))
-		})
-	}
 }
 
 func TestCredentialsAreScopedToCatalogOrigin(t *testing.T) {

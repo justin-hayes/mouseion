@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,18 +71,13 @@ func preparationRow(t *testing.T, html, marker string) string {
 	return html[rowStart : markerAt+rowEnd+len("</tr>")]
 }
 
-// TestJobsPageShowsEveryPreparationKindInOneTableAndCatalogSyncApart is the
+// TestJobsPageShowsEveryPreparationKindInOneTable is the
 // page contract: one Book preparations table covers all three kinds with the
-// same columns, and Catalog sync sits in its own table with the shared badge,
-// its connection and its error text.
-func TestJobsPageShowsEveryPreparationKindInOneTableAndCatalogSyncApart(t *testing.T) {
+// same columns.
+func TestJobsPageShowsEveryPreparationKindInOneTable(t *testing.T) {
 	var output bytes.Buffer
 	rows := bookPreparationFixtureRows()
-	syncJobs := []cataloguesync.Status{{
-		ID: 31, ConnectionName: "Archive", Lifecycle: domain.JobLifecycleFailed,
-		Error: "The catalog could not be reached.", CreatedAt: time.Date(2026, 11, 8, 9, 30, 0, 0, time.UTC),
-	}}
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", rows, syncJobs, "", "").Render(context.Background(), &output))
+	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", rows, "", "").Render(context.Background(), &output))
 	html := output.String()
 
 	assert.Contains(t, html, `<body class="jobs-shell">`)
@@ -143,11 +137,8 @@ func TestJobsPageShowsEveryPreparationKindInOneTableAndCatalogSyncApart(t *testi
 		assert.Contains(t, html, "2026-11-11 12:00:00 UTC")
 	})
 
-	t.Run("Catalog sync stays in its own table", func(t *testing.T) {
-		assert.Contains(t, html, `<h2>Catalog sync</h2>`)
-		assert.Contains(t, html, `aria-label="Catalog sync"`)
-		assert.Contains(t, html, `href="/jobs/31">Archive</a>`, "a sync row keeps its detail link")
-		assert.Contains(t, html, "The catalog could not be reached.")
+	t.Run("Catalog sync is retired and not listed", func(t *testing.T) {
+		assert.NotContains(t, html, "Catalog sync")
 	})
 }
 
@@ -160,7 +151,7 @@ func TestJobsPageRendersRowsInListOrder(t *testing.T) {
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 1, DisplayNumber: 1, BookID: "b1", BookTitle: "Newest book", Lifecycle: domain.JobLifecycleQueued, Stage: domain.BookPreparationStageAnalysis},
 		{Kind: domain.BookPreparationKindEPUBAcquisition, JobID: 2, BookID: "b2", BookTitle: "Older book", Lifecycle: domain.JobLifecycleCompleted},
 	}
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", rows, nil, "", "").Render(context.Background(), &output))
+	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", rows, "", "").Render(context.Background(), &output))
 	html := output.String()
 	assert.Less(t, strings.Index(html, "Newest book"), strings.Index(html, "Older book"), "the page keeps the list's newest-first order")
 }
@@ -174,7 +165,7 @@ func TestJobsPageRendersRowsWithoutCurrentMembershipWithoutLinks(t *testing.T) {
 		{Kind: domain.BookPreparationKindClassical, JobID: 21, BookID: "book-removed", BookTitle: "Removed Book", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)},
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 22, DisplayNumber: 3, BookTitle: "Unresolved Book", Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize, CreatedAt: time.Date(2026, 11, 9, 13, 0, 0, 0, time.UTC)},
 	}
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", rows, nil, "", "").Render(context.Background(), &output))
+	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", rows, "", "").Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "Removed Book", "the row keeps its Book title")
 	assert.Contains(t, html, "Unresolved Book")
@@ -186,10 +177,10 @@ func TestJobsPageRendersRowsWithoutCurrentMembershipWithoutLinks(t *testing.T) {
 // TestJobsPageShowsTheSharedEmptyState keeps one empty state for both tables.
 func TestJobsPageShowsTheSharedEmptyState(t *testing.T) {
 	var output bytes.Buffer
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", nil, nil, "", "").Render(context.Background(), &output))
+	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", nil, "", "").Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "No jobs yet")
-	assert.Contains(t, html, "Book preparation and catalog sync work will appear here when submitted.")
+	assert.Contains(t, html, "Book preparation work will appear here when submitted.")
 	assert.NotContains(t, html, `aria-label="Book preparations"`)
 	assert.NotContains(t, html, `aria-label="Catalog sync"`)
 }
@@ -202,7 +193,7 @@ func TestJobsViewsRenderFinalizationLifecycleAtFinalize(t *testing.T) {
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 2, DisplayNumber: 2, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageFinalize, Code: domain.BookPreparationCodeAnalysisFailed},
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 3, DisplayNumber: 3, Lifecycle: domain.JobLifecycleCancelled, Stage: domain.BookPreparationStageFinalize},
 	}
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", jobs, nil, "", "").Render(context.Background(), &output))
+	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", jobs, "", "").Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "Running")
 	assert.Contains(t, html, "Failed")
@@ -217,11 +208,10 @@ func TestJobsViewsUseOneLifecycleBadgeForEveryKind(t *testing.T) {
 		{Kind: domain.BookPreparationKindClassical, JobID: 2, BookID: "book-2", BookTitle: "Anabasis", Lifecycle: domain.JobLifecycleRunning},
 		{Kind: domain.BookPreparationKindEPUBAcquisition, JobID: 3, BookID: "book-3", BookTitle: "EPUB book", Lifecycle: domain.JobLifecycleRunning},
 	}
-	syncJobs := []cataloguesync.Status{{ID: 4, ConnectionName: "Archive", Lifecycle: domain.JobLifecycleRunning}}
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", preparations, syncJobs, "", "").Render(context.Background(), &output))
+	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", preparations, "", "").Render(context.Background(), &output))
 	html := output.String()
-	assert.GreaterOrEqual(t, strings.Count(html, "status-badge--info"), 4, "every running row uses the shared info badge")
-	assert.Equal(t, 4, strings.Count(html, ">Running</span>"), "every running row reads Running")
+	assert.GreaterOrEqual(t, strings.Count(html, "status-badge--info"), 3, "every running row uses the shared info badge")
+	assert.Equal(t, 3, strings.Count(html, ">Running</span>"), "every running row reads Running")
 }
 
 func TestJobsViewsKeepTheAnalysisDetailPageContract(t *testing.T) {
