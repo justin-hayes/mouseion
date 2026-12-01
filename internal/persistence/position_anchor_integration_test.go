@@ -468,16 +468,35 @@ func TestAReportForASecondAcceptedDigestAnchorsAndAnUnacceptedOneDoesNot(t *test
 	f.book = h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{
 		DocumentDigest: catalogDigest, AcceptedDigests: []string{anchorDigest}, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe"),
 	}})
-	f.push(t, anchorStop, f.at)
-	require.NoError(t, h.store.RecordKosyncPush(h.ctx, f.owner, f.device, domain.KosyncPush{Document: unaccepted, Progress: anchorStop, Percentage: 0.4, Device: "Palma", DeviceID: "palma-1"}, f.at.Add(time.Minute)))
-	require.NoError(t, h.store.LinkUnlinkedDocument(h.ctx, f.owner, anchorDigest, f.book))
-	require.NoError(t, h.store.LinkUnlinkedDocument(h.ctx, f.owner, unaccepted, f.book))
+	pushFor := func(digest, progress string, at time.Time) {
+		require.NoError(t, h.store.RecordKosyncPush(h.ctx, f.owner, f.device, domain.KosyncPush{Document: digest, Progress: progress, Percentage: 0.4, Device: "Palma", DeviceID: "palma-1"}, at))
+	}
+	// The unaccepted report comes first, then the first accepted digest, and the
+	// second accepted digest is the latest, so Book detail quotes its sentence.
+	pushFor(unaccepted, anchorStop, f.at)
+	pushFor(catalogDigest, "/body/DocFragment[1]/body/p[2]/text().0", f.at.Add(10*time.Minute))
+	pushFor(anchorDigest, anchorStop, f.at.Add(20*time.Minute))
+	detail, err := h.store.GetBookDetail(h.ctx, f.owner, f.book)
+	require.NoError(t, err)
+	linked := map[string]bool{}
+	for _, link := range detail.DocumentLinks {
+		linked[link.Digest] = true
+	}
+	for _, digest := range []string{catalogDigest, anchorDigest, unaccepted} {
+		if !linked[digest] { // a push links a digest the revision's set holds by itself
+			require.NoError(t, h.store.LinkUnlinkedDocument(h.ctx, f.owner, digest, f.book))
+		}
+	}
 
 	pending, err := sqlcgen.New(h.store.Pool()).CountBookReportsToAnchor(h.ctx, sqlcgen.CountBookReportsToAnchorParams{Owner: f.owner, Book: f.book})
 	require.NoError(t, err)
-	assert.EqualValues(t, 1, pending.Pending, "only the report for the accepted digest awaits an anchor")
+	assert.EqualValues(t, 2, pending.Pending, "the reports for both accepted digests await an anchor, the unaccepted one does not")
 
 	f.work(t, f.owner, f.book)
 
-	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
+	assert.Equal(t, 2, f.anchors(t, f.owner, f.book))
+	sentence := f.sentence(t)
+	require.NotNil(t, sentence)
+	assert.Contains(t, sentence.Text, "[P7] Meine Töchter sollen dich war")
+	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
 }
