@@ -14,34 +14,13 @@ Statistics.MAX_DURATION, Statistics.MAX_PAGES = 86400, 1000000
 
 local clip = Limits.clip
 
---- Whether s is well-formed UTF-8 (each lead byte followed by its continuation
---- bytes), which Mouseion requires of text.
-local function wellFormed(s)
-    local i, n = 1, #s
-    while i <= n do
-        local c = s:byte(i)
-        local extra = (c < 0x80 and 0) or (c >= 0xC2 and c <= 0xDF and 1) or (c >= 0xE0 and c <= 0xEF and 2) or (c >= 0xF0 and c <= 0xF4 and 3)
-        if not extra then
-            return false
-        end
-        for j = i + 1, i + extra do
-            local b = s:byte(j)
-            if not b or b < 0x80 or b > 0xBF then
-                return false
-            end
-        end
-        i = i + extra + 1
-    end
-    return true
-end
-
 --- The text without NUL bytes, which Mouseion cannot store, cut to limit; nil
 --- when it is not well-formed UTF-8, which Mouseion would refuse.
 local function text(value, limit)
     if value == nil then
         return ""
     end
-    if type(value) ~= "string" or not wellFormed(value) then
+    if type(value) ~= "string" or not Limits.wellFormed(value) then
         return nil
     end
     return clip((value:gsub("%z", "")), limit)
