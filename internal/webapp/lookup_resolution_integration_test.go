@@ -130,7 +130,7 @@ func newResolutionSetup(t *testing.T) *resolutionSetup {
 func (s *resolutionSetup) link(t *testing.T) {
 	t.Helper()
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.book.ID, domain.BookDispositionToRead))
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.source.ContentRevisionID, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.source.ContentRevisionID, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.5, Device: "Palma", DeviceID: "palma-1"}
 	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Now()))
 }

@@ -137,9 +137,20 @@ type SourceMaterial struct {
 	// revision was acquired from (ADR 0142). It is input to a revision write
 	// and is empty when unknown.
 	DocumentDigest string
-	Content        []byte
-	CreatedAt      time.Time
+	// DocumentDigestOrigin says where the file behind DocumentDigest came from
+	// (DocumentDigestOriginCatalogFile or DocumentDigestOriginLibraryFile). It is
+	// required whenever DocumentDigest is set.
+	DocumentDigestOrigin string
+	Content              []byte
+	CreatedAt            time.Time
 }
+
+// The origins of a Document digest recorded in a content revision's set
+// (ADR 0149).
+const (
+	DocumentDigestOriginCatalogFile = "catalog_file"
+	DocumentDigestOriginLibraryFile = "library_file"
+)
 
 // SourceMaterialSummary adds the learner-facing state and current-analysis
 // identity without loading the book's content. Analysis IDs are populated only

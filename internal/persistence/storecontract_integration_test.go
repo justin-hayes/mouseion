@@ -270,6 +270,7 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		material.FullText, units, structure, err = seed.Text.Snapshot()
 		require.NoError(t, err)
 		material.DocumentDigest = seed.Text.DocumentDigest
+		material.DocumentDigestOrigin = domain.DocumentDigestOriginCatalogFile
 		if seed.Text.EPUB != nil {
 			material.Content = seed.Text.EPUB
 		}

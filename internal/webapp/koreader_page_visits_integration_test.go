@@ -162,7 +162,7 @@ func TestReadingTimeSumsABooksTwoLinkedDigests(t *testing.T) {
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	other := "fedcba9876543210fedcba9876543210"
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
 	require.Equal(t, http.StatusOK, status, body)
 	_, err := s.store.Pool().Exec(t.Context(), `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1,$2,$3,'confirmed')`, s.alice.ID, other, s.aliceBook.ID)
@@ -218,7 +218,7 @@ func TestPageVisitsOfARevokedDeviceAreKept(t *testing.T) {
 
 func TestPageVisitsLinkTheDocumentAutomatically(t *testing.T) {
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 1800)))
 	require.Equal(t, http.StatusOK, status, body)
@@ -244,7 +244,7 @@ func TestAStatisticsOnlyDocumentIsListedAsUnlinked(t *testing.T) {
 func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 7200)))
 	require.Equal(t, http.StatusOK, status, body)
 

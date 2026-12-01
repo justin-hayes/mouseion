@@ -1,0 +1,2 @@
+DROP TABLE public.source_content_revision_document_digests;
+DROP FUNCTION public.reject_source_content_revision_document_digest_change();

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,7 +75,7 @@ func TestKoreaderKosyncGetAnswersEmptyForAPluginOnlyDocument(t *testing.T) {
 func TestKoreaderBatchLinksADocumentOneBookCarriesAutomatically(t *testing.T) {
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, "to_read"))
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
 	status, body := s.postAsAlice(t, pluginDocumentBatch)
 	require.Equal(t, http.StatusOK, status, body)

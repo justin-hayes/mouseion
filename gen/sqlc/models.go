@@ -1211,6 +1211,14 @@ type SourceContentRevision struct {
 	DocumentDigest   pgtype.Text
 }
 
+type SourceContentRevisionDocumentDigest struct {
+	OwnerID        string
+	RevisionID     string
+	DocumentDigest string
+	Origin         string
+	CreatedAt      time.Time
+}
+
 type SourceMaterial struct {
 	ID                       string
 	OwnerID                  string
