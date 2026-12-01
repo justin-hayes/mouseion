@@ -25,7 +25,20 @@ templ BookLookups(view bookLookupsView) {
 						if lookup.Resolution.Resolved {
 							<span data-lookup-context data-lookup-sentence>{ lookup.Resolution.Sentence.Before }<strong>{ lookup.Resolution.Sentence.Surface }</strong>{ lookup.Resolution.Sentence.After }</span>
 							<br/>
-							if lookup.Resolution.Identity != nil {
+							if len(lookup.Resolution.Words) > 0 {
+								<span data-lookup-multiword>
+									Words:
+									for _, word := range lookup.Resolution.Words {
+										<span data-lookup-multiword-word>
+											if word.Identity != nil {
+												<a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*word.Identity)) }>{ word.Surface }</a>
+											} else {
+												{ word.Surface }
+											}
+										</span>
+									}
+								</span>
+							} else if lookup.Resolution.Identity != nil {
 								<span data-lookup-resolved-word>Word: <a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a></span>
 							} else {
 								<span data-lookup-no-word>no word</span>

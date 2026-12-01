@@ -208,11 +208,16 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
        COALESCE(r.span_start, 0)::bigint AS span_start,
        COALESCE(r.span_end, 0)::bigint AS span_end,
        COALESCE(r.unit_id, '')::text AS unit_id,
+       COALESCE(r.analysis_run_id::text, '')::text AS analysis_run_id,
+       COALESCE(cai.corpus_id::text, '')::text AS corpus_id,
+       COALESCE(r.sentence_ordinal, 0)::bigint AS sentence_ordinal,
        (t.owner_id IS NOT NULL)::boolean AS has_occurrence,
        COALESCE(s.sentence_text, '')::text AS sentence_text,
        COALESCE(s.start_offset, 0)::bigint AS sentence_start,
        COALESCE(t.start_offset, 0)::bigint AS token_start,
        COALESCE(t.end_offset, 0)::bigint AS token_end,
+       COALESCE(m.first_word_ordinal, -1)::bigint AS multiword_first_word,
+       COALESCE(m.last_word_ordinal, -1)::bigint AS multiword_last_word,
        COALESCE(t.language, '')::text AS language,
        COALESCE(t.canonical_lemma, '')::text AS canonical_lemma,
        COALESCE(t.upos, '')::text AS upos,
@@ -232,6 +237,9 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
    AND s.corpus_id = cai.corpus_id AND s.sentence_ordinal = r.sentence_ordinal
   LEFT JOIN corpus_tokens t ON t.owner_id = l.owner_id AND t.analysis_run_id = r.analysis_run_id
    AND t.corpus_id = cai.corpus_id AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
+  LEFT JOIN corpus_multiword_tokens m ON m.owner_id = l.owner_id AND m.analysis_run_id = r.analysis_run_id
+   AND m.corpus_id = cai.corpus_id AND m.sentence_ordinal = r.sentence_ordinal
+   AND r.token_ordinal BETWEEN m.first_word_ordinal AND m.last_word_ordinal
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
    AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
    AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
@@ -264,11 +272,16 @@ type ListBookLookupsRow struct {
 	SpanStart            int64
 	SpanEnd              int64
 	UnitID               string
+	AnalysisRunID        string
+	CorpusID             string
+	SentenceOrdinal      int64
 	HasOccurrence        bool
 	SentenceText         string
 	SentenceStart        int64
 	TokenStart           int64
 	TokenEnd             int64
+	MultiwordFirstWord   int64
+	MultiwordLastWord    int64
 	Language             string
 	CanonicalLemma       string
 	Upos                 string
@@ -316,11 +329,16 @@ func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams
 			&i.SpanStart,
 			&i.SpanEnd,
 			&i.UnitID,
+			&i.AnalysisRunID,
+			&i.CorpusID,
+			&i.SentenceOrdinal,
 			&i.HasOccurrence,
 			&i.SentenceText,
 			&i.SentenceStart,
 			&i.TokenStart,
 			&i.TokenEnd,
+			&i.MultiwordFirstWord,
+			&i.MultiwordLastWord,
 			&i.Language,
 			&i.CanonicalLemma,
 			&i.Upos,
@@ -504,6 +522,100 @@ func (q *Queries) ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBook
 			&i.Pending,
 			&i.Latest,
 			&i.AnalysisRun,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLookupMultiwordWords = `-- name: ListLookupMultiwordWords :many
+SELECT t.token_ordinal::bigint AS token_ordinal,
+       t.surface::text AS surface,
+       t.start_offset::bigint AS token_start,
+       t.end_offset::bigint AS token_end,
+       t.language::text AS language,
+       t.canonical_lemma::text AS canonical_lemma,
+       t.upos::text AS upos,
+       t.dependency::text AS dependency,
+       t.lexical_discriminator::text AS lexical_discriminator,
+       COALESCE(t.headword, '')::text AS headword,
+       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
+       COALESCE(c.excluded, false)::boolean AS excluded
+  FROM corpus_tokens t
+  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = t.owner_id AND c.book_id = $1::uuid
+   AND c.corpus_id = t.corpus_id AND c.analysis_run_id = t.analysis_run_id
+   AND c.source_document_id = $2::text AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+ WHERE t.owner_id = $3::uuid AND t.analysis_run_id = $4::uuid
+   AND t.corpus_id = $5::uuid AND t.sentence_ordinal = $6::bigint
+   AND t.token_ordinal BETWEEN $7::bigint AND $8::bigint
+ ORDER BY t.token_ordinal
+`
+
+type ListLookupMultiwordWordsParams struct {
+	Book            string
+	Unit            string
+	Owner           string
+	AnalysisRun     string
+	Corpus          string
+	SentenceOrdinal int64
+	FirstWord       int64
+	LastWord        int64
+}
+
+type ListLookupMultiwordWordsRow struct {
+	TokenOrdinal         int64
+	Surface              string
+	TokenStart           int64
+	TokenEnd             int64
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	Dependency           string
+	LexicalDiscriminator string
+	Headword             string
+	CorrectedLemma       string
+	Excluded             bool
+}
+
+// The words of one Multiword token a Lookup resolved to, in order, with the
+// analyzer's facts and any learner decision on each, so the caller applies
+// confirmed corrections and exclusions as it does for a single word.
+func (q *Queries) ListLookupMultiwordWords(ctx context.Context, arg ListLookupMultiwordWordsParams) ([]ListLookupMultiwordWordsRow, error) {
+	rows, err := q.db.Query(ctx, listLookupMultiwordWords,
+		arg.Book,
+		arg.Unit,
+		arg.Owner,
+		arg.AnalysisRun,
+		arg.Corpus,
+		arg.SentenceOrdinal,
+		arg.FirstWord,
+		arg.LastWord,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLookupMultiwordWordsRow{}
+	for rows.Next() {
+		var i ListLookupMultiwordWordsRow
+		if err := rows.Scan(
+			&i.TokenOrdinal,
+			&i.Surface,
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.Dependency,
+			&i.LexicalDiscriminator,
+			&i.Headword,
+			&i.CorrectedLemma,
+			&i.Excluded,
 		); err != nil {
 			return nil, err
 		}
