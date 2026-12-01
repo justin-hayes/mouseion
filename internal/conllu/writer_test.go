@@ -63,6 +63,23 @@ func TestLicenceNoticeFollowsTheImportedAnalysis(t *testing.T) {
 	}
 }
 
+func TestNativeTagFillsXPOSAndNamesItsTagset(t *testing.T) {
+	text := write(t, domain.AnalysisExportHeader{Language: "de", SyntaxState: "ud", NativeTagScheme: "stts"}, domain.AnalysisExportToken{NativeTag: "NN", Dependency: "root"})
+	first := testutil.ParseCoNLLU(t, text).Sentences[0]
+	tagset, ok := first.Comment("tagset")
+	require.True(t, ok, "the header names the tagset")
+	require.Equal(t, "stts", tagset)
+	require.Equal(t, "NN", first.Words()[0].XPOS)
+}
+
+func TestNoNativeTagSchemeWritesUnderscoreXPOSAndNoTagset(t *testing.T) {
+	text := write(t, domain.AnalysisExportHeader{Language: "fr", SyntaxState: "ud"}, domain.AnalysisExportToken{NativeTag: "NN", Dependency: "root"})
+	first := testutil.ParseCoNLLU(t, text).Sentences[0]
+	_, ok := first.Comment("tagset")
+	require.False(t, ok, "a run with no scheme names no tagset")
+	require.Equal(t, "_", first.Words()[0].XPOS, "a run with no scheme writes _ for XPOS, never a bare tag")
+}
+
 func writeSentence(t *testing.T, header domain.AnalysisExportHeader, sentence domain.AnalysisExportSentence) string {
 	t.Helper()
 	var out strings.Builder

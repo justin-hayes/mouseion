@@ -6,6 +6,7 @@
 SELECT cai.corpus_id::text AS corpus_id, cai.analysis_run_id::text AS analysis_run_id,
        source.language,
        r.analyzer_name, r.analyzer_version, r.config_identity, r.syntax_state,
+       COALESCE(r.native_tag_scheme, '')::text AS native_tag_scheme,
        COALESCE(a.normalization_profile, '')::text AS normalization_profile,
        COALESCE(a.normalization_version, '')::text AS normalization_version
 FROM current_analysis_identity cai

@@ -40,6 +40,13 @@ type analyzedBook struct {
 // Book. analyze builds the analyzer's result for the unit.
 func analyzeBook(t *testing.T, s *lookupsSetup, suffix, language, title, text string, analyze func(unitID string, req analyzer.AnalyzeRequest) analyzer.Result) analyzedBook {
 	t.Helper()
+	return analyzeBookWithCapabilities(t, s, suffix, language, title, text, analyze, analyzertest.ReadyDepparseCapabilityProvider())
+}
+
+// analyzeBookWithCapabilities is analyzeBook for a language the standard test
+// provider does not report ready.
+func analyzeBookWithCapabilities(t *testing.T, s *lookupsSetup, suffix, language, title, text string, analyze func(unitID string, req analyzer.AnalyzeRequest) analyzer.Result, capabilities analyzer.CapabilityProvider) analyzedBook {
+	t.Helper()
 	ctx := t.Context()
 	unitID := domain.EPUBUnitID(0, suffix)
 	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
@@ -59,7 +66,7 @@ func analyzeBook(t *testing.T, s *lookupsSetup, suffix, language, title, text st
 		return analyze(unitID, req), nil
 	}}
 	pool := s.store.Pool()
-	client, err := analysis.NewClient(pool, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := analysis.NewClient(pool, fake, capabilities)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

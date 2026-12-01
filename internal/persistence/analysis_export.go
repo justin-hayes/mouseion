@@ -22,7 +22,7 @@ import (
 // the Book's whole analysis in memory.
 const exportTokensQuery = /* #nosec G101 -- SQL text, not a credential */ `
 SELECT s.unit_id, s.sentence_ordinal, s.sentence_text, s.start_offset, s.end_offset,
-       t.token_ordinal, t.surface, t.raw_lemma, t.canonical_lemma, t.upos, t.morphology,
+       t.token_ordinal, t.surface, t.raw_lemma, t.canonical_lemma, t.upos, COALESCE(t.native_tag, ''), t.morphology,
        t.dependency, t.head, COALESCE(t.head_unprinted_node, ''), t.start_offset, t.end_offset,
        t.headword, t.lexical_discriminator,
        COALESCE(d.canonical_lemma, ''), COALESCE(d.excluded, false),
@@ -69,6 +69,7 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 		Language: header.Language, AnalyzerName: header.AnalyzerName, AnalyzerVersion: header.AnalyzerVersion,
 		ConfigIdentity: header.ConfigIdentity, NormalizationProfile: header.NormalizationProfile,
 		NormalizationVersion: header.NormalizationVersion, SyntaxState: header.SyntaxState,
+		NativeTagScheme: header.NativeTagScheme,
 	}); err != nil {
 		return err
 	}
@@ -103,7 +104,7 @@ func scanExportRow(rows pgx.Rows) (domain.AnalysisExportSentence, domain.Analysi
 	var morphology []byte
 	var hasMultiwordToken bool
 	if err := rows.Scan(&sentence.UnitID, &sentence.Ordinal, &sentence.Text, &sentence.StartOffset, &sentence.EndOffset,
-		&token.Ordinal, &token.Surface, &token.RawLemma, &token.CanonicalLemma, &token.UPOS, &morphology,
+		&token.Ordinal, &token.Surface, &token.RawLemma, &token.CanonicalLemma, &token.UPOS, &token.NativeTag, &morphology,
 		&token.Dependency, &token.Head, &token.HeadUnprintedNode, &token.StartOffset, &token.EndOffset,
 		&token.Headword, &token.LexicalDiscriminator,
 		&token.CorrectedLemma, &token.Excluded,
