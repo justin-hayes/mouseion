@@ -436,10 +436,23 @@ function Mouseion:recordReadSpan(action)
     end
 end
 
+--- Whether the reader is showing a paged screen: ReaderPaging for a fixed-layout
+--- document, or ReaderRolling in its page view mode for a reflowable one. Scroll
+--- mode is not recorded yet.
+local function paged(ui)
+    if ui.paging then
+        return true
+    end
+    local view = ui.rolling and ui.rolling.view
+    return view ~= nil and view.view_mode == "page"
+end
+
 --- The page changed or was redrawn: the recorder keeps one span for the screen.
 --- It does not consume the event.
 function Mouseion:onPageUpdate()
-    self:recordReadSpan("pageChanged")
+    if paged(self.ui) then
+        self:recordReadSpan("pageChanged")
+    end
 end
 
 --- KOReader's dictionary lookup. It only appends to the persisted queue and
@@ -752,7 +765,9 @@ end
 --- The device woke up: the open Read span starts again, and what is waiting is
 --- sent once the reader is idle.
 function Mouseion:onResume()
-    self:recordReadSpan("resume")
+    if paged(self.ui) then
+        self:recordReadSpan("resume")
+    end
     self:scheduleFlush()
 end
 
@@ -820,7 +835,9 @@ function Mouseion:onReaderReady()
         -- Highlights are new.
         self.highlights_loaded = true
         self:queueHighlights()
-        self:recordReadSpan("pageChanged")
+        if paged(self.ui) then
+            self:recordReadSpan("pageChanged")
+        end
         self:checkForUpdate()
     end)
 end

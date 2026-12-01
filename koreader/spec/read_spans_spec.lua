@@ -257,6 +257,34 @@ describe("recording Read spans", function()
         end)
     end)
 
+    describe("view modes", function()
+        it("records in a reflowable document's page mode", function()
+            local ui = reader()
+            ui.paging = nil
+            ui.rolling = { view = { view_mode = "page" } }
+            install(ui)
+            ui.show(P1 .. ".0", P1 .. ".120")
+            plugin:onPageUpdate(1)
+            clock = clock + 10
+            plugin:onCloseDocument()
+
+            assert.equals(1, plugin.queue:count())
+        end)
+
+        it("records no span in scroll mode", function()
+            local ui = reader()
+            ui.paging = nil
+            ui.rolling = { view = { view_mode = "scroll" } }
+            install(ui)
+            ui.show(P1 .. ".0", P1 .. ".120")
+            plugin:onPageUpdate(1)
+            clock = clock + 10
+            plugin:onCloseDocument()
+
+            assert.equals(0, plugin.queue:count())
+        end)
+    end)
+
     describe("the queue", function()
         it("survives a restart", function()
             install(reader())
