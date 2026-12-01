@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
@@ -638,6 +639,21 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 		h.owner.ID, revisionID).Scan(&legacy))
 	assert.Equal(t, download.PartialMD5Of(h.epub), legacy, "the single Document digest column is untouched")
 
+	device, err := h.store.CreateDevice(ctx, h.owner.ID, "Palma", "palma-join", "hash")
+	require.NoError(t, err)
+	_, err = h.store.Pool().Exec(ctx, `
+		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
+		VALUES ($1, $2, 'progress_sync', 0.2, now(), $3, $4, '/body/DocFragment[2]/body/p[1]/text().0')`,
+		h.owner.ID, h.bookID, device.ID, download.PartialMD5Of(variant))
+	require.NoError(t, err)
+	require.NoError(t, persistence.ResolveBookPositionAnchors(ctx, h.store.Pool(), h.owner.ID, h.bookID, time.Now(), epub.PlacePosition))
+	var anchored int
+	require.NoError(t, h.store.Pool().QueryRow(ctx,
+		`SELECT count(*) FROM reading_position_anchors anchor
+		   JOIN reading_position_reports report ON report.id = anchor.report_id
+		  WHERE report.owner_id = $1 AND report.book_id = $2`, h.owner.ID, h.bookID).Scan(&anchored))
+	assert.Equal(t, 1, anchored, "the Calibre copy's Document digest anchors progress after joining")
+
 	assert.Equal(t, offerBefore, h.structureOffer(t, before.Acquired.Source.ID), "a pending structure update offer is unaffected")
 	reading, err := h.store.GetCurrentReading(ctx, h.owner.ID, "de")
 	require.NoError(t, err)
@@ -738,38 +754,51 @@ func TestAPushedFileForAnUnpublishedBookIsPreparedAsToday(t *testing.T) {
 	assert.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
 }
 
-func TestAFilePushedWhileANewerAnalysisRunsIsPreparedAsToday(t *testing.T) {
-	h := newLibraryHarness(t, true)
-	ctx := context.Background()
-	worker := h.worker()
-	before := h.prepareAndPublish(t)
-	var jobID int64
-	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT COALESCE(MAX(river_job_id),0)+1000 FROM analysis_jobs`).Scan(&jobID))
-	var runID string
-	require.NoError(t, h.store.Pool().QueryRow(ctx, `
-		INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,
-			analyzer_name, analyzer_version, config_identity, state)
-		VALUES ($1, $2, $3, $4, 'test', '1', 'newer-run', 'running')
-		RETURNING id::text`,
-		h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentRevisionID, before.Acquired.Source.ContentSnapshotID).Scan(&runID))
-	_, err := h.store.Pool().Exec(ctx, `
-		INSERT INTO analysis_jobs(river_job_id, owner_id, source_material_id, content_hash, display_number, analysis_run_id)
-		VALUES ($1, $2, $3, $4, 1, $5)`,
-		jobID, h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentHash, runID)
-	require.NoError(t, err)
-	reloaded, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
-	require.NoError(t, err)
-	require.Equal(t, domain.RunRunning, reloaded.Acquired.Signals.LatestRun)
+func TestAFilePushedWhileANewerRunIsNotCompletedIsPreparedAsToday(t *testing.T) {
+	tests := []struct {
+		state string
+		want  domain.LatestRunSignal
+	}{
+		{state: "queued", want: domain.RunQueued},
+		{state: "running", want: domain.RunRunning},
+		{state: "failed", want: domain.RunFailed},
+		{state: "cancelled", want: domain.RunCancelled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.state, func(t *testing.T) {
+			h := newLibraryHarness(t, true)
+			ctx := context.Background()
+			worker := h.worker()
+			before := h.prepareAndPublish(t)
+			var jobID int64
+			require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT COALESCE(MAX(river_job_id),0)+1000 FROM analysis_jobs`).Scan(&jobID))
+			var runID string
+			require.NoError(t, h.store.Pool().QueryRow(ctx, `
+				INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,
+					analyzer_name, analyzer_version, config_identity, state)
+				VALUES ($1, $2, $3, $4, 'test', '1', 'newer-run', $5)
+				RETURNING id::text`,
+				h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentRevisionID, before.Acquired.Source.ContentSnapshotID, tt.state).Scan(&runID))
+			_, err := h.store.Pool().Exec(ctx, `
+				INSERT INTO analysis_jobs(river_job_id, owner_id, source_material_id, content_hash, display_number, analysis_run_id)
+				VALUES ($1, $2, $3, $4, 1, $5)`,
+				jobID, h.owner.ID, before.Acquired.Source.ID, before.Acquired.Source.ContentHash, runID)
+			require.NoError(t, err)
+			reloaded, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, reloaded.Acquired.Signals.LatestRun)
 
-	variantSHA := h.pushFile(t, h.metadataOnlyVariant(t))
-	require.NoError(t, h.work(worker))
+			variantSHA := h.pushFile(t, h.metadataOnlyVariant(t))
+			require.NoError(t, h.work(worker))
 
-	after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
-	require.NoError(t, err)
-	require.NotNil(t, after.Acquired)
-	assert.NotEqual(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID, "a newer run in flight is prepared as today")
-	assert.Equal(t, 2, h.analysis.calls)
-	assert.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+			after, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+			require.NoError(t, err)
+			require.NotNil(t, after.Acquired)
+			assert.NotEqual(t, before.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID, "a newer run that is not completed is prepared as today")
+			assert.Equal(t, 2, h.analysis.calls)
+			assert.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t))
+		})
+	}
 }
 
 func TestAnUnchangedFileJoinsWhenTheSnapshotPredatesTheExtractionContract(t *testing.T) {

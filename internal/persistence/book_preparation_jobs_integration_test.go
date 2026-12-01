@@ -565,10 +565,10 @@ func insertFailedAnalysisJob(t *testing.T, ctx context.Context, pool *pgxpool.Po
 
 // seedJoinedLibraryFile seeds the durable facts an Unchanged Library file join
 // leaves (ADR 0149): the Book's published analysis names its current content
-// revision, and its current Library file names that same revision. It returns
-// the Book, the revision and when the revision was created, so a test can place
-// the acquisition job before or after it.
-func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationFailureFixture, title string) (bookID string, revisionCreatedAt time.Time) {
+// revision, its current Library file names that same revision, and the file
+// became current at becameCurrentAt. It returns the Book and when the revision
+// was created, so a test can place the acquisition job around both times.
+func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationFailureFixture, title string, becameCurrentAt time.Time) (bookID string, revisionCreatedAt time.Time) {
 	t.Helper()
 	book, err := f.store.CreateBook(ctx, domain.Book{
 		OwnerID: f.owner, Title: title,
@@ -615,28 +615,33 @@ func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationF
 	library, err := f.store.CreateCalibreLibrary(ctx, f.owner, "Shelf "+title, "shelf-"+book.ID, "keyhash")
 	require.NoError(t, err)
 	_, err = f.pool.Exec(ctx, `
-		INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id)
-		VALUES ($1, $2, 'current', $3, $4, 10, $5, $6)`,
-		f.owner, book.ID, strings.Repeat("a", 64), strings.Repeat("b", 32), library.ID, source.ContentRevisionID)
+		INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id, became_current_at)
+		VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, $7)`,
+		f.owner, book.ID, strings.Repeat("a", 64), strings.Repeat("b", 32), library.ID, source.ContentRevisionID, becameCurrentAt)
 	require.NoError(t, err)
 	return book.ID, revisionCreatedAt
 }
 
 // TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile derives the
 // acquisition result line from the join's durable facts: a completed
-// preparation whose current Library file names a revision that existed before it
-// reports the unchanged text, and every other preparation reports nothing.
+// preparation whose current Library file named a revision that existed before it
+// and became current while it ran reports the unchanged text; every other
+// preparation reports nothing.
 func TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile(t *testing.T) {
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 
-	joinedBook, joinedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Joined book")
+	joinedBook, joinedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Joined book", time.Now().UTC().Add(2*time.Minute))
+	joinedJobAt := joinedRevisionAt.Add(time.Minute)
 	joinedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, joinedBook,
-		nil, "completed", joinedRevisionAt.Add(time.Minute))
-	importedBook, importedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Imported book")
+		nil, "completed", joinedJobAt)
+	importedBook, importedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Imported book", time.Now().UTC())
 	importedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, importedBook,
 		nil, "completed", importedRevisionAt.Add(-time.Hour))
-	runningBook, runningRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Running book")
+	skippedBook, skippedRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Skipped book", time.Now().UTC())
+	skippedJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, skippedBook,
+		nil, "completed", skippedRevisionAt.Add(time.Minute))
+	runningBook, runningRevisionAt := seedJoinedLibraryFile(t, ctx, f, "Running book", time.Now().UTC())
 	runningJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, runningBook,
 		nil, "running", runningRevisionAt.Add(time.Minute))
 
@@ -647,9 +652,11 @@ func TestListBookPreparationJobsReportsAJoinedUnchangedLibraryFile(t *testing.T)
 		byJob[job.JobID] = job
 	}
 	assert.True(t, byJob[joinedJobID].TextUnchanged,
-		"the joined file's revision existed before the completed preparation")
+		"the joined file's revision existed before the completed preparation and became current during it")
 	assert.False(t, byJob[importedJobID].TextUnchanged,
 		"the preparation created the revision its file names")
+	assert.False(t, byJob[skippedJobID].TextUnchanged,
+		"a preparation that promoted nothing reports no result")
 	assert.False(t, byJob[runningJobID].TextUnchanged,
 		"a preparation that has not completed reports no result")
 }

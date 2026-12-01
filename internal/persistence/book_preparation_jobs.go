@@ -356,10 +356,11 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 // attachTextUnchanged reports, on an acquisition row that completed, that its
 // file was an Unchanged Library file and the published analysis stayed (ADR
 // 0149). A join leaves the Book's current Library file naming a revision that
-// existed before the job ran, and the published analysis naming that same
-// revision; a preparation that imported new bytes names a revision the job
-// created, so it reports nothing. The flag is evidence read at page time, not
-// stored on the job.
+// existed before the job ran and becoming current while that job ran, with the
+// published analysis naming the same revision. A preparation that imported new
+// bytes names a revision the job created, and one that prepared nothing
+// promoted nothing, so neither reports a result. The flag is evidence read at
+// page time, not stored on the job.
 func (s *PostgresStore) attachTextUnchanged(ctx context.Context, owner string, jobs []domain.BookPreparationJob) error {
 	rows, err := s.pool.Query(ctx, `
 		SELECT job.id
@@ -372,7 +373,8 @@ func (s *PostgresStore) attachTextUnchanged(ctx context.Context, owner string, j
 		                                       AND published.content_revision_id = revision.revision_id
 		WHERE job.kind = 'epub_acquisition' AND job.args->>'owner_id' = $1::text
 		  AND job.state = 'completed'
-		  AND revision.created_at < job.created_at`, owner)
+		  AND revision.created_at < job.created_at
+		  AND COALESCE(file.became_current_at, file.received_at) >= job.created_at`, owner)
 	if err != nil {
 		return fmt.Errorf("list unchanged Library files: %w", err)
 	}
