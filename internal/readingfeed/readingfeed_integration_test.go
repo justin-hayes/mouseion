@@ -322,7 +322,8 @@ func TestRootPagesAcrossMoreThanFiftyBooks(t *testing.T) {
 	assert.Len(t, first.Entries, 50)
 	assert.Equal(t, "/opds?page=2", first.link("next"))
 	second := f.feed("/opds?page=2")
-	assert.Len(t, second.Entries, 1)
+	require.Len(t, second.Entries, 1)
+	assert.Equal(t, "Book 00", second.Entries[0].Title, "the earliest join is last")
 	assert.Equal(t, "/opds", second.link("previous"))
 	assert.Empty(t, second.link("next"))
 	assert.Equal(t, http.StatusNotFound, f.as("/opds?page=3").Code)
@@ -569,4 +570,20 @@ func TestReadBooksListAndServeTheirPushedCover(t *testing.T) {
 	w := f.as("/opds/books/" + id + "/cover")
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, []byte("cover bytes"), w.Body.Bytes())
+}
+
+func TestRootOrderIsUnchangedWhenABookIsFinished(t *testing.T) {
+	f := newFixture(t)
+	older, _ := f.seed(f.owner, bookSpec{title: "Older", language: "de", disposition: "to_read", file: "current"})
+	f.seed(f.owner, bookSpec{title: "Newer", language: "de", disposition: "to_read", file: "current"})
+	titles := func() []string {
+		var out []string
+		for _, e := range f.feed("/opds").Entries {
+			out = append(out, e.Title)
+		}
+		return out
+	}
+	require.Equal(t, []string{"Newer", "Older"}, titles())
+	f.finished(f.owner, older, "de")
+	assert.Equal(t, []string{"Newer", "Older"}, titles())
 }

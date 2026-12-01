@@ -128,9 +128,7 @@ func (h *Handler) acquisition(w http.ResponseWriter, r *http.Request, slug, titl
 		id += ":" + slug
 	}
 	feed := newFeed(id, title, newest(books, h.now()), acquisitionKind, pageHref(path, page))
-	if path != rootPath { // the root is the top of the feed
-		feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
-	}
+	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
 	if page > 1 {
 		feed.Links = append(feed.Links, link{Rel: "previous", Href: pageHref(path, page-1), Type: acquisitionType})
 	}
