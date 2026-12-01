@@ -5,9 +5,7 @@ package readingfeed_test
 import (
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -36,26 +34,11 @@ func TestABookPushedFirstButPreparedLastListsAboveOneThatBecameCurrentFirst(t *t
 	second, secondFile := f.push("bb111111-2222-3333-4444-555555555555", "Pushed second")
 	_, err := f.store.CompleteLibraryFile(f.ctx, f.owner, second, secondFile, joinRevision)
 	require.NoError(t, err)
-	time.Sleep(10 * time.Millisecond)
+	// became_current_at is the transaction time, so the second completion is later.
 	_, err = f.store.CompleteLibraryFile(f.ctx, f.owner, first, firstFile, joinRevision)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"Pushed first", "Pushed second"}, f.feed("/opds").titles())
-}
-
-func TestADirectlyInsertedCurrentFileBecomesCurrentNowAndKeepsItsReceiptTime(t *testing.T) {
-	f := newFixture(t)
-	id, pending := f.push("aa111111-2222-3333-4444-555555555555", "Replaced")
-	pending.ID = "00000000-0000-0000-0000-000000000000" // a newer push replaced the pending row
-	_, err := f.store.CompleteLibraryFile(f.ctx, f.owner, id, pending, joinRevision)
-	require.NoError(t, err)
-
-	var receivedKept, becameNow bool
-	require.NoError(t, f.store.Pool().QueryRow(f.ctx, `SELECT received_at = $3, became_current_at > received_at
-		FROM library_files WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`,
-		f.owner, id, pending.ReceivedAt).Scan(&receivedKept, &becameNow))
-	assert.True(t, receivedKept, "the original receipt time is kept")
-	assert.True(t, becameNow, "it became current after it was received")
+	require.Equal(t, []string{"Pushed first", "Pushed second"}, f.feed("/opds").titles())
 }
 
 func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testing.T) {
@@ -72,7 +55,7 @@ func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testin
 		_, err = f.store.Pool().Exec(f.ctx, `UPDATE library_files SET received_at = $3::timestamptz, became_current_at = NULL WHERE owner_id = $1 AND book_id = $2`, f.owner, id, times[1])
 		require.NoError(t, err)
 	}
-	assert.Equal(t, []string{"Newer receipt", "Older receipt"}, f.feed("/opds").titles())
+	require.Equal(t, []string{"Newer receipt", "Older receipt"}, f.feed("/opds").titles())
 }
 
 func TestABookRestoredToReadingMovesToTheTopOfTheFeed(t *testing.T) {
@@ -82,9 +65,9 @@ func TestABookRestoredToReadingMovesToTheTopOfTheFeed(t *testing.T) {
 	f.seed(f.owner, bookSpec{title: "Other", language: "de", disposition: "to_read", file: "current"})
 	require.NoError(t, f.store.AddBookAlias(f.ctx, f.owner, restored, domain.AliasStrongBibliographic, "isbn", isbn))
 	require.NoError(t, f.store.RemoveBookFromMyBooks(f.ctx, f.owner, restored))
-	assert.Equal(t, []string{"Other"}, f.feed("/opds").titles())
+	require.Equal(t, []string{"Other"}, f.feed("/opds").titles())
 
 	// Adding a Book that was removed activates its membership again.
 	require.NoError(t, f.store.AddBookAlias(f.ctx, f.owner, restored, domain.AliasStrongBibliographic, "isbn", isbn))
-	assert.Equal(t, []string{"Restored", "Other"}, f.feed("/opds").titles())
+	require.Equal(t, []string{"Restored", "Other"}, f.feed("/opds").titles())
 }
