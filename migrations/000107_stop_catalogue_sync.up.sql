@@ -4,7 +4,9 @@
 -- Data-only: no schema changes. The Catalog sync worker (`catalogue_sync`) and
 -- the Catalog entry cover worker (`catalog_entry_cover`) are retired in the
 -- same deploy, so a job still queued would fail as an unregistered kind until
--- River discarded it. Nothing enqueues either kind any more.
+-- River discarded it. Nothing enqueues either kind any more. A running job is
+-- removed too: no worker for the kind remains after the deploy, so a rescued
+-- running job would only be retried and fail.
 --
 -- Ownership: the release operator, through the normal migration Up. Only
 -- non-final states are removed ("queued": available, pending, retryable,
@@ -15,6 +17,14 @@
 -- still need removing, so a rerun changes nothing and a retry after a failure
 -- is safe. A final check raises, and so rolls the file back, if any live job
 -- of either kind remains.
+--
+-- Failure detection and recovery: golang-migrate marks the version dirty when
+-- the file fails (for example the final check raising because a job was
+-- enqueued during the run) and refuses to start until it is cleared. The
+-- operator reads the error in the server log, stops any process still
+-- enqueuing either kind, forces the version back to 106 (migrate force 106),
+-- and restarts so this migration runs again; the rerun is safe because it only
+-- matches rows that still need removing.
 --
 -- Rollback: nothing is restored; the discarded jobs cannot run without their
 -- workers. Periodic sync schedules were in-memory and are not persisted.

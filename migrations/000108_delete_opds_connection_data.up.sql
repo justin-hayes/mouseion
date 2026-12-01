@@ -4,14 +4,18 @@
 -- the catalog_entry alias type stay until a follow-up drops them.
 --
 -- What it does, in this order, in one transaction:
---   1. Converts every preparation failure that names a connection into the
---      entry-stage failure a Book gets when no Library file can be pushed for it
---      (stage 'entry', code 'catalog_entry_missing', no connection and no entry
---      identifier), which the app presents as "push the book from Calibre".
---      This runs first because deleting a connection cascades to the failure
---      rows that name it; converting them keeps them. failed_at is kept. A
---      Book with push provenance converts too: a pushed Book's entry failure
---      can only be stale, and a later acquisition clears it.
+--   1. Settles every preparation failure that names a connection. A Book with
+--      no push provenance (no book_push_provenance row) has its failure
+--      converted into the entry-stage failure a Book gets when no Library file
+--      can be pushed for it (stage 'entry', code 'catalog_entry_missing', no
+--      connection and no entry identifier), which the app presents as "push
+--      the book from Calibre"; failed_at is kept. A pushed Book already has its
+--      file, so push guidance would be wrong for it (ticket #3014: a pushed
+--      Book's preparation failures are unchanged) and the connection-named
+--      failure can only be stale: it is deleted, and the Book's own
+--      preparation then reports its real state. Both run first because
+--      deleting a connection would cascade to, and so silently delete, every
+--      failure row that names it.
 --   2. Deletes the Catalog entry covers no Book selects. A cover a Book selects
 --      stays: book_covers references catalog_entry_covers with no ON DELETE
 --      clause, and the Book keeps showing it. catalog_entry_covers has no
@@ -37,8 +41,8 @@
 -- ever needs a catalog again would enter it afresh; nothing uses one after this.
 --
 -- Ownership: the release operator, through the normal startup migration pass.
--- Expected impact: one UPDATE over the few book_preparation_failures rows that
--- name a connection, one DELETE over the unselected catalog_entry_covers rows,
+-- Expected impact: one UPDATE and one DELETE over the few
+-- book_preparation_failures rows that name a connection, one DELETE over the unselected catalog_entry_covers rows,
 -- and a cascading DELETE over opds_connections, catalogue_entries,
 -- catalogue_sync_status and catalog_entry aliases. Row locks only.
 --
@@ -51,11 +55,12 @@
 --
 -- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
 -- down migration restores nothing; deleted connections, credentials, the
--- Catalog index and converted failures cannot be recovered except from a backup
+-- Catalog index and converted or deleted failures cannot be recovered except from a backup
 -- taken before the release.
 DO $$
 DECLARE
     converted_failures bigint;
+    deleted_failures bigint;
     deleted_covers bigint;
     deleted_connections bigint;
     deleted_entries bigint;
@@ -71,6 +76,12 @@ BEGIN
     SELECT count(*) INTO deleted_statuses FROM public.catalogue_sync_status;
     SELECT count(*) INTO deleted_aliases FROM public.book_aliases WHERE alias_type = 'catalog_entry';
     SELECT count(*) INTO deleted_connections FROM public.opds_connections;
+
+    DELETE FROM public.book_preparation_failures f
+     WHERE f.connection_id IS NOT NULL
+       AND EXISTS (SELECT 1 FROM public.book_push_provenance p
+                    WHERE p.owner_id = f.owner_id AND p.book_id = f.book_id);
+    GET DIAGNOSTICS deleted_failures = ROW_COUNT;
 
     UPDATE public.book_preparation_failures
        SET stage = 'entry',
@@ -126,7 +137,7 @@ BEGIN
         RAISE EXCEPTION 'migration 108: calibre_book aliases changed from % to %', calibre_before, remaining;
     END IF;
 
-    RAISE NOTICE 'migration 108: % connections, % Catalog index entries, % sync statuses and % catalog-entry aliases deleted; % preparation failures converted to the push-from-Calibre failure; % unselected entry covers deleted',
-        deleted_connections, deleted_entries, deleted_statuses, deleted_aliases, converted_failures, deleted_covers;
+    RAISE NOTICE 'migration 108: % connections, % Catalog index entries, % sync statuses and % catalog-entry aliases deleted; % preparation failures converted to the push-from-Calibre failure; % stale failures of pushed Books deleted; % unselected entry covers deleted',
+        deleted_connections, deleted_entries, deleted_statuses, deleted_aliases, converted_failures, deleted_failures, deleted_covers;
 END
 $$;
