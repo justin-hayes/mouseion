@@ -182,6 +182,7 @@ func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence, syntax string) {
 			first, _ := strconv.Atoi(match[1]) //nolint:errcheck // the pattern admits digits only
 			last, _ := strconv.Atoi(match[2])  //nolint:errcheck // the pattern admits digits only
 			require.Equal(t, words+1, first, "a range line precedes its first word: %s", line.ID)
+			require.Greater(t, first, rangeEnd, "a range does not overlap the one before it: %s", line.ID)
 			require.Greater(t, last, first, "a range spans at least two words: %s", line.ID)
 			rangeEnd = last
 		case CoNLLUEmpty:
@@ -219,15 +220,22 @@ func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence, syntax string) {
 	}
 }
 
-// depsOrder is a DEPS head ID as a sortable number: 3.1 follows 3 and
-// precedes 4. The empty string, before any entry, sorts lowest.
-func depsOrder(id string) float64 {
-	if id == "" {
-		return -1
-	}
+// depsID is a DEPS head ID as the integer pair (word, empty index): 3.1 is
+// {3, 1}, follows 3 ({3, 0}) and precedes 4.
+type depsID struct{ word, empty int }
+
+func parseDepsID(id string) depsID {
 	word, empty, _ := strings.Cut(id, ".")
-	value, _ := strconv.ParseFloat(word+"."+strings.Repeat("0", 3-min(3, len(empty)))+empty, 64) //nolint:errcheck // the DEPS pattern admits digits only
-	return value
+	var parsed depsID
+	parsed.word, _ = strconv.Atoi(word) //nolint:errcheck // the DEPS pattern admits digits only
+	if empty != "" {
+		parsed.empty, _ = strconv.Atoi(empty) //nolint:errcheck // the DEPS pattern admits digits only
+	}
+	return parsed
+}
+
+func (a depsID) before(b depsID) bool {
+	return a.word < b.word || a.word == b.word && a.empty < b.empty
 }
 
 // checkCoNLLUDeps checks a line's DEPS: head:relation entries ascending by
@@ -237,13 +245,14 @@ func checkCoNLLUDeps(t *testing.T, line CoNLLULine, ids map[string]bool) {
 	if line.Deps == "_" {
 		return
 	}
-	previous := ""
+	var previous *depsID
 	for entry := range strings.SplitSeq(line.Deps, "|") {
 		match := conlluDepsEntry.FindStringSubmatch(entry)
 		require.NotNil(t, match, "%s: DEPS entry %q is head:relation", line.ID, entry)
 		require.True(t, ids[match[1]], "%s: DEPS head %s names a node of the sentence", line.ID, match[1])
 		require.NotEqual(t, line.ID, match[1], "%s is not its own DEPS head", line.ID)
-		require.Greater(t, depsOrder(match[1]), depsOrder(previous), "%s: DEPS entries ascend by head", line.ID)
-		previous = match[1]
+		head := parseDepsID(match[1])
+		require.True(t, previous == nil || previous.before(head), "%s: DEPS entries ascend by head", line.ID)
+		previous = &head
 	}
 }

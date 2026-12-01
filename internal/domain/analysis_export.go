@@ -1,5 +1,7 @@
 package domain
 
+import "errors"
+
 // AnalysisExportHeader identifies a Book's published analysis for its CoNLL-U
 // export: the analyzer, the Analysis pipeline identity and the syntax scheme.
 type AnalysisExportHeader struct {
@@ -14,7 +16,7 @@ type AnalysisExportHeader struct {
 }
 
 // AnalysisExportSentence is one sentence of the published analysis with its
-// printed tokens in token order. Offsets are source offsets within the Reading
+// printed tokens in token order. Offsets are source offsets within the readable
 // unit.
 type AnalysisExportSentence struct {
 	UnitID      string
@@ -68,8 +70,12 @@ type AnalysisExportToken struct {
 }
 
 // AnalysisExportSink receives a Book's published analysis: the header once,
-// then each sentence in Reading unit, sentence and token order.
+// then each sentence in readable unit, sentence and token order.
 type AnalysisExportSink interface {
 	Header(AnalysisExportHeader) error
 	Sentence(AnalysisExportSentence) error
 }
+
+// ErrAnalysisExportEmpty is returned, before the sink has seen anything, when
+// the published analysis has no printed tokens to export.
+var ErrAnalysisExportEmpty = errors.New("domain: published analysis has no tokens to export")

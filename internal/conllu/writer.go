@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/justin-hayes/mouseion/internal/ancientgreek"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -44,9 +46,10 @@ func (w *Writer) Header(h domain.AnalysisExportHeader) error {
 		comment("normalization", strings.TrimSpace(h.NormalizationProfile+" "+h.NormalizationVersion)),
 		comment("syntax", h.SyntaxState),
 	}
-	if notice := cardpolicy.For(h.Language).SourceNotice; notice != "" {
-		// Imported classical text and annotation stay under their share-alike
-		// notice wherever they are copied.
+	// Only an imported analysis carries the source's text and annotation, so
+	// only it keeps their share-alike notice; an NLP-service analysis of a
+	// classical Book is Mouseion's own output.
+	if notice := cardpolicy.For(h.Language).SourceNotice; notice != "" && h.AnalyzerName == ancientgreek.ImportAnalyzerName {
 		w.header = append(w.header, comment("notice", notice))
 	}
 	return nil
@@ -87,12 +90,9 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	return w.out.Flush()
 }
 
-// Close writes a header that no sentence carried, and flushes.
+// Close flushes. A header no sentence carried is dropped, so a file is never
+// a header alone.
 func (w *Writer) Close() error {
-	for _, line := range w.header {
-		w.line(line)
-	}
-	w.header = nil
 	return w.out.Flush()
 }
 
@@ -132,7 +132,8 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 	if token.LexicalDiscriminator != "" {
 		misc = append(misc, "LexicalDiscriminator="+field(token.LexicalDiscriminator))
 	}
-	// LEMMA stays the analyzer's raw lemma: a learner decision sits beside it.
+	// LEMMA is the analyzer's raw lemma, its primary alternative when it lists
+	// several; a learner decision sits beside it.
 	if token.CorrectedLemma != "" && !token.Excluded {
 		misc = append(misc, "EffectiveLemma="+field(token.CorrectedLemma))
 	}
@@ -140,7 +141,7 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 		misc = append(misc, "Excluded=Yes")
 	}
 	return []string{
-		strconv.Itoa(index + 1), field(token.Surface), field(token.RawLemma), field(token.UPOS), "_",
+		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), field(token.UPOS), "_",
 		feats(token.Morphology), headColumn, deprel, graph.wordDeps(token, index), strings.Join(misc, "|"),
 	}
 }

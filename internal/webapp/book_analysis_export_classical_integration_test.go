@@ -3,10 +3,10 @@
 package webapp
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,10 +14,11 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/classical"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -75,52 +76,45 @@ func TestNativeAGDTExportWritesTheEllipsisGraphInDEPS(t *testing.T) {
 	require.NotEmpty(t, document.Sentences)
 	first := document.Sentences[0]
 
-	syntax, _ := first.Comment("syntax")
-	assert.Equal(t, "native_agdt", syntax)
-	notice, ok := first.Comment("notice")
-	assert.True(t, ok)
-	assert.Equal(t, cardpolicy.GreekSourceNotice, notice)
-	language, _ := first.Comment("language")
-	assert.Equal(t, "grc", language)
+	t.Run("the header names the language, the AGDT scheme and the source notice", func(t *testing.T) {
+		got := map[string]string{}
+		for _, key := range []string{"syntax", "notice", "language"} {
+			got[key], _ = first.Comment(key)
+		}
+		require.Equal(t, map[string]string{"syntax": "native_agdt", "notice": cardpolicy.GreekSourceNotice, "language": "grc"}, got)
+	})
 
 	// The elliptical sentence: two unprinted nodes sit between the first and
 	// second printed words, in source order. A printed word whose head is an
 	// unprinted node takes the nearest printed ancestor (here none, so 0) as its
 	// basic HEAD and names the node in DEPS.
-	type row struct{ id, head, deprel, deps string }
-	var got []row
-	for _, line := range first.Lines {
-		head := "_"
-		if line.Head >= 0 {
-			head = strconv.Itoa(line.Head)
+	type row struct{ id, form, head, deprel, deps string }
+	rowsOf := func(sentence testutil.CoNLLUSentence) []row {
+		var rows []row
+		for _, line := range sentence.Lines {
+			head := "_"
+			if line.Head >= 0 {
+				head = strconv.Itoa(line.Head)
+			}
+			rows = append(rows, row{line.ID, line.Form, head, line.DepRel, line.Deps})
 		}
-		got = append(got, row{line.ID, head, line.DepRel, line.Deps})
+		return rows
 	}
-	assert.Equal(t, []row{
-		{"1", "0", "SBJ", "1.1:SBJ"},
-		{"1.1", "_", "_", "0:PRED"},
-		{"1.2", "_", "_", "1.1:OBJ"},
-		{"2", "0", "ATR", "1.2:ATR"},
-		{"3", "0", "AuxK", "1.1:AuxK"},
-	}, got)
-	words := first.Words()
-	require.Len(t, words, 3)
-	assert.Equal(t, "Κῦρος", words[0].Form)
-	assert.Equal(t, "ἄνδρας", words[1].Form)
-	for _, line := range first.Lines {
-		if line.Kind == testutil.CoNLLUEmpty {
-			assert.Equal(t, "_", line.Form)
-		}
-	}
-
-	// A sentence with no unprinted node keeps DEPS _ and its AGDT relations.
-	second := document.Sentences[1]
-	for _, word := range second.Words() {
-		assert.Equal(t, "_", word.Deps)
-	}
-	assert.Equal(t, "AuxK", second.Words()[0].DepRel)
-	assert.Equal(t, 0, second.Words()[0].Head)
-	assert.Equal(t, 1, second.Words()[1].Head)
+	t.Run("an elliptical sentence writes its unprinted nodes as empty nodes", func(t *testing.T) {
+		require.Equal(t, []row{
+			{"1", "Κῦρος", "0", "SBJ", "1.1:SBJ"},
+			{"1.1", "_", "_", "_", "0:PRED"},
+			{"1.2", "_", "_", "_", "1.1:OBJ"},
+			{"2", "ἄνδρας", "0", "ATR", "1.2:ATR"},
+			{"3", ";", "0", "AuxK", "1.1:AuxK"},
+		}, rowsOf(first))
+	})
+	t.Run("a sentence with no unprinted node keeps DEPS _ and its AGDT relations", func(t *testing.T) {
+		require.Equal(t, []row{
+			{"1", ",", "0", "AuxK", "_"},
+			{"2", "λέγει", "1", "PRED", "_"},
+		}, rowsOf(document.Sentences[1]))
+	})
 }
 
 func TestImportedExportCarriesHeadwordsAndLexicalDiscriminators(t *testing.T) {
@@ -128,20 +122,27 @@ func TestImportedExportCarriesHeadwordsAndLexicalDiscriminators(t *testing.T) {
 		file: "oga-src-book1.conllu", firstStart: "1.1.1", firstEnd: "1.1.2", firstWords: 4, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
 	})
 	document := testutil.ParseCoNLLU(t, body)
-	first := document.Sentences[0].Words()[0]
-	assert.Equal(t, "λέγει", first.Form)
-	assert.Equal(t, "λέγω1", first.Lemma, "LEMMA is the raw source lemma")
-	assert.Equal(t, "λέγω", first.Misc["Headword"])
-	assert.Equal(t, "morpheus:1", first.Misc["LexicalDiscriminator"])
-	// A lemma with no homograph number has a headword and no discriminator.
+	type row struct{ form, lemma, headword, discriminator string }
+	var got []row
 	for _, sentence := range document.Sentences {
 		for _, word := range sentence.Words() {
-			assert.NotEmpty(t, word.Misc["Headword"], word.Form)
-			if _, ok := word.Misc["LexicalDiscriminator"]; ok {
-				assert.True(t, strings.HasPrefix(word.Misc["LexicalDiscriminator"], "morpheus:"))
-			}
+			got = append(got, row{word.Form, word.Lemma, word.Misc["Headword"], word.Misc["LexicalDiscriminator"]})
 		}
 	}
+	// LEMMA is the raw source lemma, homograph number included; a lemma with
+	// no homograph number has a headword and no discriminator.
+	require.Equal(t, []row{
+		{"λέγει", "λέγω1", "λέγω", "morpheus:1"},
+		{"Κῦρος", "κῦρος", "κῦρος", ""},
+		{"·", "·", "·", ""},
+		{"καὶ", "καί", "καί", ""},
+		{"λέγουσι", "λέγω2", "λέγω", "morpheus:2"},
+		{";", ";", ";", ""},
+		{"λέγει", "λέγω", "λέγω", ""},
+		{"Κῦρος", "κῦρος", "κῦρος", ""},
+		{"λέλυκε", "λύω", "λύω", ""},
+		{"λύειν", "λύω", "λύω", ""},
+	}, got)
 }
 
 func TestAbsentSyntaxExportWritesNoHeadsOrRelations(t *testing.T) {
@@ -155,13 +156,68 @@ func TestAbsentSyntaxExportWritesNoHeadsOrRelations(t *testing.T) {
 	require.Equal(t, "absent", state)
 	document := testutil.ParseCoNLLU(t, body)
 	require.NotEmpty(t, document.Sentences)
-	syntax, _ := document.Sentences[0].Comment("syntax")
-	assert.Equal(t, "absent", syntax)
-	for _, sentence := range document.Sentences {
-		for _, line := range sentence.Lines {
-			assert.Equal(t, -1, line.Head)
-			assert.Equal(t, "_", line.DepRel)
-			assert.Equal(t, "_", line.Deps)
+	t.Run("the header names the absent scheme", func(t *testing.T) {
+		syntax, _ := document.Sentences[0].Comment("syntax")
+		require.Equal(t, "absent", syntax)
+	})
+	t.Run("no line carries a head, a relation or a graph", func(t *testing.T) {
+		type columns struct {
+			head   int
+			deprel string
+			deps   string
 		}
+		var got, want []columns
+		for _, sentence := range document.Sentences {
+			for _, line := range sentence.Lines {
+				got = append(got, columns{line.Head, line.DepRel, line.Deps})
+				want = append(want, columns{-1, "_", "_"})
+			}
+		}
+		require.Equal(t, want, got)
+	})
+}
+
+// TestLatinImportedExportCarriesTheLatinNoticeOnlyForAnImportedAnalysis seeds a
+// Latin Book's published run, first as the NLP service would write it and then
+// as the classical import does.
+func TestLatinImportedExportCarriesTheLatinNoticeOnlyForAnImportedAnalysis(t *testing.T) {
+	t.Setenv("MOUSEION_SECRET", "latin-export-integration-secret-0123456789")
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "store", store.Close)
+	learner := createAccount(t, ctx, store, "latin-export", "learner-password")
+	book, _, corpus := seedAnalyzedBookIn(t, ctx, store, "la", learner.ID, "gallia", "Gallia", []domain.LemmaOccurrence{{Language: "la", CanonicalLemma: "dico", UPOS: "VERB", OccurrenceCount: 1}})
+	var runID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, learner.ID, book.ID).Scan(&runID))
+	testutil.SeedCorpusSentence(t, ctx, store.Pool(), learner.ID, corpus.ID, "la", runID, domain.EPUBUnitID(0, "gallia"), 0, 0,
+		testutil.CorpusSentence("la", testutil.CorpusWord{Lemma: "dico", UPOS: "VERB", Occurrences: 1}))
+
+	authService := auth.New(store, time.Hour)
+	deps := storeDependencies(store)
+	deps.AnalysisExport = store
+	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, Capabilities: readyLatin(), SessionLifetime: time.Hour})
+	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
+	download := func() testutil.CoNLLUSentence {
+		response := getAs(t, h, "/books/"+book.ID+"/analysis.conllu", cookies)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		return testutil.ParseCoNLLU(t, response.Body.String()).Sentences[0]
 	}
+
+	t.Run("an NLP-service analysis carries no notice", func(t *testing.T) {
+		_, ok := download().Comment("notice")
+		require.False(t, ok)
+	})
+	t.Run("an imported analysis carries the Latin notice", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `UPDATE analysis_runs SET analyzer_name=$3 WHERE owner_id=$1 AND id=$2`, learner.ID, runID, ancientgreek.ImportAnalyzerName)
+		require.NoError(t, err)
+		first := download()
+		got := map[string]string{}
+		for _, key := range []string{"language", "notice"} {
+			got[key], _ = first.Comment(key)
+		}
+		require.Equal(t, map[string]string{"language": "la", "notice": cardpolicy.LatinSourceNotice}, got)
+	})
 }
