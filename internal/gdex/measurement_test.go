@@ -1,6 +1,6 @@
-// Measurement harness for #3061: how counting Named-entity spans instead of
-// PROPN words changes German GDEX sentence quality and the Representative
-// sentence choice (ADR 0148 decision 6).
+// Measurement harness for #3061: how counting Named-entity spans plus the PROPN
+// words outside them instead of every PROPN word changes German GDEX sentence
+// quality and the Representative sentence choice (ADR 0148 decision 6).
 //
 // The test skips unless GDEX_MEASUREMENT_ANALYSIS names a normalized-corpus
 // proto JSON produced by the real NLP producer. The committed report under
@@ -94,7 +94,7 @@ func measureEntityDensity(result analyzer.Result) (string, error) {
 	}
 
 	b.WriteString("\n## Candidate sentences whose entity count changed\n\n")
-	b.WriteString("Only these candidates can score differently: every other sentence counts the same entities before and after. `PROPN words` is the old count, `spans` the new one, and `before`/`after` are the GDEX scores.\n\n")
+	b.WriteString("Only these candidates can score differently: every other sentence counts the same entities before and after. `PROPN words` is the old count, `spans` the new count (spans plus the PROPN words outside them), and `before`/`after` are the GDEX scores.\n\n")
 	b.WriteString("| Target | Sentence start | PROPN words | Spans | Multi-word spans | Before | After | Reasons before | Reasons after |\n")
 	b.WriteString("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |\n")
 	sort.SliceStable(changedRows, func(i, j int) bool {
@@ -217,8 +217,10 @@ func scoreTarget(result analyzer.Result, target string) []measurementCandidate {
 				continue
 			}
 			seen[key] = true
-			before := sentencequality.ScoreSentenceQuality(result.Language, sentence.Text, token.Surface, 0, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens, nil)
-			after := sentencequality.ScoreSentenceQuality(result.Language, sentence.Text, token.Surface, 0, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens, sentence.Entities)
+			withoutEntities := sentence
+			withoutEntities.Entities = nil
+			before := sentencequality.ScoreSentenceQuality(result.Language, token.Surface, 0, withoutEntities)
+			after := sentencequality.ScoreSentenceQuality(result.Language, token.Surface, 0, sentence)
 			measured = append(measured, measurementCandidate{target: target, sentence: sentence, before: before, after: after})
 		}
 	}
@@ -315,10 +317,23 @@ func oldEntityCount(sentence analyzer.Sentence) int {
 }
 
 func newEntityCount(sentence analyzer.Sentence) int {
-	if len(sentence.Entities) > 0 {
-		return len(sentence.Entities)
+	count := len(sentence.Entities)
+	spanned := make(map[int]struct{}, count*2)
+	for _, entity := range sentence.Entities {
+		for ordinal := int(entity.FirstWord); ordinal <= int(entity.LastWord); ordinal++ {
+			spanned[ordinal] = struct{}{}
+		}
 	}
-	return oldEntityCount(sentence)
+	for ordinal, token := range sentence.Tokens {
+		if !strings.EqualFold(strings.TrimSpace(token.UPOS), "PROPN") {
+			continue
+		}
+		if _, inside := spanned[ordinal]; inside {
+			continue
+		}
+		count++
+	}
+	return count
 }
 
 func multiWordSpans(sentence analyzer.Sentence) int {

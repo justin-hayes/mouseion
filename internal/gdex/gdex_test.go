@@ -94,7 +94,7 @@ func TestScoreSentenceQualityGradualCriteria(t *testing.T) {
 		assert.Contains(t, gotSpan.Reasons, reasonNamedEntityDensity)
 	})
 
-	t.Run("entities replace PROPN tokens outside them", func(t *testing.T) {
+	t.Run("PROPN tokens outside entities still count beside the spans", func(t *testing.T) {
 		withStrayProperNouns := fixtureSentence(12)
 		withStrayProperNouns.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 1, Type: analyzer.NamedEntityPlace}}
 		for _, index := range []int{3, 4, 5} {
@@ -104,7 +104,18 @@ func TestScoreSentenceQualityGradualCriteria(t *testing.T) {
 		entityOnly.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 1, Type: analyzer.NamedEntityPlace}}
 		gotStray := ScoreSentenceQuality(withStrayProperNouns, []int{2})
 		gotOnly := ScoreSentenceQuality(entityOnly, []int{2})
-		assert.InDelta(t, gotOnly.Score, gotStray.Score, 0.0001, "PROPN tokens outside entity spans are not counted when entities exist")
+		assert.Less(t, gotStray.Score, gotOnly.Score, "each PROPN outside the span adds to the density beside the span")
+	})
+
+	t.Run("a PROPN inside an entity counts only as part of the span", func(t *testing.T) {
+		inside := fixtureSentence(12)
+		inside.Tokens[0].UPOS = "PROPN"
+		inside.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson}}
+		outside := fixtureSentence(12)
+		outside.Tokens[0].UPOS = "PROPN"
+		gotInside := ScoreSentenceQuality(inside, []int{2})
+		gotOutside := ScoreSentenceQuality(outside, []int{2})
+		assert.InDelta(t, gotOutside.Score, gotInside.Score, 0.0001, "the spanned PROPN is counted once either way")
 	})
 
 	t.Run("a run without entities keeps the PROPN count", func(t *testing.T) {

@@ -56,20 +56,20 @@ type SentenceQuality struct {
 }
 
 // ScoreSentenceQuality applies a deliberately small, explainable gate using only
-// sentence text, the selected target form, source location and, for German, the
-// persisted dependency parse. multiwords are the sentence's Multiword tokens: a
-// target that is a word inside one anchors to its written form. entities are
-// the sentence's Named entities, which German GDEX counts instead of PROPN
-// words when present (ADR 0148).
-func ScoreSentenceQuality(language, sentence, target string, firstEncounter int64, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken, entities []analyzer.NamedEntity) SentenceQuality {
-	text := strings.TrimSpace(sentence)
+// the sentence's text, tokens, source location and Multiword tokens, the
+// selected target form and, for German, the persisted dependency parse. A
+// target that is a word inside a Multiword token anchors to its written form.
+// The sentence's Named entities make German GDEX count spans beside PROPN words
+// (ADR 0148).
+func ScoreSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence) SentenceQuality {
+	text := strings.TrimSpace(sentence.Text)
 	quality := SentenceQuality{Reasons: make([]string, 0, 8)}
 	scoreLengthQuality(&quality, text)
-	scoreTargetQuality(&quality, text, target, tokens, sentenceStartOffset, multiwords)
+	scoreTargetQuality(&quality, text, target, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens)
 	scoreSourceLocationQuality(&quality, firstEncounter)
 	scoreBoundaryQuality(&quality, language, text)
 	scoreStructuralNoiseQuality(&quality, text)
-	scoreGermanGDEXQuality(language, &quality, text, target, tokens, entities)
+	scoreGermanGDEXQuality(language, &quality, text, target, sentence.Tokens, sentence.Entities)
 	quality.Accepted = quality.Score >= minimumSentenceScore && !containsRejection(quality.Reasons)
 	return quality
 }

@@ -1,9 +1,9 @@
 # GDEX Named-Entity Span Density
 
-This report measures how counting Named-entity spans instead of `PROPN` words
-changes German GDEX sentence quality and the Representative sentence choice
-(ADR 0148 decision 6, #3061). It changes no production behaviour beyond that
-rule.
+This report measures how counting Named-entity spans plus the `PROPN` words
+outside them instead of every `PROPN` word changes German GDEX sentence quality
+and the Representative sentence choice (ADR 0148 decision 6, #3061). It changes
+no production behaviour beyond that rule.
 
 ## Provenance
 
@@ -41,7 +41,8 @@ rule.
 - Each sentence is scored twice with the production Sentence-quality gate:
   - **Before:** `Entities` is empty, so GDEX counts `PROPN` words exactly as it
     did before #3061.
-  - **After:** `Entities` is the persisted entity list, so GDEX counts spans.
+  - **After:** `Entities` is the persisted entity list, so GDEX counts each
+    span once plus every `PROPN` word outside any span.
 - A candidate is one sentence containing a token of a fixed target lemma. The
   Representative sentence is the candidate with the highest GDEX score, then
   the highest gate score, then source order — the worker's `bestChoice`
@@ -57,6 +58,8 @@ rule.
   and French excerpts run no GDEX, so they cannot exercise this change.
 - #3060 keeps a Representative sentence's target outside every entity, so GDEX
   counts every span and does not special-case one that contains the target.
+- A run without entities has no spans, so the rule reduces to the `PROPN` count
+  and changes nothing on this sample.
 
 ### Limits
 
@@ -92,21 +95,21 @@ rule.
 | Multi-word Named-entity spans | 5 |
 | Fixed targets | 16 |
 | Candidate occurrences | 165 |
-| Candidates whose entity count changed | 26 |
+| Candidates whose entity count changed | 10 |
 | Targets whose Representative sentence changed | 0 |
 
 ## Representative sentence choice
 
 | Target | Candidates | Count changed | Before: GDEX / sentence | After: GDEX / sentence | Choice |
 | --- | ---: | ---: | --- | --- | --- |
-| friedrich | 44 | 9 | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | same |
+| friedrich | 44 | 2 | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | same |
 | margret | 24 | 0 | 0.917 / „Margret stand ganz still und ließ die Kinder gewähren.“ | 0.917 / „Margret stand ganz still und ließ die Kinder gewähren.“ | same |
-| johannes | 8 | 1 | 0.742 / „Johannes heißt er.« -- »Nun --?« sagte Margret.“ | 0.742 / „Johannes heißt er.« -- »Nun --?« sagte Margret.“ | same |
+| johannes | 8 | 0 | 0.742 / „Johannes heißt er.« -- »Nun --?« sagte Margret.“ | 0.742 / „Johannes heißt er.« -- »Nun --?« sagte Margret.“ | same |
 | simon | 0 | 0 | — | — | none accepted |
 | haus | 8 | 0 | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | same |
 | hand | 10 | 1 | 0.917 / „Friedrich saß aufrecht im Bette, das Gesicht in die Hände gedrückt, und ächzte wie ein Ste…“ | 0.917 / „Friedrich saß aufrecht im Bette, das Gesicht in die Hände gedrückt, und ächzte wie ein Ste…“ | same |
 | kind | 11 | 0 | 0.969 / „Sprich, wer sorgt für dich!« -- »Niemand«, stotterte das Kind.“ | 0.969 / „Sprich, wer sorgt für dich!« -- »Niemand«, stotterte das Kind.“ | same |
-| mutter | 12 | 4 | 0.969 / „Der Ruf seiner Mutter störte ihn aus Gedanken, die ihm ebenso neu als angenehm waren.“ | 0.969 / „Der Ruf seiner Mutter störte ihn aus Gedanken, die ihm ebenso neu als angenehm waren.“ | same |
+| mutter | 12 | 1 | 0.969 / „Der Ruf seiner Mutter störte ihn aus Gedanken, die ihm ebenso neu als angenehm waren.“ | 0.969 / „Der Ruf seiner Mutter störte ihn aus Gedanken, die ihm ebenso neu als angenehm waren.“ | same |
 | geld | 0 | 0 | — | — | none accepted |
 | zeit | 6 | 2 | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | 0.917 / „Von dieser Zeit an war Friedrich selten mehr zu Hause.“ | same |
 | kopf | 7 | 0 | 0.984 / „Er war totenbleich, und seine Augen schienen wie Kristallkugeln aus dem Kopfe schießen zu …“ | 0.984 / „Er war totenbleich, und seine Augen schienen wie Kristallkugeln aus dem Kopfe schießen zu …“ | same |
@@ -118,33 +121,17 @@ rule.
 
 ## Candidate sentences whose entity count changed
 
-Only these candidates can score differently: every other sentence counts the same entities before and after. `PROPN words` is the old count, `spans` the new one, and `before`/`after` are the GDEX scores.
+Only these candidates can score differently: every other sentence counts the same entities before and after. `PROPN words` is the old count, `spans` the new count (spans plus the PROPN words outside them), and `before`/`after` are the GDEX scores.
 
 | Target | Sentence start | PROPN words | Spans | Multi-word spans | Before | After | Reasons before | Reasons after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| friedrich | 782 | 2 | 1 | 0 | 0.000 | 0.000 | too short or fragmented, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, no finite verb and subject | too short or fragmented, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, no finite verb and subject |
-| friedrich | 3648 | 4 | 2 | 0 | 0.500 | 0.500 | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length |
-| friedrich | 4729 | 3 | 2 | 0 | 0.555 | 0.573 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length |
 | friedrich | 8044 | 1 | 2 | 0 | 0.500 | 0.500 | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, outside optimal length | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, outside optimal length |
-| friedrich | 17805 | 2 | 1 | 0 | 0.544 | 0.555 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length |
-| friedrich | 20849 | 6 | 4 | 0 | 0.500 | 0.500 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length |
-| friedrich | 22643 | 2 | 1 | 0 | 0.750 | 0.812 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, optimal length |
 | friedrich | 22912 | 2 | 1 | 1 | 0.823 | 0.904 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, optimal length |
-| friedrich | 23780 | 2 | 1 | 0 | 0.750 | 0.812 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, optimal length |
-| geld | 6098 | 2 | 1 | 0 | 0.000 | 0.000 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, no finite verb and subject | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, no finite verb and subject |
 | hand | 8044 | 1 | 2 | 0 | 0.500 | 0.500 | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, outside optimal length | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, outside optimal length |
-| johannes | 4729 | 3 | 2 | 0 | 0.555 | 0.573 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length |
-| junge | 3648 | 4 | 2 | 0 | 0.500 | 0.500 | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length |
 | mond | 12387 | 0 | 1 | 0 | 0.700 | 0.667 | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, outside optimal length | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, named-entity density, outside optimal length |
 | mond | 12596 | 0 | 1 | 0 | 0.500 | 0.500 | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, outside optimal length | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length |
-| mutter | 4729 | 3 | 2 | 0 | 0.541 | 0.555 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length |
 | mutter | 16579 | 0 | 1 | 0 | 0.727 | 0.689 | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, deictic context, outside optimal length | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, deictic context, named-entity density, outside optimal length |
-| mutter | 22643 | 2 | 1 | 0 | 0.833 | 0.917 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, optimal length |
-| mutter | 23780 | 2 | 1 | 0 | 0.833 | 0.917 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, optimal length |
 | nacht | 11775 | 0 | 1 | 0 | 0.650 | 0.625 | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, outside optimal length | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, named-entity density, outside optimal length |
-| simon | 3648 | 4 | 2 | 0 | 0.500 | 0.500 | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, target in subordinate clause, deictic context, named-entity density, outside optimal length |
-| simon | 4980 | 2 | 1 | 0 | 0.700 | 0.750 | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, outside optimal length | usable length, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, outside optimal length |
-| simon | 6098 | 2 | 1 | 0 | 0.000 | 0.000 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, no finite verb and subject | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, no finite verb and subject |
 | wald | 13622 | 0 | 1 | 0 | 1.000 | 0.917 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, optimal length |
 | zeit | 11775 | 0 | 1 | 0 | 0.613 | 0.594 | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, target in subordinate clause, outside optimal length | usable length, useful context window, target present, valid source location, complete sentence boundaries, no obvious structural noise, target in subordinate clause, named-entity density, outside optimal length |
 | zeit | 13622 | 0 | 1 | 0 | 1.000 | 0.917 | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, optimal length | usable length, useful context window, target present, valid source location, incomplete sentence boundaries, no obvious structural noise, named-entity density, optimal length |
@@ -162,9 +149,10 @@ Lemmas measured: 1175; lemmas with an accepted Representative sentence: 667; lem
 
 ## What the numbers show
 
-- 112 entity spans replace the old `PROPN` count. Most person names are a
-  single `PROPN`, so most sentences have the same count before and after; only
-  26 of the 165 fixed-target candidates change.
+- 112 entity spans, plus the `PROPN` words outside them, replace the old
+  `PROPN` count. Most person names are a single `PROPN` inside a span, so most
+  sentences have the same count before and after; only 10 of the 165
+  fixed-target candidates change.
 - None of the 16 fixed targets changes its Representative sentence. The
   exhaustive scan over all 1,175 lemmas in the sample finds 4 changes among the
   667 lemmas that have an accepted sentence. Each is a sentence with a wrong
@@ -175,10 +163,11 @@ Lemmas measured: 1175; lemmas with an accepted Representative sentence: 667; lem
   rises from 0.823 to 0.904. The other multi-word spans are the false-positive
   `MISC` clauses above. The benefit is real but too small to change a choice on
   this sample.
-- Reasons stay the same except `named-entity density` appearing or
-  disappearing when the count crosses zero; every changed candidate's reason
-  list is in the table above.
+- A `PROPN` word outside every span still counts, so a name the model missed is
+  not silently free. Reasons stay the same except `named-entity density`
+  appearing or disappearing when the count crosses zero; every changed
+  candidate's reason list is in the table above.
 
 No learner-facing message changes: a run without entities keeps the `PROPN`
-fallback (Modern Greek, imported analyses, and every analysis made before the
+count (Modern Greek, imported analyses, and every analysis made before the
 #3059 version raise).

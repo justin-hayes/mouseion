@@ -392,7 +392,7 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		if targetInsideNamedEntity(sentence, occurrence) {
 			continue
 		}
-		quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.SentenceText, occurrence.Surface, occurrence.BookStartOffset, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens, sentence.Entities)
+		quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.Surface, occurrence.BookStartOffset, sentence)
 		if !quality.Accepted {
 			continue
 		}
@@ -419,48 +419,33 @@ func insideNamedEntity(entities []analyzer.NamedEntity, ordinal int64) bool {
 	return false
 }
 
-// targetInsideNamedEntity reports whether the occurrence's target, or another
-// word the card could bold as that surface, lies inside a Named entity. The
-// card marks the first text match of the target, and a Multiword token's
-// written form, not necessarily the scored occurrence, so a repeated surface
-// can bold part of a name even when the occurrence itself is outside the
-// entity.
+// targetInsideNamedEntity reports whether the occurrence's target word, or the
+// anchor the card will bold for the target surface, lies inside a Named entity.
+// The card marks the first text match of the target, or a Multiword token's
+// written form, not necessarily the scored occurrence, so targetAnchorInside
+// resolves the same anchor sentencequality scores (ADR 0148 decision 5).
 func targetInsideNamedEntity(sentence analyzer.Sentence, occurrence domain.ConcordanceResultOccurrence) bool {
 	return insideNamedEntity(sentence.Entities, occurrence.TokenOrdinal) ||
-		targetSurfaceInsideNamedEntity(sentence, occurrence.Surface)
+		targetAnchorInsideNamedEntity(sentence, occurrence.Surface)
 }
 
-// targetSurfaceInsideNamedEntity reports whether any entity word carries the
-// target surface, or is part of a Multiword token whose written form is it.
-func targetSurfaceInsideNamedEntity(sentence analyzer.Sentence, target string) bool {
-	target = strings.TrimSpace(target)
-	if target == "" {
+// targetAnchorInsideNamedEntity reports whether the anchor the card will bold
+// for target overlaps any entity word. A later name that happens to share the
+// surface never vetoes a safe earlier anchor.
+func targetAnchorInsideNamedEntity(sentence analyzer.Sentence, target string) bool {
+	if len(sentence.Entities) == 0 {
+		return false
+	}
+	start, end, ok := sentencequality.AnchorSpan(sentence, target)
+	if !ok {
 		return false
 	}
 	for _, entity := range sentence.Entities {
-		if entityWordMatchesTarget(sentence, entity, target) {
-			return true
-		}
-	}
-	return false
-}
-
-func entityWordMatchesTarget(sentence analyzer.Sentence, entity analyzer.NamedEntity, target string) bool {
-	for ordinal := int(entity.FirstWord); ordinal <= int(entity.LastWord) && ordinal < len(sentence.Tokens); ordinal++ {
-		if strings.EqualFold(strings.TrimSpace(sentence.Tokens[ordinal].Surface), target) {
-			return true
-		}
-		if multiwordWrittenFormMatches(sentence.MultiwordTokens, ordinal, target) {
-			return true
-		}
-	}
-	return false
-}
-
-func multiwordWrittenFormMatches(multiwords []analyzer.MultiwordToken, ordinal int, target string) bool {
-	for _, multiword := range multiwords {
-		if ordinal >= int(multiword.FirstWord) && ordinal <= int(multiword.LastWord) && strings.EqualFold(strings.TrimSpace(multiword.WrittenForm), target) {
-			return true
+		for ordinal := int(entity.FirstWord); ordinal <= int(entity.LastWord) && ordinal < len(sentence.Tokens); ordinal++ {
+			word := sentence.Tokens[ordinal].Location
+			if word.StartOffset < end && word.EndOffset > start {
+				return true
+			}
 		}
 	}
 	return false
