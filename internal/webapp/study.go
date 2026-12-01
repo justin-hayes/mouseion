@@ -17,6 +17,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/justin-hayes/mouseion/internal/sentencequality"
 	"github.com/justin-hayes/mouseion/internal/study"
 )
 
@@ -430,7 +431,10 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		view.Card = newStudyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
 		view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 		attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
-		return h.markIdiomCard(ctx, owner, card, view.Card)
+		if err := h.markIdiomCard(ctx, owner, card, view.Card); err != nil {
+			return err
+		}
+		return h.markMultiwordCard(ctx, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.TokenOrdinal, &view.Card.cardFace)
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
 	}
@@ -490,7 +494,7 @@ func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPage
 		return nil
 	}
 	view.Fluency = newFluencyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
-	return nil
+	return h.markMultiwordCard(r.Context(), owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.Fluency.cardFace)
 }
 
 // fluencyRecall is each mature word's recall now, for the rotation's weights. A
@@ -530,6 +534,35 @@ func (h *Handler) markIdiomCard(ctx context.Context, owner string, card domain.S
 		view.markIdiom(material.Sentence, forms, material.SentenceTranslation, material.SentenceTranslationTargets)
 	}
 	return nil
+}
+
+// markMultiwordCard marks the written form of the Multiword token that holds a
+// card's target word: the card's target stays the word (dire), and the sentence
+// shows dirglielo in bold. A card whose sentence has no such token, or can no
+// longer be read, keeps the marking taken from its target word.
+func (h *Handler) markMultiwordCard(ctx context.Context, owner string, progress domain.StudyProgress, corpusID string, sentenceOrdinal, tokenOrdinal int64, face *cardFace) error {
+	if progress.IsIdiom() {
+		return nil
+	}
+	sentences, err := h.services.Store.Study.ListCorpusSentences(ctx, owner, corpusID, []int64{sentenceOrdinal})
+	if err != nil {
+		return err
+	}
+	face.markWrittenForm(sentences[sentenceOrdinal].MultiwordTokens, tokenOrdinal)
+	return nil
+}
+
+// markWrittenForm bolds the written form of the Multiword token that holds the
+// word at tokenOrdinal, when the sentence reads it as written.
+func (f *cardFace) markWrittenForm(multiwords []analyzer.MultiwordToken, tokenOrdinal int64) {
+	written := sentencequality.WrittenFormOf(multiwords, tokenOrdinal)
+	if written == "" {
+		return
+	}
+	sentence := f.Before + f.Target + f.After
+	if before, marked, after, found := markTarget(sentence, written); found {
+		f.Before, f.Target, f.After, f.Marked = before, marked, after, found
+	}
 }
 
 // matchedSurfaces are the surfaces of the tokens at the matched ordinals, in

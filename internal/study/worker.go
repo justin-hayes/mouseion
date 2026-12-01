@@ -397,7 +397,7 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		if err != nil {
 			return nil, err
 		}
-		choices = append(choices, sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: cardTarget(occurrence, sentence), quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom})
+		choices = append(choices, sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom})
 	}
 	return choices, nil
 }
@@ -466,14 +466,4 @@ func bestChoice(choices []sentenceChoice) (sentenceChoice, bool) {
 		}
 	})
 	return choices[0], true
-}
-
-// cardTarget is the text of the sentence a card marks for the occurrence: its
-// surface, or the written form of the Multiword token the occurrence is a word
-// of, so the card bolds dirglielo once for the target dire.
-func cardTarget(occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence) string {
-	if written := sentencequality.WrittenFormOf(sentence.MultiwordTokens, occurrence.TokenOrdinal); written != "" {
-		return written
-	}
-	return occurrence.Surface
 }
