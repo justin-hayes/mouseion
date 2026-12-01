@@ -100,9 +100,10 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   [`devices.md`](devices.md)) reports a place. A push for a Document digest
   linked to the Book is recorded as a Position report with the source progress
   sync, at the time of the push, carrying the Device that pushed it. The latest
-  report wins. A push from the same Device less than five minutes after its last
-  report replaces that report; otherwise it adds one, and a later statistics
-  report replaces an earlier push.
+  report wins. A push supersedes the Book's latest report only when that report
+  is a progress sync from the same Device less than five minutes old; otherwise
+  it adds one. A later statistics report does not replace an earlier push: it
+  becomes the position, and the push is kept.
   Book detail shows a device position as the percentage, "from <Device>, <age>"
   with the age in a `<time>` element. A device report's fraction is KOReader's
   percentage rounded to six decimals, and it keeps KOReader's progress string.
@@ -175,8 +176,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   Study (it has no sentences), an extraction contract the locator cannot
   reproduce, a path whose spine item is no unit, or an anchor from an earlier
   analysis, keeps only the chapter
-  line. The anchor belongs to its report: thinning, unlinking and a statistics
-  replacement delete the report and the anchor with it. Anchoring twice changes
+  line. The anchor belongs to its report: thinning and unlinking delete the
+  report and the anchor with it; a statistics batch replaces only its Reading
+  day's statistics report, which never has one. Anchoring twice changes
   nothing, and an existing anchor is not rewritten: its precision improves
   only when its report is anchored again (a new analysis, or a new report). The
   quote changes no Study state, disposition, Current reading
@@ -216,9 +218,11 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   reports unchanged; reports belong to the Book, so they return if it is added
   back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
-  every report is kept; a statistics report is replaced only by a later batch
-  of its Reading day, and a device report only by the same Device's newer push
-  within the five-minute thinning window.
+  every report is kept. A statistics report is replaced only by a later batch
+  of its Reading day. A push supersedes the Book's latest report only when that
+  report is the same Device's progress sync less than five minutes old;
+  otherwise it is added and kept, even when a later statistics report becomes
+  the position.
 
 ## Lookups resolve to a word in the Book's text
 
