@@ -78,6 +78,22 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(results(body), `class="concordance-row"`))
 	})
 
+	t.Run("a lemma correction on the written token's span still applies", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, 'bei', 'de', '1', false
+			  FROM corpus_tokens t
+			  JOIN corpus_sentences s ON s.analysis_run_id=t.analysis_run_id AND s.sentence_ordinal=t.sentence_ordinal
+			  JOIN current_analysis_identity cai ON cai.analysis_run_id=t.analysis_run_id
+			 WHERE t.analysis_run_id=$1 AND t.surface='zu'`, runID)
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_, err := pool.Exec(ctx, `DELETE FROM occurrence_lemma_corrections WHERE analysis_run_id=$1`, runID)
+			require.NoError(t, err)
+		})
+		assert.Equal(t, []string{"zum"}, highlights(search(t, url.Values{"term": {"bei"}, "as": {"lemma"}})))
+		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})))
+	})
+
 	t.Run("an Occurrence exclusion still applies", func(t *testing.T) {
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, NULL, NULL, NULL, true

@@ -80,7 +80,7 @@ type Querier interface {
 	// entered through the term (the indexed analyzer lemma, or a decision that
 	// names it), so a term that is not a lemma never reads the whole corpus
 	// (#2595). Keep the eligibility identical to the concordance_occurrences view
-	// and to ListVocabularyConcordance's located, eligible, current and ranked stages.
+	// and to ListVocabularyConcordance's located, eligible, current and matched stages.
 	// The decision branch omits the listing's DISTINCT and analyzer-lemma
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
@@ -889,8 +889,9 @@ type Querier interface {
 	//   located     each candidate's sentence, giving its unit.
 	//   eligible    the owner's current analyses of chosen-language Books.
 	//   current     candidates in an eligible analysis, with their Book.
-	//   ranked      the candidate's current-snapshot unit and occurrence
-	//               decision, then the filter, order and page as narrow rows.
+	//   matched     the candidate's current-snapshot unit and occurrence
+	//               decision, the filter, and one word per written token.
+	//   ranked      the order and page of matched, as narrow rows.
 	//   (final)     the page's at most 27 rows fetch the wide text.
 	// Each stage joins one relation to the previous stage. Later stages restrict
 	// big and unit tables only through join keys, never a literal owner, so the
@@ -901,7 +902,7 @@ type Querier interface {
 	// immutable) does not state the membership, so it is wider than the lookups.
 	// The same eligibility is stated three times: in the concordance_occurrences
 	// view, here across located, eligible, current
-	// and the units join in ranked, and in ConcordanceLemmaEvidenced. Change all
+	// and the units join in matched, and in ConcordanceLemmaEvidenced. Change all
 	// three together; TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
 	// Holds the owner's Book shared until the transaction ends. Analysis publication
