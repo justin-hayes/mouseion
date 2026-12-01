@@ -8,19 +8,19 @@ import (
 	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
 
-func targetIndex(sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64) int {
-	start, _, ok := targetSpan(sentence, textmatch.CleanLexicalSurface(target), tokens, sentenceStartOffset)
+func targetIndex(sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) int {
+	start, _, ok := targetSpan(sentence, textmatch.CleanLexicalSurface(target), tokens, sentenceStartOffset, multiwords)
 	if ok {
 		return start
 	}
 	return -1
 }
 
-func targetSpan(sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64) (int, int, bool) {
+func targetSpan(sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) (int, int, bool) {
 	if start, end, ok := textmatch.FoldedWordSpan(sentence, target); ok {
 		return start, end, true
 	}
-	return tokenAnchorSpan(sentence, target, tokens, sentenceStartOffset)
+	return tokenAnchorSpan(sentence, target, tokens, sentenceStartOffset, multiwords)
 }
 
 // tokenAnchorSpan anchors target on the first persisted token, in sentence
@@ -33,15 +33,21 @@ func targetSpan(sentence, target string, tokens []analyzer.Token, sentenceStartO
 //
 // The span is accepted only when the sentence text at that span, cleaned the
 // same way, case-folds equal to the target. That check rejects stale or
-// inconsistent offsets and multiword-token parts, which carry the whole
-// contraction's span.
-func tokenAnchorSpan(sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64) (int, int, bool) {
+// inconsistent offsets and a Multiword token's words, which all carry the
+// written token's span. A word that sits inside one of the sentence's
+// multiwords anchors to that written token's span instead, when the sentence
+// text there is the written form: the target dire in dirglielo anchors to
+// dirglielo.
+func tokenAnchorSpan(sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) (int, int, bool) {
 	if target == "" || len(tokens) == 0 {
 		return 0, 0, false
 	}
-	for _, token := range tokens {
+	for ordinal, token := range tokens {
 		if !strings.EqualFold(textmatch.CleanLexicalSurface(token.Surface), target) {
 			continue
+		}
+		if multiword, inside := multiwordOf(multiwords, ordinal); inside {
+			return writtenFormSpan(sentence, multiword, sentenceStartOffset)
 		}
 		start, end, ok := tokenSpanBytes(sentence, token.Location.StartOffset, token.Location.EndOffset, sentenceStartOffset)
 		if !ok || !strings.EqualFold(textmatch.CleanLexicalSurface(sentence[start:end]), target) {
@@ -50,6 +56,38 @@ func tokenAnchorSpan(sentence, target string, tokens []analyzer.Token, sentenceS
 		return start, end, true
 	}
 	return 0, 0, false
+}
+
+// multiwordOf is the Multiword token whose words include the token at ordinal.
+func multiwordOf(multiwords []analyzer.MultiwordToken, ordinal int) (analyzer.MultiwordToken, bool) {
+	for _, multiword := range multiwords {
+		if ordinal >= 0 && uint64(ordinal) >= uint64(multiword.FirstWord) && uint64(ordinal) <= uint64(multiword.LastWord) {
+			return multiword, true
+		}
+	}
+	return analyzer.MultiwordToken{}, false
+}
+
+// writtenFormSpan is the byte span of a Multiword token's written form in the
+// sentence, accepted only when the sentence text there is that written form.
+func writtenFormSpan(sentence string, multiword analyzer.MultiwordToken, sentenceStartOffset uint64) (int, int, bool) {
+	start, end, ok := tokenSpanBytes(sentence, multiword.Location.StartOffset, multiword.Location.EndOffset, sentenceStartOffset)
+	if !ok || start == end || sentence[start:end] != multiword.WrittenForm {
+		return 0, 0, false
+	}
+	return start, end, true
+}
+
+// WrittenFormOf is the written form of the Multiword token the word at ordinal
+// belongs to, or "" when the word is an ordinary token.
+func WrittenFormOf(multiwords []analyzer.MultiwordToken, ordinal int64) string {
+	if ordinal < 0 {
+		return ""
+	}
+	if multiword, inside := multiwordOf(multiwords, int(ordinal)); inside {
+		return multiword.WrittenForm
+	}
+	return ""
 }
 
 // tokenSpanBytes converts a token's document-absolute code-point span to byte

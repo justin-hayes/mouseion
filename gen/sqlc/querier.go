@@ -647,6 +647,10 @@ type Querier interface {
 	// The same occurrences across every Book in the learner's My Books of one
 	// language, for one observed form and its analyzer lemma (ADR 0136 §6).
 	ListCorpusLemmaReviewOccurrences(ctx context.Context, arg ListCorpusLemmaReviewOccurrencesParams) ([]ListCorpusLemmaReviewOccurrencesRow, error)
+	// The Multiword tokens of the requested sentences, for the same analysis run
+	// ListCorpusSentences reads, in word order. Card export and representative
+	// sentence selection anchor a target inside one to its written form.
+	ListCorpusMultiwordTokens(ctx context.Context, arg ListCorpusMultiwordTokensParams) ([]ListCorpusMultiwordTokensRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.

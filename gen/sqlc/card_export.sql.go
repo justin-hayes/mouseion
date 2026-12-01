@@ -9,6 +9,65 @@ import (
 	"context"
 )
 
+const listCorpusMultiwordTokens = `-- name: ListCorpusMultiwordTokens :many
+SELECT m.sentence_ordinal,
+       m.first_word_ordinal,
+       m.last_word_ordinal,
+       m.written_form,
+       m.start_offset,
+       m.end_offset
+  FROM corpus_multiword_tokens m
+ WHERE m.owner_id = $1
+   AND m.corpus_id = $2
+   AND m.sentence_ordinal = ANY($3::bigint[])
+ ORDER BY m.sentence_ordinal, m.first_word_ordinal
+`
+
+type ListCorpusMultiwordTokensParams struct {
+	Owner            string
+	Corpus           string
+	SentenceOrdinals []int64
+}
+
+type ListCorpusMultiwordTokensRow struct {
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	WrittenForm      string
+	StartOffset      int64
+	EndOffset        int64
+}
+
+// The Multiword tokens of the requested sentences, for the same analysis run
+// ListCorpusSentences reads, in word order. Card export and representative
+// sentence selection anchor a target inside one to its written form.
+func (q *Queries) ListCorpusMultiwordTokens(ctx context.Context, arg ListCorpusMultiwordTokensParams) ([]ListCorpusMultiwordTokensRow, error) {
+	rows, err := q.db.Query(ctx, listCorpusMultiwordTokens, arg.Owner, arg.Corpus, arg.SentenceOrdinals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCorpusMultiwordTokensRow{}
+	for rows.Next() {
+		var i ListCorpusMultiwordTokensRow
+		if err := rows.Scan(
+			&i.SentenceOrdinal,
+			&i.FirstWordOrdinal,
+			&i.LastWordOrdinal,
+			&i.WrittenForm,
+			&i.StartOffset,
+			&i.EndOffset,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCorpusSentences = `-- name: ListCorpusSentences :many
 SELECT s.sentence_ordinal,
        s.sentence_text,

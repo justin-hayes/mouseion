@@ -24,5 +24,21 @@ WHERE s.owner_id = sqlc.arg('owner')
   AND s.sentence_ordinal = ANY(sqlc.arg('sentence_ordinals')::bigint[])
 ORDER BY s.sentence_ordinal, t.token_ordinal;
 
+-- name: ListCorpusMultiwordTokens :many
+-- The Multiword tokens of the requested sentences, for the same analysis run
+-- ListCorpusSentences reads, in word order. Card export and representative
+-- sentence selection anchor a target inside one to its written form.
+SELECT m.sentence_ordinal,
+       m.first_word_ordinal,
+       m.last_word_ordinal,
+       m.written_form,
+       m.start_offset,
+       m.end_offset
+  FROM corpus_multiword_tokens m
+ WHERE m.owner_id = sqlc.arg('owner')
+   AND m.corpus_id = sqlc.arg('corpus')
+   AND m.sentence_ordinal = ANY(sqlc.arg('sentence_ordinals')::bigint[])
+ ORDER BY m.sentence_ordinal, m.first_word_ordinal;
+
 -- Card export and generated-vocabulary persistence queries.
 

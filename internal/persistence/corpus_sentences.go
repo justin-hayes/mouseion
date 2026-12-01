@@ -35,7 +35,55 @@ func listCorpusSentences(ctx context.Context, q sqlcgen.DBTX, owner, corpusID st
 		}
 		result[row.SentenceOrdinal] = sentence
 	}
+	if err := attachMultiwordTokens(ctx, q, owner, corpusID, ordinals, result); err != nil {
+		return nil, err
+	}
 	return result, nil
+}
+
+// attachMultiwordTokens reads the Multiword tokens of the loaded sentences, so
+// a target that is a word inside one anchors to its written form. A sentence
+// from before Multiword tokens were stored has none.
+func attachMultiwordTokens(ctx context.Context, q sqlcgen.DBTX, owner, corpusID string, ordinals []int64, result map[int64]analyzer.Sentence) error {
+	rows, err := sqlcgen.New(q).ListCorpusMultiwordTokens(ctx, sqlcgen.ListCorpusMultiwordTokensParams{
+		Owner: owner, Corpus: corpusID, SentenceOrdinals: ordinals,
+	})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		sentence, ok := result[row.SentenceOrdinal]
+		if !ok {
+			continue
+		}
+		multiword, err := multiwordTokenFromRow(row)
+		if err != nil {
+			return err
+		}
+		sentence.MultiwordTokens = append(sentence.MultiwordTokens, multiword)
+		result[row.SentenceOrdinal] = sentence
+	}
+	return nil
+}
+
+func multiwordTokenFromRow(row sqlcgen.ListCorpusMultiwordTokensRow) (analyzer.MultiwordToken, error) {
+	first, err := checked.Uint32FromInt64(row.FirstWordOrdinal)
+	if err != nil {
+		return analyzer.MultiwordToken{}, fmt.Errorf("decode first word ordinal for sentence %d: %w", row.SentenceOrdinal, err)
+	}
+	last, err := checked.Uint32FromInt64(row.LastWordOrdinal)
+	if err != nil {
+		return analyzer.MultiwordToken{}, fmt.Errorf("decode last word ordinal for sentence %d: %w", row.SentenceOrdinal, err)
+	}
+	start, err := checked.Uint64FromInt64(row.StartOffset)
+	if err != nil {
+		return analyzer.MultiwordToken{}, fmt.Errorf("decode start offset for sentence %d multiword token: %w", row.SentenceOrdinal, err)
+	}
+	end, err := checked.Uint64FromInt64(row.EndOffset)
+	if err != nil {
+		return analyzer.MultiwordToken{}, fmt.Errorf("decode end offset for sentence %d multiword token: %w", row.SentenceOrdinal, err)
+	}
+	return analyzer.MultiwordToken{FirstWord: first, LastWord: last, WrittenForm: row.WrittenForm, Location: analyzer.SourceLocation{StartOffset: start, EndOffset: end}}, nil
 }
 
 // corpusSentenceFromRow folds one sentence/token row into the accumulating
