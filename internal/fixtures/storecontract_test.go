@@ -276,6 +276,7 @@ func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore { retur
 func (h *contractHarness) Unlinks() storecontract.DocumentUnlinkStore    { return h }
 func (h *contractHarness) Lookups() storecontract.LookupStore            { return h }
 func (h *contractHarness) PageVisits() storecontract.PageVisitStore      { return h }
+func (h *contractHarness) BookStatuses() storecontract.BookStatusStore   { return h }
 func (h *contractHarness) Highlights() storecontract.HighlightStore      { return h }
 
 func (h *contractHarness) AddClassicalReadingUnits(owner string, readingUnitKeys []string) (classical.AddReport, error) {
@@ -552,6 +553,10 @@ func (h *contractHarness) BookLookups(owner, bookID string, offset, limit int) (
 
 func (h *contractHarness) RecordPageVisits(owner, deviceID string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
 	return h.store.RecordPageVisits(context.Background(), owner, deviceID, batch, at)
+}
+
+func (h *contractHarness) RecordBookStatuses(owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error) {
+	return h.store.RecordBookStatuses(context.Background(), owner, deviceID, batch, at)
 }
 
 func (h *contractHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {

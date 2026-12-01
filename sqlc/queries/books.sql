@@ -64,6 +64,7 @@ SELECT e.*
      , COALESCE(history.completion_count, 0)::bigint AS completion_count
      , history.latest_completed_at
       , COALESCE(history.latest_completion_source, '')::text AS latest_completion_source
+     , COALESCE(history.latest_completion_device_name, '')::text AS latest_completion_device_name
      , EXISTS (
          SELECT 1 FROM primary_goals g
          WHERE g.owner_id::text = e.book_owner_id AND g.book_id::text = e.book_id
@@ -97,7 +98,8 @@ LEFT JOIN works w ON w.id = ed.work_id
 LEFT JOIN LATERAL (
     SELECT count(*) AS completion_count,
            COALESCE((SELECT h.completed_at FROM reading_history h WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), 'epoch'::timestamptz) AS latest_completed_at,
-           (SELECT h.completion_source FROM reading_history h WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1) AS latest_completion_source
+           (SELECT h.completion_source FROM reading_history h WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1) AS latest_completion_source,
+           COALESCE((SELECT dv.name FROM reading_history h LEFT JOIN devices dv ON dv.owner_id = h.owner_id AND dv.id = h.device_id WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), '')::text AS latest_completion_device_name
     FROM reading_history h
     WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id
  ) history ON true
@@ -246,7 +248,8 @@ FROM ready;
 -- name: GetMyBookCompletionSummary :one
 SELECT count(*)::bigint AS completion_count,
        COALESCE((SELECT h.completed_at FROM reading_history h WHERE h.owner_id = sqlc.arg('owner') AND h.book_id = sqlc.arg('book') ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), 'epoch'::timestamptz) AS latest_completed_at,
-       COALESCE((SELECT h.completion_source FROM reading_history h WHERE h.owner_id = sqlc.arg('owner') AND h.book_id = sqlc.arg('book') ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), '')::text AS latest_completion_source
+       COALESCE((SELECT h.completion_source FROM reading_history h WHERE h.owner_id = sqlc.arg('owner') AND h.book_id = sqlc.arg('book') ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), '')::text AS latest_completion_source,
+       COALESCE((SELECT dv.name FROM reading_history h LEFT JOIN devices dv ON dv.owner_id = h.owner_id AND dv.id = h.device_id WHERE h.owner_id = sqlc.arg('owner') AND h.book_id = sqlc.arg('book') ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), '')::text AS latest_completion_device_name
 FROM reading_history
 WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book');
 

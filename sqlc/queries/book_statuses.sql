@@ -10,3 +10,52 @@ INSERT INTO book_status_reports (owner_id, device_id, document_digest, status, s
 VALUES (sqlc.arg('owner')::uuid, sqlc.arg('device')::uuid, sqlc.arg('document'), sqlc.arg('status'), sqlc.arg('status_date')::date,
         sqlc.arg('observed_at'), sqlc.arg('backfill'), sqlc.arg('received_at'))
 ON CONFLICT (owner_id, device_id, document_digest, status, status_date, observed_at) DO NOTHING;
+
+-- name: GetBookStatusReportID :one
+-- The report the caller just stored, by the identity a resend repeats.
+SELECT id::text
+  FROM book_status_reports
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND device_id = sqlc.arg('device')::uuid
+   AND document_digest = sqlc.arg('document')
+   AND status = sqlc.arg('status')
+   AND status_date = sqlc.arg('status_date')::date
+   AND observed_at = sqlc.arg('observed_at')::timestamptz;
+
+-- name: DeviceReportedBookCompleteOn :one
+-- Whether the Device's latest report for the digest before observed_at was
+-- Finished on the same status date. The status date is the day KOReader last
+-- changed the status, so an unchanged status resent with a new observed time
+-- records no second completion, while a Book reread and finished on another day
+-- does.
+SELECT COALESCE((
+    SELECT r.status = 'complete' AND r.status_date = sqlc.arg('status_date')::date
+      FROM book_status_reports r
+     WHERE r.owner_id = sqlc.arg('owner')::uuid
+       AND r.device_id = sqlc.arg('device')::uuid
+       AND r.document_digest = sqlc.arg('document')
+       AND r.observed_at < sqlc.arg('observed_at')::timestamptz
+     ORDER BY r.observed_at DESC
+     LIMIT 1
+), false)::boolean;
+
+-- name: GetBookInReadingForDocument :one
+-- The Book the owner's linked Document digest belongs to, with the Book's
+-- language, only while it is in Reading: a persisted disposition and active My
+-- Books membership. A digest linked to a Book outside Reading matches no row.
+SELECT b.id::text AS book_id, COALESCE(b.language_tag, '')::text AS language
+  FROM document_links l
+  JOIN books b ON b.owner_id = l.owner_id AND b.id = l.book_id
+  JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
+  JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
+ WHERE l.owner_id = sqlc.arg('owner')::uuid
+   AND l.document_digest = sqlc.arg('document');
+
+-- name: InsertDeviceReadingCompletion :execrows
+-- Appends the completion a Device's Finished Book status records, with the
+-- Device, digest and report that produced it. One report records at most one
+-- completion, so a retry stores nothing.
+INSERT INTO reading_history(owner_id, language, book_id, completed_at, completion_source, device_id, document_digest, status_report_id)
+VALUES (sqlc.arg('owner')::uuid, sqlc.arg('language'), sqlc.arg('book')::uuid, sqlc.arg('completed_at')::timestamptz, 'device',
+        sqlc.arg('device')::uuid, sqlc.arg('document')::text, sqlc.arg('status_report')::uuid)
+ON CONFLICT (status_report_id) DO NOTHING;

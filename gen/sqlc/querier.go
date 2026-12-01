@@ -178,6 +178,12 @@ type Querier interface {
 	// left alone.
 	DeleteUnreviewedStudyProgress(ctx context.Context, arg DeleteUnreviewedStudyProgressParams) (int64, error)
 	DeleteUserSessions(ctx context.Context, userID string) error
+	// Whether the Device's latest report for the digest before observed_at was
+	// Finished on the same status date. The status date is the day KOReader last
+	// changed the status, so an unchanged status resent with a new observed time
+	// records no second completion, while a Book reread and finished on another day
+	// does.
+	DeviceReportedBookCompleteOn(ctx context.Context, arg DeviceReportedBookCompleteOnParams) (bool, error)
 	// The owner's Devices that sent Page visits in the window but no Read span in
 	// it: a plugin older than the one that records spans, so the Devices page asks
 	// for an update (ADR 0152). Measured by when the server received each send, so
@@ -219,6 +225,10 @@ type Querier interface {
 	GetBookDisposition(ctx context.Context, arg GetBookDispositionParams) (string, error)
 	GetBookDispositionStateForUpdate(ctx context.Context, arg GetBookDispositionStateForUpdateParams) (GetBookDispositionStateForUpdateRow, error)
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
+	// The Book the owner's linked Document digest belongs to, with the Book's
+	// language, only while it is in Reading: a persisted disposition and active My
+	// Books membership. A digest linked to a Book outside Reading matches no row.
+	GetBookInReadingForDocument(ctx context.Context, arg GetBookInReadingForDocumentParams) (GetBookInReadingForDocumentRow, error)
 	// Whether the Book's current or pending Library file is the SHA-256, and which.
 	GetBookLibraryFileStateBySHA256(ctx context.Context, arg GetBookLibraryFileStateBySHA256Params) (string, error)
 	GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error)
@@ -233,6 +243,8 @@ type Querier interface {
 	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)
+	// The report the caller just stored, by the identity a resend repeats.
+	GetBookStatusReportID(ctx context.Context, arg GetBookStatusReportIDParams) (string, error)
 	// The pinned translation file a Book's reading unit imported its passage
 	// translations from, empty when it has none. Study reads it to freeze a
 	// representative sentence's passage with the word's material (ADR 0138).
@@ -450,6 +462,10 @@ type Querier interface {
 	// to the owner; the key hash never leaves the database in a list.
 	// Stores a new Device. A taken username violates devices_username_key.
 	InsertDevice(ctx context.Context, arg InsertDeviceParams) (InsertDeviceRow, error)
+	// Appends the completion a Device's Finished Book status records, with the
+	// Device, digest and report that produced it. One report records at most one
+	// completion, so a retry stores nothing.
+	InsertDeviceReadingCompletion(ctx context.Context, arg InsertDeviceReadingCompletionParams) (int64, error)
 	// Links the digest to the Book. A digest already linked keeps its link.
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
 	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader

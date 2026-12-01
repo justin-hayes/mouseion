@@ -89,6 +89,8 @@ type Store struct {
 	// readSpanPlacements where each was placed or why it could not be.
 	readSpans          []fixtureReadSpan
 	readSpanPlacements []fixtureReadSpanPlacement
+	// bookStatusReports are the Book status reports in order of arrival.
+	bookStatusReports []fixtureBookStatusReport
 	// reanalyses counts, per owner and Book, the analyses published after the first.
 	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest
