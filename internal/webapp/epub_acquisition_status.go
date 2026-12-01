@@ -6,7 +6,7 @@ import "github.com/justin-hayes/mouseion/internal/domain"
 // carry a stable code or a raw error.
 const (
 	epubAcquisitionInProgressLabel     = classicalAnalysisIncompleteLabel
-	epubAcquisitionEntryMissingLabel   = "The catalog no longer offers this Book."
+	epubAcquisitionEntryMissingLabel   = "Push this Book from Calibre to prepare it."
 	epubAcquisitionDownloadFailedLabel = "The EPUB could not be downloaded."
 	epubAcquisitionFileMissingLabel    = "The pushed file is no longer on this server."
 	epubAcquisitionOversizeLabel       = "The EPUB is too large to store."

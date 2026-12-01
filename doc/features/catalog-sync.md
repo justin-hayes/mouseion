@@ -175,8 +175,8 @@ shipped independent retrieval of optional catalog-supplied display metadata.
   `catalog_entry_missing`. A missing index entry keeps the connection and entry
   identifier on the failure; a missing alias or connection records no catalog
   identity, so the failure survives the connection's deletion. The Book stays
-  To Read and Reading shows the reason with Retry. A later sync that restores
-  the entry makes Retry acquire it without any other change.
+  To Read and Reading asks the learner to push it from Calibre, with no Retry
+  (ADR 0147). Pushing the Book clears the failure and prepares it.
 - Acquired state is published only after complete EPUB download, validation,
   and immutable snapshot persistence, as required by ADR 0035. The worker then
   submits the existing analysis job unchanged.
@@ -206,7 +206,7 @@ The stages and stable codes are defined once in the domain:
 
 | Stage | Code | Retry |
 |---|---|---|
-| `entry` | `catalog_entry_missing` | Yes, after a sync restores the entry |
+| `entry` | `catalog_entry_missing` | No; push the Book from Calibre |
 | `fetch` | `source_download_failed` | Yes |
 | `source` | `source_oversize`, `source_format_unknown` | No |
 | `import` | `epub_import_failed` | Yes |
@@ -229,7 +229,7 @@ attempt remains.
 | Sync failed | Name the connection, preserve prior data, and show an actionable reason linked to Manage sources. | Edit connection in Manage sources or retry |
 | Metadata-only Book | Identify that content is not yet acquired and that analysis is unavailable until it is. | View in Reading or Read again |
 | Read outside Mouseion | Record that the learner read the text before using Mouseion, with no download, analysis or vocabulary change. | I've read this |
-| EPUB acquisition failed | Keep the Book To Read, name the reason (entry missing, download failed, unusable source, or import failed), and offer Retry only for entry, fetch and import stages. The reason stays until an acquisition succeeds and never overrides an analysis in effect. | Retry, or fix the catalog and retry |
+| EPUB acquisition failed | Keep the Book To Read, name the reason (push from Calibre, download failed, unusable source, or import failed), and offer Retry only for fetch and import stages. The reason stays until an acquisition succeeds and never overrides an analysis in effect. | Push from Calibre, or Retry |
 | Acquisition/analysis running or failed | Preserve Book or Journey context and distinguish durable content/analysis work. | View status or retry |
 | Current analysis stale | Identify that the acquired content changed since the current evidence was produced. | Retry from Reading or Reading |
 
