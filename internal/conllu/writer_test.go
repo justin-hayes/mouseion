@@ -66,18 +66,71 @@ func TestLicenceNoticeFollowsTheImportedAnalysis(t *testing.T) {
 func TestNativeTagFillsXPOSAndNamesItsTagset(t *testing.T) {
 	text := write(t, domain.AnalysisExportHeader{Language: "de", SyntaxState: "ud", NativeTagScheme: "stts"}, domain.AnalysisExportToken{NativeTag: "NN", Dependency: "root"})
 	first := testutil.ParseCoNLLU(t, text).Sentences[0]
-	tagset, ok := first.Comment("tagset")
-	require.True(t, ok, "the header names the tagset")
-	require.Equal(t, "stts", tagset)
-	require.Equal(t, "NN", first.Words()[0].XPOS)
+	t.Run("the header names the tagset", func(t *testing.T) {
+		tagset, ok := first.Comment("tagset")
+		require.True(t, ok, "the header names the tagset")
+		require.Equal(t, "stts", tagset)
+	})
+	t.Run("the Native tag fills XPOS", func(t *testing.T) {
+		require.Equal(t, "NN", first.Words()[0].XPOS)
+	})
 }
 
 func TestNoNativeTagSchemeWritesUnderscoreXPOSAndNoTagset(t *testing.T) {
 	text := write(t, domain.AnalysisExportHeader{Language: "fr", SyntaxState: "ud"}, domain.AnalysisExportToken{NativeTag: "NN", Dependency: "root"})
 	first := testutil.ParseCoNLLU(t, text).Sentences[0]
-	_, ok := first.Comment("tagset")
-	require.False(t, ok, "a run with no scheme names no tagset")
-	require.Equal(t, "_", first.Words()[0].XPOS, "a run with no scheme writes _ for XPOS, never a bare tag")
+	t.Run("a run with no scheme names no tagset", func(t *testing.T) {
+		_, ok := first.Comment("tagset")
+		require.False(t, ok, "a run with no scheme names no tagset")
+	})
+	t.Run("a run with no scheme writes _ for XPOS", func(t *testing.T) {
+		require.Equal(t, "_", first.Words()[0].XPOS, "a run with no scheme writes _ for XPOS, never a bare tag")
+	})
+}
+
+func TestSpaceFreeLeavesOutWhitespace(t *testing.T) {
+	for name, test := range map[string]struct{ value, want string }{
+		"a plain value":  {"NN", "NN"},
+		"an empty value": {"", "_"},
+		"a space":        {"N N", "_"},
+		"a tab":          {"N\tN", "_"},
+		"a newline":      {"N\nN", "_"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, test.want, spaceFree(test.value))
+		})
+	}
+}
+
+func TestMalformedSpaceFreeColumnsExportAsUnderscore(t *testing.T) {
+	text := writeSentence(t, domain.AnalysisExportHeader{Language: "grc", SyntaxState: "native_agdt", NativeTagScheme: "agdt"}, domain.AnalysisExportSentence{
+		UnitID: "u", Text: "x",
+		Tokens: []domain.AnalysisExportToken{{
+			Surface: "x", RawLemma: "x", UPOS: "NO UN", NativeTag: "N N", Dependency: "root taken",
+			Morphology: map[string]string{"Case": "Nom Acc", "Number": "Sing"},
+		}},
+		UnprintedNodes: []domain.AnalysisExportNode{{SourceID: "2", Dependency: "bad rel"}},
+	})
+	sentence := testutil.ParseCoNLLU(t, text).Sentences[0]
+	word := sentence.Words()[0]
+	t.Run("a malformed UPOS is left out", func(t *testing.T) {
+		require.Equal(t, "_", word.UPOS)
+	})
+	t.Run("a malformed Native tag is left out", func(t *testing.T) {
+		require.Equal(t, "_", word.XPOS)
+	})
+	t.Run("a malformed FEATS value is left out", func(t *testing.T) {
+		require.Equal(t, "Case=_|Number=Sing", word.Feats)
+	})
+	t.Run("a malformed DEPREL is left out", func(t *testing.T) {
+		require.Equal(t, "_", word.DepRel)
+	})
+	t.Run("a malformed word DEPS relation is left out", func(t *testing.T) {
+		require.Equal(t, "0:_", word.Deps)
+	})
+	t.Run("a malformed empty-node DEPS relation is left out", func(t *testing.T) {
+		require.Equal(t, "0:_", sentence.Lines[1].Deps)
+	})
 }
 
 func writeSentence(t *testing.T, header domain.AnalysisExportHeader, sentence domain.AnalysisExportSentence) string {

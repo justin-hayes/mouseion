@@ -90,13 +90,13 @@ func (g *enhancedGraph) wordDeps(token domain.AnalysisExportToken, index int) st
 	case token.Head != int64(index):
 		head = strconv.FormatInt(token.Head+1, 10)
 	}
-	return head + ":" + field(token.Dependency)
+	return head + ":" + spaceFree(token.Dependency)
 }
 
 // nodeLine is the empty-node line of the i-th node: no form or head, and its
 // own head and relation in DEPS.
 func (g *enhancedGraph) nodeLine(i int) string {
 	empty := g.nodes[i]
-	deps := g.reference(empty.node.HeadToken, empty.node.HeadNode) + ":" + field(empty.node.Dependency)
+	deps := g.reference(empty.node.HeadToken, empty.node.HeadNode) + ":" + spaceFree(empty.node.Dependency)
 	return strings.Join([]string{empty.id, "_", "_", "_", "_", "_", "_", "_", deps, "_"}, "\t")
 }
