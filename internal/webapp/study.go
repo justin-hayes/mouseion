@@ -431,10 +431,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		view.Card = newStudyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
 		view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 		attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
-		if err := h.markIdiomCard(ctx, owner, card, view.Card); err != nil {
-			return err
-		}
-		return h.markMultiwordCard(ctx, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.TokenOrdinal, &view.Card.cardFace)
+		return h.markCardSentence(ctx, owner, card, view.Card)
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
 	}
@@ -514,6 +511,16 @@ func (h *Handler) fluencyRecall(progress []domain.StudyProgress, now time.Time) 
 		}
 	}
 	return recall
+}
+
+// markCardSentence marks a card's sentence from the positions its material
+// stored: an Idiom's matched words, or the written form of the Multiword token
+// holding a word's target.
+func (h *Handler) markCardSentence(ctx context.Context, owner string, card domain.StudyCard, view *studyCardView) error {
+	if err := h.markIdiomCard(ctx, owner, card, view); err != nil {
+		return err
+	}
+	return h.markMultiwordCard(ctx, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.TokenOrdinal, &view.cardFace)
 }
 
 // markIdiomCard marks an Idiom card's matched words from the positions its
