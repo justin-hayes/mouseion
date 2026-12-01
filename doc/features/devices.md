@@ -538,13 +538,23 @@ goes back to reading and is then finished again records a second completion.
 The completion is dated `observed_at` when that is within one day of the status
 date, since the status date carries no time zone; otherwise it is dated noon UTC
 on the status date, which is how a change the plugin noticed late is recorded.
-Live statuses only: reports from the first-run sweep do not finish a Book yet.
-A report for a digest that is not linked, and a report for a Book outside
-Reading, are kept and change nothing. Unlinking a Document, removing a Book from
-Reading and revoking a Device never withdraw a completion. Finishing this way
-changes no vocabulary, Study, Boost or coverage, as **Mark reading finished**
-does. Reading history shows the completion as
-`<date> · Finished on <Device>`.
+
+A `complete` report from the first-run sweep (`backfill`) finishes a Book too,
+but the sweep knows only the date a status last changed: it records a completion
+dated noon UTC on its status date, and only when the Book has no completion on
+or after that date. The comparison is by UTC calendar day, the day the recorded
+completion is dated in. A completion after the status date blocks the backfill;
+an earlier one does not, so a backfilled reread keeps both completions. A
+backfill report of another status changes nothing. When several backfill
+reports for one Book are stored, they apply oldest status date first. A report
+for a digest that is not linked, and a report for a Book outside Reading, are
+kept and change nothing; a digest that links later applies its stored backfill
+reports then, under the same rule.
+
+Unlinking a Document, removing a Book from Reading and revoking a Device never
+withdraw a completion. Finishing this way changes no vocabulary, Study, Boost or
+coverage, as **Mark reading finished** does. Reading history shows the completion
+as `<date> · Finished on <Device>`.
 
 ### The first run
 

@@ -91,6 +91,10 @@ type Store struct {
 	readSpanPlacements []fixtureReadSpanPlacement
 	// bookStatusReports are the Book status reports in order of arrival.
 	bookStatusReports []fixtureBookStatusReport
+	// appliedBookStatusReports are the reports whose Reading completion the
+	// fixture recorded, mirroring the unique status_report_id index the Postgres
+	// schema enforces: one report produces at most one completion.
+	appliedBookStatusReports map[string]bool
 	// reanalyses counts, per owner and Book, the analyses published after the first.
 	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest
@@ -281,13 +285,14 @@ func NewStore() *Store {
 			fixtureGoalKey(OwnerID, "de"): {OwnerID: OwnerID, Language: "de", BookID: BookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 			fixtureGoalKey(OwnerID, "it"): {OwnerID: OwnerID, Language: "it", BookID: ItalianGoalBookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 		},
-		readingHistory:       make(map[string]domain.ReadingCompletion),
-		storedActiveLanguage: &initialActiveLanguage,
-		mostRecentLanguage:   "it",
-		lemmaCorrections:     make(map[string]string),
-		lemmaExclusions:      make(map[string]bool),
-		lemmaOccurrences:     fixtureCannedLemmaOccurrences(),
-		classicalDefinitions: fixtureClassicalDefinitionsByKey(),
+		readingHistory:           make(map[string]domain.ReadingCompletion),
+		appliedBookStatusReports: make(map[string]bool),
+		storedActiveLanguage:     &initialActiveLanguage,
+		mostRecentLanguage:       "it",
+		lemmaCorrections:         make(map[string]string),
+		lemmaExclusions:          make(map[string]bool),
+		lemmaOccurrences:         fixtureCannedLemmaOccurrences(),
+		classicalDefinitions:     fixtureClassicalDefinitionsByKey(),
 	}
 	// Their entries stay browsable and offer Add.
 	store.removedBooks[fixtureDispositionKey(OwnerID, catalogueRestoreBookID)] = struct{}{}

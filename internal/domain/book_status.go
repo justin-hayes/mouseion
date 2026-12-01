@@ -117,6 +117,14 @@ func BookStatusCompletionTime(statusDate, observedAt time.Time) time.Time {
 	return observedAt
 }
 
+// BookStatusBackfillCompletionTime is when a backfill Finished Book status
+// records its Reading completion: noon UTC on the report's status date. A
+// first-run sweep knows the date a status last changed, not the time of day, so
+// the date alone dates it.
+func BookStatusBackfillCompletionTime(statusDate time.Time) time.Time {
+	return time.Date(statusDate.Year(), statusDate.Month(), statusDate.Day(), 12, 0, 0, 0, time.UTC)
+}
+
 // PluginDocuments are the batch's documents as the registration of a document
 // the plugin saw takes them: the digest, title and authors.
 func (b BookStatusBatch) PluginDocuments() []PluginDocument {
