@@ -107,24 +107,6 @@ WHERE j.owner_id = $1
 ORDER BY j.created_at DESC, j.river_job_id DESC
 LIMIT 100;
 
--- name: SetCatalogueSyncStatus :exec
-INSERT INTO catalogue_sync_status(owner_id, connection_id, state, last_synced_at, last_upserted_count, last_error)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT(owner_id, connection_id) DO UPDATE SET
-  state = excluded.state,
-  last_synced_at = COALESCE(excluded.last_synced_at, catalogue_sync_status.last_synced_at),
-  last_upserted_count = excluded.last_upserted_count,
-  last_error = excluded.last_error,
-  updated_at = now();
-
--- name: GetCatalogueSyncStatus :one
-SELECT owner_id::text, connection_id::text, state, last_synced_at, last_upserted_count, last_error, updated_at
-FROM catalogue_sync_status WHERE owner_id = $1 AND connection_id = $2;
-
--- name: ListCatalogueSyncStatuses :many
-SELECT owner_id::text, connection_id::text, state, last_synced_at, last_upserted_count, last_error, updated_at
-FROM catalogue_sync_status WHERE owner_id = $1 ORDER BY connection_id;
-
 -- name: PutSourceMaterial :one
 INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content, full_text)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

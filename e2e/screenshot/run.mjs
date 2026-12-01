@@ -2,11 +2,12 @@
 // Documentation screenshots of My Books, run by `make screenshot-my-books`.
 //
 // 1. Fetches and verifies the pinned Project Gutenberg books (cached under .tmp).
-// 2. Prepares EPUB 3 files, typographic covers, and a static OPDS catalog.
+// 2. Prepares EPUB 3 files and typographic covers.
 // 3. Starts the existing Compose definition under its own project name with a
 //    localhost-only port, generated secrets, German only, and the LLM disabled.
 // 4. Runs the learner workflow in Playwright (e2e/screenshot/my-books.spec.ts),
-//    which analyzes the scenario Books, seeds Known vocabulary by finishing
+//    which pushes the scenario Books from a Calibre library as the plugin does,
+//    analyzes the scenario Books, seeds Known vocabulary by finishing
 //    readings, and looks up the configured Concordance lemma and one sentence
 //    Study.
 // 5. Writes the optimized screenshots to doc/images (my-books and
@@ -20,7 +21,6 @@ import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CATALOG_ROOT_PATH } from './opds.mjs';
 import { optimizePng } from './png.mjs';
 import { ScreenshotError, prepareLibrary } from './prepare.mjs';
 
@@ -32,8 +32,7 @@ const STANZA_VOLUME = 'mouseion-screenshot-stanza-data';
 const HUGGINGFACE_VOLUME = 'mouseion-screenshot-huggingface-data';
 const DEFAULT_PORT = 18080;
 const USERNAME = 'screenshot-learner';
-const CATALOG_NAME = 'Scenario catalog';
-const CATALOG_URL = `http://catalog:8080${CATALOG_ROOT_PATH}`;
+const CALIBRE_LIBRARY_NAME = 'Scenario library';
 const STACK_READY_TIMEOUT_SECONDS = 1800;
 
 const scratch = join(repo, '.tmp', 'screenshot');
@@ -41,7 +40,6 @@ const paths = {
   sources: join(scratch, 'sources'),
   books: join(scratch, 'books'),
   covers: join(scratch, 'covers'),
-  catalog: join(scratch, 'catalog'),
   results: join(scratch, 'test-results'),
   out: join(scratch, 'out'),
   run: join(scratch, 'run'),
@@ -102,7 +100,6 @@ async function writeRunEnvironment(port) {
     `MOUSEION_DB_PASSWORD=${randomBytes(24).toString('hex')}`,
     `MOUSEION_SECRET=${randomBytes(48).toString('base64url')}`,
     `MOUSEION_SCREENSHOT_PORT=${port}`,
-    `MOUSEION_SCREENSHOT_CATALOG_DIR=${paths.catalog}`,
     'MOUSEION_COOKIE_SECURE=false',
     '',
   ];
@@ -200,8 +197,9 @@ async function runWorkflow({ baseURL, password }) {
     MOUSEION_SCREENSHOT_BASE_URL: baseURL,
     MOUSEION_SCREENSHOT_USERNAME: USERNAME,
     MOUSEION_SCREENSHOT_PASSWORD: password,
-    MOUSEION_SCREENSHOT_CATALOG_NAME: CATALOG_NAME,
-    MOUSEION_SCREENSHOT_CATALOG_URL: CATALOG_URL,
+    MOUSEION_SCREENSHOT_CALIBRE_LIBRARY_NAME: CALIBRE_LIBRARY_NAME,
+    MOUSEION_SCREENSHOT_BOOKS_DIR: paths.books,
+    MOUSEION_SCREENSHOT_COVERS_DIR: paths.covers,
     MOUSEION_SCREENSHOT_MANIFEST: manifestPath,
     MOUSEION_SCREENSHOT_OUTPUT: join(paths.out, 'my-books.raw.png'),
     MOUSEION_SCREENSHOT_DARK_OUTPUT: join(paths.out, 'my-books-dark.raw.png'),
@@ -253,7 +251,7 @@ async function screenshot() {
     await compose(['down', '--volumes', '--remove-orphans']);
     const up = await compose(['up', '-d', '--build', '--wait', '--wait-timeout', String(STACK_READY_TIMEOUT_SECONDS)]);
     if (up.code !== 0) {
-      const logs = await compose(['logs', '--no-color', '--tail', '120', 'web', 'nlp', 'catalog'], { capture: true });
+      const logs = await compose(['logs', '--no-color', '--tail', '120', 'web', 'nlp'], { capture: true });
       console.error(`--- recent service logs ---\n${logs.stdout}\n${logs.stderr}`);
       throw new ScreenshotError('The isolated stack did not become ready; see the Compose output above. No screenshot was written.');
     }

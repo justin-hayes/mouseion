@@ -61,28 +61,24 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **I've read this** | Record a Catalog entry the learner read outside Mouseion. It creates or restores the Book as Read with a **Previously read** record, downloads nothing and changes no vocabulary. It is offered on every Catalog card and once per Edition of a classical Work on the Work page; a classical Work is one Book, so there is no per-book control. | Mark as read, import as read |
 | **Mark as previously read** | The Reading form of **I've read this**. It appears only on an unstarted To Read Book and moves that Book to Read. | Mark as read, complete book |
 | **Move to To Read** | The reading-intent transition into the To Read disposition. Catalog **Add** is its entry point; **Read again** is its Reading form. It acquires the current EPUB when needed and ensures whole-book analysis once. | Start analysis, import and analyze, add to queue |
-| **Catalog connection** (retired by ADR 0147; no longer created or managed in the app) | A learner-owned OPDS endpoint and credentials. | Global catalog, admin catalog |
-| **Catalog sync** | Periodic, owner-scoped reconciliation that maintains each connection's Catalog index for offered non-English languages whose NLP pipelines are ready and follows title, author and cover changes onto already-chosen Books. It never creates a Book or membership, never implies EPUB content download, and never mirrors destructively; optional Book cover retrieval is independent metadata work. | Import all books, mirror, admin sync |
-| **Catalog entry** | One book offered by a connection's Catalog index. It is browsable and addable but is not a Book until the learner chooses it. | Imported book, synced Book |
-| **Metadata-only Book** | A Book the learner chose from the Catalog with active Reading membership and no validated EPUB source snapshot yet. | Imported book, acquired book, placeholder source |
-| **Lazy content acquisition** | Download and validate EPUB content only after the learner expresses intent to use a metadata-only Book. Add or Read again triggers acquisition and analysis. | Sync download, automatic analysis |
+| **Catalog connection** (retired, ADR 0147) | A learner-owned OPDS endpoint and credentials. Retired: the app no longer creates, manages, syncs or reads connections, and their data is deleted. Do not use it in new copy. | Global catalog, admin catalog |
+| **Catalog sync** (retired, ADR 0147) | The periodic reconciliation that maintained each OPDS connection's Catalog index. Retired with the connections: no job runs it and `/jobs` no longer lists it. | Import all books, mirror, admin sync |
+| **Catalog entry** | One entry of the built-in Classical catalog. It is browsable and addable but is not a Book until the learner chooses it. (An entry of a retired OPDS connection's Catalog index is retired with it, ADR 0147.) | Imported book, synced Book |
+| **Metadata-only Book** | A Book with active Reading membership and no validated EPUB source snapshot yet, such as a Classical Book awaiting preparation or a retired catalog Book that was never pushed. | Imported book, acquired book, placeholder source |
+| **Lazy content acquisition** | Fetch or import and validate EPUB content only after the learner expresses intent to use a metadata-only Book. Add (Classical) or Read again triggers acquisition and analysis. A never-pushed catalog Book is not fetched: it asks to be pushed from Calibre. | Sync download, automatic analysis |
 | **Book preparation** | The durable work that makes a To Read Book readable. It has two kinds, **Classical preparation** and **EPUB preparation** (acquire, then analyze), and `/jobs` shows every preparation job in one Book preparations table: kind, Book, status, stage, code where one exists, progress where known, and created. An EPUB preparation appears as its acquisition row and its analysis row. | Download job, import, processing |
-| **Queued / Running / Completed / Failed / Cancelled** | The one lifecycle vocabulary every `/jobs` row uses, for Book preparations and Catalog sync alike. | Processing, Syncing on `/jobs`, done |
+| **Queued / Running / Completed / Failed / Cancelled** | The one lifecycle vocabulary every `/jobs` row uses, for Book preparations. | Processing, Syncing on `/jobs`, done |
 | **Book** | The learner-facing bibliographic object, led by title and author and qualified by edition when evidence depends on it. | Source, corpus, artifact when referring to the book |
 | **Book cover** | The optional catalog-supplied image representing a Book. It may lead visually in Reading and support identity on the Book detail page, but title and author remain visible and authoritative. | Cover art, thumbnail when referring to the metadata |
 | **Title plate** | The image Mouseion composes from a text's own title, Greek title and author where no Book cover exists, such as for every Classical Reading unit. Presentation only: never retained, never supplied by a catalog. | Generated cover, placeholder cover, title initial |
 | **Source snapshot** | Immutable acquired EPUB bytes and extracted units, used when provenance matters. | Book version when no content revision is meant |
 
-Mouseion's current web acquisition path is OPDS. Do not promise direct EPUB
-upload unless a shipped route and feature contract support it. Reading intent —
-expressed by Catalog **Add** or **Read again** — acquires
-and validates content when needed as an ensure-once consequence. Historical
+Mouseion's EPUB acquisition path is the Calibre push; OPDS catalog connections
+are retired (ADR 0147). Do not promise direct EPUB upload unless a shipped
+route and feature contract support it. Reading intent — expressed by a push,
+Catalog **Add** (Classical) or **Read again** — acquires and validates content
+when needed as an ensure-once consequence. Historical
 compatibility artifacts may retain **Add to My Books** or **Add to library**.
-
-Connection sync uses complete factual states: **Never synced**, **Syncing**,
-**Last synced**, and **Sync failed**. Always identify the connection and, for
-last-synced or failed states, the relevant time or recovery. Do not use bare
-**Active**, **Ready**, or **Updated** for sync state.
 
 ## Scope and analysis
 
@@ -102,9 +98,8 @@ last-synced or failed states, the relevant time or recovery. Do not use bare
 Use **job** only for operational history or implementation-facing detail. A
 Book's learner-facing state may be **ready to analyze**, **analysis queued**,
 **analysis running**, **analysis result ready**, **stale**, or **unavailable**
-even when backend state is expressed differently. **Book preparations** and
-**Catalog sync** are the two operational tables on `GET /jobs`, not
-learner-facing Book-page sections; a failed preparation row states the same
+even when backend state is expressed differently. **Book preparations** is the operational table on `GET /jobs`, not
+a learner-facing Book-page section; a failed preparation row states the same
 stage and code Reading explains for that Book. Run-specific analysis URLs
 remain only as compatibility redirects to Reading.
 
@@ -205,7 +200,6 @@ Use complete, factual labels where space permits:
 - ready to analyze;
 - analysis queued, running, failed, cancelled, or result ready;
 - book preparation queued, running, completed, failed, or cancelled;
-- catalog never synced, syncing, last synced, or sync failed;
 - cover pending, cover unavailable, or no cover available when a visual placeholder must distinguish those states;
 - evidence needs review;
 - not assessed;

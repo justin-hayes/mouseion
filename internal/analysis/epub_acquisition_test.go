@@ -5,10 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
@@ -56,16 +54,35 @@ func (s *acquisitionInserterStub) Insert(_ context.Context, args river.JobArgs, 
 	return s.result, s.err
 }
 
+// acquisitionFilesStub is the Library file persistence the worker reads. A
+// zero value has no pending file.
+type acquisitionFilesStub struct {
+	file domain.LibraryFile
+	err  error
+}
+
+func (s *acquisitionFilesStub) GetPendingLibraryFile(context.Context, string, string) (domain.LibraryFile, error) {
+	if s.err != nil {
+		return domain.LibraryFile{}, s.err
+	}
+	if s.file.SHA256 == "" {
+		return domain.LibraryFile{}, domain.ErrNotFound
+	}
+	return s.file, nil
+}
+
+func (*acquisitionFilesStub) CompleteLibraryFile(context.Context, string, string, domain.LibraryFile, string) (string, error) {
+	return "", nil
+}
+
+func libraryStub(files *acquisitionFilesStub) *LibraryFileAcquisition {
+	return &LibraryFileAcquisition{Files: files}
+}
+
 type acquisitionAnalysisStub struct {
 	calls    int
 	sourceID string
 	err      error
-}
-
-func (s *acquisitionAnalysisStub) SubmitToReadBookAnalysis(_ context.Context, _, _, sourceID string) (Handle, error) {
-	s.calls++
-	s.sourceID = sourceID
-	return Handle{ID: 42}, s.err
 }
 
 func (s *acquisitionAnalysisStub) SubmitAnalysis(_ context.Context, _, sourceID string) (Handle, error) {
@@ -151,12 +168,8 @@ func TestEPUBAcquisitionWorkerRefusesMissingCollaborators(t *testing.T) {
 	}{
 		{name: "nil worker", worker: nil},
 		{name: "store", worker: &EPUBAcquisitionWorker{}},
-		{name: "catalogue", worker: &EPUBAcquisitionWorker{Store: &acquisitionStoreStub{}}},
-		{name: "analysis", worker: &EPUBAcquisitionWorker{Store: &acquisitionStoreStub{}, FindTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-			return cataloguesync.AcquisitionTarget{}, nil
-		}, Acquire: func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error) {
-			return epub.ImportResult{}, nil
-		}}},
+		{name: "Library files", worker: &EPUBAcquisitionWorker{Store: &acquisitionStoreStub{}, Analysis: &acquisitionAnalysisStub{}}},
+		{name: "analysis", worker: &EPUBAcquisitionWorker{Store: &acquisitionStoreStub{}, Library: libraryStub(&acquisitionFilesStub{})}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -200,95 +213,47 @@ func TestEPUBAcquisitionWorkerSkipBranches(t *testing.T) {
 
 func TestEPUBAcquisitionWorkerAcquireBranches(t *testing.T) {
 	t.Parallel()
-	target := cataloguesync.AcquisitionTarget{
-		ConnectionID: "connection", Language: "de", Entry: opds.Entry{ID: "entry"},
-	}
 	tests := []struct {
 		name       string
-		findTarget func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error)
-		acquire    func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error)
-		store      *acquisitionStoreStub
+		files      *acquisitionFilesStub
 		wantRecord bool
-		wantClears int
+		wantErr    error
 	}{
-		{
-			name: "target lookup failed",
-			findTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-				return cataloguesync.AcquisitionTarget{}, errors.New("index read failed")
-			},
-		},
-		{
-			name: "Book vanished from the catalogue",
-			findTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-				return cataloguesync.AcquisitionTarget{}, cataloguesync.ErrNotFound
-			},
-			store: &acquisitionStoreStub{},
-		},
-		{
-			name: "missing entry",
-			findTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-				return target, cataloguesync.ErrCatalogEntryMissing
-			},
-			store: &acquisitionStoreStub{}, wantRecord: true,
-		},
-		{
-			name: "download failed",
-			findTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-				return target, nil
-			},
-			acquire: func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error) {
-				return epub.ImportResult{}, opds.ErrDownloadTooLarge
-			},
-			store: &acquisitionStoreStub{}, wantRecord: true,
-		},
+		{name: "Library file lookup failed", files: &acquisitionFilesStub{err: errors.New("database down")}},
+		{name: "never pushed", files: &acquisitionFilesStub{}, wantRecord: true, wantErr: ErrNoLibraryFile},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			store := tt.store
-			if store == nil {
-				store = &acquisitionStoreStub{}
+			store := &acquisitionStoreStub{}
+			worker := &EPUBAcquisitionWorker{Store: store, Library: libraryStub(tt.files), Analysis: &acquisitionAnalysisStub{}}
+			err := worker.acquireAndSubmit(context.Background(), "owner", "book")
+			require.Error(t, err)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
 			}
-			worker := &EPUBAcquisitionWorker{
-				Store: store, FindTarget: tt.findTarget, Acquire: tt.acquire,
-				Analysis: &acquisitionAnalysisStub{},
-			}
-			require.Error(t, worker.acquireAndSubmit(context.Background(), "owner", "book"))
 			assert.Equal(t, tt.wantRecord, len(store.records) == 1)
-			assert.Len(t, store.clears, tt.wantClears)
+			assert.Empty(t, store.clears)
 		})
 	}
 }
 
-func TestEPUBAcquisitionWorkerRecordsAnEntryFailureWithoutCatalogIdentity(t *testing.T) {
+func TestEPUBAcquisitionWorkerRecordsPushGuidanceForANeverPushedBook(t *testing.T) {
 	t.Parallel()
-	for _, targetErr := range []error{cataloguesync.ErrCatalogEntryAliasMissing, cataloguesync.ErrConnectionNotFound} {
-		t.Run(targetErr.Error(), func(t *testing.T) {
-			t.Parallel()
-			store := &acquisitionStoreStub{}
-			worker := &EPUBAcquisitionWorker{
-				Store: store,
-				FindTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-					return cataloguesync.AcquisitionTarget{}, targetErr
-				},
-				Acquire: func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error) {
-					t.Fatal("an unresolved entry must not be acquired")
-					return epub.ImportResult{}, nil
-				},
-				Analysis: &acquisitionAnalysisStub{},
-			}
+	store := &acquisitionStoreStub{}
+	analysis := &acquisitionAnalysisStub{}
+	worker := &EPUBAcquisitionWorker{Store: store, Library: libraryStub(&acquisitionFilesStub{}), Analysis: analysis}
 
-			err := worker.acquireAndSubmit(context.Background(), "owner", "book")
+	err := worker.acquireAndSubmit(context.Background(), "owner", "book")
 
-			require.ErrorIs(t, err, targetErr)
-			require.Len(t, store.records, 1)
-			record := store.records[0]
-			assert.Equal(t, domain.BookPreparationStageEntry, record.Stage)
-			assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, record.Code)
-			assert.Empty(t, record.ConnectionID, "an unresolved entry names no connection")
-			assert.Empty(t, record.EntryIdentifier, "an unresolved entry names no entry")
-		})
-	}
+	require.ErrorIs(t, err, ErrNoLibraryFile)
+	require.Len(t, store.records, 1)
+	record := store.records[0]
+	assert.Equal(t, domain.BookPreparationStageEntry, record.Stage)
+	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, record.Code)
+	assert.Empty(t, record.ConnectionID, "a never-pushed Book names no connection")
+	assert.Empty(t, record.EntryIdentifier, "a never-pushed Book names no entry")
+	assert.Zero(t, analysis.calls, "nothing is analysed")
 }
 
 func TestEPUBAcquisitionWorkerSubmitAnalysisBranches(t *testing.T) {
@@ -311,7 +276,7 @@ func TestEPUBAcquisitionWorkerSubmitAnalysisBranches(t *testing.T) {
 				tt.analysis = &acquisitionAnalysisStub{}
 			}
 			worker := &EPUBAcquisitionWorker{Store: tt.store, Analysis: tt.analysis}
-			err := worker.submitAnalysis(context.Background(), "owner", "book", toReadAnalysis)
+			err := worker.submitAnalysis(context.Background(), "owner", "book")
 			if tt.wantError {
 				require.Error(t, err)
 				return
@@ -328,9 +293,7 @@ func TestEPUBAcquisitionWorkerRecordsAWriteFailure(t *testing.T) {
 	store := &acquisitionStoreStub{recordErr: errors.New("database down")}
 	worker := &EPUBAcquisitionWorker{Store: store}
 
-	worker.recordFailure(context.Background(), "owner", "book", cataloguesync.AcquisitionTarget{
-		ConnectionID: "connection", Entry: opds.Entry{ID: "entry"},
-	}, opds.ErrNoEPUB)
+	worker.recordFailure(context.Background(), "owner", "book", epub.ErrInvalidEPUB)
 
 	require.Len(t, store.records, 1)
 	assert.Equal(t, domain.BookPreparationStageSource, store.records[0].Stage)
@@ -344,19 +307,13 @@ func TestClassifyAcquisitionFailure(t *testing.T) {
 		stage domain.BookPreparationStage
 		code  domain.BookPreparationCode
 	}{
-		{err: cataloguesync.ErrCatalogEntryMissing, stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing},
-		{err: cataloguesync.ErrCatalogEntryAliasMissing, stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing},
-		{err: cataloguesync.ErrConnectionNotFound, stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing},
-		{err: opds.ErrDownloadTooLarge, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize},
-		{err: opds.ErrRetainedEPUBTooLarge, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize},
-		{err: opds.ErrNoEPUB, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown},
+		{err: ErrNoLibraryFile, stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing},
+		{err: ErrLibraryFileMissing, stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeLibraryFileMissing},
 		{err: epub.ErrInvalidEPUB, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown},
-		{err: opds.ErrIncompatibleMediaType, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown},
-		{err: opds.ErrImportFailed, stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed},
 		{err: epub.ErrRetainedSizeLimit, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize},
 		{err: epub.ImportError{Err: errors.New("persist")}, stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed},
 		{err: epub.ImportError{Err: epub.ErrInvalidEPUB}, stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown},
-		{err: errors.New("catalog unreachable"), stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeSourceDownloadFailed},
+		{err: errors.New("unexpected"), stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.err.Error(), func(t *testing.T) {
@@ -374,11 +331,9 @@ func TestEPUBAcquisitionWorkerStoppedForShutdownRecordsNoFailure(t *testing.T) {
 		store := &acquisitionStoreStub{}
 		worker := &EPUBAcquisitionWorker{
 			Store: store,
-			FindTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-				return cataloguesync.AcquisitionTarget{ConnectionID: "connection", Language: "de", Entry: opds.Entry{ID: "entry"}}, nil
-			},
-			Acquire: func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error) {
-				return epub.ImportResult{}, errors.New("download interrupted")
+			Library: &LibraryFileAcquisition{
+				Files: &acquisitionFilesStub{file: domain.LibraryFile{SHA256: "abc"}},
+				Path:  func(string) (string, error) { return "", errors.New("import interrupted") },
 			},
 			Analysis: &acquisitionAnalysisStub{},
 		}

@@ -24,7 +24,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/calibrepush"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/dictionary"
@@ -32,7 +31,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
@@ -101,7 +99,6 @@ type serverConfig struct {
 type serverDependencies struct {
 	authService  *auth.Service
 	authHandler  *webauth.Handler
-	opdsService  *opds.Service
 	capabilities analyzer.CapabilityProvider
 	riverClient  *river.Client[pgx.Tx]
 	studyService *study.Service
@@ -383,7 +380,6 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	authService := auth.New(store, cfg.sessionLifetime)
 	authHandler := webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime)
 	epubService := epub.NewService(store)
-	opdsService := opds.NewService(store, epubService, nil).WithAcquisitionTempDir(cfg.acquisitionTempDir)
 	translationProvider, err := enrichment.NewConfiguredLLMProvider(llmConfig, nil)
 	if err != nil {
 		return nil, err
@@ -400,14 +396,13 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 			return nil, err
 		}
 	}
-	catalogueSyncDeps := cataloguesync.StoreDependencies{Connections: store, Catalogue: store}
 	workers := river.NewWorkers()
 	sourcecheck.AddWorker(workers, store)
 	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir)
 	if err != nil {
 		return nil, err
 	}
-	acquisitionWorker := registerEPUBAcquisitionWorker(workers, store, catalogueSyncDeps, opdsService)
+	acquisitionWorker := registerEPUBAcquisitionWorker(workers, store)
 	studyIdioms, err := newStudyIdioms(ctx, dictionaryIndex, idiomLanguages, codec)
 	if err != nil {
 		return nil, err
@@ -445,7 +440,6 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	return &serverDependencies{
 		authService:  authService,
 		authHandler:  authHandler,
-		opdsService:  opdsService,
 		capabilities: capabilities,
 		riverClient:  riverClient,
 		studyService: studyService,
@@ -555,12 +549,11 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	return planWorker
 }
 
-// registerEPUBAcquisitionWorker wires the acquisition worker to the Catalog
-// index and the OPDS downloader. Its target lookup needs no River client, so it
+// registerEPUBAcquisitionWorker registers the acquisition worker, which
+// prepares a Book from its pushed Library file. It needs no River client, so it
 // is registered with the rest of the worker set.
-func registerEPUBAcquisitionWorker(workers *river.Workers, store *persistence.PostgresStore, deps cataloguesync.StoreDependencies, opdsService *opds.Service) *analysis.EPUBAcquisitionWorker {
-	catalogueIndex := cataloguesync.NewService(deps)
-	return analysis.AddEPUBAcquisitionWorker(workers, store, catalogueIndex.FindAcquisitionTarget, opdsService.AcquireForBook)
+func registerEPUBAcquisitionWorker(workers *river.Workers, store *persistence.PostgresStore) *analysis.EPUBAcquisitionWorker {
+	return analysis.AddEPUBAcquisitionWorker(workers, store)
 }
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker
@@ -595,7 +588,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)
 	}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Positions: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogCovers: store, CatalogueAdd: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(store), PushProvenance: store, Lookups: store, Highlights: store, ReadingTime: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Positions: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(store), PushProvenance: store, Lookups: store, Highlights: store, ReadingTime: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{Store: store, BrowseCounts: analysisService})
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{
 		Classical:       analysisService,
@@ -616,7 +609,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, OPDS: deps.opdsService, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}

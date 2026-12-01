@@ -32,10 +32,8 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "books-bob", false)
 	require.NoError(t, err)
-	aliceConnection, err := store.CreateOpdsConnection(ctx, alice.ID, domain.OpdsConnection{Name: "Alice catalog", URL: "https://alice.example/opds"})
-	require.NoError(t, err)
-	bobConnection, err := store.CreateOpdsConnection(ctx, bob.ID, domain.OpdsConnection{Name: "Bob catalog", URL: "https://bob.example/opds"})
-	require.NoError(t, err)
+	aliceConnection := insertTestConnection(t, ctx, pool, alice.ID, "Alice catalog")
+	bobConnection := insertTestConnection(t, ctx, pool, bob.ID, "Bob catalog")
 
 	legacySources := []struct {
 		owner, language, identifier, title string

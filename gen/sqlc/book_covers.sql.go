@@ -7,47 +7,7 @@ package sqlc
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
-
-const demoteBookCoversForAbsentEntries = `-- name: DemoteBookCoversForAbsentEntries :many
-DELETE FROM book_covers AS bc
-USING catalogue_entries AS e
-WHERE bc.owner_id = $1
-  AND bc.selected_connection_id = $2
-  AND e.connection_id = bc.selected_connection_id
-  AND e.entry_identifier = bc.selected_source_identifier
-  AND e.cover_href = ''
-RETURNING bc.book_id::text AS book_id
-`
-
-type DemoteBookCoversForAbsentEntriesParams struct {
-	Owner      string
-	Connection string
-}
-
-// Explicit absence (ADR 0077): the entry is in the index but advertises no
-// image, so every Book that selected it gives the selection up.
-func (q *Queries) DemoteBookCoversForAbsentEntries(ctx context.Context, arg DemoteBookCoversForAbsentEntriesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, demoteBookCoversForAbsentEntries, arg.Owner, arg.Connection)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var book_id string
-		if err := rows.Scan(&book_id); err != nil {
-			return nil, err
-		}
-		items = append(items, book_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
 
 const getActiveBookCoverResource = `-- name: GetActiveBookCoverResource :one
 SELECT owner_id, book_id, media_type, content_hash, width, height, bytes
@@ -185,79 +145,6 @@ func (q *Queries) GetBookCoverResource(ctx context.Context, arg GetBookCoverReso
 		&i.Bytes,
 	)
 	return i, err
-}
-
-const selectBookCoversFromEntry = `-- name: SelectBookCoversFromEntry :exec
-INSERT INTO book_covers (owner_id, book_id, selected_connection_id, selected_source_identifier, updated_at)
-SELECT a.owner_id, a.book_id, a.connection_id, a.value, now()
-FROM book_aliases AS a
-JOIN catalog_entry_covers AS c
-  ON c.owner_id = a.owner_id AND c.connection_id = a.connection_id AND c.entry_identifier = a.value AND c.state = 'available'
-WHERE a.owner_id = $1
-  AND a.connection_id = $2
-  AND a.namespace = 'source_identifier'
-  AND a.value = $3
-  AND NOT EXISTS (
-    SELECT 1 FROM book_push_provenance AS p
-    WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id
-  )
-ON CONFLICT (owner_id, book_id) DO UPDATE
-SET selected_connection_id = EXCLUDED.selected_connection_id,
-    selected_source_identifier = EXCLUDED.selected_source_identifier,
-    updated_at = now()
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM catalog_entry_covers AS current
-    WHERE current.owner_id = book_covers.owner_id
-      AND current.connection_id = book_covers.selected_connection_id
-      AND current.entry_identifier = book_covers.selected_source_identifier
-      AND current.state = 'available'
-)
-`
-
-type SelectBookCoversFromEntryParams struct {
-	Owner           string
-	Connection      pgtype.UUID
-	EntryIdentifier string
-}
-
-// First success selects (ADR 0077): every Book aliasing the entry selects it
-// once its image is available, unless it already selects an available image.
-// A selection whose entry has no image yet gives way to an available one.
-// A pushed Book is skipped: pushes alone own its cover (ADR 0144).
-func (q *Queries) SelectBookCoversFromEntry(ctx context.Context, arg SelectBookCoversFromEntryParams) error {
-	_, err := q.db.Exec(ctx, selectBookCoversFromEntry, arg.Owner, arg.Connection, arg.EntryIdentifier)
-	return err
-}
-
-const selectFallbackBookCovers = `-- name: SelectFallbackBookCovers :exec
-INSERT INTO book_covers (owner_id, book_id, selected_connection_id, selected_source_identifier, updated_at)
-SELECT DISTINCT ON (a.owner_id, a.book_id) a.owner_id, a.book_id, c.connection_id, c.entry_identifier, now()
-FROM book_aliases AS a
-JOIN catalog_entry_covers AS c
-  ON c.owner_id = a.owner_id AND c.connection_id = a.connection_id AND c.entry_identifier = a.value AND c.state = 'available'
-WHERE a.owner_id = $1
-  AND a.book_id = ANY ($2::uuid[])
-  AND a.namespace = 'source_identifier'
-  AND NOT EXISTS (SELECT 1 FROM book_push_provenance AS p WHERE p.owner_id = a.owner_id AND p.book_id = a.book_id)
-  AND NOT EXISTS (
-      SELECT 1
-      FROM catalogue_entries AS e
-      WHERE e.connection_id = c.connection_id AND e.entry_identifier = c.entry_identifier AND e.cover_href = ''
-  )
-ORDER BY a.owner_id, a.book_id, a.created_at, a.id
-ON CONFLICT (owner_id, book_id) DO NOTHING
-`
-
-type SelectFallbackBookCoversParams struct {
-	Owner   string
-	BookIds []string
-}
-
-// Another alias with an available image becomes the demoted Books' fallback.
-func (q *Queries) SelectFallbackBookCovers(ctx context.Context, arg SelectFallbackBookCoversParams) error {
-	_, err := q.db.Exec(ctx, selectFallbackBookCovers, arg.Owner, arg.BookIds)
-	return err
 }
 
 const upsertBookPushedCover = `-- name: UpsertBookPushedCover :exec

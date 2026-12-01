@@ -5,7 +5,7 @@ Status: Implemented, including the cover-grid extension · Date: 2026-09-02 · U
 ## Motivation
 
 Reading is the learner's broad bibliographic collection, not a queue or a
-readiness ranking. As metadata-first catalog sync increases its size, a single
+readiness ranking. As pushes from Calibre increase its size, a single
 unpaged list is no longer sufficient for finding a title, author, edition, or
 language. The canonical information architecture already promises a searchable
 bibliographic catalog; this feature makes that promise concrete.
@@ -23,8 +23,7 @@ cross-language "All languages" default ([ADR 0050](../adr/0050-active-study-lang
 This feature applies to Reading at `/{language}/reading`. It defines collection controls,
 collection hierarchy, progressive enhancement, and accessibility. Reading is the
 sole browse surface for Books; the Catalog at `/catalogs` separately browses the
-Classical catalog and each connection's local Catalog index. There is no live
-OPDS browse or search surface.
+Classical catalog. There is no live catalog browse or search surface.
 
 ## Shipped cover-grid extension
 
@@ -52,8 +51,8 @@ contracts. Reading owns current evidence and current-reading presentation.
 ### Scoped collection search and paging
 
 - One text search filters the active study language's Reading collection,
-  including metadata-only and acquired Books. It is explicitly not a live OPDS
-  query and does not depend on an upstream connection being available.
+  including metadata-only and acquired Books. It is a local query and depends on
+  no upstream service.
 - Search combines predictably with the active language and paging controls.
 - Paging uses stable, deterministic ordering and preserves the current query in
   real links and forms.
@@ -88,9 +87,9 @@ contracts. Reading owns current evidence and current-reading presentation.
 - The current reading is never removed. Its row states
   why the action is unavailable, and a direct request is refused with the same
   reason instead of ending the reading.
-- The Catalog offers **Add** for an entry whose Book left Reading. Adding it
-  again restores the same Book with its evidence, for both an OPDS Book and a
-  classical Book.
+- The Catalog offers **Add** for a Classical entry whose Book left Reading.
+  Adding it again restores the same Book with its evidence. A pushed Book is
+  restored by pushing it again from Calibre.
 
 ### Classical works
 
@@ -146,23 +145,20 @@ language and would list it nowhere: it behaves like any removed Book, keeps its
 completions, and can be added again with a language. The backfill reports each
 one.
 
-The backfill is operator-owned. Run it once, after the release deploys and
-after every catalog connection has completed at least one sync; it is
+The backfill is operator-owned. Run it once, after the release deploys; it is
 idempotent and retry-safe, but re-running it is not a rollback and restores
 nothing, because membership is the only thing it changes. A removed Book is
-restored by Catalog **Add**, which restores the same Book with its evidence as
-long as its entry is in the connection's Catalog index — which the sync gate
-is there to ensure. A classical Book is restored by adding its Reading unit
-from the Classical catalog. The gate refuses to run until every connection's
-Catalog index has completed a sync, so no entry becomes unfindable during the
-upgrade. Run `MOUSEION_DATABASE_URL=... go run ./cmd/backfill`; the output
+restored by pushing it again from Calibre, which restores the same Book with
+its evidence. A classical Book is restored by adding its Reading unit from the
+Classical catalog. The command no longer consults catalog connections (retired,
+ADR 0147). Run `MOUSEION_DATABASE_URL=... go run ./cmd/backfill`; the output
 states how many memberships ended and names each language-less Book with history whose membership it ended.
 The [operations guide](../operations.md#maintenance-commands) documents the
 command's prerequisites, output, and recovery.
 
 ## Non-goals
 
-- Live OPDS search, catalog discovery, or upstream pagination.
+- Live catalog search, discovery, or upstream pagination.
 - Cross-language browse or search; an "All languages" default.
 - Batch selection or batch analysis.
 - A default readiness ranking, recommendation, or “best next book.”
@@ -178,8 +174,8 @@ command's prerequisites, output, and recovery.
   unknown disposition return 404.
 - Query and page combinations return stable owner-scoped results and preserve
   their state in navigable URLs.
-- Search covers the active language's local collection and performs no OPDS
-  request.
+- Search covers the active language's local collection and performs no
+  upstream request.
 - Analyzed To Read items link to their canonical Reading anchor;
   other rows do not link to a detail page.
 - Empty, no-match, and paging-boundary states are distinct.

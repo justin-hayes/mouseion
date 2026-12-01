@@ -22,11 +22,9 @@ func TestMyBooksCountsSkipLegacyUnchosenMembers(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "unchosen-counts", false)
 	require.NoError(t, err)
-	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{Name: "Unchosen catalog", URL: "https://unchosen.example/opds"})
+	created, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unchosen member", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
-	created, err := seedCatalogueBook(t, ctx, store, owner.ID, connection.ID, "unchosen-member", "Unchosen member", "Author", "de")
-	require.NoError(t, err)
-	_, err = store.Pool().Exec(ctx, `DELETE FROM book_dispositions WHERE owner_id=$1 AND book_id=$2`, owner.ID, created.Book.ID)
+	_, err = store.Pool().Exec(ctx, `DELETE FROM book_dispositions WHERE owner_id=$1 AND book_id=$2`, owner.ID, created.ID)
 	require.NoError(t, err)
 
 	for _, language := range []string{"", "de", "it"} {
@@ -49,11 +47,8 @@ func TestRetiredBookVisibilityRowsDoNotAffectMyBooks(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "visibility-retired", false)
 	require.NoError(t, err)
-	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{Name: "Retired visibility catalog", URL: "https://retired-visibility.example/opds"})
+	bookID, err := store.ResolveOrCreateBookForAcquisition(ctx, owner.ID, "retired-hidden", "de", "Previously hidden")
 	require.NoError(t, err)
-	created, err := seedCatalogueBook(t, ctx, store, owner.ID, connection.ID, "retired-hidden", "Previously hidden", "Author", "de")
-	require.NoError(t, err)
-	bookID := created.Book.ID
 
 	_, err = store.Pool().Exec(ctx, `INSERT INTO book_visibility(owner_id, book_id, hidden, revision) VALUES ($1, $2, true, 1)`, owner.ID, bookID)
 	require.NoError(t, err)
@@ -67,7 +62,7 @@ func TestRetiredBookVisibilityRowsDoNotAffectMyBooks(t *testing.T) {
 	assert.Equal(t, domain.BookDispositionToRead, browse.Items[0].Disposition, "the hidden row never changed the To Read choice")
 
 	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, bookID))
-	_, err = store.AddCatalogueEntry(ctx, owner.ID, connection.ID, "retired-hidden")
+	_, err = store.ResolveOrCreateBookForAcquisition(ctx, owner.ID, "retired-hidden", "de", "Previously hidden")
 	require.NoError(t, err)
 
 	var hidden bool

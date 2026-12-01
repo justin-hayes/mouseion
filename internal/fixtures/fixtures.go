@@ -52,19 +52,10 @@ func fixtureReadingHistoryKey(owner, language string, sequence int) string {
 }
 
 type Store struct {
-	mu          sync.Mutex
-	books       []domain.SourceMaterialSummary
-	jobs        []domain.AnalysisJob
-	supported   []domain.SupportedLanguage
-	connections []domain.OpdsConnection
-	// catalogueEntries is each connection's Catalog index, keyed by connection
-	// ID. It mirrors upstream metadata only; ownership stays in aliases and
-	// Book membership.
-	catalogueEntries map[string][]domain.CatalogueIndexEntry
-	// entryCovers holds seeded retained Catalog entry covers, keyed by
-	// connection and entry identity.
-	entryCovers          map[string]domain.CatalogEntryCoverResource
-	catalogueBookCount   int
+	mu                   sync.Mutex
+	books                []domain.SourceMaterialSummary
+	jobs                 []domain.AnalysisJob
+	supported            []domain.SupportedLanguage
 	aliases              []domain.BookAlias
 	myBooks              []domain.MyBook
 	dispositions         map[string]domain.BookDisposition
@@ -104,7 +95,6 @@ type Store struct {
 	currentReadings      map[string]domain.CurrentReading
 	readingHistory       map[string]domain.ReadingCompletion
 	importedHistory      map[string]domain.ReadingCompletion
-	syncStatuses         []domain.CatalogueSyncStatus
 	storedActiveLanguage *string
 	mostRecentLanguage   string
 	lemmaCorrections     map[string]string
@@ -189,7 +179,6 @@ const (
 )
 
 func NewStore() *Store {
-	lastSyncedAt := fixtureJourneyTime
 	initialActiveLanguage := "de"
 	store := &Store{
 		books: []domain.SourceMaterialSummary{
@@ -215,25 +204,12 @@ func NewStore() *Store {
 		},
 		jobs:      fixtureJobs(),
 		supported: []domain.SupportedLanguage{{Language: "de", DisplayName: "German"}, {Language: "it", DisplayName: "Italian"}},
-		connections: []domain.OpdsConnection{
-			{ID: "fixture-connection", OwnerID: OwnerID, Name: "Fixture catalog", URL: "https://fixture.invalid/opds"},
-			{ID: "fixture-failed-connection", OwnerID: OwnerID, Name: "Fixture failed catalog", URL: "https://failed.fixture.invalid/opds"},
-			{ID: "fixture-syncing-connection", OwnerID: OwnerID, Name: "Fixture syncing catalog", URL: "https://syncing.fixture.invalid/opds"},
-			{ID: "fixture-never-synced-connection", OwnerID: OwnerID, Name: "Fixture never-synced catalog", URL: "https://never.fixture.invalid/opds"},
-			{ID: "fixture-browser-sync-connection", OwnerID: OwnerID, Name: "Browser sync catalog", URL: "https://browser-sync.fixture.invalid/opds"},
-		},
-		catalogueEntries: fixtureCatalogueIndexEntries(),
 		aliases: []domain.BookAlias{
 			{ID: "fixture-metadata-only-alias", OwnerID: OwnerID, BookID: "fixture-metadata-only", ConnectionID: "fixture-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-entry"},
 			{ID: "fixture-browser-sync-alias", OwnerID: OwnerID, BookID: BrowserSyncBookID, ConnectionID: "fixture-browser-sync-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-browser-sync-entry"},
 			{ID: "fixture-catalog-owned-alias", OwnerID: OwnerID, BookID: BookID, ConnectionID: "fixture-browser-sync-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-browser-second"},
 			{ID: "fixture-catalogue-restore-alias", OwnerID: OwnerID, BookID: catalogueRestoreBookID, ConnectionID: "fixture-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-sommer"},
 			{ID: "fixture-catalogue-restore-second-alias", OwnerID: OwnerID, BookID: catalogueRestoreSecond, ConnectionID: "fixture-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-gedicht"},
-		},
-		syncStatuses: []domain.CatalogueSyncStatus{
-			{OwnerID: OwnerID, ConnectionID: "fixture-connection", State: domain.CatalogueSyncSynced, LastSyncedAt: &lastSyncedAt, LastUpsertedCount: 3, UpdatedAt: fixtureJourneyTime},
-			{OwnerID: OwnerID, ConnectionID: "fixture-failed-connection", State: domain.CatalogueSyncFailed, LastError: "Authentication failed for this connection. Check the saved credentials and try again.", UpdatedAt: fixtureJourneyTime},
-			{OwnerID: OwnerID, ConnectionID: "fixture-syncing-connection", State: domain.CatalogueSyncSyncing, UpdatedAt: fixtureJourneyTime},
 		},
 		// French has Study progress and no Book, so the language stays
 		// selectable as "(no books)".

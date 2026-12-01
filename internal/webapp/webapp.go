@@ -21,9 +21,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
-	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
@@ -104,11 +102,6 @@ type VocabularyStore interface {
 
 // CatalogsStore provides the Catalog's owner-scoped reads and Classical adds.
 type CatalogsStore interface {
-	GetBookCatalogEntryAlias(context.Context, string, string) (domain.BookAlias, error)
-	// BrowseCatalogueEntries reads one connection's local Catalog index for
-	// browsing. It filters through the Go search key and attaches ownership;
-	// it never contacts the OPDS server.
-	BrowseCatalogueEntries(context.Context, string, string, domain.CatalogueQuery) (domain.CataloguePage, error)
 	// The built-in Classical catalog is read from the release and writes only
 	// Reading membership: Add creates or restores one To Read Book per Reading
 	// unit. Legacy rows are checked installation-wide before any write.
@@ -117,23 +110,10 @@ type CatalogsStore interface {
 	AddClassicalReadingUnits(context.Context, string, []string) (classical.AddReport, error)
 }
 
-// CatalogEntryCoverStore reads one retained Catalog entry image for its owner.
-// Anything but an available image is ErrNotFound.
-type CatalogEntryCoverStore interface {
-	GetCatalogEntryCoverResource(context.Context, domain.CatalogEntryKey) (domain.CatalogEntryCoverResource, error)
-}
-
-// CatalogueAddStore creates or restores the Book for one indexed Catalog entry
-// as To Read, linked through its catalog-entry alias.
-type CatalogueAddStore interface {
-	AddCatalogueEntry(context.Context, string, string, string) (domain.CatalogueAddResult, error)
-}
-
-// CatalogueReadStore records a Catalog entry or Classical Reading unit as
-// Previously read, creating or restoring its Book as Read without acquiring or
-// preparing anything.
+// CatalogueReadStore records a Classical Reading unit as Previously read,
+// creating or restoring its Book as Read without acquiring or preparing
+// anything.
 type CatalogueReadStore interface {
-	MarkCatalogueEntryPreviouslyRead(context.Context, string, string, string) (domain.CatalogueReadResult, error)
 	MarkClassicalReadingUnitPreviouslyRead(context.Context, string, string) (domain.CatalogueReadResult, error)
 }
 
@@ -174,8 +154,6 @@ type StoreDependencies struct {
 	Reading       ReadingStore
 	Vocabulary    VocabularyStore
 	Catalogs      CatalogsStore
-	CatalogCovers CatalogEntryCoverStore
-	CatalogueAdd  CatalogueAddStore
 	CatalogueRead CatalogueReadStore
 	Jobs          JobsStore
 	Study         StudyStore
@@ -200,9 +178,6 @@ type StoreDependencies struct {
 }
 
 type csrfFailureContextKey struct{}
-type OPDS interface {
-	AcquireForBook(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error)
-}
 type Analysis interface {
 	SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
 	Get(context.Context, string, int64) (analysis.Status, error)
@@ -249,7 +224,6 @@ type Services struct {
 	Auth             *auth.Service
 	WebAuth          *webauth.Handler
 	Store            StoreDependencies
-	OPDS             OPDS
 	Analysis         Analysis
 	AnalysisUpdates  AnalysisUpdates
 	SourceStructures SourceStructureUpdates

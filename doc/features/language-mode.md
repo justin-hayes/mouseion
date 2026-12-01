@@ -121,18 +121,18 @@ Learner-facing labels use **Language** and the language's own name, never
 
 | State | Required presentation | Primary exit |
 |---|---|---|
-| No study languages yet | Empty Reading with catalog CTA; switcher absent or empty | Connect a catalog |
+| No study languages yet | Empty Reading with Calibre CTA; switcher absent or empty | Add a Calibre library |
 | One study language | Sole language active; no switcher ambiguity | Browse |
 | Multiple study languages | Switcher lists them; the page's language scopes the page | Switch language |
 | Last study language leaves the set | Lazy reset to most-recently-activated remaining, else none | Switch |
-| New language arrives via resync | Appears in switcher marked "new"; open pages unchanged | Switch |
-| Legacy no-language Books exist | Never listed in Reading; one with reading history keeps its membership and is reported by the backfill | Fix catalog, re-sync |
+| New language arrives via a push | Appears in switcher marked "new"; open pages unchanged | Switch |
+| Legacy no-language Books exist | Never listed in Reading; one with reading history keeps its membership and is reported by the backfill | Fix the language in Calibre, push again |
 
 ## Non-goals
 
 - Configuring which languages are studied (still derived, ADR 0043).
 - Cross-language browse, search, or a global "All languages" default.
-- A remediation flow for no-language Books (fixing happens in the catalog).
+- A remediation flow for no-language Books (fixing happens in Calibre).
 - Auto-switching the mode on navigation or sync.
 - Persisted per-language inventory beyond the active selection and current
   reading state.

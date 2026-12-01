@@ -40,9 +40,9 @@ word means meeting it in the context where it will be read.
 
 ## What it does
 
-1. **Catalog sync.** Connects to a learner-owned [OPDS](https://opds.io/)
-   catalog (for example Calibre-Web) and syncs book metadata into *Reading*.
-   Catalog credentials are encrypted at rest.
+1. **Calibre push.** A Calibre plugin pushes books, with their EPUB and cover,
+   from a learner's Calibre library into *Reading*. Each Calibre library has its
+   own credential.
 2. **Reading intent.** Moving a book to *To Read* acquires its EPUB and queues
    one durable analysis.
 3. **Analysis.** Selects the book's main text, lemmatizes, tags, and parses it
@@ -152,7 +152,7 @@ flowchart LR
     end
     core <-->|SQL| pg[(PostgreSQL<br/>learner state, corpus, jobs)]
     river -->|gRPC / Protobuf| nlp[Python NLP service<br/>Stanza]
-    river -->|OPDS| opds[Calibre-Web / OPDS catalog]
+    calibre[Calibre plugin] -->|push EPUB| web
     core --> dict[(Kaikki dictionary<br/>SQLite index)]
     river -.->|optional| llm[OpenAI-compatible LLM]
 ```
@@ -167,7 +167,7 @@ flowchart LR
   languages are available ([ADR 0023](doc/adr/0023-nlp-capabilities.md)).
 - **PostgreSQL** stores per-learner state, the normalized corpus, and the
   [River](https://riverqueue.com/) job queue, which runs analysis, enrichment,
-  catalog sync, and Study material preparation without a separate broker
+  and Study material preparation without a separate broker
   ([ADR 0010](doc/adr/0010-river-job-queue.md)).
 - **Web interface** is server-rendered with [templ](https://templ.guide/) and
   enhanced with [htmx](https://htmx.org/). Core workflows also work without

@@ -131,31 +131,11 @@ func analysisJobFromRow(row sqlcgen.ListAnalysisJobsRow) domain.AnalysisJob {
 	}
 }
 
-func catalogueSyncStatusFromRow(ownerID, connectionID, state string, lastSyncedAt pgtype.Timestamptz, lastUpsertedCount int, lastError string, updatedAt time.Time) domain.CatalogueSyncStatus {
-	return domain.CatalogueSyncStatus{
-		OwnerID: ownerID, ConnectionID: connectionID, State: domain.CatalogueSyncState(state),
-		LastUpsertedCount: lastUpsertedCount, LastError: lastError,
-		LastSyncedAt: pgTimePtr(lastSyncedAt), UpdatedAt: updatedAt,
-	}
-}
-
 func curatedSentenceFromFields(id, ownerID, exampleSentenceID, language, canonicalLemma, upos, notes string, createdAt time.Time) domain.CuratedSentence {
 	return domain.CuratedSentence{
 		ID: id, OwnerID: ownerID, ExampleSentenceID: exampleSentenceID, Language: language,
 		CanonicalLemma: canonicalLemma, UPOS: upos, Notes: notes, CreatedAt: createdAt,
 	}
-}
-
-// opdsFromFields decrypts the stored credential.
-func opdsFromFields(id, ownerID, name, url, username string, encrypted []byte, createdAt, updatedAt time.Time) (domain.OpdsConnection, error) {
-	password, err := decryptCredential(encrypted)
-	if err != nil {
-		return domain.OpdsConnection{}, err
-	}
-	return domain.OpdsConnection{
-		ID: id, OwnerID: ownerID, Name: name, URL: url, Username: username, Password: password,
-		CreatedAt: createdAt, UpdatedAt: updatedAt,
-	}, nil
 }
 
 func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) domain.MyBook {

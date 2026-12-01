@@ -3,9 +3,9 @@
 Mouseion is a self-hosted reading environment for the languages of classical
 philology: Ancient Greek and Latin, and German, French, Italian and Modern Greek
 ([ADR 0110](doc/adr/0110-philological-reading-competence-boundary.md)).
-A learner finds texts in one Catalog, which holds the curated Classical catalog
-and the learner's own OPDS catalogs, adds the ones they choose to a personal
-library, analyzes each Book according to its declared EPUB structure, and studies
+A learner finds texts in one Catalog, which holds the curated Classical catalog,
+and pushes the books of their own Calibre libraries to Mouseion. Both become a
+personal library; Mouseion analyzes each Book according to its declared EPUB structure, and studies
 the vocabulary of the Books they read in Study.
 
 This glossary is the project's ubiquitous language: each term below names one
@@ -26,17 +26,16 @@ citation-form Gloss definition, whose implementation is pending.
 defines **Catalog**, **Catalog index**, **Catalog entry**, **Book**, **Book
 disposition**, **Book workflow bucket**, **My Books** and **Previously read**
 below, and retires **Inbox** and **Hidden**. My Books now holds only chosen
-Books; sync maintains each connection's local Catalog index instead of creating
-Books.
+Books. (Catalog sync and the Catalog index it maintained are retired, ADR 0147.)
 ADRs [0122](doc/adr/0122-ancient-greek-native-agdt-syntax.md)–[0126](doc/adr/0126-analysis-updates-carry-decisions-onto-identical-tokens.md)
 (accepted, implementation pending) define the Construction terms, **Unprinted
 syntax node**, **Grammar reference** and **Concept note** below, the
 `native_agdt` reading of **Imported analysis**, and the carry-over of decisions
 in an **Analysis update**.
-[ADR 0147](doc/adr/0147-retire-opds-catalog-connections.md) (proposed)
-retires OPDS catalog connections: once it ships, the **Catalog** holds only the
-Classical catalog, and **Catalog index**, **Catalog sync scope** and **Catalog
-entry** are retired. **Catalog file** remains only as the file an existing
+[ADR 0147](doc/adr/0147-retire-opds-catalog-connections.md)
+retires OPDS catalog connections: the **Catalog** holds only the Classical
+catalog, and **Catalog connection**, **Catalog sync**, **Catalog index**,
+**Catalog sync scope** and the OPDS sense of **Catalog entry** are retired. **Catalog file** remains only as the file an existing
 content revision was acquired from.
 The Study terms (**Study**, **Study day**, **Today** and the terms after them)
 are defined by [ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md),
@@ -88,7 +87,7 @@ learner selection.
 _Avoid_: active study language (the page's own), preferred language, default
 language (as configuration).
 
-**Catalog sync scope**:
+**Catalog sync scope** (retired):
 The set of offerings eligible for a connection's Catalog index. In the OPDS
 flow, this is the non-English language feeds whose NLP service reports ready,
 independent of learner configuration. Retired by ADR 0147.
@@ -433,23 +432,23 @@ _Avoid_: detected language, inferred language (nothing is ever inferred from
 content).
 
 **Catalog**:
-The one surface where a learner finds and adds texts from every source: the
-Classical catalog and each OPDS catalog connection. It shows whether an entry is
+The one surface where a learner finds and adds texts: the Classical catalog
+(OPDS catalog connections are retired, ADR 0147). It shows whether an entry is
 in Reading, never its disposition, analysis or preparation. Sources are shown
 side by side, each presented alike, and never merged. It is not a per-language
 surface: its language filter may offer languages the learner does not study.
-Under ADR 0147 it holds only the Classical catalog; the learner's own books
-come from a Calibre library by push, and are found in Calibre.
+The learner's own books come from a Calibre library by push, and are found in
+Calibre.
 _Avoid_: Catalogs (the retired plural label), library, Browse (the vocabulary
 view).
 
-**Catalog index**:
+**Catalog index** (retired):
 A connection's local, synced mirror of the Catalog entries its OPDS catalog
 offers within the Catalog sync scope. It follows upstream, including removals,
 and is not learner state. Retired by ADR 0147, with catalog sync.
 _Avoid_: My Books, cache, feed.
 
-**Catalog entry**:
+**Catalog entry** (retired for OPDS; a Classical entry is a Reading unit):
 An offering from a learner-owned catalog, identified by the catalog
 connection plus that connection's stable entry identifier. It is not a Book:
 adding it creates the learner's Book, or restores the one it had. A Book may

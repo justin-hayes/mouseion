@@ -10,7 +10,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  // Catalog sync, covers, and analysis arrive through River jobs, so the workflow
+  // Covers and analysis arrive through River jobs, so the workflow
   // waits on them. Each wait is bounded in my-books.spec.ts; this budget covers
   // their sum (about 46 minutes worst case) plus the UI steps between them.
   timeout: 75 * 60_000,

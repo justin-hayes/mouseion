@@ -38,7 +38,7 @@ The product supports these top-level goals:
 5. review current evidence bands for To Read Books without a suggested order;
 6. finish a Book and retain its Read history independently from disposition;
 7. understand derived study languages and investigate vocabulary;
-8. (retired, ADR 0147) maintain the learner-owned catalog connections that feed Reading.
+8. (retired, ADR 0147) maintain learner-owned catalog connections; a learner's own books arrive by Calibre push.
 
 **Accepted target (partially shipped):** on Reading, the current Book's
 vocabulary Browse lists effective identities in the active language's Current
@@ -55,13 +55,11 @@ Catalog -> To Read -> Reading chooser -> Current reading
                               <- Read history <- Finish <-
 ```
 
-This rhythm does not imply a required pipeline for every Book. Catalog browsing
-and sync, Add, analysis, current-reading selection, reading completion, and
-prepared-deck artifact work remain distinct transitions. Sync keeps each
-connection's Catalog index current and follows title, author and cover changes
-onto Books the learner already chose; it never creates a Book or membership.
-Choosing a Book (Add) expresses reading intent and acquires the current EPUB as
-part of becoming To Read. Starting current reading freezes the vocabulary
+This rhythm does not imply a required pipeline for every Book. Catalog browsing,
+Add, Calibre push, analysis, current-reading selection, reading completion, and
+prepared-deck artifact work remain distinct transitions. Choosing a Classical
+entry (Add) or pushing a Book from Calibre expresses reading intent and prepares
+the current EPUB as part of becoming To Read. Starting current reading freezes the vocabulary
 snapshot; finishing accepts eligible identities into modeled Known vocabulary
 and creates an independent completion record.
 
@@ -89,8 +87,7 @@ are scoped to it, and no "All languages" default exists. It has two tabs, **To
 Read** (including the current Book) and **Read**. A Book without a chosen
 language is not listed in Reading. For a fresh account, its empty state leads to
 `/catalogs`; Manage sources is retired. Reading holds only Books the learner
-chose from the Catalog; sync maintains each connection's local Catalog index
-instead of adding Books.
+chose from the Catalog or pushed from Calibre.
 
 ### Reading
 
@@ -138,14 +135,11 @@ These objects remain important, but they do not define principal navigation:
   state for that study language; it is not a separate study workflow.
 - **Known vocabulary** — owner-scoped vocabulary accepted when a current
   reading is finished (ADR 0092 retired import).
-- **Catalog connection** — learner-owned OPDS endpoint and credentials.
-- **Catalog sync** — periodic metadata reconciliation for one learner-owned
-  connection. It maintains the connection's Catalog index and follows title,
-  author and cover changes onto Books already linked by catalog-entry alias; it
-  never creates a Book, membership, or disposition. Content is trusted
-  immutable for sync, so it never invalidates scope or analysis. The metadata
-  contract is defined by [ADR 0041](../adr/0041-catalog-sync-metadata-first.md)
-  and its language scope is reconciled by ADR 0043.
+- **Catalog connection** and **Catalog sync** — retired
+  ([ADR 0147](../adr/0147-retire-opds-catalog-connections.md)): the app no
+  longer creates, syncs or reads learner-owned OPDS connections, and their data
+  is deleted. A learner's own books arrive by Calibre push
+  ([ADR 0144](../adr/0144-push-from-calibre-and-serve-a-reading-feed.md)).
 - **Study language** — a distinct normalized language tag of the owner's active
   chosen-language Books; it defines known-vocabulary language context and is
   derived rather than selected in Settings.
@@ -280,7 +274,7 @@ Corpus (partially shipped)
     focused sentence study and grammar exploration (shipped)
 
 Secondary history
-    operational Book preparations and Catalog sync history (`/jobs`)
+    operational Book preparations history (`/jobs`)
     reading, preparation, and vocabulary-transition history
 ```
 
@@ -506,8 +500,7 @@ Broader Reading membership is resolved by
 owner-scoped bibliographic Book and its Reading membership are distinct from
 immutable acquired source evidence. Choosing a Catalog entry creates Reading
 membership; moving a Book to To Read acquires validated source evidence when
-needed. Sync only maintains the Catalog index and follows metadata onto linked
-Books.
+needed.
 
 1. **Retired Journey ordering** is preserved in [ADR 0034](../adr/0034-reading-journey-identity-ordering.md)
    as historical architecture context. It is not the shipped Reading model.
@@ -530,15 +523,10 @@ Books.
      Reading Book anchors are the current evidence surface for To Read members, prior
     runs remain operational audit records, and run-specific result URLs redirect
     to the applicable Book anchor.
-8. **Catalog sync** follows the accepted contract in
-   [ADR 0041](../adr/0041-catalog-sync-metadata-first.md), with its language
-   scope reconciled by [ADR 0043](../adr/0043-study-languages-derived-settings-removed.md):
-   each learner-owned connection periodically maintains its Catalog index for
-   every non-English language whose NLP pipeline is ready and follows metadata
-   onto Books already linked to an entry, without creating Books, downloading
-   EPUB content, deleting local state, or invalidating scope or analysis. ADR 0077
-   adds independent optional cover-image retrieval without changing that EPUB
-   boundary.
+8. **Catalog sync** is retired by
+   [ADR 0147](../adr/0147-retire-opds-catalog-connections.md); its earlier
+   contract ([ADR 0041](../adr/0041-catalog-sync-metadata-first.md)) is
+   historical.
 9. **Language view retirement** follows [ADR 0057](../adr/0057-retire-language-view-panel.md):
     the panel proposed by ADR 0042 has no current route or screen contract.
      Per-Book evidence remains on Reading Book anchors in the shipped cover
