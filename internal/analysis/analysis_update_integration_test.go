@@ -29,6 +29,7 @@ type pipelineFixture struct {
 	produced   string
 	unreadable bool
 	notReady   bool
+	multiword  bool // Guten is expanded to Gu + ten under one Multiword token
 	gate       chan error
 }
 
@@ -81,15 +82,25 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		return analyzer.Token{Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: "NOUN", Dependency: dependency,
 			Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end}}
 	}
-	return analyzer.Result{SchemaVersion: "1.0.0", Language: req.Language,
+	p.mu.Lock()
+	multiword := p.multiword
+	p.mu.Unlock()
+	tokens := []analyzer.Token{token("Tag", "Tag", "tag", 0, 3), token("Guten", "Guten", "guten", 4, 9), token("Wort", "Wort", "wort", 10, 14), token("Ende", changing, "ende", 15, 19)}
+	sentence := analyzer.Sentence{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}}
+	if multiword {
+		// The two words of the Multiword token share its span, as Stanza reports them.
+		tokens = []analyzer.Token{tokens[0], token("Gu", "Gu", "gu", 4, 9), token("ten", "ten", "ten", 4, 9), tokens[2], tokens[3]}
+		sentence.MultiwordTokens = []analyzer.MultiwordToken{{FirstWord: 1, LastWord: 2, WrittenForm: "Guten", Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: 4, EndOffset: 9}}}
+	}
+	sentence.Tokens = tokens
+	schema := "1.0.0"
+	if multiword {
+		schema = "1.2.0"
+	}
+	return analyzer.Result{SchemaVersion: schema, Language: req.Language,
 		Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
 		NormalizationProfile: analyzer.NormalizationProfile{Name: profile, Version: produced},
-		Sentences: []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}, Tokens: []analyzer.Token{
-			token("Tag", "Tag", "tag", 0, 3),
-			token("Guten", "Guten", "guten", 4, 9),
-			token("Wort", "Wort", "wort", 10, 14),
-			token("Ende", changing, "ende", 15, 19),
-		}}}}, nil
+		Sentences:            []analyzer.Sentence{sentence}}, nil
 }
 
 type analysisUpdateHarness struct {
@@ -428,13 +439,15 @@ func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
 // TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections
 // holds that a Book analysed under German's earlier normalization version (7)
 // is offered an Analysis update against the raised one (8), and that its Lemma
-// correction and exclusion carry over to the replacement run.
+// correction and exclusion carry over to the replacement run, whose analysis
+// holds a Multiword token that the replacement run stores.
 func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-german")
 	h.pipeline.mu.Lock()
 	h.pipeline.profile = "german-standard-post-1996"
+	h.pipeline.multiword = true
 	h.pipeline.mu.Unlock()
 	h.pipeline.set("7", "7")
 	book, source, original := h.analyzedToReadBook(t, ctx, "german")
@@ -486,6 +499,10 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []carried{{0, "tagen", false}, {10, "", true}}, got, "the correction and the exclusion carry over")
+
+	var multiword int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_multiword_tokens WHERE owner_id=$1 AND analysis_run_id=$2 AND written_form='Guten' AND first_word_ordinal=1 AND last_word_ordinal=2`, h.owner, update.RunID).Scan(&multiword))
+	assert.Equal(t, 1, multiword, "the replacement run stores the Multiword token")
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID})
 	require.NoError(t, err)
 	assert.Empty(t, offers, "the replacement is current")
