@@ -3,7 +3,9 @@
 -- date it last changed. Marking a status is not broadcast, so the plugin reads
 -- the summary at its triggers and this module turns it into a queue event.
 -- Nothing here touches the network.
+local HighlightsBackfill = require("mouseion_highlights_backfill")
 local Limits = require("mouseion_limits")
+local Sidecar = require("mouseion_sidecar")
 
 local BookStatus = {}
 
@@ -98,6 +100,46 @@ function BookStatus.remember(snapshot, events)
         snapshot[event.digest] = BookStatus.state(event)
     end
     return snapshot
+end
+
+--- The document a parsed sidecar describes, as event takes it.
+local function sidecarDocument(settings, file)
+    local props = type(settings.doc_props) == "table" and settings.doc_props or {}
+    local stem = file:match("([^/]+)%.[^./]+$")
+    return {
+        digest = settings.partial_md5_checksum,
+        title = type(props.display_title) == "string" and props.display_title
+            or type(props.title) == "string" and props.title or stem or "",
+        authors = type(props.authors) == "string" and props.authors or "",
+    }
+end
+
+--- The status events for every EPUB in KOReader's reading history whose summary
+--- the snapshot (digest -> state) does not hold, or nil when the history cannot
+--- be read. The file browser writes a status without opening the book, so the
+--- sweep reads each sidecar instead. A book whose sidecar is missing, unreadable
+--- or holds no status Mouseion takes is skipped, and a book listed twice is
+--- reported once. Never raises.
+function BookStatus.sweep(snapshot, observed_at)
+    local files = HighlightsBackfill.books()
+    if not files then
+        return nil
+    end
+    local events, seen = {}, {}
+    for _, file in ipairs(files) do
+        local read_ok, settings = pcall(Sidecar.read, file)
+        if read_ok and type(settings) == "table" then
+            local digest = settings.partial_md5_checksum
+            if type(digest) == "string" and digest ~= "" and not seen[digest] then
+                seen[digest] = true
+                local event = BookStatus.event(sidecarDocument(settings, file), settings.summary, observed_at)
+                if event and BookStatus.changed(snapshot or {}, event) then
+                    table.insert(events, event)
+                end
+            end
+        end
+    end
+    return events
 end
 
 return BookStatus
