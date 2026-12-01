@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -43,11 +44,16 @@ func (w *Writer) Header(h domain.AnalysisExportHeader) error {
 		comment("normalization", strings.TrimSpace(h.NormalizationProfile+" "+h.NormalizationVersion)),
 		comment("syntax", h.SyntaxState),
 	}
+	if notice := cardpolicy.For(h.Language).SourceNotice; notice != "" {
+		// Imported classical text and annotation stay under their share-alike
+		// notice wherever they are copied.
+		w.header = append(w.header, comment("notice", notice))
+	}
 	return nil
 }
 
-// Sentence writes one sentence block: its comments, a line per printed token
-// and a closing blank line. Unprinted syntax nodes are not written.
+// Sentence writes one sentence block: its comments, a line per printed token,
+// an empty-node line per unprinted syntax node, and a closing blank line.
 func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	for _, line := range w.header {
 		w.line(line)
@@ -62,8 +68,16 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	w.line(comment("source_range", strconv.FormatInt(s.StartOffset, 10)+":"+strconv.FormatInt(s.EndOffset, 10)))
 	w.line(comment("text", s.Text))
 	text := []rune(s.Text)
+	graph := newEnhancedGraph(s)
+	emitted := 0
 	for index, token := range s.Tokens {
-		w.line(strings.Join(w.tokenColumns(s, text, index, token), "\t"))
+		for ; emitted < len(graph.nodes) && graph.nodes[emitted].after <= index; emitted++ {
+			w.line(graph.nodeLine(emitted))
+		}
+		w.line(strings.Join(w.tokenColumns(s, text, index, token, graph), "\t"))
+	}
+	for ; emitted < len(graph.nodes); emitted++ {
+		w.line(graph.nodeLine(emitted))
 	}
 	w.line("")
 	return w.out.Flush()
@@ -83,11 +97,16 @@ func (w *Writer) line(text string) {
 	_, _ = w.out.WriteString(text + "\n") //nolint:errcheck // bufio.Writer remembers the first error and Flush returns it
 }
 
-func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken) []string {
+func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken, graph *enhancedGraph) []string {
 	// A root is its own head in the stored analysis and 0 in CoNLL-U.
 	head := token.Head + 1
 	if token.Head == int64(index) {
 		head = 0
+	}
+	if token.HeadUnprintedNode != "" {
+		// The head is an empty node, which HEAD cannot name: the nearest printed
+		// ancestor stands in, and DEPS carries the real head.
+		head = graph.printedAncestor(token.HeadUnprintedNode)
 	}
 	headColumn, deprel := strconv.FormatInt(head, 10), field(token.Dependency)
 	if w.syntax == "absent" {
@@ -102,9 +121,16 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 		"TokenRange="+strconv.FormatInt(token.StartOffset, 10)+":"+strconv.FormatInt(token.EndOffset, 10),
 		"CanonicalLemma="+field(token.CanonicalLemma),
 	)
+	// Only an imported classical analysis has a headword or a discriminator.
+	if token.Headword != "" {
+		misc = append(misc, "Headword="+field(token.Headword))
+	}
+	if token.LexicalDiscriminator != "" {
+		misc = append(misc, "LexicalDiscriminator="+field(token.LexicalDiscriminator))
+	}
 	return []string{
 		strconv.Itoa(index + 1), field(token.Surface), field(token.RawLemma), field(token.UPOS), "_",
-		feats(token.Morphology), headColumn, deprel, "_", strings.Join(misc, "|"),
+		feats(token.Morphology), headColumn, deprel, graph.wordDeps(token, index), strings.Join(misc, "|"),
 	}
 }
 

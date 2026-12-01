@@ -23,6 +23,21 @@ type AnalysisExportSentence struct {
 	StartOffset int64
 	EndOffset   int64
 	Tokens      []AnalysisExportToken
+	// UnprintedNodes are the sentence's unprinted syntax nodes in source order;
+	// only a native_agdt run has any.
+	UnprintedNodes []AnalysisExportNode
+}
+
+// AnalysisExportNode is one unprinted syntax node of a sentence. SourceID is
+// its ID in the source sentence, where printed tokens and nodes share one
+// numbering. HeadToken is the 0-based ordinal of the printed token it depends
+// on, or nil; HeadNode is the SourceID of the node it depends on, or empty.
+// With neither set the node is the root.
+type AnalysisExportNode struct {
+	SourceID   string
+	Dependency string
+	HeadToken  *int64
+	HeadNode   string
 }
 
 // AnalysisExportToken is one printed token. Head is the 0-based ordinal of the
@@ -39,8 +54,12 @@ type AnalysisExportToken struct {
 	Dependency        string
 	Head              int64
 	HeadUnprintedNode string
-	StartOffset       int64
-	EndOffset         int64
+	// Headword and LexicalDiscriminator are set for an imported classical
+	// analysis only.
+	Headword             string
+	LexicalDiscriminator string
+	StartOffset          int64
+	EndOffset            int64
 }
 
 // AnalysisExportSink receives a Book's published analysis: the header once,
