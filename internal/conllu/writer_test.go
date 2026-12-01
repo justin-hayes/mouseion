@@ -124,3 +124,36 @@ func TestMultiwordTokenCarriesSpaceAfterAndItsWordsDoNot(t *testing.T) {
 		require.False(t, marked, "word %s is covered by the range line", word.ID)
 	}
 }
+
+func TestAOneWordMultiwordTokenWritesNoRangeLine(t *testing.T) {
+	// A range must span at least two words, so the store may hold the token but
+	// the export has no line to group with it.
+	text := writeSentence(t, domain.AnalysisExportHeader{Language: "de", SyntaxState: "ud"}, domain.AnalysisExportSentence{
+		UnitID: "u", Text: "zum.",
+		Tokens: []domain.AnalysisExportToken{
+			{Surface: "zum", RawLemma: "zum", UPOS: "NOUN", Dependency: "root", Head: 0, StartOffset: 0, EndOffset: 3},
+		},
+		Multiwords: []domain.AnalysisExportMultiword{{FirstWord: 0, LastWord: 0, WrittenForm: "zum", StartOffset: 0, EndOffset: 3}},
+	})
+	lines := testutil.ParseCoNLLU(t, text).Sentences[0].Lines
+	require.Equal(t, []string{"1"}, lineIDs(lines))
+	require.Equal(t, "No", lines[0].Misc["SpaceAfter"], "the lone word keeps its own spacing")
+}
+
+func TestMultiwordRangeLineFollowsTheEmptyNodeBeforeIt(t *testing.T) {
+	// Empty node 2 follows the first printed word, so it precedes a range line
+	// that starts at the second.
+	text := writeSentence(t, domain.AnalysisExportHeader{Language: "de", SyntaxState: "native_agdt"}, domain.AnalysisExportSentence{
+		UnitID: "u", Text: "Er zum Haus",
+		Tokens: []domain.AnalysisExportToken{
+			{Surface: "Er", RawLemma: "er", UPOS: "PRON", Dependency: "SBJ", Head: 0, StartOffset: 0, EndOffset: 2},
+			{Surface: "zu", RawLemma: "zu", UPOS: "ADP", Dependency: "ATR", Head: 1, StartOffset: 3, EndOffset: 6},
+			{Surface: "dem", RawLemma: "der", UPOS: "DET", Dependency: "ATR", Head: 2, StartOffset: 3, EndOffset: 6},
+			{Surface: "Haus", RawLemma: "Haus", UPOS: "NOUN", Dependency: "PRED", Head: 3, StartOffset: 7, EndOffset: 11},
+		},
+		Multiwords:     []domain.AnalysisExportMultiword{{FirstWord: 1, LastWord: 2, WrittenForm: "zum", StartOffset: 3, EndOffset: 6}},
+		UnprintedNodes: []domain.AnalysisExportNode{{SourceID: "2", Dependency: "PRED", HeadToken: new(int64(0))}},
+	})
+	lines := testutil.ParseCoNLLU(t, text).Sentences[0].Lines
+	require.Equal(t, []string{"1", "1.1", "2-3", "2", "3", "4"}, lineIDs(lines))
+}

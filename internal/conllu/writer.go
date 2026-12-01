@@ -81,6 +81,11 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	rangeEnd := int64(-1)
 	emitted := 0
 	for index, token := range s.Tokens {
+		// An empty node placed after `index` words belongs before the next
+		// word, so it precedes a range line that starts there.
+		for ; emitted < len(graph.nodes) && graph.nodes[emitted].after <= index; emitted++ {
+			w.line(graph.nodeLine(emitted))
+		}
 		for ; nextRange < len(s.Multiwords) && s.Multiwords[nextRange].FirstWord == int64(index); nextRange++ {
 			multiword := s.Multiwords[nextRange]
 			// A range line must span at least two words. A token the analyzer
@@ -90,9 +95,6 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 			}
 			rangeEnd = multiword.LastWord
 			w.line(w.rangeLine(s, text, multiword))
-		}
-		for ; emitted < len(graph.nodes) && graph.nodes[emitted].after <= index; emitted++ {
-			w.line(graph.nodeLine(emitted))
 		}
 		w.line(strings.Join(w.tokenColumns(s, text, index, token, graph, int64(index) <= rangeEnd), "\t"))
 	}
