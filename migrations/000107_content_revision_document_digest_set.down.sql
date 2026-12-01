@@ -1,0 +1,1 @@
+DROP TABLE public.source_content_revision_document_digests;

@@ -304,4 +304,26 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	again, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data))})
 	require.NoError(t, err)
 	assert.True(t, again.AlreadyPresent)
+
+	// A pushed Library file with other Document bytes resolves to the same
+	// revision and adds its digest to the set, once.
+	const libraryDigest = "0123456789abcdef0123456789abcdef"
+	library := LocalFile{Path: path, Size: int64(len(data)), Digest: domain.EPUBContentDigest(data), DocumentDigest: libraryDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
+	for range 2 {
+		joined, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", library)
+		require.NoError(t, err)
+		assert.True(t, joined.AlreadyPresent)
+		assert.Equal(t, result.Source.ContentRevisionID, joined.Source.ContentRevisionID)
+	}
+	rows, err := admin.Query(ctx, `SELECT document_digest, origin FROM source_content_revision_document_digests WHERE owner_id=$1 AND revision_id=$2`, owner.ID, result.Source.ContentRevisionID)
+	require.NoError(t, err)
+	defer rows.Close()
+	set := map[string]string{}
+	for rows.Next() {
+		var digest, origin string
+		require.NoError(t, rows.Scan(&digest, &origin))
+		set[digest] = origin
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, map[string]string{download.PartialMD5Of(data): domain.DocumentDigestOriginCatalogFile, libraryDigest: domain.DocumentDigestOriginLibraryFile}, set)
 }

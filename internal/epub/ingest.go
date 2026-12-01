@@ -29,11 +29,12 @@ type AcquisitionSourceLookup interface {
 	FindSourceMaterialForAcquisition(context.Context, string, string, string) (domain.SourceMaterial, bool, error)
 }
 
-// DocumentDigestFiller is the optional store method that records a Catalog
-// file's Document digest on an existing content revision that lacks one. It
-// never overwrites a digest.
+// DocumentDigestFiller is the optional store method that records a file's
+// Document digest on an existing content revision, with the digest's origin
+// (domain.DocumentDigestOrigin*). It fills an empty digest column without
+// overwriting one, and adds the digest to the revision's set.
 type DocumentDigestFiller interface {
-	FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string) error
+	FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest, origin string) error
 }
 
 type AcquisitionBookResolver interface {
@@ -76,10 +77,13 @@ type AcquisitionContent struct {
 	Content       []byte
 	CatalogDigest string
 	// DocumentDigest is KOReader's partial MD5 of the Catalog file (ADR 0142).
-	DocumentDigest  string
-	CatalogSize     int64
-	SlimmingVersion int
-	Removed         []RemovedResource
+	DocumentDigest string
+	// DocumentDigestOrigin is where the file came from: a Catalog file (empty or
+	// domain.DocumentDigestOriginCatalogFile) or a pushed Library file.
+	DocumentDigestOrigin string
+	CatalogSize          int64
+	SlimmingVersion      int
+	Removed              []RemovedResource
 }
 
 func (s *Service) Import(ctx context.Context, ownerID, language string, content []byte) (ImportResult, error) {
@@ -137,7 +141,7 @@ func (s *Service) importForAcquisition(ctx context.Context, ownerID, language, b
 		// current revision holds other bytes; only a revision whose bytes are
 		// the Retained EPUB or the Catalog file may take this file's digest.
 		if existing.ContentDigest == contentHash || (acquisition.CatalogDigest != "" && existing.ContentDigest == acquisition.CatalogDigest) {
-			if err := s.fillDocumentDigest(ctx, ownerID, existing.ContentRevisionID, acquisition.DocumentDigest); err != nil {
+			if err := s.fillDocumentDigest(ctx, ownerID, existing.ContentRevisionID, acquisition.DocumentDigest, acquisition.DocumentDigestOrigin); err != nil {
 				return ImportResult{}, err
 			}
 		}
@@ -149,14 +153,14 @@ func (s *Service) importForAcquisition(ctx context.Context, ownerID, language, b
 	return s.importBookForBook(ctx, ownerID, language, bookID, content, &acquisition, extraction)
 }
 
-// fillDocumentDigest records the Catalog file's Document digest on a revision
+// fillDocumentDigest records the file's Document digest on a revision
 // an acquisition matched, so re-acquiring heals a revision that has none.
-func (s *Service) fillDocumentDigest(ctx context.Context, ownerID, revisionID, documentDigest string) error {
+func (s *Service) fillDocumentDigest(ctx context.Context, ownerID, revisionID, documentDigest, origin string) error {
 	filler, ok := s.store.(DocumentDigestFiller)
 	if !ok || revisionID == "" || documentDigest == "" {
 		return nil
 	}
-	if err := filler.FillContentRevisionDocumentDigest(ctx, ownerID, revisionID, documentDigest); err != nil {
+	if err := filler.FillContentRevisionDocumentDigest(ctx, ownerID, revisionID, documentDigest, origin); err != nil {
 		return fmt.Errorf("epub: record document digest: %w", err)
 	}
 	return nil
@@ -200,6 +204,7 @@ func (s *Service) importBookForBook(ctx context.Context, ownerID, language, book
 	material.DocumentDigest = download.PartialMD5Of(content)
 	if acquisition != nil {
 		material.DocumentDigest = acquisition.DocumentDigest
+		material.DocumentDigestOrigin = acquisition.DocumentDigestOrigin
 	}
 	source, err := s.store.PutSourceMaterialWithExtractedSnapshot(ctx, material, book.ExtractedUnits, extraction.Structure)
 	if err != nil {

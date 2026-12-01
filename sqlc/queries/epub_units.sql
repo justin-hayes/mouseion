@@ -38,6 +38,13 @@ UPDATE source_content_revisions
 SET document_digest = sqlc.arg('document_digest')::text
 WHERE owner_id = $1 AND revision_id = $2 AND document_digest IS NULL;
 
+-- name: InsertContentRevisionDocumentDigest :execrows
+-- Adds a Document digest to the revision's set. A digest the revision already
+-- holds keeps its row and origin.
+INSERT INTO source_content_revision_document_digests (owner_id, revision_id, document_digest, origin)
+VALUES ($1, $2, sqlc.arg('document_digest')::text, sqlc.arg('origin')::text)
+ON CONFLICT (owner_id, revision_id, document_digest) DO NOTHING;
+
 -- name: SetCurrentContentRevision :exec
 UPDATE source_materials
 SET current_content_revision_id = $3

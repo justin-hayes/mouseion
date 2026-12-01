@@ -168,7 +168,7 @@ func TestAPushThatLinksADigestAutomaticallyGivesItsStoredVisitsAStatisticsPositi
 	require.Equal(t, http.StatusOK, status, body)
 	require.Zero(t, s.statisticsReportCount(t, s.alice.ID), "no Book carries the digest yet")
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
 	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.1, Device: "Palma", DeviceID: "palma-1"}
 	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Unix(statisticsStart, 0).Add(-72*time.Hour)))
@@ -182,7 +182,7 @@ func TestAPushThatLinksADigestAutomaticallyGivesItsStoredVisitsAStatisticsPositi
 func TestPluginRegistrationThatLinksADigestAutomaticallyGivesItsBatchAStatisticsPosition(t *testing.T) {
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))
 	require.Equal(t, http.StatusOK, status, body)

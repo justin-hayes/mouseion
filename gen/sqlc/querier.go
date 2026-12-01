@@ -430,6 +430,9 @@ type Querier interface {
 	InsertCalibreLibrary(ctx context.Context, arg InsertCalibreLibraryParams) (InsertCalibreLibraryRow, error)
 	InsertCatalogueEntryAlias(ctx context.Context, arg InsertCatalogueEntryAliasParams) error
 	InsertConstructionOccurrence(ctx context.Context, arg InsertConstructionOccurrenceParams) error
+	// Adds a Document digest to the revision's set. A digest the revision already
+	// holds keeps its row and origin.
+	InsertContentRevisionDocumentDigest(ctx context.Context, arg InsertContentRevisionDocumentDigestParams) (int64, error)
 	// Records an imported file as the Book's current Library file when a newer
 	// push replaced its pending row during the import.
 	InsertCurrentLibraryFile(ctx context.Context, arg InsertCurrentLibraryFileParams) error

@@ -166,6 +166,9 @@ type contentRevisionInput struct {
 	digestVersion  int
 	content        []byte
 	documentDigest string
+	// documentDigestOrigin is the origin recorded with documentDigest in the
+	// revision's set; empty means a Catalog file.
+	documentDigestOrigin string
 }
 
 // sourceMaterialContentIdentity resolves the content identity the revision will
@@ -173,7 +176,7 @@ type contentRevisionInput struct {
 // caller-supplied ContentHash, tagged as legacy when it predates content
 // hashing. Content is stored as empty bytes when the caller supplies none.
 func sourceMaterialContentIdentity(v domain.SourceMaterial) (contentRevisionInput, error) {
-	revision := contentRevisionInput{fullText: v.FullText, content: v.Content, documentDigest: v.DocumentDigest}
+	revision := contentRevisionInput{fullText: v.FullText, content: v.Content, documentDigest: v.DocumentDigest, documentDigestOrigin: v.DocumentDigestOrigin}
 	if v.Content != nil {
 		sum := sha256.Sum256(v.Content)
 		revision.digest = "sha256:" + hex.EncodeToString(sum[:])
@@ -253,6 +256,9 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 	if err != nil {
 		return "", false, err
 	}
+	if err := recordRevisionDocumentDigest(ctx, q, source.OwnerID, revisionID, revision.documentDigest, revision.documentDigestOrigin); err != nil {
+		return "", false, err
+	}
 	if revisionID == currentRevisionID {
 		return revisionID, false, nil
 	}
@@ -260,6 +266,20 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 		return "", false, err
 	}
 	return revisionID, true, nil
+}
+
+// recordRevisionDocumentDigest adds a Document digest to the revision's set
+// with its origin (a Catalog file when origin is empty). An empty digest, and a
+// digest the set already holds, record nothing.
+func recordRevisionDocumentDigest(ctx context.Context, q *sqlcgen.Queries, owner, revisionID, documentDigest, origin string) error {
+	if documentDigest == "" {
+		return nil
+	}
+	if origin == "" {
+		origin = domain.DocumentDigestOriginCatalogFile
+	}
+	_, err := q.InsertContentRevisionDocumentDigest(ctx, sqlcgen.InsertContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest, Origin: origin})
+	return err
 }
 
 // writeExtractedUnits records the snapshot that carries a revision's units and
