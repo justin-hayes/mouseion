@@ -26,7 +26,7 @@ func removalScenarios() []Scenario {
 		Name: "Remove ends My Books membership and changes nothing else",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{Vocabulary: defaultVocabulary})
+			bookID := seedBook(t, h, BookSeed{Vocabulary: defaultVocabulary, SourceIdentifier: "removal-source"})
 			detail := requireDetail(t, h, owner, bookID)
 			completion, err := h.BookState().ImportPreviouslyRead(owner, bookID)
 			require.NoError(t, err)
@@ -38,18 +38,9 @@ func removalScenarios() []Scenario {
 			_, err = h.BookState().GetBookDetail(owner, bookID)
 			require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends membership")
 
-			connectionID := h.Seeds().SeedCatalogueConnection(t, owner, "Removal contract catalog")
-			h.Seeds().SeedCatalogueEntries(t, owner, connectionID, []CatalogueEntrySeed{{
-				Entry:  domain.CatalogueIndexEntry{EntryIdentifier: "removed-read-book", Title: before.Book.Title, Author: before.Book.Author, LanguageTag: Language, EPUBHref: "https://catalog.example/removed.epub"},
-				BookID: bookID,
-			}})
-			page, err := h.Catalogue().BrowseCatalogueEntries(owner, connectionID, domain.CatalogueQuery{})
+			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "removal-source", Language, before.Book.Title)
 			require.NoError(t, err)
-			require.Len(t, page.Entries, 1)
-			assert.Empty(t, page.Entries[0].BookID, "the Catalog offers Add once the Book leaves My Books")
-			restored, err := h.Catalogue().AddCatalogueEntry(owner, connectionID, "removed-read-book")
-			require.NoError(t, err)
-			assert.Equal(t, bookID, restored.Book.ID, "Add restores the same Book ID")
+			assert.Equal(t, bookID, restored, "ingest restores the same Book ID")
 			restoredDetail := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, domain.BookDispositionToRead, restoredDetail.Disposition)
 			require.NotNil(t, restoredDetail.Acquired, "the restored Book keeps its analysis evidence")
@@ -93,20 +84,18 @@ func epubAcquisitionFailureScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{MetadataOnly: true})
-			connectionID := h.Seeds().SeedCatalogueConnection(t, owner, "Acquisition catalog")
 			record := domain.EPUBAcquisitionFailureRecord{
 				OwnerID: owner, BookID: bookID,
-				ConnectionID: connectionID, EntryIdentifier: "entry",
-				Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
+				Stage: domain.BookPreparationStageImport, Code: domain.BookPreparationCodeEPUBImportFailed,
 			}
 			require.NoError(t, h.BookState().RecordEPUBAcquisitionFailure(record))
 
 			detail := requireDetail(t, h, owner, bookID)
 			require.NotNil(t, detail.EPUBAcquisition)
-			assert.Equal(t, domain.BookPreparationStageFetch, detail.EPUBAcquisition.Stage)
-			assert.Equal(t, domain.BookPreparationCodeSourceDownloadFailed, detail.EPUBAcquisition.Code)
+			assert.Equal(t, domain.BookPreparationStageImport, detail.EPUBAcquisition.Stage)
+			assert.Equal(t, domain.BookPreparationCodeEPUBImportFailed, detail.EPUBAcquisition.Code)
 			classification := detail.Classification()
-			assert.Equal(t, domain.AcquisitionFetchFailed, classification.Acquisition.State)
+			assert.Equal(t, domain.AcquisitionImportFailed, classification.Acquisition.State)
 			assert.Equal(t, domain.BookUnavailable, classification.Evidence)
 			assert.Equal(t, domain.RecoveryRetryAcquisition, classification.Recovery)
 
@@ -123,10 +112,8 @@ func epubAcquisitionFailureScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{MetadataOnly: true})
-			connectionID := h.Seeds().SeedCatalogueConnection(t, owner, "Acquisition catalog")
 			require.NoError(t, h.BookState().RecordEPUBAcquisitionFailure(domain.EPUBAcquisitionFailureRecord{
 				OwnerID: owner, BookID: bookID,
-				ConnectionID: connectionID, EntryIdentifier: "entry",
 				Stage: domain.BookPreparationStageSource, Code: domain.BookPreparationCodeSourceOversize,
 			}))
 			detail := requireDetail(t, h, owner, bookID)

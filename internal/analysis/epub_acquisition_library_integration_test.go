@@ -9,12 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -69,16 +67,7 @@ func newLibraryHarness(t *testing.T, keepFile bool) *libraryHarness {
 }
 
 func (h *libraryHarness) worker() *EPUBAcquisitionWorker {
-	notOPDS := errors.New("a Library file Book must never reach OPDS")
-	worker := &EPUBAcquisitionWorker{
-		Store: h.store, Analysis: h.analysis,
-		FindTarget: func(context.Context, string, string) (cataloguesync.AcquisitionTarget, error) {
-			return cataloguesync.AcquisitionTarget{}, notOPDS
-		},
-		Acquire: func(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error) {
-			return epub.ImportResult{}, notOPDS
-		},
-	}
+	worker := &EPUBAcquisitionWorker{Store: h.store, Analysis: h.analysis}
 	return worker.WithLibraryFiles(LibraryFileAcquisition{
 		Files: h.store,
 		Path:  h.dir.Path,

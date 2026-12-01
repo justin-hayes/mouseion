@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -29,23 +28,8 @@ func TestBookCoverEndpointRequiresActiveMyBooksMembership(t *testing.T) {
 
 	alice := createAccount(t, ctx, store, "cover-alice", "alice-password")
 	bob := createAccount(t, ctx, store, "cover-bob", "bob-password")
-	connection, err := store.CreateOpdsConnection(ctx, alice.ID, domain.OpdsConnection{Name: "Cover catalog", URL: "https://cover.example/opds"})
-	require.NoError(t, err)
-	observedAt := time.Now()
-	require.NoError(t, store.ReconcileCatalogueIndex(ctx, alice.ID, connection.ID, []domain.CatalogueIndexEntry{
-		{ConnectionID: connection.ID, EntryIdentifier: "cover-entry", Title: "Retained cover", LanguageTag: "de", EPUBHref: "https://cover.example/cover.epub", CoverHref: "https://cover.example/cover.png", CoverMediaType: "image/png"},
-		{ConnectionID: connection.ID, EntryIdentifier: "unavailable-entry", Title: "Unavailable cover", LanguageTag: "de", EPUBHref: "https://cover.example/unavailable.epub", CoverHref: "https://cover.example/unavailable.png", CoverMediaType: "image/png"},
-	}, observedAt))
-	generation := observedAt.Truncate(persistence.CatalogEntryCoverFence)
-	added, err := store.AddCatalogueEntry(ctx, alice.ID, connection.ID, "cover-entry")
-	require.NoError(t, err)
-	book := added.Book
-	require.NoError(t, store.SaveCatalogEntryCover(ctx, domain.CatalogEntryKey{OwnerID: alice.ID, ConnectionID: connection.ID, EntryIdentifier: "cover-entry"}, generation, "image/png", 1, 1, "cover-v1", []byte("cover bytes")))
-
-	addedUnavailable, err := store.AddCatalogueEntry(ctx, alice.ID, connection.ID, "unavailable-entry")
-	require.NoError(t, err)
-	unavailable := addedUnavailable.Book
-	require.NoError(t, store.MarkCatalogEntryCoverUnavailable(ctx, domain.CatalogEntryKey{OwnerID: alice.ID, ConnectionID: connection.ID, EntryIdentifier: "unavailable-entry"}, generation, "fetch failed"))
+	book := seedWebappSelectedCover(t, ctx, store, alice.ID, "Retained cover", "cover-v1", []byte("cover bytes"))
+	unavailable := seedWebappSelectedCover(t, ctx, store, alice.ID, "Unavailable cover", "", nil)
 
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
@@ -87,7 +71,7 @@ func TestBookCoverEndpointRequiresActiveMyBooksMembership(t *testing.T) {
 		assert.Equal(t, removed.Body.String(), response.Body.String())
 	}
 
-	_, err = store.AddCatalogueEntry(ctx, alice.ID, connection.ID, "cover-entry")
+	_, err = store.ResolveOrCreateBookForAcquisitionForBook(ctx, alice.ID, book.ID, "reactivate-cover-source", "de", "Retained cover")
 	require.NoError(t, err)
 	reactivated := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
 	assert.Equal(t, http.StatusOK, reactivated.Code)

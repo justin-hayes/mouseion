@@ -35,25 +35,6 @@ const (
 	BookCoverUnavailable                   = "unavailable"
 )
 
-type CatalogueSyncState string
-
-const (
-	CatalogueSyncSyncing CatalogueSyncState = "syncing"
-	CatalogueSyncSynced  CatalogueSyncState = "synced"
-	CatalogueSyncFailed  CatalogueSyncState = "failed"
-)
-
-type CatalogueSyncStatus struct {
-	OwnerID, ConnectionID string
-	State                 CatalogueSyncState
-	LastError             string
-	LastSyncedAt          *time.Time
-	// LastUpsertedCount is the number of linked Books the last sync updated.
-	// The persisted column keeps its historical upsert name.
-	LastUpsertedCount int
-	UpdatedAt         time.Time
-}
-
 type BookEvidenceState string
 
 const (
@@ -112,27 +93,6 @@ type BookCoverResource struct {
 	OwnerID, BookID, MediaType, ContentHash string
 	Bytes                                   []byte
 	Width, Height                           int
-}
-
-// CatalogEntryCoverResource is the owner-scoped retained image of one Catalog
-// entry, read by the cover endpoint. It is never part of an index projection.
-type CatalogEntryCoverResource struct {
-	MediaType, ContentHash string
-	Bytes                  []byte
-	Width, Height          int
-}
-
-// CatalogEntryKey identifies one Catalog entry of one owner's connection (ADR
-// 0044): the key of its retained cover.
-type CatalogEntryKey struct {
-	OwnerID, ConnectionID, EntryIdentifier string
-}
-
-// CatalogEntryCoverRetrieval is the owner-scoped state the entry retrieval
-// worker reloads before it fetches anything.
-type CatalogEntryCoverRetrieval struct {
-	State        string
-	AdvertisedAt time.Time
 }
 
 // SortMyBooksMostReadableFirst orders a browse list for the most-readable

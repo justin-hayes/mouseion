@@ -8,7 +8,13 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/opds"
+)
+
+// The OPDS link relations the Reading feed's entries carry.
+const (
+	acquisitionRel    = "http://opds-spec.org/acquisition"
+	coverImageRel     = "http://opds-spec.org/image"
+	coverThumbnailRel = "http://opds-spec.org/image/thumbnail"
 )
 
 const (
@@ -74,12 +80,12 @@ func newFeed(id, title string, updated time.Time, kind, selfHref string) feed {
 func bookEntry(b domain.ReadingFeedBook) entry {
 	e := entry{
 		ID: "urn:uuid:" + b.ID, Title: b.Title, Updated: formatTime(b.UpdatedAt), Language: b.Language,
-		Links: []link{{Rel: opds.AcquisitionRel, Href: fileHref(b.ID), Type: epubType, Length: strconv.FormatInt(b.Size, 10)}},
+		Links: []link{{Rel: acquisitionRel, Href: fileHref(b.ID), Type: epubType, Length: strconv.FormatInt(b.Size, 10)}},
 	}
 	if b.HasCover {
 		e.Links = append(e.Links,
-			link{Rel: opds.CoverImageRel, Href: coverHref(b.ID)},
-			link{Rel: opds.CoverThumbnailRel, Href: coverHref(b.ID)})
+			link{Rel: coverImageRel, Href: coverHref(b.ID)},
+			link{Rel: coverThumbnailRel, Href: coverHref(b.ID)})
 	}
 	if b.Author != "" {
 		e.Author = &author{Name: b.Author}

@@ -61,10 +61,7 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	}
 	buildBrowseProjection(t, ctx, store, bobBook.ID)
 	// A second study language makes a deliberate switch possible.
-	connection, err := store.CreateOpdsConnection(ctx, alice.ID, domain.OpdsConnection{Name: "Italian catalog", URL: "https://italian.example/opds"})
-	require.NoError(t, err)
-	err = seedWebappCatalogueBook(t, ctx, store, alice.ID, connection.ID, "it-entry", "Un libro", "Autrice", "it")
-	require.NoError(t, err)
+	seedWebappToReadBook(t, ctx, store, alice.ID, "Un libro", "Autrice", "it")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
 	_, err = store.StartCurrentReading(ctx, alice.ID, "de", first.ID)
 	require.NoError(t, err)

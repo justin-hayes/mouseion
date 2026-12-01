@@ -1,6 +1,5 @@
 // Command backfill runs the data-only My Books backfills that need runtime
-// state. It currently removes the retired Inbox memberships once every OPDS
-// connection's Catalog index has completed a sync.
+// state. It currently removes the retired Inbox memberships.
 package main
 
 import (
@@ -53,9 +52,6 @@ func run(ctx context.Context, getenv func(string) string, output io.Writer, open
 	runCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	report, err := store.BackfillChosenBooks(runCtx)
-	if errors.Is(err, persistence.ErrMyBooksBackfillBlocked) {
-		return errors.New("refusing to run: every catalog connection must complete a sync first")
-	}
 	if err != nil {
 		return fmt.Errorf("backfill chosen books: %w", err)
 	}

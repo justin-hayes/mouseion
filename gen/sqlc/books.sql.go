@@ -298,24 +298,6 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 	return items, nil
 }
 
-const catalogueIndexBackfillBlocked = `-- name: CatalogueIndexBackfillBlocked :one
-SELECT EXISTS (
-  SELECT 1
-  FROM opds_connections c
-  LEFT JOIN catalogue_sync_status s
-    ON s.owner_id = c.owner_id AND s.connection_id = c.id
-  WHERE s.connection_id IS NULL
-     OR s.last_synced_at IS NULL
-)
-`
-
-func (q *Queries) CatalogueIndexBackfillBlocked(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, catalogueIndexBackfillBlocked)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const countMyBooksAll = `-- name: CountMyBooksAll :one
 SELECT count(*) FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id

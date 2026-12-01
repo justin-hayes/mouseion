@@ -197,17 +197,11 @@ func TestCatalogSearchAndLanguageFilterCoverTheClassicalCatalog(t *testing.T) {
 func TestCatalogLanguageFilterListsOnlyClassicalAndStudyLanguages(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
-		store, ok := services.Store.Shell.(*fixtures.Store)
-		require.True(t, ok)
-		require.NoError(t, store.SeedCatalogueEntries(fixtures.OwnerID, "fixture-connection", []domain.CatalogueIndexEntry{
-			{ConnectionID: "fixture-connection", EntryIdentifier: "nl-1", Title: "Een boek", LanguageTag: "nl"},
-		}))
 	})
 
 	body := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
 	assert.Contains(t, body, `<option value="grc">Ancient Greek</option>`)
 	assert.NotContains(t, body, `<option value="nl"`)
-	assert.NotContains(t, body, "La città delle meraviglie", "no OPDS entry is listed")
 }
 
 func TestCatalogEmptyStatesAreDistinct(t *testing.T) {
@@ -675,9 +669,7 @@ func TestLegacyConnectionsRedirectsToCalibreSettings(t *testing.T) {
 }
 
 func TestConnectionMutationRoutesAreGone(t *testing.T) {
-	h, cookies, csrf, store := readingFixtureSession(t)
-	before, err := store.ListOpdsConnections(t.Context(), fixtures.OwnerID)
-	require.NoError(t, err)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 
 	for _, path := range []string{
 		"/catalogs/sources",
@@ -696,10 +688,6 @@ func TestConnectionMutationRoutesAreGone(t *testing.T) {
 		}, cookies)
 		assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code, "POST %s", path)
 	}
-
-	after, err := store.ListOpdsConnections(t.Context(), fixtures.OwnerID)
-	require.NoError(t, err)
-	assert.Equal(t, before, after, "no route creates, updates or deletes a connection")
 }
 
 func TestClassicalAddPreparationForClassifiesReadingIntentOutcomes(t *testing.T) {

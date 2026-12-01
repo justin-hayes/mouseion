@@ -138,17 +138,13 @@ func readingPositionScenarios() []Scenario {
 		Name: "Remove keeps positions and Add brings them back",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{})
+			bookID := seedBook(t, h, BookSeed{MetadataOnly: true, SourceIdentifier: "position-source"})
 			book := requireDetail(t, h, owner, bookID).Book
 			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.45), positionEpoch))
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			connectionID := h.Seeds().SeedCatalogueConnection(t, owner, "Position catalog")
-			h.Seeds().SeedCatalogueEntries(t, owner, connectionID, []CatalogueEntrySeed{{
-				Entry:  domain.CatalogueIndexEntry{EntryIdentifier: "position-book", Title: book.Title, Author: book.Author, LanguageTag: Language, EPUBHref: "https://catalog.example/position.epub"},
-				BookID: bookID,
-			}})
-			_, err := h.Catalogue().AddCatalogueEntry(owner, connectionID, "position-book")
+			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "position-source", Language, book.Title)
 			require.NoError(t, err)
+			require.Equal(t, bookID, restored)
 			requirePosition(t, h, bookID, 0.45)
 		},
 	}, {

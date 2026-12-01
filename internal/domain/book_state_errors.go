@@ -18,7 +18,4 @@ var (
 	// ErrBookNotChosen refuses a state that would leave an active My Books
 	// member neither To Read nor Read. My Books holds only chosen Books.
 	ErrBookNotChosen = errors.New("book is neither To Read nor read")
-	// ErrMyBooksBackfillBlocked refuses the Inbox retirement backfill until
-	// every connection's Catalog index has completed a sync.
-	ErrMyBooksBackfillBlocked = errors.New("a catalog connection has never completed a sync")
 )

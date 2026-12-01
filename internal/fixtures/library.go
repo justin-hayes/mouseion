@@ -602,17 +602,6 @@ func (s *Store) AddBookAlias(context.Context, string, string, string, string, st
 	return nil
 }
 
-func (s *Store) GetBookCatalogEntryAlias(_ context.Context, owner, bookID string) (domain.BookAlias, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, alias := range s.aliases {
-		if alias.OwnerID == owner && alias.BookID == bookID && alias.AliasType == domain.AliasCatalogEntry && alias.Namespace == domain.NamespaceSourceIdentifier {
-			return alias, nil
-		}
-	}
-	return domain.BookAlias{}, errNotFound
-}
-
 func (s *Store) LinkSourceToBook(context.Context, string, string, string) error { return nil }
 
 // ResolveOrCreateBookForAcquisition returns the Book a connectionless source

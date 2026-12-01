@@ -45,8 +45,7 @@ func TestBookAliasesConnectionContractMigrationValidatesExistingAliases(t *testi
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
-	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{Name: "Catalog", URL: "https://catalog.example/opds"})
-	require.NoError(t, err)
+	connection := insertTestConnection(t, ctx, pool, owner.ID, "Catalog")
 	_, err = pool.Exec(ctx, `
 INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value)
 VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', 'catalog-entry-1')`, owner.ID, book.ID, connection.ID)

@@ -80,21 +80,9 @@ func TestBackfillChosenBooksSeedsEveryPreChangeState(t *testing.T) {
 	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, 'de')`, owner.ID, current.ID)
 	require.NoError(t, err)
 
-	// The gate refuses to remove anything before a connection has synced.
-	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{Name: "Backfill catalog", URL: "https://backfill.example/opds"})
-	require.NoError(t, err)
-	_, err = store.BackfillChosenBooks(ctx)
-	require.ErrorIs(t, err, domain.ErrMyBooksBackfillBlocked)
-	assert.Equal(t, "active", membershipState(t, ctx, store, owner.ID, inboxUnread.ID), "a blocked run changes nothing")
-
-	require.NoError(t, store.SetCatalogueSyncStatus(ctx, domain.CatalogueSyncStatus{
-		OwnerID: owner.ID, ConnectionID: connection.ID, State: domain.CatalogueSyncSynced, LastSyncedAt: new(time.Now()),
-	}))
-	// A later failed run does not erase the completed sync, so the gate stays
-	// satisfied.
-	require.NoError(t, store.SetCatalogueSyncStatus(ctx, domain.CatalogueSyncStatus{
-		OwnerID: owner.ID, ConnectionID: connection.ID, State: domain.CatalogueSyncFailed, LastError: "later failure",
-	}))
+	// A connection that never synced does not hold the backfill back: it never
+	// consults connections.
+	insertTestConnection(t, ctx, store.Pool(), owner.ID, "Backfill catalog")
 
 	beforeHistory := countRowsForOwner(t, ctx, store, "reading_history", owner.ID)
 	beforeBooks := countRowsForOwner(t, ctx, store, "books", owner.ID)

@@ -104,52 +104,8 @@ CREATE TRIGGER %[1]s BEFORE %[2]s ON %[3]s FOR EACH ROW %[4]s EXECUTE FUNCTION %
 	require.NoError(t, err)
 }
 
-// newFailureStore opens a fresh store with one owner for a failure-injection
-// subtest, so each subtest can break a different statement in isolation.
-func newFailureStore(t *testing.T, ctx context.Context, ownerName string) (*PostgresStore, string) {
-	t.Helper()
-	url, _ := testutil.Postgres(t, ctx, Migrate)
-	store := openIntegrationStore(t, ctx, url)
-	owner, err := store.CreateUser(ctx, ownerName, false)
-	require.NoError(t, err)
-	return store, owner.ID
-}
-
 // addFailureConnection adds one named OPDS connection to an owner.
-func addFailureConnection(t *testing.T, ctx context.Context, store *PostgresStore, owner, name string) domain.OpdsConnection {
+func addFailureConnection(t *testing.T, ctx context.Context, store *PostgresStore, owner, name string) testConnection {
 	t.Helper()
-	connection, err := store.CreateOpdsConnection(ctx, owner, domain.OpdsConnection{Name: name, URL: "https://" + strings.ToLower(name) + ".example/opds"})
-	require.NoError(t, err)
-	return connection
-}
-
-// TestUpdateCatalogueBookMetadataPropagatesPersistenceFailures breaks each
-// read and write the metadata update performs, so a database failure reaches the
-// caller instead of being read as a successful sync.
-func TestUpdateCatalogueBookMetadataPropagatesPersistenceFailures(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("the alias lookup fails", func(t *testing.T) {
-		store, owner := newFailureStore(t, ctx, "reconcile-alias-failure-owner")
-		connection := addFailureConnection(t, ctx, store, owner, "Failure")
-		_, err := seedCatalogueBook(t, ctx, store, owner, connection.ID, "entry", "Title", "", "de")
-		require.NoError(t, err)
-		_, err = store.Pool().Exec(ctx, `DROP TABLE book_aliases CASCADE`)
-		require.NoError(t, err)
-
-		_, err = store.UpdateCatalogueBookMetadata(ctx, owner, connection.ID, "entry", "Retitled", "")
-		require.Error(t, err)
-		require.NotErrorIs(t, err, ErrAliasConflict)
-	})
-
-	t.Run("the metadata update fails", func(t *testing.T) {
-		store, owner := newFailureStore(t, ctx, "reconcile-update-failure-owner")
-		connection := addFailureConnection(t, ctx, store, owner, "Failure")
-		_, err := seedCatalogueBook(t, ctx, store, owner, connection.ID, "entry", "Title", "", "de")
-		require.NoError(t, err)
-		raiseOnWrite(t, ctx, store, "books", "UPDATE", "")
-
-		_, err = store.UpdateCatalogueBookMetadata(ctx, owner, connection.ID, "entry", "Retitled", "")
-		require.Error(t, err)
-	})
+	return insertTestConnection(t, ctx, store.Pool(), owner, name)
 }
