@@ -1,0 +1,362 @@
+{
+  "sample_sha256": "706fdf6a507ac24c5f444ebb5724ac236056414810fa2b19d9b48fdcb9eeff9a",
+  "judgements": [
+    {
+      "sentence": 9,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 10,
+      "text": "Renzo Tramaglino",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 10,
+      "text": "Lucia Mondella",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 12,
+      "text": "Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 20,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 23,
+      "text": "Orsù",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 31,
+      "text": "Zitto",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 32,
+      "text": "don Rodrigo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 34,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 44,
+      "text": "don Rodrigo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 55,
+      "text": "Don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 57,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 59,
+      "text": "Don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 82,
+      "text": "Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 86,
+      "text": "Don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 96,
+      "text": "Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 103,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 104,
+      "text": "Renzo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 105,
+      "text": "Lucia",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 113,
+      "text": "don Rodrigo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 118,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 119,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 119,
+      "text": "Perpetua",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 122,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 137,
+      "text": "Perpetua",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 138,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 139,
+      "text": "Perpetua",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 152,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 153,
+      "text": "Perpetua",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 153,
+      "text": "Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 156,
+      "text": "Perpetua",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 157,
+      "text": "Dio",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 164,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 177,
+      "text": "Dio",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 190,
+      "text": "Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 206,
+      "text": "Condé",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 206,
+      "text": "Rocroi",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 207,
+      "text": "Don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 209,
+      "text": "Renzo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 210,
+      "text": "Dio",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 213,
+      "text": "Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 213,
+      "text": "Perpetua",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 219,
+      "text": "Renzo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 221,
+      "text": "Ruminò",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 224,
+      "text": "Bravi",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 224,
+      "text": "don Rodrigo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 224,
+      "text": "Renzo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 227,
+      "text": "don Abbondio",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 227,
+      "text": "Renzo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 228,
+      "text": "Lorenzo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 228,
+      "text": "Renzo",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    }
+  ]
+}

@@ -1,0 +1,341 @@
+{
+  "sample_sha256": "b49edff20c55610233643352cd82076a31d23cccff8d207480d0747dece2f44a",
+  "judgements": [
+    {
+      "sentence": 1,
+      "text": "Vestphalie",
+      "label": "LOC",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 1,
+      "text": "M. le baron de Thunder-ten-tronckh",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 4,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 6,
+      "text": "Westphalie",
+      "label": "LOC",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 12,
+      "text": "Madame la baronne",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 13,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 15,
+      "text": "Pangloss",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 15,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 16,
+      "text": "Pangloss",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 27,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 28,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 29,
+      "text": "Thunder-ten-tronckh",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 29,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 31,
+      "text": "Pangloss",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 32,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 32,
+      "text": "Pangloss",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 33,
+      "text": "mademoiselle Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 34,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 35,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 37,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 38,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 38,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 39,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 39,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 43,
+      "text": "M. le baron de Thunder-ten-tronckh",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 43,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 44,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 46,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 49,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 49,
+      "text": "Valdberghoff-trarbk-dikdorff",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 51,
+      "text": "Camarade",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 52,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 53,
+      "text": "—Messieurs",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 53,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 60,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 61,
+      "text": "M. Pangloss",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 66,
+      "text": "Cunégonde",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 67,
+      "text": "Bulgares",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 74,
+      "text": "Bulgares",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 80,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 85,
+      "text": "Dieu",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 89,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 93,
+      "text": "Bulgares",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 94,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 95,
+      "text": "Candide",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 95,
+      "text": "Dioscoride",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 96,
+      "text": "Bulgares",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 96,
+      "text": "Abares",
+      "label": "LOC",
+      "correct": false,
+      "homograph": false
+    }
+  ]
+}
