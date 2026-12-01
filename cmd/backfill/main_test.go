@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,13 +46,6 @@ func TestRunReportsTheBackfillAndClosesTheStore(t *testing.T) {
 	assert.Contains(t, output.String(), "removed book-1")
 	assert.Contains(t, output.String(), "reading history is kept")
 	assert.True(t, store.closeCall)
-}
-
-func TestRunRefusesBeforeEveryCatalogSync(t *testing.T) {
-	store := &fakeStore{err: persistence.ErrMyBooksBackfillBlocked}
-	open := func(context.Context, string) (backfillStore, error) { return store, nil }
-	err := run(context.Background(), func(string) string { return "postgres://example" }, &bytes.Buffer{}, open)
-	require.EqualError(t, err, "refusing to run: every catalog connection must complete a sync first")
 }
 
 func TestRunPropagatesOpenAndBackfillFailures(t *testing.T) {

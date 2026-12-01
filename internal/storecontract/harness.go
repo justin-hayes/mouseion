@@ -163,7 +163,6 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	LemmaReview() LemmaReviewStore
 	BookState() BookStateStore
 	Classical() ClassicalStore
-	Catalogue() CatalogueStore
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
 	StudyBoosts() StudyBoostStore
@@ -368,32 +367,6 @@ type StudyFluencyStore interface {
 	CountStudyFluencyResponses(owner, contextID string) (int, error)
 }
 
-// CatalogueStore is the Catalog browse and Add surface under test. Browse
-// returns one connection's local index entries in title-then-author order with
-// the learner's ownership attached, and it never contacts the OPDS server. Add
-// creates or restores the learner's Book for one indexed entry as To Read.
-type CatalogueStore interface {
-	BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error)
-	// AddCatalogueEntry creates the Book for one indexed entry or restores the
-	// learner's existing Book as To Read. An entry missing from the index
-	// returns domain.ErrNotFound. Replaying Add on an active To Read Book
-	// changes nothing.
-	AddCatalogueEntry(owner, connectionID, entryIdentifier string) (domain.CatalogueAddResult, error)
-	// MarkCatalogueEntryPreviouslyRead creates or restores the Book for one
-	// indexed entry as Read with a Previously read record. It acquires and
-	// prepares nothing and changes no Known vocabulary. An entry missing from
-	// the index returns domain.ErrNotFound.
-	MarkCatalogueEntryPreviouslyRead(owner, connectionID, entryIdentifier string) (domain.CatalogueReadResult, error)
-}
-
-// CatalogueEntrySeed is one local Catalog index entry and, optionally, an
-// existing Book the learner owns for it. An empty BookID leaves the entry
-// unowned, so the Catalog offers Add.
-type CatalogueEntrySeed struct {
-	Entry  domain.CatalogueIndexEntry
-	BookID string
-}
-
 // Store is the Current reading surface under test. StartCurrentReading is Read
 // next: it replaces any current reading in the language.
 type Store interface {
@@ -423,7 +396,7 @@ type LemmaReviewStore interface {
 }
 
 // Seeder builds the learner, Book, and preparation facts a scenario starts from.
-type Seeder interface { //nolint:interfacebloat // the seeder builds every fact a contract scenario starts from, in one place
+type Seeder interface {
 	// Owner is the learner under test. OtherOwner is a second learner in the
 	// same store whose learner state must never affect Owner.
 	Owner() string
@@ -441,13 +414,6 @@ type Seeder interface { //nolint:interfacebloat // the seeder builds every fact 
 	// for an already added Book. The adapter derives the Reading unit and
 	// definition revision from the Book, exactly as a worker would.
 	SeedClassicalPreparationFailure(t *testing.T, owner, bookID string, stage domain.BookPreparationStage)
-	// SeedCatalogueConnection creates one owner-scoped OPDS connection and
-	// returns its ID.
-	SeedCatalogueConnection(t *testing.T, owner, name string) string
-	// SeedCatalogueEntries installs the connection's local Catalog index and
-	// links each seeded entry to its Book through an active catalog-entry
-	// alias.
-	SeedCatalogueEntries(t *testing.T, owner, connectionID string, entries []CatalogueEntrySeed)
 	// SeedBookDocumentDigest gives the Book a content revision that carries the
 	// Document digest. The revision is not the Book's current one, so the Book's
 	// other revisions and digests are untouched.
@@ -474,7 +440,6 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, greekScenarios()...)
 	scenarios = append(scenarios, classicalScenarios()...)
 	scenarios = append(scenarios, classicalPreparationFailureScenarios()...)
-	scenarios = append(scenarios, catalogueScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
 	scenarios = append(scenarios, studyBoostScenarios()...)
 	scenarios = append(scenarios, studyLanguageSettingScenarios()...)

@@ -71,11 +71,11 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | Variable | Purpose |
 | --- | --- |
 | `MOUSEION_DATABASE_URL` | PostgreSQL connection string (required). |
-| `MOUSEION_SECRET` | Application secret; validated at startup and used to encrypt OPDS catalog credentials at rest (required). |
+| `MOUSEION_SECRET` | Application secret (required). It is validated at startup. It encrypted OPDS catalog credentials until those connections were retired (ADR 0147); the startup requirement is kept unchanged so existing deployments need no configuration change. |
 | `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
 | `MOUSEION_HTTP_ADDR` | Web listen address. |
 | `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
-| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where acquisition streams catalog EPUB files before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
+| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical source download or a Calibre push streams its EPUB file before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_LIBRARY_FILE_DIR` | Directory where Library files, the EPUBs Calibre pushes, are kept (required). It must exist and be writable, or the server refuses to start. Compose sets it to the `library-files` named volume; back that volume up (see below). |
 | `MOUSEION_NLP_ADDR` | Address of the NLP gRPC service; defaults to `localhost:50051`. |
 | `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, preload, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
@@ -98,10 +98,11 @@ Study material is unavailable rather than silently degraded.
 
 ### Acquisition temporary directory
 
-Acquisition streams each Catalog file to a temporary file before deriving the
-Retained EPUB ([ADR 0109](adr/0109-retained-epub-from-catalog-acquisition.md)).
-A Catalog file may reach 512 MiB, so allow that much free space in
-`MOUSEION_ACQUISITION_TEMP_DIR` for each acquisition that can run at once.
+A Classical source download and a Calibre push each stream their file to a
+temporary file before the Retained EPUB is derived
+([ADR 0109](adr/0109-retained-epub-from-catalog-acquisition.md)). Such a file
+may reach 512 MiB, so allow that much free space in
+`MOUSEION_ACQUISITION_TEMP_DIR` for each one that can run at once.
 
 Point it at a disk-backed directory. The file exists to keep large downloads
 out of memory, and a RAM-backed filesystem such as a `tmpfs` `/tmp` puts them
@@ -408,7 +409,7 @@ deployment permission.
 
 1. **Quiesce the old version.** Stop the web process, which owns the River
    workers: `docker compose stop web`. Confirm no old web process, worker,
-   analysis run, catalogue sync or one-off maintenance command still writes.
+   analysis run or one-off maintenance command still writes.
    Mixed old/new writers are unsupported.
 2. **Optionally back up.** A manual `pg_dump --format=custom` outside the
    repository is insurance, not an automated rollback step. ADR 0103 does not
@@ -486,23 +487,20 @@ These commands run against `MOUSEION_DATABASE_URL`.
   must be rebuilt with `make dictionary-index`.
 - `MOUSEION_DATABASE_URL=... go run ./cmd/backfill` — the one-time, data-only
   My Books backfill for the release that retired the Inbox state. Run it once,
-  after deploying that release and after every catalog connection has completed
-  at least one sync. The release image builds only the server binary, so run it
+  after deploying that release. The release image builds only the server binary, so run it
   from a source checkout with the Go toolchain. It removes the My Books
   membership of every active Book that has no chosen language, and of every
   active Book that is not To Read, has no reading history and is not the
   current reading. Then it prints `removed N unchosen Books from My Books` and
   one `removed <id> ("<title>") from My Books: no chosen language; its reading
   history is kept, ...` line for each language-less Book with history. Its
-  completions are kept, and adding the Book again with a language restores it. The refusal `refusing to run: every catalog connection must
-  complete a sync first` means a connection has never completed a sync: run
-  **Sync now** for that connection from the Catalog page or Manage sources, or
-  delete a connection that no longer exists, then re-run. The command is
+  completions are kept, and adding the Book again with a language restores it. The command no longer consults catalog connections
+  (retired, ADR 0147). It is
   idempotent and retry-safe: a repeated run removes nothing new, and re-running
   it restores nothing, because membership is the only thing it changes. Recover
-  a removed Book through Catalog **Add**, which restores the same Book with its
-  evidence while its entry is in the connection's Catalog index; a classical
-  Book is restored by adding its Reading unit from the Classical catalog. See
+  a removed Book by pushing it again from Calibre, which restores the same Book
+  with its evidence; a classical Book is restored by adding its Reading unit
+  from the Classical catalog. See
   [My Books Collection Browsing](features/collection-browsing.md#upgrading-existing-accounts).
 
 Dated one-time cutover records are kept in

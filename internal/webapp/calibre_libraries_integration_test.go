@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -57,7 +56,7 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	deps := storeDependencies(store)
 	deps.Devices = devices
 	deps.CalibreLibraries = libraries
-	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	// The outer mux of cmd/server: both device surfaces beside the session-authenticated web app.
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))

@@ -205,10 +205,6 @@ func (s SourceMaterialSummary) EvidenceState() BookEvidenceState {
 	return s.EvidenceClassification().Evidence
 }
 
-type OpdsConnection struct {
-	ID, OwnerID, Name, URL, Username, Password string
-	CreatedAt, UpdatedAt                       time.Time
-}
 type Corpus struct {
 	ID, OwnerID, SourceMaterialID, ArtifactHash, AnalysisRunID, Status string
 	Statistics                                                         *AnalysisStatistics

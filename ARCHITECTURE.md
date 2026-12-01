@@ -26,7 +26,7 @@ A few rules shape most of the design:
   foreign keys, so a row cannot point at another learner's data even if
   application code is wrong
   ([ADR 0002](doc/adr/0002-multi-user-accounts.md)).
-- **Long work is durable.** Analysis, catalog sync, and Study material preparation run as
+- **Long work is durable.** Analysis, EPUB preparation, and Study material preparation run as
   [River](https://riverqueue.com/) jobs in PostgreSQL. Jobs are inserted in the
   same transaction as the state they act on, survive restarts, and record
   progress in ordinary tables
@@ -57,13 +57,12 @@ flowchart LR
         dict[(Dictionary index<br/>SQLite, read-only)]
     end
 
-    opds[(OPDS catalog<br/>e.g. Calibre-Web)]
+    calibre[Calibre plugin<br/>pushes books]
     llm[OpenAI-compatible<br/>LLM provider]
 
     core <--> pg
     workers -->|gRPC: Analyze,<br/>GetCapabilities| nlp
-    web -->|download EPUB| opds
-    workers -->|catalog sync| opds
+    calibre -->|push EPUB| web
     core --> dict
     workers -->|glosses and<br/>sentence translation| llm
 ```
@@ -82,27 +81,29 @@ with two calls: `Analyze` and `GetCapabilities`
 
 ## From book to corpus
 
-When a learner adds a book or moves it to *To Read*, the web request enqueues
-durable EPUB acquisition and returns. A River worker downloads and imports the
-EPUB, then records an analysis run; another River worker does the analysis.
+When a Calibre push sends a book, or a learner moves a pushed book to *To Read*,
+the web request enqueues durable EPUB preparation and returns. A River worker
+imports the pushed Library file, then records an analysis run; another River
+worker does the analysis. A book that was never pushed gets no import: the worker
+records a failure that asks for a push from Calibre and contacts no network.
 
 ```mermaid
 sequenceDiagram
     actor L as Learner
     participant W as Web handler
-    participant O as OPDS catalog
+    participant F as Library file volume
     participant DB as PostgreSQL
     participant A as Acquisition worker
     participant R as Analysis worker
     participant N as NLP service
 
-    L->>W: Add, Move to To Read, or Retry
+    L->>W: Push from Calibre, Move to To Read, or Retry
     W->>DB: Insert EPUB acquisition job
-    W-->>L: "Downloading and analyzing the text."
+    W-->>L: "Preparing the text for reading."
 
     A->>DB: Claim acquisition job
     A->>DB: Confirm Book is still To Read and not current
-    A->>O: Download EPUB
+    A->>F: Read the pushed Library file
     A->>A: Extract reading-order units<br/>with source offsets
     A->>DB: Store content revision and unit snapshot
     A->>DB: Clear the Book's acquisition failure
@@ -220,12 +221,11 @@ flowchart TD
 ## Background jobs
 
 All background work runs in River inside the Go server process, on named
-queues so a long analysis never blocks catalog sync or Study work.
+queues so a long analysis never blocks Study work.
 
 | Queue | Job kinds | Work |
 | --- | --- | --- |
 | `analysis` | `analyze_corpus`, `rebuild_vocabulary_browse_counts`, `rebuild_idiom_candidate_counts`, `rebuild_construction_occurrences` | Book analysis; cross-book vocabulary, Idiom and Construction projections |
-| `catalogue_sync` | `catalogue_sync` (periodic per connection), `book_cover` | Metadata-only catalog reconciliation and cover retrieval ([ADR 0041](doc/adr/0041-catalog-sync-metadata-first.md)) |
 | `study` | `study_plan_preparation`, `study_prepare_material`, `study_prepare_fluency` | Plans the next New-word batch's Study material, prepares one word's material, and prepares Fluency contexts ([ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md)) |
 | `source_checks` | `check_source_structure` | Extraction-only comparison of existing EPUB snapshots with the configured extraction contract ([ADR 0103](doc/adr/0103-source-structure-and-poetry-evidence.md)) |
 | `classical_preparation` | `classical_preparation` | Serial import of one classical Book's Reading unit: fetch and verify the pinned work file, cut the unit, and publish an ordinary analysis ([ADR 0116](doc/adr/0116-classical-catalog.md)) |
@@ -244,8 +244,6 @@ registry) is owned by a user.
 
 ```mermaid
 erDiagram
-    users ||--o{ opds_connections : configures
-    opds_connections ||--o{ catalogue_entries : indexes
     users ||--o{ books : owns
     books ||--o{ source_materials : "acquired as"
     source_materials ||--o{ source_content_revisions : "has revisions"
@@ -282,11 +280,10 @@ checked ([ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-de
 
 The `works`, `editions` and `reading_units` tables are the Classical catalog
 registry: the embedded manifest reconciles into them at startup, and a Book's
-`book_reading_units` association is immutable. `catalogue_entries` is the
-per-connection Catalog index: a local mirror of the entries a connection offers
-within the catalog sync scope, holding title, author, language, cover
-provenance and the EPUB acquisition link but no learner state
-([ADR 0117](doc/adr/0117-one-catalog-my-books-holds-chosen-books.md)).
+`book_reading_units` association is immutable. The OPDS catalog connection
+tables (`opds_connections`, `catalogue_entries`, `catalogue_sync_status`) are
+retired: no code reads or writes them, their rows are deleted, and a follow-up
+drops the structure ([ADR 0147](doc/adr/0147-retire-opds-catalog-connections.md)).
 `classical_sources` keeps one
 verified copy of each pinned work file, `classical_prepared_definitions`
 records the definition revision and source pin a Book's published analysis came
@@ -319,7 +316,6 @@ flowchart TB
     end
     subgraph jobs[Durable work]
         analysis[analysis]
-        cataloguesync[cataloguesync]
         study[study]
         sourcecheck[sourcecheck]
     end
@@ -338,18 +334,16 @@ flowchart TB
         domain[domain]
         persistence[persistence]
         classical[classical<br/>catalog manifest]
-        opds[opds]
     end
-    server --> webapp & analysis & cataloguesync & study & sourcecheck
+    server --> webapp & analysis & study & sourcecheck
     fixture --> webapp
     webapp --> webauth --> auth
     webapp --> persistence
     webapp --> readingintent
-    readingintent --> analysis & cataloguesync & classical & domain
-    readingintent --> opds & epub
+    readingintent --> analysis & classical & domain
+    readingintent --> epub
     analysis --> epub & analyzer & selection & persistence
     sourcecheck --> epub & persistence
-    cataloguesync --> opds --> epub
     webapp --> study
     study --> enrichment & sentencequality & persistence
     sentencequality --> gdex
@@ -380,7 +374,7 @@ flowchart TB
 | [`enrichment`](internal/enrichment) | Dictionary and LLM enrichment, caching, and the external-provider privacy boundary |
 | [`study`](internal/study) | Study: FSRS scheduling, New-word batches, Study material and Fluency preparation, Study reports, Idioms |
 | [`lemmareview`](internal/lemmareview) | The preview-and-confirm step for a Lemma correction or Occurrence exclusion, used by the remediation screen |
-| [`opds`](internal/opds), [`cataloguesync`](internal/cataloguesync), [`bookcover`](internal/bookcover) | OPDS client, metadata sync, and cover retrieval |
+| [`bookcover`](internal/bookcover) | Cover normalization for pushed covers |
 | [`auth`](internal/auth), [`webauth`](internal/webauth) | Local accounts, Argon2id passwords, sessions |
 | [`webapp`](internal/webapp) | Handlers, templ views, styles, and static assets |
 | [`fixtures`](internal/fixtures) | In-memory data for the browser acceptance suite |

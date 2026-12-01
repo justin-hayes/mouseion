@@ -17,7 +17,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -74,7 +73,6 @@ func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 		Analysis:             analysis.NewService(store.Pool(), nil),
 		ClassicalPreparation: preparation,
 		Classical:            catalog,
-		CatalogueSync:        fixtures.NewCatalogueSync(fixtures.NewStore()),
 		SessionLifetime:      time.Hour,
 	})
 	return ctx, store, pool, h, &layerRequests
@@ -407,7 +405,7 @@ func TestClassicalCatalogAddFailureRedirectsWithRecoveryMessage(t *testing.T) {
 	assert.NotContains(t, location, "not+current")
 }
 
-func TestClassicalCatalogAddIsUnavailableWithLegacyRowsWhileOPDSStillWorks(t *testing.T) {
+func TestClassicalCatalogAddIsUnavailableWithLegacyRows(t *testing.T) {
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-legacy", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -426,14 +424,6 @@ func TestClassicalCatalogAddIsUnavailableWithLegacyRowsWhileOPDSStillWorks(t *te
 	require.Equal(t, http.StatusSeeOther, refusedUnit.Code)
 	assert.Contains(t, refusedUnit.Header().Get("Location"), url.QueryEscape(classical.LegacyRowsCode))
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM books WHERE owner_id = $1 AND metadata_provenance = $2`, learner.ID, domain.MetadataProvenanceOperatorRegistration))
-
-	// OPDS connection management is unaffected by the classical precondition.
-	created := perform(t, h, "POST", "/connections", url.Values{"csrf_token": {csrf}, "name": {"Still works"}, "url": {"https://example.invalid/opds"}}, cookies)
-	require.Equal(t, http.StatusSeeOther, created.Code)
-	assert.Contains(t, created.Header().Get("Location"), "/catalogs")
-	connections, err := store.ListOpdsConnections(ctx, learner.ID)
-	require.NoError(t, err)
-	assert.Len(t, connections, 1)
 }
 
 func TestClassicalCatalogInMyBooksIsOwnerScoped(t *testing.T) {

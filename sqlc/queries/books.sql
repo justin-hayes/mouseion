@@ -250,16 +250,6 @@ SELECT count(*)::bigint AS completion_count,
 FROM reading_history
 WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book');
 
--- name: CatalogueIndexBackfillBlocked :one
-SELECT EXISTS (
-  SELECT 1
-  FROM opds_connections c
-  LEFT JOIN catalogue_sync_status s
-    ON s.owner_id = c.owner_id AND s.connection_id = c.id
-  WHERE s.connection_id IS NULL
-     OR s.last_synced_at IS NULL
-);
-
 -- name: ListLanguageLessReadBooks :many
 SELECT b.id, b.owner_id, b.title, b.author, b.metadata_provenance,
        b.language_state, COALESCE(b.language_tag, '')::text AS language_tag,

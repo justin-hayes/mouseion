@@ -133,7 +133,7 @@ test.describe('native WebKit smoke journey', () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test('authenticated shell navigation, language return, and Manage sources controls are usable', async ({ page }) => {
+  test('authenticated shell navigation and language return are usable', async ({ page }) => {
     await signIn(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
@@ -175,28 +175,6 @@ test.describe('native WebKit smoke journey', () => {
     await expect(page.locator('.library-language-context')).toContainText(/italian/i);
     await expect(page.getByLabel('Study language')).toHaveValue('it');
 
-    await page.goto('/catalogs/sources');
-    const addForm = page.locator('#catalog-connection-form form');
-    await expect(addForm.getByLabel('Name', { exact: true })).toBeVisible();
-    await expect(addForm.getByLabel('Catalog URL', { exact: true })).toHaveAttribute('type', 'url');
-    await expect(addForm.getByLabel('Username (optional)', { exact: true })).toBeVisible();
-    await expect(addForm.getByLabel('Password (optional, encrypted at rest)', { exact: true })).toHaveAttribute('type', 'password');
-    await expect(addForm).toHaveAttribute('method', 'post');
-    await expect(addForm).toHaveAttribute('action', '/catalogs/sources');
-    await addForm.getByLabel('Name', { exact: true }).fill('WebKit smoke catalog');
-    await addForm.getByLabel('Catalog URL', { exact: true }).fill('https://catalog.example.invalid/opds');
-    await addForm.getByLabel('Username (optional)', { exact: true }).fill('fixture-user');
-    await addForm.getByLabel('Password (optional, encrypted at rest)', { exact: true }).fill('fixture-secret');
-    await expect(addForm.getByLabel('Catalog URL', { exact: true })).toHaveValue('https://catalog.example.invalid/opds');
-    const addCatalog = addForm.getByRole('button', { name: 'Add catalog', exact: true });
-    await expect(addCatalog).toBeEnabled();
-    const targetSize = await addCatalog.evaluate(element => {
-      const rect = element.getBoundingClientRect();
-      return { width: rect.width, height: rect.height };
-    });
-    expect(targetSize.width).toBeGreaterThanOrEqual(44);
-    expect(targetSize.height).toBeGreaterThanOrEqual(44);
-    expect(await addCatalog.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
     const themeTokens = ['--mouseion-color-text', '--mouseion-color-text-muted'];
     await page.evaluate(tokens => {
       for (const token of tokens) {
@@ -213,14 +191,6 @@ test.describe('native WebKit smoke journey', () => {
     }
     await page.locator('[data-contrast-token]').evaluateAll(nodes => nodes.forEach(node => node.remove()));
 
-    const confirmation = page.locator('#connection-fixture-connection details').last();
-    const summary = confirmation.locator('summary');
-    await expect(confirmation).not.toHaveAttribute('open', '');
-    await summary.focus();
-    await page.keyboard.press('Enter');
-    await expect(confirmation).toHaveAttribute('open', '');
-    await page.keyboard.press('Space');
-    await expect(confirmation).not.toHaveAttribute('open', '');
     await expectNoHorizontalOverflow(page);
     await expectMainWithinViewport(page);
 
@@ -228,7 +198,7 @@ test.describe('native WebKit smoke journey', () => {
     await chooseStudyLanguage(page, 'de');
   });
 
-  test('Manage sources confirmations and job recovery remain native without JavaScript', async ({ browser, baseURL }) => {
+  test('job recovery remains native without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
       baseURL,
       javaScriptEnabled: false,
@@ -238,24 +208,6 @@ test.describe('native WebKit smoke journey', () => {
     const page = await context.newPage();
     try {
       await signIn(page);
-      await page.goto('/catalogs/sources');
-      const addForm = page.locator('#catalog-connection-form form');
-      await expect(addForm).toHaveAttribute('method', 'post');
-      await expect(addForm).toHaveAttribute('action', '/catalogs/sources');
-      const name = addForm.getByLabel('Name', { exact: true });
-      const url = addForm.getByLabel('Catalog URL', { exact: true });
-      await expect(name).toHaveAttribute('required', '');
-      await expect(url).toHaveAttribute('required', '');
-      await expect(addForm.evaluate(form => (form as HTMLFormElement).reportValidity())).resolves.toBe(false);
-
-      const deletion = page.locator('#connection-fixture-connection details.confirmation');
-      const summary = deletion.locator('summary');
-      await summary.focus();
-      await page.keyboard.press('Enter');
-      await expect(deletion).toHaveAttribute('open', '');
-      await expect(deletion).toContainText('Books already in Reading and their artifacts remain available.');
-      await expect(deletion.getByRole('button', { name: 'Confirm deletion' })).toBeVisible();
-
       await page.goto('/jobs/43');
       const retry = page.getByRole('button', { name: 'Retry analysis' });
       await expect(retry).toHaveClass(/\bbutton\b/);
@@ -514,18 +466,6 @@ test.describe('native WebKit smoke journey', () => {
       await chooseStudyLanguage(page, 'it', true);
       await expect(page).toHaveURL(/\/it\/reading$/);
       await expect(page.locator('.library-language-context')).toContainText(/italian/i);
-
-      await page.goto('/catalogs/sources');
-      const confirmation = page.locator('#connection-fixture-connection details').last();
-      const summary = confirmation.locator('summary');
-      await expect(confirmation).not.toHaveAttribute('open', '');
-      await summary.focus();
-      await page.keyboard.press('Enter');
-      await expect(confirmation).toHaveAttribute('open', '');
-      await expect(confirmation.getByRole('button', { name: 'Confirm deletion' })).toBeVisible();
-      await page.keyboard.press('Space');
-      await expect(confirmation).not.toHaveAttribute('open', '');
-      await expectNoHorizontalOverflow(page);
 
       await page.goto('/de/reading');
       await chooseStudyLanguage(page, 'de', true);

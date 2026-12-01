@@ -109,7 +109,7 @@ func (s *Service) Import(ctx context.Context, ownerID, language string, content 
 	return s.importBook(ctx, ownerID, language, content, extraction)
 }
 
-// ImportForAcquisition validates and imports an OPDS download. When the
+// ImportForAcquisition validates and imports a pushed EPUB. When the
 // owner already has the same source identity or content, it returns that
 // source without rewriting its extracted snapshot or processing history.
 // Direct imports continue to use Import and retain their existing behavior.

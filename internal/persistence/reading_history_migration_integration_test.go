@@ -5,6 +5,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -105,6 +106,26 @@ func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, o
 func moveApplicationMigrationsTo(t *testing.T, databaseURL string, version uint) {
 	t.Helper()
 	require.NoError(t, migrateApplicationTo(databaseURL, version))
+}
+
+// migrateApplicationBefore builds a database at the highest embedded migration
+// version below version, so a test does not assume migration versions are
+// contiguous. It returns an error so it can also be a testutil.Postgres setup
+// function.
+func migrateApplicationBefore(databaseURL string, version uint) error {
+	source, err := iofs.New(migrations.FS, ".")
+	if err != nil {
+		return err
+	}
+	previous, err := source.Prev(version)
+	closeErr := source.Close()
+	if err != nil {
+		return errors.Join(fmt.Errorf("find the migration before %d: %w", version, err), closeErr)
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return migrateApplicationTo(databaseURL, previous)
 }
 
 // migrateApplicationTo builds a database at one migration version. It returns

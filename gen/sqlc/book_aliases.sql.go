@@ -187,103 +187,6 @@ func (q *Queries) GetBookByUnscopedAliasForUpdate(ctx context.Context, arg GetBo
 	return i, err
 }
 
-const getBookCatalogEntryAlias = `-- name: GetBookCatalogEntryAlias :one
-SELECT a.id::text, a.owner_id::text, a.book_id::text, (COALESCE(a.connection_id::text, ''))::text AS connection_id,
-       a.alias_type, a.namespace, a.value, a.created_at
-FROM book_aliases a
-JOIN books b ON b.owner_id = a.owner_id AND b.id = a.book_id
-JOIN book_membership m ON m.owner_id = a.owner_id AND m.book_id = a.book_id AND m.state = 'active'
-WHERE a.owner_id = $1 AND a.book_id = $2 AND a.alias_type = $3 AND a.namespace = $4
-`
-
-type GetBookCatalogEntryAliasParams struct {
-	OwnerID   string
-	BookID    string
-	AliasType string
-	Namespace string
-}
-
-type GetBookCatalogEntryAliasRow struct {
-	AID          string
-	AOwnerID     string
-	ABookID      string
-	ConnectionID string
-	AliasType    string
-	Namespace    string
-	Value        string
-	CreatedAt    time.Time
-}
-
-func (q *Queries) GetBookCatalogEntryAlias(ctx context.Context, arg GetBookCatalogEntryAliasParams) (GetBookCatalogEntryAliasRow, error) {
-	row := q.db.QueryRow(ctx, getBookCatalogEntryAlias,
-		arg.OwnerID,
-		arg.BookID,
-		arg.AliasType,
-		arg.Namespace,
-	)
-	var i GetBookCatalogEntryAliasRow
-	err := row.Scan(
-		&i.AID,
-		&i.AOwnerID,
-		&i.ABookID,
-		&i.ConnectionID,
-		&i.AliasType,
-		&i.Namespace,
-		&i.Value,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getBookCatalogEntryAliasForConnection = `-- name: GetBookCatalogEntryAliasForConnection :one
-SELECT a.id::text, a.owner_id::text, a.book_id::text, (COALESCE(a.connection_id::text, ''))::text AS connection_id,
-       a.alias_type, a.namespace, a.value, a.created_at
-FROM book_aliases a
-WHERE a.owner_id = $1 AND a.book_id = $2 AND a.connection_id = $3
-  AND a.alias_type = $4 AND a.namespace = $5
-`
-
-type GetBookCatalogEntryAliasForConnectionParams struct {
-	OwnerID      string
-	BookID       string
-	ConnectionID pgtype.UUID
-	AliasType    string
-	Namespace    string
-}
-
-type GetBookCatalogEntryAliasForConnectionRow struct {
-	AID          string
-	AOwnerID     string
-	ABookID      string
-	ConnectionID string
-	AliasType    string
-	Namespace    string
-	Value        string
-	CreatedAt    time.Time
-}
-
-func (q *Queries) GetBookCatalogEntryAliasForConnection(ctx context.Context, arg GetBookCatalogEntryAliasForConnectionParams) (GetBookCatalogEntryAliasForConnectionRow, error) {
-	row := q.db.QueryRow(ctx, getBookCatalogEntryAliasForConnection,
-		arg.OwnerID,
-		arg.BookID,
-		arg.ConnectionID,
-		arg.AliasType,
-		arg.Namespace,
-	)
-	var i GetBookCatalogEntryAliasForConnectionRow
-	err := row.Scan(
-		&i.AID,
-		&i.AOwnerID,
-		&i.ABookID,
-		&i.ConnectionID,
-		&i.AliasType,
-		&i.Namespace,
-		&i.Value,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const getBookMembershipForUpdate = `-- name: GetBookMembershipForUpdate :one
 SELECT state
 FROM book_membership
@@ -330,32 +233,6 @@ func (q *Queries) GetBookMetadata(ctx context.Context, arg GetBookMetadataParams
 		&i.LanguageTag,
 	)
 	return i, err
-}
-
-const getCatalogueAliasBookForUpdate = `-- name: GetCatalogueAliasBookForUpdate :one
-SELECT book_id::text
-FROM book_aliases
-WHERE owner_id = $1 AND connection_id = $2 AND namespace = $3 AND value = $4
-FOR UPDATE
-`
-
-type GetCatalogueAliasBookForUpdateParams struct {
-	OwnerID      string
-	ConnectionID pgtype.UUID
-	Namespace    string
-	Value        string
-}
-
-func (q *Queries) GetCatalogueAliasBookForUpdate(ctx context.Context, arg GetCatalogueAliasBookForUpdateParams) (string, error) {
-	row := q.db.QueryRow(ctx, getCatalogueAliasBookForUpdate,
-		arg.OwnerID,
-		arg.ConnectionID,
-		arg.Namespace,
-		arg.Value,
-	)
-	var book_id string
-	err := row.Scan(&book_id)
-	return book_id, err
 }
 
 const getSourceMaterialBookByIdentifierForUpdate = `-- name: GetSourceMaterialBookByIdentifierForUpdate :one
@@ -508,32 +385,6 @@ type InsertBookMembershipParams struct {
 
 func (q *Queries) InsertBookMembership(ctx context.Context, arg InsertBookMembershipParams) error {
 	_, err := q.db.Exec(ctx, insertBookMembership, arg.OwnerID, arg.BookID)
-	return err
-}
-
-const insertCatalogueEntryAlias = `-- name: InsertCatalogueEntryAlias :exec
-INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value)
-VALUES ($1, $2, $3, $4, $5, $6)
-`
-
-type InsertCatalogueEntryAliasParams struct {
-	OwnerID      string
-	BookID       string
-	ConnectionID pgtype.UUID
-	AliasType    string
-	Namespace    string
-	Value        string
-}
-
-func (q *Queries) InsertCatalogueEntryAlias(ctx context.Context, arg InsertCatalogueEntryAliasParams) error {
-	_, err := q.db.Exec(ctx, insertCatalogueEntryAlias,
-		arg.OwnerID,
-		arg.BookID,
-		arg.ConnectionID,
-		arg.AliasType,
-		arg.Namespace,
-		arg.Value,
-	)
 	return err
 }
 

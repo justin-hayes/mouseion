@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBookDispositionCatalogueLifecycle(t *testing.T) {
+func TestBookDispositionLifecycle(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -22,35 +22,18 @@ func TestBookDispositionCatalogueLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "disposition-bob", false)
 	require.NoError(t, err)
-	connection, err := store.CreateOpdsConnection(ctx, alice.ID, domain.OpdsConnection{Name: "Disposition catalog", URL: "https://disposition.example/opds"})
+	created, err := seedCatalogueBook(t, ctx, store, alice.ID, insertTestConnection(t, ctx, pool, alice.ID, "Disposition catalog").ID, "disposition-entry", "Disposition book", "Author", "de")
 	require.NoError(t, err)
-
-	created, err := seedCatalogueBook(t, ctx, store, alice.ID, connection.ID, "disposition-entry", "Disposition book", "Author", "de")
-	require.NoError(t, err)
-	bookID := created.Book.ID
-	assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, alice.ID, bookID), "Add creates a To Read Book")
-
-	updated, err := store.UpdateCatalogueBookMetadata(ctx, alice.ID, connection.ID, "disposition-entry", "Refreshed title", "New author")
-	require.NoError(t, err)
-	assert.True(t, updated.Updated)
-	assert.Equal(t, bookID, updated.Book.ID, "metadata update created a duplicate Book")
-	assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, alice.ID, bookID), "sync reset disposition")
-	assert.Equal(t, "de", updated.Book.LanguageTag, "sync changed the Book's language")
+	bookID := created.ID
+	assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, alice.ID, bookID), "a chosen Book is To Read")
 
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, bookID))
-	_, err = store.UpdateOpdsConnection(ctx, alice.ID, domain.OpdsConnection{ID: connection.ID, Name: "Disposition catalog updated", URL: "https://updated-disposition.example/opds"})
-	require.NoError(t, err)
-	reconnected, err := store.UpdateCatalogueBookMetadata(ctx, alice.ID, connection.ID, "disposition-entry", "Refreshed from connection change", "New author")
-	require.NoError(t, err)
-	assert.Equal(t, bookID, reconnected.Book.ID, "connection change created a duplicate Book")
-	assert.Equal(t, domain.BookDispositionInbox, mustBookDisposition(t, store, alice.ID, bookID), "sync rewrote the disposition")
+	assert.Equal(t, domain.BookDispositionInbox, mustBookDisposition(t, store, alice.ID, bookID))
 
 	require.NoError(t, store.RemoveBookFromMyBooks(ctx, alice.ID, bookID))
 	assert.Equal(t, domain.BookDispositionInbox, mustBookDisposition(t, store, alice.ID, bookID), "removal from My Books rewrote disposition")
-	_, err = store.UpdateCatalogueBookMetadata(ctx, alice.ID, connection.ID, "disposition-entry", "Refreshed after removal", "New author")
-	require.NoError(t, err)
 	_, err = store.GetBookDetail(ctx, alice.ID, bookID)
-	require.ErrorIs(t, err, ErrNotFound, "sync restored a Book that left My Books")
+	require.ErrorIs(t, err, ErrNotFound, "the Book left My Books")
 
 	toReadBook, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "To Read disposition", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
@@ -74,7 +57,7 @@ func TestBookDispositionCatalogueLifecycle(t *testing.T) {
 	var rows int
 	err = pool.QueryRow(ctx, `SELECT count(*) FROM book_dispositions WHERE owner_id=$1 AND book_id=$2`, alice.ID, bookID).Scan(&rows)
 	require.NoError(t, err)
-	assert.Equal(t, 1, rows, "catalogue writes created duplicate dispositions")
+	assert.Equal(t, 1, rows, "writes created duplicate dispositions")
 	_, err = pool.Exec(ctx, `INSERT INTO book_dispositions(owner_id, book_id, disposition) VALUES($1, $2, 'invalid')`, alice.ID, bookID)
 	assert.Error(t, err, "database accepted an invalid disposition")
 }

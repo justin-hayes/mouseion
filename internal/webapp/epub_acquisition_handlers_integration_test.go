@@ -5,11 +5,9 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strconv"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,8 +16,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -30,21 +26,18 @@ import (
 )
 
 type acquisitionHandlerFixture struct {
-	store      *persistence.PostgresStore
-	pool       *pgxpool.Pool
-	handler    http.Handler
-	owner      domain.User
-	cookies    []*http.Cookie
-	csrf       string
-	connection domain.OpdsConnection
-	analysis   *recordingAnalysis
-	requests   *atomic.Int64
+	store    *persistence.PostgresStore
+	pool     *pgxpool.Pool
+	handler  http.Handler
+	owner    domain.User
+	cookies  []*http.Cookie
+	csrf     string
+	analysis *recordingAnalysis
 }
 
-// newAcquisitionHandlerFixture seeds one owner and connection, migrates River,
-// and wires the real acquisition submission service over a River client that is
-// never started. The Catalog records every request so the handler tests can
-// prove Add, Move and Retry do not contact it.
+// newAcquisitionHandlerFixture seeds one owner, migrates River, and wires the
+// real acquisition submission service over a River client that is never
+// started.
 func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 	t.Helper()
 	t.Setenv("MOUSEION_SECRET", "epub-acquisition-handler-secret-0123456789")
@@ -56,17 +49,8 @@ func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 	authService := auth.New(store, time.Hour)
 	owner := createAccount(t, ctx, store, "acquisition-handler-owner", "owner-password")
 
-	var requests atomic.Int64
-	catalog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
-		http.NotFound(w, r)
-	}))
-	t.Cleanup(catalog.Close)
-	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{Name: "Handler catalog", URL: catalog.URL + "/opds"})
-	require.NoError(t, err)
-
 	workers := river.NewWorkers()
-	analysis.AddEPUBAcquisitionWorker(workers, nil, nil, nil)
+	analysis.AddEPUBAcquisitionWorker(workers, nil)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{analysis.EPUBAcquisitionQueue: {MaxWorkers: 1}},
 		Workers: workers,
@@ -77,16 +61,14 @@ func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 	recorder := &recordingAnalysis{}
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
-		OPDS:            opds.NewService(store, epub.NewService(store), catalog.Client()),
 		Analysis:        recorder,
 		EPUBAcquisition: analysis.NewService(store.Pool(), client),
-		CatalogueSync:   fixtures.NewCatalogueSync(fixtures.NewStore()),
 		Capabilities:    readyGerman(), SessionLifetime: time.Hour,
 	})
 	cookies, csrf := loginCookies(t, h, owner.Username, "owner-password")
 	return acquisitionHandlerFixture{
 		store: store, pool: pool, handler: h, owner: owner, cookies: cookies, csrf: csrf,
-		connection: connection, analysis: recorder, requests: &requests,
+		analysis: recorder,
 	}
 }
 
@@ -106,24 +88,17 @@ func (f acquisitionHandlerFixture) createToReadBook(t *testing.T, title string) 
 	return book
 }
 
-func TestEPUBAcquisitionAddEnqueuesOneJobWithoutContactingTheCatalog(t *testing.T) {
+func TestEPUBAcquisitionRetryEnqueuesOneJobForANeverPushedBook(t *testing.T) {
 	fixture := newAcquisitionHandlerFixture(t)
-	ctx := context.Background()
-	require.NoError(t, fixture.store.ReconcileCatalogueIndex(ctx, fixture.owner.ID, fixture.connection.ID, []domain.CatalogueIndexEntry{{
-		ConnectionID: fixture.connection.ID, EntryIdentifier: "add-entry", Title: "Add Entry",
-		Author: "Author", LanguageTag: "de", EPUBHref: "https://catalog.invalid/add-entry.epub",
-	}}, time.Now()))
-
-	added := perform(t, fixture.handler, http.MethodPost, "/catalogs/sources/"+fixture.connection.ID+"/add", url.Values{
-		"csrf_token":       {fixture.csrf},
-		"entry_identifier": {"add-entry"},
+	book := fixture.createToReadBook(t, "Add Entry")
+	added := perform(t, fixture.handler, http.MethodPost, "/reading/books/"+book.ID+"/reanalyze", url.Values{
+		"csrf_token": {fixture.csrf},
 	}, fixture.cookies)
 
 	require.Equal(t, http.StatusSeeOther, added.Code, added.Body.String())
-	assert.Contains(t, added.Header().Get("Location"), url.QueryEscape("Downloading and analyzing the text."))
+	assert.Contains(t, added.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
 	assert.Equal(t, 1, fixture.acquisitionJobCount(t))
-	assert.Zero(t, fixture.requests.Load(), "Add must not contact the OPDS server")
-	assert.Zero(t, fixture.analysis.calls, "Add must not submit analysis before the EPUB exists")
+	assert.Zero(t, fixture.analysis.calls, "preparing must not submit analysis before the EPUB exists")
 
 	page := perform(t, fixture.handler, http.MethodGet, "/reading?disposition=to_read", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
@@ -152,21 +127,12 @@ func TestEPUBAcquisitionAddEnqueuesOneJobWithoutContactingTheCatalog(t *testing.
 func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 	fixture := newAcquisitionHandlerFixture(t)
 	ctx := context.Background()
-	require.NoError(t, fixture.store.ReconcileCatalogueIndex(ctx, fixture.owner.ID, fixture.connection.ID, []domain.CatalogueIndexEntry{{
-		ConnectionID: fixture.connection.ID, EntryIdentifier: "lifecycle-entry", Title: "Lifecycle Entry",
-		Author: "Author", LanguageTag: "de", EPUBHref: "https://catalog.invalid/lifecycle-entry.epub",
-	}}, time.Now()))
-
-	added := perform(t, fixture.handler, http.MethodPost, "/catalogs/sources/"+fixture.connection.ID+"/add", url.Values{
-		"csrf_token":       {fixture.csrf},
-		"entry_identifier": {"lifecycle-entry"},
+	book := fixture.createToReadBook(t, "Lifecycle Entry")
+	bookID := book.ID
+	queuedRetry := perform(t, fixture.handler, http.MethodPost, "/reading/books/"+bookID+"/reanalyze", url.Values{
+		"csrf_token": {fixture.csrf},
 	}, fixture.cookies)
-	require.Equal(t, http.StatusSeeOther, added.Code, added.Body.String())
-	entries, err := fixture.store.BrowseCatalogueEntries(ctx, fixture.owner.ID, fixture.connection.ID, domain.CatalogueQuery{})
-	require.NoError(t, err)
-	require.NotEmpty(t, entries.Entries)
-	bookID := entries.Entries[0].BookID
-	require.NotEmpty(t, bookID, "the added entry has no Book")
+	require.Equal(t, http.StatusSeeOther, queuedRetry.Code, queuedRetry.Body.String())
 	retryAction := `action="/reading/books/` + bookID + `/reanalyze"`
 
 	myBooksBody := func() string {
@@ -181,7 +147,7 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 	assert.NotContains(t, queued, retryAction, "no Retry while the acquisition is queued")
 
 	// Running: the same in-progress label, and still no Retry.
-	_, err = fixture.pool.Exec(ctx, `UPDATE river_job SET state='running' WHERE kind=$1`, analysis.EPUBAcquisitionQueue)
+	_, err := fixture.pool.Exec(ctx, `UPDATE river_job SET state='running' WHERE kind=$1`, analysis.EPUBAcquisitionQueue)
 	require.NoError(t, err)
 	running := myBooksBody()
 	assert.Contains(t, running, epubAcquisitionInProgressLabel+".")
@@ -193,12 +159,11 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, fixture.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
 		OwnerID: fixture.owner.ID, BookID: bookID,
-		ConnectionID: fixture.connection.ID, EntryIdentifier: "lifecycle-entry",
-		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
+		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeLibraryFileMissing,
 	}))
 	failed := myBooksBody()
 	assert.NotContains(t, failed, epubAcquisitionInProgressLabel+".", "the in-progress label leaves with the live job")
-	assert.Contains(t, failed, epubAcquisitionDownloadFailedLabel)
+	assert.Contains(t, failed, epubAcquisitionFileMissingLabel)
 	assert.Contains(t, failed, retryAction)
 
 	// The learner retries, and the later acquisition succeeds: the failure is
@@ -222,14 +187,14 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 
 	completed := myBooksBody()
 	assert.NotContains(t, completed, epubAcquisitionInProgressLabel+".", "a completed acquisition is no longer in progress")
-	assert.NotContains(t, completed, epubAcquisitionDownloadFailedLabel, "the later success clears the recorded failure")
+	assert.NotContains(t, completed, epubAcquisitionFileMissingLabel, "the later success clears the recorded failure")
 	assert.Contains(t, completed, "Analysis running.", "the Book shows its analysis state as today")
 	assert.NotContains(t, completed, retryAction, "an analysis under way offers no Retry")
 }
 
 // TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere covers
 // the failure shape acquisition records when it cannot resolve an entry at all.
-// Reading explains it with Retry, and /jobs lists the same failed preparation.
+// Reading asks for a push from Calibre with no Retry, and /jobs lists the same failed preparation.
 func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *testing.T) {
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "No catalog identity")
@@ -242,7 +207,7 @@ func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *tes
 	myBooks := perform(t, fixture.handler, http.MethodGet, "/reading?disposition=to_read", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, myBooks.Code, myBooks.Body.String())
 	assert.Contains(t, myBooks.Body.String(), epubAcquisitionEntryMissingLabel)
-	assert.Contains(t, myBooks.Body.String(), retryAction)
+	assert.NotContains(t, myBooks.Body.String(), retryAction, "an unresolvable catalog Book asks to be pushed, not retried")
 
 	jobs := perform(t, fixture.handler, http.MethodGet, "/jobs", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, jobs.Code, jobs.Body.String())
@@ -262,14 +227,14 @@ func TestEPUBAcquisitionMoveAndRetryEnqueueOneLiveJob(t *testing.T) {
 		"expected_revision": {strconv.FormatInt(state.DispositionRevision, 10)},
 	}, fixture.cookies)
 	require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
-	assert.Contains(t, moved.Header().Get("Location"), url.QueryEscape("Downloading and analyzing the text."))
+	assert.Contains(t, moved.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
 	assert.Equal(t, 1, fixture.acquisitionJobCount(t))
 
 	retried := perform(t, fixture.handler, http.MethodPost, "/reading/books/"+book.ID+"/reanalyze", url.Values{
 		"csrf_token": {fixture.csrf},
 	}, fixture.cookies)
 	require.Equal(t, http.StatusSeeOther, retried.Code, retried.Body.String())
-	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape("Downloading and analyzing the text."))
+	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
 	assert.Equal(t, 1, fixture.acquisitionJobCount(t), "a second Retry while the job is queued enqueues nothing")
 
 	_, err = fixture.pool.Exec(context.Background(), `UPDATE river_job SET state='running' WHERE kind=$1`, analysis.EPUBAcquisitionQueue)
@@ -279,7 +244,6 @@ func TestEPUBAcquisitionMoveAndRetryEnqueueOneLiveJob(t *testing.T) {
 	}, fixture.cookies)
 	require.Equal(t, http.StatusSeeOther, retriedAgain.Code, retriedAgain.Body.String())
 	assert.Equal(t, 1, fixture.acquisitionJobCount(t), "a second Retry while the job is running enqueues nothing")
-	assert.Zero(t, fixture.requests.Load(), "the actions must not contact the OPDS server")
 	assert.Zero(t, fixture.analysis.calls)
 }
 
@@ -300,24 +264,22 @@ func TestEPUBBookThatAlreadyHasItsEPUBRetriesAnalysisWithoutAcquisition(t *testi
 	assert.Zero(t, fixture.acquisitionJobCount(t), "an imported but unanalyzed Book needs no second download")
 	assert.Equal(t, 1, fixture.analysis.calls, "Retry submits analysis directly")
 	assert.Equal(t, imported.Source.ID, fixture.analysis.source)
-	assert.Zero(t, fixture.requests.Load())
 }
 
 func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testing.T) {
 	tests := []struct {
-		name        string
-		stage       domain.BookPreparationStage
-		code        domain.BookPreparationCode
-		label       string
-		wantRetry   bool
-		withCatalog bool
+		name      string
+		stage     domain.BookPreparationStage
+		code      domain.BookPreparationCode
+		label     string
+		wantRetry bool
 	}{
-		{name: "entry", stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing, label: epubAcquisitionEntryMissingLabel, wantRetry: true},
-		{name: "fetch", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeSourceDownloadFailed, label: epubAcquisitionDownloadFailedLabel, wantRetry: true, withCatalog: true},
+		{name: "entry", stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing, label: epubAcquisitionEntryMissingLabel},
+		{name: "fetch", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeSourceDownloadFailed, label: epubAcquisitionDownloadFailedLabel, wantRetry: true},
 		{name: "library file missing", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeLibraryFileMissing, label: epubAcquisitionFileMissingLabel, wantRetry: true},
-		{name: "oversize", stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize, label: epubAcquisitionOversizeLabel, withCatalog: true},
-		{name: "format", stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown, label: epubAcquisitionFormatLabel, withCatalog: true},
-		{name: "import", stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed, label: epubAcquisitionImportFailedLabel, wantRetry: true, withCatalog: true},
+		{name: "oversize", stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize, label: epubAcquisitionOversizeLabel},
+		{name: "format", stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown, label: epubAcquisitionFormatLabel},
+		{name: "import", stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed, label: epubAcquisitionImportFailedLabel, wantRetry: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -325,9 +287,6 @@ func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testi
 			book := fixture.createToReadBook(t, "Failure "+tt.name)
 			record := domain.EPUBAcquisitionFailureRecord{
 				OwnerID: fixture.owner.ID, BookID: book.ID, Stage: tt.stage, Code: tt.code,
-			}
-			if tt.withCatalog {
-				record.ConnectionID, record.EntryIdentifier = fixture.connection.ID, "failure-entry"
 			}
 			require.NoError(t, fixture.store.RecordEPUBAcquisitionFailure(context.Background(), record))
 
@@ -352,7 +311,6 @@ func TestMyBooksNeedsActionFilterAgainstPostgres(t *testing.T) {
 	healthy := fixture.createToReadBook(t, "Quiet Book")
 	require.NoError(t, fixture.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
 		OwnerID: fixture.owner.ID, BookID: failing.ID,
-		ConnectionID: fixture.connection.ID, EntryIdentifier: "needs-action-entry",
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	}))
 	require.NoError(t, fixture.store.SetActiveStudyLanguage(ctx, fixture.owner.ID, "de"))

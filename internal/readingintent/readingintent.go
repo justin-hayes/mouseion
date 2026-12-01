@@ -13,8 +13,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// ErrAcquisitionUnavailable reports a deployment with no catalogue connection
-// that could acquire a Book's source. It keeps the error the web app returned
+// ErrAcquisitionUnavailable reports a deployment with no acquisition
+// that could prepare a Book's source. It keeps the error the web app returned
 // before this module owned the rule.
 var ErrAcquisitionUnavailable = errors.New("catalogue acquisition cannot promote this book")
 

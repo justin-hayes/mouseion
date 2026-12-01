@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -62,16 +61,6 @@ func (c Capabilities) Language(language string) (LanguageCapability, bool) {
 		}
 	}
 	return LanguageCapability{}, false
-}
-
-func ReadySupportedLanguages(value Capabilities) []domain.SupportedLanguage {
-	languages := make([]domain.SupportedLanguage, 0, len(value.Languages))
-	for _, capability := range value.Languages {
-		if capability.Ready {
-			languages = append(languages, domain.SupportedLanguage{Language: canonicalization.NormalizeLanguage(capability.Language), DisplayName: capability.DisplayName})
-		}
-	}
-	return languages
 }
 
 // CachedCapabilityProvider bounds capability RPC traffic and returns the last

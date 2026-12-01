@@ -110,10 +110,7 @@ func newBookPreparationFailureFixture(t *testing.T, migrateDB func(string) error
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
-	connection, err := store.CreateOpdsConnection(ctx, owner.ID, domain.OpdsConnection{
-		Name: "Catalog", URL: "https://catalog.example/opds",
-	})
-	require.NoError(t, err)
+	connection := insertTestConnection(t, ctx, pool, owner.ID, "Catalog")
 	return bookPreparationFailureFixture{
 		pool: pool, store: store, databaseURL: databaseURL, owner: owner.ID,
 		classicalBookID: report.Books[0].BookID,

@@ -247,7 +247,6 @@ func (h *contractHarness) Store() storecontract.Store                      { ret
 func (h *contractHarness) LemmaReview() storecontract.LemmaReviewStore     { return h }
 func (h *contractHarness) BookState() storecontract.BookStateStore         { return h }
 func (h *contractHarness) Classical() storecontract.ClassicalStore         { return h }
-func (h *contractHarness) Catalogue() storecontract.CatalogueStore         { return h }
 func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
 func (h *contractHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
@@ -279,18 +278,6 @@ func (h *contractHarness) Lookups() storecontract.LookupStore            { retur
 func (h *contractHarness) PageVisits() storecontract.PageVisitStore      { return h }
 func (h *contractHarness) Highlights() storecontract.HighlightStore      { return h }
 
-func (h *contractHarness) BrowseCatalogueEntries(owner, connectionID string, query domain.CatalogueQuery) (domain.CataloguePage, error) {
-	return h.store.BrowseCatalogueEntries(context.Background(), owner, connectionID, query)
-}
-
-func (h *contractHarness) AddCatalogueEntry(owner, connectionID, entryIdentifier string) (domain.CatalogueAddResult, error) {
-	return h.store.AddCatalogueEntry(context.Background(), owner, connectionID, entryIdentifier)
-}
-
-func (h *contractHarness) MarkCatalogueEntryPreviouslyRead(owner, connectionID, entryIdentifier string) (domain.CatalogueReadResult, error) {
-	return h.store.MarkCatalogueEntryPreviouslyRead(context.Background(), owner, connectionID, entryIdentifier)
-}
-
 func (h *contractHarness) AddClassicalReadingUnits(owner string, readingUnitKeys []string) (classical.AddReport, error) {
 	return h.store.AddClassicalReadingUnits(context.Background(), owner, readingUnitKeys)
 }
@@ -309,38 +296,6 @@ func (h *contractHarness) ListStudyLanguages(owner string) ([]domain.StudyLangua
 
 func (h *contractHarness) SeedClassicalCatalog(*testing.T) {
 	h.store.setClassicalDefinitions(storecontract.ClassicalDefinitions())
-}
-
-func (h *contractHarness) SeedCatalogueConnection(t *testing.T, owner, name string) string {
-	t.Helper()
-	connection, err := h.store.CreateOpdsConnection(context.Background(), owner, domain.OpdsConnection{Name: name, URL: "https://contract.example/opds"})
-	require.NoError(t, err)
-	return connection.ID
-}
-
-func (h *contractHarness) SeedCatalogueEntries(t *testing.T, owner, connectionID string, seeds []storecontract.CatalogueEntrySeed) {
-	t.Helper()
-	entries := make([]domain.CatalogueIndexEntry, 0, len(seeds))
-	h.store.mu.Lock()
-	for i, seed := range seeds {
-		entry := seed.Entry
-		entry.ConnectionID = connectionID
-		entries = append(entries, entry)
-		if seed.BookID == "" {
-			continue
-		}
-		h.store.aliases = append(h.store.aliases, domain.BookAlias{
-			ID:           fmt.Sprintf("contract-catalogue-alias-%d", i),
-			OwnerID:      owner,
-			BookID:       seed.BookID,
-			ConnectionID: connectionID,
-			AliasType:    domain.AliasCatalogEntry,
-			Namespace:    domain.NamespaceSourceIdentifier,
-			Value:        entry.EntryIdentifier,
-		})
-	}
-	h.store.mu.Unlock()
-	require.NoError(t, h.store.SeedCatalogueEntries(owner, connectionID, entries))
 }
 
 func (h *contractHarness) SeedClassicalPreparationFailure(t *testing.T, owner, bookID string, stage domain.BookPreparationStage) {

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -35,7 +34,7 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 	deps := storeDependencies(store)
 	deps.Devices = auth.NewDeviceService(store)
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), SessionLifetime: time.Hour})
+	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")
 	bobCookies, bobCSRF := loginCookies(t, h, "devices-bob", "bob-password")
 

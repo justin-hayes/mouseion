@@ -10,99 +10,24 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 )
 
 // connections renders the Catalog. The route name is historical; the
-// destination, its Classical record, its OPDS sections, and its source status
-// lines are not.
+// destination, which shows only the Classical catalog, is not.
 func (h *Handler) connections(w http.ResponseWriter, r *http.Request) {
-	u, connections, statuses, err := h.catalogPageState(r)
-	if err != nil {
-		fail(w, err)
-		return
-	}
+	u := user(r)
 	classicalView, err := h.catalogClassicalView(r, u.ID)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	browse, err := h.loadCatalogBrowse(r, u.ID, connections, classicalView)
-	if err != nil {
-		fail(w, err)
-		return
-	}
+	browse := h.loadCatalogBrowse(r, classicalView)
 	h.loadCatalogAddConfirmation(r, u.ID, &browse)
 	h.loadCatalogReadConfirmation(r, u.ID, &browse)
-	render(w, r, CatalogPage(u, h.csrf(w, r), connections, r.URL.Query().Get("message"), r.URL.Query().Get("error"), statuses, browse))
-}
-
-// addCatalogueEntry is Add on one OPDS Catalog entry. It creates or restores the
-// Book as To Read, then routes it through the same reading-intent preparation
-// seam Move to To Read uses. It is an ordinary owner-scoped POST.
-func (h *Handler) addCatalogueEntry(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	owner := user(r).ID
-	connectionID := r.PathValue("id")
-	entryIdentifier := strings.TrimSpace(r.PostFormValue("entry_identifier"))
-	added, err := h.services.Store.CatalogueAdd.AddCatalogueEntry(r.Context(), owner, connectionID, entryIdentifier)
-	if errors.Is(err, domain.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	message := catalogueAddMessage(added)
-	if added.Changed {
-		message += h.prepareAddedCatalogueBook(r.Context(), owner, added.Book)
-	}
-	query := url.Values{
-		"message":          {message},
-		"added_book":       {added.Book.ID},
-		"added_connection": {connectionID},
-		"added_entry":      {entryIdentifier},
-	}
-	redirect(w, r, withQuery(catalogReturnTarget(r), query))
-}
-
-// markCatalogueEntryPreviouslyRead is "I've read this" on one OPDS Catalog
-// entry. It creates or restores the Book as Read with a Previously read record;
-// it acquires nothing, starts no job and changes no vocabulary.
-func (h *Handler) markCatalogueEntryPreviouslyRead(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	owner := user(r).ID
-	connectionID := r.PathValue("id")
-	entryIdentifier := strings.TrimSpace(r.PostFormValue("entry_identifier"))
-	read, err := h.services.Store.CatalogueRead.MarkCatalogueEntryPreviouslyRead(r.Context(), owner, connectionID, entryIdentifier)
-	if errors.Is(err, domain.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	}
-	if errors.Is(err, domain.ErrBookIsCurrentReading) {
-		redirect(w, r, withQuery(catalogReturnTarget(r), url.Values{"error": {catalogueReadCurrentReadingRefusal}}))
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	query := url.Values{
-		"message":         {catalogueReadMessage(read)},
-		"read_book":       {read.Book.ID},
-		"read_connection": {connectionID},
-		"read_entry":      {entryIdentifier},
-	}
-	redirect(w, r, withQuery(catalogReturnTarget(r), query))
+	render(w, r, CatalogPage(u, h.csrf(w, r), r.URL.Query().Get("message"), r.URL.Query().Get("error"), browse))
 }
 
 // catalogReturnTarget is the Catalog a card action returns to: the page under
@@ -137,65 +62,11 @@ func catalogueReadMessage(read domain.CatalogueReadResult) string {
 	}
 }
 
-// catalogueAddCouldNotStart is the recovery sentence for an Add whose
-// preparation never reached a job. The Add itself already succeeded.
-const catalogueAddCouldNotStart = " The Book is To Read, but analysis could not start. Retry analysis from Reading when ready."
-
-// prepareAddedCatalogueBook sends an added Book through reading intent and
-// states what that did. A submission failure never undoes the Add.
-func (h *Handler) prepareAddedCatalogueBook(ctx context.Context, owner string, book domain.Book) string {
-	intent, err := h.readingIntentModule()
-	if err != nil {
-		log.Printf("catalog add: reading intent unavailable: %v", err)
-		return catalogueAddCouldNotStart
-	}
-	outcome, err := intent.Retry(ctx, owner, book.ID)
-	if err != nil {
-		log.Printf("catalog add: prepare book %q: %v", book.ID, err)
-		return catalogueAddCouldNotStart
-	}
-	return catalogueAddPreparationMessage(outcome)
-}
-
-// catalogueAddMessage states the membership change and names the Book.
-func catalogueAddMessage(added domain.CatalogueAddResult) string {
-	title := strings.TrimSpace(added.Book.Title)
-	if title == "" {
-		title = "the text"
-	}
-	switch {
-	case added.Created:
-		return fmt.Sprintf("Added “%s” to Reading.", title)
-	case added.Changed:
-		return fmt.Sprintf("Restored “%s” to Reading.", title)
-	default:
-		return fmt.Sprintf("“%s” is already in Reading.", title)
-	}
-}
-
-// catalogueAddPreparationMessage maps the reading-intent outcome to what
-// happens to the text after Add. An EPUB Book reports the same plain
-// confirmation whether its acquisition was queued now or already running.
-func catalogueAddPreparationMessage(outcome readingintent.Outcome) string {
-	switch outcome.Kind {
-	case readingintent.OutcomeJobQueued:
-		return " " + epubPreparationConfirmation
-	case readingintent.OutcomeAlreadyCurrent, readingintent.OutcomeCurrentBookRefused:
-		return " The text is already analyzed."
-	case readingintent.OutcomeNoUsableEPUBUnits:
-		return " The current source has no usable EPUB units. The Book stays To Read."
-	case readingintent.OutcomeCouldNotStart:
-		return catalogueAddCouldNotStart
-	default:
-		return ""
-	}
-}
-
-// loadCatalogAddConfirmation renders the Add link only for the Book whose
-// catalog-entry alias the Add named, so the page never carries an arbitrary
+// loadCatalogAddConfirmation renders the Add link only for the Book the Add
+// named, so the page never carries an arbitrary
 // link target. Focus follows the confirmation after the POST redirect.
 func (h *Handler) loadCatalogAddConfirmation(r *http.Request, owner string, browse *catalogBrowseView) {
-	bookID := h.catalogConfirmationIdentity(r, "added_book", "added_connection", "added_entry", owner)
+	bookID := h.catalogConfirmationIdentity(r, "added_book", owner)
 	if bookID == "" {
 		return
 	}
@@ -204,39 +75,25 @@ func (h *Handler) loadCatalogAddConfirmation(r *http.Request, owner string, brow
 }
 
 // catalogConfirmationIdentity returns the Book a Catalog action named only when
-// its owner-scoped catalog-entry alias still matches the posted connection and
-// entry, so a page query never carries an arbitrary link target. A Classical
-// card names no connection or entry; its Book must be an owned, current Reading
-// unit instead.
-func (h *Handler) catalogConfirmationIdentity(r *http.Request, bookKey, connectionKey, entryKey, owner string) string {
+// it is an owned, current Reading unit, so a page query never carries an
+// arbitrary link target.
+func (h *Handler) catalogConfirmationIdentity(r *http.Request, bookKey, owner string) string {
 	bookID := strings.TrimSpace(r.URL.Query().Get(bookKey))
-	connectionID := strings.TrimSpace(r.URL.Query().Get(connectionKey))
-	entryIdentifier := strings.TrimSpace(r.URL.Query().Get(entryKey))
 	if bookID == "" {
 		return ""
 	}
-	if connectionID == "" && entryIdentifier == "" {
-		if book, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, bookID); err == nil && book.ReadingUnit != nil && !book.ReadingUnit.Withdrawn {
-			return bookID
-		}
-		return ""
+	if book, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, bookID); err == nil && book.ReadingUnit != nil && !book.ReadingUnit.Withdrawn {
+		return bookID
 	}
-	if connectionID == "" || entryIdentifier == "" {
-		return ""
-	}
-	alias, err := h.services.Store.Catalogs.GetBookCatalogEntryAlias(r.Context(), owner, bookID)
-	if err != nil || alias.Namespace != domain.NamespaceSourceIdentifier || alias.AliasType != domain.AliasCatalogEntry || alias.ConnectionID != connectionID || alias.Value != entryIdentifier {
-		return ""
-	}
-	return bookID
+	return ""
 }
 
-// loadCatalogReadConfirmation renders the Read link only for the Book whose
-// catalog-entry alias the assertion named, so the page never carries an
+// loadCatalogReadConfirmation renders the Read link only for the Book the
+// assertion named, so the page never carries an
 // arbitrary link target. Focus follows the confirmation after the POST
 // redirect.
 func (h *Handler) loadCatalogReadConfirmation(r *http.Request, owner string, browse *catalogBrowseView) {
-	bookID := h.catalogConfirmationIdentity(r, "read_book", "read_connection", "read_entry", owner)
+	bookID := h.catalogConfirmationIdentity(r, "read_book", owner)
 	if bookID == "" {
 		return
 	}
@@ -251,49 +108,6 @@ func (h *Handler) catalogClassicalView(r *http.Request, owner string) (classical
 		return classicalCatalogView{}, nil
 	}
 	return h.loadClassicalCatalogView(r.Context(), owner)
-}
-
-// manageSources configures the OPDS connections that feed the Catalog.
-func (h *Handler) manageSources(w http.ResponseWriter, r *http.Request) {
-	u, connections, statuses, err := h.catalogPageState(r)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	render(w, r, ManageSourcesPage(u, h.csrf(w, r), connections, r.URL.Query().Get("message"), r.URL.Query().Get("error"), r.URL.Query().Get("book_id"), statuses))
-}
-
-func (h *Handler) catalogPageState(r *http.Request) (domain.User, []domain.OpdsConnection, map[string]domain.CatalogueSyncStatus, error) {
-	u := user(r)
-	connections, err := h.services.Store.Catalogs.ListOpdsConnections(r.Context(), u.ID)
-	if err != nil {
-		return u, nil, nil, err
-	}
-	items, err := h.services.CatalogueSync.ListCatalogueSyncStatuses(r.Context(), u.ID)
-	if err != nil {
-		return u, nil, nil, err
-	}
-	statuses := make(map[string]domain.CatalogueSyncStatus, len(items))
-	for _, status := range items {
-		statuses[status.ConnectionID] = status
-	}
-	return u, connections, statuses, nil
-}
-
-// redirectManageSources returns to the Manage sources page with one outcome.
-func redirectManageSources(w http.ResponseWriter, r *http.Request, key, message, bookID string) {
-	query := url.Values{}
-	if message != "" {
-		query.Set(key, message)
-	}
-	if bookID != "" {
-		query.Set("book_id", bookID)
-	}
-	location := "/catalogs/sources"
-	if encoded := query.Encode(); encoded != "" {
-		location += "?" + encoded
-	}
-	redirect(w, r, location)
 }
 
 // classicalCatalogView is the learner-specific state the release catalog pages
@@ -396,9 +210,8 @@ func (h *Handler) addClassicalEdition(w http.ResponseWriter, r *http.Request, wo
 	preparation := h.prepareAddedClassicalBooks(r.Context(), owner, report)
 	var confirmation classicalAddConfirmation
 	if r.PostFormValue("return") == classicalAddReturnIndex {
-		// A Catalog card confirms exactly as an OPDS card does: the message
-		// names the change, the Catalog keeps its Language filter, and the
-		// confirmation links to the added Book.
+		// A Catalog card confirms with a message naming the change, keeps the
+		// Catalog's Language filter, and links to the added Book.
 		confirmation = classicalAddConfirmationFor(report, preparation, "")
 		if len(report.Books) == 1 {
 			confirmation.BookID = report.Books[0].BookID
@@ -708,127 +521,9 @@ func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, book
 	redirect(w, r, myBookBucketURL(book, page)+"#"+myBookRowID(book.Book.ID))
 }
 
-func (h *Handler) legacyConnections(w http.ResponseWriter, r *http.Request) {
-	query := url.Values{}
-	for _, key := range []string{"book_id", "message", "error"} {
-		if values, ok := r.URL.Query()[key]; ok {
-			query[key] = append([]string(nil), values...)
-		}
-	}
-	location := "/catalogs"
-	if encoded := query.Encode(); encoded != "" {
-		location += "?" + encoded
-	}
-	http.Redirect(w, r, location, http.StatusMovedPermanently)
-}
-
-// syncConnection enqueues the connection's ordinary sync. Its return target
-// follows the page that submitted it: the Catalog's status line or Manage
-// sources.
-func (h *Handler) syncConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	_, err := h.services.CatalogueSync.Enqueue(r.Context(), user(r).ID, r.PathValue("id"))
-	if errors.Is(err, cataloguesync.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		h.redirectSyncOutcome(w, r, "error", "The catalog sync could not be started. Try again.")
-		return
-	}
-	h.redirectSyncOutcome(w, r, "message", "Catalog sync submitted.")
-}
-
-func (h *Handler) redirectSyncOutcome(w http.ResponseWriter, r *http.Request, key, message string) {
-	target := "/catalogs/sources"
-	// The hidden field is the current contract; the legacy path stays a
-	// fallback for the retired POST /connections form while it is supported.
-	if r.PostFormValue("return") == "catalog" || strings.HasPrefix(r.URL.Path, "/connections") {
-		target = "/catalogs"
-	}
-	redirect(w, r, target+"?"+key+"="+url.QueryEscape(message))
-}
-
-func (h *Handler) createConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	u := user(r)
-	bookID := strings.TrimSpace(r.FormValue("book_id"))
-	connectionURL, err := opds.NormalizeCatalogURL(r.FormValue("url"))
-	if err != nil {
-		redirectManageSources(w, r, "error", "The catalog URL must use HTTP or HTTPS.", bookID)
-		return
-	}
-	created, e := h.services.Store.Catalogs.CreateOpdsConnection(r.Context(), u.ID, domain.OpdsConnection{Name: strings.TrimSpace(r.FormValue("name")), URL: connectionURL, Username: r.FormValue("username"), Password: r.FormValue("password")})
-	if e != nil {
-		fail(w, e)
-		return
-	}
-	if h.services.CatalogueSync != nil {
-		if e = h.services.CatalogueSync.RegisterConnection(r.Context(), u.ID, created.ID); e != nil {
-			fail(w, e)
-			return
-		}
-	}
-	redirectManageSources(w, r, "message", "Catalog added", bookID)
-}
-func (h *Handler) updateConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	u := user(r)
-	current, e := h.services.Store.Catalogs.GetOpdsConnection(r.Context(), u.ID, r.PathValue("id"))
-	if e != nil {
-		http.NotFound(w, r)
-		return
-	}
-	password := r.FormValue("password")
-	if password == "" {
-		password = current.Password
-	}
-	connectionURL := strings.TrimSpace(r.FormValue("url"))
-	if connectionURL == "" {
-		connectionURL = current.URL
-	}
-	connectionURL, e = opds.NormalizeCatalogURL(connectionURL)
-	if e != nil {
-		redirectManageSources(w, r, "error", "The catalog URL must use HTTP or HTTPS.", "")
-		return
-	}
-	_, e = h.services.Store.Catalogs.UpdateOpdsConnection(r.Context(), u.ID, domain.OpdsConnection{ID: current.ID, Name: strings.TrimSpace(r.FormValue("name")), URL: connectionURL, Username: r.FormValue("username"), Password: password})
-	if e != nil {
-		fail(w, e)
-		return
-	}
-	redirectManageSources(w, r, "message", "Catalog updated", "")
-}
-func (h *Handler) deleteConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	u := user(r)
-	if e := h.services.Store.Catalogs.DeleteOpdsConnection(r.Context(), u.ID, r.PathValue("id")); e != nil {
-		if errors.Is(e, domain.ErrNotFound) {
-			redirectManageSources(w, r, "error", "That catalog connection no longer exists.", "")
-			return
-		}
-		fail(w, e)
-		return
-	}
-	if h.services.CatalogueSync != nil {
-		if e := h.services.CatalogueSync.UnregisterConnection(u.ID, r.PathValue("id")); e != nil {
-			fail(w, e)
-			return
-		}
-	}
-	redirectManageSources(w, r, "message", "Catalog deleted", "")
-}
-func credentialSummary(connection domain.OpdsConnection) string {
-	if connection.Username != "" {
-		return "Credentials saved securely for " + connection.Username + "."
-	}
-	return "No credentials configured."
+// redirectToCalibreSettings sends a retired connection-management address to
+// Calibre library settings, the only way left to bring Books into the Catalog
+// owner's library. The query string is dropped.
+func redirectToCalibreSettings(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/devices#calibre-plugin", http.StatusSeeOther)
 }

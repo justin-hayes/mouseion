@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -126,70 +125,6 @@ const (
 	FeedbackWarning FeedbackKind = "warning"
 	FeedbackError   FeedbackKind = "error"
 )
-
-type catalogueSyncConnectionView struct {
-	HasStatus       bool
-	State           string
-	Message         string
-	Error           string
-	LastSyncedAt    string
-	LastSyncedAtISO string
-	// UpsertSummary reports the linked Books whose metadata the last sync updated.
-	UpsertSummary   string
-	Syncing         bool
-	Failed          bool
-	HasLastSyncedAt bool
-}
-
-func catalogueSyncConnectionViewFor(connection domain.OpdsConnection, statuses map[string]domain.CatalogueSyncStatus) catalogueSyncConnectionView {
-	status, found := statuses[connection.ID]
-	view := catalogueSyncConnectionView{HasStatus: found}
-	if !found {
-		view.State = "Never synced"
-		view.Message = connection.Name + " has never synced. Sync now reconciles ready non-English catalog languages; it does not download EPUB content."
-		return view
-	}
-	switch status.State {
-	case domain.CatalogueSyncSyncing:
-		view.State = "Syncing"
-		view.Syncing = true
-		view.Message = connection.Name + " is syncing metadata. Existing Books remain available while Mouseion reconciles bibliographic entries."
-	case domain.CatalogueSyncSynced:
-		view.State = "Last synced"
-		if status.LastSyncedAt != nil && !status.LastSyncedAt.IsZero() {
-			view.HasLastSyncedAt = true
-			view.LastSyncedAt = status.LastSyncedAt.Format("2006-01-02 15:04 UTC")
-			view.LastSyncedAtISO = status.LastSyncedAt.Format(time.RFC3339)
-		}
-		if status.LastUpsertedCount == 0 {
-			view.Message = "Sync completed. The Catalog index is current; no Book metadata changed."
-		} else {
-			view.UpsertSummary = fmt.Sprintf("%d Books updated from their Catalog entries. Catalog sync changes metadata only; it does not download EPUB content.", status.LastUpsertedCount)
-		}
-	case domain.CatalogueSyncFailed:
-		view.State = "Sync failed"
-		view.Failed = true
-		view.Message = connection.Name + " sync failed. Existing Books remain unchanged and available."
-		view.Error = status.LastError
-	default:
-		view.State = "Never synced"
-		view.Message = connection.Name + " has never synced. Sync now reconciles ready non-English catalog languages; it does not download EPUB content."
-	}
-	return view
-}
-
-func (view catalogueSyncConnectionView) Tone() StatusTone {
-	switch {
-	case view.Failed:
-		return StatusDanger
-	case view.Syncing:
-		return StatusInfo
-	case view.HasLastSyncedAt:
-		return StatusSuccess
-	default:
-		return StatusNeutral
-	}
-}
 
 // NavigationContext identifies the authenticated shell context.
 type NavigationContext string
@@ -317,20 +252,6 @@ func jobStatusAttributes(id int64, running bool) templ.Attributes {
 	attributes["hx-trigger"] = "every 2s"
 	attributes["hx-swap"] = "outerHTML"
 	return attributes
-}
-
-func catalogueSyncJobStatusAttributes(id int64, running bool) templ.Attributes {
-	attributes := templ.Attributes{"data-workflow": "catalog sync"}
-	if running {
-		attributes["hx-get"] = fmt.Sprintf("/jobs/%d/status", id)
-		attributes["hx-trigger"] = "every 2s"
-		attributes["hx-swap"] = "outerHTML"
-	}
-	return attributes
-}
-
-func catalogueSyncStatusRunning(status cataloguesync.Status) bool {
-	return status.Lifecycle.Active()
 }
 
 func maxOne(value int) int {

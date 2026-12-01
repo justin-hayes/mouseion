@@ -17,14 +17,11 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/cataloguesync"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
-	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
-	"github.com/justin-hayes/mouseion/internal/opds"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
@@ -103,19 +100,8 @@ type VocabularyStore interface {
 	GetVocabularySentenceStudy(context.Context, string, string, string, string, string, int64, int64, string) (domain.SentenceStudy, error)
 }
 
-// CatalogsStore provides owner-scoped OPDS connection management and the
-// catalogue alias and sync status reads shown beside it.
+// CatalogsStore provides the Catalog's owner-scoped reads and Classical adds.
 type CatalogsStore interface {
-	CreateOpdsConnection(context.Context, string, domain.OpdsConnection) (domain.OpdsConnection, error)
-	GetOpdsConnection(context.Context, string, string) (domain.OpdsConnection, error)
-	ListOpdsConnections(context.Context, string) ([]domain.OpdsConnection, error)
-	UpdateOpdsConnection(context.Context, string, domain.OpdsConnection) (domain.OpdsConnection, error)
-	DeleteOpdsConnection(context.Context, string, string) error
-	GetBookCatalogEntryAlias(context.Context, string, string) (domain.BookAlias, error)
-	// BrowseCatalogueEntries reads one connection's local Catalog index for
-	// browsing. It filters through the Go search key and attaches ownership;
-	// it never contacts the OPDS server.
-	BrowseCatalogueEntries(context.Context, string, string, domain.CatalogueQuery) (domain.CataloguePage, error)
 	// The built-in Classical catalog is read from the release and writes only
 	// Reading membership: Add creates or restores one To Read Book per Reading
 	// unit. Legacy rows are checked installation-wide before any write.
@@ -124,23 +110,10 @@ type CatalogsStore interface {
 	AddClassicalReadingUnits(context.Context, string, []string) (classical.AddReport, error)
 }
 
-// CatalogEntryCoverStore reads one retained Catalog entry image for its owner.
-// Anything but an available image is ErrNotFound.
-type CatalogEntryCoverStore interface {
-	GetCatalogEntryCoverResource(context.Context, domain.CatalogEntryKey) (domain.CatalogEntryCoverResource, error)
-}
-
-// CatalogueAddStore creates or restores the Book for one indexed Catalog entry
-// as To Read, linked through its catalog-entry alias.
-type CatalogueAddStore interface {
-	AddCatalogueEntry(context.Context, string, string, string) (domain.CatalogueAddResult, error)
-}
-
-// CatalogueReadStore records a Catalog entry or Classical Reading unit as
-// Previously read, creating or restoring its Book as Read without acquiring or
-// preparing anything.
+// CatalogueReadStore records a Classical Reading unit as Previously read,
+// creating or restoring its Book as Read without acquiring or preparing
+// anything.
 type CatalogueReadStore interface {
-	MarkCatalogueEntryPreviouslyRead(context.Context, string, string, string) (domain.CatalogueReadResult, error)
 	MarkClassicalReadingUnitPreviouslyRead(context.Context, string, string) (domain.CatalogueReadResult, error)
 }
 
@@ -181,8 +154,6 @@ type StoreDependencies struct {
 	Reading       ReadingStore
 	Vocabulary    VocabularyStore
 	Catalogs      CatalogsStore
-	CatalogCovers CatalogEntryCoverStore
-	CatalogueAdd  CatalogueAddStore
 	CatalogueRead CatalogueReadStore
 	Jobs          JobsStore
 	Study         StudyStore
@@ -207,9 +178,6 @@ type StoreDependencies struct {
 }
 
 type csrfFailureContextKey struct{}
-type OPDS interface {
-	AcquireForBook(context.Context, string, string, string, string, opds.Entry) (epub.ImportResult, error)
-}
 type Analysis interface {
 	SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
 	Get(context.Context, string, int64) (analysis.Status, error)
@@ -247,22 +215,6 @@ type SourceStructureUpdates interface {
 	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (analysis.Handle, error)
 }
 
-// CatalogueSync is the catalogue sync seam. Connection CRUD maintains the River
-// periodic schedule through it without coupling handlers to River or exposing
-// job credentials; the Jobs surface and Library refresh act on sync runs through
-// the same seam.
-type CatalogueSync interface {
-	RegisterConnection(context.Context, string, string) error
-	UnregisterConnection(string, string) error
-	// ListCatalogueSyncStatuses overlays durable sync status with River's live
-	// state, so the store alone cannot report a stale Syncing row accurately.
-	ListCatalogueSyncStatuses(context.Context, string) ([]domain.CatalogueSyncStatus, error)
-	List(context.Context, string) ([]cataloguesync.Status, error)
-	Get(context.Context, string, int64) (cataloguesync.Status, error)
-	Enqueue(context.Context, string, string) (cataloguesync.Handle, error)
-	Retry(context.Context, string, int64) (cataloguesync.Handle, error)
-	Cancel(context.Context, string, int64) (cataloguesync.Status, error)
-}
 type AnalysisInsights interface {
 	Coverage(context.Context, string, string) (domain.AnalysisCoverage, error)
 }
@@ -272,7 +224,6 @@ type Services struct {
 	Auth             *auth.Service
 	WebAuth          *webauth.Handler
 	Store            StoreDependencies
-	OPDS             OPDS
 	Analysis         Analysis
 	AnalysisUpdates  AnalysisUpdates
 	SourceStructures SourceStructureUpdates
@@ -302,8 +253,7 @@ type Services struct {
 	Capabilities analyzer.CapabilityProvider
 	// LemmaReview is the lemma review workflow. NewWithError derives one from
 	// the Reading store and Analysis when it is nil.
-	LemmaReview   *lemmareview.Service
-	CatalogueSync CatalogueSync
+	LemmaReview *lemmareview.Service
 	// Classical is the built-in, read-only Classical catalog from the release's
 	// embedded manifest. NewWithError loads the embedded one when nil.
 	Classical       *classical.Catalog
@@ -422,14 +372,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /library/books/{id}/links/{digest}/unlink", h.user(http.HandlerFunc(h.unlinkDocument)))
 	h.mux.Handle("POST /devices/documents/{digest}/dismiss", h.user(http.HandlerFunc(h.dismissUnlinkedDocument)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
-	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))
-	h.mux.Handle("POST /catalogs/sources", h.user(http.HandlerFunc(h.createConnection)))
-	h.mux.Handle("POST /catalogs/sources/{id}", h.user(http.HandlerFunc(h.updateConnection)))
-	h.mux.Handle("POST /catalogs/sources/{id}/delete", h.user(http.HandlerFunc(h.deleteConnection)))
-	h.mux.Handle("POST /catalogs/sources/{id}/sync", h.user(http.HandlerFunc(h.syncConnection)))
-	h.mux.Handle("GET /catalogs/sources/{id}/cover", h.user(http.HandlerFunc(h.catalogEntryCover)))
-	h.mux.Handle("POST /catalogs/sources/{id}/add", h.user(http.HandlerFunc(h.addCatalogueEntry)))
-	h.mux.Handle("POST /catalogs/sources/{id}/previously-read", h.user(http.HandlerFunc(h.markCatalogueEntryPreviouslyRead)))
+	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(redirectToCalibreSettings)))
 	h.mux.Handle("GET /catalogs/classical", h.user(http.HandlerFunc(h.classicalAuthorIndex)))
 	h.mux.Handle("GET /catalogs/classical/authors/{author}", h.user(http.HandlerFunc(h.classicalAuthor)))
 	h.mux.Handle("GET /catalogs/classical/works/{workKey}", h.user(http.HandlerFunc(h.classicalWork)))
@@ -437,11 +380,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /catalogs/classical/units/{unitKey}/previously-read", h.user(http.HandlerFunc(h.markClassicalUnitPreviouslyRead)))
 	h.mux.Handle("GET /catalogs/classical/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.classicalBookInMyBooks)))
 	h.mux.Handle("GET /catalogs/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.catalogBookInMyBooks)))
-	h.mux.Handle("GET /connections", h.user(http.HandlerFunc(h.legacyConnections)))
-	h.mux.Handle("POST /connections", h.user(http.HandlerFunc(h.createConnection)))
-	h.mux.Handle("POST /connections/{id}", h.user(http.HandlerFunc(h.updateConnection)))
-	h.mux.Handle("POST /connections/{id}/delete", h.user(http.HandlerFunc(h.deleteConnection)))
-	h.mux.Handle("POST /connections/{id}/sync", h.user(http.HandlerFunc(h.syncConnection)))
+	h.mux.Handle("GET /connections", h.user(http.HandlerFunc(redirectToCalibreSettings)))
 	h.mux.Handle("GET /jobs", h.user(http.HandlerFunc(h.jobs)))
 	h.mux.Handle("GET /jobs/{id}", h.user(http.HandlerFunc(h.job)))
 	h.mux.Handle("GET /jobs/{id}/status", h.user(http.HandlerFunc(h.jobStatus)))

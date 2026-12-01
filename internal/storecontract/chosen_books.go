@@ -18,20 +18,6 @@ func chosenBookScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedClassicalCatalog(t)
-			connectionID := h.Seeds().SeedCatalogueConnection(t, owner, "Chosen contract catalog")
-			h.Seeds().SeedCatalogueEntries(t, owner, connectionID, []CatalogueEntrySeed{
-				{Entry: domain.CatalogueIndexEntry{EntryIdentifier: "chosen-add", Title: "Add", LanguageTag: Language, EPUBHref: "https://catalog.example/add.epub"}},
-				{Entry: domain.CatalogueIndexEntry{EntryIdentifier: "chosen-read", Title: "Read", LanguageTag: Language, EPUBHref: "https://catalog.example/read.epub"}},
-			})
-
-			added, err := h.Catalogue().AddCatalogueEntry(owner, connectionID, "chosen-add")
-			require.NoError(t, err)
-			requireChosen(t, h, owner, added.Book.ID, "Catalog Add")
-
-			read, err := h.Catalogue().MarkCatalogueEntryPreviouslyRead(owner, connectionID, "chosen-read")
-			require.NoError(t, err)
-			requireChosen(t, h, owner, read.Book.ID, "Catalog I've read this")
-
 			report, err := h.Classical().AddClassicalReadingUnits(owner, []string{ClassicalUnitBook1Key})
 			require.NoError(t, err)
 			requireChosen(t, h, owner, report.Books[0].BookID, "Classical Add")

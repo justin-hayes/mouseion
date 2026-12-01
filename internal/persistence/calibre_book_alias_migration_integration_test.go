@@ -190,14 +190,6 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 		require.Contains(t, joined, "https://catalog.example/entry/1")
 	})
 
-	t.Run("before any push, catalog sync still owns the converted Book", func(t *testing.T) {
-		result, err := store.UpdateCatalogueBookMetadata(ctx, owner.ID, connection.ID, "URN:UUID:11111111-2222-3333-4444-55555555555A", "Synced title", "Synced author")
-		require.NoError(t, err)
-		require.True(t, result.Updated)
-		require.Equal(t, converted, result.Book.ID)
-		require.Equal(t, "Synced title", result.Book.Title)
-	})
-
 	// Recovery: the down script deletes every calibre_book alias without
 	// provenance, including the pre-existing one on twice, and keeps the Book
 	// that has provenance.

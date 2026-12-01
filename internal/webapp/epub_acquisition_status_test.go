@@ -39,7 +39,7 @@ func TestEPUBAcquisitionFailurePresentation(t *testing.T) {
 			name:     "entry missing",
 			status:   domain.EPUBAcquisitionStatus{Stage: domain.BookPreparationStageEntry, Code: domain.BookPreparationCodeCatalogEntryMissing},
 			evidence: epubAcquisitionEntryMissingLabel,
-			recovery: epubAcquisitionRetryLabel,
+			recovery: "",
 		},
 		{
 			name:     "download failed",

@@ -171,8 +171,8 @@ build tag is not analysed.
   measurement script.
 - **Go assertions** — independent checks in one test are named `t.Run`
   subtests that use `require`, and dependent steps stay one sequence. See
-  [assertion conventions](agents/assertion-conventions.md); the OPDS client and
-  service tests are the worked example.
+  [assertion conventions](agents/assertion-conventions.md); the Calibre book alias
+  migration test is the worked example.
 
 ### Test coverage
 
@@ -283,7 +283,7 @@ Duration, measured on the maintainer's workstation (16 cores, 31 GB RAM):
   re-downloads the pinned sources and the models.
 - Repeat run, with the models and sources cached: about 15 minutes. The browser
   workflow itself took 13.8 minutes in both runs, and 12.8 minutes in the
-  latest repeat run, which adds every Book from the Catalog and syncs again.
+  latest repeat run, which pushes every Book from a Calibre library.
 
 The Playwright test budget is 75 minutes. A run on unchanged code reproduces the
 committed PNGs byte for byte.

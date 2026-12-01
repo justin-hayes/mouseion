@@ -74,7 +74,7 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 	}
 	switch status.Stage {
 	case BookPreparationStageEntry:
-		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionEntryMissing}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
+		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionEntryMissing}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone}
 	case BookPreparationStageFetch:
 		state := AcquisitionFetchFailed
 		if status.Code == BookPreparationCodeLibraryFileMissing {

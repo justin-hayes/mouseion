@@ -18,21 +18,6 @@ SELECT id::text, owner_id::text, title, author, metadata_provenance, language_st
        COALESCE(language_tag, '') AS language_tag, created_at, updated_at
 FROM books WHERE owner_id = $1 AND id = $2;
 
--- name: GetBookCatalogEntryAlias :one
-SELECT a.id::text, a.owner_id::text, a.book_id::text, (COALESCE(a.connection_id::text, ''))::text AS connection_id,
-       a.alias_type, a.namespace, a.value, a.created_at
-FROM book_aliases a
-JOIN books b ON b.owner_id = a.owner_id AND b.id = a.book_id
-JOIN book_membership m ON m.owner_id = a.owner_id AND m.book_id = a.book_id AND m.state = 'active'
-WHERE a.owner_id = $1 AND a.book_id = $2 AND a.alias_type = $3 AND a.namespace = $4;
-
--- name: GetBookCatalogEntryAliasForConnection :one
-SELECT a.id::text, a.owner_id::text, a.book_id::text, (COALESCE(a.connection_id::text, ''))::text AS connection_id,
-       a.alias_type, a.namespace, a.value, a.created_at
-FROM book_aliases a
-WHERE a.owner_id = $1 AND a.book_id = $2 AND a.connection_id = $3
-  AND a.alias_type = $4 AND a.namespace = $5;
-
 -- name: InsertBook :one
 INSERT INTO books(owner_id, title, author, metadata_provenance, language_state, language_tag)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -111,19 +96,9 @@ FOR UPDATE;
 -- name: SetSourceMaterialBook :exec
 UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2;
 
--- name: GetCatalogueAliasBookForUpdate :one
-SELECT book_id::text
-FROM book_aliases
-WHERE owner_id = $1 AND connection_id = $2 AND namespace = $3 AND value = $4
-FOR UPDATE;
-
 -- name: GetBookMetadata :one
 SELECT title, author, language_state, COALESCE(language_tag, '') AS language_tag
 FROM books WHERE owner_id = $1 AND id = $2;
-
--- name: InsertCatalogueEntryAlias :exec
-INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value)
-VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: GetBookByUnscopedAliasForUpdate :one
 SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b.language_state,

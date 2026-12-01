@@ -1,7 +1,14 @@
 # Book Covers
 
-Status: **Implemented** · Date:
-2026-09-23
+Status: **Implemented; Catalog-entry cover retrieval retired (ADR 0147).** · Date:
+2026-09-23 · Updated: 2026-12-01
+
+A Book's cover now comes from the Calibre push. OPDS catalog connections, the
+sync that retrieved entry covers, and the Catalog entry cover jobs are retired
+([ADR 0147](../adr/0147-retire-opds-catalog-connections.md)); the sections below
+that describe retrieving covers from a Catalog entry record the earlier design.
+A cover a Book had already selected from an entry stays in place, served as
+before, until a push replaces it (ADR 0147 decision 5).
 
 ## Motivation
 
@@ -11,9 +18,10 @@ bookshelf. Catalog-supplied cover images can make browsing more immediate while
 title and author preserve trustworthy Book identity. Reading can reuse
 the same images at lower prominence without becoming a second cover browser.
 
-This feature extends [Reading Collection Browsing](collection-browsing.md) and
-[Catalog Sync](catalog-sync.md). Its persistence and source boundary are governed
-by [ADR 0077](../adr/0077-catalog-supplied-book-covers.md).
+This feature extends [Reading Collection Browsing](collection-browsing.md). Its
+persistence and source boundary were governed by
+[ADR 0077](../adr/0077-catalog-supplied-book-covers.md) and are now carried by
+[Calibre push](calibre-push.md).
 
 ## Goals
 
@@ -33,7 +41,7 @@ by [ADR 0077](../adr/0077-catalog-supplied-book-covers.md).
 ## Scope
 
 The feature applies to active-language Reading results at `/{language}/reading`, current
-and the Current reading hero and To Read Book rows, and catalog sync. Search, alphabetical
+and the Current reading hero and To Read Book rows. Search, alphabetical
 ordering, paging, language scope, and Book identity remain unchanged.
 
 Reading shows the active language's chosen Books in two tabs, **To Read** and
@@ -42,85 +50,32 @@ chosen language is not listed in Reading.
 
 ## Book cover metadata
 
-- A Book cover is catalog-supplied, mutable Book metadata with the Catalog entry
-  that supplied it retained as provenance.
-- Mouseion discovers covers only from image links advertised by a learner-owned
-  OPDS Catalog entry. It does not infer an image from title, author, ISBN, or
-  acquired EPUB content.
-- When a Book has aliases from more than one Catalog connection, an existing
-  selected cover source remains stable. A later sync of another alias does not
-  replace it merely because that alias reconciled later.
-- When no selected cover remains, the first alias whose advertised image is
-  fetched and validated successfully may become the selected source. Other
-  aliases remain fallbacks rather than competing display images. There is no
-  Catalog priority in this feature: an atomic first-success selection resolves
-  concurrent initial retrievals, and later completion cannot displace the winner.
-- A successful refresh of the selected Catalog entry may replace its image. Each
-  successful complete sync refetches every entry's advertised image, including
-  one whose link is unchanged, so an image replaced at the same URL is picked
-  up. The prior validated image remains visible until the replacement has been
-  fetched and validated, then the replacement is swapped in atomically.
-- If a successful complete reconciliation finds the selected Catalog entry but
-  it contains no recognized cover-image link, that is explicit absence: Mouseion
-  removes the selected image and another alias may supply a fallback. A missing
-  entry, failed or incomplete feed walk, unreachable Catalog, or advertised but
-  invalid image is not explicit absence and leaves the retained image unchanged.
-- Deleting a Catalog connection or removing a Book from active Reading
-  membership does not delete its retained cover, consistent with existing Book
-  and artifact retention.
+- A Book's cover is supplied by the Calibre push that sent it (ADR 0144):
+  mutable Book metadata that a later push with a cover replaces. Mouseion does
+  not infer an image from title, author, ISBN, or acquired EPUB content.
+- A pushed Book presents only its pushed cover. A Book with no pushed cover that
+  selected a Catalog-entry cover before the retirement keeps showing it until a
+  push gives it a cover of its own; a pushed Book never shows a Catalog entry's
+  cover.
+- Removing a Book from active Reading membership does not delete its retained
+  cover, consistent with existing Book and artifact retention.
 
 ## Storage
 
 Retained cover images are keyed by Catalog entry, not by Book (ADR 0130). This
 section records the shape settled under ADR 0038 before any SQL.
 
-- **Entry store.** `catalog_entry_covers` is keyed `(owner_id, connection_id,
-  entry_identifier)`, the same identity as `catalogue_entries` and the
-  catalog-entry alias (ADR 0044). One row holds the retrieval state
-  (`pending`, `available`, `unavailable`; absence of a row means no cover is
-  advertised), the `advertised_at` retrieval-generation fence, and for an
-  available image its media type, dimensions, content hash, bytes, and fetch
-  time, plus an operational failure reason.
-- **No foreign keys.** The row does not reference `opds_connections`,
-  `catalogue_entries`, or `books`, so an image a Book uses outlives its
-  Catalog connection. Removal is application-driven: an entry that leaves the
-  index loses its cover in the same transaction as index reconciliation unless a
-  Book selects it, and
-  deleting a connection removes the covers of its entries that no Book uses.
-  Ownership is enforced by an `owner_id` predicate on every read.
+- **Entry store (retired).** `catalog_entry_covers` is keyed `(owner_id,
+  connection_id, entry_identifier)` and held the image a Catalog entry advertised.
+  Nothing retrieves, refreshes or deletes entry covers any more. Rows a Book
+  still selects remain readable; the rest are deleted with the connection data
+  (ADR 0147). The table has no foreign keys, so an image a Book uses outlives
+  its connection.
 - **Book reference.** `book_covers (owner_id, book_id)` is only the Book's
-  selection pointer: `selected_connection_id` and `selected_source_identifier`
-  name an entry row through a composite foreign key, and the table holds no
-  image, state, or diagnostics. A Book without a selection has no row. The
-  first alias whose image becomes available selects it (written in the same
-  transaction as the image, and when a Book is added for an entry whose image is
-  already retained), and a selection whose entry has no image yet gives way to
-  an available one. A Book's presentation state is derived: the selected
-  entry's state, or, while nothing is selected, `pending` while an alias entry
-  is pending, `unavailable` when its alias entries all failed, and `none`
-  otherwise (the `book_cover_states` view, which `my_books_evidence` joins).
-- **Retrieval.** Every index entry that advertises a cover is retrieved
-  independently of Books, by a job keyed by owner, connection, entry, and
-  `advertised_at`. A completion whose `advertised_at` no longer matches the row
-  is dropped. The previous image stays until a replacement validates. Explicit
-  absence in a complete sync removes the row.
-- **Lifecycle.** An entry cover a Book selects survives its entry leaving the
-  index and its connection being deleted; covers no Book selects are removed
-  with either. A retrieval still pending when its connection is deleted becomes
-  `unavailable`. When a selected entry explicitly stops advertising a cover, in
-  one transaction the Book's selection is demoted to another alias with an
-  available image (or removed) and then the entry row is deleted.
-- **Migration sequence.** Expand (`catalog_entry_covers`, structural only), a
-  separate data-only backfill from `book_covers` (000065: idempotent, fetches
-  nothing), then contract (000066: `book_covers` shrinks to the pointer,
-  `book_cover_candidates` is dropped, the foreign key is added; it refuses to
-  run if an available per-Book image has no selected entry, or a selection has
-  no entry row), shipped in one
-  deploy. Covers of Books still waiting at upgrade are retrieved at the next
-  Catalog sync; queued retired per-Book retrieval jobs are discarded by a separate data-only migration (000067).
-- **Catalog cards.** The OPDS Catalog card shows the retained image through an
-  owner-scoped endpoint, or the Title plate while none is retained. The upstream
-  image URL never reaches the browser.
+  selection pointer into the entry store; nothing writes it any more. A Book's
+  presentation state is derived (the `book_cover_states` view, which
+  `my_books_evidence` joins): its pushed cover, else the selected entry's state,
+  else `none`.
 - **Pushed covers.** A push from Calibre may carry the book's cover (ADR 0144).
   It is normalized under the same bounds as a Catalog cover and stored per Book
   in `book_pushed_covers`, keyed `(owner_id, book_id)`. A Book with a pushed
@@ -131,37 +86,23 @@ section records the shape settled under ADR 0038 before any SQL.
 
 ## Retrieval and persistence
 
-- Catalog reconciliation records advertised cover provenance and schedules
-  cover retrieval independently. Catalog sync does not wait for every image and
-  does not fail because an optional cover could not be retrieved.
-- Retrieval completion is conditional on the current cover source: a stale
-  success or failure cannot restore an explicitly absent source, replace a
-  newer fallback, or change its presentation state or diagnostics.
-- Retrieval uses the same owner-scoped connection credentials, origin
-  restrictions, and redirect safety as other OPDS requests. Catalog URLs and
-  credentials are never exposed to the browser.
-- Initial retrieval accepts only content-sniffed JPEG and PNG raster images. It
+- A pushed cover accepts only content-sniffed JPEG and PNG raster images. It
   reads at most 8 MiB, rejects images above 40 megapixels, and rejects SVG,
-  animated images, unsupported formats, malformed files, and media-type claims
-  that disagree. When supplied, the OPDS declaration, response `Content-Type`,
-  and decoded media type must agree after normalization; omitted optional claims
-  remain acceptable for valid JPEG or PNG content.
+  animated images, unsupported formats and malformed files.
 - Mouseion preserves aspect ratio, does not upscale, and normalizes the selected
   cover to a JPEG or PNG no larger than 600 by 900 pixels. It retains that one
   display raster, not an unlimited original or append-only image history.
 - Cover bytes live in PostgreSQL and are excluded from ordinary Book list and
   evidence projections. A dedicated authenticated, owner-scoped endpoint loads
-  and serves bytes only for an active Reading member. (The Catalog card's
-  entry-cover endpoint is separate: it serves a retained entry image to the
-  owner of that Catalog connection.) Missing, unavailable,
+  and serves bytes only for an active Reading member. Missing, unavailable,
   removed-from-view, and cross-owner references all return the same not-found
   response; conditional requests are evaluated only after authorization.
 - The image response supplies intrinsic dimensions, a content-derived validator,
   and private browser caching. Cross-owner and missing references reveal no Book
   or Catalog metadata.
-- Retrieval failures may be recorded in operational diagnostics and retried by
-  a later catalog sync. They do not add a per-Book error banner, a new primary
-  destination, or a learner-facing retry action.
+- An unusable pushed cover is dropped and the push still succeeds. It does not
+  add a per-Book error banner, a new primary destination, or a learner-facing
+  retry action.
 
 ## Reading cover grid
 

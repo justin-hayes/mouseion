@@ -159,45 +159,6 @@ templ ActiveStudyLanguageSwitcher(view *shellView, context NavigationContext) {
 	}
 }
 
-templ CatalogueSyncConnectionStatus(view catalogueSyncConnectionView) {
-	<p><strong>{ view.State }</strong></p>
-	if view.HasLastSyncedAt {
-		<p>Last successful sync: <time datetime={ view.LastSyncedAtISO }>{ view.LastSyncedAt }</time></p>
-	}
-	if view.Message != "" {
-		<p>{ view.Message }</p>
-	}
-	if view.UpsertSummary != "" {
-		<p>{ view.UpsertSummary }</p>
-	}
-	if view.Error != "" {
-		<p><strong>Sync detail:</strong> { view.Error }</p>
-	}
-}
-
-// CatalogueSyncControl is the one Sync now form used by both the Catalog and
-// Manage sources. returnTo chooses the page the sync outcome returns to.
-templ CatalogueSyncControl(csrf string, connection domain.OpdsConnection, view catalogueSyncConnectionView, returnTo string) {
-	<form method="post" action={ templ.SafeURL("/catalogs/sources/" + connection.ID + "/sync") }><input type="hidden" name="csrf_token" value={ csrf }/><input type="hidden" name="return" value={ returnTo }/><button class="button" type="submit" disabled?={ view.Syncing }>Sync now</button></form>
-	if view.Syncing {
-		<span>Sync already in progress.</span>
-		<a href="/jobs">View job status</a>
-	}
-}
-
-templ CatalogueSyncConnectionActions(csrf string, connection domain.OpdsConnection, view catalogueSyncConnectionView) {
-	<div class="action-group">
-		@CatalogueSyncControl(csrf, connection, view, "sources")
-		if view.Failed {
-			<a role="button" class="button button--outline" href={ templ.SafeURL("#edit-connection-" + connection.ID) }>Edit connection</a>
-			<a href="/jobs">View job status</a>
-		}
-		if view.State == "Last synced" {
-			<a role="button" class="button button--outline" href="/reading">Browse Reading</a>
-		}
-	</div>
-}
-
 // studyTabLabel is the Study tab's text and, while reviews are due, its due
 // chip. The chip is absent at zero. The link's accessible name carries both the
 // destination and the count; the visible number is hidden from assistive

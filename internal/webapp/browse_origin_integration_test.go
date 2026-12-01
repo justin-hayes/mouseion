@@ -61,16 +61,13 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	}
 	buildBrowseProjection(t, ctx, store, bobBook.ID)
 	// A second study language makes a deliberate switch possible.
-	connection, err := store.CreateOpdsConnection(ctx, alice.ID, domain.OpdsConnection{Name: "Italian catalog", URL: "https://italian.example/opds"})
-	require.NoError(t, err)
-	err = seedWebappCatalogueBook(t, ctx, store, alice.ID, connection.ID, "it-entry", "Un libro", "Autrice", "it")
-	require.NoError(t, err)
+	seedWebappToReadBook(t, ctx, store, alice.ID, "Un libro", "Autrice", "it")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
 	_, err = store.StartCurrentReading(ctx, alice.ID, "de", first.ID)
 	require.NoError(t, err)
 
 	authService := auth.New(store, time.Hour)
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), CatalogueSync: fixtures.NewCatalogueSync(fixtures.NewStore()), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "origin-alice", "alice-password")
 	bobCookies, _ := loginCookies(t, h, "origin-bob", "bob-password")
 	get := func(path string) *httptest.ResponseRecorder { return perform(t, h, http.MethodGet, path, nil, cookies) }
