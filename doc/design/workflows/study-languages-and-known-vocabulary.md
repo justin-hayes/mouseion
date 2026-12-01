@@ -50,11 +50,10 @@ Four concepts remain distinct:
 The active study language selects which language Vocabulary shows, instead of a
 per-page picker; a known-vocabulary-only language (no current chosen-language
 Book) remains selectable in the shell switcher as a read-only "no books" entry.
-A catalog-synced Book's language comes from its catalog entry; connection
-re-sync is the only way that language changes. Metadata changes do not delete
-known vocabulary or the Book's derived history. Capability discovery still
-controls which catalog feeds can be synchronized, but it does not directly
-create or remove known-vocabulary data.
+A pushed Book's language comes from its Calibre metadata; a new push is the
+only way that language changes. Metadata changes do not delete known vocabulary
+or the Book's derived history. Capability discovery does not directly create or
+remove known-vocabulary data.
 
 ## Vocabulary provenance and correction boundary
 

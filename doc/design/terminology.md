@@ -200,7 +200,6 @@ Use complete, factual labels where space permits:
 - ready to analyze;
 - analysis queued, running, failed, cancelled, or result ready;
 - book preparation queued, running, completed, failed, or cancelled;
-- catalog never synced, syncing, last synced, or sync failed;
 - cover pending, cover unavailable, or no cover available when a visual placeholder must distinguish those states;
 - evidence needs review;
 - not assessed;
