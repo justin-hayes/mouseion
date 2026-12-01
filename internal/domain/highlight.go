@@ -335,8 +335,8 @@ func (w HighlightWord) End() int64 {
 
 // CollapseMultiwordHighlightWords merges the words that share a Multiword token
 // into one word with the token's written form, so a span over the token covers
-// it once. words are in order; first, last and written give the token a word
-// belongs to by its index, with written empty for an ordinary word.
+// it once. words are in order; multiword[i] is the token words[i] belongs to,
+// with an empty WrittenForm for an ordinary word, and must be as long as words.
 func CollapseMultiwordHighlightWords(words []HighlightWord, multiword []MultiwordRange) []HighlightWord {
 	collapsed := make([]HighlightWord, 0, len(words))
 	for i, w := range words {
