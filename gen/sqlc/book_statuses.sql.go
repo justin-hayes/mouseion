@@ -40,6 +40,60 @@ func (q *Queries) BookHasCompletionOnOrAfterDate(ctx context.Context, arg BookHa
 	return column_1, err
 }
 
+const countBookCompletions = `-- name: CountBookCompletions :one
+SELECT count(*)::bigint
+  FROM reading_history
+ WHERE owner_id = $1::uuid
+   AND book_id = $2::uuid
+`
+
+type CountBookCompletionsParams struct {
+	Owner string
+	Book  string
+}
+
+// How many completions the Book has, so a withdrawal returns the Book to To
+// Read only when none remain.
+func (q *Queries) CountBookCompletions(ctx context.Context, arg CountBookCompletionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countBookCompletions, arg.Owner, arg.Book)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const deleteDeviceReadingCompletion = `-- name: DeleteDeviceReadingCompletion :execrows
+DELETE FROM reading_history
+ WHERE completion_id = $1::uuid
+   AND owner_id = $2::uuid
+   AND book_id = $3::uuid
+   AND device_id = $4::uuid
+   AND completion_source = 'device'
+`
+
+type DeleteDeviceReadingCompletionParams struct {
+	Completion string
+	Owner      string
+	Book       string
+	Device     string
+}
+
+// Withdraws one Device completion by its id, scoped to the owner, Book and
+// Device that recorded it, so a manual completion, a Previously read completion
+// or another Device's completion can never match. Zero rows means there was
+// nothing to withdraw.
+func (q *Queries) DeleteDeviceReadingCompletion(ctx context.Context, arg DeleteDeviceReadingCompletionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDeviceReadingCompletion,
+		arg.Completion,
+		arg.Owner,
+		arg.Book,
+		arg.Device,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deviceReportedBookCompleteBefore = `-- name: DeviceReportedBookCompleteBefore :one
 SELECT COALESCE((
     SELECT r.status = 'complete'
@@ -139,6 +193,33 @@ func (q *Queries) GetBookStatusReportID(ctx context.Context, arg GetBookStatusRe
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const getLatestDeviceCompletion = `-- name: GetLatestDeviceCompletion :one
+SELECT h.completion_id::text
+  FROM reading_history h
+ WHERE h.owner_id = $1::uuid
+   AND h.book_id = $2::uuid
+   AND h.device_id = $3::uuid
+   AND h.completion_source = 'device'
+ ORDER BY h.completed_at DESC, h.completion_id DESC
+ LIMIT 1
+`
+
+type GetLatestDeviceCompletionParams struct {
+	Owner  string
+	Book   string
+	Device string
+}
+
+// The most recent completion the Device recorded for the owner's Book, ordered
+// as Reading history reads the latest completion. A later Reading or On hold
+// report withdraws it.
+func (q *Queries) GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (string, error) {
+	row := q.db.QueryRow(ctx, getLatestDeviceCompletion, arg.Owner, arg.Book, arg.Device)
+	var h_completion_id string
+	err := row.Scan(&h_completion_id)
+	return h_completion_id, err
 }
 
 const insertBookStatusReport = `-- name: InsertBookStatusReport :execrows

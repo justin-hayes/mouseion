@@ -160,6 +160,18 @@ type Store struct {
 	// classicalDefinitions is the release the fixture's Add resolves Reading
 	// units from. Tests may install the shared contract's release.
 	classicalDefinitions map[string]classical.Definition
+	// readingHistorySeq numbers Reading completion keys. A withdrawal deletes a
+	// completion, so the map length is not a usable sequence: a key is never
+	// reused.
+	readingHistorySeq int
+}
+
+// nextReadingHistoryKeyLocked names a new Reading completion. A withdrawal can
+// delete one, so the map length is not a usable sequence; keys come from a
+// counter that never goes back. Callers hold s.mu.
+func (s *Store) nextReadingHistoryKeyLocked(owner, language string) string {
+	s.readingHistorySeq++
+	return fixtureReadingHistoryKey(owner, language, s.readingHistorySeq)
 }
 
 // Fixture Books state the typed analysis evidence they present. Eligibility is

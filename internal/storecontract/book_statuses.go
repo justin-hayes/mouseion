@@ -30,6 +30,9 @@ const (
 	// bookStatusObserved is when the plugin saw the status change, within one
 	// day of bookStatusDate.
 	bookStatusObserved = "2026-01-15T18:00:00Z"
+	// bookStatusOtherDeviceName is a second Device the withdrawal scenarios
+	// report from.
+	bookStatusOtherDeviceName = "Kobo Libra"
 )
 
 // bookStatusObservedAt is when the plugin saw the status change, within one day
@@ -269,7 +272,7 @@ func bookStatusScenarios() []Scenario {
 			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
 		},
 	}, {
-		Name: "a reread Book gains a second Device completion",
+		Name: "a reread after taking Finished back records one completion",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, device := linkedReadingBook(t, h)
@@ -278,15 +281,15 @@ func bookStatusScenarios() []Scenario {
 			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
 
 			require.NoError(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionToRead))
-			// A reread turns the status back to reading before it is finished
-			// again; the reading report in between is what makes the new
-			// Finished report a second completion rather than a resend.
+			// Going back to reading takes the first completion back, so the
+			// second Finished report replaces it rather than adding to it.
 			reading := observed.AddDate(0, 0, 29)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-02-13", reading, false)), reading)
+			require.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount)
 			reread := observed.AddDate(0, 0, 30)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus("2026-02-14", reread, false)), reread)
 
-			assert.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount, "a reread finished after reading again is a second completion")
+			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "the withdrawn completion is replaced, not added to")
 		},
 	}, {
 		Name: "a Device completion leaves Study candidates and Boosts unchanged",
@@ -328,6 +331,115 @@ func bookStatusScenarios() []Scenario {
 			require.NotNil(t, detail.LatestCompletionAt)
 			want := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
 			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
+		},
+	}, {
+		Name: "marking the Book as reading withdraws the Device's completion and returns it to To Read",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			reading := observed.Add(time.Hour)
+			receipt := recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, reading, false)), reading)
+
+			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, receipt)
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Zero(t, detail.CompletionCount)
+			assert.Nil(t, detail.LatestCompletionAt)
+			assert.Empty(t, detail.LatestCompletionSource)
+			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "no completion left returns the Book to To Read")
+			assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "a withdrawal leaves an earlier completion and the Book stays Read",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID))
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			require.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			reading := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, reading, false)), reading)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount, "the Previously read completion stays")
+			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
+			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "a withdrawal takes only its own Device's completion and leaves a manual one",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, _ := startReading(t, h, defaultVocabulary)
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			otherDevice := h.Kosync().SeedDevice(t, owner, bookStatusOtherDeviceName)
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			otherFinished := observed.Add(30 * time.Minute)
+			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatch(completeBookStatus(bookStatusDate, otherFinished, false)), otherFinished)
+			// Finish records the manual completion on top of both Device ones.
+			require.NoError(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionToRead))
+			_, err := h.Store().StartCurrentReading(owner, Language, bookID)
+			require.NoError(t, err)
+			_, err = h.Store().FinishCurrentReading(owner, Language)
+			require.NoError(t, err)
+			require.Equal(t, 3, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			// The other Device taking its own Finished back leaves this
+			// Device's completion and the manual one.
+			otherReading := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, otherReading, false)), otherReading)
+			assert.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount, "another Device's report withdraws only its own completion")
+
+			reading := observed.Add(2 * time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, reading, false)), reading)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount, "the manual completion stays")
+			assert.Equal(t, domain.ReadingCompletionCurrentReading, detail.LatestCompletionSource)
+			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "On hold with no Device completion changes nothing",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+
+			receipt := recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusAbandoned, bookStatusDate, observed, false)), observed)
+
+			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, receipt)
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Zero(t, detail.CompletionCount)
+			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+			assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "finishing again after a withdrawal records a new completion",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			onHold := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusAbandoned, bookStatusDate, onHold, false)), onHold)
+			require.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			finished := observed.Add(2 * time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, finished, false)), finished)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount)
+			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
+			assert.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
+			require.NotNil(t, detail.LatestCompletionAt)
+			assert.True(t, detail.LatestCompletionAt.Equal(finished), "completed at %v, want %v", detail.LatestCompletionAt, finished)
+			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 		},
 	}}
 }

@@ -140,7 +140,7 @@ func (s *Store) FinishCurrentReading(_ context.Context, owner, language string) 
 		OwnerID: owner, Language: language, BookID: goal.BookID, CompletedAt: now,
 		Source: domain.ReadingCompletionCurrentReading,
 	}
-	s.readingHistory[fixtureReadingHistoryKey(owner, language, len(s.readingHistory))] = completion
+	s.readingHistory[s.nextReadingHistoryKeyLocked(owner, language)] = completion
 	s.dispositions[fixtureDispositionKey(owner, goal.BookID)] = domain.BookDispositionInbox
 	delete(s.currentReadings, key)
 	return domain.CurrentReadingFinishResult{Completion: domain.CurrentReadingCompletion{

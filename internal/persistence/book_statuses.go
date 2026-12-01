@@ -30,6 +30,10 @@ import (
 // status records nothing. A Book whose status goes back to reading and is
 // finished again records a second completion.
 //
+// A later live Reading or On hold report withdraws that Device's most recent
+// completion for the Book, returning the Book to To Read when none remain; the
+// Current reading role is not restored.
+//
 // A backfill Finished report follows the same effects but is dated noon UTC on
 // its status date, and records only when the Book has no completion on or after
 // that date; the batch's received backfill reports are applied after it is
@@ -132,8 +136,9 @@ func storeBookStatusBatch(ctx context.Context, q *sqlcgen.Queries, ownerID, devi
 	return receipt, received, nil
 }
 
-// recordBookStatus stores one report and, when it is a new live Finished
-// report, applies it to the Book its digest is linked to. A backfill report is
+// recordBookStatus stores one report and, when it applies to the Book its digest
+// is linked to, applies it: a new live Finished report records a completion, and
+// a new live Reading or On hold report takes one back. A backfill report is
 // only stored: the transaction applies the batch's received backfill reports
 // once it is stored. It reports whether the report was stored or was a
 // duplicate.
@@ -149,10 +154,18 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	if inserted == 0 {
 		return false, nil
 	}
-	if report.Backfill || report.Status != domain.BookStatusComplete {
+	switch {
+	case report.Backfill:
+		// A backfill report is only stored here: the transaction applies the
+		// batch's received backfill Finished reports once it is stored.
+		return true, nil
+	case report.Status == domain.BookStatusComplete:
+		return true, recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
+	case report.Status == domain.BookStatusReading || report.Status == domain.BookStatusAbandoned:
+		return true, withdrawDeviceCompletion(ctx, q, ownerID, deviceID, report.Digest)
+	default:
 		return true, nil
 	}
-	return true, recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
 }
 
 // applyStoredBackfillBookStatuses applies the owner's digest's stored backfill
@@ -266,4 +279,45 @@ func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, de
 		return err
 	}
 	return applyDeviceCompletion(ctx, q, ownerID, book.BookID, book.Language, deviceID, report.Digest, reportID, domain.BookStatusCompletionTime(statusDate, report.ObservedAt))
+}
+
+// withdrawDeviceCompletion takes back the completion a Finished Book status
+// recorded: a later Reading or On hold report from the same Device for the same
+// digest withdraws that Device's most recent completion for the Book its digest
+// is linked to. Only the Device's own Device completions can match, so a manual
+// completion, a Previously read completion and another Device's completion
+// stay. A Book left with no completion returns to To Read, since the store
+// refuses a stored Inbox without history; the Current reading role is not
+// restored.
+func withdrawDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID, digest string) error {
+	bookID, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: ownerID, Document: digest})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	completionID, err := q.GetLatestDeviceCompletion(ctx, sqlcgen.GetLatestDeviceCompletionParams{
+		Owner: ownerID, Book: bookID, Device: deviceID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	withdrawn, err := q.DeleteDeviceReadingCompletion(ctx, sqlcgen.DeleteDeviceReadingCompletionParams{
+		Completion: completionID, Owner: ownerID, Book: bookID, Device: deviceID,
+	})
+	if err != nil || withdrawn == 0 {
+		return err
+	}
+	remaining, err := q.CountBookCompletions(ctx, sqlcgen.CountBookCompletionsParams{Owner: ownerID, Book: bookID})
+	if err != nil {
+		return err
+	}
+	if remaining > 0 {
+		return nil
+	}
+	return upsertBookDisposition(ctx, q, ownerID, bookID, domain.BookDispositionToRead)
 }

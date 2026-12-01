@@ -85,6 +85,39 @@ SELECT b.id::text AS book_id, COALESCE(b.language_tag, '')::text AS language
  WHERE l.owner_id = sqlc.arg('owner')::uuid
    AND l.document_digest = sqlc.arg('document');
 
+-- name: GetLatestDeviceCompletion :one
+-- The most recent completion the Device recorded for the owner's Book, ordered
+-- as Reading history reads the latest completion. A later Reading or On hold
+-- report withdraws it.
+SELECT h.completion_id::text
+  FROM reading_history h
+ WHERE h.owner_id = sqlc.arg('owner')::uuid
+   AND h.book_id = sqlc.arg('book')::uuid
+   AND h.device_id = sqlc.arg('device')::uuid
+   AND h.completion_source = 'device'
+ ORDER BY h.completed_at DESC, h.completion_id DESC
+ LIMIT 1;
+
+-- name: DeleteDeviceReadingCompletion :execrows
+-- Withdraws one Device completion by its id, scoped to the owner, Book and
+-- Device that recorded it, so a manual completion, a Previously read completion
+-- or another Device's completion can never match. Zero rows means there was
+-- nothing to withdraw.
+DELETE FROM reading_history
+ WHERE completion_id = sqlc.arg('completion')::uuid
+   AND owner_id = sqlc.arg('owner')::uuid
+   AND book_id = sqlc.arg('book')::uuid
+   AND device_id = sqlc.arg('device')::uuid
+   AND completion_source = 'device';
+
+-- name: CountBookCompletions :one
+-- How many completions the Book has, so a withdrawal returns the Book to To
+-- Read only when none remain.
+SELECT count(*)::bigint
+  FROM reading_history
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND book_id = sqlc.arg('book')::uuid;
+
 -- name: InsertDeviceReadingCompletion :execrows
 -- Appends the completion a Device's Finished Book status records, with the
 -- Device, digest and report that produced it. One report records at most one
