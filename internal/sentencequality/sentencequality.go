@@ -58,8 +58,10 @@ type SentenceQuality struct {
 // ScoreSentenceQuality applies a deliberately small, explainable gate using only
 // sentence text, the selected target form, source location and, for German, the
 // persisted dependency parse. multiwords are the sentence's Multiword tokens: a
-// target that is a word inside one anchors to its written form.
-func ScoreSentenceQuality(language, sentence, target string, firstEncounter int64, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) SentenceQuality {
+// target that is a word inside one anchors to its written form. entities are
+// the sentence's Named entities, which German GDEX counts instead of PROPN
+// words when present (ADR 0148).
+func ScoreSentenceQuality(language, sentence, target string, firstEncounter int64, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken, entities []analyzer.NamedEntity) SentenceQuality {
 	text := strings.TrimSpace(sentence)
 	quality := SentenceQuality{Reasons: make([]string, 0, 8)}
 	scoreLengthQuality(&quality, text)
@@ -67,7 +69,7 @@ func ScoreSentenceQuality(language, sentence, target string, firstEncounter int6
 	scoreSourceLocationQuality(&quality, firstEncounter)
 	scoreBoundaryQuality(&quality, language, text)
 	scoreStructuralNoiseQuality(&quality, text)
-	scoreGermanGDEXQuality(language, &quality, text, target, tokens)
+	scoreGermanGDEXQuality(language, &quality, text, target, tokens, entities)
 	quality.Accepted = quality.Score >= minimumSentenceScore && !containsRejection(quality.Reasons)
 	return quality
 }
@@ -144,11 +146,11 @@ func scoreStructuralNoiseQuality(quality *SentenceQuality, text string) {
 // grader score and merges its reasons, and a rejected grade zeroes the score.
 // Other languages, and calls without a dependency parse, keep only the text
 // criteria scored above.
-func scoreGermanGDEXQuality(language string, quality *SentenceQuality, text, target string, tokens []analyzer.Token) {
+func scoreGermanGDEXQuality(language string, quality *SentenceQuality, text, target string, tokens []analyzer.Token, entities []analyzer.NamedEntity) {
 	if tokens == nil || !isGerman(language) {
 		return
 	}
-	gdexQuality := gdex.ScoreSentenceQuality(analyzer.Sentence{Text: text, Tokens: tokens}, gdexTargetIndices(target, tokens))
+	gdexQuality := gdex.ScoreSentenceQuality(analyzer.Sentence{Text: text, Tokens: tokens, Entities: entities}, gdexTargetIndices(target, tokens))
 	quality.GDEXScore = gdexQuality.Score
 	for _, reason := range gdexQuality.Reasons {
 		if !slices.Contains(quality.Reasons, reason) {

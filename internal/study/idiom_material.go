@@ -267,7 +267,7 @@ func (r *idiomReader) choose(ctx context.Context, entry idiom.Entry, sentence pe
 			return idiomChoice{}, false, nil
 		}
 		text := strings.TrimSpace(sentence.Sentence.Text)
-		quality := sentencequality.ScoreSentenceQuality(r.language, text, sentence.Sentence.Tokens[matched[0]].Surface, sentence.BookStartOffset, sentence.Sentence.Tokens, sentence.Sentence.Location.StartOffset, nil)
+		quality := sentencequality.ScoreSentenceQuality(r.language, text, sentence.Sentence.Tokens[matched[0]].Surface, sentence.BookStartOffset, sentence.Sentence.Tokens, sentence.Sentence.Location.StartOffset, nil, sentence.Sentence.Entities)
 		if !quality.Accepted {
 			return idiomChoice{}, false, nil
 		}
