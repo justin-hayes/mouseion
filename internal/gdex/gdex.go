@@ -37,7 +37,9 @@ type SentenceQuality struct {
 // ScoreSentenceQuality scores a German sentence using its normalized tokens
 // and dependency structure. targetIndices are zero-based token ordinals for
 // all occurrences of the selected target. Identifying those occurrences is
-// deliberately left to the caller.
+// deliberately left to the caller. A sentence with Named entities counts their
+// spans for the named-entity density; one without them counts PROPN words
+// (ADR 0148).
 func ScoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int) SentenceQuality {
 	quality := SentenceQuality{Reasons: make([]string, 0, 4)}
 	if !hasFiniteRootWithSubject(sentence.Tokens) {
@@ -54,17 +56,14 @@ func ScoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int) Sente
 	}
 
 	deicticCount := 0
-	entityCount := 0
 	for index, token := range sentence.Tokens {
 		// The selected target is the hit in GDEX's token-factor model. Its
 		// context should be scored, not the target itself.
 		if !targetIndicesSet[index] && isGermanDeixis(index, token) {
 			deicticCount++
 		}
-		if strings.EqualFold(strings.TrimSpace(token.UPOS), "PROPN") {
-			entityCount++
-		}
 	}
+	entityCount := namedEntityCount(sentence)
 	if deicticCount > 0 {
 		factor *= maxFactor(1 - deixisPenalty*float64(deicticCount))
 		quality.Reasons = append(quality.Reasons, reasonDeicticContext)
@@ -84,6 +83,27 @@ func ScoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int) Sente
 	// The knock-out and gradual halves have equal weight, as in GDEX.
 	quality.Score = 0.5 + 0.5*maxFactor(factor)
 	return quality
+}
+
+// namedEntityCount is the sentence's named-entity density. A sentence with
+// Named entities counts their spans, so a multi-word name counts once
+// (ADR 0148). A sentence without them keeps the PROPN word count: a run whose
+// language has no NER model, such as Modern Greek or an imported analysis,
+// and a sentence in an NER run where the model predicted nothing both fall
+// back this way, because a sentence carries no run-level marker. Once #3060
+// lands, a representative sentence's target is outside every entity, so no
+// span holds the target.
+func namedEntityCount(sentence analyzer.Sentence) int {
+	if len(sentence.Entities) > 0 {
+		return len(sentence.Entities)
+	}
+	count := 0
+	for _, token := range sentence.Tokens {
+		if strings.EqualFold(strings.TrimSpace(token.UPOS), "PROPN") {
+			count++
+		}
+	}
+	return count
 }
 
 // hasFiniteRootWithSubject is GDEX's German finite-verb-and-subject test: the
