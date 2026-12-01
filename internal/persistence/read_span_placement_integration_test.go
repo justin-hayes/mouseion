@@ -346,25 +346,65 @@ func TestAReadSpanAcrossThreeUnitsPlacesTheWholeUnitBetween(t *testing.T) {
 }
 
 func TestAReadSpanPieceOutsideTheAnalysedTextIsExplained(t *testing.T) {
-	f := newGutenbergReadSpanFixture(t, 2) // the footer is front or back matter
-	// From the start of the chapter to three characters into the footer the
-	// analysis leaves out: the chapter is placed and the footer piece is not.
-	f.store(t, f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[3]/body/p[1]/text()[1].3", 0))
+	// The chapter, between the header and the footer, is front or back matter
+	// the analysis leaves out.
+	f := newGutenbergReadSpanFixture(t, 1)
+	f.store(t,
+		f.span(readSpanDigest, "/body/DocFragment[1]/body/p[4]/text()[1].0", "/body/DocFragment[3]/body/p[2]/text()[1].3", 0),
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[3]/body/p[1]/text()[1].3", 1),
+		f.span(readSpanDigest, "/body/DocFragment[1]/body/p[5]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].5", 2),
+	)
 
 	f.work(t, f.owner, f.book)
 
-	rows := f.placements(t, "/body/DocFragment[2]/body/p[1]/text()[1].0")
-	require.Len(t, rows, 2, "the placed piece and the reason for the piece left out")
+	outside := f.unitID(t, 1)
+	between := f.placements(t, "/body/DocFragment[1]/body/p[4]/text()[1].0")
+	require.Len(t, between, 3, "the unit between is left out and its neighbours stay")
 	assert.Equal(t, readSpanPlacementRow{
-		Unit: f.unitID(t, 1), Start: 0, End: 20,
+		Unit: f.unitID(t, 0), Start: 144, End: 185,
 		StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
-	}, withoutRun(rows[0]))
-	assert.Equal(t, string(domain.ReadSpanOutsideAnalysedText), rows[1].Reason)
-	assert.Equal(t, f.unitID(t, 2), rows[1].Unit, "the reason names the unit the analysis leaves out")
-	assert.NotEmpty(t, rows[1].AnalysisRun, "outside the analysed text is a reason of the current run")
+	}, withoutRun(between[0]))
+	assert.Equal(t, string(domain.ReadSpanOutsideAnalysedText), between[1].Reason)
+	assert.Equal(t, outside, between[1].Unit, "the reason names the unit the analysis leaves out")
+	assert.NotEmpty(t, between[1].AnalysisRun, "outside the analysed text is a reason of the current run")
+	assert.Equal(t, readSpanPlacementRow{
+		Unit: f.unitID(t, 2), Start: 0, End: 56,
+		StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+	}, withoutRun(between[2]))
+
+	fromOutside := f.placements(t, "/body/DocFragment[2]/body/p[1]/text()[1].0")
+	require.Len(t, fromOutside, 2, "a start in a unit left out gives no head piece")
+	assert.Equal(t, string(domain.ReadSpanOutsideAnalysedText), fromOutside[0].Reason)
+	assert.Equal(t, outside, fromOutside[0].Unit)
+	assert.Equal(t, readSpanPlacementRow{
+		Unit: f.unitID(t, 2), Start: 0, End: 3,
+		StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+	}, withoutRun(fromOutside[1]))
+
+	toOutside := f.placements(t, "/body/DocFragment[1]/body/p[5]/text()[1].0")
+	require.Len(t, toOutside, 2, "an end in a unit left out gives no tail piece")
+	assert.Equal(t, readSpanPlacementRow{
+		Unit: f.unitID(t, 0), Start: 165, End: 185,
+		StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+	}, withoutRun(toOutside[0]))
+	assert.Equal(t, string(domain.ReadSpanOutsideAnalysedText), toOutside[1].Reason)
+	assert.Equal(t, outside, toOutside[1].Unit)
+
 	assert.Equal(t, []domain.ReadSpanUnplacedCount{
-		{Reason: domain.ReadSpanOutsideAnalysedText, Count: 1},
+		{Reason: domain.ReadSpanOutsideAnalysedText, Count: 3},
 	}, f.unplaced(t))
+}
+
+func TestAReadSpanWhoseUnitsAreInReverseReadingOrderIsOutOfOrder(t *testing.T) {
+	f := newReadSpanFixture(t)
+	// The probe's fourth spine item (DocFragment[4]) comes after its first.
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[4]/body/p[1]/text()[1].0", "/body/DocFragment[1]/body/p[1]/text()[1].4", 0))
+
+	f.work(t, f.owner, f.book)
+
+	outOfOrder := f.placement(t, "/body/DocFragment[4]/body/p[1]/text()[1].0")
+	assert.Equal(t, string(domain.ReadSpanEndsOutOfOrder), outOfOrder.Reason)
+	assert.Equal(t, f.unitID(t, 3), outOfOrder.Unit, "the reason names the unit the start is in")
 }
 
 // withoutRun clears the analysis run a placed row stores, which is the test's
