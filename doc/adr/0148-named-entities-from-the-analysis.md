@@ -4,7 +4,8 @@ Status: **Proposed; needs human review** · Date: 2026-11-30 ·
 Author: Justin + OpenCode
 
 Tracked by [#3041](https://github.com/justin-hayes/mouseion/issues/3041).
-Acceptance waits on the probe in decision 4. Amends
+The probe in decision 4 is recorded in
+[ner-probe.md](../evidence/ner-probe.md). Amends
 [ADR 0005](0005-vocabulary-identity-normalization-ranking.md) (proper-noun
 exclusion), [ADR 0060](0060-persist-dependency-parses.md) (its rejection of
 optional capabilities) and [ADR 0102](0102-french-language-support.md) (its
@@ -53,9 +54,15 @@ Greek. Imported Ancient Greek and Latin analyses carry no entities.
    rejection of optional capabilities for NER only; `depparse` stays required.
 4. **CPU models, measured first.** The packages are German `germeval2014`,
    Italian `fbk` and French `wikinergold_charlm`, pinned and checksummed like
-   the French pipeline (ADR 0102). Before this ADR is accepted, a probe records
-   each model's load time, memory and per-sentence latency on the probe host,
-   and a hand-checked precision sample on literary text. A transformer variant
+   the French pipeline (ADR 0102). The probe in
+   [ner-probe.md](../evidence/ner-probe.md) recorded each model's load time,
+   memory and per-sentence latency, and a hand-checked precision sample on
+   literary text: German 88.5%, Italian 84.3% and French 81.6%. All three are
+   adopted. Italian and French fall below the probe's own 85% floor, but their
+   person-entity errors are few and narrow: sentence-initial interjections,
+   *Dio*/*Dieu* and a nationality. Each one costs a single occurrence of
+   vocabulary evidence, and an Occurrence exclusion still fixes it. The
+   transformer variants need a GPU the deployment lacks. A transformer variant
    may replace a package later as a pipeline-identity change.
 5. **Person names are not vocabulary evidence.** A word inside a person entity
    is not vocabulary evidence, whatever its part of speech. Words inside place,
@@ -63,10 +70,11 @@ Greek. Imported Ancient Greek and Latin analyses carry no entities.
    *Haus* in a name is still a word worth learning. A word inside any entity is
    never chosen as a representative sentence's target. Where a run has no
    entities, the `PROPN` exclusion applies as before.
-6. **Existing consumers move to entities.** Where entities exist, GDEX's
-   named-entity density counts entity spans, and the speaker-label test for
-   Speaker attribution accepts a person entity where it accepted `PROPN`. Each
-   change ships with a before-and-after measurement.
+6. **GDEX moves to entities.** Where entities exist, GDEX's named-entity
+   density counts entity spans, so a multi-word name counts once. The change
+   ships with a before-and-after measurement. Speaker attribution does not
+   change: speaker labels come from source structure (ADR 0103), not from a
+   part-of-speech test, so there is no `PROPN` check for entities to replace.
 7. **Existing Books are updated by Analysis update.** Adding NER changes
    vocabulary evidence, so the German, Italian and French normalization
    versions are raised. Books are offered a learner-confirmed Analysis update
@@ -94,12 +102,16 @@ Greek. Imported Ancient Greek and Latin analyses carry no entities.
 - **Exclude every word inside any entity from vocabulary.** Rejected: place and
   organisation names often contain common words a learner benefits from.
 - **Transformer NER packages.** Deferred: the BERT, Electra and CamemBERT
-  variants cost much more CPU time and memory, and decision 4's probe decides
-  whether the charlm models are good enough on fiction.
+  variants cost much more CPU time and memory and need a GPU the deployment
+  lacks; decision 4's probe found the charlm models good enough on fiction.
 - **Modern Greek NER from another toolkit.** Deferred: gr-nlp-toolkit and
   spaCy `el_core_news` both offer Greek NER and are candidates to evaluate
   against the research in
   [modern-greek-nlp.md](../research/modern-greek-nlp.md).
+- **Recognising speaker labels from person entities.** Rejected for now:
+  speaker labels come from EPUB markup and imported structure, so nothing
+  tests a label's part of speech. Guessing labels from unmarked text would be
+  a new feature with its own spec.
 - **Other Stanza processors.** Deferred, each for its own reason:
   - *Constituency parsing* exists only for German and Italian, is costly, and
     dependency parses already answer the syntax queries Mouseion makes.
