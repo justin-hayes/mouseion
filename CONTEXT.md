@@ -672,7 +672,7 @@ addressed by its owner-scoped Book ID; its current acquired source and analysis
 evidence are resolved underneath that identity. A Book comes into being only
 when the learner adds a Catalog entry or Reading unit, pushes it from a
 Calibre library, or records it as Previously read; a learner never creates one
-by manual entry, and listing or syncing an entry never creates one. Removing a Book from Reading ends its
+by typing in its details, and listing or syncing an entry never creates one. Removing a Book from Reading ends its
 membership but not the Book, and adding the same entry again restores it.
 Analysis is Book-level evidence, not membership state.
 _Avoid_: source material (the acquired evidence, not the identity), acquired
@@ -788,23 +788,23 @@ History remains even when a Book returns to To Read for rereading.
 _Avoid_: Read disposition, completed list, Journey history.
 
 **Reading position**:
-The learner's latest known place in a Book: its latest Position report,
-whatever the source. A Book has at most one. The fraction is approximate
-because pages and percentages depend on edition and layout; only the anchor is
-exact. A printed copy of a Book counts as that Book. It never changes the Book
-disposition, the Current reading or Reading history, and they never change it.
+The learner's latest known place in a Book: its latest Position report. A Book
+has at most one. Positions come only from the Book's Devices: KOReader's
+progress sync and its reading statistics. The fraction is approximate because
+pages and percentages depend on edition and layout; only the anchor is exact.
+It never changes the Book disposition, the Current reading or Reading history,
+and they never change it.
 _Avoid_: progress (Study progress is a different fact), bookmark, percentage
 read.
 
 **Position report**:
 One recorded place in a Book: a fraction of the whole Book, where it came from
-(manual entry, a Device's progress sync, or its reading statistics) and when,
-with an optional text anchor (a readable unit, or a sentence) in the Book's
-current analysis. Reports are never edited, so together they are the Book's
-reading history over time; frequent device reports are thinned. The learner may
-withdraw a manual report entered by mistake, which deletes it; the learner
-cannot remove a single device report, only unlink the Document link they
-came through, which deletes that digest's device reports with the link.
+(a Device's progress sync or its reading statistics) and when, with an optional
+text anchor (a readable unit, or a sentence) in the Book's current analysis.
+Reports are never edited, so together they are the Book's reading history over
+time; frequent device reports are thinned. The learner cannot remove a single
+device report, only unlink the Document link they came through, which deletes
+that digest's device reports with the link.
 _Avoid_: progress update, sync, checkpoint.
 
 **Page visit**:
@@ -818,7 +818,7 @@ _Avoid_: session (a later grouping of visits), page view.
 **Reading time**:
 The time the learner spent reading a Book: the sum of the durations of the Page
 visits of its linked Document digests, in total and per Reading day. It counts
-only time a Device recorded, never paper reading.
+only time a Device recorded.
 _Avoid_: read time, time spent, session length.
 
 **Reading day**:
