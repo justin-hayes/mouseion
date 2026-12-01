@@ -10,6 +10,14 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
+// DevicesWithoutReadSpans lists the owner's Devices that sent Page visits in
+// the window but no Read span in it, so the Devices page can ask the learner to
+// update the plugin on them (ADR 0152). The window counts a Page visit and a
+// Read span by when the server received it.
+func (s *PostgresStore) DevicesWithoutReadSpans(ctx context.Context, ownerID string, since time.Time) ([]string, error) {
+	return s.queries().DevicesWithPageVisitsWithoutReadSpans(ctx, sqlcgen.DevicesWithPageVisitsWithoutReadSpansParams{Owner: ownerID, Since: since})
+}
+
 // RecordReadSpans stores the batch's Read spans under the owner's Document
 // digests on behalf of the Device, in one transaction. A span with the same
 // digest, start time and start xpointer as one already stored is a duplicate

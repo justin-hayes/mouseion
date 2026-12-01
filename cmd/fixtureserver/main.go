@@ -36,6 +36,7 @@ func main() {
 	authService := auth.New(authStore, auth.DefaultSessionLifetime)
 	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
 	store := fixtures.NewStore()
+	deviceStore := fixtures.NewDeviceStore()
 	store.SeedWithdrawnClassicalBooks()
 	// The Books present one German word; Study's browser journey needs a batch
 	// of several, so seed more.
@@ -57,6 +58,7 @@ func main() {
 	seedBookLookups(store)
 	seedBookHighlights(store)
 	seedBookReadingTime(store)
+	seedReadSpanDevices(store, deviceStore)
 	seedChapterPosition(store)
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
@@ -67,7 +69,7 @@ func main() {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(fixtures.NewDeviceStore()), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -130,6 +132,42 @@ func main() {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}).ListenAndServe())
+}
+
+// readSpanFixtureDocument is the Document digest the Read span Device fixtures
+// read.
+const readSpanFixtureDocument = "99999999999999999999999999999999"
+
+// seedReadSpanDevices gives the Devices page one Device that reads without
+// sending Read spans and one that sends both, when the browser spec asks, so
+// every other spec still starts with no Devices.
+func seedReadSpanDevices(store *fixtures.Store, devices *fixtures.DeviceStore) {
+	if os.Getenv("MOUSEION_FIXTURE_READ_SPANS") != "1" {
+		return
+	}
+	ctx := context.Background()
+	now := time.Now().UTC()
+	withPageVisit := func(username, name string, page int) domain.Device {
+		device, err := devices.CreateDevice(ctx, fixtures.OwnerID, name, username, "fixture-read-span-key")
+		if err != nil {
+			log.Fatalf("seed Read span Device %q: %v", name, err)
+		}
+		_, err = store.RecordPageVisits(ctx, fixtures.OwnerID, device.ID, domain.PageVisitBatch{Visits: []domain.PageVisit{{
+			Digest: readSpanFixtureDocument, Page: page, TotalPages: 10, Start: now.Add(-time.Hour), Duration: 60,
+		}}}, now)
+		if err != nil {
+			log.Fatalf("seed Page visit for Device %q: %v", name, err)
+		}
+		return device
+	}
+	withPageVisit("fixture-kobo-old-plugin", "Kobo", 1)
+	current := withPageVisit("fixture-palma-current-plugin", "Palma", 2)
+	if _, err := store.RecordReadSpans(ctx, fixtures.OwnerID, current.ID, domain.ReadSpanBatch{Spans: []domain.ReadSpan{{
+		Digest: readSpanFixtureDocument, StartXPointer: "/body/DocFragment[1]/body/p[1]/text().0",
+		EndXPointer: "/body/DocFragment[1]/body/p[1]/text().10", Start: now.Add(-30 * time.Minute), Duration: 30,
+	}}}, now); err != nil {
+		log.Fatalf("seed Read span for Device %q: %v", current.Name, err)
+	}
 }
 
 // fixtureBooksStore exposes one deterministic real handler failure for browser

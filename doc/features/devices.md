@@ -100,6 +100,12 @@ at most once a day. To update, download the zip again, replace the
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
 0.2.0 or later sends reading statistics and only 0.3.0 or later sends Highlights.
 
+The Devices page also tells the learner when a Device reads without recording it.
+A Device that sent Page visits in the last seven days and no Read span in the
+same seven days shows **Update the Mouseion plugin on this Device to record what
+you read.** It is advisory: the Device keeps syncing, and the notice goes away
+once it sends a Read span.
+
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
 takes no session and no CSRF token, and a Device credential opens no web page.
