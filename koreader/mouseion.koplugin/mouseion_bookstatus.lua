@@ -117,10 +117,12 @@ end
 --- The status events for every EPUB in KOReader's reading history whose summary
 --- the snapshot (digest -> state) does not hold, or nil when the history cannot
 --- be read. The file browser writes a status without opening the book, so the
---- sweep reads each sidecar instead. A book whose sidecar is missing, unreadable
---- or holds no status Mouseion takes is skipped, and a book listed twice is
---- reported once. Never raises.
-function BookStatus.sweep(snapshot, observed_at)
+--- sweep reads each sidecar instead. skip_digest is the open document's: its
+--- caller reads the live settings, and its sidecar may lag until KOReader
+--- flushes it, so the sweep leaves it out rather than report the stale one. A
+--- book whose sidecar is missing, unreadable or holds no status Mouseion takes
+--- is skipped, and a book listed twice is reported once. Never raises.
+function BookStatus.sweep(snapshot, observed_at, skip_digest)
     local files = HighlightsBackfill.books()
     if not files then
         return nil
@@ -130,7 +132,7 @@ function BookStatus.sweep(snapshot, observed_at)
         local read_ok, settings = pcall(Sidecar.read, file)
         if read_ok and type(settings) == "table" then
             local digest = settings.partial_md5_checksum
-            if type(digest) == "string" and digest ~= "" and not seen[digest] then
+            if type(digest) == "string" and digest ~= "" and digest ~= skip_digest and not seen[digest] then
                 seen[digest] = true
                 local event = BookStatus.event(sidecarDocument(settings, file), settings.summary, observed_at)
                 if event and BookStatus.changed(snapshot or {}, event) then

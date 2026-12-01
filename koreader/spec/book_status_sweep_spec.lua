@@ -31,11 +31,13 @@ describe("finding Book statuses set from the file browser", function()
         remember(files, sidecars)
     end
 
-    --- A plugin in the file browser: no document is open.
-    local function install()
+    --- A plugin in the file browser: no document is open unless given one.
+    local function install(ui)
         stubs = Support.install()
         local Mouseion = require("main")
-        plugin = setmetatable({ ui = { menu = { registerToMainMenu = function() end } } }, { __index = Mouseion })
+        plugin = setmetatable(
+            { ui = ui or { menu = { registerToMainMenu = function() end } } },
+            { __index = Mouseion })
         plugin:init()
         plugin.settings:save("http://mouseion", "palma-a1b2", "password")
         clock = 1790000000
@@ -152,6 +154,34 @@ describe("finding Book statuses set from the file browser", function()
             package.preload["readhistory"] = nil
             assert.equals(0, plugin.queue:count())
             assert.equals(0, #stubs.warnings)
+        end)
+
+        it("does not report the open Book's stale sidecar over its live status", function()
+            -- Woyzeck was marked finished in memory, but its sidecar still holds
+            -- the reading status it had before KOReader flushed the summary.
+            local ui = {
+                menu = { registerToMainMenu = function() end },
+                document = { file = "/books/woyzeck.epub" },
+                doc_props = { display_title = "Woyzeck", authors = "Georg Büchner" },
+                doc_settings = { readSetting = function(_, key)
+                    if key == "partial_md5_checksum" then
+                        return WOYZECK
+                    end
+                    if key == "summary" then
+                        return { status = "complete", modified = "2026-09-20" }
+                    end
+                end },
+            }
+            install(ui)
+            cache({ [FAUST] = { status = "complete", status_date = "2026-09-20" } })
+
+            plugin:onResume()
+
+            local queued = plugin.queue:peek(10)
+            assert.equals(1, #queued)
+            assert.equals(WOYZECK, queued[1].digest)
+            assert.equals("complete", queued[1].status)
+            assert.not_equals("reading", queued[1].status)
         end)
     end)
 end)

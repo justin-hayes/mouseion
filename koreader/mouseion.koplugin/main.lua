@@ -458,9 +458,14 @@ end
 --- touches the network and never raises, so a trigger is never slowed.
 function Mouseion:sweepBookStatuses()
     local ok = pcall(function()
+        -- The open Book's status comes from its live settings in
+        -- queueBookStatuses. Its sidecar may still hold the previous status
+        -- until KOReader flushes it, so the sweep leaves that digest out.
+        local open = self.ui.document and self.ui.doc_settings
+            and self.ui.doc_settings:readSetting("partial_md5_checksum")
         local key = self:bookStatusKey()
         local snapshot = self.settings:readTable(key) or {}
-        local events = BookStatus.sweep(snapshot, self.now())
+        local events = BookStatus.sweep(snapshot, self.now(), open)
         if not events or #events == 0 then
             return
         end
