@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	documentDigestSetStructuralMigration = 107
-	documentDigestSetBackfillMigration   = 108
-	documentDigestSetBackfillFile        = "000108_content_revision_document_digest_set_backfill.up.sql"
+	documentDigestSetStructuralMigration = 108
+	documentDigestSetBackfillMigration   = 109
+	documentDigestSetBackfillFile        = "000109_content_revision_document_digest_set_backfill.up.sql"
 )
 
 // TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles seeds

@@ -1,6 +1,6 @@
 -- Data-only backfill of the set of Document digests a content revision accepts
 -- (ADR 0149 decision 6, ADR 0038). The table and its insert-only trigger are in
--- 000107; this file inserts rows and changes no schema.
+-- 000108; this file inserts rows and changes no schema.
 --
 -- One row per (owner, revision, digest) is written from two sources:
 --   (a) each revision's own document_digest, when it is not NULL. The origin is
@@ -24,7 +24,7 @@
 --
 -- Owner: whoever runs the deploy; it runs once through the normal migration Up.
 -- Idempotent and retry safe: the statement is INSERT ... ON CONFLICT DO NOTHING,
--- so a re-run inserts nothing and never updates a row (000107's trigger rejects
+-- so a re-run inserts nothing and never updates a row (000108's trigger rejects
 -- every UPDATE). Locking: one INSERT in the migration's transaction; it takes
 -- row-level locks only on the rows it adds to the new table, reads the other
 -- tables without row locks, and blocks neither readers nor writers of those
@@ -38,7 +38,7 @@
 -- which is a short pause for one INSERT on a single-owner install (ADR 0038).
 --
 -- Recovery from a dirty migration: the file is one statement, so a failure rolls
--- it back and changes no row. Fix the cause, run `migrate force 107` to clear the
+-- it back and changes no row. Fix the cause, run `migrate force 108` to clear the
 -- dirty flag at the last good version, and run Up again.
 --
 -- Recovery after it completed: forward fix. Rows are insert-only, and the rows
@@ -46,7 +46,7 @@
 -- nothing is undone; a missing row is added by running the statement below again
 -- by hand. To remove rows anyway, a hand-run transaction first drops the trigger
 -- source_content_revision_document_digests_insert_only, deletes the rows, and
--- recreates the trigger from 000107_*.up.sql before COMMIT.
+-- recreates the trigger from 000108_*.up.sql before COMMIT.
 --
 -- Completion check: this counts the (revision, digest) pairs the rule above wants
 -- that the set does not yet hold. It returns 0 once the backfill has run. It
