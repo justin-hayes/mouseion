@@ -29,8 +29,11 @@ func TestADismissedDocumentIsNotLinkedByAPush(t *testing.T) {
 	require.NoError(t, h.store.RecordKosyncPush(h.ctx, owner, device, push, at))
 	_, err := h.store.Pool().Exec(h.ctx, `UPDATE kosync_documents SET dismissed_at = now() WHERE owner_id = $1`, owner)
 	require.NoError(t, err)
-	_, err = h.store.Pool().Exec(h.ctx, `DELETE FROM source_content_revisions WHERE owner_id = $1 AND source_material_id IN (SELECT id FROM source_materials WHERE book_id = $2) AND document_digest = $3`, owner, other, linkTestDigest)
+	deleted, err := h.store.Pool().Exec(h.ctx, `DELETE FROM source_content_revisions r WHERE r.owner_id = $1
+  AND r.source_material_id IN (SELECT id FROM source_materials WHERE book_id = $2)
+  AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d WHERE d.owner_id = r.owner_id AND d.revision_id = r.revision_id AND d.document_digest = $3)`, owner, other, linkTestDigest)
 	require.NoError(t, err)
+	require.EqualValues(t, 1, deleted.RowsAffected(), "the second carrier's revision is gone")
 
 	// One Book carries the digest now, but the learner dismissed it.
 	require.NoError(t, h.store.RecordKosyncPush(h.ctx, owner, device, push, at.Add(time.Hour)))

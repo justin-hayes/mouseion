@@ -311,7 +311,7 @@ type Querier interface {
 	// Document links (ADR 0143, spec #2873): a learner's Document digest joined to
 	// one of their Books. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
-	// source_content_revisions on the digest, book_id not null) is written out in
+	// source_content_revisions and its digest set on the digest, book_id not null) is written out in
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 	// sqlc has no way to share a fragment between queries short of a view, which
 	// needs a migration, so the three copies stay and must change together.
@@ -519,7 +519,7 @@ type Querier interface {
 	// first kind is computed here, the second in Go from the titles below. Ambiguity
 	// is never stored. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
-	// source_content_revisions on the digest, book_id not null) is written out in
+	// source_content_revisions and its digest set on the digest, book_id not null) is written out in
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 	// sqlc has no way to share a fragment between queries short of a view, which
 	// needs a migration, so the three copies stay and must change together.
@@ -866,7 +866,7 @@ type Querier interface {
 	// Unlinked documents (ADR 0143, spec #2873): Documents a Device pushed that no
 	// Document link joins to a Book. Every query is scoped to the owner.
 	// "Books carrying this digest" (source_materials joined to
-	// source_content_revisions on the digest, book_id not null) is written out in
+	// source_content_revisions and its digest set on the digest, book_id not null) is written out in
 	// ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 	// sqlc has no way to share a fragment between queries short of a view, which
 	// needs a migration, so the three copies stay and must change together.

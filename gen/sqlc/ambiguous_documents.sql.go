@@ -16,8 +16,9 @@ SELECT count(DISTINCT s.book_id)::int AS carrying_books,
        COALESCE(bool_or(s.book_id = $1::uuid), false)::boolean AS chosen_carries
   FROM source_materials s
   JOIN source_content_revisions r ON r.owner_id = s.owner_id AND r.source_material_id = s.id
+  JOIN source_content_revision_document_digests dd ON dd.owner_id = r.owner_id AND dd.revision_id = r.revision_id
  WHERE s.owner_id = $2::uuid
-   AND r.document_digest = $3::text
+   AND dd.document_digest = $3::text
    AND s.book_id IS NOT NULL
 `
 
@@ -63,13 +64,15 @@ SELECT k.document_digest, COALESCE(NULLIF(k.title, ''), st.title, '')::text AS t
        SELECT s.book_id
          FROM source_materials s
          JOIN source_content_revisions r ON r.owner_id = s.owner_id AND r.source_material_id = s.id
-        WHERE s.owner_id = k.owner_id AND r.document_digest = k.document_digest AND s.book_id IS NOT NULL)
+         JOIN source_content_revision_document_digests dd ON dd.owner_id = r.owner_id AND dd.revision_id = r.revision_id
+        WHERE s.owner_id = k.owner_id AND dd.document_digest = k.document_digest AND s.book_id IS NOT NULL)
  WHERE k.owner_id = $1::uuid
    AND k.dismissed_at IS NULL
    AND (SELECT count(DISTINCT s.book_id)
           FROM source_materials s
           JOIN source_content_revisions r ON r.owner_id = s.owner_id AND r.source_material_id = s.id
-         WHERE s.owner_id = k.owner_id AND r.document_digest = k.document_digest AND s.book_id IS NOT NULL) >= 2
+          JOIN source_content_revision_document_digests dd ON dd.owner_id = r.owner_id AND dd.revision_id = r.revision_id
+         WHERE s.owner_id = k.owner_id AND dd.document_digest = k.document_digest AND s.book_id IS NOT NULL) >= 2
    AND NOT EXISTS (
        SELECT 1 FROM document_links l
         WHERE l.owner_id = k.owner_id AND l.document_digest = k.document_digest)
@@ -96,7 +99,7 @@ type ListAmbiguousDocumentCandidatesRow struct {
 // first kind is computed here, the second in Go from the titles below. Ambiguity
 // is never stored. Every query is scoped to the owner.
 // "Books carrying this digest" (source_materials joined to
-// source_content_revisions on the digest, book_id not null) is written out in
+// source_content_revisions and its digest set on the digest, book_id not null) is written out in
 // ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 // sqlc has no way to share a fragment between queries short of a view, which
 // needs a migration, so the three copies stay and must change together.

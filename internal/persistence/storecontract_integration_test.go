@@ -681,15 +681,20 @@ func (h *postgresHarness) seedUnitWords(t *testing.T, owner, sourceID, runID, co
 	}
 }
 
-// SeedBookDocumentDigest adds a content revision carrying the digest to the
-// Book's source, as a superseded file would leave behind.
+// SeedBookDocumentDigest adds a content revision accepting the digest to the
+// Book's source, as a superseded file would leave behind. The digest is held
+// only in the revision's digest set; the revision's own column stays NULL.
 func (h *postgresHarness) SeedBookDocumentDigest(t *testing.T, owner, bookID, digest string) {
 	t.Helper()
 	h.books++
 	_, err := h.store.Pool().Exec(h.ctx, `
-INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content, full_text, document_digest)
-SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, ''::bytea, '', $3
-  FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2`, owner, bookID, digest, strconv.Itoa(h.books))
+WITH revision AS (
+  INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content, full_text)
+  SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, ''::bytea, ''
+    FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2
+  RETURNING owner_id, revision_id)
+INSERT INTO source_content_revision_document_digests (owner_id, revision_id, document_digest, origin)
+SELECT owner_id, revision_id, $3, 'catalog_file' FROM revision`, owner, bookID, digest, strconv.Itoa(h.books))
 	require.NoError(t, err)
 }
 
