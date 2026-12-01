@@ -514,6 +514,17 @@ server and Device, so an unchanged status is not queued again at every trigger.
 A report waits in the plugin's offline queue until Mouseion accepts it; a
 resend of a report Mouseion already holds counts as a duplicate.
 
+### Statuses set from the file browser
+
+KOReader's file browser can change a book's status without opening it, and
+marking a status is not broadcast, so the plugin also sweeps KOReader's reading
+history: it reads the summary of every EPUB in it and queues each status whose
+value or date the cache does not hold. The sweep runs when the network
+connects, when the device wakes and on **Send now**, so a status set from the
+file browser reaches Mouseion at the next of those. A book whose sidecar is
+missing or unreadable is skipped, as is a book listed twice, which is reported
+once. A reading history that cannot be read is skipped without an error.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes
