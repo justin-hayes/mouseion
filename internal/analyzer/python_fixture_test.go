@@ -77,7 +77,7 @@ func TestGoConsumesFrenchStanzaRegressionFixture(t *testing.T) {
 	require.NoError(t, protojson.Unmarshal(payload, corpus), "unmarshal French Python fixture")
 	require.Equal(t, "fr", corpus.GetLanguage())
 	require.Equal(t, "french", corpus.GetNormalizationProfile().GetName(), "the producer records the French profile")
-	require.Equal(t, "3", corpus.GetNormalizationProfile().GetVersion())
+	require.Equal(t, "4", corpus.GetNormalizationProfile().GetVersion())
 	require.Len(t, corpus.GetSentences(), 15)
 	sentences := corpus.GetSentences()
 

@@ -129,22 +129,28 @@ def test_greek_lemma_classifier_pronoun_with_sym_tagged_dash_does_not_fail() -> 
     ],
 )
 @requires_provisioned_models
-def test_real_pipeline_recognises_a_person_and_a_place(
+def test_real_pipeline_records_a_person_and_a_place(
     language: str, sentence: str, person: str, place: str
 ) -> None:
-    from mouseion_nlp import producer as producer_module
-
-    with offline_pipeline(language):
-        pipeline = producer_module._stanza_pipeline(language)
-        document = pipeline(sentence)
+    with offline_pipeline(language) as producer:
+        artifact = producer.analyze(sentence, language)
 
     entities = {
-        (entity.text, entity.type)
-        for analyzed in document.sentences
-        for entity in analyzed.entities
+        (
+            " ".join(
+                token.surface
+                for token in analyzed.tokens[
+                    entity.first_word_ordinal : entity.last_word_ordinal + 1
+                ]
+            ),
+            entity.type,
+        )
+        for analyzed in artifact.sentences
+        for entity in analyzed.named_entities
     }
-    assert (person, "PER") in entities
-    assert (place, "LOC") in entities
+    assert (person, "person") in entities
+    assert (place, "place") in entities
+    assert {"PER", "LOC"} <= set(artifact.analysis.named_entity_labels)
 
 
 # Each sentence holds one contraction that Stanza's mwt expands into several words.

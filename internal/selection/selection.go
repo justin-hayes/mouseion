@@ -277,11 +277,17 @@ func aggregateTokens(corpus analyzer.Result, cfg SelectionConfig, decisions map[
 // aggregates. A label-overlapping token is structural non-vocabulary even when
 // a correction names the occurrence. A sentence overlapping a label is never
 // study or card context, so its other eligible tokens still count but supply no
-// sentence reference. Analyzer boundaries are never altered.
+// sentence reference. A word inside a person entity is not vocabulary evidence
+// whatever its part of speech (ADR 0148). Analyzer boundaries are never altered.
 func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.Sentence, language string, cfg SelectionConfig, decisions map[wordPosition]OccurrenceDecision) {
 	studyContext := !cfg.Structure.OverlapsSpeakerLabel(sentence.Location.SourceDocumentID, sentence.Location.StartOffset, sentence.Location.EndOffset)
 	for ti, token := range sentence.Tokens {
 		if cfg.Structure.OverlapsSpeakerLabel(token.Location.SourceDocumentID, token.Location.StartOffset, token.Location.EndOffset) {
+			continue
+		}
+		// A person name is not vocabulary evidence whatever its part of speech;
+		// words inside place, organisation and other entities stay (ADR 0148).
+		if insidePersonEntity(sentence.Entities, ti) {
 			continue
 		}
 		var decision *OccurrenceDecision
@@ -303,6 +309,18 @@ func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.S
 			a.refs = append(a.refs, SentenceReference{si, sentence.Text, token.Location})
 		}
 	}
+}
+
+// insidePersonEntity reports whether the token at ordinal lies inside a person
+// entity of the sentence. Only the person type leaves vocabulary: a place,
+// organisation or other name still contains words worth learning (ADR 0148).
+func insidePersonEntity(entities []analyzer.NamedEntity, ordinal int) bool {
+	for _, entity := range entities {
+		if entity.Type == analyzer.NamedEntityPerson && ordinal >= int(entity.FirstWord) && ordinal <= int(entity.LastWord) {
+			return true
+		}
+	}
+	return false
 }
 
 // OccurrenceFact is the analyzer evidence for one analyzed token, the inputs

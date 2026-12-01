@@ -79,6 +79,23 @@ message Sentence {
   // expanded into more than one word (German zum, Italian dirglielo). Each
   // covers a range of the sentence's tokens, which are the words.
   repeated MultiwordToken multiword_tokens = 5;
+  // named_entities are the sentence's typed name spans (ADR 0148). Only the
+  // German, Italian and French pipelines recognize entities; every other run
+  // has none and keeps the PROPN exclusion.
+  repeated NamedEntity named_entities = 6;
+}
+
+// NamedEntity is one typed span of a sentence's words recognized by the
+// analysis, such as a person or place name. The words are ordinary tokens of
+// the sentence; an entity is not an additional vocabulary occurrence.
+message NamedEntity {
+  // first_word_ordinal and last_word_ordinal are the inclusive 0-based
+  // ordinals of the sentence tokens (the words) the entity covers.
+  uint32 first_word_ordinal = 1;
+  uint32 last_word_ordinal = 2;
+  // type is the entity's mapped type: person, place, organisation or other.
+  // AnalysisProvenance.named_entity_labels records the model's own labels.
+  string type = 3;
 }
 
 // MultiwordToken is one written token that expands to several words. The words
@@ -151,6 +168,11 @@ message AnalysisProvenance {
   string analyzed_at = 2;
   string analyzer_name = 3;
   string analyzer_version = 4;
+  // named_entity_labels are the distinct Named-entity labels the model emitted
+  // for this corpus, sorted, verbatim (for example PER, LOC). They are the
+  // source of NamedEntity.type's mapping and are empty when the analysis
+  // recognized no entities.
+  repeated string named_entity_labels = 5;
 }
 
 message NormalizationProfile {

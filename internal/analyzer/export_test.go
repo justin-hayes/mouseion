@@ -18,10 +18,11 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 		SchemaVersion: result.SchemaVersion,
 		Language:      result.Language,
 		Analysis: &mouseionv1.AnalysisProvenance{
-			RunId:           result.Analysis.RunID,
-			AnalyzedAt:      formatTime(result.Analysis.AnalyzedAt),
-			AnalyzerName:    result.Analysis.AnalyzerName,
-			AnalyzerVersion: result.Analysis.AnalyzerVersion,
+			RunId:             result.Analysis.RunID,
+			AnalyzedAt:        formatTime(result.Analysis.AnalyzedAt),
+			AnalyzerName:      result.Analysis.AnalyzerName,
+			AnalyzerVersion:   result.Analysis.AnalyzerVersion,
+			NamedEntityLabels: result.Analysis.NamedEntityLabels,
 		},
 		NormalizationProfile: &mouseionv1.NormalizationProfile{
 			Name:    result.NormalizationProfile.Name,
@@ -71,6 +72,13 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 				LastWordOrdinal:  multiword.LastWord,
 				WrittenForm:      multiword.WrittenForm,
 				Location:         locationToProto(multiword.Location),
+			})
+		}
+		for _, entity := range sentence.Entities {
+			converted.NamedEntities = append(converted.NamedEntities, &mouseionv1.NamedEntity{
+				FirstWordOrdinal: entity.FirstWord,
+				LastWordOrdinal:  entity.LastWord,
+				Type:             entity.Type,
 			})
 		}
 		corpus.Sentences = append(corpus.Sentences, converted)
