@@ -25,9 +25,11 @@ import (
 // Reading completion with the effects Finish has today: the disposition becomes
 // Inbox and the Book's Current reading role ends. It records nothing when the
 // Device's latest report for the digest was already Finished, so a re-sent
-// status records nothing. A Book whose status goes back to reading and is
-// finished again records a second completion. A backfill report, an unlinked
-// digest and a Book outside Reading record nothing (later tickets apply those).
+// status records nothing. A later Reading or On hold report withdraws that
+// Device's most recent completion for the Book, returning the Book to To Read
+// when none remain; the Current reading role is not restored. A backfill
+// report, an unlinked digest and a Book outside Reading record nothing (later
+// tickets apply those).
 func (s *PostgresStore) RecordBookStatuses(ctx context.Context, ownerID, deviceID string, batch domain.BookStatusBatch, at time.Time) (receipt domain.BookStatusReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -64,9 +66,10 @@ func (s *PostgresStore) RecordBookStatuses(ctx context.Context, ownerID, deviceI
 	return receipt, nil
 }
 
-// recordBookStatus stores one report and, when it is a new live Finished
-// report, applies it to the Book its digest is linked to. It reports whether
-// the report was stored or was a duplicate.
+// recordBookStatus stores one report and, when it applies to the Book its digest
+// is linked to, applies it: a new live Finished report records a completion, and
+// a new Reading or On hold report takes one back. It reports whether the report
+// was stored or was a duplicate.
 func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate, at time.Time) (bool, error) {
 	inserted, err := q.InsertBookStatusReport(ctx, sqlcgen.InsertBookStatusReportParams{
 		Owner: ownerID, Device: deviceID, Document: report.Digest, Status: string(report.Status),
@@ -79,10 +82,14 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	if inserted == 0 {
 		return false, nil
 	}
-	if report.Backfill || report.Status != domain.BookStatusComplete {
+	switch {
+	case report.Status == domain.BookStatusComplete && !report.Backfill:
+		return true, recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
+	case report.Status == domain.BookStatusReading || report.Status == domain.BookStatusAbandoned:
+		return true, withdrawDeviceCompletion(ctx, q, ownerID, deviceID, report.Digest)
+	default:
 		return true, nil
 	}
-	return true, recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
 }
 
 // recordDeviceCompletion applies a live Finished report to the Book its digest
@@ -142,4 +149,45 @@ func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, de
 		return nil
 	}
 	return q.DeleteCurrentReading(ctx, sqlcgen.DeleteCurrentReadingParams{Owner: ownerID, Language: book.Language})
+}
+
+// withdrawDeviceCompletion takes back the completion a Finished Book status
+// recorded: a later Reading or On hold report from the same Device for the same
+// digest withdraws that Device's most recent completion for the Book its digest
+// is linked to. Only the Device's own Device completions can match, so a manual
+// completion, a Previously read completion and another Device's completion
+// stay. A Book left with no completion returns to To Read, since the store
+// refuses a stored Inbox without history; the Current reading role is not
+// restored.
+func withdrawDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID, digest string) error {
+	bookID, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: ownerID, Document: digest})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	completionID, err := q.GetLatestDeviceCompletion(ctx, sqlcgen.GetLatestDeviceCompletionParams{
+		Owner: ownerID, Book: bookID, Device: deviceID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	withdrawn, err := q.DeleteDeviceReadingCompletion(ctx, sqlcgen.DeleteDeviceReadingCompletionParams{
+		Completion: completionID, Owner: ownerID, Book: bookID, Device: deviceID,
+	})
+	if err != nil || withdrawn == 0 {
+		return err
+	}
+	remaining, err := q.CountBookCompletions(ctx, sqlcgen.CountBookCompletionsParams{Owner: ownerID, Book: bookID})
+	if err != nil {
+		return err
+	}
+	if remaining > 0 {
+		return nil
+	}
+	return upsertBookDisposition(ctx, q, ownerID, bookID, domain.BookDispositionToRead)
 }

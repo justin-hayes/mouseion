@@ -86,6 +86,9 @@ type Querier interface {
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
 	CorpusOwned(ctx context.Context, arg CorpusOwnedParams) (bool, error)
+	// How many completions the Book has, so a withdrawal returns the Book to To
+	// Read only when none remain.
+	CountBookCompletions(ctx context.Context, arg CountBookCompletionsParams) (int64, error)
 	// How many of one Book's Highlights are pending (the highlights_to_resolve
 	// view), and when the latest arrived: the revision a write queues the Book's
 	// resolution under.
@@ -150,6 +153,11 @@ type Querier interface {
 	// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
 	// no digest and other digests' reports differ, so neither matches.
 	DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error)
+	// Withdraws one Device completion by its id, scoped to the owner, Book and
+	// Device that recorded it, so a manual completion, a Previously read completion
+	// or another Device's completion can never match. Zero rows means there was
+	// nothing to withdraw.
+	DeleteDeviceReadingCompletion(ctx context.Context, arg DeleteDeviceReadingCompletionParams) (int64, error)
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
 	// Removes one Highlight of the owner's by digest and key; none stored removes
 	// nothing.
@@ -324,6 +332,10 @@ type Querier interface {
 	// registered has no push and matches no row.
 	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
+	// The most recent completion the Device recorded for the owner's Book, ordered
+	// as Reading history reads the latest completion. A later Reading or On hold
+	// report withdraws it.
+	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (string, error)
 	// The Book's Reading position: its latest report by recorded time, the later
 	// insertion winning a tie.
 	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
