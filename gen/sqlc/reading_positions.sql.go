@@ -48,7 +48,7 @@ type DeletePositionReportParams struct {
 }
 
 // Deletes one progress_sync report of the owner's Book, the replaced latest
-// report of a thinned push. A manual report is never deleted here.
+// report of a thinned push. A report of another source is never deleted here.
 func (q *Queries) DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deletePositionReport, arg.ID, arg.Owner, arg.Book)
 	if err != nil {

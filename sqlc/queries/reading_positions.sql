@@ -19,7 +19,7 @@ FOR UPDATE;
 
 -- name: DeletePositionReport :execrows
 -- Deletes one progress_sync report of the owner's Book, the replaced latest
--- report of a thinned push. A manual report is never deleted here.
+-- report of a thinned push. A report of another source is never deleted here.
 DELETE FROM reading_position_reports
 WHERE id = sqlc.arg('id')::bigint
   AND owner_id = sqlc.arg('owner')::uuid

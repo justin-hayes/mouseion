@@ -303,18 +303,19 @@ func TestCurrentReadingHeroShowsNoPositionYetAndNoEntryForm(t *testing.T) {
 }
 
 func TestCurrentReadingHeroShowsTheFullPosition(t *testing.T) {
+	recordedAt := time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC)
 	item := heroTestBook()
+	item.Now = recordedAt.Add(2 * time.Hour)
 	item.Position = &domain.ReadingPosition{
-		Fraction: 0.352941, Source: domain.PositionSourceManual,
-		Place:      &domain.PagePlace{Page: 120, Count: 340},
-		RecordedAt: time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC),
+		Fraction: 0.352941, Source: domain.PositionSourceProgressSync, DeviceName: "Palma",
+		RecordedAt: recordedAt,
 	}
 	html := renderHero(t, item)
 
 	assert.Contains(t, html, "<strong>35%</strong>")
-	assert.Contains(t, html, "page 120 of 340")
-	assert.Contains(t, html, `<time datetime="2026-11-28">November 28, 2026</time>`)
-	assert.Contains(t, html, "entered by you")
+	assert.Contains(t, html, `<time datetime="2026-11-28T09:00:00Z"`)
+	assert.Regexp(t, `from Palma, <time [^>]*>2 hours ago</time>`, html)
+	assert.NotContains(t, html, "page")
 	assert.NotContains(t, html, "No position yet")
 }
 

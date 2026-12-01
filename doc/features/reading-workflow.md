@@ -185,9 +185,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   Previously read Book's latest report is a device report, Book detail says
   "Needs the Book's text: add it to To Read" under the position, which tells
   the learner how to get chapter positions. The hint shows for no other reason
-  a chapter is missing (another file, no analysis yet, a manual report, a
-  position outside the text), is only a note with no link, and changes no
-  disposition, Current reading, Reading history or Study.
+  a chapter is missing (another file, no analysis yet, a position outside the
+  text), is only a note with no link, and changes no disposition, Current
+  reading, Reading history or Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision
@@ -206,10 +206,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   A Book with no position shows nothing, never 0%. Removing a Book from Reading
   keeps its reports, so the percentage returns when it is added back.
 - **Display.** The percentage is whole and rounded down, so 99.6% never reads as
-  100%. A stored manual report reads "35% · page 120 of 340 · entered
-  November 28, 2026 · entered by you"; a percentage entry shows no page. The
-  section shows the date entered (a `<time>` element, the same date
-  format as "Reading since") and "entered by you".
+  100%. A position shows where it came from: the Device and how long ago, with
+  the age in a `<time>` element ("35% · from Palma, 2 hours ago"), and
+  "statistics" before the age for one the Page visits of a Reading day gave.
 - **A signal only.** A Position report never finishes, starts or ends a
   reading and never changes a disposition or the Current reading, and 100% does
   not finish a Book. Finish, End, Read next, Read again and Remove leave the

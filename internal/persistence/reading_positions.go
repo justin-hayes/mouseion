@@ -12,15 +12,12 @@ import (
 )
 
 // attachReadingPosition sets the Book's Reading position when the detail row
-// has one, with its page place. Both arrive in the detail query itself.
+// has one. It arrives in the detail query itself.
 func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) {
 	if !row.HasReadingPosition {
 		return
 	}
 	position := domain.ReadingPosition{Fraction: row.PositionFraction, Source: domain.PositionSource(row.PositionSource), DeviceName: row.PositionDeviceName, RecordedAt: row.PositionRecordedAt}
-	if row.PositionPage.Valid && row.PositionPageCount.Valid {
-		position.Place = &domain.PagePlace{Page: int(row.PositionPage.Int32), Count: int(row.PositionPageCount.Int32)}
-	}
 	book.ReadingPosition = &position
 }
 

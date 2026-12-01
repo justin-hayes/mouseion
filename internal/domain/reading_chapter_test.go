@@ -79,7 +79,6 @@ func TestAnchorChapter(t *testing.T) {
 		{"a navigation or non-linear spine item has no unit", deviceReport("/body/DocFragment[2]"), text, ChapterAnchor{}, ErrChapterOutsideText},
 		{"an empty spine item has no unit", deviceReport("/body/DocFragment[4]"), text, ChapterAnchor{}, ErrChapterOutsideText},
 		{"a fragment past the spine", deviceReport("/body/DocFragment[9]"), text, ChapterAnchor{}, ErrChapterOutsideText},
-		{"a manual report", ChapterReport{Source: PositionSourceManual}, text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
 		{"a statistics-shaped report with no location", ChapterReport{Source: PositionSource("statistics"), Digest: chapterDigest}, text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
 		{"a device report with no location", deviceReport(""), text, ChapterAnchor{}, ErrChapterNoDeviceLocation},
 		{"a page-number progress", deviceReport("120"), text, ChapterAnchor{}, ErrChapterNotAnXPointer},
