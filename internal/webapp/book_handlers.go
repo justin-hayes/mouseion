@@ -106,23 +106,47 @@ func (h *Handler) bookAnalysisExport(w http.ResponseWriter, r *http.Request) {
 	header.Set("Content-Type", "text/plain; charset=utf-8")
 	header.Set("Content-Disposition", analysisDownloadDisposition(myBookDisplayTitle(detail)))
 	header.Set("Cache-Control", "private, no-cache")
-	out := conllu.NewWriter(w)
+	body := &startedWriter{ResponseWriter: w}
+	out := conllu.NewWriter(body)
 	err := h.services.Store.AnalysisExport.ExportBookAnalysis(r.Context(), u.ID, detail.Book.ID, out)
 	if err == nil {
 		err = out.Close()
 	}
-	if errors.Is(err, domain.ErrNotFound) {
-		// The analysis was withdrawn after the offer check, before a byte went out.
-		header.Del("Content-Disposition")
-		http.NotFound(w, r)
+	if err == nil {
 		return
 	}
-	if err != nil {
+	if body.started {
 		// The status is already sent. Aborting the response leaves the client a
 		// failed download instead of a complete-looking truncated file.
 		log.Printf("mouseion: export analysis of book %s: %v", detail.Book.ID, err)
 		panic(http.ErrAbortHandler)
 	}
+	// Nothing has gone out, so the learner gets a plain error, never a file.
+	header.Del("Content-Disposition")
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		// The analysis was withdrawn after the offer check.
+		http.NotFound(w, r)
+	case errors.Is(err, domain.ErrAnalysisExportEmpty):
+		http.Error(w, "This Book's analysis has no words to export. Open the Book's Analysis section and update or retry the analysis, then download again.", http.StatusConflict)
+	default:
+		log.Printf("mouseion: export analysis of book %s: %v", detail.Book.ID, err)
+		http.Error(w, "The analysis could not be exported and nothing was downloaded. Try again; if it keeps failing, retry the Book's analysis.", http.StatusInternalServerError)
+	}
+}
+
+// startedWriter records whether any byte of the response body has gone out,
+// which decides between an error response and aborting the download.
+type startedWriter struct {
+	http.ResponseWriter
+	started bool
+}
+
+func (s *startedWriter) Write(p []byte) (int, error) {
+	if len(p) > 0 {
+		s.started = true
+	}
+	return s.ResponseWriter.Write(p)
 }
 
 // analysisExportOffered reports whether the Book has a published analysis to

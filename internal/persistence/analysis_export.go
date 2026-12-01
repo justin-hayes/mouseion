@@ -14,7 +14,9 @@ import (
 )
 
 // exportTokensQuery reads every printed token of one run with its sentence, in
-// Reading unit, sentence and token order. It is a plain pgx query because the
+// unit, sentence and token order. The join leaves out a sentence with no
+// printed tokens: it has no word line, so a block for it would not be valid
+// CoNLL-U. It is a plain pgx query because the
 // export streams rows rather than holding the Book's whole analysis in memory.
 const exportTokensQuery = /* #nosec G101 -- SQL text, not a credential */ `
 SELECT s.unit_id, s.sentence_ordinal, s.sentence_text, s.start_offset, s.end_offset,
@@ -32,10 +34,11 @@ WHERE s.owner_id = $1 AND s.corpus_id = $2 AND s.analysis_run_id = $3
 ORDER BY s.sentence_ordinal, t.token_ordinal`
 
 // ExportBookAnalysis streams the owner's Book's published analysis to the
-// sink: the header, then each sentence with its printed tokens in Reading
+// sink: the header, then each sentence with its printed tokens in readable
 // unit, sentence and token order, each with the learner's Lemma correction or
-// Occurrence exclusion of that occurrence in this run. It returns domain.ErrNotFound, before the
-// sink has seen anything, when the Book has no published analysis.
+// Occurrence exclusion of that occurrence in this run. Before the sink has
+// seen anything it returns domain.ErrNotFound when the Book has no published
+// analysis, and domain.ErrAnalysisExportEmpty when the analysis has no tokens.
 func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID string, sink domain.AnalysisExportSink) error {
 	header, err := sqlcgen.New(s.pool).GetPublishedAnalysisExportHeader(ctx, sqlcgen.GetPublishedAnalysisExportHeaderParams{Owner: owner, Book: bookID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -43,6 +46,12 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	}
 	if err != nil {
 		return fmt.Errorf("read published analysis header: %w", err)
+	}
+	// The unprinted nodes are read before the token cursor opens: a second query
+	// while the cursor holds its connection could exhaust the pool.
+	nodes, err := s.exportUnprintedNodes(ctx, owner, header.AnalysisRunID)
+	if err != nil {
+		return err
 	}
 	rows, err := s.pool.Query(ctx, exportTokensQuery, owner, header.CorpusID, header.AnalysisRunID, bookID)
 	if err != nil {
@@ -54,10 +63,6 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 		ConfigIdentity: header.ConfigIdentity, NormalizationProfile: header.NormalizationProfile,
 		NormalizationVersion: header.NormalizationVersion, SyntaxState: header.SyntaxState,
 	}); err != nil {
-		return err
-	}
-	nodes, err := s.exportUnprintedNodes(ctx, owner, header.AnalysisRunID)
-	if err != nil {
 		return err
 	}
 	group := sentenceGroup{nodes: nodes}
@@ -73,7 +78,13 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("read published analysis: %w", err)
 	}
-	return group.flush(sink)
+	if err := group.flush(sink); err != nil {
+		return err
+	}
+	if group.written == 0 {
+		return domain.ErrAnalysisExportEmpty
+	}
+	return nil
 }
 
 // scanExportRow reads one joined sentence and token row.
@@ -138,6 +149,7 @@ func sourceIDBefore(a, b string) bool {
 type sentenceGroup struct {
 	current domain.AnalysisExportSentence
 	open    bool
+	written int
 	nodes   map[int64][]domain.AnalysisExportNode
 }
 
@@ -158,5 +170,6 @@ func (g *sentenceGroup) flush(sink domain.AnalysisExportSink) error {
 		return nil
 	}
 	g.open = false
+	g.written++
 	return sink.Sentence(g.current)
 }
