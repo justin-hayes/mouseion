@@ -40,5 +40,19 @@ SELECT m.sentence_ordinal,
    AND m.sentence_ordinal = ANY(sqlc.arg('sentence_ordinals')::bigint[])
  ORDER BY m.sentence_ordinal, m.first_word_ordinal;
 
+-- name: ListCorpusNamedEntities :many
+-- The Named entities of the requested sentences, for the same analysis run
+-- ListCorpusSentences reads, in word order. Representative sentence selection
+-- rejects a target inside one (ADR 0148).
+SELECT n.sentence_ordinal,
+       n.first_word_ordinal,
+       n.last_word_ordinal,
+       n.type
+  FROM corpus_named_entities n
+ WHERE n.owner_id = sqlc.arg('owner')
+   AND n.corpus_id = sqlc.arg('corpus')
+   AND n.sentence_ordinal = ANY(sqlc.arg('sentence_ordinals')::bigint[])
+ ORDER BY n.sentence_ordinal, n.first_word_ordinal;
+
 -- Card export and generated-vocabulary persistence queries.
 

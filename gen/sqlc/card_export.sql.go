@@ -68,6 +68,59 @@ func (q *Queries) ListCorpusMultiwordTokens(ctx context.Context, arg ListCorpusM
 	return items, nil
 }
 
+const listCorpusNamedEntities = `-- name: ListCorpusNamedEntities :many
+SELECT n.sentence_ordinal,
+       n.first_word_ordinal,
+       n.last_word_ordinal,
+       n.type
+  FROM corpus_named_entities n
+ WHERE n.owner_id = $1
+   AND n.corpus_id = $2
+   AND n.sentence_ordinal = ANY($3::bigint[])
+ ORDER BY n.sentence_ordinal, n.first_word_ordinal
+`
+
+type ListCorpusNamedEntitiesParams struct {
+	Owner            string
+	Corpus           string
+	SentenceOrdinals []int64
+}
+
+type ListCorpusNamedEntitiesRow struct {
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	Type             string
+}
+
+// The Named entities of the requested sentences, for the same analysis run
+// ListCorpusSentences reads, in word order. Representative sentence selection
+// rejects a target inside one (ADR 0148).
+func (q *Queries) ListCorpusNamedEntities(ctx context.Context, arg ListCorpusNamedEntitiesParams) ([]ListCorpusNamedEntitiesRow, error) {
+	rows, err := q.db.Query(ctx, listCorpusNamedEntities, arg.Owner, arg.Corpus, arg.SentenceOrdinals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCorpusNamedEntitiesRow{}
+	for rows.Next() {
+		var i ListCorpusNamedEntitiesRow
+		if err := rows.Scan(
+			&i.SentenceOrdinal,
+			&i.FirstWordOrdinal,
+			&i.LastWordOrdinal,
+			&i.Type,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCorpusSentences = `-- name: ListCorpusSentences :many
 SELECT s.sentence_ordinal,
        s.sentence_text,

@@ -389,6 +389,9 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		if !ok || effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator {
 			continue
 		}
+		if insideNamedEntity(sentence.Entities, occurrence.TokenOrdinal) {
+			continue
+		}
 		quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.SentenceText, occurrence.Surface, occurrence.BookStartOffset, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens)
 		if !quality.Accepted {
 			continue
@@ -400,6 +403,20 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		choices = append(choices, sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom})
 	}
 	return choices, nil
+}
+
+// insideNamedEntity reports whether the word at ordinal lies inside any Named
+// entity of the sentence, whatever its type. Such a word is never a
+// representative sentence's target, so a card never bolds part of a name (ADR
+// 0148 decision 5). A run without entities has no spans and no word is inside
+// one.
+func insideNamedEntity(entities []analyzer.NamedEntity, ordinal int64) bool {
+	for _, entity := range entities {
+		if ordinal >= int64(entity.FirstWord) && ordinal <= int64(entity.LastWord) {
+			return true
+		}
+	}
+	return false
 }
 
 // loadScoredSentences reads the sentences of the occurrences being scored by

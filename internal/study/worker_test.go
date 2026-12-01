@@ -39,6 +39,8 @@ type fakeStore struct {
 	tokens         map[int64][]analyzer.Token
 	// multiwords are the Multiword tokens of each sentence.
 	multiwords map[int64][]analyzer.MultiwordToken
+	// entities are the Named entities of each sentence.
+	entities map[int64][]analyzer.NamedEntity
 	// citations are the cited sections every sentence touches.
 	citations []string
 	retired   []domain.StudyOccurrenceRef
@@ -103,7 +105,7 @@ func (s *fakeStore) ListVocabularyConcordance(_ context.Context, _, _ string, lo
 func (s *fakeStore) ListCorpusSentences(_ context.Context, _, _ string, ordinals []int64) (map[int64]analyzer.Sentence, error) {
 	result := map[int64]analyzer.Sentence{}
 	for _, ordinal := range ordinals {
-		result[ordinal] = analyzer.Sentence{Tokens: s.tokens[ordinal], Citations: s.citations, MultiwordTokens: s.multiwords[ordinal]}
+		result[ordinal] = analyzer.Sentence{Tokens: s.tokens[ordinal], Citations: s.citations, MultiwordTokens: s.multiwords[ordinal], Entities: s.entities[ordinal]}
 	}
 	return result, nil
 }
