@@ -83,7 +83,7 @@ func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
 	t.Run("the run records the AGDT Native tag scheme and each token its postag", func(t *testing.T) {
 		var scheme string
 		require.NoError(t, pool.QueryRow(ctx, `SELECT COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE owner_id=$1 AND id=$2`, learner.ID, runID).Scan(&scheme))
-		assert.Equal(t, ancientgreek.NativeTagSchemeAGDT, scheme)
+		require.Equal(t, ancientgreek.NativeTagSchemeAGDT, scheme)
 
 		rows, err := pool.Query(ctx, `SELECT surface, COALESCE(native_tag, '') FROM corpus_tokens
 			WHERE analysis_run_id=$1 AND sentence_ordinal=0 ORDER BY token_ordinal`, runID)
@@ -96,7 +96,7 @@ func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
 			tags = append(tags, surface+"="+tag)
 		}
 		require.NoError(t, rows.Err())
-		assert.Equal(t, []string{"Κῦρος=n-s---mn-", "ἄνδρας=n-p---ma-", ";=u--------"}, tags)
+		require.Equal(t, []string{"Κῦρος=n-s---mn-", "ἄνδρας=n-p---ma-", ";=u--------"}, tags)
 	})
 
 	t.Run("Sentence study shows the AGDT postag with its tagset name", func(t *testing.T) {
@@ -111,7 +111,7 @@ func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
 		response := perform(t, h, http.MethodGet, "/grc/corpus/concordance/sentence?"+query.Encode(), nil, cookies)
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		_, alternative, _ := strings.Cut(response.Body.String(), `id="sentence-study-text-alternative"`)
-		assert.Contains(t, alternative, `<code>PROPN</code><span class="sentence-study-native-tag"> · n-s---mn- (agdt)</span>`, "the AGDT postag and its tagset name sit beside UPOS")
+		require.Contains(t, alternative, `<code>PROPN</code><span class="metadata"> · n-s---mn- (AGDT)</span>`, "the AGDT postag and its tagset name sit beside UPOS")
 	})
 
 	t.Run("Native tags add no vocabulary identity", func(t *testing.T) {
@@ -210,26 +210,39 @@ func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
 	})
 }
 
-// legacyGreekWriter publishes the run the interpretation before native syntax
-// (oga-agdt-upos/5, syntax absent) wrote: the placeholder relation, every token
-// its own head, no unprinted nodes and the earlier identity. Once legacy is
-// false it passes requests through unchanged.
+// legacyGreekWriter publishes the run an earlier interpretation version wrote,
+// then passes requests through. A run before the Native tag carried no scheme
+// and no token tag. Without nativeSyntax it also writes the hook before native
+// syntax (oga-agdt-upos/5): the placeholder relation, every token its own head,
+// no unprinted nodes and the earlier identity. With nativeSyntax it keeps the
+// source's own syntax (oga-agdt-syntax/1).
 type legacyGreekWriter struct {
 	next   ancientgreek.ImportWriter
 	legacy atomic.Bool
+	// nativeSyntax keeps the native AGDT syntax; the zero value writes the
+	// absent state oga-agdt-upos/5 used.
+	nativeSyntax bool
 }
 
 func (w *legacyGreekWriter) WriteImportedAnalysis(ctx context.Context, request ancientgreek.ImportWriteRequest) (ancientgreek.ImportWriteResult, error) {
 	if w.legacy.Load() {
-		request.SyntaxState = ancientgreek.SyntaxStateAbsent
-		request.AnalyzerVersion = strings.Replace(request.AnalyzerVersion, "oga-agdt-feats/2", "oga-agdt-feats/1", 1)
-		request.ConfigIdentity = ancientgreek.ImportConfigIdentity(request.Definition, ancientgreek.SyntaxStateAbsent)
+		request.NativeTagScheme = ""
+		if !w.nativeSyntax {
+			request.SyntaxState = ancientgreek.SyntaxStateAbsent
+			request.AnalyzerVersion = strings.Replace(request.AnalyzerVersion, "oga-agdt-feats/2", "oga-agdt-feats/1", 1)
+			request.ConfigIdentity = ancientgreek.ImportConfigIdentity(request.Definition, ancientgreek.SyntaxStateAbsent)
+		}
 		sentences := make([]analyzer.Sentence, len(request.Result.Sentences))
 		for i, sentence := range request.Result.Sentences {
-			sentence.UnprintedNodes = nil
 			sentence.Tokens = append([]analyzer.Token(nil), sentence.Tokens...)
 			for j := range sentence.Tokens {
-				sentence.Tokens[j].Dependency, sentence.Tokens[j].Head, sentence.Tokens[j].HeadUnprintedNode = "dep", 0, ""
+				sentence.Tokens[j].NativeTag = ""
+			}
+			if !w.nativeSyntax {
+				sentence.UnprintedNodes = nil
+				for j := range sentence.Tokens {
+					sentence.Tokens[j].Dependency, sentence.Tokens[j].Head, sentence.Tokens[j].HeadUnprintedNode = "dep", 0, ""
+				}
 			}
 			sentences[i] = sentence
 		}
@@ -333,4 +346,58 @@ func TestClassicalBookPreparedBeforeNativeSyntaxIsOfferedTheNewAnalysis(t *testi
 	t.Run("the offer clears once the new analysis is published", func(t *testing.T) {
 		assert.NotContains(t, readingGet(t, h, "/reading", cookies), "A newer analysis is available")
 	})
+}
+
+// TestClassicalBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis proves the
+// migration path from a real oga-agdt-syntax/1 run: a Book prepared under that
+// version keeps the source's syntax but records no Native tag scheme and no
+// token tag, and once the catalog moves to oga-agdt-syntax/2 it is offered "A
+// newer analysis is available" like any other version raise.
+func TestClassicalBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing.T) {
+	legacy := &legacyGreekWriter{nativeSyntax: true}
+	legacy.legacy.Store(true)
+	ctx, store, pool, h, service, client, _, fixture := preparationHarnessForSource(t, preparationSource{
+		file: "oga-src-book1.conllu", firstStart: "1.1.1", firstEnd: "1.1.2", firstWords: 4, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
+		interpretation: "oga-agdt-syntax/1",
+		wrapWriter:     func(next ancientgreek.ImportWriter) ancientgreek.ImportWriter { legacy.next = next; return legacy },
+	}, nil)
+	learner := createAccount(t, ctx, store, "native-tag-update", "learner-password")
+	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
+	addClassicalTestUnits(t, h, cookies, csrf, "synthetic-work-1", "synthetic-work-2")
+	require.NoError(t, client.Start(ctx))
+	testutil.StopOnCleanup(t, "native tag update client", client.Stop)
+	waitForPreparedBooks(t, pool, learner.ID, 2)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
+	h.services.AnalysisUpdates = service
+	legacy.legacy.Store(false)
+
+	owned := booksByReadingUnit(t, store, learner.ID)
+	firstID, secondID := owned[fixture.unitOneKey], owned[fixture.unitTwoKey]
+	require.NotEmpty(t, firstID)
+	require.NotEmpty(t, secondID)
+	oldRun := preparedRunID(t, pool, learner.ID, firstID)
+
+	var oldVersion, oldScheme string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT analyzer_version, COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE id=$1`, oldRun).Scan(&oldVersion, &oldScheme))
+	require.True(t, strings.HasPrefix(oldVersion, "oga-agdt-syntax/1+"), oldVersion)
+	require.Empty(t, oldScheme, "a run before the Native tag records no scheme")
+	require.Zero(t, countRows(t, pool, `SELECT count(*) FROM corpus_tokens WHERE analysis_run_id=$1 AND native_tag IS NOT NULL`, oldRun), "a run before the Native tag stores no token tag")
+	require.Positive(t, countRows(t, pool, `SELECT count(*) FROM corpus_unprinted_syntax_nodes WHERE analysis_run_id=$1`, oldRun), "the earlier version kept the source's syntax")
+	require.NotContains(t, readingGet(t, h, "/reading", cookies), "A newer analysis is available", "a prepared Book starts current")
+
+	bumpInterpretation(t, pool, ancientgreek.InterpretationVersionNativeAGDT, fixture.unitOneKey, fixture.unitTwoKey)
+
+	harness := workUpdateHarness{
+		ctx: ctx, store: store, pool: pool, h: h, updates: service,
+		learnerID: learner.ID, cookies: cookies, csrf: csrf, fixture: fixture,
+		firstID: firstID, secondID: secondID,
+	}
+	require.Contains(t, readingGet(t, h, "/reading", cookies), "A newer analysis is available", "every Greek Book is offered the new version")
+	for _, id := range []string{firstID, secondID} {
+		book := harness.book(t, id)
+		candidate, ok := analysisUpdateCandidatesFor(t, harness, book)[book.Acquired.Source.ID]
+		require.True(t, ok, "the Book has an offer")
+		require.Equal(t, ancientgreek.InterpretationVersionNativeAGDT, candidate.Target.AnalyzerVersion)
+		require.Equal(t, preparedRunID(t, pool, learner.ID, id), candidate.PublishedRunID)
+	}
 }

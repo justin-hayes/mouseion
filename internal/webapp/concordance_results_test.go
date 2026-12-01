@@ -651,9 +651,9 @@ func TestSentenceStudyThroughFallsBackToTheTarget(t *testing.T) {
 }
 
 // TestSentenceStudyNativeTagSitsQuietlyBesideUPOS holds the Native tag
-// presentation: the raw analyzer tag and the run's tagset name follow the UPOS
-// code in the complete text alternative, and a run without a scheme shows
-// neither.
+// presentation: the raw analyzer tag and the run's tagset name in capitals
+// follow the UPOS code in the complete text alternative, and a run without a
+// scheme shows neither.
 func TestSentenceStudyNativeTagSitsQuietlyBesideUPOS(t *testing.T) {
 	tagged := domain.SentenceStudy{
 		BookTitle: "Buch", SentenceText: "Der Hund schläft.", UnitText: "Der Hund schläft.",
@@ -664,15 +664,25 @@ func TestSentenceStudyNativeTagSitsQuietlyBesideUPOS(t *testing.T) {
 			{Surface: "Hund", RawLemma: "hund", EffectiveLemma: "hund", UPOS: "NOUN", NativeTag: "NN", Dependency: "nsubj", HeadOrdinal: 2, HeadSurface: "schläft", Ordinal: 1, StartOffset: 4, EndOffset: 8},
 		},
 	}
-	body := renderSentenceStudy(t, tagged)
-	assert.Contains(t, body, `<code>DET</code><span class="sentence-study-native-tag"> · ART (stts)</span>, analyzer lemma <code>der</code>`)
-	assert.Contains(t, body, `<code>NOUN</code><span class="sentence-study-native-tag"> · NN (stts)</span>`)
 
-	tagged.NativeTagScheme = ""
-	body = renderSentenceStudy(t, tagged)
-	assert.NotContains(t, body, "sentence-study-native-tag", "a run without a scheme shows no Native tag")
-	assert.Contains(t, body, `<code>DET</code>, analyzer lemma <code>der</code>`, "the evidence line keeps its wording without a scheme")
-	assert.Equal(t, "NN (stts)", sentenceStudyNativeTag("stts", "NN"))
-	assert.Empty(t, sentenceStudyNativeTag("", "NN"))
-	assert.Empty(t, sentenceStudyNativeTag("stts", ""))
+	t.Run("shows the tag and the tagset name in capitals", func(t *testing.T) {
+		body := renderSentenceStudy(t, tagged)
+		require.Contains(t, body, `<code>DET</code><span class="metadata"> · ART (STTS)</span>, analyzer lemma <code>der</code>`)
+		require.Contains(t, body, `<code>NOUN</code><span class="metadata"> · NN (STTS)</span>`)
+	})
+
+	t.Run("shows neither without a scheme", func(t *testing.T) {
+		untagged := tagged
+		untagged.NativeTagScheme = ""
+		body := renderSentenceStudy(t, untagged)
+		require.NotContains(t, body, "(STTS)", "a run without a scheme shows no Native tag")
+		require.NotContains(t, body, `<span class="metadata"> · `, "a run without a scheme adds no metadata span")
+		require.Contains(t, body, `<code>DET</code>, analyzer lemma <code>der</code>`, "the evidence line keeps its wording without a scheme")
+	})
+
+	t.Run("formats only a tag with its scheme", func(t *testing.T) {
+		require.Equal(t, "NN (STTS)", sentenceStudyNativeTag("stts", "NN"))
+		require.Empty(t, sentenceStudyNativeTag("", "NN"))
+		require.Empty(t, sentenceStudyNativeTag("stts", ""))
+	})
 }

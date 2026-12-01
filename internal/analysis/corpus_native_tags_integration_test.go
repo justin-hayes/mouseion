@@ -46,7 +46,7 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	}
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{
-			SchemaVersion: "1.2.0", Language: req.Language,
+			SchemaVersion: "1.2.0", Language: req.Language, NativeTagScheme: "stts",
 			Sentences: []analyzer.Sentence{{
 				Text: text, Location: at(0, 17),
 				Tokens: []analyzer.Token{
@@ -74,36 +74,42 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, rivertype.JobStateCompleted, status.State, "%+v", status)
 
-	var scheme string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID).Scan(&scheme))
-	assert.Equal(t, "stts", scheme, "the run records the tagset the capability declared")
+	t.Run("the run records the tagset the corpus declared", func(t *testing.T) {
+		var scheme string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID).Scan(&scheme))
+		require.Equal(t, "stts", scheme, "the run records the tagset the analyzed corpus declared")
+	})
 
-	rows, err := pool.Query(ctx, `SELECT surface, COALESCE(native_tag, '') FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2 ORDER BY token_ordinal`, owner.ID, handle.RunID)
-	require.NoError(t, err)
-	defer rows.Close()
-	var got []string
-	for rows.Next() {
-		var surface, nativeTag string
-		require.NoError(t, rows.Scan(&surface, &nativeTag))
-		got = append(got, surface+"="+nativeTag)
-	}
-	require.NoError(t, rows.Err())
-	assert.Equal(t, []string{"Der=ART", "Hund=NN", "schläft=VVFIN", ".="}, got, "an empty Native tag stores NULL, read back as empty")
-
-	assert.Eventually(t, func() bool {
-		rows, err := pool.Query(ctx, `SELECT canonical_lemma || '=' || occurrence_count FROM vocabulary_browse_counts WHERE owner_id=$1 AND book_id=$2 ORDER BY canonical_lemma`, owner.ID, book.ID)
-		if err != nil {
-			return false
-		}
+	t.Run("each word stores its Native tag, and NULL for none", func(t *testing.T) {
+		rows, err := pool.Query(ctx, `SELECT surface, COALESCE(native_tag, '') FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2 ORDER BY token_ordinal`, owner.ID, handle.RunID)
+		require.NoError(t, err)
 		defer rows.Close()
-		var counts []string
+		var got []string
 		for rows.Next() {
-			var count string
-			if err := rows.Scan(&count); err != nil {
+			var surface, nativeTag string
+			require.NoError(t, rows.Scan(&surface, &nativeTag))
+			got = append(got, surface+"="+nativeTag)
+		}
+		require.NoError(t, rows.Err())
+		require.Equal(t, []string{"Der=ART", "Hund=NN", "schläft=VVFIN", ".="}, got, "an empty Native tag stores NULL, read back as empty")
+	})
+
+	t.Run("Native tags add no vocabulary", func(t *testing.T) {
+		require.Eventually(t, func() bool {
+			rows, err := pool.Query(ctx, `SELECT canonical_lemma || '=' || occurrence_count FROM vocabulary_browse_counts WHERE owner_id=$1 AND book_id=$2 ORDER BY canonical_lemma`, owner.ID, book.ID)
+			if err != nil {
 				return false
 			}
-			counts = append(counts, count)
-		}
-		return rows.Err() == nil && assert.ObjectsAreEqual([]string{"hund=1", "schlafen=1"}, counts)
-	}, 10*time.Second, 25*time.Millisecond, "Native tags add no vocabulary")
+			defer rows.Close()
+			var counts []string
+			for rows.Next() {
+				var count string
+				if err := rows.Scan(&count); err != nil {
+					return false
+				}
+				counts = append(counts, count)
+			}
+			return rows.Err() == nil && assert.ObjectsAreEqual([]string{"hund=1", "schlafen=1"}, counts)
+		}, 10*time.Second, 25*time.Millisecond, "Native tags add no vocabulary")
+	})
 }

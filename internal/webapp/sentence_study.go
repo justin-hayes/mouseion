@@ -501,14 +501,14 @@ func sentenceStudySpansOverlap(a, b domain.SentenceStudyToken) bool {
 }
 
 // sentenceStudyNativeTag is the quiet secondary detail shown beside UPOS: the
-// analyzer's Native tag with the run's tagset name, so a learner can look it up.
-// It is empty when the run recorded no scheme or the token carries no tag, so a
-// run without a tagset shows nothing.
+// analyzer's Native tag with the run's tagset name in capitals, so a learner
+// can look it up. It is empty when the run recorded no scheme or the token
+// carries no tag, so a run without a tagset shows nothing.
 func sentenceStudyNativeTag(scheme, tag string) string {
 	if scheme == "" || tag == "" {
 		return ""
 	}
-	return tag + " (" + scheme + ")"
+	return tag + " (" + strings.ToUpper(scheme) + ")"
 }
 
 // sentenceStudyImportedRun reports whether the analysis run was imported from a

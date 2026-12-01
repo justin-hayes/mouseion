@@ -553,12 +553,12 @@ Status: **Shipped.** [Vocabulary browse and Concordance](../features/vocabulary-
 owns behavior; this is the one presentation variant of the text alternative's
 UPOS evidence.
 
-A word whose analysis run records a Native tag scheme (*stts* for German) shows
-the raw analyzer tag and the tagset name beside the UPOS code, as quiet muted
-metadata: `DET · ART (stts)`. It is secondary detail and never competes with
-UPOS or morphology; the tag is shown verbatim and not decoded. A run that
-records no scheme, or a word with no tag, shows neither. Check 375px and 1200px,
-both themes and enlarged text.
+A word whose analysis run records a Native tag scheme (*STTS* for German) shows
+the raw analyzer tag and the tagset name in capitals beside the UPOS code in the
+existing metadata role: `DET · ART (STTS)`. It is secondary detail and never
+competes with UPOS or morphology; the tag is shown verbatim and not decoded. A
+run that records no scheme, or a word with no tag, shows neither. Check 375px
+and 1200px, both themes and enlarged text.
 
 ### Content hierarchy
 

@@ -442,6 +442,7 @@ class Producer:
             normalization_profile=normalized_corpus_pb2.NormalizationProfile(
                 name=profile_name, version=profile_version
             ),
+            native_tag_scheme=self.native_tag_scheme(language),
         )
 
     def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:

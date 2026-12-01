@@ -227,15 +227,10 @@ func existingImportedRun(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportW
 
 // insertImportedRun records the completed run.
 func insertImportedRun(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, sourceID, revisionID, snapshotID string) (string, error) {
-	// A run that records no Native tag scheme stores NULL, not ''.
-	var nativeTagScheme any
-	if in.NativeTagScheme != "" {
-		nativeTagScheme = in.NativeTagScheme
-	}
 	var runID string
 	err := tx.QueryRow(ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,attempt_count,syntax_state,native_tag_scheme)
 		VALUES($1,$2,$3,$4,$5,$6,$7,'completed',1,$8,$9) RETURNING id::text`,
-		in.OwnerID, sourceID, revisionID, snapshotID, in.AnalyzerName, in.AnalyzerVersion, in.ConfigIdentity, string(in.SyntaxState), nativeTagScheme).Scan(&runID)
+		in.OwnerID, sourceID, revisionID, snapshotID, in.AnalyzerName, in.AnalyzerVersion, in.ConfigIdentity, string(in.SyntaxState), nullText(in.NativeTagScheme)).Scan(&runID)
 	if err != nil {
 		return "", fmt.Errorf("insert imported analysis run: %w", err)
 	}

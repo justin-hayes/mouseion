@@ -14,7 +14,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/riverqueue/river/rivertype"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,8 +30,10 @@ type nativeTagBook struct {
 }
 
 // analyzeNativeTagBook runs a fake analyzer's "Der Hund schläft." through
-// analysis persistence. Every word carries an STTS tag; scheme is what the
-// capability provider declares, so an empty scheme is a run with no tagset.
+// analysis persistence. Every word carries an STTS tag; scheme is the tagset
+// the analyzed corpus declares. The capability provider always reports stts,
+// so a corpus that declares no scheme also proves the run's scheme comes from
+// the corpus it analysed, not the service's current capabilities.
 func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) nativeTagBook {
 	t.Helper()
 	ctx := t.Context()
@@ -57,7 +58,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 		return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, NativeTag: nativeTag, Location: at(start, end)}
 	}
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{{
+		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, NativeTagScheme: scheme, Sentences: []analyzer.Sentence{{
 			Text: nativeTagText, Location: at(0, uint64(len([]rune(nativeTagText)))),
 			Tokens: []analyzer.Token{
 				word("Der", "der", "DET", "ART", "det", 1, 0, 3),
@@ -70,7 +71,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "9"}}, nil
 	}}
 	provider := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
-		Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true, NativeTagScheme: scheme,
+		Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true, NativeTagScheme: "stts",
 	}}}}
 	pool := s.store.Pool()
 	client, err := analysis.NewClient(pool, fake, provider)
@@ -93,33 +94,43 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 }
 
 // TestAnalyzedNativeTagShowsInSentenceStudy runs a tagged German analysis
-// through persistence and requests Sentence study over HTTP: a run whose
-// capability names a tagset shows the tag and its name beside UPOS, and a run
-// with no scheme shows neither.
+// through persistence and requests Sentence study over HTTP: a corpus that
+// declares a tagset shows the tag and its name beside UPOS, and a corpus with
+// no scheme shows neither even though the capability provider reports one.
 func TestAnalyzedNativeTagShowsInSentenceStudy(t *testing.T) {
 	s := newLookupsSetup(t)
 
 	schemed := analyzeNativeTagBook(t, s, "native-stts", "stts")
-	body := sentenceStudyBody(t, s, schemed)
-	assert.Contains(t, body, `<code>NOUN</code><span class="sentence-study-native-tag"> · NN (stts)</span>`, "the tag and its tagset name sit beside UPOS")
-	assert.Contains(t, body, `<code>DET</code><span class="sentence-study-native-tag"> · ART (stts)</span>`)
-
 	unschemed := analyzeNativeTagBook(t, s, "native-none", "")
-	body = sentenceStudyBody(t, s, unschemed)
-	assert.NotContains(t, body, "sentence-study-native-tag", "a run without a scheme shows no Native tag")
-	assert.NotContains(t, body, "(stts)")
 
-	var scheme string
-	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE owner_id=$1 AND id=$2`, s.alice.ID, unschemed.runID).Scan(&scheme))
-	assert.Empty(t, scheme, "a language with no scheme records none")
+	t.Run("shows the tag and its tagset name beside UPOS", func(t *testing.T) {
+		body := sentenceStudyBody(t, s, schemed)
+		require.Contains(t, body, `<code>NOUN</code><span class="metadata"> · NN (STTS)</span>`, "the tag and its tagset name sit beside UPOS")
+		require.Contains(t, body, `<code>DET</code><span class="metadata"> · ART (STTS)</span>`)
+	})
+
+	t.Run("records the scheme the analyzed corpus declared", func(t *testing.T) {
+		var scheme string
+		require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE owner_id=$1 AND id=$2`, s.alice.ID, schemed.runID).Scan(&scheme))
+		require.Equal(t, "stts", scheme)
+	})
+
+	t.Run("shows neither for a corpus with no scheme, even when capabilities report one", func(t *testing.T) {
+		body := sentenceStudyBody(t, s, unschemed)
+		require.NotContains(t, body, "(STTS)", "a run without a scheme shows no Native tag")
+		require.NotContains(t, body, `<span class="metadata"> · `, "a run without a scheme adds no metadata span")
+		var scheme string
+		require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE owner_id=$1 AND id=$2`, s.alice.ID, unschemed.runID).Scan(&scheme))
+		require.Empty(t, scheme, "a corpus that declares no scheme records none")
+	})
 
 	t.Run("Book vocabulary counts do not change", func(t *testing.T) {
 		tokens, lemmas := analyzeCounts(t, s, schemed)
-		assert.Equal(t, int64(4), tokens)
-		assert.Equal(t, []string{"hund=1", "schlafen=1"}, lemmas)
+		require.Equal(t, int64(4), tokens)
+		require.Equal(t, []string{"hund=1", "schlafen=1"}, lemmas)
 		untaggedTokens, untaggedLemmas := analyzeCounts(t, s, unschemed)
-		assert.Equal(t, tokens, untaggedTokens, "a Native tag adds no token")
-		assert.Equal(t, lemmas, untaggedLemmas, "a Native tag adds no vocabulary")
+		require.Equal(t, tokens, untaggedTokens, "a Native tag adds no token")
+		require.Equal(t, lemmas, untaggedLemmas, "a Native tag adds no vocabulary")
 	})
 }
 

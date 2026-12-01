@@ -46,20 +46,22 @@ class AnalyzeRequest(_message.Message):
     def __init__(self, language: _Optional[str] = ..., document_text: _Optional[str] = ..., source_document: _Optional[_Union[SourceDocument, _Mapping]] = ...) -> None: ...
 
 class NormalizedCorpus(_message.Message):
-    __slots__ = ("schema_version", "language", "sentences", "source_documents", "analysis", "normalization_profile")
+    __slots__ = ("schema_version", "language", "sentences", "source_documents", "analysis", "normalization_profile", "native_tag_scheme")
     SCHEMA_VERSION_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_FIELD_NUMBER: _ClassVar[int]
     SENTENCES_FIELD_NUMBER: _ClassVar[int]
     SOURCE_DOCUMENTS_FIELD_NUMBER: _ClassVar[int]
     ANALYSIS_FIELD_NUMBER: _ClassVar[int]
     NORMALIZATION_PROFILE_FIELD_NUMBER: _ClassVar[int]
+    NATIVE_TAG_SCHEME_FIELD_NUMBER: _ClassVar[int]
     schema_version: str
     language: str
     sentences: _containers.RepeatedCompositeFieldContainer[Sentence]
     source_documents: _containers.RepeatedCompositeFieldContainer[SourceDocument]
     analysis: AnalysisProvenance
     normalization_profile: NormalizationProfile
-    def __init__(self, schema_version: _Optional[str] = ..., language: _Optional[str] = ..., sentences: _Optional[_Iterable[_Union[Sentence, _Mapping]]] = ..., source_documents: _Optional[_Iterable[_Union[SourceDocument, _Mapping]]] = ..., analysis: _Optional[_Union[AnalysisProvenance, _Mapping]] = ..., normalization_profile: _Optional[_Union[NormalizationProfile, _Mapping]] = ...) -> None: ...
+    native_tag_scheme: str
+    def __init__(self, schema_version: _Optional[str] = ..., language: _Optional[str] = ..., sentences: _Optional[_Iterable[_Union[Sentence, _Mapping]]] = ..., source_documents: _Optional[_Iterable[_Union[SourceDocument, _Mapping]]] = ..., analysis: _Optional[_Union[AnalysisProvenance, _Mapping]] = ..., normalization_profile: _Optional[_Union[NormalizationProfile, _Mapping]] = ..., native_tag_scheme: _Optional[str] = ...) -> None: ...
 
 class Sentence(_message.Message):
     __slots__ = ("text", "tokens", "location", "unprinted_nodes", "multiword_tokens")

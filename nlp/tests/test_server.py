@@ -108,6 +108,15 @@ def test_french_language_reports_no_native_tag_scheme() -> None:
     assert capability.native_tag_scheme == ""
 
 
+def test_modern_greek_language_reports_the_gdt_native_tag_scheme() -> None:
+    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "el"}, clear=True):
+        servicer = AnalyzerServicer(StubProducer())
+    servicer.warmup("el")
+
+    capability = servicer.GetCapabilities(None, None).languages[0]
+    assert capability.native_tag_scheme == "gdt"
+
+
 def test_unready_language_reports_no_normalization_identity(capsys) -> None:
     class FailingProducer(StubProducer):
         def warmup(self, language):

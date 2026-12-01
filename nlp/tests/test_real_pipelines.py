@@ -12,6 +12,8 @@ import time, so it cannot be patched from inside a test.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
@@ -27,6 +29,27 @@ requires_provisioned_models = pytest.mark.skipif(
         "and export HF_HOME to the Hugging Face cache for Greek-BERT to run"
     ),
 )
+
+
+@contextmanager
+def offline_pipeline(language: str) -> Iterator[Producer]:
+    """Build one real pipeline from the opt-in Stanza resources.
+
+    STANZA_RESOURCES_DIR is read when the pipeline is constructed, so the
+    opt-in path is injected around construction; the process-wide pipeline
+    cache is cleared before and after so a later test never reuses it.
+    """
+    from mouseion_nlp import producer as producer_module
+
+    environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
+    producer_module._stanza_pipeline.cache_clear()
+    try:
+        with patch.dict(os.environ, environment, clear=False):
+            producer = Producer()
+            producer.warmup(language)
+            yield producer
+    finally:
+        producer_module._stanza_pipeline.cache_clear()
 
 
 @pytest.mark.parametrize(
@@ -136,38 +159,22 @@ def test_real_pipeline_records_a_multiword_token(
 
 @requires_provisioned_models
 def test_real_german_pipeline_emits_an_stts_native_tag() -> None:
-    from mouseion_nlp import producer as producer_module
-
-    environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
-    producer_module._stanza_pipeline.cache_clear()
-    try:
-        with patch.dict(os.environ, environment, clear=False):
-            producer = Producer()
-            producer.warmup("de")
-            artifact = producer.analyze("Der Hund schläft.", "de")
-    finally:
-        producer_module._stanza_pipeline.cache_clear()
+    with offline_pipeline("de") as producer:
+        artifact = producer.analyze("Der Hund schläft.", "de")
 
     assert producer.native_tag_scheme("de") == "stts"
+    assert artifact.native_tag_scheme == "stts"
     tags = [token.native_tag for analyzed in artifact.sentences for token in analyzed.tokens]
     assert "ART" in tags, f"the article keeps its STTS tag: {tags}"
 
 
 @requires_provisioned_models
 def test_real_french_pipeline_emits_no_native_tag() -> None:
-    from mouseion_nlp import producer as producer_module
-
-    environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
-    producer_module._stanza_pipeline.cache_clear()
-    try:
-        with patch.dict(os.environ, environment, clear=False):
-            producer = Producer()
-            producer.warmup("fr")
-            artifact = producer.analyze("Le chien dort.", "fr")
-    finally:
-        producer_module._stanza_pipeline.cache_clear()
+    with offline_pipeline("fr") as producer:
+        artifact = producer.analyze("Le chien dort.", "fr")
 
     assert producer.native_tag_scheme("fr") == ""
+    assert artifact.native_tag_scheme == ""
     tags = [token.native_tag for analyzed in artifact.sentences for token in analyzed.tokens]
     assert tags
     assert all(tag == "" for tag in tags)

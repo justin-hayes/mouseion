@@ -40,6 +40,10 @@ type Result struct {
 	SourceDocuments      []SourceDocumentMetadata
 	Analysis             AnalysisProvenance
 	NormalizationProfile NormalizationProfile
+	// NativeTagScheme names the Native tagset the analyzer gave this corpus's
+	// tokens, verbatim (for example stts). It is empty when the corpus carries
+	// no Native tag.
+	NativeTagScheme string
 }
 
 // Sentence is a source-ordered sentence and its source-ordered tokens.
