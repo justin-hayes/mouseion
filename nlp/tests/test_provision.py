@@ -35,6 +35,26 @@ from mouseion_nlp.provision import (
 STANZA_VERSION = "1.15.0"
 
 
+@pytest.fixture(autouse=True)
+def _skip_stanza_artifact_verification(request, monkeypatch) -> None:
+    """Skip real checksum verification unless a test opts in.
+
+    Most provisioning tests use :class:`RecordingDownload`, which cannot
+    materialize the pinned model bytes. Tests that exercise verification take
+    the ``verify_stanza_artifacts`` fixture.
+    """
+    if "verify_stanza_artifacts" in request.fixturenames:
+        return
+    monkeypatch.setattr(
+        provision_module, "verify_artifact_checksums", lambda *_args, **_kwargs: None
+    )
+
+
+@pytest.fixture
+def verify_stanza_artifacts() -> None:
+    """Opt into the real checksum verification in :func:`provision`."""
+
+
 class RecordingDownload:
     """Stand-in for ``stanza.download`` that records each invocation.
 
@@ -84,10 +104,11 @@ def test_empty_directory_provisions_every_configured_language(tmp_path) -> None:
     for language, kwargs in download.calls:
         assert kwargs == {
             "model_dir": str(tmp_path),
-            "processors": "tokenize,mwt,pos,lemma,depparse",
+            "processors": "tokenize,mwt,pos,lemma,depparse,ner",
             "verbose": False,
             "resources_url": STANZA_RESOURCES_URL,
             "model_url": stanza_model_url(language),
+            "package": {"ner": EXPECTED_NER_PACKAGES[language]},
         }
     marker = read_marker(tmp_path)
     assert (marker.stanza_version, marker.languages) == (STANZA_VERSION, ("de", "it"))
@@ -100,20 +121,22 @@ def test_empty_directory_provisions_every_configured_language(tmp_path) -> None:
         "languages": ["de", "it"],
         "model_configs": [
             {
+                "artifact_checksums": EXPECTED_NER_ARTIFACTS["de"],
                 "external_model_dependencies": [],
                 "language": "de",
                 "model_version": None,
-                "package": None,
+                "package": {"ner": "germeval2014"},
                 "pretrain_dependencies": None,
-                "processors": "tokenize,mwt,pos,lemma,depparse",
+                "processors": "tokenize,mwt,pos,lemma,depparse,ner",
             },
             {
+                "artifact_checksums": EXPECTED_NER_ARTIFACTS["it"],
                 "external_model_dependencies": [],
                 "language": "it",
                 "model_version": None,
-                "package": None,
+                "package": {"ner": "fbk"},
                 "pretrain_dependencies": None,
-                "processors": "tokenize,mwt,pos,lemma,depparse",
+                "processors": "tokenize,mwt,pos,lemma,depparse,ner",
             },
         ],
         "stanza_version": STANZA_VERSION,
@@ -194,14 +217,48 @@ def test_german_and_italian_list_multiword_token_expansion_explicitly(
             language,
             {
                 "model_dir": str(tmp_path),
-                "processors": "tokenize,mwt,pos,lemma,depparse",
+                "processors": "tokenize,mwt,pos,lemma,depparse,ner",
                 "verbose": False,
                 "resources_url": STANZA_RESOURCES_URL,
                 "model_url": stanza_model_url(language),
+                "package": {"ner": EXPECTED_NER_PACKAGES[language]},
             },
         )
     ]
     assert "mwt" in read_marker(tmp_path).model_configs[0].processors.split(",")
+
+
+@pytest.mark.parametrize("language", ["de", "it", "fr"])
+def test_marker_lists_the_pinned_named_entity_package(tmp_path, language: str) -> None:
+    provision(tmp_path, [language], stanza_version=STANZA_VERSION, download=RecordingDownload())
+
+    config = read_marker(tmp_path).model_configs[0]
+    assert "ner" in config.processors.split(",")
+    assert config.package["ner"] == EXPECTED_NER_PACKAGES[language]
+    assert config.artifact_checksums is not None
+    assert EXPECTED_NER_ARTIFACTS[language].items() <= config.artifact_checksums.items()
+
+
+@pytest.mark.parametrize("language", ["de", "it", "fr"])
+def test_marker_without_named_entity_recognition_reprovisions(tmp_path, language: str) -> None:
+    old_config = LanguageModelConfig(language=language)
+    original_resolver = model_config_for_language
+
+    def old_resolver(requested: str) -> LanguageModelConfig:
+        return old_config if requested == language else original_resolver(requested)
+
+    with patch("mouseion_nlp.provision.model_config_for_language", old_resolver):
+        provision(tmp_path, [language], stanza_version=STANZA_VERSION, download=RecordingDownload())
+    sentinel = tmp_path / language / "tokenize" / "stale.pt"
+    sentinel.parent.mkdir(parents=True)
+    sentinel.write_text("stale", encoding="utf-8")
+    current = RecordingDownload()
+
+    provision(tmp_path, [language], stanza_version=STANZA_VERSION, download=current)
+
+    assert not sentinel.exists()
+    assert current.languages == [language]
+    assert read_marker(tmp_path).model_configs == (model_config_for_language(language),)
 
 
 @pytest.mark.parametrize("language", ["de", "it"])
@@ -298,6 +355,24 @@ def test_greek_provisions_stanza_package_and_greekbert(tmp_path) -> None:
     assert read_marker(tmp_path).model_configs == (model_config_for_language("el"),)
 
 
+def test_modern_greek_marker_has_no_named_entity_recognition(tmp_path) -> None:
+    provision(
+        tmp_path,
+        ["el"],
+        stanza_version=STANZA_VERSION,
+        download=RecordingDownload(),
+        external=ExternalModels(
+            download=RecordingExternalDownload(), hf_home=tmp_path / "huggingface"
+        ),
+    )
+
+    config = read_marker(tmp_path).model_configs[0]
+    assert "ner" not in config.processors.split(",")
+    assert config.package is not None
+    assert "ner" not in config.package
+    assert config.artifact_checksums is None
+
+
 def test_declared_pretrain_missing_after_download_aborts_without_writing_the_marker(
     tmp_path,
 ) -> None:
@@ -334,7 +409,9 @@ def _provision_with_declared_artifact(
     return config
 
 
-def test_matching_declared_artifact_checksums_succeed_and_are_marked(tmp_path) -> None:
+def test_matching_declared_artifact_checksums_succeed_and_are_marked(
+    tmp_path, verify_stanza_artifacts
+) -> None:
     config = _provision_with_declared_artifact(tmp_path, b"model bytes")
 
     assert read_marker(tmp_path).model_configs == (config,)
@@ -342,7 +419,9 @@ def test_matching_declared_artifact_checksums_succeed_and_are_marked(tmp_path) -
     assert payload["model_configs"][0]["artifact_checksums"] == config.artifact_checksums
 
 
-def test_mismatched_artifact_checksum_aborts_without_writing_the_marker(tmp_path) -> None:
+def test_mismatched_artifact_checksum_aborts_without_writing_the_marker(
+    tmp_path, verify_stanza_artifacts
+) -> None:
     with pytest.raises(ArtifactChecksumMismatchError, match="expected sha256"):
         _provision_with_declared_artifact(
             tmp_path,
@@ -353,7 +432,9 @@ def test_mismatched_artifact_checksum_aborts_without_writing_the_marker(tmp_path
     assert read_marker(tmp_path) is None
 
 
-def test_missing_declared_artifact_aborts_without_writing_the_marker(tmp_path) -> None:
+def test_missing_declared_artifact_aborts_without_writing_the_marker(
+    tmp_path, verify_stanza_artifacts
+) -> None:
     config = LanguageModelConfig(
         language="de",
         artifact_checksums={"de/tokenize/package.pt": sha256_hex(b"model bytes")},
@@ -368,7 +449,9 @@ def test_missing_declared_artifact_aborts_without_writing_the_marker(tmp_path) -
     assert read_marker(tmp_path) is None
 
 
-def test_changed_artifact_checksums_wipe_and_provision_from_scratch(tmp_path) -> None:
+def test_changed_artifact_checksums_wipe_and_provision_from_scratch(
+    tmp_path, verify_stanza_artifacts
+) -> None:
     _provision_with_declared_artifact(tmp_path, b"first bytes")
     sentinel = tmp_path / "de" / "tokenize" / "stale.pt"
     sentinel.write_text("stale", encoding="utf-8")
@@ -392,6 +475,54 @@ def test_changed_artifact_checksums_wipe_and_provision_from_scratch(tmp_path) ->
     assert read_marker(tmp_path).model_configs == (config,)
 
 
+EXPECTED_NER_PACKAGES = {
+    "de": "germeval2014",
+    "it": "fbk",
+    "fr": "wikinergold_charlm",
+}
+# Only the artifacts the NER package adds to a language that did not already
+# provision them. German's newswiki charLMs and Italian's conll17 pretrain and
+# charLMs already belong to the pos/depparse packages.
+EXPECTED_NER_ARTIFACTS = {
+    "de": {
+        "de/ner/germeval2014.pt": (
+            "7c819f5d28c7546a2cb50c49e4ef1cdeb635f6547a2547414eaec5b3d95ff164"
+        ),
+        "de/pretrain/fasttextwiki.pt": (
+            "3a34fb87f384f7b649f8b0864d61dedaf316ba350f3f31a6ca901b3e435c5b05"
+        ),
+    },
+    "it": {
+        "it/ner/fbk.pt": "2b0319452c6b5a62a046552c84581433345ebf2a20f56c9c8c9dc0d9ec6b95d7",
+    },
+    "fr": {
+        "fr/ner/wikinergold_charlm.pt": (
+            "46b5a5dfa920ab057a560067e1a64770a259ff42774c0bc10d278616d7b8cf3e"
+        ),
+    },
+}
+
+
+@pytest.mark.parametrize("language", ["de", "it", "fr"])
+def test_named_entity_languages_pin_the_probed_package_and_checksums(language: str) -> None:
+    config = model_config_for_language(language)
+
+    assert "ner" in config.processors.split(",")
+    assert config.package is not None
+    assert config.package["ner"] == EXPECTED_NER_PACKAGES[language]
+    assert config.artifact_checksums is not None
+    for path, checksum in EXPECTED_NER_ARTIFACTS[language].items():
+        assert config.artifact_checksums[path] == checksum
+
+
+def test_modern_greek_has_no_named_entity_package() -> None:
+    config = model_config_for_language("el")
+
+    assert "ner" not in config.processors.split(",")
+    assert config.package is not None
+    assert "ner" not in config.package
+
+
 EXPECTED_FRENCH_ARTIFACTS = {
     "fr/tokenize/combined_nocharlm.pt": (
         "622a7613d78623cda63e53fc72f84c49b2f64ad959c0f6aeb51355b963eda78f"
@@ -413,16 +544,21 @@ EXPECTED_FRENCH_ARTIFACTS = {
     "fr/backward_charlm/newswiki.pt": (
         "3ae24cade5cdca7d68193196a942a177af81fbc5d3b5ebb4550ff7b89023b09c"
     ),
+    "fr/ner/wikinergold_charlm.pt": (
+        "46b5a5dfa920ab057a560067e1a64770a259ff42774c0bc10d278616d7b8cf3e"
+    ),
 }
 
 
-def test_french_declares_the_eight_pinned_artifact_checksums() -> None:
+def test_french_declares_the_nine_pinned_artifact_checksums() -> None:
     config = model_config_for_language("fr")
 
     assert config.artifact_checksums == EXPECTED_FRENCH_ARTIFACTS
 
 
-def test_french_provisioning_verifies_artifacts_and_records_the_selection(tmp_path) -> None:
+def test_french_provisioning_verifies_artifacts_and_records_the_selection(
+    tmp_path, verify_stanza_artifacts
+) -> None:
     base = model_config_for_language("fr")
     assert base.artifact_checksums is not None
     contents = {path: f"bytes for {path}".encode() for path in base.artifact_checksums}
@@ -451,11 +587,14 @@ def test_french_provisioning_verifies_artifacts_and_records_the_selection(tmp_pa
         "pos": "combined_charlm",
         "lemma": "combined_nocharlm",
         "depparse": "combined_charlm",
+        "ner": "wikinergold_charlm",
     }
     assert marker.model_configs[0].model_version == "stanza-1.15.0-fr-combined"
 
 
-def test_french_artifact_checksum_mismatch_aborts_without_writing_the_marker(tmp_path) -> None:
+def test_french_artifact_checksum_mismatch_aborts_without_writing_the_marker(
+    tmp_path, verify_stanza_artifacts
+) -> None:
     artifact_path = "fr/pos/combined_charlm.pt"
     config = dataclasses.replace(
         model_config_for_language("fr"),
@@ -472,6 +611,36 @@ def test_french_artifact_checksum_mismatch_aborts_without_writing_the_marker(tmp
         pytest.raises(ArtifactChecksumMismatchError, match="expected sha256"),
     ):
         provision(tmp_path, ["fr"], stanza_version=STANZA_VERSION, download=downloading)
+
+    assert read_marker(tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    ("language", "artifact_path"),
+    [
+        ("de", "de/ner/germeval2014.pt"),
+        ("it", "it/ner/fbk.pt"),
+        ("fr", "fr/ner/wikinergold_charlm.pt"),
+    ],
+)
+def test_named_entity_artifact_checksum_mismatch_aborts_without_writing_the_marker(
+    tmp_path, verify_stanza_artifacts, language: str, artifact_path: str
+) -> None:
+    config = dataclasses.replace(
+        model_config_for_language(language),
+        artifact_checksums={artifact_path: sha256_hex(b"pinned bytes")},
+    )
+
+    def downloading(requested: str, **kwargs) -> None:
+        artifact = tmp_path / artifact_path
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_bytes(b"tampered bytes")
+
+    with (
+        patch("mouseion_nlp.provision.model_config_for_language", return_value=config),
+        pytest.raises(ArtifactChecksumMismatchError, match="expected sha256"),
+    ):
+        provision(tmp_path, [language], stanza_version=STANZA_VERSION, download=downloading)
 
     assert read_marker(tmp_path) is None
 

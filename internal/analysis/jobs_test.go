@@ -56,6 +56,13 @@ func TestRequireDependencyParsing(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("named entity recognition does not gate analysis", func(t *testing.T) {
+		withNER := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
+			Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse, analyzer.FeatureNER}, Ready: true,
+		}}}}
+		require.NoError(t, requireDependencyParsing(context.Background(), withNER, "de"))
+	})
+
 	missing := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma"}, Ready: true,
 	}}}}

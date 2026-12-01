@@ -33,7 +33,10 @@ type LanguageCapability struct {
 	NativeTagScheme string
 }
 
-const FeatureDepparse = "depparse"
+const (
+	FeatureDepparse = "depparse"
+	FeatureNER      = "ner"
+)
 
 func (c LanguageCapability) Supports(feature string) bool {
 	return slices.Contains(c.SupportedFeatures, feature)

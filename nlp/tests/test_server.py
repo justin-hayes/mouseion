@@ -86,9 +86,10 @@ def test_grpc_server_reports_language_capabilities() -> None:
             "de-fixture-1",
             True,
         )
-        assert german.supported_features == ["tokenize", "pos", "lemma", "depparse"]
+        assert german.supported_features == ["tokenize", "pos", "lemma", "depparse", "ner"]
         assert (german.normalization_profile, german.normalization_version) == ("de-profile", "7")
         assert german.native_tag_scheme == "stts"
+        assert italian.supported_features == ["tokenize", "pos", "lemma", "depparse", "ner"]
         assert italian.native_tag_scheme == "isdt"
         assert (italian.display_name, italian.model_version, italian.ready) == (
             "Italian",
@@ -131,6 +132,19 @@ def test_unready_language_reports_no_normalization_identity(capsys) -> None:
     assert (capability.normalization_profile, capability.normalization_version) == ("", "")
     assert capability.native_tag_scheme == ""
     assert "model unavailable" in capsys.readouterr().err
+
+
+def test_named_entity_recognition_is_advertised_only_for_german_italian_and_french() -> None:
+    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "de,it,fr,el"}, clear=True):
+        descriptors = configured_languages()
+
+    features = {descriptor.language: descriptor.supported_features for descriptor in descriptors}
+    assert features == {
+        "de": ("tokenize", "pos", "lemma", "depparse", "ner"),
+        "it": ("tokenize", "pos", "lemma", "depparse", "ner"),
+        "fr": ("tokenize", "pos", "lemma", "depparse", "ner"),
+        "el": ("tokenize", "pos", "lemma", "depparse"),
+    }
 
 
 def test_configured_languages_supports_legacy_setting() -> None:
@@ -209,7 +223,7 @@ def test_french_capability_uses_public_features_and_combined_model_version() -> 
         "French",
         "fr-fixture-combined",
     )
-    assert capability.supported_features == ["tokenize", "pos", "lemma", "depparse"]
+    assert capability.supported_features == ["tokenize", "pos", "lemma", "depparse", "ner"]
     assert capability.ready
 
 

@@ -988,14 +988,16 @@ def test_default_languages_build_the_pipeline_without_pretrain_paths() -> None:
     assert german.kwargs == {
         "lang": "de",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,mwt,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse,ner",
+        "package": {"ner": "germeval2014"},
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
     assert italian.kwargs == {
         "lang": "it",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,mwt,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse,ner",
+        "package": {"ner": "fbk"},
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
@@ -1427,13 +1429,14 @@ def test_greek_linguistic_regression_fixture() -> None:
 def test_french_model_configuration_uses_the_combined_package() -> None:
     config = model_config_for_language("fr")
 
-    assert config.processors == "tokenize,mwt,pos,lemma,depparse"
+    assert config.processors == "tokenize,mwt,pos,lemma,depparse,ner"
     assert config.package == {
         "tokenize": "combined_nocharlm",
         "mwt": "combined",
         "pos": "combined_charlm",
         "lemma": "combined_nocharlm",
         "depparse": "combined_charlm",
+        "ner": "wikinergold_charlm",
     }
     assert config.model_version == "stanza-1.15.0-fr-combined"
     assert config.pretrain_dependencies is None
