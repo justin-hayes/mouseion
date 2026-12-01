@@ -56,10 +56,13 @@ SELECT h.document_digest, h.key, h.created_at, h.updated_at, h.pos0, h.pos1, h.t
 -- The words of one analysed sentence that a Highlight's span overlaps, in order,
 -- with the sentence's offsets and the snapshot it was analysed from, for the
 -- Book's current analysis only. A run that is no longer current reads nothing.
--- The span is in the unit's text, as the words' offsets are.
+-- The span is in the unit's text, as the words' offsets are. A word of a
+-- Multiword token carries the token's range and written form, so the caller
+-- covers the token once.
 SELECT s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end,
        ca.source_material_id::text AS source_material_id, ca.snapshot_id::text AS snapshot_id,
-       t.token_ordinal, t.surface, t.upos
+       t.token_ordinal, t.surface, t.upos,
+       m.first_word_ordinal AS multiword_first, m.last_word_ordinal AS multiword_last, m.written_form AS multiword_written_form
   FROM current_analysis_identity ca
   JOIN corpus_sentences s ON s.owner_id = ca.owner_id AND s.analysis_run_id = ca.analysis_run_id
        AND s.corpus_id = ca.corpus_id AND s.unit_id = sqlc.arg('unit_id')::text
@@ -67,6 +70,9 @@ SELECT s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentenc
   LEFT JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
        AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
        AND t.start_offset < sqlc.arg('span_end')::bigint AND t.end_offset > sqlc.arg('span_start')::bigint
+  LEFT JOIN corpus_multiword_tokens m ON m.owner_id = t.owner_id AND m.analysis_run_id = t.analysis_run_id
+       AND m.corpus_id = t.corpus_id AND m.sentence_ordinal = t.sentence_ordinal
+       AND t.token_ordinal BETWEEN m.first_word_ordinal AND m.last_word_ordinal
  WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
    AND ca.analysis_run_id = sqlc.arg('analysis_run')::uuid
  ORDER BY t.token_ordinal;

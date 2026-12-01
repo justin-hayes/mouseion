@@ -215,5 +215,5 @@ func fixtureHighlightStudy(resolution domain.HighlightResolution) *domain.Highli
 	if !ok {
 		return nil
 	}
-	return &domain.HighlightStudy{Sentence: resolution.Sentences[0], Target: first.Ordinal, Through: last.Ordinal, Surface: first.Surface}
+	return &domain.HighlightStudy{Sentence: resolution.Sentences[0], Target: first.Ordinal, Through: last.End(), Surface: first.Surface}
 }

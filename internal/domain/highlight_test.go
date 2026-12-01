@@ -85,3 +85,14 @@ func TestHighlightStudyWordsSkipPunctuationAtTheEdges(t *testing.T) {
 		t.Fatal("no words reported a target")
 	}
 }
+
+func TestCollapseMultiwordHighlightWordsCoversAMultiwordTokenOnce(t *testing.T) {
+	words := []HighlightWord{{Ordinal: 1, Surface: "geht"}, {Ordinal: 2, Surface: "zu"}, {Ordinal: 3, Surface: "dem"}, {Ordinal: 4, Surface: "Haus"}}
+	multiword := []MultiwordRange{{}, {First: 2, Last: 3, WrittenForm: "zum"}, {First: 2, Last: 3, WrittenForm: "zum"}, {}}
+
+	collapsed := CollapseMultiwordHighlightWords(words, multiword)
+
+	assert.Equal(t, []HighlightWord{{Ordinal: 1, Surface: "geht"}, {Ordinal: 2, Last: 3, Surface: "zum"}, {Ordinal: 4, Surface: "Haus"}}, collapsed)
+	assert.Equal(t, int64(3), collapsed[1].End())
+	assert.Equal(t, int64(4), collapsed[2].End(), "an ordinary word ends at itself")
+}
