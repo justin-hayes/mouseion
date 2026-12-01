@@ -21,13 +21,27 @@ import (
 type fakeBookStatuses struct {
 	batches []domain.BookStatusBatch
 	owner   string
+	seen    map[string]bool
 	err     error
 }
 
 func (f *fakeBookStatuses) RecordBookStatuses(_ context.Context, owner, _ string, batch domain.BookStatusBatch, _ time.Time) (domain.BookStatusReceipt, error) {
 	f.owner = owner
 	f.batches = append(f.batches, batch)
-	return domain.BookStatusReceipt{Accepted: len(batch.Statuses)}, f.err
+	if f.seen == nil {
+		f.seen = map[string]bool{}
+	}
+	var receipt domain.BookStatusReceipt
+	for _, report := range batch.Statuses {
+		key := report.Digest + "\x00" + string(report.Status) + "\x00" + report.StatusDate + "\x00" + strconv.FormatInt(report.ObservedAt.Unix(), 10)
+		if f.seen[key] {
+			receipt.Duplicates++
+		} else {
+			f.seen[key] = true
+			receipt.Accepted++
+		}
+	}
+	return receipt, f.err
 }
 
 func postBookStatuses(h http.Handler, key, body string) *httptest.ResponseRecorder {
@@ -118,6 +132,26 @@ func TestKoreaderBookStatusesPostTheBackfillContractFixture(t *testing.T) {
 	})
 	t.Run("stores the backfill flag", func(t *testing.T) {
 		require.True(t, store.batches[0].Statuses[0].Backfill)
+	})
+}
+
+func TestKoreaderBookStatusesPostTheDuplicateContractFixture(t *testing.T) {
+	fixture := loadBookStatusContractCase(t, "duplicate")
+	store := &fakeBookStatuses{}
+	h := newBookStatusHandler(store)
+	for _, earlier := range fixture.Setup {
+		w := postBookStatuses(h, "good", string(earlier))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	}
+
+	w := postBookStatuses(h, "good", string(fixture.Request))
+
+	t.Run("answers as the fixture says", func(t *testing.T) {
+		require.Equal(t, fixture.Status, w.Code)
+		require.JSONEq(t, string(fixture.Answer), w.Body.String())
+	})
+	t.Run("reaches the store with the fixture's reports", func(t *testing.T) {
+		require.Len(t, store.batches, 2)
 	})
 }
 
