@@ -87,9 +87,14 @@ func TestParseOlaSourceCutsALatinUnitWithNativeSyntax(t *testing.T) {
 	assert.Equal(t, []string{"1.1a", "1.2"}, unit.Result.Sentences[1].Citations)
 	assert.Equal(t, "Quarum unam incolunt Belgae ab hoste, Aquitani?", unit.Result.Sentences[1].Text)
 
+	assert.Equal(t, NativeTagSchemeAGDT, unit.NativeTagScheme)
+
 	gallia := first.Tokens[0]
 	assert.Equal(t, "gallia", gallia.CanonicalLemma)
 	assert.Equal(t, "PROPN", gallia.UPOS, "a capitalised noun lemma is a proper name")
+	assert.Equal(t, "n-s---fn-", gallia.NativeTag, "the rebuilt AGDT postag is the Native tag")
+	assert.NotEqual(t, "n", first.Tokens[0].NativeTag, "the source's native POS column is not what is stored")
+	assert.NotEqual(t, "n--------", first.Tokens[0].NativeTag, "the Native tag carries the source's features")
 	assert.Equal(t, "SBJ", gallia.Dependency)
 	assert.Equal(t, uint32(3), gallia.Head)
 	assert.Equal(t, map[string]string{"Case": "Nom", "Gender": "Fem", "Number": "Sing"}, gallia.Morphology)

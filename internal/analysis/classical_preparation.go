@@ -408,6 +408,7 @@ func (w *ClassicalPreparationWorker) Work(ctx context.Context, job *river.Job[Cl
 		UnitTitle:       target.WorkTitle,
 		Result:          unit.Result,
 		SyntaxState:     unit.SyntaxState,
+		NativeTagScheme: unit.NativeTagScheme,
 		AnalyzerName:    unit.AnalyzerName,
 		AnalyzerVersion: unit.AnalyzerVersion,
 		ConfigIdentity:  unit.ConfigIdentity,

@@ -44,10 +44,11 @@ const SourceMediaType = domain.ImportedSourceMediaType
 const (
 	PosMappingVersion = "oga-agdt-upos/5"
 	// InterpretationVersionNativeAGDT is the OGA interpretation version that
-	// stores each token's AGDT relation and head and the unprinted syntax nodes
-	// (ADR 0122). It supersedes PosMappingVersion as the compiled manifest's
-	// default interpretation version.
-	InterpretationVersionNativeAGDT = "oga-agdt-syntax/1"
+	// stores each token's AGDT relation and head, the unprinted syntax nodes
+	// (ADR 0122) and each token's AGDT postag as its Native tag. It supersedes
+	// PosMappingVersion as the compiled manifest's default interpretation
+	// version.
+	InterpretationVersionNativeAGDT = "oga-agdt-syntax/2"
 	FeatsMappingVersion             = "oga-agdt-feats/2"
 	NormalizationVersion            = "ancient-greek/1"
 	ProperNameRuleVersion           = "oga-anabasis-proper-name/1"
@@ -77,6 +78,11 @@ const (
 	SyntaxStateAbsent SyntaxState = "absent"
 )
 
+// NativeTagSchemeAGDT is the Native tag scheme an imported classical run
+// records: its tokens' tags are the nine-character AGDT postag (ADR 0122's
+// per-run marker, applied to Native tags).
+const NativeTagSchemeAGDT = "agdt"
+
 // FeatureValueCount is one unmapped morphology value, counted by feature. Both
 // fields are ASCII.
 type FeatureValueCount struct {
@@ -104,15 +110,17 @@ type ImportReport struct {
 // ImportWriteRequest is the source-neutral candidate the writer persists. It
 // carries no dialect-specific detail.
 type ImportWriteRequest struct {
-	OwnerID         string
-	BookID          string
-	Definition      domain.ReadingUnitDefinition
-	SourceBytes     []byte
-	FullText        string
-	UnitID          string
-	UnitTitle       string
-	Result          analyzer.Result
-	SyntaxState     SyntaxState
+	OwnerID     string
+	BookID      string
+	Definition  domain.ReadingUnitDefinition
+	SourceBytes []byte
+	FullText    string
+	UnitID      string
+	UnitTitle   string
+	Result      analyzer.Result
+	SyntaxState SyntaxState
+	// NativeTagScheme is the run's Native tagset, empty when it records none.
+	NativeTagScheme string
 	AnalyzerName    string
 	AnalyzerVersion string
 	ConfigIdentity  string

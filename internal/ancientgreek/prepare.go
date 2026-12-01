@@ -29,6 +29,8 @@ type PreparedUnit struct {
 	Result analyzer.Result
 	// SyntaxState records that an imported run stores native AGDT syntax, never UD.
 	SyntaxState SyntaxState
+	// NativeTagScheme is the Native tagset the run records: AGDT.
+	NativeTagScheme string
 	// AnalyzerName, AnalyzerVersion and ConfigIdentity name the run's identity.
 	AnalyzerName    string
 	AnalyzerVersion string
@@ -83,6 +85,7 @@ func (p *ParsedWork) CutUnit(definition domain.ReadingUnitDefinition) (PreparedU
 		SourceBytes:     []byte(reading.FullText),
 		Result:          reading.Result,
 		SyntaxState:     SyntaxStateNativeAGDT,
+		NativeTagScheme: NativeTagSchemeAGDT,
 		AnalyzerName:    ImportAnalyzerName,
 		AnalyzerVersion: InterpretationVersion(definition),
 		ConfigIdentity:  ImportConfigIdentity(definition, SyntaxStateNativeAGDT),
