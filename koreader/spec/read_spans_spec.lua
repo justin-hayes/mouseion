@@ -132,6 +132,58 @@ describe("recording Read spans", function()
             assert.same(live, sentSpans()[1])
         end)
 
+        it("records scroll reading as the scroll fixture says", function()
+            local scroll = fixture("scroll").request
+            local spans = scroll.spans
+            local ui = reader()
+            ui.paging = nil
+            ui.rolling = { view = { view_mode = "scroll" } }
+            install(ui)
+
+            ui.show(spans[1].start_xpointer, spans[1].end_xpointer)
+            plugin:onPosUpdate()
+            plugin:onPageUpdate() -- scroll mode often emits both for one movement
+            clock = clock + 2
+            plugin:onPosUpdate()
+            plugin:onPageUpdate() -- a redraw at the same position extends the span
+            clock = spans[2].start
+            ui.show(spans[2].start_xpointer, spans[2].end_xpointer)
+            plugin:onPosUpdate()
+            plugin:onPageUpdate()
+            clock = spans[3].start
+            ui.show(spans[3].start_xpointer, spans[3].end_xpointer)
+            plugin:onPosUpdate()
+            plugin:onPageUpdate()
+            clock = clock + spans[3].duration
+            plugin:onCloseDocument()
+            accepted(#spans)
+
+            plugin:flush(true)
+
+            assert.same(scroll, sentSpans()[1])
+        end)
+
+        it("records a two-column spread as the two-column fixture says", function()
+            local spread = fixture("two_column").request
+            local first = spread.spans[1]
+            -- A spread in a reflowable document's page view: the whole screen is
+            -- captured, so the right column is the later end xpointer.
+            local ui = reader()
+            ui.paging = nil
+            ui.rolling = { visible_pages = 2, view = { view_mode = "page" } }
+            install(ui)
+
+            ui.show(first.start_xpointer, first.end_xpointer)
+            plugin:onPageUpdate(1)
+            clock = clock + first.duration
+            plugin:onCloseDocument()
+            accepted(#spread.spans)
+
+            plugin:flush(true)
+
+            assert.same(spread, sentSpans()[1])
+        end)
+
         it("names each title once, as the several-titles fixture says", function()
             local several = fixture("several_titles").request
             local spans = several.spans
@@ -271,17 +323,52 @@ describe("recording Read spans", function()
             assert.equals(1, plugin.queue:count())
         end)
 
-        it("records no span in scroll mode", function()
+        it("records in a reflowable document's scroll mode", function()
             local ui = reader()
             ui.paging = nil
             ui.rolling = { view = { view_mode = "scroll" } }
             install(ui)
             ui.show(P1 .. ".0", P1 .. ".120")
+            plugin:onPosUpdate()
+            clock = clock + 10
+            plugin:onCloseDocument()
+
+            assert.equals(1, plugin.queue:count())
+        end)
+
+        it("does not count sleep as reading in scroll mode", function()
+            local ui = reader()
+            ui.paging = nil
+            ui.rolling = { view = { view_mode = "scroll" } }
+            install(ui)
+            ui.show(P1 .. ".0", P1 .. ".120")
+            plugin:onPosUpdate()
+            clock = clock + 5
+            plugin:onSuspend()
+            clock = clock + 300
+            ui.show(P2 .. ".0", P2 .. ".240")
+            plugin:onResume()
+            clock = clock + 5
+            plugin:onCloseDocument()
+
+            assert.equals(2, plugin.queue:count())
+            local spans = plugin.queue:peek(2)
+            assert.equals(5, spans[1].duration)
+            assert.equals(5, spans[2].duration)
+        end)
+
+        it("opens one span for a movement that emits both events", function()
+            local ui = reader()
+            ui.paging = nil
+            ui.rolling = { view = { view_mode = "scroll" } }
+            install(ui)
+            ui.show(P1 .. ".0", P1 .. ".120")
+            plugin:onPosUpdate()
             plugin:onPageUpdate(1)
             clock = clock + 10
             plugin:onCloseDocument()
 
-            assert.equals(0, plugin.queue:count())
+            assert.equals(1, plugin.queue:count())
         end)
     end)
 

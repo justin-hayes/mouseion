@@ -436,21 +436,27 @@ function Mouseion:recordReadSpan(action)
     end
 end
 
---- Whether the reader is showing a paged screen: ReaderPaging for a fixed-layout
---- document, or ReaderRolling in its page view mode for a reflowable one. Scroll
---- mode is not recorded yet.
-local function paged(ui)
-    if ui.paging then
-        return true
-    end
-    local view = ui.rolling and ui.rolling.view
-    return view ~= nil and view.view_mode == "page"
+--- Whether the reader shows text a Read span can record: ReaderPaging for a
+--- fixed-layout document, or ReaderRolling for a reflowable one in either its
+--- page or scroll view mode. A two-column spread is drawn inside the same
+--- full-screen rectangle, so its right column is part of the span already.
+local function readable(ui)
+    return (ui.paging or ui.rolling) and true or false
 end
 
 --- The page changed or was redrawn: the recorder keeps one span for the screen.
 --- It does not consume the event.
 function Mouseion:onPageUpdate()
-    if paged(self.ui) then
+    if readable(self.ui) then
+        self:recordReadSpan("pageChanged")
+    end
+end
+
+--- The text scrolled. Scroll mode emits this and often a PageUpdate for the same
+--- movement; both go through the recorder, which keys on the text on screen, so
+--- the pair opens one span. It does not consume the event.
+function Mouseion:onPosUpdate()
+    if readable(self.ui) then
         self:recordReadSpan("pageChanged")
     end
 end
@@ -765,7 +771,7 @@ end
 --- The device woke up: the open Read span starts again, and what is waiting is
 --- sent once the reader is idle.
 function Mouseion:onResume()
-    if paged(self.ui) then
+    if readable(self.ui) then
         self:recordReadSpan("resume")
     end
     self:scheduleFlush()
@@ -835,7 +841,7 @@ function Mouseion:onReaderReady()
         -- Highlights are new.
         self.highlights_loaded = true
         self:queueHighlights()
-        if paged(self.ui) then
+        if readable(self.ui) then
             self:recordReadSpan("pageChanged")
         end
         self:checkForUpdate()
