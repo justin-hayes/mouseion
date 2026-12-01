@@ -28,15 +28,16 @@ const PageSize = 50
 const maxPage = 100000 // keeps the offset within an int32
 
 const (
-	rootPath   = webauth.OPDSPrefix
+	rootPath = webauth.OPDSPrefix
+	// The retired To Read and Read sections, kept only to redirect a catalog
+	// that was added at one of their addresses.
 	toReadPath = webauth.OPDSPrefix + "/to-read"
 	readPath   = webauth.OPDSPrefix + "/read"
 )
 
 // Store is what the feed reads.
 type Store interface {
-	ListToReadFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
-	ListReadFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
+	ListReadingFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
 	GetCurrentLibraryFile(ctx context.Context, owner, bookID string) (domain.ReadingFeedFile, error)
 	GetActiveBookCoverResource(ctx context.Context, owner, bookID string) (domain.BookCoverResource, error)
 }
@@ -64,8 +65,8 @@ func newHandler(store Store, files Files, now func() time.Time) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+rootPath, h.root)
 	mux.HandleFunc("GET "+rootPath+"/{$}", h.root)
-	mux.HandleFunc("GET "+toReadPath, h.toRead)
-	mux.HandleFunc("GET "+readPath, h.read)
+	mux.HandleFunc("GET "+toReadPath, redirectToRoot)
+	mux.HandleFunc("GET "+readPath, redirectToRoot)
 	mux.HandleFunc("GET "+rootPath+"/books/{id}/file", h.file)
 	mux.HandleFunc("GET "+rootPath+"/books/{id}/cover", h.cover)
 	// Anything else, whatever its method, is outside the feed.
@@ -82,36 +83,14 @@ func (h *Handler) owner(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return device.OwnerID, true
 }
 
+// redirectToRoot sends a retired section address, with or without ?page=, to
+// the one list. It runs behind RequireDeviceBasic, so only a Device sees it.
+func redirectToRoot(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, rootPath, http.StatusMovedPermanently)
+}
+
+// root serves one page of the whole Reading feed as an acquisition feed.
 func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.owner(w, r); !ok {
-		return
-	}
-	feed := newFeed("urn:mouseion:reading-feed", "Mouseion", h.now(), navigationKind, rootPath)
-	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
-	feed.Entries = []entry{{
-		ID: "urn:mouseion:reading-feed:to-read", Title: "To Read", Updated: formatTime(h.now()),
-		Content: &text{Type: "text", Value: "Books to read with a file"},
-		Links:   []link{{Rel: "subsection", Href: toReadPath, Type: acquisitionType}},
-	}, {
-		ID: "urn:mouseion:reading-feed:read", Title: "Read", Updated: formatTime(h.now()),
-		Content: &text{Type: "text", Value: "Books you have read, with a file"},
-		Links:   []link{{Rel: "subsection", Href: readPath, Type: acquisitionType}},
-	}}
-	writeFeed(w, navigationType, feed)
-}
-
-func (h *Handler) toRead(w http.ResponseWriter, r *http.Request) {
-	h.acquisition(w, r, "to-read", "To Read", toReadPath, h.store.ListToReadFeedBooks)
-}
-
-func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
-	h.acquisition(w, r, "read", "Read", readPath, h.store.ListReadFeedBooks)
-}
-
-type lister func(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
-
-// acquisition serves one page of a Reading feed section at path.
-func (h *Handler) acquisition(w http.ResponseWriter, r *http.Request, slug, title, path string, list lister) {
 	owner, ok := h.owner(w, r)
 	if !ok {
 		return
@@ -121,9 +100,9 @@ func (h *Handler) acquisition(w http.ResponseWriter, r *http.Request, slug, titl
 		http.NotFound(w, r)
 		return
 	}
-	books, err := list(r.Context(), owner, (page-1)*PageSize, PageSize+1)
+	books, err := h.store.ListReadingFeedBooks(r.Context(), owner, (page-1)*PageSize, PageSize+1)
 	if err != nil {
-		log.Printf("opds: list %s: %v", slug, err)
+		log.Printf("opds: list reading feed: %v", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -135,13 +114,13 @@ func (h *Handler) acquisition(w http.ResponseWriter, r *http.Request, slug, titl
 		http.NotFound(w, r)
 		return
 	}
-	feed := newFeed("urn:mouseion:reading-feed:"+slug, title, newest(books, h.now()), acquisitionKind, pageHref(path, page))
-	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
+	feed := newFeed("urn:mouseion:reading-feed", "Mouseion", newest(books, h.now()), pageHref(rootPath, page))
+	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: acquisitionType})
 	if page > 1 {
-		feed.Links = append(feed.Links, link{Rel: "previous", Href: pageHref(path, page-1), Type: acquisitionType})
+		feed.Links = append(feed.Links, link{Rel: "previous", Href: pageHref(rootPath, page-1), Type: acquisitionType})
 	}
 	if hasNext {
-		feed.Links = append(feed.Links, link{Rel: "next", Href: pageHref(path, page+1), Type: acquisitionType})
+		feed.Links = append(feed.Links, link{Rel: "next", Href: pageHref(rootPath, page+1), Type: acquisitionType})
 	}
 	for _, b := range books {
 		feed.Entries = append(feed.Entries, bookEntry(b))
