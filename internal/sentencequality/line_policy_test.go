@@ -6,6 +6,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,7 +19,7 @@ const directorSentence = "Ihr beyden die ihr mir so oft,\nIn Noth und Trübsal, 
 // change: LF alone no longer rejects an otherwise complete sentence, and the
 // same sentence keeps every existing award.
 func TestMultilineSourceLineIsNotStructuralNoise(t *testing.T) {
-	quality := ScoreSentenceQuality("de", directorSentence, "Unternehmung", 42, nil, 0, nil)
+	quality := ScoreSentenceQuality("de", "Unternehmung", 42, analyzer.Sentence{Text: directorSentence})
 	require.True(t, quality.Accepted, "quality=%+v", quality)
 
 	t.Run("keeps the existing score", func(t *testing.T) {
@@ -52,7 +53,7 @@ func TestListAndPageMarkersRejectOnAnySourceLine(t *testing.T) {
 		{"decorated page fragment on a later line", directorSentence + "\n— 42 —"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			quality := ScoreSentenceQuality("de", test.sentence, "Unternehmung", 42, nil, 0, nil)
+			quality := ScoreSentenceQuality("de", "Unternehmung", 42, analyzer.Sentence{Text: test.sentence})
 			require.False(t, quality.Accepted, "quality=%+v", quality)
 			require.Contains(t, quality.Reasons, "structural noise or boilerplate")
 		})
@@ -72,7 +73,7 @@ func TestDeliberatePoetryOmissionsFailHonestly(t *testing.T) {
 		{"0:599-602 interrupted Geist speech", "Du hast mich mächtig angezogen,\nAn meiner Sphäre lang’ gesogen,\nUnd nun –", "mächtig", "incomplete sentence boundaries"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			quality := ScoreSentenceQuality("de", test.sentence, test.target, 42, nil, 0, nil)
+			quality := ScoreSentenceQuality("de", test.target, 42, analyzer.Sentence{Text: test.sentence})
 			require.False(t, quality.Accepted, "quality=%+v", quality)
 			require.Contains(t, quality.Reasons, test.reason)
 		})

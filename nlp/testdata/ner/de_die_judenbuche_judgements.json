@@ -1,0 +1,775 @@
+{
+  "sample_sha256": "4df686b0ebd4cd4cd0091fad6b1dd5cc67cd00c733ec3dc86f161e8aa4b90659",
+  "judgements": [
+    {
+      "sentence": 1,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 2,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 6,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 9,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 10,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 12,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 14,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 15,
+      "text": "Semmler",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 20,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 22,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 25,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 28,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 28,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 29,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 31,
+      "text": "Friedrichs",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 34,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 35,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 36,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 36,
+      "text": "Simon",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 37,
+      "text": "Drillich",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 40,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 40,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 43,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 44,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 46,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 49,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 49,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 50,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 52,
+      "text": "Simon",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 53,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 60,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 61,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 62,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 65,
+      "text": "Simon",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 67,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 72,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 73,
+      "text": "Simon",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 75,
+      "text": "Simon",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 85,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 88,
+      "text": "Simon",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 92,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 93,
+      "text": "Simon",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 96,
+      "text": "Ohm",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 96,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 98,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 99,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 100,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 100,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 110,
+      "text": "Förster",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 112,
+      "text": "Blaukittel",
+      "label": "LOC",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 116,
+      "text": "Mond",
+      "label": "LOC",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 118,
+      "text": "Mond",
+      "label": "LOC",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 119,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 123,
+      "text": "Walde",
+      "label": "LOC",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 125,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 128,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 135,
+      "text": "Friedrich, was war das?",
+      "label": "MISC",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 140,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 141,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 144,
+      "text": "Brandis",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 152,
+      "text": "Wohin Ihr sie geschickt habt",
+      "label": "MISC",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 154,
+      "text": "Brandis",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 155,
+      "text": "Brandis",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 155,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 158,
+      "text": "gottlob",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 160,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 174,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 175,
+      "text": "Brandis",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 177,
+      "text": "Heinrich Flintenriemen",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 180,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 186,
+      "text": "Friedrichs",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 187,
+      "text": "Förster",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 192,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 194,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 195,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 196,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 200,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 203,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 206,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 207,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 208,
+      "text": "Hülsmeyer",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 209,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 210,
+      "text": "Gretchen Siemers",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 212,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 214,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 215,
+      "text": "Kapp",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 217,
+      "text": "Mergel",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 217,
+      "text": "M.",
+      "label": "PER",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 217,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 224,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 227,
+      "text": "Brandis",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 229,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 236,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 240,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 241,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 242,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 247,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 247,
+      "text": ", Friedrich, antworte doch, soll ich zum Doktor?",
+      "label": "MISC",
+      "correct": false,
+      "homograph": false
+    },
+    {
+      "sentence": 253,
+      "text": "Mergel",
+      "label": "PER",
+      "correct": true,
+      "homograph": true
+    },
+    {
+      "sentence": 253,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 256,
+      "text": "Brandis",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 261,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 265,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 267,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 269,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 271,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 273,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 274,
+      "text": "Margret",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 275,
+      "text": "Friedrich",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    },
+    {
+      "sentence": 277,
+      "text": "Johannes",
+      "label": "PER",
+      "correct": true,
+      "homograph": false
+    }
+  ]
+}

@@ -293,7 +293,7 @@ func TestTargetSpanAnchorsAWordInsideAMultiwordTokenToItsWrittenForm(t *testing.
 	})
 
 	t.Run("a sentence with the word inside a Multiword token passes the quality gate", func(t *testing.T) {
-		quality := ScoreSentenceQuality("it", sentence, "dire", 10, tokens, 0, multiwords)
+		quality := ScoreSentenceQuality("it", "dire", 10, analyzer.Sentence{Text: sentence, Tokens: tokens, MultiwordTokens: multiwords})
 		assert.True(t, quality.Accepted, quality.Reasons)
 	})
 

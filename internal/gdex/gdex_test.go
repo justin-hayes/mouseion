@@ -76,6 +76,58 @@ func TestScoreSentenceQualityGradualCriteria(t *testing.T) {
 		assert.Contains(t, gotDense.Reasons, reasonNamedEntityDensity)
 	})
 
+	t.Run("a multi-word entity counts once", func(t *testing.T) {
+		span := fixtureSentence(12)
+		span.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 1, Type: analyzer.NamedEntityPerson}}
+		twoEntities := fixtureSentence(12)
+		twoEntities.Entities = []analyzer.NamedEntity{
+			{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			{FirstWord: 1, LastWord: 1, Type: analyzer.NamedEntityOrganisation},
+		}
+		oneEntity := fixtureSentence(12)
+		oneEntity.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson}}
+		gotSpan := ScoreSentenceQuality(span, []int{2})
+		gotOne := ScoreSentenceQuality(oneEntity, []int{2})
+		gotTwo := ScoreSentenceQuality(twoEntities, []int{2})
+		assert.InDelta(t, gotOne.Score, gotSpan.Score, 0.0001, "a two-word span counts once, like a one-word span")
+		assert.Greater(t, gotSpan.Score, gotTwo.Score, "one span counts once while two spans count twice")
+		assert.Contains(t, gotSpan.Reasons, reasonNamedEntityDensity)
+	})
+
+	t.Run("PROPN tokens outside entities still count beside the spans", func(t *testing.T) {
+		withStrayProperNouns := fixtureSentence(12)
+		withStrayProperNouns.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 1, Type: analyzer.NamedEntityPlace}}
+		for _, index := range []int{3, 4, 5} {
+			withStrayProperNouns.Tokens[index].UPOS = "PROPN"
+		}
+		entityOnly := fixtureSentence(12)
+		entityOnly.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 1, Type: analyzer.NamedEntityPlace}}
+		gotStray := ScoreSentenceQuality(withStrayProperNouns, []int{2})
+		gotOnly := ScoreSentenceQuality(entityOnly, []int{2})
+		assert.Less(t, gotStray.Score, gotOnly.Score, "each PROPN outside the span adds to the density beside the span")
+	})
+
+	t.Run("a PROPN inside an entity counts only as part of the span", func(t *testing.T) {
+		inside := fixtureSentence(12)
+		inside.Tokens[0].UPOS = "PROPN"
+		inside.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson}}
+		outside := fixtureSentence(12)
+		outside.Tokens[0].UPOS = "PROPN"
+		gotInside := ScoreSentenceQuality(inside, []int{2})
+		gotOutside := ScoreSentenceQuality(outside, []int{2})
+		assert.InDelta(t, gotOutside.Score, gotInside.Score, 0.0001, "the spanned PROPN is counted once either way")
+	})
+
+	t.Run("a run without entities keeps the PROPN count", func(t *testing.T) {
+		properNoun := fixtureSentence(12)
+		properNoun.Tokens[3].UPOS = "PROPN"
+		noProperNoun := fixtureSentence(12)
+		gotProperNoun := ScoreSentenceQuality(properNoun, []int{2})
+		gotPlain := ScoreSentenceQuality(noProperNoun, []int{2})
+		assert.Greater(t, gotPlain.Score, gotProperNoun.Score)
+		assert.Contains(t, gotProperNoun.Reasons, reasonNamedEntityDensity)
+	})
+
 	t.Run("optimal length beats short and long contexts", func(t *testing.T) {
 		optimal := ScoreSentenceQuality(base, []int{2})
 		short := ScoreSentenceQuality(fixtureSentence(4), []int{2})

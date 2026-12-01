@@ -35,7 +35,7 @@ func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bo
 		identity := lookupIdentity(structure, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
 			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
-			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
+			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
 		})
 		if identity != nil && identity.Language == language {
 			counts[lookedUpIdentity{identity.UPOS, identity.CanonicalLemma, identity.LexicalDiscriminator}]++

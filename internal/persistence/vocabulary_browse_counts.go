@@ -159,7 +159,80 @@ func loadBrowseCountFacts(ctx context.Context, tx pgx.Tx, scope browseCountReadi
 		return analyzer.Result{}, nil, err
 	}
 	defer rows.Close()
-	return scanBrowseCountFacts(rows, scope, proposed)
+	analysis, decisions, ordinals, tokenOrdinals, err := scanBrowseCountFacts(rows, scope, proposed)
+	if err != nil {
+		return analyzer.Result{}, nil, err
+	}
+	entities, err := queryBrowseCountNamedEntities(ctx, tx, scope)
+	if err != nil {
+		return analyzer.Result{}, nil, err
+	}
+	for index, ordinal := range ordinals {
+		analysis.Sentences[index].Entities = entitiesAtLoadedOrdinals(entities[ordinal], tokenOrdinals[index])
+	}
+	return analysis, decisions, nil
+}
+
+// entitiesAtLoadedOrdinals maps stored entity spans onto the positions of the
+// loaded tokens. A narrowed load carries only the words whose lemma it asked
+// for, so a token's slice position is not its stored word ordinal; selection
+// compares entity spans against token positions. An entity none of whose words
+// is loaded contributes no span.
+func entitiesAtLoadedOrdinals(entities []analyzer.NamedEntity, ordinals []uint32) []analyzer.NamedEntity {
+	if len(entities) == 0 {
+		return nil
+	}
+	mapped := make([]analyzer.NamedEntity, 0, len(entities))
+	for _, entity := range entities {
+		first, last := -1, -1
+		for position, ordinal := range ordinals {
+			if ordinal < entity.FirstWord || ordinal > entity.LastWord {
+				continue
+			}
+			if first < 0 {
+				first = position
+			}
+			last = position
+		}
+		if first < 0 {
+			continue
+		}
+		mapped = append(mapped, analyzer.NamedEntity{FirstWord: uint32(first), LastWord: uint32(last), Type: entity.Type})
+	}
+	return mapped
+}
+
+// queryBrowseCountNamedEntities loads the analysis's Named entities by sentence.
+// selection needs the person spans so a person name stays out of the projection
+// (ADR 0148); a run analysed before entities existed has none.
+func queryBrowseCountNamedEntities(ctx context.Context, tx pgx.Tx, scope browseCountReadiness) (map[int64][]analyzer.NamedEntity, error) {
+	rows, err := tx.Query(ctx, `SELECT sentence_ordinal,first_word_ordinal,last_word_ordinal,type
+FROM corpus_named_entities
+WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3
+ORDER BY sentence_ordinal,first_word_ordinal`,
+		scope.owner, scope.run, scope.corpus)
+	if err != nil {
+		return nil, fmt.Errorf("load Browse named entities: %w", err)
+	}
+	defer rows.Close()
+	entities := make(map[int64][]analyzer.NamedEntity)
+	for rows.Next() {
+		var sentenceOrdinal, firstWord, lastWord int64
+		var entityType string
+		if err := rows.Scan(&sentenceOrdinal, &firstWord, &lastWord, &entityType); err != nil {
+			return nil, fmt.Errorf("scan Browse named entities: %w", err)
+		}
+		first, firstErr := checked.Uint32FromInt64(firstWord)
+		last, lastErr := checked.Uint32FromInt64(lastWord)
+		if firstErr != nil || lastErr != nil {
+			return nil, errors.New("persisted named entity contains invalid ordinals")
+		}
+		entities[sentenceOrdinal] = append(entities[sentenceOrdinal], analyzer.NamedEntity{FirstWord: first, LastWord: last, Type: entityType})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read Browse named entities: %w", err)
+	}
+	return entities, nil
 }
 
 // queryBrowseCountFacts loads the persisted token facts and corrections for
@@ -167,7 +240,7 @@ func loadBrowseCountFacts(ctx context.Context, tx pgx.Tx, scope browseCountReadi
 // or corrected lemma.
 func queryBrowseCountFacts(ctx context.Context, tx pgx.Tx, scope browseCountReadiness, lemmas []string) (pgx.Rows, error) {
 	rows, err := tx.Query(ctx, `
-SELECT s.sentence_ordinal,s.unit_id,t.canonical_lemma,t.upos,t.dependency,t.start_offset,t.end_offset,d.canonical_lemma,COALESCE(d.excluded,false),t.lexical_discriminator
+SELECT s.sentence_ordinal,t.token_ordinal,s.unit_id,t.canonical_lemma,t.upos,t.dependency,t.start_offset,t.end_offset,d.canonical_lemma,COALESCE(d.excluded,false),t.lexical_discriminator
 FROM corpus_tokens t
 JOIN corpus_sentences s ON s.owner_id=t.owner_id AND s.analysis_run_id=t.analysis_run_id
  AND s.corpus_id=t.corpus_id AND s.sentence_ordinal=t.sentence_ordinal
@@ -201,7 +274,8 @@ const spanDecisionWordOfT = `NOT EXISTS (SELECT 1 FROM corpus_tokens w
 // browseCountFact is one persisted token fact with the correction persisted for
 // its occurrence, if any.
 type browseCountFact struct {
-	ordinal       int64
+	sentence      int64
+	tokenOrdinal  int64
 	unit          string
 	lemma, upos   string
 	dependency    string
@@ -215,7 +289,7 @@ type browseCountFact struct {
 // same message the scan used to report.
 func scanBrowseCountFact(rows pgx.Rows) (browseCountFact, error) {
 	var fact browseCountFact
-	if err := rows.Scan(&fact.ordinal, &fact.unit, &fact.lemma, &fact.upos, &fact.dependency, &fact.start, &fact.end, &fact.correction, &fact.excluded, &fact.discriminator); err != nil {
+	if err := rows.Scan(&fact.sentence, &fact.tokenOrdinal, &fact.unit, &fact.lemma, &fact.upos, &fact.dependency, &fact.start, &fact.end, &fact.correction, &fact.excluded, &fact.discriminator); err != nil {
 		return browseCountFact{}, fmt.Errorf("scan Browse count facts: %w", err)
 	}
 	return fact, nil
@@ -224,10 +298,12 @@ func scanBrowseCountFact(rows pgx.Rows) (browseCountFact, error) {
 // scanBrowseCountFacts builds the analyzer result and occurrence decisions from
 // the persisted facts, applying each proposed decision in place of the
 // occurrence's persisted decision.
-func scanBrowseCountFacts(rows pgx.Rows, scope browseCountReadiness, proposed []domain.LemmaReviewDecision) (analyzer.Result, []selection.OccurrenceDecision, error) {
+func scanBrowseCountFacts(rows pgx.Rows, scope browseCountReadiness, proposed []domain.LemmaReviewDecision) (analyzer.Result, []selection.OccurrenceDecision, []int64, [][]uint32, error) {
 	proposedByOccurrence := proposeBrowseCountDecisions(proposed)
 	analysis := analyzer.Result{Language: scope.language}
 	var decisions []selection.OccurrenceDecision
+	var sentenceOrdinals []int64
+	var tokenOrdinals [][]uint32
 	// A proposed decision replaces the facts of every word at its span; only
 	// one decision per span reaches selection, which applies it to the span's
 	// first word.
@@ -236,38 +312,62 @@ func scanBrowseCountFacts(rows pgx.Rows, scope browseCountReadiness, proposed []
 	for rows.Next() {
 		fact, err := scanBrowseCountFact(rows)
 		if err != nil {
-			return analyzer.Result{}, nil, err
+			return analyzer.Result{}, nil, nil, nil, err
 		}
 		applyProposedBrowseDecision(&fact, proposedByOccurrence)
-		startOffset, startErr := checked.Uint64FromInt64(fact.start)
-		endOffset, endErr := checked.Uint64FromInt64(fact.end)
-		if startErr != nil || endErr != nil {
-			return analyzer.Result{}, nil, errors.New("persisted token contains invalid offsets")
+		occurrence, err := appendBrowseCountFact(&analysis, &sentenceOrdinals, &tokenOrdinals, &currentOrdinal, fact)
+		if err != nil {
+			return analyzer.Result{}, nil, nil, nil, err
 		}
-		if fact.ordinal != currentOrdinal || len(analysis.Sentences) == 0 {
-			analysis.Sentences = append(analysis.Sentences, analyzer.Sentence{})
-			currentOrdinal = fact.ordinal
-		}
-		location := analyzer.SourceLocation{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}
-		last := &analysis.Sentences[len(analysis.Sentences)-1]
-		last.Tokens = append(last.Tokens, analyzer.Token{CanonicalLemma: fact.lemma, UPOS: fact.upos, Dependency: fact.dependency, Location: location, LexicalDiscriminator: fact.discriminator})
-		occurrence := selection.OccurrenceIdentity{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}
-		if decided[occurrence] {
-			continue
-		}
-		switch {
-		case fact.excluded:
-			decisions = append(decisions, selection.OccurrenceDecision{Occurrence: occurrence, Excluded: true})
-			decided[occurrence] = true
-		case fact.correction != nil && strings.TrimSpace(*fact.correction) != "":
-			decisions = append(decisions, selection.OccurrenceDecision{Occurrence: occurrence, Lemma: *fact.correction})
-			decided[occurrence] = true
+		if !decided[occurrence] {
+			decisions = appendBrowseCountDecision(decisions, decided, fact, occurrence)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return analyzer.Result{}, nil, fmt.Errorf("read Browse count facts: %w", err)
+		return analyzer.Result{}, nil, nil, nil, fmt.Errorf("read Browse count facts: %w", err)
 	}
-	return analysis, decisions, nil
+	return analysis, decisions, sentenceOrdinals, tokenOrdinals, nil
+}
+
+// appendBrowseCountFact adds one persisted token to the analysis result and
+// returns the occurrence identity it addresses. It groups tokens by sentence and
+// records each token's stored ordinal, which a narrowed load needs to map entity
+// spans onto the loaded positions.
+func appendBrowseCountFact(analysis *analyzer.Result, sentenceOrdinals *[]int64, tokenOrdinals *[][]uint32, currentOrdinal *int64, fact browseCountFact) (selection.OccurrenceIdentity, error) {
+	startOffset, startErr := checked.Uint64FromInt64(fact.start)
+	endOffset, endErr := checked.Uint64FromInt64(fact.end)
+	if startErr != nil || endErr != nil {
+		return selection.OccurrenceIdentity{}, errors.New("persisted token contains invalid offsets")
+	}
+	tokenOrdinal, tokenErr := checked.Uint32FromInt64(fact.tokenOrdinal)
+	if tokenErr != nil {
+		return selection.OccurrenceIdentity{}, errors.New("persisted token contains an invalid ordinal")
+	}
+	if fact.sentence != *currentOrdinal || len(analysis.Sentences) == 0 {
+		analysis.Sentences = append(analysis.Sentences, analyzer.Sentence{})
+		*sentenceOrdinals = append(*sentenceOrdinals, fact.sentence)
+		*tokenOrdinals = append(*tokenOrdinals, nil)
+		*currentOrdinal = fact.sentence
+	}
+	(*tokenOrdinals)[len(*tokenOrdinals)-1] = append((*tokenOrdinals)[len(*tokenOrdinals)-1], tokenOrdinal)
+	location := analyzer.SourceLocation{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}
+	last := &analysis.Sentences[len(analysis.Sentences)-1]
+	last.Tokens = append(last.Tokens, analyzer.Token{CanonicalLemma: fact.lemma, UPOS: fact.upos, Dependency: fact.dependency, Location: location, LexicalDiscriminator: fact.discriminator})
+	return selection.OccurrenceIdentity{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}, nil
+}
+
+// appendBrowseCountDecision records fact's persisted decision once per
+// occurrence; a shared span keeps only its first word's decision.
+func appendBrowseCountDecision(decisions []selection.OccurrenceDecision, decided map[selection.OccurrenceIdentity]bool, fact browseCountFact, occurrence selection.OccurrenceIdentity) []selection.OccurrenceDecision {
+	switch {
+	case fact.excluded:
+		decided[occurrence] = true
+		return append(decisions, selection.OccurrenceDecision{Occurrence: occurrence, Excluded: true})
+	case fact.correction != nil && strings.TrimSpace(*fact.correction) != "":
+		decided[occurrence] = true
+		return append(decisions, selection.OccurrenceDecision{Occurrence: occurrence, Lemma: *fact.correction})
+	}
+	return decisions
 }
 
 // proposeBrowseCountDecisions indexes proposed decisions by occurrence.

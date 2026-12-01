@@ -391,8 +391,12 @@ type Sentence struct {
 	// expanded into more than one word (German zum, Italian dirglielo). Each
 	// covers a range of the sentence's tokens, which are the words.
 	MultiwordTokens []*MultiwordToken `protobuf:"bytes,5,rep,name=multiword_tokens,json=multiwordTokens,proto3" json:"multiword_tokens,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// named_entities are the sentence's typed name spans (ADR 0148). Only the
+	// German, Italian and French pipelines recognize entities; every other run
+	// has none and keeps the PROPN exclusion.
+	NamedEntities []*NamedEntity `protobuf:"bytes,6,rep,name=named_entities,json=namedEntities,proto3" json:"named_entities,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Sentence) Reset() {
@@ -460,6 +464,80 @@ func (x *Sentence) GetMultiwordTokens() []*MultiwordToken {
 	return nil
 }
 
+func (x *Sentence) GetNamedEntities() []*NamedEntity {
+	if x != nil {
+		return x.NamedEntities
+	}
+	return nil
+}
+
+// NamedEntity is one typed span of a sentence's words recognized by the
+// analysis, such as a person or place name. The words are ordinary tokens of
+// the sentence; an entity is not an additional vocabulary occurrence.
+type NamedEntity struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// first_word_ordinal and last_word_ordinal are the inclusive 0-based
+	// ordinals of the sentence tokens (the words) the entity covers.
+	FirstWordOrdinal uint32 `protobuf:"varint,1,opt,name=first_word_ordinal,json=firstWordOrdinal,proto3" json:"first_word_ordinal,omitempty"`
+	LastWordOrdinal  uint32 `protobuf:"varint,2,opt,name=last_word_ordinal,json=lastWordOrdinal,proto3" json:"last_word_ordinal,omitempty"`
+	// type is the entity's mapped type: person, place, organisation or other.
+	// AnalysisProvenance.named_entity_labels records the model's own labels.
+	Type          string `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NamedEntity) Reset() {
+	*x = NamedEntity{}
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NamedEntity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NamedEntity) ProtoMessage() {}
+
+func (x *NamedEntity) ProtoReflect() protoreflect.Message {
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NamedEntity.ProtoReflect.Descriptor instead.
+func (*NamedEntity) Descriptor() ([]byte, []int) {
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *NamedEntity) GetFirstWordOrdinal() uint32 {
+	if x != nil {
+		return x.FirstWordOrdinal
+	}
+	return 0
+}
+
+func (x *NamedEntity) GetLastWordOrdinal() uint32 {
+	if x != nil {
+		return x.LastWordOrdinal
+	}
+	return 0
+}
+
+func (x *NamedEntity) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
 // MultiwordToken is one written token that expands to several words. The words
 // are ordinary tokens of the sentence; this message records the written form
 // they came from. It is not an additional vocabulary occurrence.
@@ -479,7 +557,7 @@ type MultiwordToken struct {
 
 func (x *MultiwordToken) Reset() {
 	*x = MultiwordToken{}
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[6]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +569,7 @@ func (x *MultiwordToken) String() string {
 func (*MultiwordToken) ProtoMessage() {}
 
 func (x *MultiwordToken) ProtoReflect() protoreflect.Message {
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[6]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +582,7 @@ func (x *MultiwordToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MultiwordToken.ProtoReflect.Descriptor instead.
 func (*MultiwordToken) Descriptor() ([]byte, []int) {
-	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{6}
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *MultiwordToken) GetFirstWordOrdinal() uint32 {
@@ -554,7 +632,7 @@ type UnprintedSyntaxNode struct {
 
 func (x *UnprintedSyntaxNode) Reset() {
 	*x = UnprintedSyntaxNode{}
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[7]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -566,7 +644,7 @@ func (x *UnprintedSyntaxNode) String() string {
 func (*UnprintedSyntaxNode) ProtoMessage() {}
 
 func (x *UnprintedSyntaxNode) ProtoReflect() protoreflect.Message {
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[7]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -579,7 +657,7 @@ func (x *UnprintedSyntaxNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnprintedSyntaxNode.ProtoReflect.Descriptor instead.
 func (*UnprintedSyntaxNode) Descriptor() ([]byte, []int) {
-	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{7}
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UnprintedSyntaxNode) GetSourceId() string {
@@ -622,7 +700,6 @@ type Token struct {
 	// canonical_lemma is derived using NormalizedCorpus.normalization_profile.
 	CanonicalLemma string            `protobuf:"bytes,4,opt,name=canonical_lemma,json=canonicalLemma,proto3" json:"canonical_lemma,omitempty"`
 	Morphology     map[string]string `protobuf:"bytes,5,rep,name=morphology,proto3" json:"morphology,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	NamedEntity    *string           `protobuf:"bytes,6,opt,name=named_entity,json=namedEntity,proto3,oneof" json:"named_entity,omitempty"`
 	Location       *SourceLocation   `protobuf:"bytes,7,opt,name=location,proto3" json:"location,omitempty"`
 	// dependency is the token's relation, read according to the run's syntax
 	// state: Universal Dependencies for a ud run, the source's own relation for a
@@ -643,7 +720,7 @@ type Token struct {
 
 func (x *Token) Reset() {
 	*x = Token{}
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[8]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -655,7 +732,7 @@ func (x *Token) String() string {
 func (*Token) ProtoMessage() {}
 
 func (x *Token) ProtoReflect() protoreflect.Message {
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[8]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -668,7 +745,7 @@ func (x *Token) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Token.ProtoReflect.Descriptor instead.
 func (*Token) Descriptor() ([]byte, []int) {
-	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{8}
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Token) GetSurface() string {
@@ -704,13 +781,6 @@ func (x *Token) GetMorphology() map[string]string {
 		return x.Morphology
 	}
 	return nil
-}
-
-func (x *Token) GetNamedEntity() string {
-	if x != nil && x.NamedEntity != nil {
-		return *x.NamedEntity
-	}
-	return ""
 }
 
 func (x *Token) GetLocation() *SourceLocation {
@@ -761,7 +831,7 @@ type SourceDocument struct {
 
 func (x *SourceDocument) Reset() {
 	*x = SourceDocument{}
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[9]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -773,7 +843,7 @@ func (x *SourceDocument) String() string {
 func (*SourceDocument) ProtoMessage() {}
 
 func (x *SourceDocument) ProtoReflect() protoreflect.Message {
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[9]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -786,7 +856,7 @@ func (x *SourceDocument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceDocument.ProtoReflect.Descriptor instead.
 func (*SourceDocument) Descriptor() ([]byte, []int) {
-	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{9}
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SourceDocument) GetId() string {
@@ -817,13 +887,18 @@ type AnalysisProvenance struct {
 	AnalyzedAt      string `protobuf:"bytes,2,opt,name=analyzed_at,json=analyzedAt,proto3" json:"analyzed_at,omitempty"`
 	AnalyzerName    string `protobuf:"bytes,3,opt,name=analyzer_name,json=analyzerName,proto3" json:"analyzer_name,omitempty"`
 	AnalyzerVersion string `protobuf:"bytes,4,opt,name=analyzer_version,json=analyzerVersion,proto3" json:"analyzer_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// named_entity_labels are the model's full original label set, sorted and
+	// verbatim (for example PER, LOC), not only the labels it emitted for this
+	// corpus. They are the vocabulary NamedEntity.type maps from and are empty
+	// when the analysis has no Named-entity model.
+	NamedEntityLabels []string `protobuf:"bytes,5,rep,name=named_entity_labels,json=namedEntityLabels,proto3" json:"named_entity_labels,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AnalysisProvenance) Reset() {
 	*x = AnalysisProvenance{}
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[10]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +910,7 @@ func (x *AnalysisProvenance) String() string {
 func (*AnalysisProvenance) ProtoMessage() {}
 
 func (x *AnalysisProvenance) ProtoReflect() protoreflect.Message {
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[10]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +923,7 @@ func (x *AnalysisProvenance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalysisProvenance.ProtoReflect.Descriptor instead.
 func (*AnalysisProvenance) Descriptor() ([]byte, []int) {
-	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{10}
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AnalysisProvenance) GetRunId() string {
@@ -879,6 +954,13 @@ func (x *AnalysisProvenance) GetAnalyzerVersion() string {
 	return ""
 }
 
+func (x *AnalysisProvenance) GetNamedEntityLabels() []string {
+	if x != nil {
+		return x.NamedEntityLabels
+	}
+	return nil
+}
+
 type NormalizationProfile struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -889,7 +971,7 @@ type NormalizationProfile struct {
 
 func (x *NormalizationProfile) Reset() {
 	*x = NormalizationProfile{}
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[11]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +983,7 @@ func (x *NormalizationProfile) String() string {
 func (*NormalizationProfile) ProtoMessage() {}
 
 func (x *NormalizationProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[11]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,7 +996,7 @@ func (x *NormalizationProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NormalizationProfile.ProtoReflect.Descriptor instead.
 func (*NormalizationProfile) Descriptor() ([]byte, []int) {
-	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{11}
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *NormalizationProfile) GetName() string {
@@ -947,7 +1029,7 @@ type SourceLocation struct {
 
 func (x *SourceLocation) Reset() {
 	*x = SourceLocation{}
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[12]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -959,7 +1041,7 @@ func (x *SourceLocation) String() string {
 func (*SourceLocation) ProtoMessage() {}
 
 func (x *SourceLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[12]
+	mi := &file_mouseion_v1_normalized_corpus_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -972,7 +1054,7 @@ func (x *SourceLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceLocation.ProtoReflect.Descriptor instead.
 func (*SourceLocation) Descriptor() ([]byte, []int) {
-	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{12}
+	return file_mouseion_v1_normalized_corpus_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SourceLocation) GetSourceDocumentId() string {
@@ -1038,13 +1120,18 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"\x10source_documents\x18\x04 \x03(\v2\x1b.mouseion.v1.SourceDocumentR\x0fsourceDocuments\x12;\n" +
 	"\banalysis\x18\x05 \x01(\v2\x1f.mouseion.v1.AnalysisProvenanceR\banalysis\x12V\n" +
 	"\x15normalization_profile\x18\x06 \x01(\v2!.mouseion.v1.NormalizationProfileR\x14normalizationProfile\x12*\n" +
-	"\x11native_tag_scheme\x18\a \x01(\tR\x0fnativeTagScheme\"\x96\x02\n" +
+	"\x11native_tag_scheme\x18\a \x01(\tR\x0fnativeTagScheme\"\xd7\x02\n" +
 	"\bSentence\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12*\n" +
 	"\x06tokens\x18\x02 \x03(\v2\x12.mouseion.v1.TokenR\x06tokens\x127\n" +
 	"\blocation\x18\x03 \x01(\v2\x1b.mouseion.v1.SourceLocationR\blocation\x12I\n" +
 	"\x0funprinted_nodes\x18\x04 \x03(\v2 .mouseion.v1.UnprintedSyntaxNodeR\x0eunprintedNodes\x12F\n" +
-	"\x10multiword_tokens\x18\x05 \x03(\v2\x1b.mouseion.v1.MultiwordTokenR\x0fmultiwordTokens\"\xc6\x01\n" +
+	"\x10multiword_tokens\x18\x05 \x03(\v2\x1b.mouseion.v1.MultiwordTokenR\x0fmultiwordTokens\x12?\n" +
+	"\x0enamed_entities\x18\x06 \x03(\v2\x18.mouseion.v1.NamedEntityR\rnamedEntities\"{\n" +
+	"\vNamedEntity\x12,\n" +
+	"\x12first_word_ordinal\x18\x01 \x01(\rR\x10firstWordOrdinal\x12*\n" +
+	"\x11last_word_ordinal\x18\x02 \x01(\rR\x0flastWordOrdinal\x12\x12\n" +
+	"\x04type\x18\x03 \x01(\tR\x04type\"\xc6\x01\n" +
 	"\x0eMultiwordToken\x12,\n" +
 	"\x12first_word_ordinal\x18\x01 \x01(\rR\x10firstWordOrdinal\x12*\n" +
 	"\x11last_word_ordinal\x18\x02 \x01(\rR\x0flastWordOrdinal\x12!\n" +
@@ -1057,7 +1144,7 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"dependency\x121\n" +
 	"\x12head_token_ordinal\x18\x03 \x01(\rH\x00R\x10headTokenOrdinal\x88\x01\x01\x12.\n" +
 	"\x13head_unprinted_node\x18\x04 \x01(\tR\x11headUnprintedNodeB\x15\n" +
-	"\x13_head_token_ordinal\"\xf1\x03\n" +
+	"\x13_head_token_ordinal\"\xcc\x03\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x1b\n" +
 	"\traw_lemma\x18\x02 \x01(\tR\brawLemma\x12\x10\n" +
@@ -1065,8 +1152,7 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"\x0fcanonical_lemma\x18\x04 \x01(\tR\x0ecanonicalLemma\x12B\n" +
 	"\n" +
 	"morphology\x18\x05 \x03(\v2\".mouseion.v1.Token.MorphologyEntryR\n" +
-	"morphology\x12&\n" +
-	"\fnamed_entity\x18\x06 \x01(\tH\x00R\vnamedEntity\x88\x01\x01\x127\n" +
+	"morphology\x127\n" +
 	"\blocation\x18\a \x01(\v2\x1b.mouseion.v1.SourceLocationR\blocation\x12\x1e\n" +
 	"\n" +
 	"dependency\x18\b \x01(\tR\n" +
@@ -1078,18 +1164,18 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"native_tag\x18\v \x01(\tR\tnativeTag\x1a=\n" +
 	"\x0fMorphologyEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +
-	"\r_named_entity\"c\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x06\x10\aR\fnamed_entity\"c\n" +
 	"\x0eSourceDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x11source_identifier\x18\x02 \x01(\tR\x10sourceIdentifier\x12\x14\n" +
-	"\x05title\x18\x03 \x01(\tR\x05title\"\x9c\x01\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\"\xcc\x01\n" +
 	"\x12AnalysisProvenance\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1f\n" +
 	"\vanalyzed_at\x18\x02 \x01(\tR\n" +
 	"analyzedAt\x12#\n" +
 	"\ranalyzer_name\x18\x03 \x01(\tR\fanalyzerName\x12)\n" +
-	"\x10analyzer_version\x18\x04 \x01(\tR\x0fanalyzerVersion\"D\n" +
+	"\x10analyzer_version\x18\x04 \x01(\tR\x0fanalyzerVersion\x12.\n" +
+	"\x13named_entity_labels\x18\x05 \x03(\tR\x11namedEntityLabels\"D\n" +
 	"\x14NormalizationProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"\xb4\x01\n" +
@@ -1116,7 +1202,7 @@ func file_mouseion_v1_normalized_corpus_proto_rawDescGZIP() []byte {
 	return file_mouseion_v1_normalized_corpus_proto_rawDescData
 }
 
-var file_mouseion_v1_normalized_corpus_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_mouseion_v1_normalized_corpus_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_mouseion_v1_normalized_corpus_proto_goTypes = []any{
 	(*GetCapabilitiesRequest)(nil),  // 0: mouseion.v1.GetCapabilitiesRequest
 	(*GetCapabilitiesResponse)(nil), // 1: mouseion.v1.GetCapabilitiesResponse
@@ -1124,38 +1210,40 @@ var file_mouseion_v1_normalized_corpus_proto_goTypes = []any{
 	(*AnalyzeRequest)(nil),          // 3: mouseion.v1.AnalyzeRequest
 	(*NormalizedCorpus)(nil),        // 4: mouseion.v1.NormalizedCorpus
 	(*Sentence)(nil),                // 5: mouseion.v1.Sentence
-	(*MultiwordToken)(nil),          // 6: mouseion.v1.MultiwordToken
-	(*UnprintedSyntaxNode)(nil),     // 7: mouseion.v1.UnprintedSyntaxNode
-	(*Token)(nil),                   // 8: mouseion.v1.Token
-	(*SourceDocument)(nil),          // 9: mouseion.v1.SourceDocument
-	(*AnalysisProvenance)(nil),      // 10: mouseion.v1.AnalysisProvenance
-	(*NormalizationProfile)(nil),    // 11: mouseion.v1.NormalizationProfile
-	(*SourceLocation)(nil),          // 12: mouseion.v1.SourceLocation
-	nil,                             // 13: mouseion.v1.Token.MorphologyEntry
+	(*NamedEntity)(nil),             // 6: mouseion.v1.NamedEntity
+	(*MultiwordToken)(nil),          // 7: mouseion.v1.MultiwordToken
+	(*UnprintedSyntaxNode)(nil),     // 8: mouseion.v1.UnprintedSyntaxNode
+	(*Token)(nil),                   // 9: mouseion.v1.Token
+	(*SourceDocument)(nil),          // 10: mouseion.v1.SourceDocument
+	(*AnalysisProvenance)(nil),      // 11: mouseion.v1.AnalysisProvenance
+	(*NormalizationProfile)(nil),    // 12: mouseion.v1.NormalizationProfile
+	(*SourceLocation)(nil),          // 13: mouseion.v1.SourceLocation
+	nil,                             // 14: mouseion.v1.Token.MorphologyEntry
 }
 var file_mouseion_v1_normalized_corpus_proto_depIdxs = []int32{
 	2,  // 0: mouseion.v1.GetCapabilitiesResponse.languages:type_name -> mouseion.v1.LanguageCapability
-	9,  // 1: mouseion.v1.AnalyzeRequest.source_document:type_name -> mouseion.v1.SourceDocument
+	10, // 1: mouseion.v1.AnalyzeRequest.source_document:type_name -> mouseion.v1.SourceDocument
 	5,  // 2: mouseion.v1.NormalizedCorpus.sentences:type_name -> mouseion.v1.Sentence
-	9,  // 3: mouseion.v1.NormalizedCorpus.source_documents:type_name -> mouseion.v1.SourceDocument
-	10, // 4: mouseion.v1.NormalizedCorpus.analysis:type_name -> mouseion.v1.AnalysisProvenance
-	11, // 5: mouseion.v1.NormalizedCorpus.normalization_profile:type_name -> mouseion.v1.NormalizationProfile
-	8,  // 6: mouseion.v1.Sentence.tokens:type_name -> mouseion.v1.Token
-	12, // 7: mouseion.v1.Sentence.location:type_name -> mouseion.v1.SourceLocation
-	7,  // 8: mouseion.v1.Sentence.unprinted_nodes:type_name -> mouseion.v1.UnprintedSyntaxNode
-	6,  // 9: mouseion.v1.Sentence.multiword_tokens:type_name -> mouseion.v1.MultiwordToken
-	12, // 10: mouseion.v1.MultiwordToken.location:type_name -> mouseion.v1.SourceLocation
-	13, // 11: mouseion.v1.Token.morphology:type_name -> mouseion.v1.Token.MorphologyEntry
-	12, // 12: mouseion.v1.Token.location:type_name -> mouseion.v1.SourceLocation
-	3,  // 13: mouseion.v1.AnalyzerService.Analyze:input_type -> mouseion.v1.AnalyzeRequest
-	0,  // 14: mouseion.v1.AnalyzerService.GetCapabilities:input_type -> mouseion.v1.GetCapabilitiesRequest
-	4,  // 15: mouseion.v1.AnalyzerService.Analyze:output_type -> mouseion.v1.NormalizedCorpus
-	1,  // 16: mouseion.v1.AnalyzerService.GetCapabilities:output_type -> mouseion.v1.GetCapabilitiesResponse
-	15, // [15:17] is the sub-list for method output_type
-	13, // [13:15] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	10, // 3: mouseion.v1.NormalizedCorpus.source_documents:type_name -> mouseion.v1.SourceDocument
+	11, // 4: mouseion.v1.NormalizedCorpus.analysis:type_name -> mouseion.v1.AnalysisProvenance
+	12, // 5: mouseion.v1.NormalizedCorpus.normalization_profile:type_name -> mouseion.v1.NormalizationProfile
+	9,  // 6: mouseion.v1.Sentence.tokens:type_name -> mouseion.v1.Token
+	13, // 7: mouseion.v1.Sentence.location:type_name -> mouseion.v1.SourceLocation
+	8,  // 8: mouseion.v1.Sentence.unprinted_nodes:type_name -> mouseion.v1.UnprintedSyntaxNode
+	7,  // 9: mouseion.v1.Sentence.multiword_tokens:type_name -> mouseion.v1.MultiwordToken
+	6,  // 10: mouseion.v1.Sentence.named_entities:type_name -> mouseion.v1.NamedEntity
+	13, // 11: mouseion.v1.MultiwordToken.location:type_name -> mouseion.v1.SourceLocation
+	14, // 12: mouseion.v1.Token.morphology:type_name -> mouseion.v1.Token.MorphologyEntry
+	13, // 13: mouseion.v1.Token.location:type_name -> mouseion.v1.SourceLocation
+	3,  // 14: mouseion.v1.AnalyzerService.Analyze:input_type -> mouseion.v1.AnalyzeRequest
+	0,  // 15: mouseion.v1.AnalyzerService.GetCapabilities:input_type -> mouseion.v1.GetCapabilitiesRequest
+	4,  // 16: mouseion.v1.AnalyzerService.Analyze:output_type -> mouseion.v1.NormalizedCorpus
+	1,  // 17: mouseion.v1.AnalyzerService.GetCapabilities:output_type -> mouseion.v1.GetCapabilitiesResponse
+	16, // [16:18] is the sub-list for method output_type
+	14, // [14:16] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_mouseion_v1_normalized_corpus_proto_init() }
@@ -1163,7 +1251,6 @@ func file_mouseion_v1_normalized_corpus_proto_init() {
 	if File_mouseion_v1_normalized_corpus_proto != nil {
 		return
 	}
-	file_mouseion_v1_normalized_corpus_proto_msgTypes[7].OneofWrappers = []any{}
 	file_mouseion_v1_normalized_corpus_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1171,7 +1258,7 @@ func file_mouseion_v1_normalized_corpus_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mouseion_v1_normalized_corpus_proto_rawDesc), len(file_mouseion_v1_normalized_corpus_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

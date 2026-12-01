@@ -120,6 +120,39 @@ def test_greek_lemma_classifier_pronoun_with_sym_tagged_dash_does_not_fail() -> 
     assert all(token.canonical_lemma for token in tokens)
 
 
+@pytest.mark.parametrize(
+    ("language", "sentence", "person", "place"),
+    [
+        ("de", "Friedrich besucht Berlin.", "Friedrich", "Berlin"),
+        ("it", "Renzo vive a Milano.", "Renzo", "Milano"),
+        ("fr", "Candide visite Paris.", "Candide", "Paris"),
+    ],
+)
+@requires_provisioned_models
+def test_real_pipeline_records_a_person_and_a_place(
+    language: str, sentence: str, person: str, place: str
+) -> None:
+    with offline_pipeline(language) as producer:
+        artifact = producer.analyze(sentence, language)
+
+    entities = {
+        (
+            " ".join(
+                token.surface
+                for token in analyzed.tokens[
+                    entity.first_word_ordinal : entity.last_word_ordinal + 1
+                ]
+            ),
+            entity.type,
+        )
+        for analyzed in artifact.sentences
+        for entity in analyzed.named_entities
+    }
+    assert (person, "person") in entities
+    assert (place, "place") in entities
+    assert {"PER", "LOC"} <= set(artifact.analysis.named_entity_labels)
+
+
 # Each sentence holds one contraction that Stanza's mwt expands into several words.
 
 
