@@ -13,8 +13,6 @@ import (
 
 const (
 	epubType        = "application/epub+zip"
-	acquisitionKind = "acquisition"
-	navigationType  = "application/atom+xml;profile=opds-catalog;kind=navigation"
 	acquisitionType = "application/atom+xml;profile=opds-catalog;kind=acquisition"
 )
 
@@ -55,17 +53,13 @@ type link struct {
 	Length string `xml:"length,attr,omitempty"`
 }
 
-func newFeed(id, title string, updated time.Time, kind, selfHref string) feed {
-	selfType := navigationType
-	if kind == acquisitionKind {
-		selfType = acquisitionType
-	}
+func newFeed(id, title string, updated time.Time, selfHref string) feed {
 	return feed{
 		Xmlns: "http://www.w3.org/2005/Atom", XmlnsDC: "http://purl.org/dc/terms/",
 		ID: id, Title: title, Updated: formatTime(updated),
 		Links: []link{
-			{Rel: "self", Href: selfHref, Type: selfType},
-			{Rel: "start", Href: rootPath, Type: navigationType},
+			{Rel: "self", Href: selfHref, Type: acquisitionType},
+			{Rel: "start", Href: rootPath, Type: acquisitionType},
 		},
 	}
 }

@@ -114,8 +114,8 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	feed := newFeed("urn:mouseion:reading-feed", "Mouseion", newest(books, h.now()), acquisitionKind, pageHref(rootPath, page))
-	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: navigationType})
+	feed := newFeed("urn:mouseion:reading-feed", "Mouseion", newest(books, h.now()), pageHref(rootPath, page))
+	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: acquisitionType})
 	if page > 1 {
 		feed.Links = append(feed.Links, link{Rel: "previous", Href: pageHref(rootPath, page-1), Type: acquisitionType})
 	}
