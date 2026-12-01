@@ -177,6 +177,11 @@ type Querier interface {
 	// left alone.
 	DeleteUnreviewedStudyProgress(ctx context.Context, arg DeleteUnreviewedStudyProgressParams) (int64, error)
 	DeleteUserSessions(ctx context.Context, userID string) error
+	// The owner's Devices that sent Page visits in the window but no Read span in
+	// it: a plugin older than the one that records spans, so the Devices page asks
+	// for an update (ADR 0152). Measured by when the server received each send, so
+	// a statistics backfill from an old plugin counts as recent activity.
+	DevicesWithPageVisitsWithoutReadSpans(ctx context.Context, arg DevicesWithPageVisitsWithoutReadSpansParams) ([]string, error)
 	// Dismisses the owner's pushed Document that no link joins to a Book. An
 	// unknown digest, another owner's, a linked one and one already dismissed match
 	// no row. The row stays, so pushes keep updating it and KOReader's sync works.
