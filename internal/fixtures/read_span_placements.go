@@ -1,6 +1,7 @@
 package fixtures
 
-// Contract status: contractual. Held to internal/storecontract parity.
+// Contract status: illustrative. Shared canned state for the browser
+// acceptance harness.
 
 import (
 	"context"

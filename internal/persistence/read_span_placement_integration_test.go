@@ -3,9 +3,12 @@
 package persistence_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
@@ -224,6 +227,34 @@ func TestLinkingADocumentPlacesItsStoredReadSpans(t *testing.T) {
 	assert.Positive(t, f.jobs(t), "the link queues the Book's placement")
 	f.work(t, f.owner, f.book)
 	assert.Empty(t, f.placement(t, "/body/DocFragment[2]/body/p[1]/text()[1].0").Reason)
+}
+
+func TestMissingReadSpanPlacementsAreQueuedAtStartup(t *testing.T) {
+	f := newReadSpanFixture(t)
+	f.h.store.SetReadSpanPlacementEnqueuer(nil)
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0))
+	require.Zero(t, f.jobs(t), "no enqueuer, so the batch queued nothing")
+
+	service := analysis.NewService(f.h.store.Pool(), mustAnalysisClient(t, f.h))
+	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.h.ctx))
+	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.h.ctx))
+
+	assert.Equal(t, 1, f.jobs(t), "a Book with a span to place is queued once")
+}
+
+func TestAReadSpanBatchThatFailsToQueueIsNotStored(t *testing.T) {
+	f := newReadSpanFixture(t)
+	f.h.store.SetReadSpanPlacementEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
+
+	_, err := f.h.store.RecordReadSpans(f.h.ctx, f.owner, f.device, domain.ReadSpanBatch{
+		Documents: []domain.ReadSpanDocument{{Digest: readSpanDigest, Title: "Probe", Authors: "Goethe"}},
+		Spans:     []domain.ReadSpan{f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0)},
+	}, f.at)
+
+	require.Error(t, err)
+	var stored int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM read_spans WHERE owner_id=$1`, f.owner).Scan(&stored))
+	assert.Zero(t, stored, "the batch and its job are one transaction")
 }
 
 func TestAReadSpanAcrossUnitsStaysPending(t *testing.T) {
