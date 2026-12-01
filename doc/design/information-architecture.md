@@ -177,25 +177,22 @@ The authenticated shell exposes four principal destinations:
   are not used on active screens;
 - **Corpus** — Concordance; the accepted target removes saved selection
   and Custom deck UI beneath this destination.
-- **Catalog** — the built-in Classical catalog and every OPDS source's local
-  Catalog index as ordinary card sections, and the sync status of each
-  learner-owned source.
+- **Catalog** — the built-in Classical catalog as an ordinary card section, with
+  a pointer to Calibre library settings for the learner's own books.
 
-Catalog keeps the built-in, read-only **Classical catalog** as an ordinary
-source section beside each OPDS source, with a work page for each Work. Every
-source shows one kind of card (image, title, author, one detail line, ownership,
-**Add** and **I've read this**) in a grid ordered by title then author and paged
-12 at a time; the image is the entry's retained cover or a **Title plate**. One
-search and one language filter cover every source, and results are grouped by
-source. The Classical section appears when the filter is Ancient Greek or all
-languages; the old Classical index and author-detail URLs permanently redirect
-to the Catalog filtered to Ancient Greek. The Language filter is the Catalog's
-only language control: it always offers Ancient Greek, and the shell language
-picker is not shown on the Catalog. The language filter defaults to the Last study language, or to
-all languages when the learner has none. At the top of the page it shows one
-status line per OPDS connection — never synced, syncing, last synced or sync
-failed — with **Sync now**; a failed line names the connection and links to
-**Manage sources**.
+Catalog shows only the built-in, read-only **Classical catalog**, as an ordinary
+card section with a work page for each Work. It shows one kind of card (image,
+title, author, one detail line, ownership, **Add** and **I've read this**) in a
+grid ordered by title then author and paged 12 at a time; the image is a
+**Title plate**. One search and one language filter cover it. The Classical
+section appears when the filter is Ancient Greek or all languages; the old
+Classical index and author-detail URLs permanently redirect to the Catalog
+filtered to Ancient Greek. The Language filter is the Catalog's only language
+control: it always offers Ancient Greek, and the shell language picker is not
+shown on the Catalog. The language filter defaults to the Last study language, or
+to all languages when the learner has none. When nothing is listed the Catalog
+says so and points to **Calibre library settings** on `/devices`, where the
+learner's own books come from.
 Connection setup, credentials, editing, deletion, sync and failure recovery live
 on **Manage sources** at `/catalogs/sources`. The Catalog is not a fifth
 destination. Reading remains the sole **bibliographic Book** browse surface;
@@ -260,15 +257,14 @@ Reading (active study language)
         choose what to read next -> Reading chooser (`/reading`)
 
 Catalog
-    one search and one language filter over every source
+    one search and one language filter over the Classical catalog
     Classical section (Ancient Greek or all languages): paged card grid, one
         card per Reading unit
     work page (`/catalogs/classical/works/{work-key}`)
     retired `/catalogs/classical` and author-detail URLs permanently redirect to
         `/catalogs?language=grc`
-    each OPDS source section: paged card grid of local Catalog index entries
     In Reading (`/catalogs/books/{book-id}/in-my-books`)
-    one status line per OPDS source with Sync now
+    Calibre library settings (`/devices#calibre-plugin`) when nothing is listed
     Manage sources (`/catalogs/sources`): connection setup, credentials,
         editing, deletion, sync, and failure recovery
 

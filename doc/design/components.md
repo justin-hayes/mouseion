@@ -191,7 +191,7 @@ one-pattern/one-Templ-component implementation.
 | `EvidenceDelta` | State a current, prior, conditional, or lower-bound value and its exact unit/basis without relying on sign, color, or position alone. | Actual change, unchanged current value, future conditional effect, lower bound, stale/unavailable evidence | Journey books |
 | `OutcomeSummary` | Identify the completed Book, report exact newly-Known and already-Known counts, and return to the neutral chooser without implying mastery or selecting another Book. | Non-empty snapshot, empty snapshot, zero counts, retry/idempotent completion | Reading completion receipt |
 | `ClassicalWorkPage` | Show one Work's Editions, each with its Opening, length, one Add and one I've read this, above a read-only contents list. | Owned or not owned; Work with or without constituent books; compact reflow | Classical work page |
-| `CatalogSourceSection` | Group Catalog results under the source that offers them, with one search and the Language filter above every source; every source uses the one `CatalogEntryCard`. | Classical or OPDS section; paged; no sources, no match, nothing in this language; owned or unowned entry; unowned entry offering Add and I've read this; retained cover or Title plate; compact reflow | Catalog |
+| `CatalogSourceSection` | Group Catalog results under the Classical catalog, with one search and the Language filter above it; it uses the one `CatalogEntryCard`. | Classical section; paged; no match, nothing in this language, each beside the Calibre pointer; owned or unowned entry; unowned entry offering Add and I've read this; Title plate; compact reflow | Catalog |
 
 The patterns above should compose mostly through typography, ordered lists,
 definition lists, actions, disclosures, and fine rules. They are not permission
@@ -233,25 +233,22 @@ Canonical surface: Classical work page.
 **Answers:** Which sources offer something for my search in this language, and
 what does each one hold?
 
-The Catalog has one search field and one language filter above every source.
+The Catalog has one search field and one language filter above the Classical catalog.
 The filter defaults to the Last study language and offers **All languages**;
 a learner with no study language starts on all languages. Both controls and any
 per-source page are ordinary GET parameters carried in real links and forms, so
 the surface works without JavaScript. The Language filter is the Catalog's only
 language control: it always offers Ancient Greek, and the shell language picker is
-not shown here. Results are grouped by source and keep document order: the
-Classical section first, shown only when the filter is Ancient Greek or all
-languages, then each OPDS connection in its configured order.
+not shown here. The Classical section is shown only when the filter is Ancient
+Greek or all languages.
 
-Every source uses one `CatalogEntryCard`: image, title, author, one detail line,
-ownership, **Add** and **I've read this**. A Classical card is one Reading unit
-(a Work in one Edition) with its Greek title and Edition label, and its title
-opens the Work page; an OPDS card shows its entry. Each section is a grid ordered
-by title then author and paged 12 at a time, independently of other sections. A
+The Classical section uses one `CatalogEntryCard`: image, title, author, one
+detail line, ownership, **Add** and **I've read this**. A Classical card is one
+Reading unit (a Work in one Edition) with its Greek title and Edition label, and
+its title opens the Work page. The section is a grid ordered by title then author
+and paged 12 at a time. A
 search matches author, English title and Greek title through the Go search key. The
-image slot shows the entry's retained cover, served from Mouseion through an
-owner-scoped endpoint, or the Title plate (see `BookCoverMedia`) while none is
-retained; the Catalog never sends an upstream cover URL to the browser. An entry linked to an active Book
+image slot shows the Title plate (see `BookCoverMedia`). An entry linked to an active Book
 shows **In My Books** as a link to that Book's My Books row. An unowned entry
 offers **Add**, whose copy says "Adding prepares the text for reading."; Add creates or restores the Book as To Read and starts the same
 preparation as **Read again**. The confirmation names
@@ -260,9 +257,9 @@ redirect. Entries never show disposition, analysis or preparation state.
 
 There is one result-summary live region, which announces the number of results
 and sources after every search, filter or page change. Distinct empty states
-explain no OPDS sources, no match for the query, nothing in this language, and
-nothing to browse yet; each says whether to connect a source, rephrase, or
-change the filter. The cover grid reflows to one column on compact screens
+explain no match for the query and nothing in this language; each says whether
+to rephrase or change the filter, and the Catalog points to **Calibre library
+settings** for the learner's own books. The cover grid reflows to one column on compact screens
 without horizontal scrolling, and search, filter, paging, source controls and
 ownership links follow document order with a 44px target.
 
@@ -651,7 +648,7 @@ how can I reach the main task quickly?
 
 Use native `header`, `nav`, and `main` landmarks. The navigation label is
 `Primary navigation`. The canonical authenticated destinations are exactly Reading,
-Study, Corpus, and Catalog. Catalog owns the Classical catalog section, every OPDS source section and source status at `/catalogs`;
+Study, Corpus, and Catalog. Catalog owns the Classical catalog section at `/catalogs`;
 Manage sources owns catalogue setup and sync maintenance at `/catalogs/sources`.
 Reading is the page of the learner's chosen Books, opening with the Current
 reading hero; the Catalog owns per-book acquisition. The shipped shell

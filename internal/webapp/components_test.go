@@ -314,13 +314,6 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 		want []string
 	}{
 		{
-			name: "Catalog card",
-			html: renderPattern(t, CatalogEntryCard("csrf", opdsCatalogCard(domain.CatalogueEntry{Index: domain.CatalogueIndexEntry{
-				ConnectionID: "c", EntryIdentifier: "e", Title: "Die Verwandlung", Author: "Franz Kafka",
-			}})), ""),
-			want: []string{`class="title-plate__title">Die Verwandlung</span>`, `class="title-plate__author">Franz Kafka</span>`},
-		},
-		{
 			name: "Classical card",
 			html: renderPattern(t, CatalogEntryCard("csrf", classicalCatalogCard(
 				classical.CatalogWork{Key: "iliad", Title: "Iliad", Author: "Homer", OriginalTitle: "Ἰλιάς", Language: "grc"},

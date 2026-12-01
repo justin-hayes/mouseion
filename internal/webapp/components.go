@@ -178,19 +178,6 @@ func catalogueSyncConnectionViewFor(connection domain.OpdsConnection, statuses m
 	return view
 }
 
-func (view catalogueSyncConnectionView) Tone() StatusTone {
-	switch {
-	case view.Failed:
-		return StatusDanger
-	case view.Syncing:
-		return StatusInfo
-	case view.HasLastSyncedAt:
-		return StatusSuccess
-	default:
-		return StatusNeutral
-	}
-}
-
 // NavigationContext identifies the authenticated shell context.
 type NavigationContext string
 
