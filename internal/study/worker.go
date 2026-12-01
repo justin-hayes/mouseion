@@ -392,7 +392,7 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		if targetInsideNamedEntity(sentence, occurrence) {
 			continue
 		}
-		quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.SentenceText, occurrence.Surface, occurrence.BookStartOffset, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens)
+		quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.SentenceText, occurrence.Surface, occurrence.BookStartOffset, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens, sentence.Entities)
 		if !quality.Accepted {
 			continue
 		}
