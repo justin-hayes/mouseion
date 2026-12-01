@@ -3097,10 +3097,27 @@ def _entity_sentence(text: str, tokens: list[Any], entities: list[Any]) -> Simpl
     return SimpleNamespace(text=text, tokens=tokens, ents=entities)
 
 
-def _entity_producer(*sentences: SimpleNamespace) -> Producer:
-    return Producer(
-        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
-    )
+class _EntityPipeline:
+    """A callable fake pipeline carrying the NER model's own label set."""
+
+    def __init__(
+        self, sentences: tuple[SimpleNamespace, ...], labels: tuple[str, ...] | None
+    ) -> None:
+        self._sentences = sentences
+        self.processors = (
+            {} if labels is None else {"ner": SimpleNamespace(get_known_tags=lambda: list(labels))}
+        )
+
+    def __call__(self, _value: str) -> SimpleNamespace:
+        return SimpleNamespace(sentences=self._sentences)
+
+
+def _entity_producer(
+    *sentences: SimpleNamespace,
+    labels: tuple[str, ...] | None = ("PER", "LOC", "ORG", "MISC", "OTH"),
+) -> Producer:
+    pipeline = _EntityPipeline(sentences, labels)
+    return Producer(pipeline_factory=lambda _language: pipeline)
 
 
 def _rosa_sentence(entities: list[Any]) -> SimpleNamespace:
@@ -3184,17 +3201,27 @@ def test_drops_an_entity_span_that_does_not_align_with_emitted_words(caplog) -> 
     assert caplog.text.count("named-entity span does not align") == 3
 
 
-def test_records_the_models_distinct_label_set_in_provenance() -> None:
+def test_records_the_models_full_label_set_in_provenance() -> None:
     first = _rosa_sentence([_entity("PER", 0, 4)])
     second = _rosa_sentence([_entity("MISC", 17, 31), _entity("LOC", 17, 24)])
 
-    artifact = _entity_producer(first, second).analyze("Rosa besucht den Palazzo Madama.", "de")
+    artifact = _entity_producer(first, second, labels=("PER", "LOC", "ORG", "MISC", "OTH")).analyze(
+        "Rosa besucht den Palazzo Madama.", "de"
+    )
 
-    assert list(artifact.analysis.named_entity_labels) == ["LOC", "MISC", "PER"]
+    assert list(artifact.analysis.named_entity_labels) == ["LOC", "MISC", "ORG", "OTH", "PER"]
 
 
-def test_an_analysis_without_entities_records_no_labels() -> None:
-    artifact = _entity_producer(_rosa_sentence([])).analyze(
+def test_provenance_keeps_labels_the_model_did_not_emit() -> None:
+    artifact = _entity_producer(
+        _rosa_sentence([_entity("PER", 0, 4)]), labels=("LOC", "ORG", "PER")
+    ).analyze("Rosa besucht den Palazzo Madama.", "de")
+
+    assert list(artifact.analysis.named_entity_labels) == ["LOC", "ORG", "PER"]
+
+
+def test_an_analysis_without_a_named_entity_model_records_no_labels() -> None:
+    artifact = _entity_producer(_rosa_sentence([]), labels=None).analyze(
         "Rosa besucht den Palazzo Madama.", "el"
     )
 
@@ -3206,7 +3233,9 @@ def test_unknown_entity_label_maps_to_other_and_warns(caplog) -> None:
     sentence = _rosa_sentence([_entity("NORP", 0, 4)])
 
     with caplog.at_level(logging.WARNING, logger="mouseion_nlp.producer"):
-        artifact = _entity_producer(sentence).analyze("Rosa besucht den Palazzo Madama.", "de")
+        artifact = _entity_producer(sentence, labels=("NORP",)).analyze(
+            "Rosa besucht den Palazzo Madama.", "de"
+        )
 
     assert artifact.sentences[0].named_entities[0].type == "other"
     assert list(artifact.analysis.named_entity_labels) == ["NORP"]

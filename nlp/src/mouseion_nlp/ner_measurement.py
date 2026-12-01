@@ -31,7 +31,9 @@ LANGUAGES = ("de", "it", "fr")
 MIN_JUDGED_ENTITIES = 20
 MIN_PRECISION = 0.85
 MIN_HOMOGRAPH_PRECISION = 0.80
+TRY_TRANSFORMER_VARIANT = "Try the transformer variant"
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "testdata" / "ner"
+REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MODEL_DIR = Path.home() / ".cache" / "mouseion-ner-probe"
 DEFAULT_OUTPUT = Path("doc/evidence/ner-probe.md")
 GENERATOR_COMMAND = (
@@ -289,26 +291,26 @@ def recommendation(comparison: EntityComparison) -> tuple[str, str]:
     """Apply the probe's stated adopt/try-transformer rule to one language."""
     if comparison.unjudged:
         return (
-            "Try the transformer variant",
+            TRY_TRANSFORMER_VARIANT,
             f"{len(comparison.unjudged)} predictions have no hand judgement.",
         )
     if comparison.judged_count < MIN_JUDGED_ENTITIES:
         return (
-            "Try the transformer variant",
+            TRY_TRANSFORMER_VARIANT,
             f"only {comparison.judged_count} predictions were judged; "
             f"the probe needs {MIN_JUDGED_ENTITIES}.",
         )
     precision = comparison.precision or 0.0
     if precision < MIN_PRECISION:
         return (
-            "Try the transformer variant",
+            TRY_TRANSFORMER_VARIANT,
             f"precision {precision:.0%} is below the probe's {MIN_PRECISION:.0%} floor.",
         )
     if comparison.homograph_count:
         homograph_precision = comparison.homograph_correct_count / comparison.homograph_count
         if homograph_precision < MIN_HOMOGRAPH_PRECISION:
             return (
-                "Try the transformer variant",
+                TRY_TRANSFORMER_VARIANT,
                 f"person-homograph precision {homograph_precision:.0%} is below "
                 f"the probe's {MIN_HOMOGRAPH_PRECISION:.0%} floor.",
             )
@@ -543,6 +545,28 @@ def download_models(model_dir: Path) -> None:
         )
 
 
+def _validated_output_path(value: Path) -> Path:
+    """Resolve --output and keep it inside the repository.
+
+    The report is a tracked artifact, so a path outside the repository (or one
+    that climbs out with ``..``) is rejected rather than written.
+    """
+    if ".." in value.parts:
+        raise SystemExit(f"--output must not traverse parent directories: {value}")
+    resolved = (REPO_ROOT / value if not value.is_absolute() else value).resolve()
+    if not resolved.is_relative_to(REPO_ROOT):
+        raise SystemExit(f"--output must stay inside the repository: {value}")
+    return resolved
+
+
+def _validated_model_dir(value: Path) -> Path:
+    """Resolve --model-dir, rejecting a parent-directory escape."""
+    expanded = value.expanduser()
+    if ".." in expanded.parts:
+        raise SystemExit(f"--model-dir must not traverse parent directories: {value}")
+    return expanded.resolve()
+
+
 def _host_info() -> HostInfo:
     return HostInfo(
         hostname=platform.node(),
@@ -561,6 +585,8 @@ def _total_memory_bytes() -> int:
 
 
 def _worker(language: str, model_dir: Path) -> WorkerMeasurement:
+    if language not in LANGUAGES:
+        raise SystemExit(f"unsupported language: {language}")
     sample = SAMPLES[language]
     start = perf_counter()
     try:
@@ -587,7 +613,12 @@ def _skip(message: str) -> int:
 
 
 def _measure_one(language: str, model_dir: Path) -> WorkerMeasurement | None:
-    completed = subprocess.run(  # noqa: S603 - fixed interpreter and arguments
+    # The child process takes only values from the fixed language set and a
+    # validated local path, so no caller-controlled text reaches its argv.
+    if language not in LANGUAGES:
+        raise ValueError(f"unsupported language: {language!r}")
+    model_dir = _validated_model_dir(model_dir)
+    completed = subprocess.run(  # noqa: S603 - fixed interpreter and validated arguments
         [
             sys.executable,
             "-m",
@@ -600,6 +631,7 @@ def _measure_one(language: str, model_dir: Path) -> WorkerMeasurement | None:
         capture_output=True,
         text=True,
         check=False,
+        shell=False,
     )
     if completed.returncode == EXIT_SKIPPED:
         print(completed.stderr, file=sys.stderr, end="")
@@ -672,7 +704,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--measure-one", choices=LANGUAGES)
     args = parser.parse_args(argv)
     if args.measure_one is not None:
-        measurement = _worker(args.measure_one, args.model_dir)
+        measurement = _worker(args.measure_one, _validated_model_dir(args.model_dir))
         print(
             json.dumps(
                 {
@@ -693,7 +725,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return EXIT_OK
-    return run(args.model_dir, args.output, download=args.download)
+    return run(
+        _validated_model_dir(args.model_dir),
+        _validated_output_path(args.output),
+        download=args.download,
+    )
 
 
 if __name__ == "__main__":
