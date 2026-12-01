@@ -409,7 +409,7 @@ func DevicesPage(user domain.User, csrf string, view DevicesView) templ.Componen
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, ")</p><ol><li>Unzip the download and copy the mouseion.koplugin folder into koreader/plugins/ on your device.</li><li>Restart KOReader.</li><li>Open Tools, then Mouseion, and enter the Mouseion address, and the username and password of a Device above.</li><li>Choose Test connection to see KOReader reach Mouseion.</li></ol></article><h2>Reading feed</h2><article class=\"reading-feed\" id=\"reading-feed\"><p>Browse the Books in Reading that have a file on a KOReader e-reader, and sync them straight from Mouseion. It uses a Device's username and password.</p><dl><dt>Feed address</dt><dd><code id=\"reading-feed-address\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, ")</p><ol><li>Unzip the download and copy the mouseion.koplugin folder into koreader/plugins/ on your device.</li><li>Restart KOReader.</li><li>Open Tools, then Mouseion, and enter the Mouseion address, and the username and password of a Device above.</li><li>Choose Test connection to see KOReader reach Mouseion.</li></ol></article><h2>Reading feed</h2><article class=\"reading-feed\" id=\"reading-feed\"><p>Browse the Books in Reading that have a Library file in Mouseion, and download them to KOReader straight from Mouseion when you choose Sync. It uses a Device's username and password.</p><dl><dt>Feed address</dt><dd><code id=\"reading-feed-address\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

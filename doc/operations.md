@@ -174,15 +174,16 @@ and both using a **Device** from the Devices page ([ADR 0143](adr/0143-device-cr
   Read Book across languages, with its Atom `updated` set to when it joined and a
   summary that says Currently reading, To Read or Read (the label never
   changes the order).
-  To download automatically, tick Sync catalog and choose a sync folder; before
-  the first sync, raise "max files" in KOReader's OPDS sync settings above the
-  number of Books in Reading, or run Force sync once; then choose Sync (or set
-  a gesture) whenever you want new Books.
+  The catalog lists the Books in Reading that have a Library file in Mouseion;
+  Books download when you choose Sync (or a gesture you set for it), never on
+  their own. Tick Sync catalog and choose a sync folder; before the first sync,
+  raise "max files" in KOReader's OPDS sync settings above the number of Books
+  in Reading, or run Force sync once.
   A catalog added at the retired `/opds/to-read` or `/opds/read` address is
   answered with a permanent `301` to `/opds`, after the Device credential is
   checked; whether KOReader follows that redirect with its Basic credentials is
-  not yet verified on a device. If it does not, remove the catalog and add it
-  again at the `/opds` address from the Devices page. The feed lists
+  not yet verified on a device. If it does not, edit the catalog's address to
+  `/opds` (the address from the Devices page). The feed lists
   only such Books with a current Library file pushed from Calibre;
   a Classical Book or a Book with no file is never listed, and a wrong, revoked or Calibre library credential is refused
   with `401`.

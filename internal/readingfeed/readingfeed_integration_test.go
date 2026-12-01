@@ -227,21 +227,33 @@ func TestRootServesAtBothPathsAsOneAcquisitionFeed(t *testing.T) {
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Faust", author: "Goethe", language: "de", disposition: "to_read", file: "current"})
 	for _, path := range []string{"/opds", "/opds/"} {
-		w := f.as(path)
-		require.Equal(t, http.StatusOK, w.Code, path)
-		assert.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", w.Header().Get("Content-Type"))
-		var feed atomFeed
-		require.NoError(t, xml.Unmarshal(w.Body.Bytes(), &feed))
-		assert.Equal(t, "/opds", feed.link("self"))
-		assert.Equal(t, "/opds", feed.link("start"))
-		require.Len(t, feed.Entries, 1)
-		assert.Equal(t, "Faust", feed.Entries[0].Title)
-		for _, l := range feed.Entries[0].Links {
-			assert.NotEqual(t, "subsection", l.Rel)
-		}
-		assert.Contains(t, feed.Entries[0].Links[0].Href, id)
+		t.Run(path, func(t *testing.T) {
+			w := f.as(path)
+			require.Equal(t, http.StatusOK, w.Code)
+			var feed atomFeed
+			require.NoError(t, xml.Unmarshal(w.Body.Bytes(), &feed))
+			require.Len(t, feed.Entries, 1)
+			t.Run("is an acquisition feed", func(t *testing.T) {
+				require.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", w.Header().Get("Content-Type"))
+			})
+			t.Run("links itself and the start to the root", func(t *testing.T) {
+				require.Equal(t, "/opds", feed.link("self"))
+				require.Equal(t, "/opds", feed.link("start"))
+			})
+			t.Run("lists the Book with no subsection links", func(t *testing.T) {
+				require.Equal(t, "Faust", feed.Entries[0].Title)
+				for _, l := range feed.Entries[0].Links {
+					require.NotEqual(t, "subsection", l.Rel)
+				}
+			})
+			t.Run("links the Book's file first", func(t *testing.T) {
+				require.Contains(t, feed.Entries[0].Links[0].Href, id)
+			})
+		})
 	}
-	assert.Equal(t, http.StatusNotFound, f.as("/opds/nowhere").Code)
+	t.Run("an unknown path is not found", func(t *testing.T) {
+		require.Equal(t, http.StatusNotFound, f.as("/opds/nowhere").Code)
+	})
 }
 
 func TestRootListsToReadCurrentlyReadingAndReadBooksAcrossLanguages(t *testing.T) {
@@ -260,11 +272,7 @@ func TestRootListsToReadCurrentlyReadingAndReadBooksAcrossLanguages(t *testing.T
 	f.seed(f.owner, bookSpec{title: "Removed", language: "de", disposition: "to_read", file: "current", removed: true})
 	f.seed(other.ID, bookSpec{title: "Someone else", language: "de", disposition: "to_read", file: "current"})
 
-	var titles []string
-	for _, e := range f.feed("/opds").Entries {
-		titles = append(titles, e.Title)
-	}
-	assert.ElementsMatch(t, []string{"To Read DE", "Current IT", "Read EL"}, titles)
+	require.ElementsMatch(t, []string{"To Read DE", "Current IT", "Read EL"}, f.feed("/opds").titles())
 }
 
 func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
@@ -298,20 +306,25 @@ func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
 	require.NoError(t, err)
 
 	feed := f.feed("/opds")
-	var titles, updated []string
+	var updated []string
 	for _, e := range feed.Entries {
-		titles = append(titles, e.Title)
 		updated = append(updated, e.Updated)
 	}
 	first, second := "Tie A", "Tie B"
 	if tieB > tieA {
 		first, second = second, first
 	}
-	assert.Equal(t, []string{"Late member", "Oldest", first, second, "Late file"}, titles)
-	assert.Equal(t, []string{
-		"2026-03-10T00:00:00Z", "2026-02-20T00:00:00Z", "2026-02-15T00:00:00Z", "2026-02-15T00:00:00Z", "2026-02-01T00:00:00Z",
-	}, updated)
-	assert.Equal(t, "2026-03-10T00:00:00Z", feed.Updated)
+	t.Run("lists the Books newest join first", func(t *testing.T) {
+		require.Equal(t, []string{"Late member", "Oldest", first, second, "Late file"}, feed.titles())
+	})
+	t.Run("stamps each entry with when it joined", func(t *testing.T) {
+		require.Equal(t, []string{
+			"2026-03-10T00:00:00Z", "2026-02-20T00:00:00Z", "2026-02-15T00:00:00Z", "2026-02-15T00:00:00Z", "2026-02-01T00:00:00Z",
+		}, updated)
+	})
+	t.Run("stamps the feed with the newest join", func(t *testing.T) {
+		require.Equal(t, "2026-03-10T00:00:00Z", feed.Updated)
+	})
 }
 
 func TestRootPagesAcrossMoreThanFiftyBooks(t *testing.T) {
@@ -320,16 +333,21 @@ func TestRootPagesAcrossMoreThanFiftyBooks(t *testing.T) {
 		f.seed(f.owner, bookSpec{title: fmt.Sprintf("Book %02d", i), language: "de", disposition: "to_read", file: "current"})
 	}
 	first := f.feed("/opds")
-	assert.Len(t, first.Entries, 50)
-	assert.Equal(t, "/opds?page=2", first.link("next"))
 	second := f.feed("/opds?page=2")
-	require.Len(t, second.Entries, 1)
-	assert.Equal(t, "Book 00", second.Entries[0].Title, "the earliest join is last")
-	assert.Equal(t, "/opds", second.link("previous"))
-	assert.Empty(t, second.link("next"))
-	assert.Equal(t, http.StatusNotFound, f.as("/opds?page=3").Code)
-	assert.Equal(t, http.StatusNotFound, f.as("/opds?page=x").Code)
-	assert.Equal(t, http.StatusNotFound, f.as("/opds?page=50000000").Code)
+	t.Run("the first page holds fifty and links the next", func(t *testing.T) {
+		require.Len(t, first.Entries, 50)
+		require.Equal(t, "/opds?page=2", first.link("next"))
+	})
+	t.Run("the second page holds the earliest join and links back", func(t *testing.T) {
+		require.Equal(t, []string{"Book 00"}, second.titles())
+		require.Equal(t, "/opds", second.link("previous"))
+		require.Empty(t, second.link("next"))
+	})
+	for _, page := range []string{"3", "x", "50000000"} {
+		t.Run("page "+page+" is not found", func(t *testing.T) {
+			require.Equal(t, http.StatusNotFound, f.as("/opds?page="+page).Code)
+		})
+	}
 }
 
 func TestRootEntryDescribesTheBookAndItsFile(t *testing.T) {
@@ -340,16 +358,23 @@ func TestRootEntryDescribesTheBookAndItsFile(t *testing.T) {
 
 	require.Len(t, feed.Entries, 1)
 	entry := feed.Entries[0]
-	assert.Equal(t, "urn:uuid:"+id, entry.ID)
-	assert.Equal(t, "Goethe", entry.Author)
-	assert.Equal(t, "de", entry.Language)
-	assert.NotEmpty(t, entry.Updated)
 	require.Len(t, entry.Links, 1)
-	assert.Equal(t, "http://opds-spec.org/acquisition", entry.Links[0].Rel)
-	assert.Equal(t, "application/epub+zip", entry.Links[0].Type)
-	assert.Equal(t, strconv.Itoa(len(content)), entry.Links[0].Length)
-	assert.Equal(t, "/opds/books/"+id+"/file", entry.Links[0].Href)
-	assert.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", f.as("/opds").Header().Get("Content-Type"))
+	link := entry.Links[0]
+	t.Run("identifies the Book", func(t *testing.T) {
+		require.Equal(t, "urn:uuid:"+id, entry.ID)
+		require.Equal(t, "Goethe", entry.Author)
+		require.Equal(t, "de", entry.Language)
+		require.NotEmpty(t, entry.Updated)
+	})
+	t.Run("links the file as an EPUB acquisition", func(t *testing.T) {
+		require.Equal(t, "http://opds-spec.org/acquisition", link.Rel)
+		require.Equal(t, "application/epub+zip", link.Type)
+		require.Equal(t, strconv.Itoa(len(content)), link.Length)
+		require.Equal(t, "/opds/books/"+id+"/file", link.Href)
+	})
+	t.Run("serves the feed as acquisition Atom", func(t *testing.T) {
+		require.Equal(t, "application/atom+xml;profile=opds-catalog;kind=acquisition", f.as("/opds").Header().Get("Content-Type"))
+	})
 }
 
 func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
@@ -363,21 +388,35 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", disposition: "to_read", file: "current", classical: true})
 	hidden["read"], _ = f.seed(f.owner, bookSpec{title: "Read", language: "de", disposition: "inbox", file: "current"})
 	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", disposition: "to_read", file: "current", removed: true})
+	hidden["read without a current file"], _ = f.seed(f.owner, bookSpec{title: "Read no file", language: "de", disposition: "inbox"})
+	f.finished(f.owner, hidden["read without a current file"], "de")
+	hidden["classical read"], _ = f.seed(f.owner, bookSpec{title: "Classical read", language: "grc", disposition: "inbox", file: "current", classical: true})
+	f.finished(f.owner, hidden["classical read"], "grc")
+	hidden["removed read"], _ = f.seed(f.owner, bookSpec{title: "Removed read", language: "de", disposition: "inbox", file: "current", removed: true})
+	f.finished(f.owner, hidden["removed read"], "de")
 	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", disposition: "to_read", file: "current"})
 
-	assert.Equal(t, []string{"Listed"}, f.feed("/opds").titles())
-	assert.Equal(t, http.StatusOK, f.as("/opds/books/"+listed+"/file").Code)
+	t.Run("lists only the Reading Book with a current file", func(t *testing.T) {
+		require.Equal(t, []string{"Listed"}, f.feed("/opds").titles())
+	})
+	t.Run("serves the listed Book's file", func(t *testing.T) {
+		require.Equal(t, http.StatusOK, f.as("/opds/books/"+listed+"/file").Code)
+	})
 	for name, id := range hidden {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code)
 		})
 	}
-	assert.Equal(t, http.StatusNotFound, f.as("/opds/books/not-a-uuid/file").Code)
+	t.Run("a malformed Book id is not found", func(t *testing.T) {
+		require.Equal(t, http.StatusNotFound, f.as("/opds/books/not-a-uuid/file").Code)
+	})
 	post := httptest.NewRequestWithContext(f.ctx, http.MethodPost, "/opds/to-read", nil)
 	post.SetBasicAuth(f.device.Device.Username, f.device.Password)
 	postResponse := httptest.NewRecorder()
 	f.handler.ServeHTTP(postResponse, post)
-	assert.Equal(t, http.StatusNotFound, postResponse.Code)
+	t.Run("a POST to a retired section is not found", func(t *testing.T) {
+		require.Equal(t, http.StatusNotFound, postResponse.Code)
+	})
 }
 
 func TestFileDownloadStreamsTheCurrentFileUnchanged(t *testing.T) {
@@ -464,20 +503,31 @@ func TestReadBooksListAndServeTheirPushedCover(t *testing.T) {
 	assert.Equal(t, []byte("cover bytes"), w.Body.Bytes())
 }
 
-func TestRootOrderIsUnchangedWhenABookIsFinished(t *testing.T) {
-	f := newFixture(t)
-	older, _ := f.seed(f.owner, bookSpec{title: "Older", language: "de", disposition: "to_read", file: "current"})
-	f.seed(f.owner, bookSpec{title: "Newer", language: "de", disposition: "to_read", file: "current"})
-	titles := func() []string {
-		var out []string
-		for _, e := range f.feed("/opds").Entries {
-			out = append(out, e.Title)
-		}
-		return out
+func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
+	for name, change := range map[string]func(f *fixture, id string){
+		"finishing":                  func(f *fixture, id string) { f.finished(f.owner, id, "de") },
+		"reading again":              func(f *fixture, id string) { f.finished(f.owner, id, "de"); f.finished(f.owner, id, "de") },
+		"making it the Current read": func(f *fixture, id string) { f.makeCurrent(f.owner, id, "de") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			older, _ := f.seed(f.owner, bookSpec{title: "Older", language: "de", disposition: "to_read", file: "current"})
+			f.seed(f.owner, bookSpec{title: "Newer", language: "de", disposition: "to_read", file: "current"})
+			require.Equal(t, []string{"Newer", "Older"}, f.feed("/opds").titles())
+
+			change(f, older)
+
+			require.Equal(t, []string{"Newer", "Older"}, f.feed("/opds").titles())
+		})
 	}
-	require.Equal(t, []string{"Newer", "Older"}, titles())
-	f.finished(f.owner, older, "de")
-	assert.Equal(t, []string{"Newer", "Older"}, titles())
+}
+
+// makeCurrent makes the Book the Current reading of the language, as Read next
+// does.
+func (f *fixture) makeCurrent(owner, id, language string) {
+	f.t.Helper()
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, owner, id, language)
+	require.NoError(f.t, err)
 }
 
 func TestOldSectionAddressesRedirectToTheRoot(t *testing.T) {
@@ -486,14 +536,31 @@ func TestOldSectionAddressesRedirectToTheRoot(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			w := f.as(path)
 			require.Equal(t, http.StatusMovedPermanently, w.Code)
-			assert.Equal(t, "/opds", w.Header().Get("Location"))
+			require.Equal(t, "/opds", w.Header().Get("Location"))
+		})
+	}
+}
+
+func TestOldSectionAddressesRefuseAnyCredentialButAnActiveDevice(t *testing.T) {
+	for _, path := range []string{"/opds/to-read", "/opds/read"} {
+		t.Run(path, func(t *testing.T) {
+			f := newFixture(t)
+			wrong := f.get(path, f.device.Device.Username, "wrong")
+			none := f.get(path, "", "")
+			calibre := f.get(path, f.library.Library.Username, f.library.Password)
+			require.NoError(t, f.devices.RevokeDevice(f.ctx, f.owner, f.device.Device.ID))
+			revoked := f.as(path)
 			for name, denied := range map[string]*httptest.ResponseRecorder{
-				"wrong password": f.get(path, f.device.Device.Username, "wrong"),
-				"no credentials": f.get(path, "", ""),
+				"wrong password":     wrong,
+				"no credentials":     none,
+				"calibre credential": calibre,
+				"revoked Device":     revoked,
 			} {
-				require.Equal(t, http.StatusUnauthorized, denied.Code, name)
-				assert.Equal(t, `Basic realm="Mouseion"`, denied.Header().Get("WWW-Authenticate"), name)
-				assert.Empty(t, denied.Header().Get("Location"), name)
+				t.Run(name, func(t *testing.T) {
+					require.Equal(t, http.StatusUnauthorized, denied.Code)
+					require.Equal(t, `Basic realm="Mouseion"`, denied.Header().Get("WWW-Authenticate"))
+					require.Empty(t, denied.Header().Get("Location"))
+				})
 			}
 		})
 	}

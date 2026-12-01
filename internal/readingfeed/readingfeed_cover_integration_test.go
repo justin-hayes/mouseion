@@ -49,11 +49,21 @@ func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
 	if feed.Entries[0].Title != "With cover" {
 		with, without = 1, 0
 	}
-	assert.Equal(t, "/opds/books/"+withCover+"/cover", rels(with)["http://opds-spec.org/image"])
-	assert.Equal(t, "/opds/books/"+withCover+"/cover", rels(with)["http://opds-spec.org/image/thumbnail"])
-	assert.NotContains(t, rels(without), "http://opds-spec.org/image")
-	assert.NotContains(t, rels(without), "http://opds-spec.org/image/thumbnail")
-	assert.ElementsMatch(t, []string{"With cover", "Without cover"}, feed.titles())
+	t.Run("a Book with a cover links the image", func(t *testing.T) {
+		require.Equal(t, "/opds/books/"+withCover+"/cover", rels(with)["http://opds-spec.org/image"])
+	})
+	t.Run("a Book with a cover links the thumbnail", func(t *testing.T) {
+		require.Equal(t, "/opds/books/"+withCover+"/cover", rels(with)["http://opds-spec.org/image/thumbnail"])
+	})
+	t.Run("a Book without a cover links no image", func(t *testing.T) {
+		require.NotContains(t, rels(without), "http://opds-spec.org/image")
+	})
+	t.Run("a Book without a cover links no thumbnail", func(t *testing.T) {
+		require.NotContains(t, rels(without), "http://opds-spec.org/image/thumbnail")
+	})
+	t.Run("both Books are listed", func(t *testing.T) {
+		require.ElementsMatch(t, []string{"With cover", "Without cover"}, feed.titles())
+	})
 }
 
 func TestCoverRouteServesThePushedCoverAheadOfACatalogCover(t *testing.T) {

@@ -2,7 +2,7 @@
 
 -- name: GetCurrentLibraryFile :one
 -- The Book's current Library file, joined to its metadata for the download
--- filename. Only a Book either feed lists has a row: a To Read Book (a Current
+-- filename. Only a Book the feed lists has a row: a To Read Book (a Current
 -- reading or a To Read disposition) or a Read Book (with reading history,
 -- which includes a Previously read assertion), in Reading, not Classical.
 SELECT lf.sha256, b.title, COALESCE(b.author, '')::text AS author
