@@ -452,6 +452,34 @@ function Mouseion:queueBookStatuses()
     end
 end
 
+--- Finds the Book status KOReader's file browser changed without opening the
+--- book: sweeps the reading history's sidecars, queues each status the cache
+--- does not hold and schedules a send for when the reader is idle. It never
+--- touches the network and never raises, so a trigger is never slowed.
+function Mouseion:sweepBookStatuses()
+    local ok = pcall(function()
+        -- The open Book's status comes from its live settings in
+        -- queueBookStatuses. Its sidecar may still hold the previous status
+        -- until KOReader flushes it, so the sweep leaves that digest out.
+        local open = self.ui.document and self.ui.doc_settings
+            and self.ui.doc_settings:readSetting("partial_md5_checksum")
+        local key = self:bookStatusKey()
+        local snapshot = self.settings:readTable(key) or {}
+        local events = BookStatus.sweep(snapshot, self.now(), open)
+        if not events or #events == 0 then
+            return
+        end
+        self.queue:pushAll(events)
+        -- The events are in the persisted queue now, so an unchanged status is
+        -- not queued again even if the send is delayed.
+        self.settings:saveTable(key, BookStatus.remember(snapshot, events))
+        self:scheduleFlush()
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not sweep Book statuses")
+    end
+end
+
 --- Diff the open document's Highlights against the snapshot and append an
 --- upsert for each new or changed one to the persisted queue, scheduling a send
 --- for when the reader is idle. It never touches the network and never raises,
@@ -833,21 +861,23 @@ function Mouseion:flushStatistics(force)
     return outcome
 end
 
---- Wi-Fi came up: a fresh chance, so the backoff is forgotten, and the open
---- Book's status is checked since marking one is not broadcast.
+--- Wi-Fi came up: a fresh chance, so the backoff is forgotten, and Book
+--- statuses are checked since marking one is not broadcast.
 function Mouseion:onNetworkConnected()
     self.backoff, self.retry_at = nil, nil
     self:queueBookStatuses()
+    self:sweepBookStatuses()
     self:scheduleFlush()
 end
 
---- The device woke up: the open Read span starts again, the Book's status is
+--- The device woke up: the ongoing Read span starts again, Book statuses are
 --- checked, and what is waiting is sent once the reader is idle.
 function Mouseion:onResume()
     if readable(self.ui) then
         self:recordReadSpan("resume")
     end
     self:queueBookStatuses()
+    self:sweepBookStatuses()
     self:scheduleFlush()
 end
 
@@ -872,14 +902,15 @@ function Mouseion:onSuspend()
     self:scheduleFlush()
 end
 
---- The menu's Send now: checks the open Book's status, tries even during a
---- backoff and says what happened.
+--- The menu's Send now: checks the open Book's and every remembered Book's
+--- status, tries even during a backoff and says what happened.
 function Mouseion:sendNow()
     if not self.settings:isConfigured() then
         UIManager:show(InfoMessage:new{ text = _("Enter the server address, username and password in Settings first.") })
         return
     end
     self:queueBookStatuses()
+    self:sweepBookStatuses()
     if self.queue:count() == 0 and not self:ensureStatisticsCursor() then
         UIManager:show(InfoMessage:new{ text = _("No lookups are waiting.") })
         return
