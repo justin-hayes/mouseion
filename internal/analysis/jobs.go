@@ -1798,6 +1798,11 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 	if err := EnqueuePositionAnchorsTx(ctx, tx, a.OwnerID, bookID); err != nil {
 		return err
 	}
+	// Read spans that arrived before this analysis, or that an earlier one
+	// placed, are placed in it by their own durable job.
+	if err := EnqueueReadSpanPlacementsTx(ctx, tx, a.OwnerID, bookID); err != nil {
+		return err
+	}
 	// Study material is prepared as soon as the analysis is published, so the
 	// first open of Study finds the first words ready.
 	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language)
