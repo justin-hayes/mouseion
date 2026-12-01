@@ -10,6 +10,48 @@ import (
 	"time"
 )
 
+const devicesWithPageVisitsWithoutReadSpans = `-- name: DevicesWithPageVisitsWithoutReadSpans :many
+SELECT DISTINCT p.device_id::text AS device_id
+  FROM page_visits p
+ WHERE p.owner_id = $1::uuid
+   AND p.received_at >= $2::timestamptz
+   AND NOT EXISTS (
+       SELECT 1
+         FROM read_spans s
+        WHERE s.owner_id = p.owner_id
+          AND s.device_id = p.device_id
+          AND s.received_at >= $2::timestamptz)
+`
+
+type DevicesWithPageVisitsWithoutReadSpansParams struct {
+	Owner string
+	Since time.Time
+}
+
+// The owner's Devices that sent Page visits in the window but no Read span in
+// it: a plugin older than the one that records spans, so the Devices page asks
+// for an update (ADR 0152). Measured by when the server received each send, so
+// a statistics backfill from an old plugin counts as recent activity.
+func (q *Queries) DevicesWithPageVisitsWithoutReadSpans(ctx context.Context, arg DevicesWithPageVisitsWithoutReadSpansParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, devicesWithPageVisitsWithoutReadSpans, arg.Owner, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var device_id string
+		if err := rows.Scan(&device_id); err != nil {
+			return nil, err
+		}
+		items = append(items, device_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertReadSpan = `-- name: InsertReadSpan :execrows
 
 INSERT INTO read_spans (owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds, received_at)
