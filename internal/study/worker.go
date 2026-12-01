@@ -389,7 +389,7 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		if !ok || effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator {
 			continue
 		}
-		if insideNamedEntity(sentence.Entities, occurrence.TokenOrdinal) {
+		if targetInsideNamedEntity(sentence, occurrence) {
 			continue
 		}
 		quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.SentenceText, occurrence.Surface, occurrence.BookStartOffset, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens)
@@ -413,6 +413,53 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 func insideNamedEntity(entities []analyzer.NamedEntity, ordinal int64) bool {
 	for _, entity := range entities {
 		if ordinal >= int64(entity.FirstWord) && ordinal <= int64(entity.LastWord) {
+			return true
+		}
+	}
+	return false
+}
+
+// targetInsideNamedEntity reports whether the occurrence's target, or another
+// word the card could bold as that surface, lies inside a Named entity. The
+// card marks the first text match of the target, and a Multiword token's
+// written form, not necessarily the scored occurrence, so a repeated surface
+// can bold part of a name even when the occurrence itself is outside the
+// entity.
+func targetInsideNamedEntity(sentence analyzer.Sentence, occurrence domain.ConcordanceResultOccurrence) bool {
+	return insideNamedEntity(sentence.Entities, occurrence.TokenOrdinal) ||
+		targetSurfaceInsideNamedEntity(sentence, occurrence.Surface)
+}
+
+// targetSurfaceInsideNamedEntity reports whether any entity word carries the
+// target surface, or is part of a Multiword token whose written form is it.
+func targetSurfaceInsideNamedEntity(sentence analyzer.Sentence, target string) bool {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return false
+	}
+	for _, entity := range sentence.Entities {
+		if entityWordMatchesTarget(sentence, entity, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func entityWordMatchesTarget(sentence analyzer.Sentence, entity analyzer.NamedEntity, target string) bool {
+	for ordinal := int(entity.FirstWord); ordinal <= int(entity.LastWord) && ordinal < len(sentence.Tokens); ordinal++ {
+		if strings.EqualFold(strings.TrimSpace(sentence.Tokens[ordinal].Surface), target) {
+			return true
+		}
+		if multiwordWrittenFormMatches(sentence.MultiwordTokens, ordinal, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func multiwordWrittenFormMatches(multiwords []analyzer.MultiwordToken, ordinal int, target string) bool {
+	for _, multiword := range multiwords {
+		if ordinal >= int(multiword.FirstWord) && ordinal <= int(multiword.LastWord) && strings.EqualFold(strings.TrimSpace(multiword.WrittenForm), target) {
 			return true
 		}
 	}
