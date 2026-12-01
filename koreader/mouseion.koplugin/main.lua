@@ -1,5 +1,6 @@
 local Backfill = require("mouseion_backfill")
 local Batch = require("mouseion_batch")
+local BookStatus = require("mouseion_bookstatus")
 local Client = require("mouseion_client")
 local Highlights = require("mouseion_highlights")
 local HighlightsBackfill = require("mouseion_highlights_backfill")
@@ -34,6 +35,8 @@ local HIGHLIGHT_BATCH_SIZE = 25
 local STATISTICS_BATCH_SIZE = 500
 --- Read spans go out in batches of this many.
 local READ_SPAN_BATCH_SIZE = 200
+--- Book statuses go out in batches of this many, the server's most per batch.
+local BOOK_STATUS_BATCH_SIZE = 200
 
 --- The clock, in Unix seconds. Specs replace it.
 Mouseion.now = os.time
@@ -398,6 +401,57 @@ function Mouseion:highlightsKey()
     return "highlights_snapshot:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
 end
 
+--- The key the last status queued for each Document digest is kept under, per
+--- server and username, as the Highlights snapshot is.
+function Mouseion:bookStatusKey()
+    return "book_status_snapshot:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- The Book status event for the open document, or nil when it is not an EPUB
+--- with a partial MD5 digest, or its summary holds no status Mouseion takes.
+function Mouseion:captureBookStatus()
+    local document = self.ui.document
+    local file = document and document.file
+    if type(file) ~= "string" or not file:lower():match("%.epub$") then
+        return nil
+    end
+    local digest = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
+    if type(digest) ~= "string" or digest == "" then
+        return nil
+    end
+    local props = self.ui.doc_props or {}
+    return BookStatus.event({
+        digest = digest,
+        title = props.display_title or props.title or "",
+        authors = props.authors or "",
+    }, self.ui.doc_settings:readSetting("summary"), self.now())
+end
+
+--- Records the open document's Book status when it changed since the last one
+--- queued, appending it to the persisted queue and scheduling a send for when
+--- the reader is idle. It never touches the network and never raises, so
+--- marking a status is never slowed.
+function Mouseion:queueBookStatuses()
+    local ok = pcall(function()
+        local event = self:captureBookStatus()
+        if not event then
+            return
+        end
+        local key = self:bookStatusKey()
+        local snapshot = self.settings:readTable(key) or {}
+        if BookStatus.changed(snapshot, event) then
+            self.queue:push(event)
+            -- The event is in the persisted queue now, so an unchanged status is
+            -- not queued again even if the send is delayed.
+            self.settings:saveTable(key, BookStatus.remember(snapshot, { event }))
+            self:scheduleFlush()
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not queue a Book status")
+    end
+end
+
 --- Diff the open document's Highlights against the snapshot and append an
 --- upsert for each new or changed one to the persisted queue, scheduling a send
 --- for when the reader is idle. It never touches the network and never raises,
@@ -494,7 +548,7 @@ end
 
 --- The endpoints an event can go to: how to recognise one, the client call that
 --- sends its batch, the batch builder, and the most one batch holds. Lookups
---- catch every event the other two do not.
+--- catch every event the other kinds do not.
 local DISPATCH = {
     highlights = {
         matches = Highlights.isHighlightEvent,
@@ -507,6 +561,12 @@ local DISPATCH = {
         build = Batch.buildReadSpans,
         send = function(client, batch) return client:sendReadSpans(batch) end,
         limit = READ_SPAN_BATCH_SIZE,
+    },
+    book_statuses = {
+        matches = BookStatus.isEvent,
+        build = Batch.buildBookStatuses,
+        send = function(client, batch) return client:sendBookStatuses(batch) end,
+        limit = BOOK_STATUS_BATCH_SIZE,
     },
     lookups = {
         build = Batch.build,
@@ -548,7 +608,7 @@ local function deliver(self, events, over_budget)
     end
     if outcome == Client.REJECTED then
         require("logger").warn("Mouseion: dropped an event the server refused:",
-            tostring(events[1].word or events[1].key or events[1].start_xpointer))
+            tostring(events[1].word or events[1].key or events[1].start_xpointer or events[1].status))
         self.dropped = (self.dropped or 0) + 1
         if highlights and events[1].kind == Highlights.UPSERT then
             -- Remember the refused state, so the unchanged Highlight is not
@@ -570,8 +630,8 @@ local function deliver(self, events, over_budget)
 end
 
 --- The first events of the queue that go to one endpoint: Lookups, Highlight
---- upserts and deletes (mixed, in queue order), or Read spans, at most a batch
---- of them.
+--- upserts and deletes (mixed, in queue order), Read spans or Book statuses, at
+--- most a batch of them.
 local function nextRun(queue)
     local first = queue:peek(READ_SPAN_BATCH_SIZE)
     local run = {}
@@ -773,44 +833,53 @@ function Mouseion:flushStatistics(force)
     return outcome
 end
 
---- Wi-Fi came up: a fresh chance, so the backoff is forgotten.
+--- Wi-Fi came up: a fresh chance, so the backoff is forgotten, and the open
+--- Book's status is checked since marking one is not broadcast.
 function Mouseion:onNetworkConnected()
     self.backoff, self.retry_at = nil, nil
+    self:queueBookStatuses()
     self:scheduleFlush()
 end
 
---- The device woke up: the open Read span starts again, and what is waiting is
---- sent once the reader is idle.
+--- The device woke up: the open Read span starts again, the Book's status is
+--- checked, and what is waiting is sent once the reader is idle.
 function Mouseion:onResume()
     if readable(self.ui) then
         self:recordReadSpan("resume")
     end
+    self:queueBookStatuses()
     self:scheduleFlush()
 end
 
---- A document closed: KOReader writes its statistics rows on close, so read them
---- once the reader has been idle for a few seconds, not now.
+--- A document closed: its Book status is read before it goes, and KOReader
+--- writes its statistics rows on close, so read them once the reader has been
+--- idle for a few seconds, not now.
 function Mouseion:onCloseDocument()
     -- A text edit is not broadcast, so closing is when it is found.
     self:queueHighlights()
+    self:queueBookStatuses()
     self:recordReadSpan("documentClosed")
     self:scheduleFlush()
 end
 
---- The device is going to sleep: the open Read span ends, and KOReader writes its
---- statistics rows now, so send them shortly after, once the reader is idle.
+--- The device is going to sleep: the open Read span ends, the Book's status is
+--- checked, and KOReader writes its statistics rows now, so send them shortly
+--- after, once the reader is idle.
 function Mouseion:onSuspend()
     self:queueHighlights()
+    self:queueBookStatuses()
     self:recordReadSpan("suspend")
     self:scheduleFlush()
 end
 
---- The menu's Send now: tries even during a backoff and says what happened.
+--- The menu's Send now: checks the open Book's status, tries even during a
+--- backoff and says what happened.
 function Mouseion:sendNow()
     if not self.settings:isConfigured() then
         UIManager:show(InfoMessage:new{ text = _("Enter the server address, username and password in Settings first.") })
         return
     end
+    self:queueBookStatuses()
     if self.queue:count() == 0 and not self:ensureStatisticsCursor() then
         UIManager:show(InfoMessage:new{ text = _("No lookups are waiting.") })
         return
@@ -852,6 +921,7 @@ function Mouseion:onReaderReady()
         -- Highlights are new.
         self.highlights_loaded = true
         self:queueHighlights()
+        self:queueBookStatuses()
         if readable(self.ui) then
             self:recordReadSpan("pageChanged")
         end

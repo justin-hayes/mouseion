@@ -130,6 +130,13 @@ function Client:sendReadSpans(batch)
     end)
 end
 
+--- Sends a batch of Book statuses: see sendBatch for the outcomes.
+function Client:sendBookStatuses(batch)
+    return sendBatch(self, "book-statuses", batch, function(decoded)
+        return type(decoded) == "table" and type(decoded.accepted) == "number" and type(decoded.duplicates) == "number"
+    end)
+end
+
 --- Sends a batch of Highlight upserts and deletes: see sendBatch for the outcomes.
 function Client:sendHighlights(batch)
     return sendBatch(self, "highlights", batch, function(decoded)

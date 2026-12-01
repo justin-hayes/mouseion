@@ -1,0 +1,103 @@
+-- Book status: the status KOReader keeps for a book in its sidecar summary
+-- ("reading", "abandoned" for On hold, or "complete" for finished), with the
+-- date it last changed. Marking a status is not broadcast, so the plugin reads
+-- the summary at its triggers and this module turns it into a queue event.
+-- Nothing here touches the network.
+local Limits = require("mouseion_limits")
+
+local BookStatus = {}
+
+BookStatus.KIND = "book_status"
+
+--- The statuses KOReader keeps in a document's summary.
+BookStatus.STATUSES = { reading = true, abandoned = true, complete = true }
+
+--- The last observed time Mouseion takes, the end of the year 9999: the
+--- server refuses a report any later.
+BookStatus.MAX_OBSERVED = 253402300799
+
+--- Whether an event is a Book status (kind "book_status").
+function BookStatus.isEvent(event)
+    return type(event) == "table" and event.kind == BookStatus.KIND
+end
+
+--- Whether value is a calendar date written YYYY-MM-DD and naming a real day.
+local function date(value)
+    if type(value) ~= "string" then
+        return false
+    end
+    local year, month, day = value:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    if not year then
+        return false
+    end
+    year, month, day = tonumber(year), tonumber(month), tonumber(day)
+    if month < 1 or month > 12 or day < 1 then
+        return false
+    end
+    local days = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
+    local leap = year % 4 == 0 and (year % 100 ~= 0 or year % 400 == 0)
+    return day <= (month == 2 and leap and 29 or days[month])
+end
+
+--- Whether a Book status event would pass Mouseion's validation: a digest, a
+--- status KOReader keeps, a calendar status date and a positive observed time
+--- within the year bound. A value outside this would refuse the whole batch, so
+--- it is dropped here instead. The observed time's distance from the server's
+--- clock cannot be checked here; a status received too far in the future is
+--- refused by the server.
+function BookStatus.valid(event)
+    if type(event) ~= "table" or type(event.digest) ~= "string" or #event.digest > Limits.DIGEST
+        or not event.digest:match("^[%w_]+$") then
+        return false
+    end
+    if not BookStatus.STATUSES[event.status] or not date(event.status_date) then
+        return false
+    end
+    local observed = event.observed_at
+    return type(observed) == "number" and observed >= 1 and observed <= BookStatus.MAX_OBSERVED
+        and observed == math.floor(observed)
+end
+
+--- The event for a document whose summary holds its status, or nil when the
+--- summary is not one Mouseion takes. document is {digest, title, authors} and
+--- summary is KOReader's {status, modified}; observed_at is when it was seen.
+function BookStatus.event(document, summary, observed_at)
+    if type(document) ~= "table" or type(summary) ~= "table" then
+        return nil
+    end
+    local event = {
+        kind = BookStatus.KIND,
+        digest = document.digest,
+        title = Limits.clip(type(document.title) == "string" and document.title or "", Limits.TITLE),
+        authors = Limits.clip(type(document.authors) == "string" and document.authors or "", Limits.TITLE),
+        status = summary.status,
+        status_date = summary.modified,
+        observed_at = observed_at,
+        backfill = false,
+    }
+    if not BookStatus.valid(event) then
+        return nil
+    end
+    return event
+end
+
+--- What a status event says, for the cache: its status and the date it last
+--- changed.
+function BookStatus.state(event)
+    return event.status .. "\0" .. event.status_date
+end
+
+--- Whether the status is one the cache does not already hold for its digest.
+function BookStatus.changed(snapshot, event)
+    return snapshot[event.digest] ~= BookStatus.state(event)
+end
+
+--- The cache after the events were queued: digest -> the state each records.
+function BookStatus.remember(snapshot, events)
+    for _, event in ipairs(events) do
+        snapshot[event.digest] = BookStatus.state(event)
+    end
+    return snapshot
+end
+
+return BookStatus
