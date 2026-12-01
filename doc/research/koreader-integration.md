@@ -556,6 +556,11 @@ Open questions for a later grilling:
    - kosync gives an xpointer and a layout-dependent percentage.
    - Should one concept cover both, and does it belong to the Book, the
      Current reading, or Reading history?
+
+   **The manual-progress part is answered by
+   [ADR 0151](../adr/0151-a-reading-position-comes-only-from-devices.md):**
+   Mouseion models no reading of a paper copy, so a Reading position comes only
+   from Devices.
 2. **Separate specs.** Candidates, in rough dependency order:
    - (a) a reading-position concept and manual progress entry;
    - (b) a kosync server;
