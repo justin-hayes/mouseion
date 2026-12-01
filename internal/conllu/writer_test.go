@@ -6,6 +6,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -59,5 +60,67 @@ func TestLicenceNoticeFollowsTheImportedAnalysis(t *testing.T) {
 			text := write(t, domain.AnalysisExportHeader{Language: test.language, AnalyzerName: test.analyzer, SyntaxState: "absent"}, domain.AnalysisExportToken{})
 			require.Equal(t, test.notice, strings.Contains(text, "# notice = "))
 		})
+	}
+}
+
+func writeSentence(t *testing.T, header domain.AnalysisExportHeader, sentence domain.AnalysisExportSentence) string {
+	t.Helper()
+	var out strings.Builder
+	w := NewWriter(&out)
+	require.NoError(t, w.Header(header))
+	require.NoError(t, w.Sentence(sentence))
+	require.NoError(t, w.Close())
+	return out.String()
+}
+
+func lineIDs(lines []testutil.CoNLLULine) []string {
+	ids := make([]string, len(lines))
+	for index, line := range lines {
+		ids[index] = line.ID
+	}
+	return ids
+}
+
+func TestMultiwordTokenWritesARangeLineAboveItsWords(t *testing.T) {
+	text := writeSentence(t, domain.AnalysisExportHeader{Language: "de", SyntaxState: "ud"}, domain.AnalysisExportSentence{
+		UnitID: "u", Text: "zum Haus",
+		Tokens: []domain.AnalysisExportToken{
+			{Surface: "zu", RawLemma: "zu", UPOS: "ADP", Dependency: "case", Head: 1, StartOffset: 0, EndOffset: 3},
+			{Surface: "dem", RawLemma: "der", UPOS: "DET", Dependency: "det", Head: 1, StartOffset: 0, EndOffset: 3},
+			{Surface: "Haus", RawLemma: "Haus", UPOS: "NOUN", Dependency: "root", Head: 2, StartOffset: 4, EndOffset: 8},
+		},
+		Multiwords: []domain.AnalysisExportMultiword{{FirstWord: 0, LastWord: 1, WrittenForm: "zum", StartOffset: 0, EndOffset: 3}},
+	})
+	lines := testutil.ParseCoNLLU(t, text).Sentences[0].Lines
+	require.Equal(t, []string{"1-2", "1", "2", "3"}, lineIDs(lines))
+	// Everything but the ID and the written form is empty; the range has no
+	// lemma, part of speech or syntax of its own.
+	require.Equal(t, testutil.CoNLLULine{
+		Kind: testutil.CoNLLURange, ID: "1-2", Form: "zum", Lemma: "_", UPOS: "_", XPOS: "_",
+		Feats: "_", Head: -1, DepRel: "_", Deps: "_", Misc: map[string]string{},
+	}, lines[0])
+}
+
+func TestMultiwordTokenCarriesSpaceAfterAndItsWordsDoNot(t *testing.T) {
+	// Every word of dirglielo keeps the token's span, so each would otherwise
+	// carry the marker of the punctuation that follows.
+	text := writeSentence(t, domain.AnalysisExportHeader{Language: "it", SyntaxState: "ud"}, domain.AnalysisExportSentence{
+		UnitID: "u", Text: "Voglio dirglielo.",
+		Tokens: []domain.AnalysisExportToken{
+			{Surface: "Voglio", RawLemma: "volere", UPOS: "VERB", Dependency: "root", Head: 0, StartOffset: 0, EndOffset: 6},
+			{Surface: "dir", RawLemma: "dire", UPOS: "VERB", Dependency: "ccomp", Head: 0, StartOffset: 7, EndOffset: 16},
+			{Surface: "glie", RawLemma: "gli", UPOS: "PRON", Dependency: "iobj", Head: 0, StartOffset: 7, EndOffset: 16},
+			{Surface: "lo", RawLemma: "lo", UPOS: "PRON", Dependency: "obj", Head: 0, StartOffset: 7, EndOffset: 16},
+			{Surface: ".", RawLemma: ".", UPOS: "PUNCT", Dependency: "punct", Head: 0, StartOffset: 16, EndOffset: 17},
+		},
+		Multiwords: []domain.AnalysisExportMultiword{{FirstWord: 1, LastWord: 3, WrittenForm: "dirglielo", StartOffset: 7, EndOffset: 16}},
+	})
+	lines := testutil.ParseCoNLLU(t, text).Sentences[0].Lines
+	require.Equal(t, []string{"1", "2-4", "2", "3", "4", "5"}, lineIDs(lines))
+	require.Equal(t, "No", lines[1].Misc["SpaceAfter"], "the range line carries the spacing of the written token")
+	sentence := testutil.CoNLLUSentence{Lines: lines}
+	for _, word := range sentence.Words() {
+		_, marked := word.Misc["SpaceAfter"]
+		require.False(t, marked, "word %s is covered by the range line", word.ID)
 	}
 }

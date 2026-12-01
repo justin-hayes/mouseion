@@ -55,8 +55,9 @@ func (w *Writer) Header(h domain.AnalysisExportHeader) error {
 	return nil
 }
 
-// Sentence writes one sentence block: its comments, a line per printed token,
-// an empty-node line per unprinted syntax node, and a closing blank line.
+// Sentence writes one sentence block: its comments, a range line per Multiword
+// token, a line per printed token, an empty-node line per unprinted syntax
+// node, and a closing blank line.
 func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	for _, line := range w.header {
 		w.line(line)
@@ -76,12 +77,24 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 		s.UnprintedNodes = nil
 	}
 	graph := newEnhancedGraph(s)
+	nextRange := 0
+	rangeEnd := int64(-1)
 	emitted := 0
 	for index, token := range s.Tokens {
+		for ; nextRange < len(s.Multiwords) && s.Multiwords[nextRange].FirstWord == int64(index); nextRange++ {
+			multiword := s.Multiwords[nextRange]
+			// A range line must span at least two words. A token the analyzer
+			// reported with one word has no words to group.
+			if multiword.LastWord <= multiword.FirstWord {
+				continue
+			}
+			rangeEnd = multiword.LastWord
+			w.line(w.rangeLine(s, text, multiword))
+		}
 		for ; emitted < len(graph.nodes) && graph.nodes[emitted].after <= index; emitted++ {
 			w.line(graph.nodeLine(emitted))
 		}
-		w.line(strings.Join(w.tokenColumns(s, text, index, token, graph), "\t"))
+		w.line(strings.Join(w.tokenColumns(s, text, index, token, graph, int64(index) <= rangeEnd), "\t"))
 	}
 	for ; emitted < len(graph.nodes); emitted++ {
 		w.line(graph.nodeLine(emitted))
@@ -101,7 +114,20 @@ func (w *Writer) line(text string) {
 	_, _ = w.out.WriteString(text + "\n") //nolint:errcheck // bufio.Writer remembers the first error and Flush returns it
 }
 
-func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken, graph *enhancedGraph) []string {
+// rangeLine is the CoNLL-U line of a Multiword token: its word range and
+// written form, empty for every other column, with the spacing of its span.
+func (w *Writer) rangeLine(s domain.AnalysisExportSentence, text []rune, multiword domain.AnalysisExportMultiword) string {
+	misc := "_"
+	if spaceAfterNo(s, text, multiword.EndOffset) {
+		misc = "SpaceAfter=No"
+	}
+	return strings.Join([]string{
+		strconv.FormatInt(multiword.FirstWord+1, 10) + "-" + strconv.FormatInt(multiword.LastWord+1, 10),
+		field(multiword.WrittenForm), "_", "_", "_", "_", "_", "_", "_", misc,
+	}, "\t")
+}
+
+func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, index int, token domain.AnalysisExportToken, graph *enhancedGraph, coveredByMultiword bool) []string {
 	// A root is its own head in the stored analysis and 0 in CoNLL-U.
 	head := token.Head + 1
 	if token.Head == int64(index) {
@@ -118,7 +144,7 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 		headColumn, deprel = "_", "_"
 	}
 	misc := []string{}
-	if spaceAfterNo(s, text, token) {
+	if !coveredByMultiword && spaceAfterNo(s, text, token.EndOffset) {
 		misc = append(misc, "SpaceAfter=No")
 	}
 	misc = append(misc,
@@ -146,10 +172,11 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 	}
 }
 
-// spaceAfterNo reports whether text continues straight after the token, with no
-// whitespace between them. The end of the sentence carries no marker.
-func spaceAfterNo(s domain.AnalysisExportSentence, text []rune, token domain.AnalysisExportToken) bool {
-	next := token.EndOffset - s.StartOffset
+// spaceAfterNo reports whether text continues straight after the span ending
+// at endOffset, with no whitespace between them. The end of the sentence
+// carries no marker.
+func spaceAfterNo(s domain.AnalysisExportSentence, text []rune, endOffset int64) bool {
+	next := endOffset - s.StartOffset
 	if next < 0 || next >= int64(len(text)) {
 		return false
 	}
