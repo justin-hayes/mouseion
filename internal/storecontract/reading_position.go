@@ -148,66 +148,6 @@ func readingPositionScenarios() []Scenario {
 			requirePosition(t, h, bookID, 0.45)
 		},
 	}, {
-		Name: "withdrawing the latest manual report restores the previous position",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.3}, positionEpoch))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.6}, positionEpoch.Add(time.Hour)))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.9}, positionEpoch.Add(-time.Hour)))
-
-			// The latest by recorded time goes, not the last inserted.
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-			requirePosition(t, h, bookID, 0.3)
-			// Only the latest is ever withdrawn: 0.3 goes before the older 0.9.
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-			requirePosition(t, h, bookID, 0.9)
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-			assert.Nil(t, requireDetail(t, h, owner, bookID).ReadingPosition, "no report left is No position yet")
-		},
-	}, {
-		Name: "withdrawing among reports at the same time removes the latest insertion",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.1}, positionEpoch))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.7}, positionEpoch))
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-			requirePosition(t, h, bookID, 0.1)
-		},
-	}, {
-		Name: "withdrawing with no report is refused and changes nothing",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{})
-			require.ErrorIs(t, h.Positions().WithdrawManualPosition(owner, bookID), domain.ErrNothingToUndo)
-			assert.Nil(t, requireDetail(t, h, owner, bookID).ReadingPosition)
-		},
-	}, {
-		Name: "withdrawing touches only the owner's Book and only a Book in Reading",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.5}, positionEpoch))
-			require.ErrorIs(t, h.Positions().WithdrawManualPosition(h.Seeds().OtherOwner(), bookID), domain.ErrNotFound)
-			requirePosition(t, h, bookID, 0.5)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			require.ErrorIs(t, h.Positions().WithdrawManualPosition(owner, bookID), domain.ErrNotFound)
-		},
-	}, {
-		Name: "withdrawing a position changes no disposition and no Current reading",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, _ := startReading(t, h, defaultVocabulary)
-			before := requireDetail(t, h, owner, bookID)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, domain.PositionEntry{Fraction: 0.5}, positionEpoch))
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-			after := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, before.Disposition, after.Disposition)
-			assert.Equal(t, before.DispositionRevision, after.DispositionRevision)
-			assert.True(t, after.IsCurrentReading)
-		},
-	}, {
 		Name: "any Book in Reading takes a position whatever its state, analysis or language",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

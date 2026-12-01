@@ -33,31 +33,6 @@ func (q *Queries) BookInOwnersReading(ctx context.Context, arg BookInOwnersReadi
 	return exists, err
 }
 
-const deleteLatestManualPositionReport = `-- name: DeleteLatestManualPositionReport :execrows
-DELETE FROM reading_position_reports
-WHERE id = (
-    SELECT l.id FROM reading_position_reports l
-    WHERE l.owner_id = $1::uuid AND l.book_id = $2::uuid
-    ORDER BY l.recorded_at DESC, l.id DESC
-    LIMIT 1
-) AND source = 'manual'
-`
-
-type DeleteLatestManualPositionReportParams struct {
-	Owner string
-	Book  string
-}
-
-// Withdraws the Book's latest Position report when it is manual, in one
-// statement so a concurrent entry cannot make it delete an older report.
-func (q *Queries) DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteLatestManualPositionReport, arg.Owner, arg.Book)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const deletePositionReport = `-- name: DeletePositionReport :execrows
 DELETE FROM reading_position_reports
 WHERE id = $1::bigint

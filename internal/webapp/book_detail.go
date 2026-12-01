@@ -122,11 +122,6 @@ func redirectReadingToBookDetail(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// withdrawReadingPositionURL is the route that undoes the last manual entry.
-func withdrawReadingPositionURL(bookID string) string {
-	return readingPositionURL(bookID) + "/withdraw"
-}
-
 // readingPositionURL is the route that records a Reading position for a Book.
 func readingPositionURL(bookID string) string {
 	return "/library/books/" + url.PathEscape(bookID) + "/position"

@@ -76,10 +76,6 @@ func (h *postgresHarness) PositionAnchorCount(owner, bookID string) (int, error)
 	return count, err
 }
 
-func (h *postgresHarness) WithdrawManualPosition(owner, bookID string) error {
-	return h.store.WithdrawManualPosition(h.ctx, owner, bookID)
-}
-
 func (h *postgresHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
 	return h.store.TransitionBookDisposition(h.ctx, owner, bookID, expectedRevision, disposition)
 }

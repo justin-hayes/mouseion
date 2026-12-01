@@ -227,10 +227,6 @@ func (h *contractHarness) PositionAnchorCount(owner, bookID string) (int, error)
 	return h.store.PositionAnchorCount(owner, bookID), nil
 }
 
-func (h *contractHarness) WithdrawManualPosition(owner, bookID string) error {
-	return h.store.WithdrawManualPosition(context.Background(), owner, bookID)
-}
-
 func (h *contractHarness) ResolveOrCreateBookForAcquisition(owner, sourceIdentifier, language, title string) (string, error) {
 	return h.store.ResolveOrCreateBookForAcquisition(context.Background(), owner, sourceIdentifier, language, title)
 }
