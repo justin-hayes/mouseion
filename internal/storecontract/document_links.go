@@ -147,18 +147,6 @@ func documentLinkScenarios() []Scenario {
 			requirePosition(t, h, bookID, 0.9)
 		},
 	}, {
-		Name: "undoing refuses a device report and keeps it",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := seedBook(t, h, BookSeed{})
-			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.2), positionEpoch))
-			pushDocument(t, h, owner, device, "p", 0.6, positionEpoch.Add(time.Hour))
-			require.ErrorIs(t, h.Positions().WithdrawManualPosition(owner, bookID), domain.ErrLatestPositionNotManual)
-			requireDevicePosition(t, h, bookID, 0.6, positionEpoch.Add(time.Hour))
-		},
-	}, {
 		Name: "a device report never sets the remembered page count",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

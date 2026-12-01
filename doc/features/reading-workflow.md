@@ -122,10 +122,9 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   the manual entries on the same rule: the latest report wins, so a later push
   replaces an earlier manual entry and a later manual entry replaces a push.
   Book detail shows a device position as the percentage, "from <Device>, <age>"
-  with the age in a `<time>` element, and no **Undo last entry**: the learner
-  cannot remove a device report, and **Undo** is offered only when the latest
-  report is manual. A device report's fraction is KOReader's percentage rounded to six decimals
-  (a manual entry is cut off instead), and it keeps KOReader's progress string.
+  with the age in a `<time>` element. A device report's fraction is KOReader's
+  percentage rounded to six decimals (a manual entry is cut off instead), and
+  it keeps KOReader's progress string.
   A device report never supplies the remembered page count.
   Nothing here changes disposition, the Current reading or Reading history.
 - **Statistics position.** The Page visits the KOReader plugin sends (see
@@ -141,11 +140,10 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   time is the Reading position. Book detail and the Current reading hero show
   it as the percentage, "from <Device> statistics, <age>" with the age in a
   `<time>` element, and no chapter (the visit's page is a page of KOReader's
-  layout, not a place in the analysed text). **Undo last entry** is never
-  offered for it. A digest linked to no Book gets no report. Unlinking a
-  confirmed link deletes the Book's statistics reports of that digest with its
-  device reports, and the Reading position falls back to the latest remaining
-  report; linking the digest again creates them again.
+  layout, not a place in the analysed text). A digest linked to no Book gets
+  no report. Unlinking a confirmed link deletes the Book's statistics reports
+  of that digest with its device reports, and the Reading position falls back
+  to the latest remaining report; linking the digest again creates them again.
 - **Chapter.** When the latest report is a device report, Book detail and the
   Current reading hero add "in <chapter>" between the percentage and the source
   wording ("43% · in Zweites Kapitel · from Palma, 2 hours ago"). The chapter
@@ -242,17 +240,10 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   not finish a Book. Finish, End, Read next, Read again and Remove leave the
   reports unchanged; reports belong to the Book, so they return if it is added
   back.
-- **Undo last entry.** A learner who mistyped withdraws the latest report with
-  **Undo last entry** on Book detail, a CSRF-protected
-  `POST /library/books/{id}/position/withdraw` with no confirmation. It deletes
-  that report, so the previous one becomes the Reading position again, or **No
-  position yet** if there was none. Only the latest report, and only when it was
-  entered by hand, can be withdrawn; the button shows only then, and a refused
-  undo says why. No other report is ever removed.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
-  every report is kept except the latest manual one, which Undo last entry can
-  withdraw, and a statistics report, which only a later batch of its Reading
-  day replaces.
+  every report is kept; a statistics report is replaced only by a later batch
+  of its Reading day, and a device report by a newer push within the thinning
+  window.
 
 ## Lookups resolve to a word in the Book's text
 

@@ -4,7 +4,6 @@ package fixtures
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -41,25 +40,6 @@ func (s *Store) RecordManualPosition(_ context.Context, owner, bookID string, en
 		return domain.ErrNotFound
 	}
 	s.positionReports = append(s.positionReports, fixturePositionReport{owner: owner, bookID: bookID, entry: entry, recordedAt: recordedAt, source: domain.PositionSourceManual})
-	return nil
-}
-
-// WithdrawManualPosition deletes the Book's latest report when it is manual. A
-// report a Device pushed is domain.ErrLatestPositionNotManual.
-func (s *Store) WithdrawManualPosition(_ context.Context, owner, bookID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.inReadingLocked(owner, bookID) {
-		return domain.ErrNotFound
-	}
-	latest := s.latestPositionReportLocked(owner, bookID, func(fixturePositionReport) bool { return true })
-	if latest < 0 {
-		return domain.ErrNothingToUndo
-	}
-	if s.positionReports[latest].source != domain.PositionSourceManual {
-		return domain.ErrLatestPositionNotManual
-	}
-	s.positionReports = slices.Delete(s.positionReports, latest, latest+1)
 	return nil
 }
 

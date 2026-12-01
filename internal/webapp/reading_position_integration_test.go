@@ -44,6 +44,18 @@ func TestBookDetailWithoutAPositionSaysSo(t *testing.T) {
 	assert.Contains(t, body, `id="reading-position-page" name="page" type="text" inputmode="numeric"`)
 	assert.Contains(t, body, `id="reading-position-page-count" name="page_count" type="text" inputmode="numeric"`)
 	assert.Contains(t, body, `name="page_count" type="text" inputmode="numeric" autocomplete="off" value=""`, "no page count is offered before one was entered")
+	assert.NotContains(t, body, "Undo last entry", "nothing can be undone")
+}
+
+func TestWithdrawRouteIsGone(t *testing.T) {
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "40", nil).Code)
+
+	form := url.Values{"csrf_token": {s.cookies[0].Value}}
+	response := perform(t, s.h, http.MethodPost, "/library/books/"+bookID+"/position/withdraw", form, s.cookies)
+	assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code)
+	assert.Contains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "<strong>40%</strong>", "the entry stays")
 }
 
 func TestEnteringAPercentageShowsTheReadingPositionOnBookDetail(t *testing.T) {
@@ -63,6 +75,7 @@ func TestEnteringAPercentageShowsTheReadingPositionOnBookDetail(t *testing.T) {
 	assert.Contains(t, body, `<time datetime="2026-11-25">November 25, 2026</time>`)
 	assert.Contains(t, body, "entered by you")
 	assert.NotContains(t, body, "No position yet")
+	assert.NotContains(t, body, "Undo last entry", "a manual entry cannot be undone")
 }
 
 func TestTheLatestEntryIsTheReadingPositionEvenWhenLower(t *testing.T) {
@@ -127,65 +140,6 @@ func TestPositionEntryForABookNotInReadingIsNotFound(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, removed.Code)
 	assert.Equal(t, http.StatusNotFound, s.recordPosition(bookID, "10", nil).Code)
 }
-
-func (s *studyHarness) withdrawPosition(bookID string) *httptest.ResponseRecorder {
-	s.t.Helper()
-	form := url.Values{"csrf_token": {s.cookies[0].Value}}
-	return perform(s.t, s.h, http.MethodPost, withdrawReadingPositionURL(bookID), form, s.cookies)
-}
-
-func TestUndoLastEntryRestoresThePreviousPosition(t *testing.T) {
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	assert.NotContains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "Undo last entry", "nothing to undo yet")
-
-	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "40", nil).Code)
-	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "70", nil).Code)
-	body := getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String()
-	assert.Contains(t, body, "<strong>70%</strong>")
-	assert.Contains(t, body, "Undo last entry")
-
-	response := s.withdrawPosition(bookID)
-	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
-	location := response.Header().Get("Location")
-	assert.Contains(t, location, bookDetailURL(bookID)+"?message=")
-	page := getAs(t, s.h, location, s.cookies).Body.String()
-	assert.Contains(t, page, "Last entry undone.")
-	assert.Contains(t, page, "<strong>40%</strong>")
-
-	require.Equal(t, http.StatusSeeOther, s.withdrawPosition(bookID).Code)
-	page = getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String()
-	assert.Contains(t, page, "No position yet")
-	assert.NotContains(t, page, "Undo last entry")
-}
-
-func TestUndoWithNoEntryIsRefusedWithAReason(t *testing.T) {
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	response := s.withdrawPosition(bookID)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	location := response.Header().Get("Location")
-	assert.Contains(t, location, bookDetailURL(bookID)+"?error=")
-	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "There is no entry to undo.")
-}
-
-func TestUndoRefusesMissingCSRFAndABookNotInReading(t *testing.T) {
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "10", nil).Code)
-	noToken := perform(t, s.h, http.MethodPost, withdrawReadingPositionURL(bookID), url.Values{}, s.cookies)
-	assert.Equal(t, http.StatusForbidden, noToken.Code)
-	assert.Contains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "<strong>10%</strong>", "a refused undo deletes nothing")
-
-	assert.Equal(t, http.StatusNotFound, s.withdrawPosition("00000000-0000-4000-8000-000000000000").Code)
-	removed := perform(t, s.h, http.MethodPost, "/library/books/"+bookID+"/remove", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies)
-	require.Equal(t, http.StatusSeeOther, removed.Code)
-	assert.Equal(t, http.StatusNotFound, s.withdrawPosition(bookID).Code)
-}
-
-// The refusal for a latest report that is not manual cannot be reached through
-// a handler yet: manual is the only source. The store contract holds the rule
-// for adapters, and no other source exists to exercise it.
 
 func TestEnteringAPageShowsItsPageFormAndRemembersThePageCount(t *testing.T) {
 	s := newStudyHarness(t)
@@ -388,7 +342,7 @@ func (s *studyHarness) secondLearner() []*http.Cookie {
 	return cookies
 }
 
-func TestAnotherLearnersBookIsRefusedAsNotFoundForRecordAndUndo(t *testing.T) {
+func TestAnotherLearnersBookIsRefusedAsNotFoundForRecord(t *testing.T) {
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "40", nil).Code)
@@ -397,10 +351,6 @@ func TestAnotherLearnersBookIsRefusedAsNotFoundForRecordAndUndo(t *testing.T) {
 	t.Run("record", func(t *testing.T) {
 		form := url.Values{"csrf_token": {other[0].Value}, "percent": {"90"}}
 		assert.Equal(t, http.StatusNotFound, perform(t, s.h, http.MethodPost, readingPositionURL(bookID), form, other).Code)
-	})
-	t.Run("undo", func(t *testing.T) {
-		form := url.Values{"csrf_token": {other[0].Value}}
-		assert.Equal(t, http.StatusNotFound, perform(t, s.h, http.MethodPost, withdrawReadingPositionURL(bookID), form, other).Code)
 	})
 	t.Run("the owner's position is unchanged", func(t *testing.T) {
 		assert.Contains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "<strong>40%</strong>")

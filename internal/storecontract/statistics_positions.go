@@ -142,20 +142,5 @@ func statisticsPositionScenarios() []Scenario {
 			recordVisits(t, h, owner, device, visitAt(60, 30, berlinTime(t, time.November, 21, 9, 0)))
 			requireStatisticsPosition(t, h, bookID, 0.6, berlinTime(t, time.November, 21, 9, 0).Add(30*time.Second))
 		},
-	}, {
-		Name: "withdrawing a manual entry leaves the statistics report, and a statistics latest cannot be withdrawn",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := linkedStatisticsBook(t, h, owner, device)
-			recordVisits(t, h, owner, device, visitAt(20, 30, day(t, 9, 0)))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), day(t, 12, 0)))
-
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-
-			requireStatisticsPosition(t, h, bookID, 0.2, day(t, 9, 0).Add(30*time.Second))
-			require.ErrorIs(t, h.Positions().WithdrawManualPosition(owner, bookID), domain.ErrLatestPositionNotManual)
-			assert.Equal(t, 1, h.Kosync().PositionReportCount(t, owner, bookID))
-		},
 	}}
 }

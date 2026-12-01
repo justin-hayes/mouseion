@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"math"
 	"regexp"
 	"strconv"
@@ -87,14 +86,6 @@ const (
 )
 
 func (r PositionRefusalError) Error() string { return "reading position refused: " + string(r) }
-
-// ErrNothingToUndo refuses withdrawing a position when the Book has no Position
-// report.
-var ErrNothingToUndo = errors.New("the Book has no position entry to undo")
-
-// ErrLatestPositionNotManual refuses withdrawing a position whose latest report
-// did not come from the learner's own entry. Only a manual report is withdrawn.
-var ErrLatestPositionNotManual = errors.New("the latest Reading position was not entered by hand")
 
 var percentagePattern = regexp.MustCompile(`^([+-]?)(\d+)(?:\.(\d+))?$`)
 

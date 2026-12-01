@@ -142,9 +142,6 @@ type Querier interface {
 	// Removes one Highlight of the owner's by digest and key; none stored removes
 	// nothing.
 	DeleteHighlight(ctx context.Context, arg DeleteHighlightParams) (int64, error)
-	// Withdraws the Book's latest Position report when it is manual, in one
-	// statement so a concurrent entry cannot make it delete an older report.
-	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
 	DeleteOccurrenceLemmaCorrection(ctx context.Context, arg DeleteOccurrenceLemmaCorrectionParams) (int64, error)
 	// Drops the Book's pending Library file row, which a newer push replaces.
 	DeletePendingLibraryFile(ctx context.Context, arg DeletePendingLibraryFileParams) (string, error)

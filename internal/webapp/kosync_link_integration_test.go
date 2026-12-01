@@ -83,7 +83,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		assert.NotContains(t, page, "linked by you")
 	})
 
-	t.Run("a later push within the window replaces the report and the learner's own entry keeps its Undo", func(t *testing.T) {
+	t.Run("a later push within the window replaces the report and the learner's own entry wins again", func(t *testing.T) {
 		push("/body/DocFragment[5]/body/p.0", "0.6")
 		assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String(), "<strong>60%</strong>")
 		reports := func() int {
@@ -107,26 +107,25 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		require.Equal(t, http.StatusSeeOther, perform(t, h, http.MethodPost, readingPositionURL(book.ID), form, aliceCookies).Code)
 		page := getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String()
 		assert.Contains(t, page, "entered by you")
-		assert.Contains(t, page, "Undo last entry")
+		assert.NotContains(t, page, "Undo last entry", "the entry cannot be undone")
 		pulled := kosyncRequest(t, h, http.MethodGet, "/kosync/syncs/progress/"+kosyncDocument, username, key, "")
 		require.Equal(t, http.StatusOK, pulled.Code)
 		assert.JSONEq(t, `{"document":"`+kosyncDocument+`","percentage":0.6,"progress":"/body/DocFragment[5]/body/p.0","device":"PocketBook","device_id":"PB-1","timestamp":`+strconv.FormatInt(lastPushUnix(t, ctx, store, alice.ID), 10)+`}`, pulled.Body.String(), "GET returns the push, never the newer manual entry")
-		require.Equal(t, http.StatusSeeOther, perform(t, h, http.MethodPost, withdrawReadingPositionURL(book.ID), url.Values{"csrf_token": {aliceCSRF}}, aliceCookies).Code)
-		assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String(), "from Palma", "undoing the entry returns to the device report")
-		assert.Equal(t, 1, reports(), "undo deleted only the manual entry")
 	})
 
 	t.Run("removing the Book keeps its links and reports, and later pushes still reach it", func(t *testing.T) {
 		removed := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/remove", url.Values{"csrf_token": {aliceCSRF}}, aliceCookies)
 		require.Equal(t, http.StatusSeeOther, removed.Code)
 		push("/body/DocFragment[7]/body/p.0", "0.7")
-		var links, reports int
+		var links, reports, deviceReports int
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM document_links WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&links))
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&reports))
+		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync'`, alice.ID, book.ID).Scan(&deviceReports))
 		assert.Equal(t, 1, links)
-		assert.Equal(t, 1, reports, "the push replaced the Device's report")
+		assert.Equal(t, 3, reports, "the manual entry stays and the push is a new report")
+		assert.Equal(t, 2, deviceReports, "the push reached the removed Book")
 		var progress string
-		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT progress FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&progress))
+		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT progress FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync' ORDER BY id DESC LIMIT 1`, alice.ID, book.ID).Scan(&progress))
 		assert.Equal(t, "/body/DocFragment[7]/body/p.0", progress, "the push reached the removed Book")
 	})
 

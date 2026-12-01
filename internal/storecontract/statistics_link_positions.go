@@ -102,8 +102,6 @@ func statisticsLinkScenarios() []Scenario {
 
 			requirePosition(t, h, bookID, 0.9)
 			assert.Equal(t, 3, h.Kosync().PositionReportCount(t, owner, bookID))
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-			requireStatisticsPosition(t, h, bookID, 0.7, day(t, 21, 3).Add(30*time.Second))
 		},
 	}, {
 		Name: "another owner's stored visits of the digest make no report on link",
