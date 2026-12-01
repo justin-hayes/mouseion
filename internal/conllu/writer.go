@@ -25,6 +25,7 @@ type Writer struct {
 	out      *bufio.Writer
 	header   []string
 	syntax   string
+	tagset   string
 	unit     string
 	sentence int
 }
@@ -38,7 +39,7 @@ func NewWriter(w io.Writer) *Writer {
 
 // Header records the file header comments, written ahead of the first sentence.
 func (w *Writer) Header(h domain.AnalysisExportHeader) error {
-	w.syntax = h.SyntaxState
+	w.syntax, w.tagset = h.SyntaxState, h.NativeTagScheme
 	w.header = []string{
 		"# generator = mouseion",
 		comment("language", h.Language),
@@ -46,6 +47,11 @@ func (w *Writer) Header(h domain.AnalysisExportHeader) error {
 		comment("config_identity", h.ConfigIdentity),
 		comment("normalization", strings.TrimSpace(h.NormalizationProfile+" "+h.NormalizationVersion)),
 		comment("syntax", h.SyntaxState),
+	}
+	// A run names the tagset its Native tags belong to only when it records
+	// one; a language without Native tags names none.
+	if h.NativeTagScheme != "" {
+		w.header = append(w.header, comment("tagset", h.NativeTagScheme))
 	}
 	// Only an imported analysis carries the source's text and annotation, so
 	// only it keeps their share-alike notice; an NLP-service analysis of a
@@ -168,8 +174,14 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 	if token.Excluded {
 		misc = append(misc, "Excluded=Yes")
 	}
+	// XPOS is the Native tag of a run that names its tagset; a run without one
+	// never presents a bare tag.
+	xpos := "_"
+	if w.tagset != "" {
+		xpos = field(token.NativeTag)
+	}
 	return []string{
-		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), field(token.UPOS), "_",
+		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), field(token.UPOS), xpos,
 		feats(token.Morphology), headColumn, deprel, graph.wordDeps(token, index), strings.Join(misc, "|"),
 	}
 }

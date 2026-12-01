@@ -13,6 +13,9 @@ type AnalysisExportHeader struct {
 	NormalizationVersion string
 	// SyntaxState is ud, native_agdt or absent.
 	SyntaxState string
+	// NativeTagScheme names the tagset of the tokens' Native tags, empty when
+	// the run records none.
+	NativeTagScheme string
 }
 
 // AnalysisExportSentence is one sentence of the published analysis with its
@@ -59,11 +62,14 @@ type AnalysisExportNode struct {
 // HeadUnprintedNode is the source ID of an unprinted syntax node the token
 // depends on, empty otherwise.
 type AnalysisExportToken struct {
-	Ordinal           int64
-	Surface           string
-	RawLemma          string
-	CanonicalLemma    string
-	UPOS              string
+	Ordinal        int64
+	Surface        string
+	RawLemma       string
+	CanonicalLemma string
+	UPOS           string
+	// NativeTag is the analyzer's language-specific part-of-speech tag,
+	// verbatim, empty when it gave none.
+	NativeTag         string
 	Morphology        map[string]string
 	Dependency        string
 	Head              int64
