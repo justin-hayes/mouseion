@@ -25,3 +25,17 @@ func TestChangeNoteOfTheNativeSyntaxVersionNamesSentenceConstructions(t *testing
 	assert.True(t, ok)
 	assert.Equal(t, "Adds sentence constructions in Sentence study.", note)
 }
+
+func TestChangeNoteOfTheNativeTagVersionsNamesTheTagsetInSentenceStudy(t *testing.T) {
+	cases := map[string]string{
+		"oga-agdt-syntax/2": "Adds the Greek postag and its AGDT tagset name in Sentence study.",
+		"ola-agdt-syntax/2": "Adds the Latin postag and its AGDT tagset name in Sentence study.",
+	}
+	for version, want := range cases {
+		t.Run(version, func(t *testing.T) {
+			note, ok := ChangeNote(version)
+			assert.True(t, ok)
+			assert.Equal(t, want, note)
+		})
+	}
+}

@@ -7,6 +7,8 @@ package classical
 // has no note.
 var changeNotes = map[string]string{
 	"oga-agdt-syntax/1": "Adds sentence constructions in Sentence study.",
+	"oga-agdt-syntax/2": "Adds the Greek postag and its AGDT tagset name in Sentence study.",
+	"ola-agdt-syntax/2": "Adds the Latin postag and its AGDT tagset name in Sentence study.",
 }
 
 // ChangeNote returns the change note for an interpretation version and reports

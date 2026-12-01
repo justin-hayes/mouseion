@@ -91,6 +91,7 @@ func TestImportInterpretsFixture(t *testing.T) {
 	// `;`, and separates sentences with one newline.
 	assert.Equal(t, "λέγει Κῦρος· καὶ λέγουσι;\nλέγει Κῦρος λέλυκε λύειν", unit.FullText)
 	assert.Equal(t, SyntaxStateNativeAGDT, unit.SyntaxState)
+	assert.Equal(t, NativeTagSchemeAGDT, unit.NativeTagScheme)
 	assert.Equal(t, ImportAnalyzerName, unit.AnalyzerName)
 	assert.Contains(t, unit.AnalyzerVersion, PosMappingVersion)
 	assert.Contains(t, unit.ConfigIdentity, string(SyntaxStateNativeAGDT))
@@ -103,7 +104,9 @@ func TestImportInterpretsFixture(t *testing.T) {
 	assert.Equal(t, "λέγω", first.Tokens[0].Headword)
 	assert.Equal(t, "λέγει", first.Tokens[0].SearchKey)
 	assert.Equal(t, "VERB", first.Tokens[0].UPOS)
+	assert.Equal(t, "v3spia---", first.Tokens[0].NativeTag, "the source postag is the token's Native tag, verbatim")
 	assert.Equal(t, "PROPN", first.Tokens[1].UPOS)
+	assert.Equal(t, "n-s---mn-", first.Tokens[1].NativeTag)
 	assert.Equal(t, "κῦροσ", first.Tokens[1].CanonicalLemma)
 	assert.Equal(t, "κῦρος", first.Tokens[1].Headword)
 	assert.Equal(t, "κῦροσ", first.Tokens[1].SearchKey, "the form search key lowercases and folds final sigma")

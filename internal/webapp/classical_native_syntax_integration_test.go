@@ -80,6 +80,57 @@ func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
 		assert.True(t, strings.HasPrefix(version, ancientgreek.InterpretationVersionNativeAGDT), version)
 	})
 
+	t.Run("the run records the AGDT Native tag scheme and each token its postag", func(t *testing.T) {
+		var scheme string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT COALESCE(native_tag_scheme, '') FROM analysis_runs WHERE owner_id=$1 AND id=$2`, learner.ID, runID).Scan(&scheme))
+		assert.Equal(t, ancientgreek.NativeTagSchemeAGDT, scheme)
+
+		rows, err := pool.Query(ctx, `SELECT surface, COALESCE(native_tag, '') FROM corpus_tokens
+			WHERE analysis_run_id=$1 AND sentence_ordinal=0 ORDER BY token_ordinal`, runID)
+		require.NoError(t, err)
+		defer rows.Close()
+		var tags []string
+		for rows.Next() {
+			var surface, tag string
+			require.NoError(t, rows.Scan(&surface, &tag))
+			tags = append(tags, surface+"="+tag)
+		}
+		require.NoError(t, rows.Err())
+		assert.Equal(t, []string{"Κῦρος=n-s---mn-", "ἄνδρας=n-p---ma-", ";=u--------"}, tags)
+	})
+
+	t.Run("Sentence study shows the AGDT postag with its tagset name", func(t *testing.T) {
+		var corpusID, unitID string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT r.corpus_id::text, s.unit_id FROM analysis_runs r
+			JOIN corpus_sentences s ON s.analysis_run_id=r.id WHERE r.owner_id=$1 AND r.id=$2 AND s.sentence_ordinal=0`,
+			learner.ID, runID).Scan(&corpusID, &unitID))
+		query := url.Values{
+			"book": {firstID}, "run": {runID}, "corpus": {corpusID}, "unit": {unitID},
+			"sentence": {"0"}, "target": {"1"},
+		}
+		response := perform(t, h, http.MethodGet, "/grc/corpus/concordance/sentence?"+query.Encode(), nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		_, alternative, _ := strings.Cut(response.Body.String(), `id="sentence-study-text-alternative"`)
+		assert.Contains(t, alternative, `<code>PROPN</code><span class="sentence-study-native-tag"> · n-s---mn- (agdt)</span>`, "the AGDT postag and its tagset name sit beside UPOS")
+	})
+
+	t.Run("Native tags add no vocabulary identity", func(t *testing.T) {
+		rows, err := pool.Query(ctx, `SELECT canonical_lemma, occurrence_count FROM vocabulary_browse_counts
+			WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, learner.ID, firstID, runID)
+		require.NoError(t, err)
+		defer rows.Close()
+		got := map[string]int64{}
+		for rows.Next() {
+			var lemma string
+			var count int64
+			require.NoError(t, rows.Scan(&lemma, &count))
+			got[lemma] = count
+		}
+		require.NoError(t, rows.Err())
+		assert.Equal(t, map[string]int64{"ἀνήρ": 1, "λέγω": 1, "λύω": 5, "παῖσ": 1}, got,
+			"the imported Book's vocabulary identities are its lemmas, not its tags")
+	})
+
 	type storedToken struct {
 		surface, dependency, node string
 		head                      int
@@ -191,7 +242,7 @@ func (w *legacyGreekWriter) WriteImportedAnalysis(ctx context.Context, request a
 // migration path from a real old run: a Book prepared under oga-agdt-upos/5
 // (syntax absent) with a correction and an exclusion is offered "A newer
 // analysis is available" once the catalog's interpretation version moves to
-// oga-agdt-syntax/1; confirming publishes a native_agdt run and carries both
+// oga-agdt-syntax/2; confirming publishes a native_agdt run and carries both
 // decisions onto its identical tokens.
 func TestClassicalBookPreparedBeforeNativeSyntaxIsOfferedTheNewAnalysis(t *testing.T) {
 	legacy := &legacyGreekWriter{}
