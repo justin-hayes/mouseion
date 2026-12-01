@@ -99,7 +99,7 @@ sequenceDiagram
 
     L->>W: Push from Calibre, Move to To Read, or Retry
     W->>DB: Insert EPUB acquisition job
-    W-->>L: "Downloading and analyzing the text."
+    W-->>L: "Preparing the text for reading."
 
     A->>DB: Claim acquisition job
     A->>DB: Confirm Book is still To Read and not current
@@ -226,7 +226,6 @@ queues so a long analysis never blocks Study work.
 | Queue | Job kinds | Work |
 | --- | --- | --- |
 | `analysis` | `analyze_corpus`, `rebuild_vocabulary_browse_counts`, `rebuild_idiom_candidate_counts`, `rebuild_construction_occurrences` | Book analysis; cross-book vocabulary, Idiom and Construction projections |
-| `catalogue_sync` | `catalogue_sync` (periodic per connection), `book_cover` | Metadata-only catalog reconciliation and cover retrieval ([ADR 0041](doc/adr/0041-catalog-sync-metadata-first.md)) |
 | `study` | `study_plan_preparation`, `study_prepare_material`, `study_prepare_fluency` | Plans the next New-word batch's Study material, prepares one word's material, and prepares Fluency contexts ([ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md)) |
 | `source_checks` | `check_source_structure` | Extraction-only comparison of existing EPUB snapshots with the configured extraction contract ([ADR 0103](doc/adr/0103-source-structure-and-poetry-evidence.md)) |
 | `classical_preparation` | `classical_preparation` | Serial import of one classical Book's Reading unit: fetch and verify the pinned work file, cut the unit, and publish an ordinary analysis ([ADR 0116](doc/adr/0116-classical-catalog.md)) |

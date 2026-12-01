@@ -118,5 +118,5 @@ the status line of any prior ADR.
 - [ADR 0024: Learner-owned catalogs and removal of the admin role](0024-learner-owned-catalogs-no-admin.md)
 - [ADR 0028: Explicit scoped-analysis lifecycle and immutable artifacts](0028-explicit-scoped-analysis-lifecycle.md)
 - [ADR 0035: Separate My Books membership from acquired source provenance](0035-my-books-membership-and-source-provenance.md)
-- [Catalogue sync feature](../features/catalog-sync.md)
+- [Catalogue sync feature](../archive/features/catalog-sync.md)
 - [Catalogue sync workflow](../design/workflows/catalog-sync.md)

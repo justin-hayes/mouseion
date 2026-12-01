@@ -285,9 +285,9 @@ func TestOpenDictionaryIndexOpensAnAncientGreekIndex(t *testing.T) {
 	assert.Equal(t, 1, index.SkippedGreekHeadwords(), "opening an index with an inadmissible headword logs the skip count")
 }
 
-func TestRegisterEPUBAcquisitionWorkerRegistersTheJobKind(t *testing.T) {
+func TestAddEPUBAcquisitionWorkerRegistersTheJobKind(t *testing.T) {
 	workers := river.NewWorkers()
-	worker := registerEPUBAcquisitionWorker(workers, nil)
+	worker := analysis.AddEPUBAcquisitionWorker(workers, nil)
 
 	require.NotNil(t, worker)
 	assert.Error(t, river.AddWorkerSafely(workers, &analysis.EPUBAcquisitionWorker{}), "worker kind must already be registered")

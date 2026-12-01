@@ -99,6 +99,6 @@ Vocabulary, not an account-area or secondary link.
 - [ADR 0041: Catalogue sync is metadata-first and non-destructive](0041-catalog-sync-metadata-first.md)
 - [ADR 0044: Catalogue-entry alias identity retains the catalogue connection](0044-catalogue-entry-connection-scoped-identity.md)
 - [ADR 0050: The app works in one active study language at a time](0050-active-study-language.md)
-- [Catalogue Sync feature](../features/catalog-sync.md)
+- [Catalogue Sync feature](../archive/features/catalog-sync.md)
 - [Information architecture](../design/information-architecture.md)
 - [Screen inventory](../design/screen-inventory.md)

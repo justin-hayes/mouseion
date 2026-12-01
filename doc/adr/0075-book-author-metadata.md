@@ -64,4 +64,4 @@ separate recoverable data beyond the catalogue source.
 
 - [ADR 0041: Catalogue sync is metadata-first and non-destructive](0041-catalog-sync-metadata-first.md)
 - [ADR 0047: Content acquisition is folded into analysis, and the library is catalogue-derived](0047-acquisition-folded-into-analysis.md)
-- [Catalogue sync feature](../features/catalog-sync.md)
+- [Catalogue sync feature](../archive/features/catalog-sync.md)

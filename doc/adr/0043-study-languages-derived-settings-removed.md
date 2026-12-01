@@ -110,6 +110,6 @@ and removes the Settings destination.
 - [ADR 0042: Derive a per-language corpus view without a persisted corpus object](0042-derived-language-corpus-view.md)
 - [Information architecture](../design/information-architecture.md)
 - [Screen inventory](../design/screen-inventory.md)
-- [Feature: Catalogue Sync](../features/catalog-sync.md)
+- [Feature: Catalogue Sync](../archive/features/catalog-sync.md)
 - [Feature: Language Support](../features/language-support.md)
 - [Feature: Language Corpus View](../archive/features/language-corpus-view.md)

@@ -156,12 +156,15 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 		require.Zero(t, count(`SELECT count(*) FROM catalogue_sync_status`))
 		require.Zero(t, count(`SELECT count(*) FROM book_aliases WHERE alias_type = 'catalog_entry'`))
 	})
-	t.Run("every connection-named failure becomes the entry-stage push-from-Calibre failure", func(t *testing.T) {
+	t.Run("every connection-named failure of an unpushed Book becomes the entry-stage push-from-Calibre failure", func(t *testing.T) {
 		const entryFailure = "entry/catalog_entry_missing///2025-01-02T03:04:05"
-		for name, book := range map[string]string{"fetch": converted, "import": importing, "pushed": pushed.BookID, "other owner": theirs, "already entry": bare} {
+		for name, book := range map[string]string{"fetch": converted, "import": importing, "other owner": theirs, "already entry": bare} {
 			require.Equal(t, entryFailure, failureOf(book), name)
 		}
 		require.Zero(t, count(`SELECT count(*) FROM book_preparation_failures WHERE connection_id IS NOT NULL OR entry_identifier IS NOT NULL`))
+	})
+	t.Run("a pushed Book's stale connection failure is deleted, not turned into push guidance", func(t *testing.T) {
+		require.Zero(t, count(`SELECT count(*) FROM book_preparation_failures WHERE book_id = $1`, pushed.BookID))
 	})
 	t.Run("a Classical reading-unit failure is untouched", func(t *testing.T) {
 		require.Equal(t, 1, count(`SELECT count(*) FROM book_preparation_failures WHERE book_id = $1 AND reading_unit_key = $2 AND stage = 'fetch'`, classicalBook, unitKey))

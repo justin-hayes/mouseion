@@ -402,7 +402,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	if err != nil {
 		return nil, err
 	}
-	acquisitionWorker := registerEPUBAcquisitionWorker(workers, store)
+	acquisitionWorker := analysis.AddEPUBAcquisitionWorker(workers, store)
 	studyIdioms, err := newStudyIdioms(ctx, dictionaryIndex, idiomLanguages, codec)
 	if err != nil {
 		return nil, err
@@ -547,13 +547,6 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
 	return planWorker
-}
-
-// registerEPUBAcquisitionWorker registers the acquisition worker, which
-// prepares a Book from its pushed Library file. It needs no River client, so it
-// is registered with the rest of the worker set.
-func registerEPUBAcquisitionWorker(workers *river.Workers, store *persistence.PostgresStore) *analysis.EPUBAcquisitionWorker {
-	return analysis.AddEPUBAcquisitionWorker(workers, store)
 }
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker

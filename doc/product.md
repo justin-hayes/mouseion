@@ -17,13 +17,11 @@ language Study serves (each language's Today stays at `/{language}/study`),
 Concordance at `/{language}/corpus/concordance`) and **Catalog** at `/catalogs`.
 The old `/{language}/library` and `/vocabulary/...` addresses redirect to their
 Reading and Corpus counterparts with their query intact.
-Catalog browses the Classical catalog and each connection's local Catalog index
-through one search and language filter; source setup, credentials and sync
-maintenance live on Manage sources at `/catalogs/sources`.
-The legacy `GET /connections` route permanently redirects there while preserving
-`book_id`, `message`, and `error`. Reading is the sole browse surface for Books,
-and EPUB content is acquired when a Book is moved to To Read. The upstream catalog
-browser is retired. `/` redirects to Reading.
+Catalog browses the Classical catalog through one search and language filter.
+The retired `/catalogs/sources` and `/connections` addresses redirect to Calibre
+library settings on `/devices`. Reading is the sole browse surface for Books,
+and a learner's own books arrive by Calibre push (ADR 0144, ADR 0147).
+The upstream catalog browser is retired. `/` redirects to Reading.
 
 Reading (formerly My Books) is one page per study language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)):
 the Current reading pinned at the top with its coverage,
@@ -84,7 +82,7 @@ general comprehension of a language. At one cutover it made
 - [EPUB Analysis Scope — Phase 1](features/epub-analysis-scope.md) — preserves ordered EPUB units, stable identity, provenance, and navigation data for analysis.
 - [Main text selection](features/main-text-selection.md) — derives the analyzed main-text run from declared EPUB structure with a whole-snapshot fallback.
 - [Language Support](features/language-support.md) — capability-driven German, Italian, French, and Modern Greek analysis, deployment, and end-to-end validation.
-- [Catalog Sync](features/catalog-sync.md) — metadata-first, ready-language reconciliation from learner-owned catalogs with lazy content acquisition.
+- [Catalog Sync](archive/features/catalog-sync.md) — **retired by ADR 0147**: metadata-first reconciliation from learner-owned OPDS catalogs.
 - [Reading Collection Browsing](features/collection-browsing.md) — paging and text search scoped to the active study language.
 - [Book Covers](features/book-covers.md) — implemented cover-led Reading grid, retained catalog-supplied images, and supporting thumbnails.
 - [Study](features/study.md) — the only vocabulary workflow: Today's graded reviews, New-word batches with an Already known answer, Fluency, Study reports and their remediation screen, and the Boosts and Corpus that order new words.

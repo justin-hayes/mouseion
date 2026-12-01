@@ -525,5 +525,5 @@ func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, book
 // Calibre library settings, the only way left to bring Books into the Catalog
 // owner's library. The query string is dropped.
 func redirectToCalibreSettings(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/devices#calibre-plugin", http.StatusMovedPermanently)
+	http.Redirect(w, r, "/devices#calibre-plugin", http.StatusSeeOther)
 }
