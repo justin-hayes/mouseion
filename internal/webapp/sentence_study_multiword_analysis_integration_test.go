@@ -19,7 +19,7 @@ func TestAnalyzedMultiwordTokenShowsOnceInSentenceStudy(t *testing.T) {
 	s := newLookupsSetup(t)
 	ctx := t.Context()
 	pool := s.store.Pool()
-	fixture := analyzeZumBook(t, s, "multiword-source", true)
+	fixture := analyzeZumBook(t, s, "multiword-source", zumMultiword)
 	book, runID, corpusID, unitID := fixture.book, fixture.runID, fixture.corpusID, fixture.unitID
 
 	query := url.Values{"book": {book.ID}, "run": {runID}, "corpus": {corpusID}, "unit": {unitID}, "sentence": {"0"}, "target": {"1"}}

@@ -19,7 +19,7 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 	s := newLookupsSetup(t)
 	ctx := t.Context()
 	pool := s.store.Pool()
-	runID := analyzeZumBook(t, s, "multiword-concordance", true).runID
+	runID := analyzeZumBook(t, s, "multiword-concordance", zumMultiword).runID
 
 	search := func(t *testing.T, values url.Values) string {
 		t.Helper()
@@ -44,6 +44,11 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		body := search(t, url.Values{"term": {"zum"}})
 		assert.Equal(t, []string{"zum"}, highlights(body))
 		assert.Equal(t, 1, strings.Count(results(body), `class="concordance-row"`))
+	})
+
+	t.Run("a surface query for a word inside the token does not match it", func(t *testing.T) {
+		assert.Empty(t, highlights(search(t, url.Values{"term": {"dem"}, "as": {"form"}})))
+		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"form"}})))
 	})
 
 	t.Run("a lemma query finds the word inside the written form once", func(t *testing.T) {
@@ -91,4 +96,39 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zum"}})))
 		assert.Empty(t, highlights(search(t, url.Values{"term": {"zu"}, "as": {"lemma"}})))
 	})
+}
+
+// concordanceForms searches the Concordance for a written form and returns the
+// highlighted surface of each result.
+func concordanceForms(t *testing.T, s *lookupsSetup, term string) []string {
+	t.Helper()
+	response := getAs(t, s.h, "/de/corpus/concordance?"+url.Values{"term": {term}, "as": {"form"}}.Encode(), s.aliceCookies)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	_, after, _ := strings.Cut(response.Body.String(), `<section id="concordance-results"`)
+	var found []string
+	for _, part := range strings.Split(after, `<strong class="concordance-observed-target">`)[1:] {
+		surface, _, _ := strings.Cut(part, "<")
+		found = append(found, surface)
+	}
+	return found
+}
+
+// TestConcordanceSurfaceQueryDoesNotMatchAWordInsideAMultiwordToken searches
+// the forms of "Er geht zum Haus." analysed with zum as zu + dem.
+func TestConcordanceSurfaceQueryDoesNotMatchAWordInsideAMultiwordToken(t *testing.T) {
+	s := newLookupsSetup(t)
+	analyzeZumBook(t, s, "multiword-surface", zumMultiword)
+	assert.Empty(t, concordanceForms(t, s, "dem"))
+	assert.Empty(t, concordanceForms(t, s, "zu"))
+	assert.Equal(t, []string{"zum"}, concordanceForms(t, s, "zum"))
+}
+
+// TestConcordanceSurfaceQueryMatchesZuDemWrittenOut searches the forms of "Er
+// geht zu dem Haus." analysed with zu and dem as words of their own.
+func TestConcordanceSurfaceQueryMatchesZuDemWrittenOut(t *testing.T) {
+	s := newLookupsSetup(t)
+	analyzeZumBook(t, s, "multiword-written-out", zumWrittenOut)
+	assert.Equal(t, []string{"dem"}, concordanceForms(t, s, "dem"))
+	assert.Equal(t, []string{"zu"}, concordanceForms(t, s, "zu"))
+	assert.Empty(t, concordanceForms(t, s, "zum"))
 }

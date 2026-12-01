@@ -31,7 +31,7 @@ func zumLookups(t *testing.T, s *lookupsSetup, fixture zumBook) *resolutionSetup
 // Lookup of zum when the analysis holds it as one word.
 func TestLookupOnAnAnalysisWithoutMultiwordTokensResolvesToTheOneWord(t *testing.T) {
 	s := newLookupsSetup(t)
-	setup := zumLookups(t, s, analyzeZumBook(t, s, "lookupplain", false))
+	setup := zumLookups(t, s, analyzeZumBook(t, s, "lookupplain", zumOneWord))
 	item := lookupItem(setup.detail(t), "zum")
 	assert.Contains(t, item, `term=zum&amp;upos=NOUN`)
 	assert.NotContains(t, item, "data-lookup-multiword")
@@ -42,7 +42,7 @@ func TestLookupOnAnAnalysisWithoutMultiwordTokensResolvesToTheOneWord(t *testing
 // share its span), and a Lookup of Haus in the same sentence.
 func TestLookupOnAMultiwordTokenListsItsWordsInOrder(t *testing.T) {
 	s := newLookupsSetup(t)
-	detail := zumLookups(t, s, analyzeZumBook(t, s, "lookupmwt", true)).detail(t)
+	detail := zumLookups(t, s, analyzeZumBook(t, s, "lookupmwt", zumMultiword)).detail(t)
 
 	t.Run("the Lookup of zum lists zu and dem in order", func(t *testing.T) {
 		item := lookupItem(detail, "zum")

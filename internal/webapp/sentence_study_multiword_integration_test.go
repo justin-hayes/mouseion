@@ -16,7 +16,7 @@ import (
 // sentence of "Er geht zum Haus." analysed with zum as one word.
 func TestSentenceStudyOfAnAnalysisWithoutMultiwordTokensRendersAsBefore(t *testing.T) {
 	s := newLookupsSetup(t)
-	fixture := analyzeZumBook(t, s, "multiword-plain", false)
+	fixture := analyzeZumBook(t, s, "multiword-plain", zumOneWord)
 	query := url.Values{"book": {fixture.book.ID}, "run": {fixture.runID}, "corpus": {fixture.corpusID}, "unit": {fixture.unitID}, "sentence": {"0"}, "target": {"1"}}
 	response := getAs(t, s.h, "/de/corpus/concordance/sentence?"+query.Encode(), s.aliceCookies)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())

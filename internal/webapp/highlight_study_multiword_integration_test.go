@@ -16,7 +16,7 @@ import (
 // written form is the target surface and its words are the emphasised range.
 func TestAHighlightOverAMultiwordTokenStudiesItsWrittenFormOnce(t *testing.T) {
 	s := newLookupsSetup(t)
-	fixture := analyzeZumBook(t, s, "resolution", true)
+	fixture := analyzeZumBook(t, s, "resolution", zumMultiword)
 	setup := &resolutionSetup{lookupsSetup: s, book: fixture.book, source: fixture.source, runID: fixture.runID}
 	setup.resolvedHighlights(t,
 		highlightJSON("alone", "zum", "", 1),

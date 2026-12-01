@@ -1039,6 +1039,13 @@ WITH candidates AS MATERIALIZED (
      AND (($7::boolean AND t.search_key = $5::text)
        OR (NOT $7::boolean
            AND translate(lower(t.surface), 'ς', 'σ') = $5::text))
+     -- A word inside a Multiword token (dem in zum) is not written on its own:
+     -- the written-form branch below finds the token instead.
+     AND NOT EXISTS (
+       SELECT 1 FROM corpus_multiword_tokens w
+        WHERE w.owner_id = t.owner_id AND w.analysis_run_id = t.analysis_run_id
+          AND w.corpus_id = t.corpus_id AND w.sentence_ordinal = t.sentence_ordinal
+          AND t.token_ordinal BETWEEN w.first_word_ordinal AND w.last_word_ordinal)
   UNION ALL
   -- A Multiword token's written form (zum) is no word's surface: its words
   -- (zu, dem) carry their own. A written-form query starts at the token's

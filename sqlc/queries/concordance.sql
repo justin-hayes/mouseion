@@ -199,6 +199,13 @@ WITH candidates AS MATERIALIZED (
      AND ((sqlc.arg('form_on_key')::boolean AND t.search_key = sqlc.arg('term')::text)
        OR (NOT sqlc.arg('form_on_key')::boolean
            AND translate(lower(t.surface), 'ς', 'σ') = sqlc.arg('term')::text))
+     -- A word inside a Multiword token (dem in zum) is not written on its own:
+     -- the written-form branch below finds the token instead.
+     AND NOT EXISTS (
+       SELECT 1 FROM corpus_multiword_tokens w
+        WHERE w.owner_id = t.owner_id AND w.analysis_run_id = t.analysis_run_id
+          AND w.corpus_id = t.corpus_id AND w.sentence_ordinal = t.sentence_ordinal
+          AND t.token_ordinal BETWEEN w.first_word_ordinal AND w.last_word_ordinal)
   UNION ALL
   -- A Multiword token's written form (zum) is no word's surface: its words
   -- (zu, dem) carry their own. A written-form query starts at the token's
