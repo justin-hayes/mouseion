@@ -25,21 +25,12 @@ expectations.
 
 ## Worked example
 
-`internal/opds/client_test.go` shows the three rules:
-
-- `TestDiscoveredCatalogTargetsAreValidatedBeforeFetching` is a table of
-  discovered-target cases, each run as a named subtest that requires an error.
-  The shared `externalHit` check is its own subtest after the loop, since it is
-  an independent check across all cases.
-- `TestHTTPSRedirectCannotDowngradeCatalogRequest` splits the error check and
-  the request-count check into two subtests. Both are independent, and the
-  request count is still read only after `require.Len` confirms its length.
-- `TestRedirectsStayOnCatalogOriginAndPreserveCustomRedirectPolicy` keeps the
-  same-origin redirect as a sequential `require` step, because later redirect
-  checks rely on the client it configures.
-
-`internal/opds/service_test.go` applies the same pattern to the browse and
-rejection tests.
+`internal/persistence/calibre_book_alias_migration_integration_test.go` shows
+the rules: after one migration run, each independent check is its own named
+`t.Run` subtest that uses `require` (for example "a holder is not reported and
+the Books naming its UUID belong elsewhere" and "the down script deletes the
+aliases without provenance only"), while the migration steps they depend on stay
+one `require` sequence in the parent test.
 
 ## Suppressions
 

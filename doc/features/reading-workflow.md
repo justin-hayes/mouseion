@@ -13,12 +13,15 @@ language) and shows the others in neutral title order.
 
 ## Shipped workflow
 
-1. Catalog sync maintains each connection's **Catalog index**; it never creates
-   a Book or Reading membership. A fresh learner's Reading stays empty until
-   they choose an entry.
-2. Add on the Catalog, including the Classical catalog, creates or restores the
-   Book as **To Read** and starts the same download and preparation as moving a
-   Book to To Read. Analysis may be queued, running, ready, stale, failed, or
+1. A Book enters Reading by a push from Calibre or by Add on the Classical
+   catalog; nothing else creates a Book or Reading membership (OPDS catalog
+   connections and catalog sync are retired, ADR 0147). A fresh learner's Reading
+   stays empty until they push or choose an entry.
+2. A push from Calibre, or Add on the Classical catalog, creates or restores the
+   Book as **To Read** and starts the same preparation as moving a Book to To
+   Read. A Book that was added from a retired catalog entry and never pushed has
+   no file to prepare from: preparing it makes no network request and asks the
+   learner to push it from Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
    at the top with its coverage (Mature coverage and in-study coverage), then
