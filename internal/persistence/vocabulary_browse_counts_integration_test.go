@@ -232,7 +232,7 @@ func TestVocabularyBrowseCountDecisionDeltaMatchesTheFullRebuildAroundANamedEnti
 	require.NoError(t, err)
 	require.NoError(t, BuildVocabularyBrowseCountsTx(ctx, tx, owner.ID, book.ID, source.ID, runID, corpusID, "de"))
 	require.NoError(t, tx.Commit(ctx))
-	assert.Equal(t, map[string]int64{"sehen/VERB": 1, "haus/NOUN": 1}, browseCountRows(t, ctx, store, owner.ID, book.ID), "the person name is not vocabulary")
+	require.Equal(t, map[string]int64{"sehen/VERB": 1, "haus/NOUN": 1}, browseCountRows(t, ctx, store, owner.ID, book.ID), "the person name is not vocabulary")
 
 	// A correction preview narrows the facts to the affected lemmas. The word
 	// after the person name must still count, exactly as the full rebuild
@@ -249,23 +249,32 @@ func TestVocabularyBrowseCountDecisionDeltaMatchesTheFullRebuildAroundANamedEnti
 		{lemma: "haus", upos: "NOUN"}: {occurrences: 1},
 	}, preview, "the narrowed preview counts the word after the person name")
 
-	occurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "sah")
+	// Correct Haus, then keep it: the keep's narrowed delta loads only Haus,
+	// which sits at slice position 0 ahead of the person name's stored ordinal.
+	haus, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Haus")
 	require.NoError(t, err)
-	require.Len(t, occurrences, 1)
-	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{
-		Occurrence:           occurrences[0],
-		CanonicalLemma:       "erblicken",
+	require.Len(t, haus, 1)
+	correction := domain.LemmaReviewDecision{
+		Occurrence:           haus[0],
+		CanonicalLemma:       "gebäude",
 		NormalizationProfile: "german-standard-post-1996",
 		NormalizationVersion: "10",
-	}}))
+	}
+	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{correction}))
+	require.Equal(t, map[string]int64{"sehen/VERB": 1, "gebäude/NOUN": 1}, browseCountRows(t, ctx, store, owner.ID, book.ID))
+
+	haus, err = store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Haus")
+	require.NoError(t, err)
+	require.Len(t, haus, 1)
+	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: haus[0], CanonicalLemma: "haus"}}))
 	delta := browseCountRows(t, ctx, store, owner.ID, book.ID)
-	assert.Equal(t, map[string]int64{"erblicken/VERB": 1, "haus/NOUN": 1}, delta, "the targeted delta moves the word after the person name")
+	require.Equal(t, map[string]int64{"sehen/VERB": 1, "haus/NOUN": 1}, delta, "the keep restores the word after the person name")
 
 	rebuild, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
 	require.NoError(t, BuildVocabularyBrowseCountsTx(ctx, rebuild, owner.ID, book.ID, source.ID, runID, corpusID, "de"))
 	require.NoError(t, rebuild.Commit(ctx))
-	assert.Equal(t, browseCountRows(t, ctx, store, owner.ID, book.ID), delta, "the targeted delta must agree with the full rebuild")
+	require.Equal(t, browseCountRows(t, ctx, store, owner.ID, book.ID), delta, "the targeted delta must agree with the full rebuild")
 }
 
 func buildBrowseProjectionsForOwner(t *testing.T, ctx context.Context, store *PostgresStore, ownerID string) {
