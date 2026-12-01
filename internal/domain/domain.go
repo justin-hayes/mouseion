@@ -133,23 +133,26 @@ type SourceMaterial struct {
 	ContentSnapshotID                                                                string
 	ContentDigest                                                                    string
 	ContentDigestVersion                                                             int
-	// DocumentDigest is KOReader's partial MD5 of the Catalog file the content
-	// revision was acquired from (ADR 0142). It is input to a revision write
-	// and is empty when unknown.
+	// DocumentDigest is KOReader's partial MD5 of the file the content revision
+	// was acquired from: a Catalog file or a pushed Library file (ADR 0142,
+	// ADR 0149). It is input to a revision write and is empty when unknown.
 	DocumentDigest string
 	// DocumentDigestOrigin says where the file behind DocumentDigest came from
 	// (DocumentDigestOriginCatalogFile or DocumentDigestOriginLibraryFile). It is
 	// required whenever DocumentDigest is set.
-	DocumentDigestOrigin string
+	DocumentDigestOrigin DocumentDigestOrigin
 	Content              []byte
 	CreatedAt            time.Time
 }
 
-// The origins of a Document digest recorded in a content revision's set
+// DocumentDigestOrigin says where a Document digest recorded in a content
+// revision's set came from; the constants are its values
 // (ADR 0149).
+type DocumentDigestOrigin string
+
 const (
-	DocumentDigestOriginCatalogFile = "catalog_file"
-	DocumentDigestOriginLibraryFile = "library_file"
+	DocumentDigestOriginCatalogFile DocumentDigestOrigin = "catalog_file"
+	DocumentDigestOriginLibraryFile DocumentDigestOrigin = "library_file"
 )
 
 // SourceMaterialSummary adds the learner-facing state and current-analysis

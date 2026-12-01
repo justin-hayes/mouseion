@@ -34,7 +34,7 @@ type AcquisitionSourceLookup interface {
 // (domain.DocumentDigestOrigin*). It fills an empty digest column without
 // overwriting one, and adds the digest to the revision's set.
 type DocumentDigestFiller interface {
-	FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest, origin string) error
+	FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string, origin domain.DocumentDigestOrigin) error
 }
 
 type AcquisitionBookResolver interface {
@@ -76,11 +76,12 @@ type ImportResult struct {
 type AcquisitionContent struct {
 	Content       []byte
 	CatalogDigest string
-	// DocumentDigest is KOReader's partial MD5 of the Catalog file (ADR 0142).
+	// DocumentDigest is KOReader's partial MD5 of the file: a Catalog file or a
+	// Library file (ADR 0142, ADR 0149).
 	DocumentDigest string
 	// DocumentDigestOrigin is where the file came from (domain.DocumentDigestOrigin*);
 	// required when DocumentDigest is set.
-	DocumentDigestOrigin string
+	DocumentDigestOrigin domain.DocumentDigestOrigin
 	CatalogSize          int64
 	SlimmingVersion      int
 	Removed              []RemovedResource
@@ -166,7 +167,7 @@ func (s *Service) importForAcquisition(ctx context.Context, ownerID, language, b
 
 // fillDocumentDigest records the file's Document digest on a revision
 // an acquisition matched, so re-acquiring heals a revision that has none.
-func (s *Service) fillDocumentDigest(ctx context.Context, ownerID, revisionID, documentDigest, origin string) error {
+func (s *Service) fillDocumentDigest(ctx context.Context, ownerID, revisionID, documentDigest string, origin domain.DocumentDigestOrigin) error {
 	filler, ok := s.store.(DocumentDigestFiller)
 	if !ok || revisionID == "" || documentDigest == "" {
 		return nil

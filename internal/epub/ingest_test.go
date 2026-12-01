@@ -84,7 +84,7 @@ func (m *catalogDigestStore) FindSourceMaterialForAcquisition(_ context.Context,
 	return domain.SourceMaterial{}, false, nil
 }
 
-func (m *catalogDigestStore) FillContentRevisionDocumentDigest(_ context.Context, owner, revisionID, documentDigest, _ string) error {
+func (m *catalogDigestStore) FillContentRevisionDocumentDigest(_ context.Context, owner, revisionID, documentDigest string, _ domain.DocumentDigestOrigin) error {
 	m.fills = append(m.fills, [3]string{owner, revisionID, documentDigest})
 	return m.fillErr
 }
@@ -291,4 +291,12 @@ func TestAcquisitionReuseDoesNotEnqueueAnotherStructureCheck(t *testing.T) {
 	_, err := NewService(store).WithSourceStructureCheckEnqueuer(checks).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: fixture(t)})
 	require.NoError(t, err)
 	assert.Empty(t, checks.calls, "reusing unchanged evidence is not a source-evidence change")
+}
+
+func TestImportForAcquisitionRequiresTheOriginOfADocumentDigest(t *testing.T) {
+	content := fixture(t)
+	store := &catalogDigestStore{}
+	_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3"})
+	require.ErrorContains(t, err, "origin is required")
+	assert.Zero(t, store.puts, "nothing was stored")
 }

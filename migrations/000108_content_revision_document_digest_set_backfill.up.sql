@@ -27,7 +27,15 @@
 -- so a re-run inserts nothing and never updates a row (000107's trigger rejects
 -- every UPDATE). Locking: one INSERT in the migration's transaction; it takes
 -- row-level locks only on the rows it adds to the new table, reads the other
--- tables without locking them, and blocks neither readers nor writers of those.
+-- tables without row locks, and blocks neither readers nor writers of those
+-- except as follows. The composite foreign key to source_content_revisions is
+-- checked per inserted row, and the check takes a KEY SHARE lock on each
+-- referenced revision row until the migration commits. That lock conflicts only
+-- with a DELETE of the revision (or its source material, by cascade) and an
+-- UPDATE that changes the revision's key; it does not conflict with ordinary
+-- updates or reads. Expected deployment impact: a deletion of a Source material
+-- or a key change on a revision that runs during the migration waits for it,
+-- which is a short pause for one INSERT on a single-owner install (ADR 0038).
 --
 -- Recovery from a dirty migration: the file is one statement, so a failure rolls
 -- it back and changes no row. Fix the cause, run `migrate force 107` to clear the
