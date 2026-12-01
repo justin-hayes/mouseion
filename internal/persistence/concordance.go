@@ -383,7 +383,10 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 		// records native_agdt or absent; consumers show "Syntax unavailable"
 		// for absent, and never the stored non-committal skeleton.
 		SyntaxState: first.SyntaxState,
-		Tokens:      make([]domain.SentenceStudyToken, 0, len(rows))}
+		// NativeTagScheme names the run's Native tagset, empty when the run
+		// recorded none.
+		NativeTagScheme: first.NativeTagScheme,
+		Tokens:          make([]domain.SentenceStudyToken, 0, len(rows))}
 	structure, err := LoadSnapshotStructure(ctx, s.pool, owner, first.SourceMaterialID, first.SnapshotID)
 	if err != nil {
 		return domain.SentenceStudy{}, err
@@ -410,6 +413,7 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 			Ordinal: row.TokenOrdinal, HeadOrdinal: row.Head,
 			StartOffset: row.StartOffset, EndOffset: row.EndOffset,
 			Headword:          row.Headword,
+			NativeTag:         row.NativeTag,
 			HeadUnprintedNode: row.HeadUnprintedNode,
 			Morphology:        morphology})
 	}

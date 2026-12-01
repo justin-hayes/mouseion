@@ -27,6 +27,7 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 			Name:    result.NormalizationProfile.Name,
 			Version: result.NormalizationProfile.Version,
 		},
+		NativeTagScheme: result.NativeTagScheme,
 	}
 
 	for _, document := range result.SourceDocuments {
@@ -52,6 +53,7 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 				Morphology:     cloneMap(token.Morphology),
 				Location:       locationToProto(token.Location),
 
+				NativeTag:         token.NativeTag,
 				HeadUnprintedNode: token.HeadUnprintedNode,
 			})
 		}

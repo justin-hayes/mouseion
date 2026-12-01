@@ -69,6 +69,7 @@ func (a *GRPCAnalyzer) GetCapabilities(ctx context.Context) (Capabilities, error
 			ModelVersion: language.GetModelVersion(), SupportedFeatures: append([]string(nil), language.GetSupportedFeatures()...),
 			Ready:                language.GetReady(),
 			NormalizationProfile: language.GetNormalizationProfile(), NormalizationVersion: language.GetNormalizationVersion(),
+			NativeTagScheme: language.GetNativeTagScheme(),
 		})
 	}
 	return result, nil

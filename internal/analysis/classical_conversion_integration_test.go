@@ -95,7 +95,8 @@ func seedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persistenc
 			SourceFileSHA256: definition.Source.SHA256, InterpretationVersion: definition.InterpretationVersion,
 		},
 		SourceBytes: data, FullText: unit.FullText, UnitID: unit.UnitID, UnitTitle: definition.WorkTitle,
-		Result: unit.Result, SyntaxState: unit.SyntaxState, AnalyzerName: unit.AnalyzerName,
+		Result: unit.Result, SyntaxState: unit.SyntaxState, NativeTagScheme: unit.NativeTagScheme,
+		AnalyzerName:    unit.AnalyzerName,
 		AnalyzerVersion: unit.AnalyzerVersion, ConfigIdentity: unit.ConfigIdentity,
 	})
 	require.NoError(t, err)

@@ -132,8 +132,9 @@ sequenceDiagram
   still points at its exact place in the source
   ([ADR 0013](doc/adr/0013-size-based-nlp-chunking.md)).
 - **The normalized corpus** (`corpus_sentences`, `corpus_tokens`) stores every
-  token's surface form, raw and canonical lemma, UPOS, morphology, dependency
-  relation and head, and source offsets. Coverage metrics, the concordance,
+  token's surface form, raw and canonical lemma, UPOS, the language-specific
+  Native tag when the run records a tagset, morphology, dependency relation and
+  head, and source offsets. Coverage metrics, the concordance,
   sentence scoring, and lemma review all read this data instead of calling the
   NLP service again
   ([ADR 0059](doc/adr/0059-persisted-normalized-corpus-for-concordance.md),

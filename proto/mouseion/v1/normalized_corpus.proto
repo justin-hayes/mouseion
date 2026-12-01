@@ -27,6 +27,10 @@ message LanguageCapability {
   // (ADR 0107).
   string normalization_profile = 6;
   string normalization_version = 7;
+  // native_tag_scheme is the producer's declaration of the Native tagset it
+  // emits for this language (for example stts). It is empty when the producer
+  // emits no Native tag for the language.
+  string native_tag_scheme = 8;
 }
 
 // AnalyzeRequest carries one complete source document across the analyzer RPC
@@ -55,6 +59,12 @@ message NormalizedCorpus {
   repeated SourceDocument source_documents = 4;
   AnalysisProvenance analysis = 5;
   NormalizationProfile normalization_profile = 6;
+  // native_tag_scheme names the Native tagset the producer gave this corpus's
+  // tokens (for example stts). It is the same declaration the capabilities
+  // report, carried with the corpus so a run records the scheme it analysed
+  // under rather than the service's current one. It is empty when the corpus
+  // carries no Native tag.
+  string native_tag_scheme = 7;
 }
 
 message Sentence {
@@ -122,6 +132,9 @@ message Token {
   // head_unprinted_node is the source id of the unprinted syntax node that is
   // this token's head. When set, head is the token's own ordinal.
   string head_unprinted_node = 10;
+  // native_tag is the analyzer's language-specific part-of-speech tag,
+  // preserved verbatim. It is empty when the run has no Native tag scheme.
+  string native_tag = 11;
 }
 
 message SourceDocument {

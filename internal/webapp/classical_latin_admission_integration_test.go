@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -61,10 +62,27 @@ func latinAdmissionPaula() string {
 	return layer.String()
 }
 
-// TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary prepares a synthetic
-// Latin Work and checks the identities Browse lists, the citation headword and
-// lemma review (correction and exclusion) on a Latin occurrence.
-func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
+// latinAdmissionHarness is one synthetic Latin Work prepared from a synthetic
+// OLA archive and its published analysis.
+type latinAdmissionHarness struct {
+	ctx      context.Context
+	store    *persistence.PostgresStore
+	pool     *pgxpool.Pool
+	handler  *Handler
+	service  *analysis.Service
+	learner  domain.User
+	cookies  []*http.Cookie
+	csrf     string
+	bookID   string
+	sourceID string
+	runID    string
+	corpusID string
+}
+
+// newLatinAdmissionHarness prepares the synthetic Latin Work under the given
+// interpretation version and waits for its published analysis.
+func newLatinAdmissionHarness(t *testing.T, interpretation string) latinAdmissionHarness {
+	t.Helper()
 	t.Setenv("MOUSEION_SECRET", "classical-latin-admission-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
@@ -82,7 +100,7 @@ func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
 		OriginalTitle: "De Admissione", EditionKey: "admission-work-perseus", EditionLabel: "Perseus Latin",
 		Language: classical.LanguageLatin, ConstituentBooks: 1, CitationStart: "1.1", CitationEnd: "1.1",
 		WordCount: 9, Opening: "M. uidet regem.", Source: build.source,
-		InterpretationVersion: classical.InterpretationVersionOLA, Revision: 1,
+		InterpretationVersion: interpretation, Revision: 1,
 	}
 	definitions := []classical.Definition{definition}
 	require.NoError(t, store.ReconcileClassicalManifest(ctx, definitions))
@@ -126,9 +144,23 @@ func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "Latin Book analysed", func() (bool, string) {
 		return countRows(t, pool, `SELECT count(*) FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, learner.ID, bookID) == 1, "analysis not published"
 	})
-	var run, corpus string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, learner.ID, bookID).Scan(&run, &corpus))
+	fixture := latinAdmissionHarness{
+		ctx: ctx, store: store, pool: pool, handler: handler, service: service,
+		learner: learner, cookies: cookies, csrf: csrf, bookID: bookID,
+	}
+	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, learner.ID, bookID).Scan(&fixture.runID, &fixture.corpusID))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id::text FROM source_materials WHERE owner_id=$1 AND book_id=$2`, learner.ID, bookID).Scan(&fixture.sourceID))
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "la"))
+	return fixture
+}
+
+// TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary prepares a synthetic
+// Latin Work and checks the identities Browse lists, the citation headword and
+// lemma review (correction and exclusion) on a Latin occurrence.
+func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
+	fixture := newLatinAdmissionHarness(t, classical.InterpretationVersionOLA)
+	ctx, store, pool, handler, learner, cookies := fixture.ctx, fixture.store, fixture.pool, fixture.handler, fixture.learner, fixture.cookies
+	bookID, run, corpus := fixture.bookID, fixture.runID, fixture.corpusID
 
 	// Every token stays in the text and in Reading.
 	unit := domain.ClassicalUnitID(latinAdmissionUnitKey)
@@ -179,4 +211,31 @@ func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
 	request := lemmaDecisionRequest(t, handler, learner.ID, "duce", "correct", "M.")
 	_, err = handler.previewLemmaDecisionStep(request, learner.ID, bookID, []string{duce[0].ID()})
 	require.ErrorIs(t, err, domain.ErrLemmaReviewLemma, "no confirmable preview for an inadmissible lemma")
+}
+
+// TestLatinBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis proves an OLA
+// Book prepared under ola-agdt-syntax/1 is offered ola-agdt-syntax/2, the
+// interpretation version that adds the Native tag, through the ordinary
+// Classical Analysis update path.
+func TestLatinBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing.T) {
+	fixture := newLatinAdmissionHarness(t, "ola-agdt-syntax/1")
+
+	var version string
+	require.NoError(t, fixture.pool.QueryRow(fixture.ctx,
+		`SELECT analyzer_version FROM analysis_runs WHERE owner_id=$1 AND id=$2`,
+		fixture.learner.ID, fixture.runID).Scan(&version))
+	require.True(t, strings.HasPrefix(version, "ola-agdt-syntax/1+"), version)
+
+	offers, err := fixture.service.AnalysisUpdateCandidates(fixture.ctx, fixture.learner.ID, []string{fixture.sourceID})
+	require.NoError(t, err)
+	require.Empty(t, offers, "a prepared Book starts current")
+
+	bumpInterpretation(t, fixture.pool, classical.InterpretationVersionOLA, latinAdmissionUnitKey)
+
+	offers, err = fixture.service.AnalysisUpdateCandidates(fixture.ctx, fixture.learner.ID, []string{fixture.sourceID})
+	require.NoError(t, err)
+	offer, ok := offers[fixture.sourceID]
+	require.True(t, ok, "a Book prepared under the earlier interpretation version is offered the update")
+	require.Equal(t, fixture.runID, offer.PublishedRunID, "the earlier analysis stays published until confirmation")
+	require.Equal(t, classical.InterpretationVersionOLA, offer.Target.AnalyzerVersion, "the offer targets the current interpretation version")
 }

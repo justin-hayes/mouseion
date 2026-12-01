@@ -52,7 +52,8 @@ func TestRequireDependencyParsing(t *testing.T) {
 	}}}}
 
 	t.Run("available dependency parsing is accepted", func(t *testing.T) {
-		require.NoError(t, requireDependencyParsing(context.Background(), provider, "de"))
+		err := requireDependencyParsing(context.Background(), provider, "de")
+		require.NoError(t, err)
 	})
 
 	missing := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
@@ -68,7 +69,8 @@ func TestRequireDependencyParsing(t *testing.T) {
 		Languages: []analyzer.LanguageCapability{{Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse}}},
 	}}
 	t.Run("degraded provider state still permits dependency parsing", func(t *testing.T) {
-		require.NoError(t, requireDependencyParsing(context.Background(), degraded, "de"))
+		err := requireDependencyParsing(context.Background(), degraded, "de")
+		require.NoError(t, err)
 	})
 
 	outage := analyzertest.CapabilityProvider{Err: errors.New("NLP unavailable")}

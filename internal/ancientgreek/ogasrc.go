@@ -435,6 +435,9 @@ func (s *interpretState) buildToken(token sourceToken, profile canonicalization.
 		Morphology:           morphology,
 		Headword:             headword,
 		LexicalDiscriminator: discriminator,
+		// The source postag is stored verbatim as the token's Native tag; the
+		// run's scheme (agdt) says which tagset it belongs to.
+		NativeTag: token.postag,
 		// The form search key is the profile key of the surface form: NFC,
 		// simple lowercase, final sigma to sigma, NFC. Concordance form search
 		// matches this stored key for grc, never SQL lower(), so NFD, case and

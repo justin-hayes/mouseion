@@ -28,6 +28,7 @@ class LanguageDescriptor:
     model_version: str = ""
     normalization_profile: str = ""
     normalization_version: str = ""
+    native_tag_scheme: str = ""
     ready: bool = False
 
 
@@ -83,6 +84,9 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
                 descriptor.normalization_profile,
                 descriptor.normalization_version,
             ) = normalization_identity(language)
+        native_tag_scheme = getattr(self._producer, "native_tag_scheme", None)
+        if native_tag_scheme is not None:
+            descriptor.native_tag_scheme = native_tag_scheme(language)
         descriptor.ready = True
 
     def GetCapabilities(self, request, context):  # noqa: ARG002, N802
@@ -96,6 +100,7 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
                     ready=descriptor.ready,
                     normalization_profile=descriptor.normalization_profile,
                     normalization_version=descriptor.normalization_version,
+                    native_tag_scheme=descriptor.native_tag_scheme,
                 )
                 for descriptor in self._languages
             ]

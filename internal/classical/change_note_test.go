@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestChangeNoteIsAbsentForAVersionWithoutOne(t *testing.T) {
@@ -24,4 +25,18 @@ func TestChangeNoteOfTheNativeSyntaxVersionNamesSentenceConstructions(t *testing
 	note, ok := ChangeNote("oga-agdt-syntax/1")
 	assert.True(t, ok)
 	assert.Equal(t, "Adds sentence constructions in Sentence study.", note)
+}
+
+func TestChangeNoteOfTheNativeTagVersionsNamesTheTagsetInSentenceStudy(t *testing.T) {
+	cases := map[string]string{
+		"oga-agdt-syntax/2": "Adds the Greek Native tag and its AGDT tagset name in Sentence study.",
+		"ola-agdt-syntax/2": "Adds the Latin Native tag and its AGDT tagset name in Sentence study.",
+	}
+	for version, want := range cases {
+		t.Run(version, func(t *testing.T) {
+			note, ok := ChangeNote(version)
+			require.True(t, ok)
+			require.Equal(t, want, note)
+		})
+	}
 }
