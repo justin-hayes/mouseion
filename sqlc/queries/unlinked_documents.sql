@@ -2,7 +2,7 @@
 -- Document link joins to a Book. Every query is scoped to the owner.
 
 -- "Books carrying this digest" (source_materials joined to
--- source_content_revisions on the digest, book_id not null) is written out in
+-- source_content_revisions and its digest set on the digest, book_id not null) is written out in
 -- ambiguous_documents.sql, unlinked_documents.sql and document_links.sql.
 -- sqlc has no way to share a fragment between queries short of a view, which
 -- needs a migration, so the three copies stay and must change together.
@@ -33,8 +33,9 @@ SELECT k.document_digest, COALESCE(NULLIF(k.title, ''), st.title, '')::text AS t
        SELECT count(DISTINCT s.book_id)::int AS carrying_books
          FROM source_materials s
          JOIN source_content_revisions r ON r.owner_id = s.owner_id AND r.source_material_id = s.id
+         JOIN source_content_revision_document_digests dd ON dd.owner_id = r.owner_id AND dd.revision_id = r.revision_id
         WHERE s.owner_id = k.owner_id
-          AND r.document_digest = k.document_digest
+          AND dd.document_digest = k.document_digest
           AND s.book_id IS NOT NULL
        ) c
  WHERE k.owner_id = sqlc.arg('owner')::uuid

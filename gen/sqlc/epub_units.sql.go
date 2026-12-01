@@ -286,6 +286,34 @@ func (q *Queries) GetSourceStructureCheck(ctx context.Context, arg GetSourceStru
 	return i, err
 }
 
+const insertContentRevisionDocumentDigest = `-- name: InsertContentRevisionDocumentDigest :execrows
+INSERT INTO source_content_revision_document_digests (owner_id, revision_id, document_digest, origin)
+VALUES ($1, $2, $3::text, $4::text)
+ON CONFLICT (owner_id, revision_id, document_digest) DO NOTHING
+`
+
+type InsertContentRevisionDocumentDigestParams struct {
+	OwnerID        string
+	RevisionID     string
+	DocumentDigest string
+	Origin         string
+}
+
+// Adds a Document digest to the revision's set. A digest the revision already
+// holds keeps its row and origin.
+func (q *Queries) InsertContentRevisionDocumentDigest(ctx context.Context, arg InsertContentRevisionDocumentDigestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertContentRevisionDocumentDigest,
+		arg.OwnerID,
+		arg.RevisionID,
+		arg.DocumentDigest,
+		arg.Origin,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertSourceContentRevision = `-- name: InsertSourceContentRevision :one
 INSERT INTO source_content_revisions(owner_id, source_material_id, digest_version, content_digest, content, full_text, document_digest)
 VALUES ($1, $2, $3, $4, $5, $6, $7::text)

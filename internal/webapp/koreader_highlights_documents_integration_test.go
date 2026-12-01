@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -89,5 +90,5 @@ func TestHighlightDocumentsAreTheOwnersOwn(t *testing.T) {
 // a registration is the first the server hears of the document.
 func (s *lookupsSetup) carryDigest(t *testing.T) {
 	t.Helper()
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 }

@@ -277,7 +277,7 @@ func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bo
 		w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
 		return ErrLibraryFileMissing
 	}
-	local := epub.LocalFile{Path: path, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest}
+	local := epub.LocalFile{Path: path, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
 	if _, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local); err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
 		return err

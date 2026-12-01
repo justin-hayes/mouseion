@@ -46,7 +46,7 @@ func TestKosyncPushesWithinFiveMinutesLeaveOneReport(t *testing.T) {
 
 	book, source, _ := seedAnalyzedBookIn(t, ctx, store, "de", alice.ID, "thin-book", "Thin", []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})
 	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
-	require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, alice.ID, source.ContentRevisionID, kosyncDocument))
+	require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, alice.ID, source.ContentRevisionID, kosyncDocument, domain.DocumentDigestOriginCatalogFile))
 
 	body := perform(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {csrf}, "name": {"Palma"}}, cookies).Body.String()
 	username := regexp.MustCompile(`id="device-username">([^<]+)<`).FindStringSubmatch(body)[1]

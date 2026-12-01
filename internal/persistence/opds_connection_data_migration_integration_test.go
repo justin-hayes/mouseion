@@ -4,12 +4,14 @@ package persistence
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/require"
@@ -71,6 +73,16 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	exec(`INSERT INTO book_covers(owner_id, book_id, selected_connection_id, selected_source_identifier) VALUES ($1,$2,$3,$4)`, owner.ID, converted, connection.ID, "urn:uuid:"+convertedUUID)
 	failure(owner.ID, converted, connection.ID, "urn:uuid:"+convertedUUID, "fetch", "download_failed")
 	exec(`INSERT INTO document_links(owner_id, document_digest, book_id, how) VALUES ($1,'abc123',$2,'automatic')`, owner.ID, converted)
+	// Its content revision accepts a Catalog file's Document digest (ADR 0149).
+	extraction, err := epub.ExtractV2(testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")))
+	require.NoError(t, err)
+	source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
+		OwnerID: owner.ID, Language: "de", SourceIdentifier: "converted", Title: "Converted",
+		MediaType: "application/epub+zip", Content: zipMagicPadded(len("converted"), 4000), FullText: extraction.Book.FullText,
+		DocumentDigest: strings.Repeat("c", 32), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
+	}, extraction.Book.ExtractedUnits, extraction.Structure)
+	require.NoError(t, err)
+	exec(`UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2`, owner.ID, source.ID, converted)
 	// Another Book with an import failure and an unselected cover.
 	importing := newBook(owner.ID, "Importing")
 	alias(owner.ID, connection.ID, importing, "entry-import")
@@ -118,6 +130,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 			`SELECT count(*)::text || md5(coalesce(string_agg(t::text, '' ORDER BY t.id), '')) FROM books t`,
 			`SELECT count(*)::text || md5(coalesce(string_agg(t::text, '' ORDER BY t.id), '')) FROM library_files t`,
 			`SELECT count(*)::text || md5(coalesce(string_agg(t::text, '' ORDER BY t.revision_id), '')) FROM source_content_revisions t`,
+			`SELECT count(*)::text || md5(coalesce(string_agg(t::text, '' ORDER BY t.owner_id, t.revision_id, t.document_digest), '')) FROM source_content_revision_document_digests t`,
 			`SELECT count(*)::text || md5(coalesce(string_agg(t::text, '' ORDER BY t.owner_id, t.document_digest), '')) FROM document_links t`,
 			`SELECT count(*)::text || md5(coalesce(string_agg(t::text, '' ORDER BY t.id), '')) FROM study_progress t`,
 			`SELECT count(*)::text || md5(coalesce(string_agg(t::text, '' ORDER BY t.owner_id, t.book_id), '')) FROM book_covers t`,
@@ -139,6 +152,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	}
 	require.NotZero(t, count(`SELECT count(*) FROM library_files`))
 	require.NotZero(t, count(`SELECT count(*) FROM book_push_provenance`))
+	require.NotZero(t, count(`SELECT count(*) FROM source_content_revision_document_digests`))
 	booksBefore, untouchedBefore, coverBefore := count(`SELECT count(*) FROM books`), fingerprint(), coverState(converted)
 	require.Equal(t, "available/1x1", coverBefore)
 
