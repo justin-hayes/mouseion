@@ -34,6 +34,7 @@ func putExtractedUnitsSource(t *testing.T, ctx context.Context, store *PostgresS
 // content-identity step: unit validation, the missing-identity guard, and the
 // legacy tagging of a bare content hash.
 func TestPutSourceMaterialWithExtractedUnitsResolvesContentIdentity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -66,6 +67,7 @@ func TestPutSourceMaterialWithExtractedUnitsResolvesContentIdentity(t *testing.T
 // TestPutSourceMaterialWithExtractedUnitsPropagatesPersistenceFailures drops
 // the table behind each write so a database failure reaches the caller.
 func TestPutSourceMaterialWithExtractedUnitsPropagatesPersistenceFailures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	run := func(t *testing.T, statement string) error {
 		t.Helper()
@@ -100,6 +102,7 @@ FROM source_materials s WHERE s.owner_id = $1 AND s.id = $2`
 // TestGetExtractedUnitSnapshotRejectsCorruptPersistedUnits seeds a row the
 // loader must reject so each reconciliation check reaches its own branch.
 func TestGetExtractedUnitSnapshotRejectsCorruptPersistedUnits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, admin := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -134,6 +137,7 @@ func TestGetExtractedUnitSnapshotRejectsCorruptPersistedUnits(t *testing.T) {
 // behind each read so a database failure reaches the caller instead of being
 // read as an absent snapshot.
 func TestGetExtractedUnitSnapshotPropagatesPersistenceFailures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	run := func(t *testing.T, statement string) error {
 		t.Helper()

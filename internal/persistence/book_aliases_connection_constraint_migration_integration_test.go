@@ -23,6 +23,7 @@ const connectionContractValidationMigration uint = 54
 // NOT VALID beforehand, both alias kinds are seeded, and the migration must
 // leave the constraint validated.
 func TestBookAliasesConnectionContractMigrationValidatesExistingAliases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

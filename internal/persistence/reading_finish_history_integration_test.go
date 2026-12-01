@@ -26,6 +26,7 @@ func finishedBookState(t *testing.T, ctx context.Context, store *PostgresStore, 
 }
 
 func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

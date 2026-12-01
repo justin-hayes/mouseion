@@ -16,6 +16,7 @@ import (
 // refers to (ADR 0137 §1, ticket #2749). The Idiom rows are written through SQL
 // because only word items are created until a later ticket.
 func TestStudyItemKindKeepsAWordAndAnIdiomApart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "study-item-kind", false)

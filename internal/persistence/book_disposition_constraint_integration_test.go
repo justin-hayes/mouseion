@@ -12,6 +12,7 @@ import (
 )
 
 func TestBookDispositionConstraintRejectsRetiredSetAside(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

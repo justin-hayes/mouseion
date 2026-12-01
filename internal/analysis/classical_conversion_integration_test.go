@@ -155,6 +155,7 @@ func seedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persistenc
 }
 
 func TestConvertLegacyAnabasisBookPreservesEveryPieceOfState(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -260,6 +261,7 @@ func TestConvertLegacyAnabasisBookPreservesEveryPieceOfState(t *testing.T) {
 // must adopt v5 instead of refusing startup, while conversion must record the
 // v4 the analysis actually ran under so the Book is offered an update.
 func TestConvertLegacyV4BookRecordsItsPublishedInterpretationAndOffersAnUpdate(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -396,6 +398,7 @@ func seedUnpublishedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store 
 // content without re-pointing a run, and ordinary classical preparation then
 // publishes its analysis.
 func TestConvertLegacyUnpublishedBookLetsOrdinaryPreparationPublish(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -472,6 +475,7 @@ func TestConvertLegacyUnpublishedBookLetsOrdinaryPreparationPublish(t *testing.T
 // used to skip it; now the source identity converts and the Book behaves like
 // any other Book with a withdrawn definition.
 func TestConvertLegacyWithdrawnUnitStopsBlockingTheCatalog(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -533,6 +537,7 @@ func TestConvertLegacyWithdrawnUnitStopsBlockingTheCatalog(t *testing.T) {
 }
 
 func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)

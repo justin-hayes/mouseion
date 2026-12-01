@@ -89,6 +89,7 @@ var waitingBrowseRebuildStates = []rivertype.JobState{
 }
 
 func TestBrowseCountRebuildRepeatedEnqueuesQueueOneWaitingJob(t *testing.T) {
+	t.Parallel()
 	enqueues := map[string]func(browseRebuildQueue) error{
 		"startup reconciliation": func(q browseRebuildQueue) error { return q.service.EnqueueMissingBrowseCountRebuilds(q.ctx) },
 		"decision enqueue":       func(q browseRebuildQueue) error { return q.service.EnqueueBrowseCountRebuild(q.ctx, q.owner, q.book) },
@@ -105,6 +106,7 @@ func TestBrowseCountRebuildRepeatedEnqueuesQueueOneWaitingJob(t *testing.T) {
 }
 
 func TestBrowseCountRebuildCompletedJobDoesNotBlockLaterRebuild(t *testing.T) {
+	t.Parallel()
 	q := newBrowseRebuildQueue(t, "browse-rebuild-dedup-completed")
 	require.NoError(t, q.service.EnqueueBrowseCountRebuild(q.ctx, q.owner, q.book))
 	require.NoError(t, (&BrowseCountsRebuildWorker{Pool: q.pool}).Work(q.ctx, &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: q.owner, BookID: q.book, RunID: q.run}}))
@@ -122,6 +124,7 @@ func TestBrowseCountRebuildCompletedJobDoesNotBlockLaterRebuild(t *testing.T) {
 }
 
 func TestBrowseCountRebuildNewDecisionQueuesBesideRunningJob(t *testing.T) {
+	t.Parallel()
 	q := newBrowseRebuildQueue(t, "browse-rebuild-dedup-decision")
 	require.NoError(t, q.service.EnqueueBrowseCountRebuild(q.ctx, q.owner, q.book))
 	q.moveLiveJobs(t, rivertype.JobStateRunning)
@@ -142,6 +145,7 @@ func TestBrowseCountRebuildNewDecisionQueuesBesideRunningJob(t *testing.T) {
 }
 
 func TestBrowseCountRebuildEnqueueSurfacesFailures(t *testing.T) {
+	t.Parallel()
 	queueDown := errors.New("queue unavailable")
 	enqueues := map[string]func(*Service, browseRebuildQueue) error{
 		"startup reconciliation": func(s *Service, q browseRebuildQueue) error { return s.EnqueueMissingBrowseCountRebuilds(q.ctx) },

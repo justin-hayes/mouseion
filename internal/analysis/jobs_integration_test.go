@@ -93,6 +93,7 @@ func publishCurrentAnalysis(t *testing.T, ctx context.Context, store *persistenc
 }
 
 func TestSubmitToReadBookAnalysisRejectsCurrentBookBeforeOperationalWrites(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -173,6 +174,7 @@ func TestSubmitToReadBookAnalysisRejectsCurrentBookBeforeOperationalWrites(t *te
 }
 
 func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -215,6 +217,7 @@ func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) 
 }
 
 func TestRiverAnalysisAcceptsLanguagesWithAndWithoutNamedEntityRecognition(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -262,6 +265,7 @@ func TestRiverAnalysisAcceptsLanguagesWithAndWithoutNamedEntityRecognition(t *te
 }
 
 func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -396,6 +400,7 @@ func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
 }
 
 func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -531,6 +536,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 }
 
 func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -603,6 +609,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 }
 
 func TestBrowseCountsRebuildWorkerRebuildsCurrentBookDurably(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -650,6 +657,7 @@ func addCountableTagToken(t *testing.T, ctx context.Context, pool *pgxpool.Pool,
 }
 
 func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *testing.T) {
+	// Not parallel: it holds a decision to a wall-clock budget, which concurrent tests would distort.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -703,6 +711,7 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 }
 
 func TestBrowseCountsDiscardedRebuildIsReportedAsUnavailable(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -744,6 +753,7 @@ func TestBrowseCountsDiscardedRebuildIsReportedAsUnavailable(t *testing.T) {
 }
 
 func TestEmptyAnalysisPublicationAtomicallyPublishesReadyBrowseCounts(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -770,6 +780,7 @@ func TestEmptyAnalysisPublicationAtomicallyPublishesReadyBrowseCounts(t *testing
 }
 
 func TestCompletedAnalysisPublicationDoesNotPromoteSupersededRun(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -817,6 +828,7 @@ func TestCompletedAnalysisPublicationDoesNotPromoteSupersededRun(t *testing.T) {
 // writing Book vocabulary candidates or a candidate-generation history entry,
 // so a table that rejects candidate writes cannot hold publication back.
 func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -860,6 +872,7 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 }
 
 func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -924,6 +937,7 @@ func (discardedFinalizationClient) JobCancel(context.Context, int64) (*rivertype
 // attempt row caught up must surface as a failed finalization, carrying River's
 // last error.
 func TestAnalysisStatusReportsDiscardedFinalizationAsFailed(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -965,6 +979,7 @@ func TestAnalysisStatusReportsDiscardedFinalizationAsFailed(t *testing.T) {
 // The /jobs list reconciles a finalization attempt against River the same way
 // the detail page does, even when the durable attempt row has not caught up.
 func TestAnalysisJobListReconcilesFinalizationWithRiver(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1017,6 +1032,7 @@ func TestAnalysisJobListReconcilesFinalizationWithRiver(t *testing.T) {
 // A completed run whose finalization attempt is still queued or running reports
 // Running at the finalize stage until the attempt settles.
 func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1055,6 +1071,7 @@ func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
 }
 
 func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1226,6 +1243,7 @@ func (c *failingAnalysisCancellationClient) JobCancel(context.Context, int64) (*
 }
 
 func TestAnalysisCancellationKeepsDurableStateWhenRiverCleanupFails(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1288,6 +1306,7 @@ func TestAnalysisCancellationKeepsDurableStateWhenRiverCleanupFails(t *testing.T
 }
 
 func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1356,6 +1375,7 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 }
 
 func TestRiverAnalysisFailsWhenSourceRevisionIsNoLongerCurrent(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1395,6 +1415,7 @@ func TestRiverAnalysisFailsWhenSourceRevisionIsNoLongerCurrent(t *testing.T) {
 }
 
 func TestRiverAnalysisRecordsFailureAcrossRunAttemptJobAndHistory(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1449,6 +1470,7 @@ func TestRiverAnalysisRecordsFailureAcrossRunAttemptJobAndHistory(t *testing.T) 
 // seam, so the split into named steps cannot silently change an error or write
 // an operational row for a rejected submission.
 func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1556,6 +1578,7 @@ func (c *failingInsertAnalysisClient) InsertTx(context.Context, pgx.Tx, river.Jo
 // into named steps keeps failing loudly instead of silently returning a zero
 // handle or leaving a partial run behind.
 func TestAnalysisSubmissionSurfacesOperationalFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1633,6 +1656,7 @@ func TestAnalysisSubmissionSurfacesOperationalFailures(t *testing.T) {
 // cannot be ensured for a queued run, and a failed run whose requeue cannot
 // update the run, ensure an attempt, or record history.
 func TestAnalysisSubmissionSurfacesExistingRunFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1715,6 +1739,7 @@ func TestAnalysisSubmissionSurfacesExistingRunFailures(t *testing.T) {
 // durable state, so splitting Retry into named steps cannot silently change a
 // transition.
 func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1868,6 +1893,7 @@ func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
 // a queued run without live River work is re-enqueued, a running run without it
 // is failed, and live or settled runs are left untouched.
 func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -1996,6 +2022,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 // path: a handle without a snapshot run is cancelled through River directly and
 // reports River's state, which cancellation now names as its own step.
 func TestAnalysisCancelLegacyJobFollowsRiverLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -2024,6 +2051,7 @@ func TestAnalysisCancelLegacyJobFollowsRiverLifecycle(t *testing.T) {
 // building a corpus-token row performs, through the worker's public seam: a
 // malformed token fails the run rather than persisting a partial corpus.
 func TestWorkerRejectsMalformedCorpusTokens(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -2108,6 +2136,7 @@ func TestWorkerRejectsMalformedCorpusTokens(t *testing.T) {
 // the worker seam: a corpus with no tokens flushes no token batch, and reloading
 // that corpus for selection skips a sentence that has no token rows.
 func TestWorkerPersistsTokenlessCorpus(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -2154,6 +2183,7 @@ func TestWorkerPersistsTokenlessCorpus(t *testing.T) {
 // the reconcile steps through their public seam, so a failed lookup or write
 // fails loudly instead of leaving an orphaned run silently enrolled.
 func TestAnalysisReconcileSurfacesOperationalFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -2242,6 +2272,7 @@ func TestAnalysisReconcileSurfacesOperationalFailures(t *testing.T) {
 // so a failed artifact, lemma, corpus, history or progress write fails the run
 // instead of persisting a partial corpus.
 func TestWorkerSnapshotPersistenceSurfacesOperationalFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -2316,6 +2347,7 @@ func TestWorkerSnapshotPersistenceSurfacesOperationalFailures(t *testing.T) {
 // splitting them into named steps keeps failing loudly instead of silently
 // leaving a half-cancelled or half-requeued run.
 func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -2459,6 +2491,7 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 // read a run's River arguments: a queued run without live work and a completed
 // run both surface the read failure instead of returning a zero handle.
 func TestAnalysisRetrySurfacesSnapshotArgsFailure(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -2506,6 +2539,7 @@ func TestAnalysisRetrySurfacesSnapshotArgsFailure(t *testing.T) {
 // Planning, not the trigger, decides what a status prepares, so publishing in a
 // Maintaining language still queues it.
 func TestAnalysisPublicationQueuesStudyPlanningInAMaintainingLanguage(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)

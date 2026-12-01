@@ -96,6 +96,7 @@ func reconcileManifest(t *testing.T, store *PostgresStore, definitions ...classi
 // reconciliation contract: insert, curatorial update in place, shared keys,
 // withdrawal, idempotency and no learner Book creation.
 func TestReconcileManifestCorrectsLegacyKeysAndKeepsTheBook(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
@@ -192,6 +193,7 @@ func TestReconcileManifestCorrectsLegacyKeysAndKeepsTheBook(t *testing.T) {
 // interpretation version still reconciles: its first reconciliation adopts the
 // manifest's version, while its recorded source pins are still enforced.
 func TestReconcileManifestAdoptsInterpretationOnFirstLegacyReconciliation(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
@@ -236,6 +238,7 @@ func TestReconcileManifestAdoptsInterpretationOnFirstLegacyReconciliation(t *tes
 // TestReconcileManifestRefusesABrokenRevision proves a reduced revision or a
 // content-bearing change without a bump stops startup and writes nothing.
 func TestReconcileManifestRefusesABrokenRevision(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
@@ -270,6 +273,7 @@ func TestReconcileManifestRefusesABrokenRevision(t *testing.T) {
 // constituent book under an existing key stops startup before writing, even
 // with a revision bump, while a new key for the new extent still reconciles.
 func TestReconcileManifestRefusesAChangedExtent(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
@@ -332,6 +336,7 @@ func TestReconcileManifestRefusesAChangedExtent(t *testing.T) {
 // TestReconcileManifestUpdatesCuratorialFieldsInPlace changes only curatorial
 // facts under the same revision and keeps the row identity.
 func TestReconcileManifestUpdatesCuratorialFieldsInPlace(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)

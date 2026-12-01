@@ -26,6 +26,7 @@ const (
 // skips and reports, that a rerun changes nothing, that catalog sync still owns
 // the converted Book, and that the recovery statement restores the old state.
 func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, calibreAliasMigration-1) })
 	store := openIntegrationStore(t, ctx, databaseURL)

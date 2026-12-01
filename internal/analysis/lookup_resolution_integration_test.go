@@ -55,6 +55,7 @@ func (f *idiomCountFixture) resolutions(t *testing.T) int {
 }
 
 func TestLookupResolutionIsQueuedOncePerBookInItsOwnQueue(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 
 	f.lookupSentAgain(t, "abc123")
@@ -68,6 +69,7 @@ func TestLookupResolutionIsQueuedOncePerBookInItsOwnQueue(t *testing.T) {
 }
 
 func TestLookupResolutionIsNotQueuedForADigestWithNoBookOrNothingToResolve(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 
 	f.lookupSentAgain(t, "def456")
@@ -79,6 +81,7 @@ func TestLookupResolutionIsNotQueuedForADigestWithNoBookOrNothingToResolve(t *te
 }
 
 func TestLookupsAreStoredAndTheirResolutionQueuedInOneTransaction(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	batch := domain.LookupBatch{Lookups: []domain.Lookup{{Digest: "abc123", Word: "Baum", ContextBefore: "ein", LookedUpAt: time.Unix(1790000500, 0)}}}
 	failing := func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") }
@@ -100,6 +103,7 @@ func TestLookupsAreStoredAndTheirResolutionQueuedInOneTransaction(t *testing.T) 
 }
 
 func TestPushingALinkedDigestQueuesTheResolutionOfItsLookups(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (LookupResolutionArgs{}).Kind())
 	require.NoError(t, err)
@@ -117,6 +121,7 @@ func TestPushingALinkedDigestQueuesTheResolutionOfItsLookups(t *testing.T) {
 }
 
 func TestLookupResolutionJobResolvesTheBooksLookupsAndRepeatsHarmlessly(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	worker := &LookupResolutionWorker{Pool: f.pool}
 	job := &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}
@@ -129,6 +134,7 @@ func TestLookupResolutionJobResolvesTheBooksLookupsAndRepeatsHarmlessly(t *testi
 }
 
 func TestMissingLookupResolutionsAreQueuedAtStartup(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (LookupResolutionArgs{}).Kind()) // an enqueue lost to a crash
 	require.NoError(t, err)
@@ -153,6 +159,7 @@ func (f *idiomCountFixture) publish(t *testing.T) {
 }
 
 func TestPublishingAnAnalysisQueuesTheResolutionOfLookupsThatArrivedFirst(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
@@ -171,6 +178,7 @@ func TestPublishingAnAnalysisQueuesTheResolutionOfLookupsThatArrivedFirst(t *tes
 }
 
 func TestPublishingAnAnalysisQueuesNothingForABookWithoutLookups(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
@@ -181,6 +189,7 @@ func TestPublishingAnAnalysisQueuesNothingForABookWithoutLookups(t *testing.T) {
 }
 
 func TestReanalysisMakesResolutionsStaleAndPublishingItResolvesThemAgain(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	worker := &LookupResolutionWorker{Pool: f.pool}
 	job := &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}
@@ -216,6 +225,7 @@ func TestReanalysisMakesResolutionsStaleAndPublishingItResolvesThemAgain(t *test
 }
 
 func TestAnAnalysisPublishedWhileTheLookupsAreBeingResolvedQueuesItsOwnResolution(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
@@ -229,6 +239,7 @@ func TestAnAnalysisPublishedWhileTheLookupsAreBeingResolvedQueuesItsOwnResolutio
 }
 
 func TestUnlinkingClearsLookupResolutionsAndRelinkingToAnotherBookResolvesThemThere(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)
 	require.NoError(t, err)
@@ -269,6 +280,7 @@ func TestUnlinkingClearsLookupResolutionsAndRelinkingToAnotherBookResolvesThemTh
 }
 
 func TestRelinkingAnUnlinkedDigestToABookWithoutAnalysisQueuesItAndSaysWhyItIsNotResolved(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)
 	require.NoError(t, err)
@@ -290,6 +302,7 @@ func TestRelinkingAnUnlinkedDigestToABookWithoutAnalysisQueuesItAndSaysWhyItIsNo
 }
 
 func TestALookupUnresolvedForWantOfTextIsNotSaidToNeedTheTextOnceTheBookHasIt(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)
 	require.NoError(t, err)
@@ -329,6 +342,7 @@ func (f *idiomCountFixture) unanalysedBook(t *testing.T) string {
 // A Lookup of a word inside a person entity has no word to open until a Lemma
 // correction restores it (ADR 0148 decision 5).
 func TestALookupInAPersonEntityHasNoWordUntilALemmaCorrection(t *testing.T) {
+	t.Parallel()
 	f := newLookupFixture(t)
 	f.sentence(t, "das", "Haus", "am", "See")
 	_, err := f.pool.Exec(f.ctx, `INSERT INTO lookup_resolutions(lookup_id,analysis_run_id,unit_id,span_start,span_end,sentence_ordinal,token_ordinal)

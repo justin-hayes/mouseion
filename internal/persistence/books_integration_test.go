@@ -24,6 +24,7 @@ func newTestBook(b domain.Book) (domain.Book, error) {
 }
 
 func TestMyBooksPersistenceAndBackfill(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -203,6 +204,7 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 }
 
 func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -256,6 +258,7 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 }
 
 func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -295,6 +298,7 @@ func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {
 }
 
 func TestListStudyLanguagesDerivesActiveChosenBooks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -348,6 +352,7 @@ func TestListStudyLanguagesDerivesActiveChosenBooks(t *testing.T) {
 }
 
 func TestResolveOrCreateBookForAcquisitionReusesAliasesAndRejectsConflicts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)

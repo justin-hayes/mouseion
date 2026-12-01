@@ -17,6 +17,7 @@ import (
 // reports empty values, invalid input is refused, and different pins for the
 // same citation coexist instead of conflicting.
 func TestReferenceTranslationsRoundTripAndIdempotency(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

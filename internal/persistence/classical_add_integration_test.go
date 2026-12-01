@@ -47,6 +47,7 @@ func classicalAddDefinitions() []classical.Definition {
 }
 
 func TestAddClassicalReadingUnitsCreatesToReadBooksAndReopensThem(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
@@ -108,6 +109,7 @@ func TestAddClassicalReadingUnitsCreatesToReadBooksAndReopensThem(t *testing.T) 
 }
 
 func TestAddClassicalReadingUnitsPropagatesDispositionWriteFailure(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
@@ -125,6 +127,7 @@ func TestAddClassicalReadingUnitsPropagatesDispositionWriteFailure(t *testing.T)
 }
 
 func TestAddClassicalReadingUnitsRefusesLegacyGreekRows(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
@@ -145,6 +148,7 @@ func TestAddClassicalReadingUnitsRefusesLegacyGreekRows(t *testing.T) {
 }
 
 func TestAddClassicalReadingUnitsRefusesUnknownUnitsAndRejectsEmptyInput(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)

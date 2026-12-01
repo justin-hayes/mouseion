@@ -63,6 +63,7 @@ func (f pushFailureFixture) hide(t *testing.T, ctx context.Context, table string
 }
 
 func TestPushingANewCalibreBookReportsEachWriteFailure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		table, operation string
 		asRead           bool
@@ -90,6 +91,7 @@ func TestPushingANewCalibreBookReportsEachWriteFailure(t *testing.T) {
 }
 
 func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		// failTable fails failOperation on it; hideTable makes it unreadable.
@@ -147,6 +149,7 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 }
 
 func TestCalibrePushStoreReportsUnavailableDatabases(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	f := newPushFailureFixture(t, ctx)

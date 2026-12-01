@@ -105,6 +105,7 @@ func (h *acquisitionWorkerHarness) detail(t *testing.T, bookID string) domain.My
 }
 
 func TestEPUBAcquisitionWorkerPersistsPushGuidanceForANeverPushedBook(t *testing.T) {
+	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 
 	err := h.work(t, h.worker(h.store), h.bookID)
@@ -128,6 +129,7 @@ func TestEPUBAcquisitionWorkerPersistsPushGuidanceForANeverPushedBook(t *testing
 }
 
 func TestEPUBAcquisitionWorkerSkipsAMissingBook(t *testing.T) {
+	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 
 	require.NoError(t, h.work(t, h.worker(untouchedLibraryFiles{t}), "00000000-0000-0000-0000-000000000000"))
@@ -140,6 +142,7 @@ func TestEPUBAcquisitionWorkerSkipsAMissingBook(t *testing.T) {
 }
 
 func TestEPUBAcquisitionWorkerSkipsTheCurrentBook(t *testing.T) {
+	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 	// StartCurrentReading needs a completed analysis, which nothing has produced
 	// yet. The worker only reads the current Book's identity, so a directly
@@ -155,6 +158,7 @@ func TestEPUBAcquisitionWorkerSkipsTheCurrentBook(t *testing.T) {
 }
 
 func TestEPUBAcquisitionWorkerSkipsABookThatIsNoLongerToRead(t *testing.T) {
+	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 	require.NoError(t, h.store.MarkBookPreviouslyRead(context.Background(), h.owner.ID, h.bookID))
 
@@ -181,6 +185,7 @@ func seedLegacyUnchosenBook(t *testing.T, pool *pgxpool.Pool, owner, title strin
 }
 
 func TestEPUBAcquisitionWorkerSkipsALegacyUnchosenRow(t *testing.T) {
+	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 	legacyBookID := seedLegacyUnchosenBook(t, h.pool, h.owner.ID, "Legacy row")
 
@@ -193,6 +198,7 @@ func TestEPUBAcquisitionWorkerSkipsALegacyUnchosenRow(t *testing.T) {
 }
 
 func TestSubmitEPUBAcquisitionKeepsOneLiveJobPerBook(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

@@ -38,6 +38,7 @@ func zipMagicPadded(seed, n int) []byte {
 // proves that a revision holding the Catalog file gets the Go writer's digest
 // while slimmed, ambiguous and non-EPUB revisions stay NULL (ADR 0142).
 func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
 		return migrateApplicationTo(url, documentDigestStructuralMigration)
