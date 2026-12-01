@@ -16,17 +16,17 @@ import (
 )
 
 const (
-	opdsDataMigration     = 109
-	opdsDataMigrationFile = "000109_delete_opds_connection_data.up.sql"
+	opdsDataMigration     = 111
+	opdsDataMigrationFile = "000111_delete_opds_connection_data.up.sql"
 )
 
 // TestDeleteOPDSConnectionDataMigration seeds connection data around Books of
-// every kind, runs migration 109 and proves what it deletes, what it converts,
+// every kind, runs migration 111 and proves what it deletes, what it converts,
 // what it keeps, that a push still reaches the converted Book, and that a rerun
 // changes nothing.
 func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, opdsDataMigration-1) })
+	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, opdsDataMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
 	owner, err := store.CreateUser(ctx, "opds-data-owner", false)
 	require.NoError(t, err)

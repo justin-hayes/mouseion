@@ -5,7 +5,7 @@ Status: **Retired ([ADR 0147](../../adr/0147-retire-opds-catalog-connections.md)
 > **Historical archive.** This document is retained for implementation history
 > and is not part of the current product contract.
 
-Mouseion no longer connects to learner-owned OPDS catalogs. Connection setup, Manage sources, Sync now, the periodic sync, the per-connection Catalog index, Catalog entry cover retrieval and the `/jobs` Catalog sync list are gone; their queued jobs are discarded and their connection data is deleted by migrations 108 and 109. The tables stay until a follow-up drops them. It describes no current behavior. Originally implemented 2026-09-02, retired 2026-12-01.
+Mouseion no longer connects to learner-owned OPDS catalogs. Connection setup, Manage sources, Sync now, the periodic sync, the per-connection Catalog index, Catalog entry cover retrieval and the `/jobs` Catalog sync list are gone; their queued jobs are discarded and their connection data is deleted by migrations 110 and 111. The tables stay until a follow-up drops them. It describes no current behavior. Originally implemented 2026-09-02, retired 2026-12-01.
 
 ## What replaced it
 
