@@ -54,12 +54,18 @@ func chapterUnits() []ExtractedUnit {
 
 const chapterDigest = "0123456789abcdef0123456789abcdef"
 
+const chapterSecondDigest = "fedcba9876543210fedcba9876543210"
+
+func deviceReportFor(progress, digest string) ChapterReport {
+	return ChapterReport{Source: PositionSourceProgressSync, Digest: digest, Progress: progress}
+}
+
 func deviceReport(progress string) ChapterReport {
 	return ChapterReport{Source: PositionSourceProgressSync, Digest: chapterDigest, Progress: progress}
 }
 
 func TestAnchorChapter(t *testing.T) {
-	text := &ChapterText{Analysed: true, DocumentDigest: chapterDigest, Units: chapterUnits()}
+	text := &ChapterText{Analysed: true, DocumentDigests: []string{chapterDigest}, Units: chapterUnits()}
 	cases := []struct {
 		name     string
 		report   ChapterReport
@@ -79,13 +85,14 @@ func TestAnchorChapter(t *testing.T) {
 		{"a page-number progress", deviceReport("120"), text, ChapterAnchor{}, ErrChapterNotAnXPointer},
 		{"a malformed xpointer", deviceReport("/body/DocFragment[x]"), text, ChapterAnchor{}, ErrChapterNotAnXPointer},
 		{"a Book with no text", deviceReport("/body/DocFragment[1]"), nil, ChapterAnchor{}, ErrChapterNoText},
-		{"text with no analysis in effect", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterNoAnalysis},
-		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: "ffff", Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
+		{"text with no analysis in effect", deviceReport("/body/DocFragment[1]"), &ChapterText{DocumentDigests: []string{chapterDigest}}, ChapterAnchor{}, ErrChapterNoAnalysis},
+		{"the second digest the revision accepts", deviceReportFor("/body/DocFragment[1]", chapterSecondDigest), &ChapterText{Analysed: true, DocumentDigests: []string{chapterDigest, chapterSecondDigest}, Units: chapterUnits()}, ChapterAnchor{UnitID: "u0", Title: "Vorwort", Ordinal: 1, UnitCount: 3}, ""},
+		{"a different digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigests: []string{"ffff"}, Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
 		{"an analysis revision with no digest", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, Units: chapterUnits()}, ChapterAnchor{}, ErrChapterDifferentFile},
-		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: chapterDigest}, ChapterAnchor{}, ErrChapterOutsideText},
+		{"an analysis with no units", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigests: []string{chapterDigest}}, ChapterAnchor{}, ErrChapterOutsideText},
 		// Selection is a Study concern the anchor never sees, so units carry none;
 		// the store contract proves an unselected unit reaches the anchor.
-		{"front matter anchors", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigest: chapterDigest, Units: []ExtractedUnit{{ID: "cover", SpineIndex: 0, Title: "Titelblatt", TitleSource: UnitTitleHeading}, {ID: "u1", Order: 1, SpineIndex: 1, Title: "Kapitel", TitleSource: UnitTitleHeading}}}, ChapterAnchor{UnitID: "cover", Title: "Titelblatt", Ordinal: 1, UnitCount: 2}, ""},
+		{"front matter anchors", deviceReport("/body/DocFragment[1]"), &ChapterText{Analysed: true, DocumentDigests: []string{chapterDigest}, Units: []ExtractedUnit{{ID: "cover", SpineIndex: 0, Title: "Titelblatt", TitleSource: UnitTitleHeading}, {ID: "u1", Order: 1, SpineIndex: 1, Title: "Kapitel", TitleSource: UnitTitleHeading}}}, ChapterAnchor{UnitID: "cover", Title: "Titelblatt", Ordinal: 1, UnitCount: 2}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

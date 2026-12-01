@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -85,14 +86,14 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 
 // chapterText is the text of the Book's source the report is read against:
 // carrying no units unless an analysis is in effect and the report's digest is
-// the revision's, since they could not anchor it.
+// one the revision accepts, since they could not anchor it.
 func (s *PostgresStore) chapterText(ctx context.Context, owner string, source domain.SourceMaterial, reportDigest string, analysed bool) (domain.ChapterText, error) {
-	digest, err := s.queries().GetContentRevisionDocumentDigest(ctx, sqlcgen.GetContentRevisionDocumentDigestParams{Owner: owner, Revision: source.ContentRevisionID})
+	digests, err := s.queries().ListContentRevisionDocumentDigests(ctx, sqlcgen.ListContentRevisionDocumentDigestsParams{Owner: owner, Revision: source.ContentRevisionID})
 	if err != nil {
 		return domain.ChapterText{}, err
 	}
-	text := domain.ChapterText{Analysed: analysed, DocumentDigest: digest}
-	if !analysed || digest == "" || digest != reportDigest || source.ContentSnapshotID == "" {
+	text := domain.ChapterText{Analysed: analysed, DocumentDigests: digests}
+	if !analysed || reportDigest == "" || !slices.Contains(digests, reportDigest) || source.ContentSnapshotID == "" {
 		return text, nil
 	}
 	rows, err := s.queries().ListChapterUnitsForSnapshot(ctx, sqlcgen.ListChapterUnitsForSnapshotParams{Owner: owner, Snapshot: source.ContentSnapshotID})

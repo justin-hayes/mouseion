@@ -233,10 +233,10 @@ type Querier interface {
 	// A progress_sync Position report is anchored to the sentence of the Book's
 	// current analysis where its xpointer falls (#2928). The anchor belongs to its
 	// report, so deleting the report deletes it. Reports whose Document digest is
-	// not the current content revision's are left out: they name another file, which
-	// could not anchor.
-	// The bytes, Document digest and extraction contract of the content revision
-	// the Book's current analysis was built from.
+	// not one the current content revision accepts (its digest set, ADR 0149) are
+	// left out: they name another file, which could not anchor.
+	// The bytes and extraction contract of the content revision the Book's current
+	// analysis was built from.
 	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)
@@ -274,10 +274,6 @@ type Querier interface {
 	// The run's syntax state, its corpus and its language. A run with no corpus
 	// yet has nothing to build from.
 	GetConstructionRunSource(ctx context.Context, arg GetConstructionRunSourceParams) (GetConstructionRunSourceRow, error)
-	// The chapter a Device position points into is derived on the Book detail read
-	// only, from the Document digest of the content revision the Book's analysis was
-	// built from and that snapshot's units. Nothing here is stored.
-	GetContentRevisionDocumentDigest(ctx context.Context, arg GetContentRevisionDocumentDigestParams) (string, error)
 	GetCorpus(ctx context.Context, arg GetCorpusParams) (GetCorpusRow, error)
 	GetCurrentAnalysisOccurrenceEvidence(ctx context.Context, arg GetCurrentAnalysisOccurrenceEvidenceParams) (GetCurrentAnalysisOccurrenceEvidenceRow, error)
 	// The current, non-withdrawn Reading unit a catalog Add names, with the Work
@@ -572,6 +568,9 @@ type Querier interface {
 	// the caller counts the Lookups by effective vocabulary identity. A Lookup with
 	// no resolution, an unresolved one or a stale one is not listed.
 	ListBookResolvedLookupOccurrences(ctx context.Context, arg ListBookResolvedLookupOccurrencesParams) ([]ListBookResolvedLookupOccurrencesRow, error)
+	// The Document digests the content revision the Book's current analysis was
+	// built from accepts, in order.
+	ListBookRevisionDocumentDigests(ctx context.Context, arg ListBookRevisionDocumentDigestsParams) ([]string, error)
 	// Up to two distinct Books of the owner with a content revision, current or
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.
@@ -636,6 +635,10 @@ type Querier interface {
 	// or a Stanza-path run. A native_agdt run is never listed, even when its marker
 	// is behind: that is a rebuild, and it stays silent.
 	ListConstructionUnsearchedBooks(ctx context.Context, arg ListConstructionUnsearchedBooksParams) ([]ListConstructionUnsearchedBooksRow, error)
+	// The chapter a Device position points into is derived on the Book detail read
+	// only, from the Document digests the content revision the Book's analysis was
+	// built from accepts and that snapshot's units. Nothing here is stored.
+	ListContentRevisionDocumentDigests(ctx context.Context, arg ListContentRevisionDocumentDigestsParams) ([]string, error)
 	// Per-Book Idiom candidate counts (ADR 0137). The Corpus sums the counts of
 	// every Book whose counts are ready for its current analysis.
 	// Each Idiom headword's candidate count across the owner's currently analyzed

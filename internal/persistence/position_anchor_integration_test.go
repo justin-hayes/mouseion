@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -452,4 +453,31 @@ func TestTheAnchorTableRejectsAPlacementWithoutItsOffsetAndOrdinal(t *testing.T)
 			require.Error(t, err)
 		})
 	}
+}
+
+// TestAReportForASecondAcceptedDigestAnchorsAndAnUnacceptedOneDoesNot pins ADR
+// 0149: the revision accepts every digest in its set, so a Library file's
+// digest anchors beside the Catalog file's, and a digest outside the set still
+// does not.
+func TestAReportForASecondAcceptedDigestAnchorsAndAnUnacceptedOneDoesNot(t *testing.T) {
+	const catalogDigest, unaccepted = "ffffffffffffffffffffffffffffffff", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	h, ok := newPostgresHarness(t).(*postgresHarness)
+	require.True(t, ok)
+	h.store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
+	f := &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), at: time.Now().UTC().Add(-time.Hour)}
+	f.book = h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{
+		DocumentDigest: catalogDigest, AcceptedDigests: []string{anchorDigest}, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe"),
+	}})
+	f.push(t, anchorStop, f.at)
+	require.NoError(t, h.store.RecordKosyncPush(h.ctx, f.owner, f.device, domain.KosyncPush{Document: unaccepted, Progress: anchorStop, Percentage: 0.4, Device: "Palma", DeviceID: "palma-1"}, f.at.Add(time.Minute)))
+	require.NoError(t, h.store.LinkUnlinkedDocument(h.ctx, f.owner, anchorDigest, f.book))
+	require.NoError(t, h.store.LinkUnlinkedDocument(h.ctx, f.owner, unaccepted, f.book))
+
+	pending, err := sqlcgen.New(h.store.Pool()).CountBookReportsToAnchor(h.ctx, sqlcgen.CountBookReportsToAnchorParams{Owner: f.owner, Book: f.book})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, pending.Pending, "only the report for the accepted digest awaits an anchor")
+
+	f.work(t, f.owner, f.book)
+
+	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
 }

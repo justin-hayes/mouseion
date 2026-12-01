@@ -98,6 +98,10 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
 	}
+	digests, err := q.ListBookRevisionDocumentDigests(ctx, sqlcgen.ListBookRevisionDocumentDigestsParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return nil, fmt.Errorf("list the Document digests of analysis %s: %w", current.AnalysisRunID, err)
+	}
 	rows, err := q.ListChapterUnitsForSnapshot(ctx, sqlcgen.ListChapterUnitsForSnapshotParams{Owner: owner, Snapshot: current.SnapshotID})
 	if err != nil {
 		return nil, fmt.Errorf("list the units of analysis %s: %w", current.AnalysisRunID, err)
@@ -108,7 +112,7 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 	}
 	return &positionAnchoring{
 		q: q, owner: owner, current: current, source: source,
-		text:  domain.ChapterText{Analysed: true, DocumentDigest: source.DocumentDigest, Units: units},
+		text:  domain.ChapterText{Analysed: true, DocumentDigests: digests, Units: units},
 		units: map[string]unitAnchorText{}, place: place,
 	}, nil
 }
