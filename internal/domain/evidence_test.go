@@ -640,3 +640,12 @@ func TestPendingLibraryFileAcquisitionPresentsForEveryDisposition(t *testing.T) 
 	acquisition, _ = MyBook{HasPendingLibraryFile: true}.PendingLibraryFileAcquisition()
 	assert.False(t, acquisition.Applies(), "a pending file with no failure presents nothing")
 }
+
+func TestPendingLibraryFileWithEntryFailureAsksForPushWithoutRetry(t *testing.T) {
+	t.Parallel()
+	failed := &EPUBAcquisitionStatus{Stage: BookPreparationStageEntry, Code: BookPreparationCodeCatalogEntryMissing}
+	book := MyBook{HasPendingLibraryFile: true, EPUBAcquisition: failed, Disposition: BookDispositionToRead}
+	acquisition, recovery := book.PendingLibraryFileAcquisition()
+	assert.Equal(t, AcquisitionEntryMissing, acquisition.State)
+	assert.Equal(t, RecoveryNone, recovery)
+}
