@@ -569,7 +569,7 @@ func attachEPUBAcquisitionAnalysis(worker *analysis.EPUBAcquisitionWorker, pool 
 	worker.Analysis = analysis.NewService(pool, client)
 }
 
-// buildWebHandler registers the catalogue-sync schedules, then assembles the web
+// buildWebHandler assembles the web
 // application from the dependencies the workers share.
 func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, dictionaryIndex *dictionary.Index, hasDictionaryIndex bool, deps *serverDependencies) (*webapp.Handler, readingintent.Preparation, error) {
 	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store)
