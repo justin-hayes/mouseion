@@ -209,10 +209,10 @@ type AnalysisProvenance struct {
 	AnalyzedAt      time.Time
 	AnalyzerName    string
 	AnalyzerVersion string
-	// NamedEntityLabels are the distinct Named-entity labels the model emitted
-	// for the corpus, verbatim and sorted. They are the model's own vocabulary
-	// the four NamedEntity types were mapped from, and are empty for a run with
-	// no entities.
+	// NamedEntityLabels are the model's full original label set, verbatim and
+	// sorted, not only the labels it emitted for the corpus. They are the
+	// model's own vocabulary the four NamedEntity types were mapped from, and
+	// are empty for a run with no Named-entity model.
 	NamedEntityLabels []string
 }
 

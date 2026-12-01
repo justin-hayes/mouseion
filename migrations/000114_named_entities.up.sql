@@ -6,7 +6,8 @@
 -- of the same sentence. The words are ordinary corpus_tokens rows; an entity
 -- is not a vocabulary occurrence. type is the mapped type, one of person,
 -- place, organisation or other; the model's own labels are not stored per
--- span.
+-- span. They are stored once per analysis run in named_entity_labels, the
+-- model's full original label set, empty for a run without NER.
 --
 -- Structural DDL only, with no backfill: existing runs keep their rows
 -- unchanged and get no entities until they are analysed again (Analysis
@@ -28,3 +29,10 @@ CREATE TABLE public.corpus_named_entities (
         FOREIGN KEY (owner_id, corpus_id, analysis_run_id, sentence_ordinal)
         REFERENCES public.corpus_sentences(owner_id, corpus_id, analysis_run_id, sentence_ordinal) ON DELETE CASCADE
 );
+
+-- The model's own label vocabulary, verbatim and sorted, or empty for a run
+-- whose language has no NER model or an imported analysis. A run records the
+-- whole set the loaded model knows, not only the labels it emitted for this
+-- corpus, so the provenance says which model produced the spans.
+ALTER TABLE public.analysis_runs
+    ADD COLUMN named_entity_labels text[] NOT NULL DEFAULT '{}';

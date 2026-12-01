@@ -261,7 +261,7 @@ func lookupResolution(structure domain.SnapshotStructure, row sqlcgen.ListBookLo
 	return domain.LookupResolution{Tried: true, Resolved: true, Sentence: lookupSentence(row), Identity: lookupIdentity(structure, lookupOccurrence{
 		Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
 		Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
-		LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
+		LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
 	})}
 }
 

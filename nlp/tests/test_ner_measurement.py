@@ -268,6 +268,24 @@ def test_run_writes_the_report_only_when_every_model_measured(tmp_path: Path, mo
     assert "wikinergold_charlm" in output.read_text(encoding="utf-8")
 
 
+def test_output_must_stay_inside_the_repository() -> None:
+    assert ner_measurement._validated_output_path(Path("doc/evidence/ner-probe.md")) == (
+        ner_measurement.REPO_ROOT / "doc" / "evidence" / "ner-probe.md"
+    )
+
+    with pytest.raises(SystemExit):
+        ner_measurement._validated_output_path(Path("../escape.md"))
+    with pytest.raises(SystemExit):
+        ner_measurement._validated_output_path(Path("/var/elsewhere.md"))
+
+
+def test_model_dir_rejects_a_parent_directory_escape() -> None:
+    assert ner_measurement._validated_model_dir(Path("/models")) == Path("/models")
+
+    with pytest.raises(SystemExit):
+        ner_measurement._validated_model_dir(Path("../models"))
+
+
 def test_skip_status_is_distinct_from_success_and_usage_error() -> None:
     assert EXIT_OK == 0
     assert EXIT_SKIPPED not in (EXIT_OK, 1, 2)

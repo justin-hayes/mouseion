@@ -169,10 +169,10 @@ message AnalysisProvenance {
   string analyzed_at = 2;
   string analyzer_name = 3;
   string analyzer_version = 4;
-  // named_entity_labels are the distinct Named-entity labels the model emitted
-  // for this corpus, sorted, verbatim (for example PER, LOC). They are the
-  // source of NamedEntity.type's mapping and are empty when the analysis
-  // recognized no entities.
+  // named_entity_labels are the model's full original label set, sorted and
+  // verbatim (for example PER, LOC), not only the labels it emitted for this
+  // corpus. They are the vocabulary NamedEntity.type maps from and are empty
+  // when the analysis has no Named-entity model.
   repeated string named_entity_labels = 5;
 }
 

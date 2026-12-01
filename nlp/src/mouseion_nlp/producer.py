@@ -434,13 +434,12 @@ class Producer:
         """
         source = document or SourceDocument()
         analyzed = analyzed_at or datetime.now(UTC)
-        stanza_document = self._pipeline_factory(language)(text)
-        sentences = []
-        named_entity_labels: set[str] = set()
-        for stanza_sentence in stanza_document.sentences:
-            sentence, labels = self._map_sentence(stanza_sentence, source, language)
-            sentences.append(sentence)
-            named_entity_labels.update(labels)
+        pipeline = self._pipeline_factory(language)
+        stanza_document = pipeline(text)
+        sentences = [
+            self._map_sentence(stanza_sentence, source, language)
+            for stanza_sentence in stanza_document.sentences
+        ]
         profile_name, profile_version = self.normalization_identity(language)
 
         return normalized_corpus_pb2.NormalizedCorpus(
@@ -457,7 +456,7 @@ class Producer:
                 analyzed_at=analyzed.astimezone(UTC).isoformat().replace("+00:00", "Z"),
                 analyzer_name="stanza",
                 analyzer_version=stanza.__version__,
-                named_entity_labels=sorted(named_entity_labels),
+                named_entity_labels=self._model_named_entity_labels(pipeline),
             ),
             normalization_profile=normalized_corpus_pb2.NormalizationProfile(
                 name=profile_name, version=profile_version
@@ -465,12 +464,45 @@ class Producer:
             native_tag_scheme=self.native_tag_scheme(language),
         )
 
-    def _map_sentence(
-        self, sentence: Any, source: SourceDocument, language: str
-    ) -> tuple[Any, list[str]]:
+    @staticmethod
+    def _model_named_entity_labels(pipeline: Any) -> list[str]:
+        """Return the loaded NER model's whole label set, sorted and verbatim.
+
+        The provenance records the model's own vocabulary, not only the labels
+        it happened to emit for this corpus. A pipeline without NER yields none.
+        """
+        processors = getattr(pipeline, "processors", None) or {}
+        ner = processors.get("ner")
+        if ner is None:
+            return []
+        return sorted(set(ner.get_known_tags()))
+
+    def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
-        emits_native_tag = bool(self.native_tag_scheme(language))
+        words = self._sentence_words(sentence)
+        tokens = self._sentence_tokens(
+            sentence, source, language, words, bool(self.native_tag_scheme(language))
+        )
+        if self._is_german(language):
+            self._reattach_separable_verbs(tokens)
+
+        multiword_tokens = self._multiword_tokens(source, sentence, words)
+        named_entities = self._named_entities(sentence, words)
+
+        start = tokens[0].location.start_offset if tokens else 0
+        end = tokens[-1].location.end_offset if tokens else start
+        return normalized_corpus_pb2.Sentence(
+            text=sentence.text,
+            tokens=tokens,
+            location=self._location(source, start, end),
+            multiword_tokens=multiword_tokens,
+            named_entities=named_entities,
+        )
+
+    @staticmethod
+    def _sentence_words(sentence: Any) -> list[Any]:
+        """Flatten each token's words, resolving offsets a word may omit."""
         words = []
         for token in sentence.tokens:
             for word in token.words:
@@ -480,7 +512,6 @@ class Producer:
                     start = getattr(token, "start_char", 0)
                 if end is None:
                     end = getattr(token, "end_char", start + len(word.text))
-                surface = _clean_surface(word.text)
                 lemma = word.lemma or word.text
                 primary_lemma = _primary_lemma(lemma)
                 if not primary_lemma:
@@ -489,8 +520,20 @@ class Producer:
                         extra={"raw_lemma": lemma},
                     )
                     continue
-                words.append((word, token, start, end, surface, lemma, primary_lemma))
+                words.append(
+                    (word, token, start, end, _clean_surface(word.text), lemma, primary_lemma)
+                )
+        return words
 
+    def _sentence_tokens(
+        self,
+        sentence: Any,
+        source: SourceDocument,
+        language: str,
+        words: list[Any],
+        emits_native_tag: bool,
+    ) -> list[Any]:
+        """Build the sentence's tokens from its flattened words."""
         word_ordinals = {
             getattr(word, "id", None) or ordinal + 1: ordinal
             for ordinal, (word, *_rest) in enumerate(words)
@@ -498,10 +541,9 @@ class Producer:
         tokens = []
         for ordinal, (word, _token, start, end, surface, lemma, primary_lemma) in enumerate(words):
             head_id = getattr(word, "head", 0)
-            head: int | None
             if head_id == 0:
                 dependency = "root"
-                head = ordinal
+                head: int | None = ordinal
             else:
                 dependency = getattr(word, "deprel", "")
                 head = word_ordinals.get(head_id)
@@ -509,39 +551,22 @@ class Producer:
                 raise ValueError(
                     f"dependency parse did not resolve token {ordinal} in sentence {sentence.text!r}"
                 )
-            value = normalized_corpus_pb2.Token(
-                surface=surface,
-                raw_lemma=lemma,
-                canonical_lemma=self._canonical_lemma(language, _clean_surface(primary_lemma)),
-                pos=word.upos or "",
-                morphology=_morphology(word.feats),
-                location=self._location(source, start, end),
-                dependency=dependency,
-                head=head,
-                native_tag=(getattr(word, "xpos", None) or "") if emits_native_tag else "",
+            tokens.append(
+                normalized_corpus_pb2.Token(
+                    surface=surface,
+                    raw_lemma=lemma,
+                    canonical_lemma=self._canonical_lemma(language, _clean_surface(primary_lemma)),
+                    pos=word.upos or "",
+                    morphology=_morphology(word.feats),
+                    location=self._location(source, start, end),
+                    dependency=dependency,
+                    head=head,
+                    native_tag=(getattr(word, "xpos", None) or "") if emits_native_tag else "",
+                )
             )
-            tokens.append(value)
+        return tokens
 
-        if self._is_german(language):
-            self._reattach_separable_verbs(tokens)
-
-        multiword_tokens = self._multiword_tokens(source, sentence, words)
-        named_entities, named_entity_labels = self._named_entities(sentence, words)
-
-        start = tokens[0].location.start_offset if tokens else 0
-        end = tokens[-1].location.end_offset if tokens else start
-        return (
-            normalized_corpus_pb2.Sentence(
-                text=sentence.text,
-                tokens=tokens,
-                location=self._location(source, start, end),
-                multiword_tokens=multiword_tokens,
-                named_entities=named_entities,
-            ),
-            named_entity_labels,
-        )
-
-    def _named_entities(self, sentence: Any, words: list[Any]) -> tuple[list[Any], list[str]]:
+    def _named_entities(self, sentence: Any, words: list[Any]) -> list[Any]:
         """Map the sentence's Named entities onto the emitted words they cover.
 
         Each entity's character span must lie inside emitted words: every word
@@ -556,11 +581,8 @@ class Producer:
             for ordinal, (_word, _token, start, end, *_rest) in enumerate(words)
         ]
         entities: list[Any] = []
-        labels: set[str] = set()
         for entity in getattr(sentence, "ents", None) or []:
             label = getattr(entity, "type", None) or ""
-            if label:
-                labels.add(label)
             start: int | None = getattr(entity, "start_char", None)
             end: int | None = getattr(entity, "end_char", None)
             entity_type = NAMED_ENTITY_TYPES.get(label)
@@ -604,7 +626,7 @@ class Producer:
                     type=entity_type,
                 )
             )
-        return entities, sorted(labels)
+        return entities
 
     def _multiword_tokens(
         self, source: SourceDocument, sentence: Any, words: list[Any]

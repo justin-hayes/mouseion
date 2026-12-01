@@ -114,6 +114,17 @@ func TestSnapshotAnalysisExcludesSpeakerLabelsFromStatisticsButKeepsEvidence(t *
 	assert.Equal(t, "fallen", analyzed.result.Sentences[0].Tokens[1].CanonicalLemma)
 }
 
+// TestSnapshotChunkMergeUnionsNamedEntityLabels pins that a multi-chunk
+// analysis records the whole model label set once, sorted and deduplicated,
+// rather than only the first chunk's set.
+func TestSnapshotChunkMergeUnionsNamedEntityLabels(t *testing.T) {
+	var merge snapshotChunkMerge
+	merge.merge(0, analyzer.Result{Analysis: analyzer.AnalysisProvenance{NamedEntityLabels: []string{"LOC", "PER"}}})
+	merge.merge(1, analyzer.Result{Analysis: analyzer.AnalysisProvenance{NamedEntityLabels: []string{"ORG", "PER"}}})
+
+	assert.Equal(t, []string{"LOC", "ORG", "PER"}, merge.result.Analysis.NamedEntityLabels)
+}
+
 func TestAggregateLemmasIsIdempotent(t *testing.T) {
 	result := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{Tokens: []analyzer.Token{{CanonicalLemma: "haus", UPOS: "NOUN", Morphology: map[string]string{"Number": "Sing"}}, {CanonicalLemma: "haus", UPOS: "NOUN", Morphology: map[string]string{"Number": "Sing"}}, {CanonicalLemma: "5", UPOS: "NOUN"}}}}}
 	lemmas, err := aggregateLemmas("sha256:x", result)

@@ -71,10 +71,13 @@ Greek. Imported Ancient Greek and Latin analyses carry no entities.
    never chosen as a representative sentence's target. Where a run has no
    entities, the `PROPN` exclusion applies as before.
 6. **GDEX moves to entities.** Where entities exist, GDEX's named-entity
-   density counts entity spans, so a multi-word name counts once. The change
-   ships with a before-and-after measurement. Speaker attribution does not
-   change: speaker labels come from source structure (ADR 0103), not from a
-   part-of-speech test, so there is no `PROPN` check for entities to replace.
+   density counts each entity span once, so a multi-word name counts once, plus
+   every `PROPN` word outside any span, so a name the model missed still
+   counts. A run without entities therefore counts `PROPN` words exactly as
+   before. The change ships with a before-and-after measurement. Speaker
+   attribution does not change: speaker labels come from source structure (ADR
+   0103), not from a part-of-speech test, so there is no `PROPN` check for
+   entities to replace.
 7. **Existing Books are updated by Analysis update.** Adding NER changes
    vocabulary evidence, so the German, Italian and French normalization
    versions are raised. Books are offered a learner-confirmed Analysis update
@@ -93,6 +96,13 @@ Greek. Imported Ancient Greek and Latin analyses carry no entities.
   adopted.
 - The Idiom rule "a Named entity is never an idiom" can use entity spans
   instead of capitalisation and `PROPN`.
+- The never-written `corpus_tokens.named_entity` column is dropped in a guarded
+  migration (ADR 0038). The guard raises rather than silently discard any value
+  a hand-written or pre-release database holds. If it blocks an upgrade, the
+  operator stops before the drop, keeps a backup that includes `corpus_tokens`,
+  inspects the non-null rows, preserves the values elsewhere if they matter, and
+  re-runs the migration. The down migration restores only an empty column, so
+  the backup is the only recovery of the discarded values.
 
 ## Alternatives considered
 

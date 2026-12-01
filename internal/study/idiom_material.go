@@ -266,8 +266,13 @@ func (r *idiomReader) choose(ctx context.Context, entry idiom.Entry, sentence pe
 		if len(forms) == 0 {
 			return idiomChoice{}, false, nil
 		}
+		// A Named entity is never an Idiom (CONTEXT.md, ADR 0148); a run
+		// without entities keeps the match unchanged.
+		if matchedTokensInsideNamedEntity(sentence.Sentence.Entities, matched) {
+			return idiomChoice{}, false, nil
+		}
 		text := strings.TrimSpace(sentence.Sentence.Text)
-		quality := sentencequality.ScoreSentenceQuality(r.language, text, sentence.Sentence.Tokens[matched[0]].Surface, sentence.BookStartOffset, sentence.Sentence.Tokens, sentence.Sentence.Location.StartOffset, nil, sentence.Sentence.Entities)
+		quality := sentencequality.ScoreSentenceQuality(r.language, sentence.Sentence.Tokens[matched[0]].Surface, sentence.BookStartOffset, sentence.Sentence)
 		if !quality.Accepted {
 			return idiomChoice{}, false, nil
 		}
@@ -275,6 +280,18 @@ func (r *idiomReader) choose(ctx context.Context, entry idiom.Entry, sentence pe
 		return idiomChoice{sentenceRef: ref, sentence: text, matched: matched, forms: forms, quality: quality, senses: candidate.Entry.Senses, pin: entryPin(candidate.Entry), headword: candidate.Entry.Headword, offset: sentence.BookStartOffset, form: idiomFormOf(sentence.Sentence.Tokens, matched)}, true, nil
 	}
 	return idiomChoice{}, false, nil
+}
+
+// matchedTokensInsideNamedEntity reports whether any matched word lies inside a
+// Named entity of the sentence. Such a match is a name, never an Idiom
+// (CONTEXT.md, ADR 0148); a sentence with no entities has no such span.
+func matchedTokensInsideNamedEntity(entities []analyzer.NamedEntity, ordinals []int) bool {
+	for _, ordinal := range ordinals {
+		if insideNamedEntity(entities, int64(ordinal)) {
+			return true
+		}
+	}
+	return false
 }
 
 // matchedForms are the surface forms of the matched tokens, in sentence order,

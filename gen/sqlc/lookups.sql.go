@@ -225,7 +225,15 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
        COALESCE(t.lexical_discriminator, '')::text AS lexical_discriminator,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
-       COALESCE(c.excluded, false)::boolean AS excluded
+       COALESCE(c.excluded, false)::boolean AS excluded,
+       -- A person name is not vocabulary evidence unless a Lemma correction
+       -- names it (ADR 0148 decision 5).
+       COALESCE(EXISTS (
+         SELECT 1 FROM corpus_named_entities e
+          WHERE e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id
+            AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
+            AND e.type = 'person'
+            AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   JOIN devices d ON d.owner_id = l.owner_id AND d.id = l.device_id
@@ -296,6 +304,7 @@ type ListBookLookupsRow struct {
 	Headword             string
 	CorrectedLemma       string
 	Excluded             bool
+	InPersonEntity       bool
 }
 
 // The Lookups of the Book's linked digests with the sending Device's name and
@@ -353,6 +362,7 @@ func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams
 			&i.Headword,
 			&i.CorrectedLemma,
 			&i.Excluded,
+			&i.InPersonEntity,
 		); err != nil {
 			return nil, err
 		}
@@ -424,7 +434,13 @@ SELECT COALESCE(r.unit_id, '')::text AS unit_id,
        t.lexical_discriminator::text AS lexical_discriminator,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
-       COALESCE(c.excluded, false)::boolean AS excluded
+       COALESCE(c.excluded, false)::boolean AS excluded,
+       COALESCE(EXISTS (
+         SELECT 1 FROM corpus_named_entities e
+          WHERE e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id
+            AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
+            AND e.type = 'person'
+            AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity
   FROM lookups l
   JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
   JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
@@ -462,6 +478,7 @@ type ListBookResolvedLookupOccurrencesRow struct {
 	Headword             string
 	CorrectedLemma       string
 	Excluded             bool
+	InPersonEntity       bool
 }
 
 // The occurrence each of the Book's Lookups resolved to against the Book's
@@ -489,6 +506,7 @@ func (q *Queries) ListBookResolvedLookupOccurrences(ctx context.Context, arg Lis
 			&i.Headword,
 			&i.CorrectedLemma,
 			&i.Excluded,
+			&i.InPersonEntity,
 		); err != nil {
 			return nil, err
 		}
@@ -557,7 +575,13 @@ SELECT t.token_ordinal::bigint AS token_ordinal,
        t.lexical_discriminator::text AS lexical_discriminator,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
-       COALESCE(c.excluded, false)::boolean AS excluded
+       COALESCE(c.excluded, false)::boolean AS excluded,
+       COALESCE(EXISTS (
+         SELECT 1 FROM corpus_named_entities e
+          WHERE e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id
+            AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
+            AND e.type = 'person'
+            AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity
   FROM corpus_tokens t
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = t.owner_id AND c.book_id = $1::uuid
    AND c.corpus_id = t.corpus_id AND c.analysis_run_id = t.analysis_run_id
@@ -598,6 +622,7 @@ type ListLookupMultiwordWordsRow struct {
 	Headword             string
 	CorrectedLemma       string
 	Excluded             bool
+	InPersonEntity       bool
 }
 
 // The words of one Multiword token a Lookup resolved to, in order, with the
@@ -634,6 +659,7 @@ func (q *Queries) ListLookupMultiwordWords(ctx context.Context, arg ListLookupMu
 			&i.Headword,
 			&i.CorrectedLemma,
 			&i.Excluded,
+			&i.InPersonEntity,
 		); err != nil {
 			return nil, err
 		}

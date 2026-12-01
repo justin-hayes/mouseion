@@ -105,7 +105,14 @@ func (s *fakeStore) ListVocabularyConcordance(_ context.Context, _, _ string, lo
 func (s *fakeStore) ListCorpusSentences(_ context.Context, _, _ string, ordinals []int64) (map[int64]analyzer.Sentence, error) {
 	result := map[int64]analyzer.Sentence{}
 	for _, ordinal := range ordinals {
-		result[ordinal] = analyzer.Sentence{Tokens: s.tokens[ordinal], Citations: s.citations, MultiwordTokens: s.multiwords[ordinal], Entities: s.entities[ordinal]}
+		sentence := analyzer.Sentence{Tokens: s.tokens[ordinal], Citations: s.citations, MultiwordTokens: s.multiwords[ordinal], Entities: s.entities[ordinal]}
+		for _, occurrence := range s.occurrences {
+			if occurrence.SentenceOrdinal == ordinal {
+				sentence.Text = occurrence.SentenceText
+				break
+			}
+		}
+		result[ordinal] = sentence
 	}
 	return result, nil
 }

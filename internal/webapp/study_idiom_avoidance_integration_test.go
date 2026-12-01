@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
@@ -147,7 +148,7 @@ func TestStudyHarnessFakeIdiomAnswers(t *testing.T) {
 // them pass vacuously.
 func TestWeakenedSentenceScoresBelowTheSeededSentence(t *testing.T) {
 	score := func(sentence testutil.SeededSentence) float64 {
-		quality := sentencequality.ScoreSentenceQuality("de", sentence.Text, "haus", 0, sentence.Tokens, 0, nil, nil)
+		quality := sentencequality.ScoreSentenceQuality("de", "haus", 0, analyzer.Sentence{Text: sentence.Text, Tokens: sentence.Tokens})
 		require.True(t, quality.Accepted)
 		return quality.GDEXScore + float64(quality.Score)
 	}

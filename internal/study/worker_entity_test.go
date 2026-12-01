@@ -57,6 +57,28 @@ func TestWorkRejectsASentenceWhenAnotherWordWithTheTargetSurfaceIsInsideANamedEn
 	assert.Equal(t, outside, store.ready.Sentence, "a sentence whose target surface also lies inside an entity is never chosen")
 }
 
+// The card bolds the first match of the target. A later name that shares the
+// surface does not veto a safe first anchor (ADR 0148 decision 5).
+func TestWorkAcceptsASentenceWhenOnlyALaterNameSharesTheTargetSurface(t *testing.T) {
+	store := &fakeStore{}
+	first := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
+	first.Text = strings.Replace(first.Text, "Anna", "Haus", 1)
+	first.Text = strings.Replace(first.Text, "haus", "Haus", 1)
+	first.Tokens[0].Surface, first.Tokens[0].RawLemma, first.Tokens[0].CanonicalLemma, first.Tokens[0].UPOS = "Haus", "haus", "haus", "NOUN"
+	first.Tokens[len(first.Tokens)-1].Surface = "Haus"
+	chosen := occurrence(otherBook, first.Text, 1)
+	chosen.Surface, chosen.TokenOrdinal = "Haus", 0
+	store.occurrences = append(store.occurrences, chosen)
+	store.tokens = map[int64][]analyzer.Token{1: first.Tokens}
+	store.entities = map[int64][]analyzer.NamedEntity{1: {{FirstWord: 5, LastWord: 5, Type: analyzer.NamedEntityPerson}}}
+	addSentence(store, 2, "auf")
+	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
+
+	require.NoError(t, work(worker))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, first.Text, store.ready.Sentence, "the safe first anchor is chosen despite the later name")
+}
+
 func TestWorkFindsNoSentenceWhenEveryTargetIsInsideANamedEntity(t *testing.T) {
 	store := &fakeStore{}
 	addSentence(store, 1, "mit")
