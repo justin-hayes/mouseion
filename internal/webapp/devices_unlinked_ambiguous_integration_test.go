@@ -19,7 +19,7 @@ const ambiguousRemedy = "reset this book&#39;s settings in KOReader (Book inform
 // carry makes the Book's current content revision carry the digest.
 func (s *unlinkedSetup) carry(t *testing.T, owner string, source domain.SourceMaterial) {
 	t.Helper()
-	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), owner, source.ContentRevisionID, unlinkedTitledDigest))
+	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), owner, source.ContentRevisionID, unlinkedTitledDigest, domain.DocumentDigestOriginCatalogFile))
 }
 
 func (s *unlinkedSetup) resolve(t *testing.T, bookID, csrf string, cookies []*http.Cookie) *httptest.ResponseRecorder {

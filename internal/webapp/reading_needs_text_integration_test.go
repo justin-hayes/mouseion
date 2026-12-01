@@ -28,7 +28,7 @@ func (s *chapterSetup) previouslyReadBook(t *testing.T, owner, key, digest strin
 	if digest != "" {
 		text := chapterTextSeed(digest)
 		fullText, units := text.Extracted()
-		source, putErr := s.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{OwnerID: owner, Language: "de", SourceIdentifier: "read-" + key, Title: book.Title, MediaType: "application/epub+zip", Content: []byte(key), FullText: fullText, DocumentDigest: digest}, units)
+		source, putErr := s.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{OwnerID: owner, Language: "de", SourceIdentifier: "read-" + key, Title: book.Title, MediaType: "application/epub+zip", Content: []byte(key), FullText: fullText, DocumentDigest: digest, DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile}, units)
 		require.NoError(t, putErr)
 		require.NoError(t, s.store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
 	}

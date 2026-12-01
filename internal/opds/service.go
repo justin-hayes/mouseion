@@ -203,11 +203,12 @@ func (s *Service) acquire(ctx context.Context, ownerID, connectionID, language, 
 	}
 	defer removeDownloadedCatalogFile(download.Path)
 	result, err := epub.ImportLocalFile(ctx, s.importer, ownerID, language, bookID, epub.LocalFile{
-		Path:           download.Path,
-		Size:           download.Size,
-		Digest:         download.Digest,
-		DocumentDigest: download.DocumentDigest,
-		RetainedLimit:  s.retainedLimit,
+		Path:                 download.Path,
+		Size:                 download.Size,
+		Digest:               download.Digest,
+		DocumentDigest:       download.DocumentDigest,
+		DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
+		RetainedLimit:        s.retainedLimit,
 	})
 	var importErr epub.ImportError
 	switch {

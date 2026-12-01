@@ -562,12 +562,20 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 	return sourceMaterialFromFields(row.SID, row.SOwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, row.ContentDigest, row.ContentRevisionID, row.Content, row.FullText, row.DigestVersion, row.CreatedAt), true, nil
 }
 
-// FillContentRevisionDocumentDigest records the Catalog file's Document digest
-// on a content revision that has none. A revision that already has a digest is
-// left as it is, whatever it holds.
-func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string) error {
-	err := s.queries().FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest})
-	return err
+// FillContentRevisionDocumentDigest records a file's Document digest on a
+// content revision: it fills the revision's digest column when that is empty,
+// never overwriting it, and adds the digest to the revision's set with its
+// origin, which must be named. A digest the set holds keeps its
+// row.
+func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest string, origin domain.DocumentDigestOrigin) error {
+	// The two writes are not in one transaction. Each is idempotent (the fill
+	// only touches an empty column, the insert ignores a digest the set holds),
+	// so a failure between them is healed by running the call again.
+	q := s.queries()
+	if err := q.FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest}); err != nil {
+		return err
+	}
+	return recordRevisionDocumentDigest(ctx, q, owner, revisionID, documentDigest, origin)
 }
 
 // ListSourceMaterials returns an owner's library with lifecycle state and the

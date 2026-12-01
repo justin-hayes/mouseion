@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -58,14 +59,15 @@ func (r ChapterReport) spineIndex() (uint64, error) {
 	return ParseDocFragment(r.Progress)
 }
 
-// ChapterText is the text of a Book: the Document digest of its current
-// content revision, whether an analysis is in effect for it, and the units of
-// that snapshot in reading order. Units are left empty unless the text is
-// analysed and its digest matches the report's, since they could not anchor it.
+// ChapterText is the text of a Book: the Document digests its current content
+// revision accepts (ADR 0149), whether an analysis is in effect for it, and the
+// units of that snapshot in reading order. Units are left empty unless the text
+// is analysed and the report's digest is one the revision accepts, since they
+// could not anchor it.
 type ChapterText struct {
-	Analysed       bool
-	DocumentDigest string
-	Units          []ExtractedUnit
+	Analysed        bool
+	DocumentDigests []string
+	Units           []ExtractedUnit
 }
 
 // ChapterAnchor is the unit of the analysed text a device position falls in.
@@ -91,8 +93,8 @@ func (a ChapterAnchor) Label() string {
 
 // AnchorChapter finds the unit a device report points into. It refuses with a
 // ChapterRefusalError when the report is not a device location, is not an xpointer,
-// the Book has no text or has text with no analysis in effect, the report is for a different file than the
-// analysis, or the fragment has no unit. text is nil for a Book with no text.
+// the Book has no text or has text with no analysis in effect, the report's digest is not one the
+// analysis's revision accepts, or the fragment has no unit. text is nil for a Book with no text.
 // Every unit anchors, selected or not, so front and back matter do too.
 func AnchorChapter(report ChapterReport, text *ChapterText) (ChapterAnchor, error) {
 	spineIndex, err := report.spineIndex()
@@ -105,7 +107,7 @@ func AnchorChapter(report ChapterReport, text *ChapterText) (ChapterAnchor, erro
 	if !text.Analysed {
 		return ChapterAnchor{}, ErrChapterNoAnalysis
 	}
-	if text.DocumentDigest == "" || text.DocumentDigest != report.Digest {
+	if report.Digest == "" || !slices.Contains(text.DocumentDigests, report.Digest) {
 		return ChapterAnchor{}, ErrChapterDifferentFile
 	}
 	for position, unit := range text.Units {

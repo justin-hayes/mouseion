@@ -117,6 +117,9 @@ func TestEPUBAcquisitionWorkerPreparesAPushedBookFromItsLibraryFile(t *testing.T
 	assert.Equal(t, "current", state, "the pending file becomes current")
 	assert.Equal(t, detail.Acquired.Source.ContentRevisionID, *revision)
 	assert.Equal(t, download.PartialMD5Of(h.epub), documentDigest, "the revision records the Library file's Document digest")
+	var origin string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT origin FROM source_content_revision_document_digests WHERE owner_id = $1 AND revision_id = $2 AND document_digest = $3`, h.owner.ID, *revision, documentDigest).Scan(&origin))
+	assert.Equal(t, string(domain.DocumentDigestOriginLibraryFile), origin, "the set records the digest as a Library file's")
 
 	_, err = h.store.GetPendingLibraryFile(ctx, h.owner.ID, h.bookID)
 	require.ErrorIs(t, err, domain.ErrNotFound)

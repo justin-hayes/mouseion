@@ -76,6 +76,9 @@ func TestAcquireStoresTheRetainedEPUBEndToEnd(t *testing.T) {
 	t.Run("records the Catalog file's Document digest on the revision, not the Retained EPUB's", func(t *testing.T) {
 		require.Equal(t, wantDigest, revisionDocumentDigest(t, ctx, store, owner.ID, result.Source.ID))
 	})
+	t.Run("records the Catalog file's Document digest in the revision's set with origin catalog_file", func(t *testing.T) {
+		require.Equal(t, map[string]string{wantDigest: string(domain.DocumentDigestOriginCatalogFile)}, revisionDigestSet(t, ctx, store, owner.ID, result.Source.ID))
+	})
 	t.Run("records the Catalog file's Document digest in the import history", func(t *testing.T) {
 		require.Equal(t, wantDigest, acquisitionHistoryFor(t, ctx, store, owner.ID, source.ID).DocumentDigest)
 	})
@@ -209,17 +212,44 @@ func TestReacquiringFillsAMissingDocumentDigestWithoutANewRevision(t *testing.T)
 		require.True(t, result.AlreadyPresent)
 		require.Equal(t, legacy.Source.ContentRevisionID, result.Source.ContentRevisionID)
 		require.Equal(t, download.PartialMD5Of(catalog), revisionDocumentDigest(t, ctx, store, owner.ID, legacy.Source.ID))
+		require.Equal(t, map[string]string{download.PartialMD5Of(catalog): string(domain.DocumentDigestOriginCatalogFile)}, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID))
 	})
 	t.Run("adds no content revision", func(t *testing.T) {
 		require.Equal(t, 1, acquisitionRowCount(t, ctx, store, `SELECT count(*) FROM source_content_revisions WHERE owner_id=$1 AND source_material_id=$2`, owner.ID, legacy.Source.ID))
 	})
 	t.Run("never overwrites a different digest", func(t *testing.T) {
 		const other = "00000000000000000000000000000000"
-		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner.ID, legacy.Source.ContentRevisionID, other))
+		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner.ID, legacy.Source.ContentRevisionID, other, domain.DocumentDigestOriginCatalogFile))
 		require.Equal(t, download.PartialMD5Of(catalog), revisionDocumentDigest(t, ctx, store, owner.ID, legacy.Source.ID))
+		require.Equal(t, map[string]string{download.PartialMD5Of(catalog): string(domain.DocumentDigestOriginCatalogFile), other: string(domain.DocumentDigestOriginCatalogFile)}, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID), "the other digest joins the set")
+		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner.ID, legacy.Source.ContentRevisionID, other, domain.DocumentDigestOriginLibraryFile))
+		require.Len(t, revisionDigestSet(t, ctx, store, owner.ID, legacy.Source.ID), 2, "a digest the set holds adds no second row")
 		_, err := store.Pool().Exec(ctx, `UPDATE source_content_revisions SET document_digest=$1 WHERE revision_id=$2`, other, legacy.Source.ContentRevisionID)
 		require.ErrorContains(t, err, "immutable")
 	})
+}
+
+func TestTheRevisionDigestSetIsInsertOnly(t *testing.T) {
+	ctx := t.Context()
+	store := openAcquisitionStore(t, ctx)
+	owner := newAcquisitionOwner(t, ctx, store)
+	catalog := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub2-clean"))
+	imported, err := epub.NewService(store).Import(ctx, owner.ID, "de", catalog)
+	require.NoError(t, err)
+	require.Len(t, revisionDigestSet(t, ctx, store, owner.ID, imported.Source.ID), 1)
+
+	t.Run("rejects an UPDATE of a set row", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `UPDATE source_content_revision_document_digests SET origin='library_file' WHERE revision_id=$1`, imported.Source.ContentRevisionID)
+		require.ErrorContains(t, err, "insert-only")
+	})
+	t.Run("rejects a direct DELETE of a set row", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `DELETE FROM source_content_revision_document_digests WHERE revision_id=$1`, imported.Source.ContentRevisionID)
+		require.ErrorContains(t, err, "insert-only")
+	})
+
+	_, err = store.Pool().Exec(ctx, `DELETE FROM source_materials WHERE owner_id=$1 AND id=$2`, owner.ID, imported.Source.ID)
+	require.NoError(t, err, "deleting the source material cascades through the set")
+	require.Equal(t, 0, acquisitionRowCount(t, ctx, store, `SELECT count(*) FROM source_content_revision_document_digests WHERE revision_id=$1`, imported.Source.ContentRevisionID))
 }
 
 func TestReacquiringAnEarlierRevisionLeavesTheCurrentRevisionWithoutADigest(t *testing.T) {
@@ -258,6 +288,23 @@ func revisionDocumentDigest(t *testing.T, ctx context.Context, store *persistenc
 		return ""
 	}
 	return *digest
+}
+
+// revisionDigestSet reads the source's current revision's set of Document
+// digests, keyed by digest with the origin as the value.
+func revisionDigestSet(t *testing.T, ctx context.Context, store *persistence.PostgresStore, ownerID, sourceID string) map[string]string {
+	t.Helper()
+	rows, err := store.Pool().Query(ctx, `SELECT d.document_digest, d.origin FROM source_materials s JOIN source_content_revision_document_digests d ON d.owner_id=s.owner_id AND d.revision_id=s.current_content_revision_id WHERE s.owner_id=$1 AND s.id=$2`, ownerID, sourceID)
+	require.NoError(t, err)
+	defer rows.Close()
+	set := map[string]string{}
+	for rows.Next() {
+		var digest, origin string
+		require.NoError(t, rows.Scan(&digest, &origin))
+		set[digest] = origin
+	}
+	require.NoError(t, rows.Err())
+	return set
 }
 
 // clearDocumentDigest recreates a revision stored before the digest existed. The
