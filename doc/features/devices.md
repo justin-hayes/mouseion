@@ -98,7 +98,8 @@ last ask. When it is older, KOReader shows **Mouseion plugin update available**,
 at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
-0.2.0 or later sends reading statistics and only 0.3.0 or later sends Highlights.
+0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights and
+only 0.4.0 or later records Read spans.
 
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
@@ -384,11 +385,36 @@ it, and linking a digest records them for the visits already stored (see
 
 ## Read spans
 
-The plugin records a **Read span** each time the screen shows new text: the
-screen's start and end positions in the document (crengine xpointers that begin
-with a `DocFragment` step), when it was shown and for how long. Only EPUB
-documents with a Document digest are recorded. Spans are queued and sent with
-the other plugin data.
+The Mouseion KOReader plugin (version 0.4.0 or later) records a **Read span**
+each time the screen shows new text: the screen's start and end positions in
+the document (crengine xpointers that begin with a `DocFragment` step), when it
+was shown and for how long. Only EPUB documents with a Document digest are
+recorded.
+
+The plugin records an EPUB in both of KOReader's view modes, paged and scroll.
+It reads the whole screen through crengine's text-from-positions binding, with
+word grabbing off.
+In paged mode it handles `PageUpdate`; in scroll mode it handles `PosUpdate` as
+well, because a small movement often emits both events for the same screen.
+Both go through the same recorder, which keys on the start and end xpointers it
+reads rather than on the event, so that pair, and a redraw of the same text,
+open or extend one span. A two-column spread is drawn inside the same
+full-screen rectangle, so its right column is part of the span's end. A span
+runs while the same start and end are showing: a redraw of them extends it,
+while the next page change, scroll, suspend or document close ends it. Time
+asleep is never read time—suspend ends the span and resume starts a new one for
+the screen that is showing. A span is capped at 120 seconds and one shorter than
+a second is not sent. Values Mouseion would refuse are dropped before queueing,
+so one bad span never refuses a batch.
+
+Spans go into the same persisted queue as Lookups and Highlights, so they
+survive closing or restarting KOReader. They are sent in batches of up to 200 to
+`POST /koreader/v1/read-spans` with the Device credential, through the same idle
+trigger, backoff, budget and network and credential rules as Lookups: the batch
+leaves the queue only once Mouseion settles it, a send over the network waits at
+most 6 seconds, an automatic send stops after about 10 seconds, and only Mouseion
+refusing a batch drops its spans (each is then retried on its own, and the ones
+refused are dropped and logged). **Send now** sends them at once.
 
 `POST /koreader/v1/read-spans` takes the Device credential and the JSON body
 `{documents: [{digest, title, authors}], spans: [{digest, start_xpointer,

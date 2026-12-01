@@ -44,6 +44,27 @@ function Batch.buildPageVisits(visits)
     return { documents = documents, visits = sent }
 end
 
+--- The batch POST /koreader/v1/read-spans takes from queued Read span events:
+--- the spans, oldest first, and each document they name once with its title and
+--- authors.
+function Batch.buildReadSpans(events)
+    local documents, spans, seen = {}, {}, {}
+    for _, event in ipairs(events) do
+        if not seen[event.digest] then
+            seen[event.digest] = true
+            table.insert(documents, { digest = event.digest, title = event.title or "", authors = event.authors or "" })
+        end
+        table.insert(spans, {
+            digest = event.digest,
+            start_xpointer = event.start_xpointer,
+            end_xpointer = event.end_xpointer,
+            start = event.start,
+            duration = event.duration,
+        })
+    end
+    return { documents = documents, spans = spans }
+end
+
 --- The batch POST /koreader/v1/highlights takes from queued Highlight events,
 --- oldest first: the upserts and deletes in queue order, and each document they
 --- name once with its title and authors. An empty list is left out, so the
