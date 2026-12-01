@@ -34,8 +34,8 @@ func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing
 	at := time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC)
 	var manualID, deviceID, statisticsID int64
 	require.NoError(t, pool.QueryRow(ctx, `
-		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, page, page_count)
-		VALUES ($1, $2, 'manual', 0.25, $3, 120, 340) RETURNING id`, owner, book, at).Scan(&manualID))
+		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at)
+		VALUES ($1, $2, 'manual', 0.25, $3) RETURNING id`, owner, book, at).Scan(&manualID))
 	require.NoError(t, pool.QueryRow(ctx, `
 		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
 		VALUES ($1, $2, 'progress_sync', 0.4, $3, $4, $5, '/body/DocFragment[1]/body/p[1]/text().0') RETURNING id`,
