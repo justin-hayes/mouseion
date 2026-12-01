@@ -546,7 +546,9 @@ SELECT COALESCE(t.surface, '')::text AS surface,
        COALESCE(t.canonical_lemma, '')::text AS canonical_lemma,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(t.language, '')::text AS language,
+       COALESCE(t.native_tag, '')::text AS native_tag,
        ar.syntax_state,
+       COALESCE(ar.native_tag_scheme, '')::text AS native_tag_scheme,
        s.sentence_text,
        s.start_offset::bigint AS sentence_start_offset,
        s.end_offset::bigint AS sentence_end_offset,
@@ -603,7 +605,9 @@ type GetVocabularySentenceStudyRow struct {
 	CanonicalLemma      string
 	Headword            string
 	Language            string
+	NativeTag           string
 	SyntaxState         string
+	NativeTagScheme     string
 	SentenceText        string
 	SentenceStartOffset int64
 	SentenceEndOffset   int64
@@ -655,7 +659,9 @@ func (q *Queries) GetVocabularySentenceStudy(ctx context.Context, arg GetVocabul
 			&i.CanonicalLemma,
 			&i.Headword,
 			&i.Language,
+			&i.NativeTag,
 			&i.SyntaxState,
+			&i.NativeTagScheme,
 			&i.SentenceText,
 			&i.SentenceStartOffset,
 			&i.SentenceEndOffset,

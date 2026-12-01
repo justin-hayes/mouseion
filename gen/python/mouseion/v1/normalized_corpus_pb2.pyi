@@ -16,7 +16,7 @@ class GetCapabilitiesResponse(_message.Message):
     def __init__(self, languages: _Optional[_Iterable[_Union[LanguageCapability, _Mapping]]] = ...) -> None: ...
 
 class LanguageCapability(_message.Message):
-    __slots__ = ("language", "display_name", "model_version", "supported_features", "ready", "normalization_profile", "normalization_version")
+    __slots__ = ("language", "display_name", "model_version", "supported_features", "ready", "normalization_profile", "normalization_version", "native_tag_scheme")
     LANGUAGE_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_NAME_FIELD_NUMBER: _ClassVar[int]
     MODEL_VERSION_FIELD_NUMBER: _ClassVar[int]
@@ -24,6 +24,7 @@ class LanguageCapability(_message.Message):
     READY_FIELD_NUMBER: _ClassVar[int]
     NORMALIZATION_PROFILE_FIELD_NUMBER: _ClassVar[int]
     NORMALIZATION_VERSION_FIELD_NUMBER: _ClassVar[int]
+    NATIVE_TAG_SCHEME_FIELD_NUMBER: _ClassVar[int]
     language: str
     display_name: str
     model_version: str
@@ -31,7 +32,8 @@ class LanguageCapability(_message.Message):
     ready: bool
     normalization_profile: str
     normalization_version: str
-    def __init__(self, language: _Optional[str] = ..., display_name: _Optional[str] = ..., model_version: _Optional[str] = ..., supported_features: _Optional[_Iterable[str]] = ..., ready: bool = ..., normalization_profile: _Optional[str] = ..., normalization_version: _Optional[str] = ...) -> None: ...
+    native_tag_scheme: str
+    def __init__(self, language: _Optional[str] = ..., display_name: _Optional[str] = ..., model_version: _Optional[str] = ..., supported_features: _Optional[_Iterable[str]] = ..., ready: bool = ..., normalization_profile: _Optional[str] = ..., normalization_version: _Optional[str] = ..., native_tag_scheme: _Optional[str] = ...) -> None: ...
 
 class AnalyzeRequest(_message.Message):
     __slots__ = ("language", "document_text", "source_document")
@@ -98,7 +100,7 @@ class UnprintedSyntaxNode(_message.Message):
     def __init__(self, source_id: _Optional[str] = ..., dependency: _Optional[str] = ..., head_token_ordinal: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ...) -> None: ...
 
 class Token(_message.Message):
-    __slots__ = ("surface", "raw_lemma", "pos", "canonical_lemma", "morphology", "named_entity", "location", "dependency", "head", "head_unprinted_node")
+    __slots__ = ("surface", "raw_lemma", "pos", "canonical_lemma", "morphology", "named_entity", "location", "dependency", "head", "head_unprinted_node", "native_tag")
     class MorphologyEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -116,6 +118,7 @@ class Token(_message.Message):
     DEPENDENCY_FIELD_NUMBER: _ClassVar[int]
     HEAD_FIELD_NUMBER: _ClassVar[int]
     HEAD_UNPRINTED_NODE_FIELD_NUMBER: _ClassVar[int]
+    NATIVE_TAG_FIELD_NUMBER: _ClassVar[int]
     surface: str
     raw_lemma: str
     pos: str
@@ -126,7 +129,8 @@ class Token(_message.Message):
     dependency: str
     head: int
     head_unprinted_node: str
-    def __init__(self, surface: _Optional[str] = ..., raw_lemma: _Optional[str] = ..., pos: _Optional[str] = ..., canonical_lemma: _Optional[str] = ..., morphology: _Optional[_Mapping[str, str]] = ..., named_entity: _Optional[str] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., dependency: _Optional[str] = ..., head: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ...) -> None: ...
+    native_tag: str
+    def __init__(self, surface: _Optional[str] = ..., raw_lemma: _Optional[str] = ..., pos: _Optional[str] = ..., canonical_lemma: _Optional[str] = ..., morphology: _Optional[_Mapping[str, str]] = ..., named_entity: _Optional[str] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., dependency: _Optional[str] = ..., head: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ..., native_tag: _Optional[str] = ...) -> None: ...
 
 class SourceDocument(_message.Message):
     __slots__ = ("id", "source_identifier", "title")

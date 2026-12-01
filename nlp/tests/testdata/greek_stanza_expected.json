@@ -37,5 +37,5 @@
   ],
   "source_documents":[{"id":"greek-book","source_identifier":"fixture:greek","title":"Greek fixture"}],
   "analysis":{"run_id":"greek-regression","analyzed_at":"2026-08-25T00:00:00Z","analyzer_name":"stanza"},
-  "normalization_profile":{"name":"modern-greek","version":"2"}
+  "normalization_profile":{"name":"modern-greek","version":"3"}
 }

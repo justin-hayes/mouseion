@@ -255,9 +255,9 @@ templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domai
 								}
 								<span>(token { fmt.Sprintf("%d", token.Ordinal+1) })</span>
 								: <code>{ token.UPOS }</code>if sentenceStudyImportedRun(study) {
-									@sentenceStudyImportedTokenEvidence(study.Language, token)
+									@sentenceStudyImportedTokenEvidence(study.NativeTagScheme, study.Language, token)
 								} else {
-									@sentenceStudyModernTokenEvidence(study.Language, token)
+									@sentenceStudyModernTokenEvidence(study.NativeTagScheme, study.Language, token)
 								}
 								if token.Corrected {
 									<span>Corrected for this occurrence.</span>
@@ -405,7 +405,11 @@ templ sentenceStudyWordUnit(word sentenceStudyWord) {
 // after its part-of-speech code in the complete text alternative. The literal
 // separators are expression nodes so the line keeps its exact wording and
 // spacing.
-templ sentenceStudyModernTokenEvidence(language string, token domain.SentenceStudyToken) {
+templ sentenceStudyModernTokenEvidence(scheme, language string, token domain.SentenceStudyToken) {
+	{{ nativeTag := sentenceStudyNativeTag(scheme, token.NativeTag) }}
+	if nativeTag != "" {
+		<span class="sentence-study-native-tag">{ " · " }{ nativeTag }</span>
+	}
 	{{ separator, lemma := sentenceStudyLemmaEvidence(language, token) }}{ ", analyzer lemma " }<code>{ token.RawLemma }</code>{ separator }<code>{ lemma }</code>{ "; morphology " }<code>{ sentenceStudyMorphology(token.Morphology) }</code>{ "; dependency " }<code>{ token.Dependency }</code>{ ", head " }{ token.HeadSurface }{ " (token " }{ fmt.Sprintf("%d", token.HeadOrdinal+1) }{ ")." }
 }
 
@@ -550,7 +554,11 @@ templ sentenceStudyWordRelationsView(relations sentenceStudyRelations) {
 // run records no UD syntax, so its non-committal relation and head are never
 // shown. The body is one line because a newline next to a templ control node
 // becomes separator whitespace.
-templ sentenceStudyImportedTokenEvidence(language string, token domain.SentenceStudyToken) {
+templ sentenceStudyImportedTokenEvidence(scheme, language string, token domain.SentenceStudyToken) {
+	{{ nativeTag := sentenceStudyNativeTag(scheme, token.NativeTag) }}
+	if nativeTag != "" {
+		<span class="sentence-study-native-tag">{ " · " }{ nativeTag }</span>
+	}
 	{{ separator, lemma := sentenceStudyLemmaEvidence(language, token) }}{ ", analyzer lemma " }<code>{ token.RawLemma }</code>{ separator }<code>{ lemma }</code>{ "; morphology " }<code>{ sentenceStudyMorphology(token.Morphology) }</code>{ "." }
 }
 

@@ -26,6 +26,7 @@ func (s *analyzerService) GetCapabilities(context.Context, *mouseionv1.GetCapabi
 		Language: "de", DisplayName: "German", ModelVersion: "1.10.1",
 		SupportedFeatures: []string{"tokenize", "pos", "lemma", "depparse"}, Ready: true,
 		NormalizationProfile: "german-standard-post-1996", NormalizationVersion: "6",
+		NativeTagScheme: "stts",
 	}, {
 		Language: "it", DisplayName: "Italian", ModelVersion: "1.9.2",
 		SupportedFeatures: []string{"tokenize", "pos", "lemma", "depparse"}, Ready: false,
@@ -105,6 +106,8 @@ func TestGRPCAnalyzerRoundTrip(t *testing.T) {
 	assert.True(t, capabilities.Languages[0].Ready)
 	assert.Equal(t, "german-standard-post-1996", capabilities.Languages[0].NormalizationProfile)
 	assert.Equal(t, "6", capabilities.Languages[0].NormalizationVersion)
+	assert.Equal(t, "stts", capabilities.Languages[0].NativeTagScheme)
+	assert.Empty(t, capabilities.Languages[1].NativeTagScheme)
 	assert.Equal(t, "Italian", capabilities.Languages[1].DisplayName)
 	assert.Equal(t, "1.9.2", capabilities.Languages[1].ModelVersion)
 	assert.False(t, capabilities.Languages[1].Ready)

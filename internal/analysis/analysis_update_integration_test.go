@@ -437,8 +437,8 @@ func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
 }
 
 // TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections
-// holds that a Book analysed under German's earlier normalization version (7)
-// is offered an Analysis update against the raised one (8), and that its Lemma
+// holds that a Book analysed under German's earlier normalization version (8)
+// is offered an Analysis update against the raised one (9), and that its Lemma
 // corrections and exclusion carry over to the replacement run, whose analysis
 // holds a Multiword token that the replacement run stores. One correction is on
 // the Multiword token's span: it applies to the span's first word, Gu
@@ -451,15 +451,15 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	h.pipeline.profile = "german-standard-post-1996"
 	h.pipeline.multiword = true
 	h.pipeline.mu.Unlock()
-	h.pipeline.set("7", "7")
+	h.pipeline.set("8", "8")
 	book, source, original := h.analyzedToReadBook(t, ctx, "german")
 
 	var corpusID, documentID string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
 	_, err := h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
-		VALUES($1,$2,$3,$4,$5,0,3,'tagen','german-standard-post-1996','7',false),
-		      ($1,$2,$3,$4,$5,4,9,'gut','german-standard-post-1996','7',false),
+		VALUES($1,$2,$3,$4,$5,0,3,'tagen','german-standard-post-1996','8',false),
+		      ($1,$2,$3,$4,$5,4,9,'gut','german-standard-post-1996','8',false),
 		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, book.ID, corpusID, original.RunID, documentID)
 	require.NoError(t, err)
 
@@ -467,14 +467,14 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	require.NoError(t, err)
 	assert.Empty(t, offers, "an analysis under the current version is not offered an update")
 
-	h.pipeline.set("8", "8")
+	h.pipeline.set("9", "9")
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID})
 	require.NoError(t, err)
 	require.Contains(t, offers, source.ID)
 	offer := offers[source.ID]
 	assert.Equal(t, original.RunID, offer.PublishedRunID)
 	assert.Equal(t, "german-standard-post-1996", offer.Target.NormalizationProfile)
-	assert.Equal(t, "8", offer.Target.NormalizationVersion)
+	assert.Equal(t, "9", offer.Target.NormalizationVersion)
 	assert.Equal(t, 2, offer.LemmaCorrections)
 	assert.Equal(t, 1, offer.OccurrenceExclusions)
 

@@ -27,6 +27,7 @@ def word(  # noqa: PLR0913 - mirrors the Stanza Word fields the fake token expos
     id: int | None = None,
     head: int = 0,
     deprel: str = "root",
+    xpos: str | None = None,
 ):
     return SimpleNamespace(
         text=text,
@@ -38,6 +39,7 @@ def word(  # noqa: PLR0913 - mirrors the Stanza Word fields the fake token expos
         id=id,
         head=head,
         deprel=deprel,
+        xpos=xpos,
     )
 
 
@@ -328,7 +330,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "8"
+    assert artifact.normalization_profile.version == "9"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -559,7 +561,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "8"
+    assert artifact.normalization_profile.version == "9"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -758,7 +760,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "8"
+    assert artifact.normalization_profile.version == "9"
 
 
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
@@ -800,7 +802,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "2"
+    assert artifact.normalization_profile.version == "3"
 
 
 def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
@@ -3028,11 +3030,54 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
     assert not sentence.multiword_tokens
 
 
-def test_normalization_versions_are_raised_for_multiword_languages() -> None:
+def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "8"
-    assert producer.normalization_identity("el")[1] == "2"
+    assert producer.normalization_identity("de")[1] == "9"
+    assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "3"
-    assert producer.normalization_identity("it") == ("unicode-casefold", "1.3.0")
+    assert producer.normalization_identity("it") == ("unicode-casefold", "1.4.0")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
+
+
+def test_native_tag_scheme_is_declared_only_for_languages_that_emit_tags() -> None:
+    producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
+
+    assert producer.native_tag_scheme("de") == "stts"
+    assert producer.native_tag_scheme("el") == "gdt"
+    assert producer.native_tag_scheme("it") == "isdt"
+    assert producer.native_tag_scheme("fr") == ""
+    assert producer.native_tag_scheme("es") == ""
+
+
+def test_native_tag_is_emitted_per_word_including_multiword_words() -> None:
+    tokens = _zum_tokens()
+    tokens[0].words[0].xpos = "PIS"
+    tokens[1].words[0].xpos = "VVFIN"
+    tokens[2].words[0].xpos = "APPR"
+    tokens[2].words[1].xpos = "ART"
+    tokens[3].words[0].xpos = "NN"
+    sentence = _multiword_producer(tokens).analyze("Er geht zum Haus", "de").sentences[0]
+
+    assert [token.native_tag for token in sentence.tokens] == ["PIS", "VVFIN", "APPR", "ART", "NN"]
+    assert sentence.multiword_tokens[0].written_form == "zum"
+
+
+def test_french_emits_no_native_tag_even_when_the_pipeline_supplies_xpos() -> None:
+    stanza_result = SimpleNamespace(
+        sentences=[
+            SimpleNamespace(
+                text="Le chien dort.",
+                tokens=[
+                    SimpleNamespace(words=[word("Le", "le", "DET", None, 0, 2, xpos="DET")]),
+                    SimpleNamespace(words=[word("chien", "chien", "NOUN", None, 3, 8, xpos="NC")]),
+                    SimpleNamespace(words=[word("dort", "dormir", "VERB", None, 9, 13, xpos="V")]),
+                ],
+            )
+        ]
+    )
+    artifact = Producer(pipeline_factory=lambda _language: lambda _value: stanza_result).analyze(
+        "Le chien dort.", "fr"
+    )
+
+    assert [token.native_tag for token in artifact.sentences[0].tokens] == ["", "", ""]

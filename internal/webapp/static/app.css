@@ -3945,6 +3945,10 @@
     display: block;
     color: var(--mouseion-color-text-muted);
   }
+  body.corpus-shell .sentence-study-native-tag {
+    color: var(--mouseion-color-text-muted);
+    font-size: var(--mouseion-font-size-metadata);
+  }
   body.corpus-shell .sentence-study-construction--focused {
     padding-inline-start: var(--mouseion-space-3);
     border-inline-start: 4px solid var(--mouseion-color-accent);

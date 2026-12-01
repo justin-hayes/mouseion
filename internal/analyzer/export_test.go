@@ -52,6 +52,7 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 				Morphology:     cloneMap(token.Morphology),
 				Location:       locationToProto(token.Location),
 
+				NativeTag:         token.NativeTag,
 				HeadUnprintedNode: token.HeadUnprintedNode,
 			})
 		}
