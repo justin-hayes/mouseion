@@ -338,6 +338,9 @@ type Querier interface {
 	// The text of one unit of an extracted snapshot.
 	GetSnapshotUnitText(ctx context.Context, arg GetSnapshotUnitTextParams) (string, error)
 	GetSourceContentRevisionByDigest(ctx context.Context, arg GetSourceContentRevisionByDigestParams) (string, error)
+	// One content revision's stored Retained EPUB bytes, named by the caller. It
+	// never implies that the revision is the source's current one.
+	GetSourceContentRevisionContent(ctx context.Context, arg GetSourceContentRevisionContentParams) ([]byte, error)
 	GetSourceMaterial(ctx context.Context, arg GetSourceMaterialParams) (GetSourceMaterialRow, error)
 	GetSourceMaterialBookByIdentifierForUpdate(ctx context.Context, arg GetSourceMaterialBookByIdentifierForUpdateParams) (string, error)
 	GetSourceMaterialBookForUpdate(ctx context.Context, arg GetSourceMaterialBookForUpdateParams) (string, error)

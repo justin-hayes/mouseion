@@ -341,14 +341,17 @@ func (s *PostgresStore) GetPendingLibraryFile(ctx context.Context, owner, bookID
 	}, nil
 }
 
-// CompleteLibraryFile makes the Library file the worker imported the Book's
-// current one, recording the content revision imported from it and replacing
-// the Book's previous current file. A newer push may have replaced the file's
-// pending row during the import; the imported file still becomes current, and
-// the newer pending file stays for the worker to import next. It returns the
-// replaced current file's SHA-256, or "" when there was none; the caller
-// deletes those bytes once no Library file row references them. The
-// superseded content revision is not touched, so it keeps its Document digest.
+// CompleteLibraryFile makes the Library file the worker prepared the Book's
+// current one, recording the content revision it belongs to and replacing the
+// Book's previous current file. The revision accepts the file's Document digest
+// with its set, in the same transaction: an Unchanged Library file joins a
+// revision whose retained bytes came from another file (ADR 0149). A newer push
+// may have replaced the file's pending row during the import; the prepared file
+// still becomes current, and the newer pending file stays for the worker to
+// prepare next. It returns the replaced current file's SHA-256, or "" when there
+// was none; the caller deletes those bytes once no Library file row references
+// them. The revision's own bytes and Document digest column are not touched, so
+// a superseded revision keeps them.
 func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -371,6 +374,9 @@ func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, bookID s
 		}); err != nil {
 			return "", err
 		}
+	}
+	if err := recordRevisionDocumentDigest(ctx, q, owner, revisionID, file.DocumentDigest, domain.DocumentDigestOriginLibraryFile); err != nil {
+		return "", err
 	}
 	return superseded, tx.Commit(ctx)
 }

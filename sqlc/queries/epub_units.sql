@@ -73,6 +73,13 @@ INSERT INTO source_material_units(owner_id, source_material_id, snapshot_id, uni
                                   landmark_types, selected)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, true);
 
+-- name: GetSourceContentRevisionContent :one
+-- One content revision's stored Retained EPUB bytes, named by the caller. It
+-- never implies that the revision is the source's current one.
+SELECT content
+FROM source_content_revisions
+WHERE owner_id = $1 AND revision_id = $2;
+
 -- name: GetCurrentSourceMaterialContent :one
 SELECT COALESCE(r.content, s.content) AS content,
        COALESCE(r.full_text, s.full_text) AS full_text,

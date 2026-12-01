@@ -4,6 +4,4 @@
 # An entry that no longer matches a report fails `make deadcode`; delete it.
 # See doc/development.md ("Dead code check").
 github.com/justin-hayes/mouseion/internal/cardpolicy.OverrideStudyForTest test seam for exercising Study on a language whose switch is still off in production (ADR 0138)
-github.com/justin-hayes/mouseion/internal/epub.ContentDocuments reads the spine content documents the Unchanged Library file comparison needs; ticket #3075 has no caller yet and #3076 deletes this entry
 github.com/justin-hayes/mouseion/internal/epub.ExtractV1 builds v1 (text-only contract) snapshots for tests that exercise v1 checks and the v1-to-v2 upgrade; never the acquisition writer
-github.com/justin-hayes/mouseion/internal/sourcecheck.IsUnchangedLibraryFile recognises an Unchanged Library file (ADR 0149); ticket #3075 has no caller yet and #3076 deletes this entry

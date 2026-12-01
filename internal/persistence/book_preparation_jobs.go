@@ -295,10 +295,12 @@ func (s *PostgresStore) listClassicalPreparationJobs(ctx context.Context, owner 
 // stays visible as its own synthetic failed row; while the latest job is
 // queued or running the failure is hidden, exactly as
 // populateEPUBAcquisitionStatuses reads it. Older jobs never repeat the
-// failure. Book ids are compared as text, so malformed job args can never
-// abort the page. The query is parameterized by the owner's uuid ($1).
+// failure. A completed preparation whose file joined the Book's published
+// content revision reports the unchanged text as its result. Book ids are
+// compared as text, so malformed job args can never abort the page. The query
+// is parameterized by the owner's uuid ($1).
 func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner string) ([]domain.BookPreparationJob, error) {
-	return s.queryPreparationJobs(ctx, domain.BookPreparationKindEPUBAcquisition, "EPUB acquisition jobs", `
+	jobs, err := s.queryPreparationJobs(ctx, domain.BookPreparationKindEPUBAcquisition, "EPUB acquisition jobs", `
 		WITH history AS (
 			SELECT job.id, book.id::text AS book_id, book.title, job.state::text AS state,
 			       CASE WHEN job.state IN ('discarded', 'cancelled') AND job.id = latest.id
@@ -342,4 +344,52 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 		  AND (latest.state IS NULL OR latest.state = 'completed')
 		ORDER BY created_at DESC, id DESC
 		LIMIT 100`, owner)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.attachTextUnchanged(ctx, owner, jobs); err != nil {
+		return nil, err
+	}
+	return jobs, nil
+}
+
+// attachTextUnchanged reports, on an acquisition row that completed, that its
+// file was an Unchanged Library file and the published analysis stayed (ADR
+// 0149). A join leaves the Book's current Library file naming a revision that
+// existed before the job ran, and the published analysis naming that same
+// revision; a preparation that imported new bytes names a revision the job
+// created, so it reports nothing. The flag is evidence read at page time, not
+// stored on the job.
+func (s *PostgresStore) attachTextUnchanged(ctx context.Context, owner string, jobs []domain.BookPreparationJob) error {
+	rows, err := s.pool.Query(ctx, `
+		SELECT job.id
+		FROM river_job job
+		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'
+		JOIN library_files file ON file.owner_id = book.owner_id AND file.book_id = book.id AND file.state = 'current'
+		JOIN source_content_revisions revision ON revision.owner_id = file.owner_id AND revision.revision_id = file.content_revision_id
+		JOIN current_analysis_identity published ON published.owner_id = file.owner_id
+		                                       AND published.book_id = file.book_id
+		                                       AND published.content_revision_id = revision.revision_id
+		WHERE job.kind = 'epub_acquisition' AND job.args->>'owner_id' = $1::text
+		  AND job.state = 'completed'
+		  AND revision.created_at < job.created_at`, owner)
+	if err != nil {
+		return fmt.Errorf("list unchanged Library files: %w", err)
+	}
+	defer rows.Close()
+	unchanged := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return fmt.Errorf("scan unchanged Library file: %w", err)
+		}
+		unchanged[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read unchanged Library files: %w", err)
+	}
+	for i := range jobs {
+		jobs[i].TextUnchanged = unchanged[jobs[i].JobID]
+	}
+	return nil
 }

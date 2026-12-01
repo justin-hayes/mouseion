@@ -127,5 +127,9 @@ type BookPreparationJob struct {
 	// and Occurrence exclusions carried over (ADR 0126). The row reports them
 	// only when DecisionsTotal is above zero.
 	DecisionsCarried, DecisionsTotal int
-	CreatedAt                        time.Time
+	// TextUnchanged reports an EPUB acquisition that kept the Book's published
+	// analysis and content revision because the prepared file was an Unchanged
+	// Library file (ADR 0149). The row reports it as its result line.
+	TextUnchanged bool
+	CreatedAt     time.Time
 }

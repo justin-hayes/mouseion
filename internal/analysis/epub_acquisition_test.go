@@ -32,6 +32,10 @@ func (s *acquisitionStoreStub) GetCurrentReading(context.Context, string, string
 	return s.current, s.currentErr
 }
 
+func (*acquisitionStoreStub) GetSourceContentRevisionContent(context.Context, string, string) ([]byte, error) {
+	return nil, nil
+}
+
 func (s *acquisitionStoreStub) RecordEPUBAcquisitionFailure(_ context.Context, record domain.EPUBAcquisitionFailureRecord) error {
 	s.records = append(s.records, record)
 	return s.recordErr
