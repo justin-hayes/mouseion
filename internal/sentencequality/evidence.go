@@ -5,8 +5,27 @@ import (
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
+
+// AnchorSpan returns the document-absolute code-point span of the text a card
+// bolds for target in sentence, under the same rule ScoreSentenceQuality
+// applies: the first bounded case-folded word occurrence, else the first token
+// whose clean surface matches, a word inside a Multiword token anchoring to the
+// written form. It reports false when the target is not present as a word.
+func AnchorSpan(sentence analyzer.Sentence, target string) (start, end uint64, ok bool) {
+	startByte, endByte, ok := targetSpan(sentence.Text, textmatch.CleanLexicalSurface(target), sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens)
+	if !ok {
+		return 0, 0, false
+	}
+	startRunes, startErr := checked.Uint64FromInt(utf8.RuneCountInString(sentence.Text[:startByte]))
+	endRunes, endErr := checked.Uint64FromInt(utf8.RuneCountInString(sentence.Text[:endByte]))
+	if startErr != nil || endErr != nil {
+		return 0, 0, false
+	}
+	return sentence.Location.StartOffset + startRunes, sentence.Location.StartOffset + endRunes, true
+}
 
 func targetIndex(sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) int {
 	start, _, ok := targetSpan(sentence, textmatch.CleanLexicalSurface(target), tokens, sentenceStartOffset, multiwords)

@@ -9,6 +9,12 @@ from typing import Any
 
 DEFAULT_PROCESSORS = "tokenize,pos,lemma,depparse"
 MWT_PROCESSORS = "tokenize,mwt,pos,lemma,depparse"
+# German, Italian and French run Named-entity recognition (ADR 0148). Modern
+# Greek has no pinned NER package and keeps the MWT processors only.
+NER_PROCESSORS = f"{MWT_PROCESSORS},ner"
+GERMAN_NER_PACKAGE = "germeval2014"
+ITALIAN_NER_PACKAGE = "fbk"
+FRENCH_NER_PACKAGE = "wikinergold_charlm"
 GREEK_BERT_MODEL = "nlpaueb/bert-base-greek-uncased-v1"
 GREEK_LEMMA_PRETRAIN = "conll17"
 # The Stanza resource manifest every language is provisioned from. Stanza
@@ -41,11 +47,26 @@ def stanza_model_url(language: str) -> str | None:
     return f"https://huggingface.co/stanfordnlp/stanza-{language}/resolve/{revision}/models/{{filename}}"
 
 
+# sha256 of the artifacts the German and Italian NER packages add to their
+# languages, fetched at the manifest ``stanfordnlp/stanza-resources@569db9d``
+# and the language's Hugging Face revision (ADR 0148). The German newswiki
+# charLMs and Italian conll17 pretrain and charLMs already provision through
+# ``pos``/``depparse``, so only the new files are declared. Paths are relative
+# to the Stanza resource directory.
+GERMAN_NER_ARTIFACT_CHECKSUMS = {
+    "de/ner/germeval2014.pt": ("7c819f5d28c7546a2cb50c49e4ef1cdeb635f6547a2547414eaec5b3d95ff164"),
+    "de/pretrain/fasttextwiki.pt": (
+        "3a34fb87f384f7b649f8b0864d61dedaf316ba350f3f31a6ca901b3e435c5b05"
+    ),
+}
+ITALIAN_NER_ARTIFACT_CHECKSUMS = {
+    "it/ner/fbk.pt": "2b0319452c6b5a62a046552c84581433345ebf2a20f56c9c8c9dc0d9ec6b95d7",
+}
 FRENCH_MODEL_VERSION = "stanza-1.15.0-fr-combined"
-# sha256 of the eight pinned French runtime artifacts, fetched at the manifest
+# sha256 of the nine pinned French runtime artifacts, fetched at the manifest
 # ``stanfordnlp/stanza-resources@569db9d`` and Hugging Face
-# ``stanfordnlp/stanza-fr@caeb7742`` revisions (ADR 0102). Paths are relative to
-# the Stanza resource directory.
+# ``stanfordnlp/stanza-fr@caeb7742`` revisions (ADR 0102, ADR 0148). Paths are
+# relative to the Stanza resource directory.
 FRENCH_ARTIFACT_CHECKSUMS = {
     "fr/tokenize/combined_nocharlm.pt": (
         "622a7613d78623cda63e53fc72f84c49b2f64ad959c0f6aeb51355b963eda78f"
@@ -66,6 +87,9 @@ FRENCH_ARTIFACT_CHECKSUMS = {
     ),
     "fr/backward_charlm/newswiki.pt": (
         "3ae24cade5cdca7d68193196a942a177af81fbc5d3b5ebb4550ff7b89023b09c"
+    ),
+    "fr/ner/wikinergold_charlm.pt": (
+        "46b5a5dfa920ab057a560067e1a64770a259ff42774c0bc10d278616d7b8cf3e"
     ),
 }
 Package = str | Mapping[str, str]
@@ -191,7 +215,12 @@ def _valid_artifact_checksums(checksums: object) -> bool:
 
 
 _LANGUAGE_MODEL_CONFIGS = {
-    "de": LanguageModelConfig(language="de", processors=MWT_PROCESSORS),
+    "de": LanguageModelConfig(
+        language="de",
+        processors=NER_PROCESSORS,
+        package={"ner": GERMAN_NER_PACKAGE},
+        artifact_checksums=GERMAN_NER_ARTIFACT_CHECKSUMS,
+    ),
     "el": LanguageModelConfig(
         language="el",
         processors=MWT_PROCESSORS,
@@ -208,18 +237,24 @@ _LANGUAGE_MODEL_CONFIGS = {
     ),
     "fr": LanguageModelConfig(
         language="fr",
-        processors=MWT_PROCESSORS,
+        processors=NER_PROCESSORS,
         package={
             "tokenize": "combined_nocharlm",
             "mwt": "combined",
             "pos": "combined_charlm",
             "lemma": "combined_nocharlm",
             "depparse": "combined_charlm",
+            "ner": FRENCH_NER_PACKAGE,
         },
         model_version=FRENCH_MODEL_VERSION,
         artifact_checksums=FRENCH_ARTIFACT_CHECKSUMS,
     ),
-    "it": LanguageModelConfig(language="it", processors=MWT_PROCESSORS),
+    "it": LanguageModelConfig(
+        language="it",
+        processors=NER_PROCESSORS,
+        package={"ner": ITALIAN_NER_PACKAGE},
+        artifact_checksums=ITALIAN_NER_ARTIFACT_CHECKSUMS,
+    ),
 }
 
 

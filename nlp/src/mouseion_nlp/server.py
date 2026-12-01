@@ -13,9 +13,11 @@ import stanza
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 from stanza.models.common.constant import lcode2lang
 
+from .model_config import model_config_for_language
 from .producer import Producer, SourceDocument
 
 SUPPORTED_FEATURES = ("tokenize", "pos", "lemma", "depparse")
+NER_FEATURE = "ner"
 
 
 @dataclass
@@ -32,6 +34,14 @@ class LanguageDescriptor:
     ready: bool = False
 
 
+def supported_features(language: str) -> tuple[str, ...]:
+    """Return the public features the language's configured pipeline provides."""
+    processors = model_config_for_language(language).processors.split(",")
+    if NER_FEATURE in processors:
+        return (*SUPPORTED_FEATURES, NER_FEATURE)
+    return SUPPORTED_FEATURES
+
+
 def configured_languages() -> list[LanguageDescriptor]:
     """Return configured languages in stable code order, honoring the legacy setting."""
     configured = os.getenv("MOUSEION_NLP_WARM_LANGUAGES")
@@ -44,7 +54,7 @@ def configured_languages() -> list[LanguageDescriptor]:
         LanguageDescriptor(
             language=code,
             display_name=lcode2lang.get(code, code),
-            supported_features=SUPPORTED_FEATURES,
+            supported_features=supported_features(code),
         )
         for code in codes
     ]

@@ -62,9 +62,9 @@ func TestCorpusConcordanceSchemaPersistsZeroTokenSentencesAndTokens(t *testing.T
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `
 		INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,
-			surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,named_entity,start_offset,end_offset)
-		VALUES($1,'de',$2,$3,1,0,'Hallo','Hallo','hallo','PROPN','dep',1,'{"Number":"Sing"}', 'S-PER',0,5),
-		      ($1,'de',$2,$3,1,1,'Welt','Welt','welt','NOUN','root',1,'{}',NULL,6,10)`, owner.ID, runID, corpusID)
+			surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset)
+		VALUES($1,'de',$2,$3,1,0,'Hallo','Hallo','hallo','PROPN','dep',1,'{"Number":"Sing"}',0,5),
+		      ($1,'de',$2,$3,1,1,'Welt','Welt','welt','NOUN','root',1,'{}',6,10)`, owner.ID, runID, corpusID)
 	require.NoError(t, err)
 
 	var sentenceCount, tokenCount, emptySentenceCount int
@@ -76,13 +76,13 @@ func TestCorpusConcordanceSchemaPersistsZeroTokenSentencesAndTokens(t *testing.T
 	assert.Equal(t, 1, emptySentenceCount)
 	assert.Equal(t, 2, tokenCount)
 
-	var surface, rawLemma, canonicalLemma, upos, dependency, namedEntity string
+	var surface, rawLemma, canonicalLemma, upos, dependency string
 	var head int64
 	var morphology []byte
 	err = store.Pool().QueryRow(ctx, `
-		SELECT surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,named_entity
+		SELECT surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology
 		FROM corpus_tokens WHERE owner_id=$1 AND language='de' AND canonical_lemma='hallo' AND upos='PROPN'`, owner.ID).
-		Scan(&surface, &rawLemma, &canonicalLemma, &upos, &dependency, &head, &morphology, &namedEntity)
+		Scan(&surface, &rawLemma, &canonicalLemma, &upos, &dependency, &head, &morphology)
 	require.NoError(t, err)
 	assert.Equal(t, "Hallo", surface)
 	assert.Equal(t, "Hallo", rawLemma)
@@ -91,7 +91,6 @@ func TestCorpusConcordanceSchemaPersistsZeroTokenSentencesAndTokens(t *testing.T
 	assert.Equal(t, "dep", dependency)
 	assert.Equal(t, int64(1), head)
 	assert.JSONEq(t, `{"Number":"Sing"}`, string(morphology))
-	assert.Equal(t, "S-PER", namedEntity)
 
 	var viewCount int
 	err = store.Pool().QueryRow(ctx, `

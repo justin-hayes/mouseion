@@ -56,6 +56,13 @@ func TestRequireDependencyParsing(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("named entity recognition does not gate analysis", func(t *testing.T) {
+		withNER := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
+			Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse, analyzer.FeatureNER}, Ready: true,
+		}}}}
+		require.NoError(t, requireDependencyParsing(context.Background(), withNER, "de"))
+	})
+
 	missing := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma"}, Ready: true,
 	}}}}
@@ -105,6 +112,17 @@ func TestSnapshotAnalysisExcludesSpeakerLabelsFromStatisticsButKeepsEvidence(t *
 	assert.Equal(t, int64(1), analyzed.statistics.DistinctLemmaCount)
 	assert.Len(t, analyzed.result.Sentences[0].Tokens, 3, "all analyzer evidence stays in the corpus")
 	assert.Equal(t, "fallen", analyzed.result.Sentences[0].Tokens[1].CanonicalLemma)
+}
+
+// TestSnapshotChunkMergeUnionsNamedEntityLabels pins that a multi-chunk
+// analysis records the whole model label set once, sorted and deduplicated,
+// rather than only the first chunk's set.
+func TestSnapshotChunkMergeUnionsNamedEntityLabels(t *testing.T) {
+	var merge snapshotChunkMerge
+	merge.merge(0, analyzer.Result{Analysis: analyzer.AnalysisProvenance{NamedEntityLabels: []string{"LOC", "PER"}}})
+	merge.merge(1, analyzer.Result{Analysis: analyzer.AnalysisProvenance{NamedEntityLabels: []string{"ORG", "PER"}}})
+
+	assert.Equal(t, []string{"LOC", "ORG", "PER"}, merge.result.Analysis.NamedEntityLabels)
 }
 
 func TestAggregateLemmasIsIdempotent(t *testing.T) {

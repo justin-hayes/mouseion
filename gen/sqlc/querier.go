@@ -634,6 +634,10 @@ type Querier interface {
 	// ListCorpusSentences reads, in word order. Card export and representative
 	// sentence selection anchor a target inside one to its written form.
 	ListCorpusMultiwordTokens(ctx context.Context, arg ListCorpusMultiwordTokensParams) ([]ListCorpusMultiwordTokensRow, error)
+	// The Named entities of the requested sentences, for the same analysis run
+	// ListCorpusSentences reads, in word order. Representative sentence selection
+	// rejects a target inside one (ADR 0148).
+	ListCorpusNamedEntities(ctx context.Context, arg ListCorpusNamedEntitiesParams) ([]ListCorpusNamedEntitiesRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.

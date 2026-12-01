@@ -330,7 +330,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "10"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -561,7 +561,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "10"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -760,7 +760,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "10"
 
 
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
@@ -988,14 +988,16 @@ def test_default_languages_build_the_pipeline_without_pretrain_paths() -> None:
     assert german.kwargs == {
         "lang": "de",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,mwt,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse,ner",
+        "package": {"ner": "germeval2014"},
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
     assert italian.kwargs == {
         "lang": "it",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,mwt,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse,ner",
+        "package": {"ner": "fbk"},
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
@@ -1427,13 +1429,14 @@ def test_greek_linguistic_regression_fixture() -> None:
 def test_french_model_configuration_uses_the_combined_package() -> None:
     config = model_config_for_language("fr")
 
-    assert config.processors == "tokenize,mwt,pos,lemma,depparse"
+    assert config.processors == "tokenize,mwt,pos,lemma,depparse,ner"
     assert config.package == {
         "tokenize": "combined_nocharlm",
         "mwt": "combined",
         "pos": "combined_charlm",
         "lemma": "combined_nocharlm",
         "depparse": "combined_charlm",
+        "ner": "wikinergold_charlm",
     }
     assert config.model_version == "stanza-1.15.0-fr-combined"
     assert config.pretrain_dependencies is None
@@ -2876,7 +2879,7 @@ def test_french_normalization_profile_is_recorded() -> None:
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     ).analyze("où", "fr")
     assert artifact.normalization_profile.name == "french"
-    assert artifact.normalization_profile.version == "3"
+    assert artifact.normalization_profile.version == "4"
 
 
 def test_normalization_identity_matches_the_recorded_profile() -> None:
@@ -3033,10 +3036,10 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "9"
+    assert producer.normalization_identity("de")[1] == "10"
     assert producer.normalization_identity("el")[1] == "3"
-    assert producer.normalization_identity("fr")[1] == "3"
-    assert producer.normalization_identity("it") == ("unicode-casefold", "1.4.0")
+    assert producer.normalization_identity("fr")[1] == "4"
+    assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
@@ -3084,3 +3087,156 @@ def test_french_emits_no_native_tag_even_when_the_pipeline_supplies_xpos() -> No
 
     assert artifact.native_tag_scheme == ""
     assert [token.native_tag for token in artifact.sentences[0].tokens] == ["", "", ""]
+
+
+def _entity(label: str, start: int | None, end: int | None) -> SimpleNamespace:
+    return SimpleNamespace(type=label, start_char=start, end_char=end)
+
+
+def _entity_sentence(text: str, tokens: list[Any], entities: list[Any]) -> SimpleNamespace:
+    return SimpleNamespace(text=text, tokens=tokens, ents=entities)
+
+
+class _EntityPipeline:
+    """A callable fake pipeline carrying the NER model's own label set."""
+
+    def __init__(
+        self, sentences: tuple[SimpleNamespace, ...], labels: tuple[str, ...] | None
+    ) -> None:
+        self._sentences = sentences
+        self.processors = (
+            {} if labels is None else {"ner": SimpleNamespace(get_known_tags=lambda: list(labels))}
+        )
+
+    def __call__(self, _value: str) -> SimpleNamespace:
+        return SimpleNamespace(sentences=self._sentences)
+
+
+def _entity_producer(
+    *sentences: SimpleNamespace,
+    labels: tuple[str, ...] | None = ("PER", "LOC", "ORG", "MISC", "OTH"),
+) -> Producer:
+    pipeline = _EntityPipeline(sentences, labels)
+    return Producer(pipeline_factory=lambda _language: pipeline)
+
+
+def _rosa_sentence(entities: list[Any]) -> SimpleNamespace:
+    text = "Rosa besucht den Palazzo Madama."
+    words = [
+        ("Rosa", "Rosa", "NOUN", 0, 4),
+        ("besucht", "besuchen", "VERB", 5, 12),
+        ("den", "der", "DET", 13, 16),
+        ("Palazzo", "Palazzo", "NOUN", 17, 24),
+        ("Madama", "Madama", "NOUN", 25, 31),
+    ]
+    return _entity_sentence(
+        text,
+        [
+            SimpleNamespace(words=[word(surface, lemma, upos, None, start, end, head=1, id=index)])
+            for index, (surface, lemma, upos, start, end) in enumerate(words, start=1)
+        ],
+        entities,
+    )
+
+
+def test_maps_entity_character_spans_to_word_ordinals() -> None:
+    artifact = _entity_producer(
+        _rosa_sentence([_entity("PER", 0, 4), _entity("LOC", 17, 31)])
+    ).analyze("Rosa besucht den Palazzo Madama.", "de")
+    entities = artifact.sentences[0].named_entities
+
+    assert [
+        (entity.first_word_ordinal, entity.last_word_ordinal, entity.type) for entity in entities
+    ] == [(0, 0, "person"), (3, 4, "place")]
+
+
+def test_maps_every_model_label_to_one_of_four_types() -> None:
+    labels = ["PER", "LOC", "ORG", "OTH", "MISC"]
+    surfaces = ["a", "b", "c", "d", "e"]
+    sentence = _entity_sentence(
+        "a b c d e",
+        [
+            SimpleNamespace(
+                words=[word(text, text, "NOUN", None, index, index + 1, head=1, id=index + 1)]
+            )
+            for index, text in enumerate(surfaces)
+        ],
+        [_entity(label, index, index + 1) for index, label in enumerate(labels)],
+    )
+
+    artifact = _entity_producer(sentence).analyze("a b c d e", "de")
+
+    assert [entity.type for entity in artifact.sentences[0].named_entities] == [
+        "person",
+        "place",
+        "organisation",
+        "other",
+        "other",
+    ]
+
+
+def test_entity_over_a_multiword_token_covers_all_its_words() -> None:
+    sentence = SimpleNamespace(
+        text="Er geht zum Haus", tokens=_zum_tokens(), ents=[_entity("LOC", 8, 11)]
+    )
+    artifact = _entity_producer(sentence).analyze("Er geht zum Haus", "de")
+    entity = artifact.sentences[0].named_entities[0]
+
+    assert (entity.first_word_ordinal, entity.last_word_ordinal) == (2, 3)
+
+
+def test_drops_an_entity_span_that_does_not_align_with_emitted_words(caplog) -> None:
+    sentence = _rosa_sentence(
+        [
+            _entity("PER", None, None),  # no character offsets
+            _entity("PER", 2, 6),  # partially overlaps Rosa and besucht
+            _entity("LOC", 40, 44),  # past the last word
+        ]
+    )
+
+    with caplog.at_level(logging.WARNING, logger="mouseion_nlp.producer"):
+        artifact = _entity_producer(sentence).analyze("Rosa besucht den Palazzo Madama.", "de")
+
+    assert list(artifact.sentences[0].named_entities) == []
+    assert caplog.text.count("named-entity span does not align") == 3
+
+
+def test_records_the_models_full_label_set_in_provenance() -> None:
+    first = _rosa_sentence([_entity("PER", 0, 4)])
+    second = _rosa_sentence([_entity("MISC", 17, 31), _entity("LOC", 17, 24)])
+
+    artifact = _entity_producer(first, second, labels=("PER", "LOC", "ORG", "MISC", "OTH")).analyze(
+        "Rosa besucht den Palazzo Madama.", "de"
+    )
+
+    assert list(artifact.analysis.named_entity_labels) == ["LOC", "MISC", "ORG", "OTH", "PER"]
+
+
+def test_provenance_keeps_labels_the_model_did_not_emit() -> None:
+    artifact = _entity_producer(
+        _rosa_sentence([_entity("PER", 0, 4)]), labels=("LOC", "ORG", "PER")
+    ).analyze("Rosa besucht den Palazzo Madama.", "de")
+
+    assert list(artifact.analysis.named_entity_labels) == ["LOC", "ORG", "PER"]
+
+
+def test_an_analysis_without_a_named_entity_model_records_no_labels() -> None:
+    artifact = _entity_producer(_rosa_sentence([]), labels=None).analyze(
+        "Rosa besucht den Palazzo Madama.", "el"
+    )
+
+    assert list(artifact.analysis.named_entity_labels) == []
+    assert list(artifact.sentences[0].named_entities) == []
+
+
+def test_unknown_entity_label_maps_to_other_and_warns(caplog) -> None:
+    sentence = _rosa_sentence([_entity("NORP", 0, 4)])
+
+    with caplog.at_level(logging.WARNING, logger="mouseion_nlp.producer"):
+        artifact = _entity_producer(sentence, labels=("NORP",)).analyze(
+            "Rosa besucht den Palazzo Madama.", "de"
+        )
+
+    assert artifact.sentences[0].named_entities[0].type == "other"
+    assert list(artifact.analysis.named_entity_labels) == ["NORP"]
+    assert "unknown named-entity label" in caplog.text

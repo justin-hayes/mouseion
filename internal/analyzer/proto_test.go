@@ -41,13 +41,17 @@ func TestProtoRoundTrip(t *testing.T) {
 				},
 			},
 			Location: analyzer.SourceLocation{SourceDocumentID: "doc-1", Chapter: "1", Section: "opening", StartOffset: 0, EndOffset: 10},
+			Entities: []analyzer.NamedEntity{
+				{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			},
 		}},
 		SourceDocuments: []analyzer.SourceDocumentMetadata{{ID: "doc-1", SourceIdentifier: "opds:book", Title: "Book"}},
 		Analysis: analyzer.AnalysisProvenance{
-			RunID:           "run-1",
-			AnalyzedAt:      time.Date(2026, 8, 21, 12, 34, 56, 123, time.UTC),
-			AnalyzerName:    "fake",
-			AnalyzerVersion: "1.2.3",
+			RunID:             "run-1",
+			AnalyzedAt:        time.Date(2026, 8, 21, 12, 34, 56, 123, time.UTC),
+			AnalyzerName:      "fake",
+			AnalyzerVersion:   "1.2.3",
+			NamedEntityLabels: []string{"LOC", "PER"},
 		},
 		NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard", Version: "1"},
 		NativeTagScheme:      "stts",
@@ -64,6 +68,12 @@ func TestProtoRoundTrip(t *testing.T) {
 	assert.Empty(t, wireTokens[1].GetNativeTag())
 	assert.Equal(t, "root", wireTokens[1].GetDependency())
 	assert.Equal(t, uint32(1), wireTokens[1].GetHead())
+	wireEntities := message.GetSentences()[0].GetNamedEntities()
+	require.Len(t, wireEntities, 1)
+	assert.Equal(t, uint32(0), wireEntities[0].GetFirstWordOrdinal())
+	assert.Equal(t, uint32(0), wireEntities[0].GetLastWordOrdinal())
+	assert.Equal(t, "person", wireEntities[0].GetType())
+	assert.Equal(t, []string{"LOC", "PER"}, message.GetAnalysis().GetNamedEntityLabels())
 
 	bytes, err := proto.Marshal(message)
 	require.NoError(t, err)

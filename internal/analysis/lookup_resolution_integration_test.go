@@ -326,6 +326,34 @@ func (f *idiomCountFixture) unanalysedBook(t *testing.T) string {
 	return book.ID
 }
 
+// A Lookup of a word inside a person entity has no word to open until a Lemma
+// correction restores it (ADR 0148 decision 5).
+func TestALookupInAPersonEntityHasNoWordUntilALemmaCorrection(t *testing.T) {
+	f := newLookupFixture(t)
+	f.sentence(t, "das", "Haus", "am", "See")
+	_, err := f.pool.Exec(f.ctx, `INSERT INTO lookup_resolutions(lookup_id,analysis_run_id,unit_id,span_start,span_end,sentence_ordinal,token_ordinal)
+		SELECT id,$2,$3,10,15,0,1 FROM lookups WHERE owner_id=$1`, f.owner, f.run, f.unit)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO corpus_named_entities(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,type)
+		VALUES($1,$2,$3,0,1,1,'person')`, f.owner, f.run, f.corpus)
+	require.NoError(t, err)
+
+	page, err := f.store.BookLookups(f.ctx, f.owner, f.book, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, page.Lookups, 1)
+	require.True(t, page.Lookups[0].Resolution.Resolved)
+	require.Nil(t, page.Lookups[0].Resolution.Identity, "a person name is no word to open")
+
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,10,15,'rose','german','1',false)`, f.owner, f.book, f.corpus, f.run, f.unit)
+	require.NoError(t, err)
+	page, err = f.store.BookLookups(f.ctx, f.owner, f.book, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, page.Lookups, 1)
+	require.NotNil(t, page.Lookups[0].Resolution.Identity)
+	require.Equal(t, "rose", page.Lookups[0].Resolution.Identity.CanonicalLemma)
+}
+
 // secondAnalysedBook makes another Book of the owner with a current completed
 // analysis and returns its ID.
 func (f *idiomCountFixture) secondAnalysedBook(t *testing.T) string {

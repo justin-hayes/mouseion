@@ -61,6 +61,22 @@ func TestWorkIdiomStoresTheConfirmedGlossAndTheMatchedWords(t *testing.T) {
 	assert.Empty(t, enricher.requests, "the word contract is not used")
 }
 
+// A Named entity is never an Idiom: a sentence whose matched words lie inside
+// an entity span is skipped, and one outside any span is prepared instead.
+func TestWorkIdiomSkipsAMatchInsideANamedEntity(t *testing.T) {
+	inside := idiomSentence(otherBook, 1, "mit")
+	inside.Sentence.Entities = []analyzer.NamedEntity{{FirstWord: 3, LastWord: 5, Type: analyzer.NamedEntityPerson}}
+	outside := idiomSentence(readingBook, 2, "mit")
+	store := &fakeStore{idiomSentences: []persistence.StudyIdiomSentence{inside, outside}}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+
+	require.NoError(t, work(newIdiomWorker(store, enricher)))
+
+	require.NotNil(t, store.ready)
+	assert.Equal(t, readingBook, store.ready.BookID, "the match outside the entity is the usable sentence")
+	assert.Equal(t, int64(2), store.ready.SentenceOrdinal)
+}
+
 func TestWorkIdiomPrefersTheBoostBooksSentence(t *testing.T) {
 	// The Corpus's earlier sentence would win a tie; the Boost's Book wins instead.
 	store := &fakeStore{boostBook: readingBook, idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit"), idiomSentence(readingBook, 2, "mit")}}

@@ -655,6 +655,52 @@ func TestListCorpusSentencesCarriesMultiwordTokens(t *testing.T) {
 	assert.Len(t, got[0].Tokens, 5, "the words stay ordinary tokens")
 }
 
+func TestListCorpusSentencesCarriesNamedEntities(t *testing.T) {
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+
+	owner, err := store.CreateUser(ctx, "cardexport-entity-owner", false)
+	require.NoError(t, err)
+	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-entity", false, []domain.ExtractedUnit{
+		concordanceUnit(0, "chapter", "Rosa besucht den Palazzo. Das Haus steht.", 0, 41),
+	})
+	insertConcordanceAnalysis(t, ctx, store, source, false, []concordanceSentence{
+		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 0, Text: "Rosa besucht den Palazzo.", Start: 0, End: 25, Tokens: []concordanceToken{
+			{Surface: "Rosa", Lemma: "rosa", Upos: "PROPN", Start: 0, End: 4},
+			{Surface: "besucht", Lemma: "besuchen", Upos: "VERB", Start: 5, End: 12},
+			{Surface: "den", Lemma: "der", Upos: "DET", Start: 13, End: 16},
+			{Surface: "Palazzo", Lemma: "palazzo", Upos: "NOUN", Start: 17, End: 24},
+		}},
+		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 1, Text: "Das Haus steht.", Start: 26, End: 41, Tokens: []concordanceToken{
+			{Surface: "Das", Lemma: "das", Upos: "DET", Start: 26, End: 29},
+		}},
+	})
+	corpusID := corpusIDForSource(t, ctx, store, owner.ID, source.ID)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO corpus_named_entities(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,type)
+		SELECT owner_id,analysis_run_id,corpus_id,0,0,0,'person' FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=0
+		UNION ALL
+		SELECT owner_id,analysis_run_id,corpus_id,0,3,3,'place' FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=0`, owner.ID, corpusID)
+	require.NoError(t, err)
+
+	got, err := store.ListCorpusSentences(ctx, owner.ID, corpusID, []int64{0, 1})
+	require.NoError(t, err)
+
+	t.Run("the sentence carries its entity spans", func(t *testing.T) {
+		require.Equal(t, []analyzer.NamedEntity{
+			{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			{FirstWord: 3, LastWord: 3, Type: analyzer.NamedEntityPlace},
+		}, got[0].Entities)
+	})
+
+	t.Run("a sentence without entities carries none", func(t *testing.T) {
+		require.Empty(t, got[1].Entities)
+	})
+
+	t.Run("the words stay ordinary tokens", func(t *testing.T) {
+		require.Len(t, got[0].Tokens, 4)
+	})
+}
+
 func corpusIDForSource(t *testing.T, ctx context.Context, store *PostgresStore, ownerID, sourceID string) string {
 	t.Helper()
 	var corpusID string
