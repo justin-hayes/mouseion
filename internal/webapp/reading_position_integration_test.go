@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,6 +64,32 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *test
 	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
 	read := getAs(t, s.h, "/de/reading?history=read", s.aliceCookies).Body.String()
 	assert.Contains(t, read, `data-reading-position="43"`)
+}
+
+func TestAManualReportLeavesTheLatestDeviceReportShowing(t *testing.T) {
+	s := newChapterSetup(t)
+	s.startReading(t, s.alice, s.aliceBook)
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
+
+	_, err := s.store.Pool().Exec(t.Context(), `
+		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, page, page_count, recorded_at)
+		VALUES ($1, $2, 'manual', 0.9, 120, 340, now() + interval '1 hour')`, s.alice.ID, s.aliceBook.ID)
+	require.NoError(t, err)
+
+	up, err := migrations.FS.ReadFile("000114_delete_manual_position_reports.up.sql")
+	require.NoError(t, err)
+	_, err = s.store.Pool().Exec(t.Context(), string(up))
+	require.NoError(t, err)
+
+	detail := s.alicePage(t)
+	assert.Contains(t, detail, `data-reading-position="43"`, "the latest remaining Device report is the position")
+	assert.Contains(t, detail, "from Palma")
+	assert.NotContains(t, detail, "90%", "the deleted manual report is not shown")
+	assert.NotContains(t, detail, "page 120 of 340")
+
+	hero := s.readingPage(t, s.aliceCookies)
+	assert.Contains(t, hero, `data-reading-position="43"`)
+	assert.NotContains(t, hero, "90%")
 }
 
 func TestTheCurrentReadingShowsItsDevicePositionWithoutAForm(t *testing.T) {

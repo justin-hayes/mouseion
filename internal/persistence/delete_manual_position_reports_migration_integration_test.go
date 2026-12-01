@@ -32,7 +32,7 @@ func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing
 
 	const digest = "0123456789abcdef0123456789abcdef"
 	at := time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC)
-	var manualID, deviceID int64
+	var manualID, deviceID, statisticsID int64
 	require.NoError(t, pool.QueryRow(ctx, `
 		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, page, page_count)
 		VALUES ($1, $2, 'manual', 0.25, $3, 120, 340) RETURNING id`, owner, book, at).Scan(&manualID))
@@ -40,12 +40,11 @@ func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing
 		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
 		VALUES ($1, $2, 'progress_sync', 0.4, $3, $4, $5, '/body/DocFragment[1]/body/p[1]/text().0') RETURNING id`,
 		owner, book, at.Add(time.Minute), device, digest).Scan(&deviceID))
-	_, err := pool.Exec(ctx, `
+	require.NoError(t, pool.QueryRow(ctx, `
 		INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, reading_day)
-		VALUES ($1, $2, 'statistics', 0.5, $3, $4, $5, '2026-11-20')`,
-		owner, book, at.Add(2*time.Minute), device, digest)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `
+		VALUES ($1, $2, 'statistics', 0.5, $3, $4, $5, '2026-11-20') RETURNING id`,
+		owner, book, at.Add(2*time.Minute), device, digest).Scan(&statisticsID))
+	_, err := pool.Exec(ctx, `
 		INSERT INTO reading_position_anchors(report_id, owner_id, analysis_run_id, corpus_id, unit_id, precision, resolved_at)
 		VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), 'unit-1', 'unit', $3)`, deviceID, owner, at)
 	require.NoError(t, err)
@@ -58,20 +57,20 @@ func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing
 		require.NoError(t, pool.QueryRow(ctx, query, args...).Scan(&n))
 		return n
 	}
+	report := func(id int64, fraction float64) int {
+		return count(`SELECT count(*) FROM reading_position_reports WHERE id = $1 AND fraction = $2::float8`, id, fraction)
+	}
 	manualReports := func() int {
 		return count(`SELECT count(*) FROM reading_position_reports WHERE source = 'manual'`)
 	}
-	reportsBySource := func(source string) int {
-		return count(`SELECT count(*) FROM reading_position_reports WHERE owner_id = $1 AND book_id = $2 AND source = $3`, owner, book, source)
-	}
 	anchors := func() int {
-		return count(`SELECT count(*) FROM reading_position_anchors a JOIN reading_position_reports r ON r.id = a.report_id WHERE r.source = 'progress_sync'`)
+		return count(`SELECT count(*) FROM reading_position_anchors WHERE report_id = $1`, deviceID)
 	}
 
+	assert.Zero(t, report(manualID, 0.25), "the manual report must be deleted")
 	assert.Zero(t, manualReports(), "the manual report must be deleted")
-	assert.Zero(t, reportsBySource("manual"), "the manual report must be deleted")
-	assert.Equal(t, 1, reportsBySource("progress_sync"), "a device report must stay")
-	assert.Equal(t, 1, reportsBySource("statistics"), "a statistics report must stay")
+	assert.Equal(t, 1, report(deviceID, 0.4), "the device report must stay")
+	assert.Equal(t, 1, report(statisticsID, 0.5), "the statistics report must stay")
 	assert.Equal(t, 1, anchors(), "the device report's anchor must stay")
 
 	t.Run("a rerun changes nothing", func(t *testing.T) {
@@ -79,9 +78,10 @@ func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, string(up))
 		require.NoError(t, err)
+		assert.Zero(t, report(manualID, 0.25))
 		assert.Zero(t, manualReports())
-		assert.Equal(t, 1, reportsBySource("progress_sync"))
-		assert.Equal(t, 1, reportsBySource("statistics"))
+		assert.Equal(t, 1, report(deviceID, 0.4))
+		assert.Equal(t, 1, report(statisticsID, 0.5))
 		assert.Equal(t, 1, anchors())
 	})
 }

@@ -293,9 +293,6 @@ type Querier interface {
 	// registered has no push and matches no row.
 	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
-	// The Book's Reading position: its latest report by recorded time, the later
-	// insertion winning a tie.
-	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no

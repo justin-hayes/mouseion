@@ -85,42 +85,6 @@ func (q *Queries) DeleteStatisticsPositionReport(ctx context.Context, arg Delete
 	return err
 }
 
-const getLatestPositionReport = `-- name: GetLatestPositionReport :one
-SELECT fraction, source, page, page_count, recorded_at
-FROM reading_position_reports
-WHERE owner_id = $1::uuid AND book_id = $2::uuid
-ORDER BY recorded_at DESC, id DESC
-LIMIT 1
-`
-
-type GetLatestPositionReportParams struct {
-	Owner string
-	Book  string
-}
-
-type GetLatestPositionReportRow struct {
-	Fraction   float64
-	Source     string
-	Page       pgtype.Int4
-	PageCount  pgtype.Int4
-	RecordedAt time.Time
-}
-
-// The Book's Reading position: its latest report by recorded time, the later
-// insertion winning a tie.
-func (q *Queries) GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error) {
-	row := q.db.QueryRow(ctx, getLatestPositionReport, arg.Owner, arg.Book)
-	var i GetLatestPositionReportRow
-	err := row.Scan(
-		&i.Fraction,
-		&i.Source,
-		&i.Page,
-		&i.PageCount,
-		&i.RecordedAt,
-	)
-	return i, err
-}
-
 const insertStatisticsPositionReport = `-- name: InsertStatisticsPositionReport :exec
 INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, reading_day)
 VALUES ($1::uuid, $2::uuid, 'statistics', $3::float8, $4::timestamptz,

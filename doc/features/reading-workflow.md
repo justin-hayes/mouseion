@@ -100,7 +100,8 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   [`devices.md`](devices.md)) reports a place. A push for a Document digest
   linked to the Book is recorded as a Position report with the source progress
   sync, at the time of the push, carrying the Device that pushed it. The latest
-  report wins, so a later push replaces an earlier one, and a later statistics
+  report wins. A push from the same Device less than five minutes after its last
+  report replaces that report; otherwise it adds one, and a later statistics
   report replaces an earlier push.
   Book detail shows a device position as the percentage, "from <Device>, <age>"
   with the age in a `<time>` element. A device report's fraction is KOReader's
@@ -216,8 +217,8 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept; a statistics report is replaced only by a later batch
-  of its Reading day, and a device report by a newer push within the thinning
-  window.
+  of its Reading day, and a device report only by the same Device's newer push
+  within the five-minute thinning window.
 
 ## Lookups resolve to a word in the Book's text
 
