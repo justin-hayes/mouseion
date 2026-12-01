@@ -8,16 +8,15 @@ import (
 )
 
 // ReadingPositionSection is the Reading position on Book detail: the Book's
-// latest known place in it, and a form to record a new one. A Book with no
-// position shows none, which is not the same as 0%.
-templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPositionInput, now time.Time) {
+// latest known place in it. A Book with no position shows none, which is not
+// the same as 0%.
+templ ReadingPositionSection(book domain.MyBook, csrf string, now time.Time) {
 	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
 		<h2 id="reading-position-heading">Reading position</h2>
 		@ReadingPositionSummary(book.ReadingPosition, now)
 		if needsBookText(book) {
 			<p class="reading-position__hint" data-needs-book-text>Needs the Book's text: add it to To Read.</p>
 		}
-		@ReadingPositionForm(book.Book.ID, csrf, input, "reading-position", bookDetailURL(book.Book.ID))
 		@DocumentLinksList(book.Book.ID, book.DocumentLinks, csrf, now)
 	</section>
 }
@@ -64,35 +63,12 @@ templ devicePositionAge(position *domain.ReadingPosition, now time.Time) {
 	<time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
 }
 
-// ReadingPositionForm records a page of a page count, or a percentage. A page
-// wins when both are given. The route and field names are shared by every
-// surface that records a position; idPrefix keeps field ids unique when two
-// forms share a page, and an empty returnTo returns to Reading.
-templ ReadingPositionForm(bookID, csrf string, input readingPositionInput, idPrefix, returnTo string) {
-	<form class="reading-position__form" method="post" action={ templ.SafeURL(readingPositionURL(bookID)) }>
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		if returnTo != "" {
-			<input type="hidden" name="return_to" value={ returnTo }/>
-		}
-		<p class="reading-position__hint">Enter a page and the page count, or a percentage. A page wins when you enter both.</p>
-		<label for={ idPrefix + "-page" }>Page</label>
-		<input class="input" id={ idPrefix + "-page" } name="page" type="text" inputmode="numeric" autocomplete="off" value={ input.Page }/>
-		<label for={ idPrefix + "-page-count" }>Page count</label>
-		<input class="input" id={ idPrefix + "-page-count" } name="page_count" type="text" inputmode="numeric" autocomplete="off" value={ input.PageCount }/>
-		<label for={ idPrefix + "-percent" }>Percentage read</label>
-		<input class="input" id={ idPrefix + "-percent" } name="percent" type="text" inputmode="decimal" autocomplete="off" value={ input.Percent }/>
-		<button class="btn btn-primary" type="submit">Record Reading position</button>
-	</form>
-}
-
 // CurrentReadingPosition is the Reading position on the Current reading hero:
-// the full position, or none, and the compact form that records a new one.
-// Recording returns to Reading.
-templ CurrentReadingPosition(item readingBookView, csrf string, now time.Time) {
+// the full position, or none.
+templ CurrentReadingPosition(item readingBookView, now time.Time) {
 	<section class="current-hero__position" aria-labelledby="current-reading-position-heading">
 		<h3 id="current-reading-position-heading" class="current-hero__position-heading">Reading position</h3>
 		@ReadingPositionSummary(item.Position, now)
-		@ReadingPositionForm(readingBookID(item), csrf, item.PositionInput, "current-reading-position", "")
 	</section>
 }
 

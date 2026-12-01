@@ -121,40 +121,6 @@ func (q *Queries) GetLatestPositionReport(ctx context.Context, arg GetLatestPosi
 	return i, err
 }
 
-const insertManualPositionReport = `-- name: InsertManualPositionReport :execrows
-INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, page, page_count, recorded_at)
-SELECT d.owner_id, d.book_id, 'manual', $1::float8, $2::integer, $3::integer, $4::timestamptz
-FROM book_dispositions d
-JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
-WHERE d.owner_id = $5::uuid AND d.book_id = $6::uuid
-`
-
-type InsertManualPositionReportParams struct {
-	Fraction   float64
-	Page       pgtype.Int4
-	PageCount  pgtype.Int4
-	RecordedAt time.Time
-	Owner      string
-	Book       string
-}
-
-// Records a manual Position report for a Book still in the owner's Reading. A
-// Book outside Reading inserts nothing.
-func (q *Queries) InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertManualPositionReport,
-		arg.Fraction,
-		arg.Page,
-		arg.PageCount,
-		arg.RecordedAt,
-		arg.Owner,
-		arg.Book,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const insertStatisticsPositionReport = `-- name: InsertStatisticsPositionReport :exec
 INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, reading_day)
 VALUES ($1::uuid, $2::uuid, 'statistics', $3::float8, $4::timestamptz,

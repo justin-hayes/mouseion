@@ -106,7 +106,7 @@ test.describe('the Current reading hero', () => {
     await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(1);
   });
 
-  test('records a Reading position from the hero, compact and wide', async ({ page }) => {
+  test('shows no position yet and no position form, compact and wide', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
     const position = () => page.getByRole('region', { name: 'Der lange Weg nach Hause' }).getByRole('region', { name: 'Reading position' });
@@ -114,34 +114,13 @@ test.describe('the Current reading hero', () => {
 
     for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(viewport);
-      await expect(position().getByLabel('Page', { exact: true })).toHaveAttribute('inputmode', 'numeric');
-      await expect(position().getByLabel('Page count')).toHaveAttribute('inputmode', 'numeric');
-      await expect(position().getByLabel('Percentage read')).toHaveAttribute('inputmode', 'decimal');
-      await expect(position().getByRole('button', { name: 'Record Reading position' })).toBeVisible();
+      await expect(position().getByLabel('Page', { exact: true })).toHaveCount(0);
+      await expect(position().getByLabel('Page count')).toHaveCount(0);
+      await expect(position().getByLabel('Percentage read')).toHaveCount(0);
+      await expect(position().getByRole('button', { name: 'Record Reading position' })).toHaveCount(0);
       await expectNoOverflow(page);
     }
-
-    // A refusal returns to Reading with the reason and the input kept.
-    await position().getByLabel('Page', { exact: true }).fill('250');
-    await position().getByLabel('Page count').fill('200');
-    await position().getByRole('button', { name: 'Record Reading position' }).click();
-    await expect(page).toHaveURL(/\/de\/reading\?error=/);
-    await expect(page.getByRole('alert')).toContainText('The page must be from 0 to the page count');
-    await expect(position().getByLabel('Page', { exact: true })).toHaveValue('250');
-    await expect(position().getByLabel('Page count')).toHaveValue('200');
-    await expect(position()).toContainText('No position yet');
-
-    await position().getByLabel('Page', { exact: true }).fill('50');
-    await position().getByRole('button', { name: 'Record Reading position' }).click();
-    await expect(page).toHaveURL(/\/de\/reading\?message=/);
-    await expect(position()).toContainText('25%');
-    await expect(position()).toContainText('page 50 of 200');
-    await expect(position()).toContainText('entered by you');
-    await expect(position().locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}$/);
-    // The remembered page count is offered again, and the Book is still the Current reading.
-    await expect(position().getByLabel('Page count')).toHaveValue('200');
     await expect(page.locator('.current-hero')).toHaveCount(1);
-    await expectNoOverflow(page);
   });
 
   test('follows the new Book after Read next', async ({ page }) => {

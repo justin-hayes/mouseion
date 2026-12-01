@@ -47,7 +47,7 @@ templ CurrentReadingHero(item readingBookView, csrf string) {
 				}
 				@CurrentReadingLifecycleActions(item, csrf)
 			</div>
-			@CurrentReadingPosition(item, csrf, item.Now)
+			@CurrentReadingPosition(item, item.Now)
 		</div>
 	</article>
 }

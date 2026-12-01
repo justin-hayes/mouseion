@@ -104,24 +104,6 @@ func readingChapterScenarios() []Scenario {
 			require.InDelta(t, 0.43, position.Fraction, 1e-9)
 		},
 	}, {
-		Name: "a manual entry has no chapter and says no device location",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{Text: chapterText(kosyncDigest)})
-			require.NotNil(t, pushedDetail(t, h, bookID, "/body/DocFragment[1]").Chapter)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), positionEpoch.Add(time.Hour)))
-			position := requireChapterPosition(t, h, bookID)
-			t.Run("the latest report is the manual one", func(t *testing.T) {
-				require.Equal(t, domain.PositionSourceManual, position.Source)
-			})
-			t.Run("it has no chapter", func(t *testing.T) {
-				require.Nil(t, position.Chapter)
-			})
-			t.Run("it says no device location", func(t *testing.T) {
-				require.Equal(t, domain.ErrChapterNoDeviceLocation, position.ChapterRefusal)
-			})
-		},
-	}, {
 		Name: "the plain Book detail read, as Study and the lists use, carries no chapter",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

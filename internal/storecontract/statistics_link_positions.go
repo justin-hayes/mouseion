@@ -90,20 +90,6 @@ func statisticsLinkScenarios() []Scenario {
 			assert.Equal(t, 1, h.Kosync().PositionReportCount(t, owner, bookID), "the push only")
 		},
 	}, {
-		Name: "a newer manual entry stays the position after the link",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := seedBook(t, h, BookSeed{})
-			twoDays(t, h, owner, device)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.9), day(t, 25, 9)))
-
-			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID))
-
-			requirePosition(t, h, bookID, 0.9)
-			assert.Equal(t, 3, h.Kosync().PositionReportCount(t, owner, bookID))
-		},
-	}, {
 		Name: "another owner's stored visits of the digest make no report on link",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()

@@ -298,8 +298,8 @@ type Querier interface {
 	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
-	// The Reading position and the remembered page count load here, in the same
-	// query, so a Book costs no extra read for them.
+	// The Reading position loads here, in the same query, so a Book costs no
+	// extra read for it.
 	GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (GetMyBookDetailRow, error)
 	GetNormalizedCorpusArtifact(ctx context.Context, contentHash string) (NormalizedCorpusArtifact, error)
 	GetOpenStudyReport(ctx context.Context, arg GetOpenStudyReportParams) (StudyReport, error)
@@ -426,9 +426,6 @@ type Querier interface {
 	// Stores one Lookup. The same owner, digest, word and looked-up time is a
 	// duplicate and stores nothing, so zero rows affected means a duplicate.
 	InsertLookup(ctx context.Context, arg InsertLookupParams) (int64, error)
-	// Records a manual Position report for a Book still in the owner's Reading. A
-	// Book outside Reading inserts nothing.
-	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
 	// Page visits (ADR 0143, spec #2908): the statistics the KOReader plugin sends,
 	// keyed by Document digest. Every query is scoped to the owner.
 	// Stores one Page visit. The same owner, digest, page and start is a duplicate

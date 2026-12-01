@@ -21,7 +21,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		}
 		<p class="reading-add-books"><a href={ templ.SafeURL(myBookSearchURL(view.Book)) }>Back to Reading</a></p>
 		@BookDetailSummary(view.Book, csrf, view.Pushed)
-		@ReadingPositionSection(view.Book, csrf, view.PositionInput, view.Now)
+		@ReadingPositionSection(view.Book, csrf, view.Now)
 		@BookReadingTime(view.ReadingTime)
 		@BookLookups(view.Lookups)
 		@BookHighlights(view.Highlights)

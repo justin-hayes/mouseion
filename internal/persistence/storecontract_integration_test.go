@@ -96,10 +96,6 @@ func (h *postgresHarness) MarkBookPreviouslyRead(owner, bookID string) error {
 	return h.store.MarkBookPreviouslyRead(h.ctx, owner, bookID)
 }
 
-func (h *postgresHarness) RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error {
-	return h.store.RecordManualPosition(h.ctx, owner, bookID, entry, recordedAt)
-}
-
 func (h *postgresHarness) ResolveOrCreateBookForAcquisition(owner, sourceIdentifier, language, title string) (string, error) {
 	return h.store.ResolveOrCreateBookForAcquisition(h.ctx, owner, sourceIdentifier, language, title)
 }
