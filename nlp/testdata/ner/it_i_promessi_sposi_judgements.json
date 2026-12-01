@@ -222,7 +222,7 @@
       "sentence": 157,
       "text": "Dio",
       "label": "PER",
-      "correct": true,
+      "correct": false,
       "homograph": true
     },
     {
@@ -236,7 +236,7 @@
       "sentence": 177,
       "text": "Dio",
       "label": "PER",
-      "correct": true,
+      "correct": false,
       "homograph": true
     },
     {
@@ -278,7 +278,7 @@
       "sentence": 210,
       "text": "Dio",
       "label": "PER",
-      "correct": true,
+      "correct": false,
       "homograph": true
     },
     {

@@ -9,7 +9,7 @@ changes with this report.
 
 ## Provenance
 
-- Measured: 2026-12-01T15:30:47+00:00
+- Measured: 2026-12-01T15:34:37+00:00
 - Host: `dev01`
 - Platform: `Linux-6.12.111+deb13-cloud-amd64-x86_64-with-glibc2.41`
 - CPUs: 16
@@ -33,6 +33,9 @@ changes with this report.
 - Latency is the median of `perf_counter` timings around one pipeline
   call per sentence. Each timing re-runs tokenization and NER for that
   sentence; a whole-document call before the timings warms the model.
+- The sample measures precision only. Recall is not measured: an entity
+  the model misses does not appear. Repeated mentions of one name count
+  separately, so one frequent character can dominate the sample.
 - The sample is hand-judged entity by entity. `Correct` records whether
   the predicted span and label are right; `Homograph` records whether a
   predicted person span is also an ordinary word in the language.
@@ -57,9 +60,9 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 | --- | ---: |
 | Sentences | 278 |
 | Tokens | 5011 |
-| Load time | 2.31 s |
-| Peak RSS | 1342.3 MiB |
-| Median per-sentence latency | 13.1 ms |
+| Load time | 2.22 s |
+| Peak RSS | 1339.8 MiB |
+| Median per-sentence latency | 12.8 ms |
 | Entities found | 113 |
 | Entities judged | 113 |
 | Entities correct | 100 |
@@ -213,15 +216,15 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 | --- | ---: |
 | Sentences | 229 |
 | Tokens | 5227 |
-| Load time | 2.23 s |
-| Peak RSS | 1034.1 MiB |
-| Median per-sentence latency | 16.7 ms |
+| Load time | 2.07 s |
+| Peak RSS | 1022.6 MiB |
+| Median per-sentence latency | 18.6 ms |
 | Entities found | 51 |
 | Entities judged | 51 |
-| Entities correct | 46 |
-| Precision | 90.2% |
+| Entities correct | 43 |
+| Precision | 84.3% |
 | Person homographs found | 9 |
-| Person homographs correct | 9 |
+| Person homographs correct | 6 |
 | Predictions without a judgement | 0 |
 | Judgements not predicted | 0 |
 
@@ -229,7 +232,7 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 
 | Label | Predicted | Correct |
 | --- | ---: | ---: |
-| `PER` | 51 | 46 |
+| `PER` | 51 | 43 |
 
 ### Entities
 
@@ -266,15 +269,15 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 | 29 | 153 | `Perpetua` | `PER` | yes | yes |
 | 30 | 153 | `Abbondio` | `PER` | yes | no |
 | 31 | 156 | `Perpetua` | `PER` | yes | yes |
-| 32 | 157 | `Dio` | `PER` | yes | yes |
+| 32 | 157 | `Dio` | `PER` | no | yes |
 | 33 | 164 | `don Abbondio` | `PER` | yes | no |
-| 34 | 177 | `Dio` | `PER` | yes | yes |
+| 34 | 177 | `Dio` | `PER` | no | yes |
 | 35 | 190 | `Abbondio` | `PER` | yes | no |
 | 36 | 206 | `Condé` | `PER` | yes | no |
 | 37 | 206 | `Rocroi` | `PER` | no | no |
 | 38 | 207 | `Don Abbondio` | `PER` | yes | no |
 | 39 | 209 | `Renzo` | `PER` | yes | no |
-| 40 | 210 | `Dio` | `PER` | yes | yes |
+| 40 | 210 | `Dio` | `PER` | no | yes |
 | 41 | 213 | `Abbondio` | `PER` | yes | no |
 | 42 | 213 | `Perpetua` | `PER` | yes | yes |
 | 43 | 219 | `Renzo` | `PER` | yes | no |
@@ -289,7 +292,7 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 
 ### Recommendation
 
-**Adopt.** precision 90% on 51 judged entities clears the probe's floors.
+**Try the transformer variant.** precision 84% is below the probe's 85% floor.
 
 ## French (`fr`)
 
@@ -305,15 +308,15 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 | --- | ---: |
 | Sentences | 96 |
 | Tokens | 1814 |
-| Load time | 2.13 s |
-| Peak RSS | 880.2 MiB |
-| Median per-sentence latency | 14.1 ms |
+| Load time | 2.12 s |
+| Peak RSS | 879.7 MiB |
+| Median per-sentence latency | 16.1 ms |
 | Entities found | 49 |
 | Entities judged | 49 |
-| Entities correct | 41 |
-| Precision | 83.7% |
+| Entities correct | 40 |
+| Precision | 81.6% |
 | Person homographs found | 20 |
-| Person homographs correct | 20 |
+| Person homographs correct | 19 |
 | Predictions without a judgement | 0 |
 | Judgements not predicted | 0 |
 
@@ -321,7 +324,7 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 
 | Label | Predicted | Correct |
 | --- | ---: | ---: |
-| `PER` | 46 | 39 |
+| `PER` | 46 | 38 |
 | `LOC` | 3 | 2 |
 
 ### Entities
@@ -369,7 +372,7 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 | 39 | 67 | `Bulgares` | `PER` | no | no |
 | 40 | 74 | `Bulgares` | `PER` | no | no |
 | 41 | 80 | `Candide` | `PER` | yes | yes |
-| 42 | 85 | `Dieu` | `PER` | yes | yes |
+| 42 | 85 | `Dieu` | `PER` | no | yes |
 | 43 | 89 | `Candide` | `PER` | yes | yes |
 | 44 | 93 | `Bulgares` | `PER` | no | no |
 | 45 | 94 | `Candide` | `PER` | yes | yes |
@@ -380,4 +383,4 @@ This is the probe's own rule, not an ADR decision. A package is recommended to a
 
 ### Recommendation
 
-**Try the transformer variant.** precision 84% is below the probe's 85% floor.
+**Try the transformer variant.** precision 82% is below the probe's 85% floor.

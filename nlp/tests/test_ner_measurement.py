@@ -323,7 +323,9 @@ def test_measure_one_returns_none_on_skip_and_raises_on_failure(monkeypatch, cap
 def test_worker_measures_the_sample_in_this_process(tmp_path: Path, monkeypatch) -> None:
     language_sample = sample(tmp_path)
     monkeypatch.setattr(ner_measurement, "SAMPLES", {"fr": language_sample})
-    monkeypatch.setattr(ner_measurement, "build_pipeline", lambda language, model_dir: object())
+    monkeypatch.setattr(
+        ner_measurement, "build_pipeline", lambda language, model_dir, package: object()
+    )
     monkeypatch.setattr(
         ner_measurement,
         "measure_pipeline",
@@ -348,7 +350,7 @@ def test_worker_measures_the_sample_in_this_process(tmp_path: Path, monkeypatch)
 
 
 def test_worker_prints_skip_when_the_model_cannot_load(monkeypatch, capsys) -> None:
-    def unavailable(language: str, model_dir: Path) -> object:
+    def unavailable(language: str, model_dir: Path, package: str) -> object:
         raise RuntimeError("model not downloaded")
 
     monkeypatch.setattr(ner_measurement, "build_pipeline", unavailable)
@@ -389,3 +391,19 @@ def test_committed_judgements_match_their_sample(language: str) -> None:
 
     assert judgements
     assert len({judgement.key for judgement in judgements}) == len(judgements)
+
+
+def test_run_skips_and_writes_nothing_when_a_download_fails(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    def failed(model_dir: Path) -> None:
+        raise RuntimeError("network unavailable")
+
+    monkeypatch.setattr(ner_measurement, "download_models", failed)
+    output = tmp_path / "report.md"
+
+    status = run(tmp_path / "models", output, samples={"fr": sample(tmp_path)}, download=True)
+
+    assert status == EXIT_SKIPPED
+    assert not output.exists()
+    assert "SKIP" in capsys.readouterr().err

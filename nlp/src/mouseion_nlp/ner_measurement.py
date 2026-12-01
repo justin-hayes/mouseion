@@ -358,6 +358,9 @@ def render_report(results: Sequence[LanguageResult], provenance: ReportProvenanc
         "- Latency is the median of `perf_counter` timings around one pipeline",
         "  call per sentence. Each timing re-runs tokenization and NER for that",
         "  sentence; a whole-document call before the timings warms the model.",
+        "- The sample measures precision only. Recall is not measured: an entity",
+        "  the model misses does not appear. Repeated mentions of one name count",
+        "  separately, so one frequent character can dominate the sample.",
         "- The sample is hand-judged entity by entity. `Correct` records whether",
         "  the predicted span and label are right; `Homograph` records whether a",
         "  predicted person span is also an ordinary word in the language.",
@@ -510,22 +513,22 @@ def _gib(value: int) -> str:
     return f"{value / (1024**3):.1f}"
 
 
-def build_pipeline(language: str, model_dir: Path) -> Any:
-    """Construct the tokenize+ner pipeline with the pinned download disabled."""
+def build_pipeline(language: str, model_dir: Path, package: str) -> Any:
+    """Construct the tokenize+ner pipeline with the named NER package."""
     import stanza
 
     return stanza.Pipeline(
         lang=language,
         model_dir=str(model_dir),
         processors="tokenize,ner",
-        package="default",
+        package={"ner": package},
         download_method=stanza.DownloadMethod.NONE,
         verbose=False,
     )
 
 
 def download_models(model_dir: Path) -> None:
-    """Download the three pinned NER packages into ``model_dir``."""
+    """Download each language's named NER package into ``model_dir``."""
     import stanza
 
     for language in LANGUAGES:
@@ -533,7 +536,7 @@ def download_models(model_dir: Path) -> None:
             language,
             model_dir=str(model_dir),
             processors="tokenize,ner",
-            package="default",
+            package={"ner": SAMPLES[language].package},
             resources_url=STANZA_RESOURCES_URL,
             model_url=stanza_model_url(language),
             verbose=False,
@@ -558,13 +561,13 @@ def _total_memory_bytes() -> int:
 
 
 def _worker(language: str, model_dir: Path) -> WorkerMeasurement:
+    sample = SAMPLES[language]
     start = perf_counter()
     try:
-        pipeline = build_pipeline(language, model_dir)
+        pipeline = build_pipeline(language, model_dir, sample.package)
     except Exception as error:
         raise SystemExit(_skip(f"{language} Stanza model unavailable: {error}")) from error
     load_seconds = perf_counter() - start
-    sample = SAMPLES[language]
     text = sample.sample_path.read_text(encoding="utf-8")
     measurement = measure_pipeline(text, pipeline)
     peak_rss_bytes = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
@@ -626,7 +629,10 @@ def run(
 ) -> int:
     """Measure every language and write the report only when all succeed."""
     if download:
-        download_models(model_dir)
+        try:
+            download_models(model_dir)
+        except Exception as error:  # noqa: BLE001 - a failed download is unavailable
+            return _skip(f"model download failed: {error}")
     results: list[LanguageResult] = []
     for language, sample in samples.items():
         measurement = _measure_one(language, model_dir)

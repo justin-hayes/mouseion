@@ -285,7 +285,7 @@
       "sentence": 85,
       "text": "Dieu",
       "label": "PER",
-      "correct": true,
+      "correct": false,
       "homograph": true
     },
     {
