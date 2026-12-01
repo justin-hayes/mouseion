@@ -441,11 +441,7 @@ class Producer:
 
     def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:
         words = []
-        multiword_sources: list[tuple[Any, list[int]]] = []
         for token in sentence.tokens:
-            emitted_in_token: list[int] = []
-            if len(token.words) > 1:
-                multiword_sources.append((token, emitted_in_token))
             for word in token.words:
                 start: int | None = getattr(word, "start_char", None)
                 end: int | None = getattr(word, "end_char", None)
@@ -462,7 +458,6 @@ class Producer:
                         extra={"raw_lemma": lemma},
                     )
                     continue
-                emitted_in_token.append(len(words))
                 words.append((word, token, start, end, surface, lemma, primary_lemma))
 
         word_ordinals = {
@@ -498,20 +493,7 @@ class Producer:
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
 
-        multiword_tokens = [
-            normalized_corpus_pb2.MultiwordToken(
-                first_word_ordinal=min(emitted),
-                last_word_ordinal=max(emitted),
-                written_form=token.text,
-                location=self._location(
-                    source,
-                    getattr(token, "start_char", 0),
-                    getattr(token, "end_char", getattr(token, "start_char", 0) + len(token.text)),
-                ),
-            )
-            for token, emitted in multiword_sources
-            if emitted
-        ]
+        multiword_tokens = self._multiword_tokens(source, sentence, words)
 
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
@@ -520,6 +502,43 @@ class Producer:
             tokens=tokens,
             location=self._location(source, start, end),
             multiword_tokens=multiword_tokens,
+        )
+
+    def _multiword_tokens(
+        self, source: SourceDocument, sentence: Any, words: list[Any]
+    ) -> list[Any]:
+        """Map the sentence's tokens that expanded to more than one word.
+
+        A token none of whose words were emitted is skipped, so no range dangles.
+        """
+        emitted: dict[int, list[int]] = {}
+        for ordinal, (_word, token, *_rest) in enumerate(words):
+            emitted.setdefault(id(token), []).append(ordinal)
+        return [
+            self._multiword_token(source, token, emitted[id(token)], words)
+            for token in sentence.tokens
+            if len(token.words) > 1 and id(token) in emitted and bool(getattr(token, "text", None))
+        ]
+
+    def _multiword_token(
+        self, source: SourceDocument, token: Any, emitted: list[int], words: list[Any]
+    ) -> Any:
+        """Map a Stanza token that expanded to several words.
+
+        The range covers the emitted words only; the span is the token's own,
+        falling back to the span its first emitted word took.
+        """
+        start = getattr(token, "start_char", None)
+        end = getattr(token, "end_char", None)
+        if start is None:
+            start = words[min(emitted)][2]
+        if end is None:
+            end = words[max(emitted)][3]
+        return normalized_corpus_pb2.MultiwordToken(
+            first_word_ordinal=min(emitted),
+            last_word_ordinal=max(emitted),
+            written_form=token.text,
+            location=self._location(source, start, end),
         )
 
     def normalization_identity(self, language: str) -> tuple[str, str]:

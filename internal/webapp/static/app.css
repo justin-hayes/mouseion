@@ -3878,6 +3878,17 @@
     vertical-align: top;
     text-align: center;
   }
+  body.corpus-shell .sentence-study-multiword {
+    display: inline-block;
+    max-width: 100%;
+    padding-inline: 0.08em;
+    vertical-align: top;
+    text-align: center;
+  }
+  body.corpus-shell .sentence-study-multiword-words {
+    display: block;
+    font-size: var(--mouseion-font-size-metadata);
+  }
   body.corpus-shell .sentence-study-word {
     display: block;
     font-weight: 600;
