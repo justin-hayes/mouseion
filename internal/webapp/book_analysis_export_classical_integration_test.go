@@ -114,6 +114,14 @@ func TestNativeAGDTExportWritesTheEllipsisGraphInDEPS(t *testing.T) {
 			{"2", "λέγει", "1", "PRED", "_"},
 		}, rowsOf(document.Sentences[1]))
 	})
+	t.Run("an imported run writes no Named entities", func(t *testing.T) {
+		for _, sentence := range document.Sentences {
+			for _, word := range sentence.Words() {
+				_, marked := word.Misc["NE"]
+				require.False(t, marked, "an imported analysis has no entities")
+			}
+		}
+	})
 }
 
 func TestImportedExportCarriesHeadwordsAndLexicalDiscriminators(t *testing.T) {

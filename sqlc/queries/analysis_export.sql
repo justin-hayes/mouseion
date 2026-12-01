@@ -16,3 +16,13 @@ JOIN analysis_runs r ON r.owner_id = cai.owner_id AND r.id = cai.analysis_run_id
 JOIN corpora c ON c.owner_id = cai.owner_id AND c.id = cai.corpus_id
 LEFT JOIN normalized_corpus_artifacts a ON a.content_hash = c.artifact_hash
 WHERE cai.owner_id = sqlc.arg('owner') AND cai.book_id = sqlc.arg('book');
+
+-- name: ListAnalysisExportNamedEntities :many
+-- Every Named entity of a run, in sentence and word order.
+SELECT sentence_ordinal,
+       first_word_ordinal,
+       last_word_ordinal,
+       type
+  FROM corpus_named_entities
+ WHERE owner_id = sqlc.arg('owner') AND analysis_run_id = sqlc.arg('analysis_run')
+ ORDER BY sentence_ordinal, first_word_ordinal;

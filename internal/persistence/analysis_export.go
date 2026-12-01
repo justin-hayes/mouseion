@@ -54,9 +54,14 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	if err != nil {
 		return fmt.Errorf("read published analysis header: %w", err)
 	}
-	// The unprinted nodes are read before the token cursor opens: a second
-	// query while the cursor holds its connection could exhaust the pool.
+	// The unprinted nodes and Named entities are read before the token cursor
+	// opens: a second query while the cursor holds its connection could exhaust
+	// the pool.
 	nodes, err := s.exportUnprintedNodes(ctx, owner, header.AnalysisRunID)
+	if err != nil {
+		return err
+	}
+	entities, err := s.exportNamedEntities(ctx, owner, header.AnalysisRunID)
 	if err != nil {
 		return err
 	}
@@ -73,7 +78,7 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	}); err != nil {
 		return err
 	}
-	group := sentenceGroup{nodes: nodes}
+	group := sentenceGroup{nodes: nodes, entities: entities}
 	for rows.Next() {
 		sentence, token, multiwordToken, hasMultiwordToken, err := scanExportRow(rows)
 		if err != nil {
@@ -142,6 +147,23 @@ func (s *PostgresStore) exportUnprintedNodes(ctx context.Context, owner, runID s
 	return nodes, nil
 }
 
+// exportNamedEntities reads the run's Named entities by sentence ordinal, each
+// sentence's spans in word order. Only the languages with an NER model have
+// any.
+func (s *PostgresStore) exportNamedEntities(ctx context.Context, owner, runID string) (map[int64][]domain.AnalysisExportNamedEntity, error) {
+	rows, err := sqlcgen.New(s.pool).ListAnalysisExportNamedEntities(ctx, sqlcgen.ListAnalysisExportNamedEntitiesParams{Owner: owner, AnalysisRun: runID})
+	if err != nil {
+		return nil, fmt.Errorf("read named entities: %w", err)
+	}
+	entities := map[int64][]domain.AnalysisExportNamedEntity{}
+	for _, row := range rows {
+		entities[row.SentenceOrdinal] = append(entities[row.SentenceOrdinal], domain.AnalysisExportNamedEntity{
+			FirstWord: row.FirstWordOrdinal, LastWord: row.LastWordOrdinal, Type: row.Type,
+		})
+	}
+	return entities, nil
+}
+
 // sourceIDBefore orders source IDs numerically, so 10 follows 9; an ID that is
 // not a number follows every number.
 func sourceIDBefore(a, b string) bool {
@@ -161,10 +183,11 @@ func sourceIDBefore(a, b string) bool {
 // sentenceGroup collects the token rows of one sentence and hands the finished
 // sentence to the sink when the next one starts.
 type sentenceGroup struct {
-	current domain.AnalysisExportSentence
-	open    bool
-	written int
-	nodes   map[int64][]domain.AnalysisExportNode
+	current  domain.AnalysisExportSentence
+	open     bool
+	written  int
+	nodes    map[int64][]domain.AnalysisExportNode
+	entities map[int64][]domain.AnalysisExportNamedEntity
 }
 
 func (g *sentenceGroup) add(sentence domain.AnalysisExportSentence, token domain.AnalysisExportToken, multiwordToken domain.AnalysisExportMultiwordToken, hasMultiwordToken bool, sink domain.AnalysisExportSink) error {
@@ -174,6 +197,7 @@ func (g *sentenceGroup) add(sentence domain.AnalysisExportSentence, token domain
 		}
 		g.current, g.open = sentence, true
 		g.current.UnprintedNodes = g.nodes[sentence.Ordinal]
+		g.current.NamedEntities = g.entities[sentence.Ordinal]
 	}
 	if hasMultiwordToken {
 		g.current.MultiwordTokens = append(g.current.MultiwordTokens, multiwordToken)
