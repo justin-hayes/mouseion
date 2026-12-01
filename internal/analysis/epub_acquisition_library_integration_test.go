@@ -461,3 +461,19 @@ func TestABookRemovedFromReadingWithAPendingLibraryFileIsNotPrepared(t *testing.
 
 	assert.Equal(t, map[string]string{"pending": h.digest}, h.libraryFileRows(t))
 }
+
+func TestPushingABookWithAnEntryFailureClearsItAndPreparesIt(t *testing.T) {
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	require.NoError(t, h.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
+		OwnerID: h.owner.ID, BookID: h.bookID,
+		Stage: domain.BookPreparationStageEntry, Code: domain.BookPreparationCodeCatalogEntryMissing,
+	}))
+
+	require.NoError(t, h.work(h.worker()))
+
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	assert.Nil(t, detail.EPUBAcquisition, "the push clears the entry failure")
+	assert.NotNil(t, detail.Acquired, "the pushed file is prepared")
+}
