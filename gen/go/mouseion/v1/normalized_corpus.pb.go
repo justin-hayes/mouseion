@@ -700,7 +700,6 @@ type Token struct {
 	// canonical_lemma is derived using NormalizedCorpus.normalization_profile.
 	CanonicalLemma string            `protobuf:"bytes,4,opt,name=canonical_lemma,json=canonicalLemma,proto3" json:"canonical_lemma,omitempty"`
 	Morphology     map[string]string `protobuf:"bytes,5,rep,name=morphology,proto3" json:"morphology,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	NamedEntity    *string           `protobuf:"bytes,6,opt,name=named_entity,json=namedEntity,proto3,oneof" json:"named_entity,omitempty"`
 	Location       *SourceLocation   `protobuf:"bytes,7,opt,name=location,proto3" json:"location,omitempty"`
 	// dependency is the token's relation, read according to the run's syntax
 	// state: Universal Dependencies for a ud run, the source's own relation for a
@@ -782,13 +781,6 @@ func (x *Token) GetMorphology() map[string]string {
 		return x.Morphology
 	}
 	return nil
-}
-
-func (x *Token) GetNamedEntity() string {
-	if x != nil && x.NamedEntity != nil {
-		return *x.NamedEntity
-	}
-	return ""
 }
 
 func (x *Token) GetLocation() *SourceLocation {
@@ -1152,7 +1144,7 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"dependency\x121\n" +
 	"\x12head_token_ordinal\x18\x03 \x01(\rH\x00R\x10headTokenOrdinal\x88\x01\x01\x12.\n" +
 	"\x13head_unprinted_node\x18\x04 \x01(\tR\x11headUnprintedNodeB\x15\n" +
-	"\x13_head_token_ordinal\"\xf1\x03\n" +
+	"\x13_head_token_ordinal\"\xcc\x03\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x1b\n" +
 	"\traw_lemma\x18\x02 \x01(\tR\brawLemma\x12\x10\n" +
@@ -1160,8 +1152,7 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"\x0fcanonical_lemma\x18\x04 \x01(\tR\x0ecanonicalLemma\x12B\n" +
 	"\n" +
 	"morphology\x18\x05 \x03(\v2\".mouseion.v1.Token.MorphologyEntryR\n" +
-	"morphology\x12&\n" +
-	"\fnamed_entity\x18\x06 \x01(\tH\x00R\vnamedEntity\x88\x01\x01\x127\n" +
+	"morphology\x127\n" +
 	"\blocation\x18\a \x01(\v2\x1b.mouseion.v1.SourceLocationR\blocation\x12\x1e\n" +
 	"\n" +
 	"dependency\x18\b \x01(\tR\n" +
@@ -1173,8 +1164,7 @@ const file_mouseion_v1_normalized_corpus_proto_rawDesc = "" +
 	"native_tag\x18\v \x01(\tR\tnativeTag\x1a=\n" +
 	"\x0fMorphologyEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +
-	"\r_named_entity\"c\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x06\x10\aR\fnamed_entity\"c\n" +
 	"\x0eSourceDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x11source_identifier\x18\x02 \x01(\tR\x10sourceIdentifier\x12\x14\n" +
@@ -1262,7 +1252,6 @@ func file_mouseion_v1_normalized_corpus_proto_init() {
 		return
 	}
 	file_mouseion_v1_normalized_corpus_proto_msgTypes[8].OneofWrappers = []any{}
-	file_mouseion_v1_normalized_corpus_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

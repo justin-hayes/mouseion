@@ -374,7 +374,6 @@ type CorpusToken struct {
 	CanonicalLemma       string
 	Upos                 string
 	Morphology           []byte
-	NamedEntity          pgtype.Text
 	StartOffset          int64
 	EndOffset            int64
 	Dependency           string
