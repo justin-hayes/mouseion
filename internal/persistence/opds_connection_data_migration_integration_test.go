@@ -16,12 +16,12 @@ import (
 )
 
 const (
-	opdsDataMigration     = 108
-	opdsDataMigrationFile = "000108_delete_opds_connection_data.up.sql"
+	opdsDataMigration     = 109
+	opdsDataMigrationFile = "000109_delete_opds_connection_data.up.sql"
 )
 
 // TestDeleteOPDSConnectionDataMigration seeds connection data around Books of
-// every kind, runs migration 108 and proves what it deletes, what it converts,
+// every kind, runs migration 109 and proves what it deletes, what it converts,
 // what it keeps, that a push still reaches the converted Book, and that a rerun
 // changes nothing.
 func TestDeleteOPDSConnectionDataMigration(t *testing.T) {

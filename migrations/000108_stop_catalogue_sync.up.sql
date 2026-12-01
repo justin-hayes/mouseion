@@ -22,7 +22,7 @@
 -- the file fails (for example the final check raising because a job was
 -- enqueued during the run) and refuses to start until it is cleared. The
 -- operator reads the error in the server log, stops any process still
--- enqueuing either kind, forces the version back to 106 (migrate force 106),
+-- enqueuing either kind, forces the version back to 107 (migrate force 107),
 -- and restarts so this migration runs again; the rerun is safe because it only
 -- matches rows that still need removing.
 --
@@ -42,7 +42,7 @@ BEGIN
         WHERE kind IN ('catalogue_sync', 'catalog_entry_cover')
           AND state IN ('available', 'pending', 'running', 'retryable', 'scheduled');
         IF remaining <> 0 THEN
-            RAISE EXCEPTION 'migration 107: % live catalog sync or entry cover jobs remain', remaining;
+            RAISE EXCEPTION 'migration 108: % live catalog sync or entry cover jobs remain', remaining;
         END IF;
     END IF;
 END

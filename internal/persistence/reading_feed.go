@@ -10,11 +10,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// ListToReadFeedBooks returns one page of the owner's To Read Books that have a
-// current Library file: each Current reading first, ordered by language, then
-// the rest in Reading's title order. Classical Books are not listed.
-func (s *PostgresStore) ListToReadFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error) {
-	rows, err := s.queries().ListToReadFeedBooks(ctx, sqlcgen.ListToReadFeedBooksParams{
+// ListReadingFeedBooks returns one page of the owner's Reading feed: every Book
+// in Reading with a current Library file that is To Read, a Current reading or
+// Read, across study languages, newest join first. Classical Books are not
+// listed.
+func (s *PostgresStore) ListReadingFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error) {
+	rows, err := s.queries().ListReadingFeedBooks(ctx, sqlcgen.ListReadingFeedBooksParams{
 		Owner: owner, Offset: int32(offset), Limit: int32(limit), //nolint:gosec // bounded page window
 	})
 	if err != nil {
@@ -24,27 +25,7 @@ func (s *PostgresStore) ListToReadFeedBooks(ctx context.Context, owner string, o
 	for _, row := range rows {
 		books = append(books, domain.ReadingFeedBook{
 			ID: row.BookID, Title: row.Title, Author: row.Author, Language: row.LanguageTag,
-			UpdatedAt: row.ReceivedAt, Size: row.SizeBytes, HasCover: row.HasCover,
-		})
-	}
-	return books, nil
-}
-
-// ListReadFeedBooks returns one page of the owner's Read Books that have a
-// current Library file, in Reading's title order. Current readings, To Read
-// Books and Classical Books are not listed.
-func (s *PostgresStore) ListReadFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error) {
-	rows, err := s.queries().ListReadFeedBooks(ctx, sqlcgen.ListReadFeedBooksParams{
-		Owner: owner, Offset: int32(offset), Limit: int32(limit), //nolint:gosec // bounded page window
-	})
-	if err != nil {
-		return nil, err
-	}
-	books := make([]domain.ReadingFeedBook, 0, len(rows))
-	for _, row := range rows {
-		books = append(books, domain.ReadingFeedBook{
-			ID: row.BookID, Title: row.Title, Author: row.Author, Language: row.LanguageTag,
-			UpdatedAt: row.ReceivedAt, Size: row.SizeBytes, HasCover: row.HasCover,
+			UpdatedAt: row.JoinedAt, Status: row.Status, Size: row.SizeBytes, HasCover: row.HasCover,
 		})
 	}
 	return books, nil
