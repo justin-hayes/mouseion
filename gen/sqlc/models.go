@@ -54,6 +54,7 @@ type AnalysisRun struct {
 	SyntaxState       string
 	FailureCode       pgtype.Text
 	NativeTagScheme   pgtype.Text
+	NamedEntityLabels []string
 }
 
 type AnalysisRunAttempt struct {
@@ -340,6 +341,16 @@ type CorpusMultiwordToken struct {
 	EndOffset        int64
 }
 
+type CorpusNamedEntity struct {
+	OwnerID          string
+	AnalysisRunID    string
+	CorpusID         string
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	Type             string
+}
+
 type CorpusSentence struct {
 	OwnerID         string
 	AnalysisRunID   string
@@ -364,7 +375,6 @@ type CorpusToken struct {
 	CanonicalLemma       string
 	Upos                 string
 	Morphology           []byte
-	NamedEntity          pgtype.Text
 	StartOffset          int64
 	EndOffset            int64
 	Dependency           string

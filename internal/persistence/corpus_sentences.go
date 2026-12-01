@@ -38,6 +38,9 @@ func listCorpusSentences(ctx context.Context, q sqlcgen.DBTX, owner, corpusID st
 	if err := attachMultiwordTokens(ctx, q, owner, corpusID, ordinals, result); err != nil {
 		return nil, err
 	}
+	if err := attachNamedEntities(ctx, q, owner, corpusID, ordinals, result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -64,6 +67,43 @@ func attachMultiwordTokens(ctx context.Context, q sqlcgen.DBTX, owner, corpusID 
 		result[row.SentenceOrdinal] = sentence
 	}
 	return nil
+}
+
+// attachNamedEntities reads the Named entities of the loaded sentences, so
+// representative sentence selection can reject a target inside one. A sentence
+// from before entities were stored has none.
+func attachNamedEntities(ctx context.Context, q sqlcgen.DBTX, owner, corpusID string, ordinals []int64, result map[int64]analyzer.Sentence) error {
+	rows, err := sqlcgen.New(q).ListCorpusNamedEntities(ctx, sqlcgen.ListCorpusNamedEntitiesParams{
+		Owner: owner, Corpus: corpusID, SentenceOrdinals: ordinals,
+	})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		sentence, ok := result[row.SentenceOrdinal]
+		if !ok {
+			continue
+		}
+		entity, err := namedEntityFromRow(row)
+		if err != nil {
+			return err
+		}
+		sentence.Entities = append(sentence.Entities, entity)
+		result[row.SentenceOrdinal] = sentence
+	}
+	return nil
+}
+
+func namedEntityFromRow(row sqlcgen.ListCorpusNamedEntitiesRow) (analyzer.NamedEntity, error) {
+	first, err := checked.Uint32FromInt64(row.FirstWordOrdinal)
+	if err != nil {
+		return analyzer.NamedEntity{}, fmt.Errorf("decode first word ordinal for sentence %d named entity: %w", row.SentenceOrdinal, err)
+	}
+	last, err := checked.Uint32FromInt64(row.LastWordOrdinal)
+	if err != nil {
+		return analyzer.NamedEntity{}, fmt.Errorf("decode last word ordinal for sentence %d named entity: %w", row.SentenceOrdinal, err)
+	}
+	return analyzer.NamedEntity{FirstWord: first, LastWord: last, Type: row.Type}, nil
 }
 
 func multiwordTokenFromRow(row sqlcgen.ListCorpusMultiwordTokensRow) (analyzer.MultiwordToken, error) {

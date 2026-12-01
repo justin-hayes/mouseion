@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -1432,18 +1433,29 @@ type snapshotChunkMerge struct {
 
 // merge folds one analyzed chunk into the merged result. chunkIndex is the
 // chunk's index within its document, so only the first chunk contributes source
-// documents.
+// documents. Every chunk reports the whole model label set, so the merge
+// dedupes and sorts what the chunks supply.
 func (m *snapshotChunkMerge) merge(chunkIndex int, chunk analyzer.Result) {
 	if m.completed == 0 {
 		m.result = chunk
 		m.result.Sentences = nil
 		m.result.SourceDocuments = nil
+	} else {
+		m.result.Analysis.NamedEntityLabels = mergedNamedEntityLabels(m.result.Analysis.NamedEntityLabels, chunk.Analysis.NamedEntityLabels)
 	}
 	m.result.Sentences = append(m.result.Sentences, chunk.Sentences...)
 	if chunkIndex == 0 {
 		m.result.SourceDocuments = append(m.result.SourceDocuments, chunk.SourceDocuments...)
 	}
 	m.completed++
+}
+
+// mergedNamedEntityLabels unions two sorted-deduplicated label sets, keeping the
+// result sorted and free of duplicates.
+func mergedNamedEntityLabels(current, incoming []string) []string {
+	merged := append(append([]string(nil), current...), incoming...)
+	slices.Sort(merged)
+	return slices.Compact(merged)
 }
 
 // progress reports the analysis progress once the latest chunk completed.
@@ -1565,7 +1577,7 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 	if err := persistNormalizedCorpus(ctx, tx, a.OwnerID, analyzed.result.Language, a.RunID, corpusID, analyzed.result); err != nil {
 		return false, err
 	}
-	if err := completeSnapshotRun(ctx, tx, a, plan, analyzed.result.NativeTagScheme, corpusID); err != nil {
+	if err := completeSnapshotRun(ctx, tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1611,7 +1623,10 @@ func insertCompletedCorpus(ctx context.Context, tx pgx.Tx, a JobArgs, analyzed s
 
 // completeSnapshotRun records the completion history, completes the run and job,
 // and takes the source Book lock before the caller commits.
-func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme, corpusID string) error {
+func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
+	labels := append([]string{}, namedEntityLabels...)
+	slices.Sort(labels)
+	labels = slices.Compact(labels)
 	details, err := analysisHistoryDetails(a, plan.decision, plan.totalUnits, plan.selectedUnits)
 	if err != nil {
 		return err
@@ -1619,7 +1634,7 @@ func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapsho
 	if _, err = tx.Exec(ctx, `INSERT INTO processing_history(owner_id,corpus_id,operation,status,details,completed_at) VALUES($1,$2,'analysis','complete',$3,now())`, a.OwnerID, corpusID, details); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now(),native_tag_scheme=$4 WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID, nullText(nativeTagScheme)); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now(),native_tag_scheme=$4,named_entity_labels=$5 WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID, nullText(nativeTagScheme), labels); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE analysis_jobs SET corpus_id=$3::uuid,progress=100,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID, corpusID); err != nil {
@@ -1816,6 +1831,9 @@ const (
 	// multiwordTokenInsertBatchSize keeps one Multiword token INSERT (9
 	// parameters a row) under the protocol limit.
 	multiwordTokenInsertBatchSize = 65535 / 9 / 2
+	// namedEntityInsertBatchSize keeps one Named entity INSERT (7 parameters a
+	// row) under the protocol limit.
+	namedEntityInsertBatchSize = 65535 / 7 / 2
 )
 
 // persistNormalizedCorpus writes the normalized sentences and then the tokens
@@ -1835,6 +1853,9 @@ func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, 
 	if err := insertCorpusMultiwordTokens(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
 		return err
 	}
+	if err := insertCorpusNamedEntities(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
+		return err
+	}
 	return refreshCorpusStatistics(ctx, tx)
 }
 
@@ -1845,7 +1866,7 @@ func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, 
 // tens of minutes instead of well under a second. ANALYZE samples the caller's
 // uncommitted rows, so running it inside the writing transaction is enough.
 func refreshCorpusStatistics(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens`); err != nil {
+	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities`); err != nil {
 		return fmt.Errorf("refresh corpus planner statistics: %w", err)
 	}
 	return nil

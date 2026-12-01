@@ -631,3 +631,101 @@ func TestOccurrenceEligibleKeepsModernGreekFunctionWords(t *testing.T) {
 	assert.False(t, OccurrenceEligible(cfg, "la", "non", "ADV", "advmod"))
 	assert.True(t, OccurrenceEligible(cfg, "de", "non", "ADV", "advmod"))
 }
+
+// TestPersonEntityWordsLeaveVocabularyAndOtherEntityWordsStay covers ADR 0148
+// decision 5: a person name is not vocabulary evidence whatever its part of
+// speech, while place, organisation and other names stay.
+func TestPersonEntityWordsLeaveVocabularyAndOtherEntityWordsStay(t *testing.T) {
+	corpus := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{
+		Text: "Rosa besucht den Palazzo Madama.",
+		Tokens: []analyzer.Token{
+			tok("Rosa", "rosa", "NOUN"),
+			tok("besucht", "besuchen", "VERB"),
+			tok("den", "der", "DET"),
+			tok("Palazzo", "palazzo", "NOUN"),
+			tok("Madama", "madama", "NOUN"),
+		},
+		Entities: []analyzer.NamedEntity{
+			{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			{FirstWord: 3, LastWord: 4, Type: analyzer.NamedEntityPlace},
+		},
+	}}}
+	cfg := DefaultConfig("corpus")
+
+	t.Run("a person entity leaves its word out and other entities keep theirs", func(t *testing.T) {
+		got, err := Project(corpus, cfg, nil)
+		require.NoError(t, err)
+		lemmas := make([]string, 0, len(got))
+		for _, candidate := range got {
+			lemmas = append(lemmas, candidate.Identity.CanonicalLemma)
+		}
+		require.Equal(t, []string{"besuchen", "madama", "palazzo"}, lemmas)
+	})
+
+	t.Run("a person entity excludes a word of any part of speech", func(t *testing.T) {
+		corpus := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{
+			Text:   "Goethe schrieb.",
+			Tokens: []analyzer.Token{tok("Goethe", "goethe", "VERB"), tok("schrieb", "schreiben", "VERB")},
+			Entities: []analyzer.NamedEntity{
+				{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			},
+		}}}
+
+		got, err := Project(corpus, cfg, nil)
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.Equal(t, "schreiben", got[0].Identity.CanonicalLemma)
+	})
+
+	t.Run("a Lemma correction restores a word inside a person entity", func(t *testing.T) {
+		corpus := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{
+			Text:   "Rosa schrieb.",
+			Tokens: []analyzer.Token{{Surface: "Rosa", CanonicalLemma: "rosa", UPOS: "NOUN", Location: analyzer.SourceLocation{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}}, tok("schrieb", "schreiben", "VERB")},
+			Entities: []analyzer.NamedEntity{
+				{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			},
+		}}}
+
+		got, err := Project(corpus, cfg, []OccurrenceDecision{
+			{Occurrence: OccurrenceIdentity{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}, Lemma: "rose"},
+		})
+		require.NoError(t, err)
+		require.Len(t, got, 2)
+		assert.Equal(t, "rose", got[0].Identity.CanonicalLemma, "the correction is the learner saying it is a word")
+		assert.Equal(t, "schreiben", got[1].Identity.CanonicalLemma)
+	})
+
+	t.Run("an exclusion inside a person entity keeps the word out", func(t *testing.T) {
+		corpus := analyzer.Result{Language: "de", Sentences: []analyzer.Sentence{{
+			Text:   "Rosa schrieb.",
+			Tokens: []analyzer.Token{{Surface: "Rosa", CanonicalLemma: "rosa", UPOS: "NOUN", Location: analyzer.SourceLocation{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}}, tok("schrieb", "schreiben", "VERB")},
+			Entities: []analyzer.NamedEntity{
+				{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+			},
+		}}}
+
+		got, err := Project(corpus, cfg, []OccurrenceDecision{
+			{Occurrence: OccurrenceIdentity{SourceDocumentID: "book", StartOffset: 0, EndOffset: 4}, Excluded: true},
+		})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.Equal(t, "schreiben", got[0].Identity.CanonicalLemma)
+	})
+}
+
+// TestRunWithoutEntitiesKeepsThePropnExclusion holds the fallback ADR 0148
+// requires: a language with no NER (Modern Greek) keeps excluding PROPN.
+func TestRunWithoutEntitiesKeepsThePropnExclusion(t *testing.T) {
+	corpus := analyzer.Result{Language: "el", Sentences: []analyzer.Sentence{{
+		Text: "Η Αθήνα είναι πόλη.",
+		Tokens: []analyzer.Token{
+			tok("Αθήνα", "αθήνα", "PROPN"),
+			tok("πόλη", "πόλη", "NOUN"),
+		},
+	}}}
+
+	got, err := Project(corpus, DefaultConfig("corpus"), nil)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "πόλη", got[0].Identity.CanonicalLemma)
+}

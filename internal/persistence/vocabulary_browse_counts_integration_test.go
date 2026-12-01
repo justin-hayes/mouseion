@@ -202,6 +202,81 @@ func TestVocabularyBrowseCountsTrackReadyOccurrenceDecisionsAtomically(t *testin
 	assert.Empty(t, pending.Rows, "an unready projection never leaks a stale or partial count")
 }
 
+// A targeted decision delta must judge Named-entity spans by each token's
+// stored ordinal, not by its position in the narrowed result: a correction on a
+// word after a person name must count exactly as the full rebuild counts it.
+func TestVocabularyBrowseCountDecisionDeltaMatchesTheFullRebuildAroundANamedEntity(t *testing.T) {
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "browse-entity-delta-owner", false)
+	require.NoError(t, err)
+	const text = "Rosa sah das Haus."
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse entity delta", "browse-entity-delta", false, []domain.ExtractedUnit{
+		concordanceUnit(0, "browse-entity-delta", text, 0, uint64(len(text))),
+	})
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
+		UnitID: "epub-unit-v1:0:browse-entity-delta", Ordinal: 0, Text: text, Start: 0, End: int64(len(text)),
+		Tokens: []concordanceToken{
+			{Surface: "Rosa", Lemma: "rosa", Upos: "NOUN", Start: 0, End: 4},
+			{Surface: "sah", Lemma: "sehen", Upos: "VERB", Start: 5, End: 8},
+			{Surface: "das", Lemma: "der", Upos: "DET", Start: 9, End: 12},
+			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 13, End: 17},
+		},
+	}})
+	var runID, corpusID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text,corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&runID, &corpusID))
+	_, err = store.Pool().Exec(ctx, `INSERT INTO corpus_named_entities(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,type)
+		SELECT owner_id,analysis_run_id,corpus_id,0,0,0,'person' FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=0`, owner.ID, corpusID)
+	require.NoError(t, err)
+	tx, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, BuildVocabularyBrowseCountsTx(ctx, tx, owner.ID, book.ID, source.ID, runID, corpusID, "de"))
+	require.NoError(t, tx.Commit(ctx))
+	require.Equal(t, map[string]int64{"sehen/VERB": 1, "haus/NOUN": 1}, browseCountRows(t, ctx, store, owner.ID, book.ID), "the person name is not vocabulary")
+
+	// A correction preview narrows the facts to the affected lemmas. The word
+	// after the person name must still count, exactly as the full rebuild
+	// counts it, rather than being judged by its slice position.
+	var snapshotID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT snapshot_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, runID).Scan(&snapshotID))
+	scope := browseCountReadiness{owner: owner.ID, book: book.ID, source: source.ID, snapshot: snapshotID, run: runID, corpus: corpusID, language: "de"}
+	previewTx, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	preview, err := projectBrowseCounts(ctx, previewTx, scope, []string{"haus"}, nil)
+	require.NoError(t, err)
+	require.NoError(t, previewTx.Rollback(ctx))
+	assert.Equal(t, map[browseCountIdentity]browseCountValue{
+		{lemma: "haus", upos: "NOUN"}: {occurrences: 1},
+	}, preview, "the narrowed preview counts the word after the person name")
+
+	// Correct Haus, then keep it: the keep's narrowed delta loads only Haus,
+	// which sits at slice position 0 ahead of the person name's stored ordinal.
+	haus, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Haus")
+	require.NoError(t, err)
+	require.Len(t, haus, 1)
+	correction := domain.LemmaReviewDecision{
+		Occurrence:           haus[0],
+		CanonicalLemma:       "gebäude",
+		NormalizationProfile: "german-standard-post-1996",
+		NormalizationVersion: "10",
+	}
+	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{correction}))
+	require.Equal(t, map[string]int64{"sehen/VERB": 1, "gebäude/NOUN": 1}, browseCountRows(t, ctx, store, owner.ID, book.ID))
+
+	haus, err = store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Haus")
+	require.NoError(t, err)
+	require.Len(t, haus, 1)
+	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: haus[0], CanonicalLemma: "haus"}}))
+	delta := browseCountRows(t, ctx, store, owner.ID, book.ID)
+	require.Equal(t, map[string]int64{"sehen/VERB": 1, "haus/NOUN": 1}, delta, "the keep restores the word after the person name")
+
+	rebuild, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, BuildVocabularyBrowseCountsTx(ctx, rebuild, owner.ID, book.ID, source.ID, runID, corpusID, "de"))
+	require.NoError(t, rebuild.Commit(ctx))
+	require.Equal(t, browseCountRows(t, ctx, store, owner.ID, book.ID), delta, "the targeted delta must agree with the full rebuild")
+}
+
 func buildBrowseProjectionsForOwner(t *testing.T, ctx context.Context, store *PostgresStore, ownerID string) {
 	t.Helper()
 	rows, err := store.Pool().Query(ctx, `SELECT cai.book_id::text,cai.source_material_id::text,cai.analysis_run_id::text,cai.corpus_id::text,s.language

@@ -19,15 +19,24 @@ type lookupOccurrence struct {
 	TokenStart, TokenEnd                                                                       int64
 	Language, CanonicalLemma, UPOS, Dependency, LexicalDiscriminator, Headword, CorrectedLemma string
 	Excluded                                                                                   bool
+	// InPersonEntity marks a word inside a person entity, which is not
+	// vocabulary evidence unless a Lemma correction names it (ADR 0148).
+	InPersonEntity bool
 }
 
 // lookupIdentity is the effective vocabulary identity of a resolved Lookup's
 // occurrence, applied as the Book's word list applies it: a confirmed correction
 // moves it to the corrected identity, and an excluded occurrence, one that counts
-// as no word (a proper noun, a particle, a function word) or one on a speaker
-// label of the snapshot's recorded structure has none, so it is nil.
+// as no word (a proper noun, a particle, a function word), one inside a person
+// entity without a correction, or one on a speaker label of the snapshot's
+// recorded structure has none, so it is nil.
 func lookupIdentity(structure domain.SnapshotStructure, o lookupOccurrence) *domain.LookupIdentity {
 	if structure.OverlapsSpeakerLabel(o.Unit, uint64Offset(o.TokenStart), uint64Offset(o.TokenEnd)) {
+		return nil
+	}
+	// A person name is not a word to open unless the learner corrected it; the
+	// correction restores the word (ADR 0148 decision 5).
+	if o.InPersonEntity && strings.TrimSpace(o.CorrectedLemma) == "" {
 		return nil
 	}
 	var decision *selection.OccurrenceDecision
@@ -64,7 +73,7 @@ func lookupMultiwordWords(ctx context.Context, q *sqlcgen.Queries, structure dom
 		words[i] = domain.LookupWord{Surface: token.Surface, Identity: lookupIdentity(structure, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: token.TokenStart, TokenEnd: token.TokenEnd,
 			Language: token.Language, CanonicalLemma: token.CanonicalLemma, UPOS: token.Upos, Dependency: token.Dependency,
-			LexicalDiscriminator: token.LexicalDiscriminator, Headword: token.Headword, CorrectedLemma: token.CorrectedLemma, Excluded: token.Excluded,
+			LexicalDiscriminator: token.LexicalDiscriminator, Headword: token.Headword, CorrectedLemma: token.CorrectedLemma, Excluded: token.Excluded, InPersonEntity: token.InPersonEntity,
 		})}
 	}
 	return words, nil

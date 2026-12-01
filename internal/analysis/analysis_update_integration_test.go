@@ -30,6 +30,7 @@ type pipelineFixture struct {
 	unreadable bool
 	notReady   bool
 	multiword  bool // Guten is expanded to Gu + ten under one Multiword token
+	entities   bool // Tag is inside a person entity
 	gate       chan error
 }
 
@@ -83,7 +84,7 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 			Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end}}
 	}
 	p.mu.Lock()
-	multiword := p.multiword
+	multiword, entities := p.multiword, p.entities
 	p.mu.Unlock()
 	tokens := []analyzer.Token{token("Tag", "Tag", "tag", 0, 3), token("Guten", "Guten", "guten", 4, 9), token("Wort", "Wort", "wort", 10, 14), token("Ende", changing, "ende", 15, 19)}
 	sentence := analyzer.Sentence{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}}
@@ -93,6 +94,9 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		sentence.MultiwordTokens = []analyzer.MultiwordToken{{FirstWord: 1, LastWord: 2, WrittenForm: "Guten", Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: 4, EndOffset: 9}}}
 	}
 	sentence.Tokens = tokens
+	if entities {
+		sentence.Entities = []analyzer.NamedEntity{{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson}}
+	}
 	schema := "1.0.0"
 	if multiword {
 		schema = "1.2.0"
@@ -437,12 +441,13 @@ func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
 }
 
 // TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections
-// holds that a Book analysed under German's earlier normalization version (8)
-// is offered an Analysis update against the raised one (9), and that its Lemma
-// corrections and exclusion carry over to the replacement run, whose analysis
-// holds a Multiword token that the replacement run stores. One correction is on
-// the Multiword token's span: it applies to the span's first word, Gu
-// (ADR 0150), so the update publishes and carries it.
+// holds that a Book analysed under German's earlier normalization version (9)
+// is offered an Analysis update against the raised one (10) that adds Named
+// entities (ADR 0148), and that its Lemma corrections and exclusion carry over
+// to the replacement run, whose analysis holds a Multiword token and a person
+// entity that the replacement run stores. One correction is on the Multiword
+// token's span: it applies to the span's first word, Gu (ADR 0150), so the
+// update publishes and carries it.
 func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
@@ -450,16 +455,17 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	h.pipeline.mu.Lock()
 	h.pipeline.profile = "german-standard-post-1996"
 	h.pipeline.multiword = true
+	h.pipeline.entities = true
 	h.pipeline.mu.Unlock()
-	h.pipeline.set("8", "8")
+	h.pipeline.set("9", "9")
 	book, source, original := h.analyzedToReadBook(t, ctx, "german")
 
 	var corpusID, documentID string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
 	_, err := h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
-		VALUES($1,$2,$3,$4,$5,0,3,'tagen','german-standard-post-1996','8',false),
-		      ($1,$2,$3,$4,$5,4,9,'gut','german-standard-post-1996','8',false),
+		VALUES($1,$2,$3,$4,$5,0,3,'tagen','german-standard-post-1996','9',false),
+		      ($1,$2,$3,$4,$5,4,9,'gut','german-standard-post-1996','9',false),
 		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, book.ID, corpusID, original.RunID, documentID)
 	require.NoError(t, err)
 
@@ -467,14 +473,14 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	require.NoError(t, err)
 	assert.Empty(t, offers, "an analysis under the current version is not offered an update")
 
-	h.pipeline.set("9", "9")
+	h.pipeline.set("10", "10")
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID})
 	require.NoError(t, err)
 	require.Contains(t, offers, source.ID)
 	offer := offers[source.ID]
 	assert.Equal(t, original.RunID, offer.PublishedRunID)
 	assert.Equal(t, "german-standard-post-1996", offer.Target.NormalizationProfile)
-	assert.Equal(t, "9", offer.Target.NormalizationVersion)
+	assert.Equal(t, "10", offer.Target.NormalizationVersion)
 	assert.Equal(t, 2, offer.LemmaCorrections)
 	assert.Equal(t, 1, offer.OccurrenceExclusions)
 
@@ -506,6 +512,9 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	var multiword int
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_multiword_tokens WHERE owner_id=$1 AND analysis_run_id=$2 AND written_form='Guten' AND first_word_ordinal=1 AND last_word_ordinal=2`, h.owner, update.RunID).Scan(&multiword))
 	assert.Equal(t, 1, multiword, "the replacement run stores the Multiword token")
+	var entities int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_named_entities WHERE owner_id=$1 AND analysis_run_id=$2 AND first_word_ordinal=0 AND last_word_ordinal=0 AND type='person'`, h.owner, update.RunID).Scan(&entities))
+	assert.Equal(t, 1, entities, "the replacement run stores the person entity")
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID})
 	require.NoError(t, err)
 	assert.Empty(t, offers, "the replacement is current")

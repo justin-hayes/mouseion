@@ -214,6 +214,53 @@ func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) 
 	assert.Zero(t, corpusCount)
 }
 
+func TestRiverAnalysisAcceptsLanguagesWithAndWithoutNamedEntityRecognition(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "analysis store", store.Close)
+
+	tests := []struct {
+		name     string
+		features []string
+	}{
+		{
+			name:     "with named entity recognition",
+			features: []string{"tokenize", "pos", "lemma", analyzer.FeatureDepparse, analyzer.FeatureNER},
+		},
+		{
+			name:     "with dependency parsing only",
+			features: []string{"tokenize", "pos", "lemma", analyzer.FeatureDepparse},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			owner, err := store.CreateUser(ctx, strings.ReplaceAll(test.name, " ", "-"), false)
+			require.NoError(t, err)
+			source, err := putAnalysisSource(ctx, store, owner.ID, "ner-source", "NER", "Hallo Berlin.", "sha256:"+test.name)
+			require.NoError(t, err)
+			var calls int
+			capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
+				Language: "de", SupportedFeatures: test.features, Ready: true,
+			}}}}
+			client, err := NewClient(store.Pool(), countingTagAnalyzer(&calls), capabilities)
+			require.NoError(t, err)
+			require.NoError(t, client.Start(ctx))
+			testutil.StopOnCleanup(t, "analysis client", client.Stop)
+
+			service := NewService(store.Pool(), client)
+			handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
+			require.NoError(t, err)
+			status, err := service.Wait(ctx, owner.ID, handle.ID)
+			require.NoError(t, err)
+			assert.Equal(t, rivertype.JobStateCompleted, status.State)
+			assert.Equal(t, 1, calls, "the analyzer ran for the accepted language")
+		})
+	}
+}
+
 func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

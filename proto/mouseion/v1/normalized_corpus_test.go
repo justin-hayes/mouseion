@@ -8,7 +8,6 @@ import (
 )
 
 func TestNormalizedCorpusRoundTrip(t *testing.T) {
-	namedEntity := "BUILDING"
 	want := &mouseionv1.NormalizedCorpus{
 		SchemaVersion: "1.1.0",
 		Language:      "de",
@@ -30,8 +29,7 @@ func TestNormalizedCorpusRoundTrip(t *testing.T) {
 			Tokens: []*mouseionv1.Token{{
 				Surface: "Haus", RawLemma: "Haus", CanonicalLemma: "haus", Pos: "NOUN",
 				Dependency: "root", Head: 0,
-				Morphology:  map[string]string{"Case": "Nom", "Number": "Sing"},
-				NamedEntity: &namedEntity,
+				Morphology: map[string]string{"Case": "Nom", "Number": "Sing"},
 				Location: &mouseionv1.SourceLocation{
 					SourceDocumentId: "book-1", Chapter: "1", Section: "1.1",
 					StartOffset: 4, EndOffset: 8,
