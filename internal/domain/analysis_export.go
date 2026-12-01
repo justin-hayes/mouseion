@@ -25,18 +25,18 @@ type AnalysisExportSentence struct {
 	StartOffset int64
 	EndOffset   int64
 	Tokens      []AnalysisExportToken
-	// Multiwords are the sentence's Multiword tokens in word order. Every
+	// MultiwordTokens are the sentence's Multiword tokens in word order. Every
 	// syntax state can carry them; a run from before they were stored has none.
-	Multiwords []AnalysisExportMultiword
+	MultiwordTokens []AnalysisExportMultiwordToken
 	// UnprintedNodes are the sentence's unprinted syntax nodes in source order;
 	// only a native_agdt run has any.
 	UnprintedNodes []AnalysisExportNode
 }
 
-// AnalysisExportMultiword is one Multiword token of a sentence: the written
-// form the analyzer expanded into the words at ordinals FirstWord through
-// LastWord, which share its span.
-type AnalysisExportMultiword struct {
+// AnalysisExportMultiwordToken is one Multiword token of a sentence: the
+// written form the analyzer expanded into the words at ordinals FirstWord
+// through LastWord, which share its span.
+type AnalysisExportMultiwordToken struct {
 	FirstWord, LastWord    int64
 	WrittenForm            string
 	StartOffset, EndOffset int64
