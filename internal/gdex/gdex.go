@@ -85,11 +85,14 @@ func ScoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int) Sente
 	return quality
 }
 
-// namedEntityCount is the sentence's named-entity density. A run with Named
-// entities counts their spans, so a multi-word name counts once (ADR 0148). A
-// run without them, such as Modern Greek or an imported analysis, keeps the
-// PROPN word count. #3060 keeps a representative sentence's target out of
-// every entity, so no span holds the target.
+// namedEntityCount is the sentence's named-entity density. A sentence with
+// Named entities counts their spans, so a multi-word name counts once
+// (ADR 0148). A sentence without them keeps the PROPN word count: a run whose
+// language has no NER model, such as Modern Greek or an imported analysis,
+// and a sentence in an NER run where the model predicted nothing both fall
+// back this way, because a sentence carries no run-level marker. Once #3060
+// lands, a representative sentence's target is outside every entity, so no
+// span holds the target.
 func namedEntityCount(sentence analyzer.Sentence) int {
 	if len(sentence.Entities) > 0 {
 		return len(sentence.Entities)

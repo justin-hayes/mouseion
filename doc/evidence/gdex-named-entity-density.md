@@ -49,6 +49,10 @@ rule.
 - Fixed targets: `friedrich`, `margret`, `johannes`, `simon`, `haus`, `hand`,
   `kind`, `mutter`, `geld`, `zeit`, `kopf`, `junge`, `wald`, `nacht`, `mond`,
   `auge`.
+- The fixed list includes the person names *friedrich*, *margret*,
+  *johannes* and *simon* to compare their span counts, although #3060 will
+  reject them as representative-sentence targets. The ordinary nouns and the
+  every-lemma sweep are the production-shaped evidence.
 - This measures German only. GDEX is the German overlay; the committed Italian
   and French excerpts run no GDEX, so they cannot exercise this change.
 - #3060 keeps a Representative sentence's target outside every entity, so GDEX
