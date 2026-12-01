@@ -247,7 +247,7 @@ func TestNamedEntitiesMarkTheWordsOfTheirSpanInMISC(t *testing.T) {
 			{Surface: "heute", RawLemma: "heute", UPOS: "ADV", Dependency: "advmod", Head: 1, StartOffset: 26, EndOffset: 31},
 			{Surface: ".", RawLemma: ".", UPOS: "PUNCT", Dependency: "punct", Head: 1, StartOffset: 31, EndOffset: 32},
 		},
-		NamedEntities: []domain.AnalysisExportNamedEntity{{FirstWord: 2, LastWord: 3, Type: "place"}},
+		NamedEntities: []domain.AnalysisExportNamedEntity{{FirstWord: 2, LastWord: 3, Type: domain.AnalysisExportNamedEntityPlace}},
 	})
 	words := testutil.ParseCoNLLU(t, text).Sentences[0].Words()
 	t.Run("the first word of the span is B-", func(t *testing.T) {
@@ -257,20 +257,48 @@ func TestNamedEntitiesMarkTheWordsOfTheirSpanInMISC(t *testing.T) {
 		require.Equal(t, "I-place", words[3].Misc["NE"])
 	})
 	t.Run("words outside the span carry no NE", func(t *testing.T) {
-		var got []string
+		var marked []string
 		for _, index := range []int{0, 1, 4, 5} {
-			got = append(got, words[index].Misc["NE"])
+			if ne, ok := words[index].Misc["NE"]; ok {
+				marked = append(marked, words[index].ID+"="+ne)
+			}
 		}
-		require.Equal(t, []string{"", "", "", ""}, got)
+		require.Empty(t, marked, "a word outside the span has no NE key")
 	})
+}
+
+func TestAnOverlappingNamedEntityIsLeftOutEntirely(t *testing.T) {
+	// The schema allows a span to overlap one that starts before it; the
+	// analysis never produces one. Writing both would leave an I- without its
+	// B-, so the later span is dropped.
+	text := writeSentence(t, domain.AnalysisExportHeader{Language: "de", SyntaxState: "ud"}, domain.AnalysisExportSentence{
+		UnitID: "u", Text: "Palazzo Madama heute",
+		Tokens: []domain.AnalysisExportToken{
+			{Surface: "Palazzo", RawLemma: "Palazzo", UPOS: "PROPN", Dependency: "root", StartOffset: 0, EndOffset: 7},
+			{Surface: "Madama", RawLemma: "Madama", UPOS: "PROPN", Dependency: "flat", Head: 0, StartOffset: 8, EndOffset: 14},
+			{Surface: "heute", RawLemma: "heute", UPOS: "ADV", Dependency: "advmod", Head: 0, StartOffset: 15, EndOffset: 20},
+		},
+		NamedEntities: []domain.AnalysisExportNamedEntity{
+			{FirstWord: 0, LastWord: 1, Type: domain.AnalysisExportNamedEntityPlace},
+			{FirstWord: 1, LastWord: 2, Type: domain.AnalysisExportNamedEntityPerson},
+		},
+	})
+	words := testutil.ParseCoNLLU(t, text).Sentences[0].Words()
+	require.Equal(t, "B-place", words[0].Misc["NE"])
+	require.Equal(t, "I-place", words[1].Misc["NE"])
+	_, marked := words[2].Misc["NE"]
+	require.False(t, marked, "the overlapping span leaves no NE behind")
 }
 
 func TestNoNamedEntitiesWriteNoNE(t *testing.T) {
 	text := write(t, domain.AnalysisExportHeader{Language: "el", SyntaxState: "ud"}, domain.AnalysisExportToken{UPOS: "NOUN", Dependency: "root"})
+	var marked []string
 	for _, word := range testutil.ParseCoNLLU(t, text).Sentences[0].Words() {
-		_, ok := word.Misc["NE"]
-		require.False(t, ok, "a run without entities writes no NE")
+		if ne, ok := word.Misc["NE"]; ok {
+			marked = append(marked, word.ID+"="+ne)
+		}
 	}
+	require.Empty(t, marked, "a run without entities writes no NE")
 }
 
 func TestSpaceAfterIndexesFromTheSentenceTextStart(t *testing.T) {

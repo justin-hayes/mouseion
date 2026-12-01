@@ -136,7 +136,7 @@ func (w *Writer) rangeLine(text []rune, textStart int64, multiwordToken domain.A
 	}, "\t")
 }
 
-func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token domain.AnalysisExportToken, graph *enhancedGraph, coveredByMultiword bool, namedEntity string) []string {
+func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token domain.AnalysisExportToken, graph *enhancedGraph, coveredByMultiword bool, namedEntityTag string) []string {
 	// A root is its own head in the stored analysis and 0 in CoNLL-U.
 	head := token.Head + 1
 	if token.Head == int64(index) {
@@ -177,8 +177,8 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 	}
 	// NE is the MISC convention for a Named entity's type: B- on the first
 	// word of the span and I- on the rest.
-	if namedEntity != "" {
-		misc = append(misc, "NE="+namedEntity)
+	if namedEntityTag != "" {
+		misc = append(misc, "NE="+namedEntityTag)
 	}
 	// XPOS is the Native tag of a run that names its tagset; a run without one
 	// never presents a bare tag.
@@ -193,26 +193,26 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 }
 
 // namedEntityTags maps a sentence's word ordinals to their NE value: B-<type>
-// on the first word of a Named entity and I-<type> on the rest. A word covered
-// by more than one span keeps the first span's type; an entity with an unusable
-// type leaves no tag.
+// on the first word of a Named entity and I-<type> on the rest. The entities
+// arrive in first-word order; a span that overlaps an earlier one is left out
+// entirely, so no I- lacks its B-. An entity with an unusable type leaves no
+// tag.
 func namedEntityTags(entities []domain.AnalysisExportNamedEntity) map[int64]string {
 	tags := map[int64]string{}
+	lastEnd := int64(-1)
 	for _, entity := range entities {
-		entityType := spaceFree(entity.Type)
-		if entityType == "_" || entity.FirstWord > entity.LastWord {
+		entityType := spaceFree(string(entity.Type))
+		if entityType == "_" || entity.FirstWord > entity.LastWord || entity.FirstWord <= lastEnd {
 			continue
 		}
 		for index := entity.FirstWord; index <= entity.LastWord; index++ {
-			if _, taken := tags[index]; taken {
-				continue
-			}
 			prefix := "I-"
 			if index == entity.FirstWord {
 				prefix = "B-"
 			}
 			tags[index] = prefix + entityType
 		}
+		lastEnd = entity.LastWord
 	}
 	return tags
 }
