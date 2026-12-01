@@ -504,6 +504,9 @@ type Querier interface {
 	// The owner's undismissed, unlinked pushed digests that several Books carry,
 	// one row per carrying Book, newest push first.
 	ListAmbiguousDocumentCandidates(ctx context.Context, owner string) ([]ListAmbiguousDocumentCandidatesRow, error)
+	// The published run's Multiword tokens by sentence, in word order. A run from
+	// before they were stored has none, so its export carries no range line.
+	ListAnalysisExportMultiwordTokens(ctx context.Context, arg ListAnalysisExportMultiwordTokensParams) ([]ListAnalysisExportMultiwordTokensRow, error)
 	ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error)
 	ListBookDispositions(ctx context.Context, ownerID string) ([]ListBookDispositionsRow, error)
 	// The Book's Document links with the Device of the digest's last push and when

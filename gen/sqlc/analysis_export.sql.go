@@ -61,3 +61,61 @@ func (q *Queries) GetPublishedAnalysisExportHeader(ctx context.Context, arg GetP
 	)
 	return i, err
 }
+
+const listAnalysisExportMultiwordTokens = `-- name: ListAnalysisExportMultiwordTokens :many
+SELECT m.sentence_ordinal,
+       m.first_word_ordinal,
+       m.last_word_ordinal,
+       m.written_form,
+       m.start_offset,
+       m.end_offset
+  FROM corpus_multiword_tokens m
+ WHERE m.owner_id = $1
+   AND m.corpus_id = $2
+   AND m.analysis_run_id = $3
+ ORDER BY m.sentence_ordinal, m.first_word_ordinal
+`
+
+type ListAnalysisExportMultiwordTokensParams struct {
+	Owner       string
+	Corpus      string
+	AnalysisRun string
+}
+
+type ListAnalysisExportMultiwordTokensRow struct {
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	WrittenForm      string
+	StartOffset      int64
+	EndOffset        int64
+}
+
+// The published run's Multiword tokens by sentence, in word order. A run from
+// before they were stored has none, so its export carries no range line.
+func (q *Queries) ListAnalysisExportMultiwordTokens(ctx context.Context, arg ListAnalysisExportMultiwordTokensParams) ([]ListAnalysisExportMultiwordTokensRow, error) {
+	rows, err := q.db.Query(ctx, listAnalysisExportMultiwordTokens, arg.Owner, arg.Corpus, arg.AnalysisRun)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAnalysisExportMultiwordTokensRow{}
+	for rows.Next() {
+		var i ListAnalysisExportMultiwordTokensRow
+		if err := rows.Scan(
+			&i.SentenceOrdinal,
+			&i.FirstWordOrdinal,
+			&i.LastWordOrdinal,
+			&i.WrittenForm,
+			&i.StartOffset,
+			&i.EndOffset,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -15,3 +15,18 @@ JOIN analysis_runs r ON r.owner_id = cai.owner_id AND r.id = cai.analysis_run_id
 JOIN corpora c ON c.owner_id = cai.owner_id AND c.id = cai.corpus_id
 LEFT JOIN normalized_corpus_artifacts a ON a.content_hash = c.artifact_hash
 WHERE cai.owner_id = sqlc.arg('owner') AND cai.book_id = sqlc.arg('book');
+
+-- name: ListAnalysisExportMultiwordTokens :many
+-- The published run's Multiword tokens by sentence, in word order. A run from
+-- before they were stored has none, so its export carries no range line.
+SELECT m.sentence_ordinal,
+       m.first_word_ordinal,
+       m.last_word_ordinal,
+       m.written_form,
+       m.start_offset,
+       m.end_offset
+  FROM corpus_multiword_tokens m
+ WHERE m.owner_id = sqlc.arg('owner')
+   AND m.corpus_id = sqlc.arg('corpus')
+   AND m.analysis_run_id = sqlc.arg('analysis_run')
+ ORDER BY m.sentence_ordinal, m.first_word_ordinal;

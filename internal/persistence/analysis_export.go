@@ -47,9 +47,14 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	if err != nil {
 		return fmt.Errorf("read published analysis header: %w", err)
 	}
-	// The unprinted nodes are read before the token cursor opens: a second query
-	// while the cursor holds its connection could exhaust the pool.
+	// The unprinted nodes and Multiword tokens are read before the token cursor
+	// opens: a second query while the cursor holds its connection could exhaust
+	// the pool.
 	nodes, err := s.exportUnprintedNodes(ctx, owner, header.AnalysisRunID)
+	if err != nil {
+		return err
+	}
+	multiwords, err := s.exportMultiwordTokens(ctx, owner, header.CorpusID, header.AnalysisRunID)
 	if err != nil {
 		return err
 	}
@@ -65,7 +70,7 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	}); err != nil {
 		return err
 	}
-	group := sentenceGroup{nodes: nodes}
+	group := sentenceGroup{nodes: nodes, multiwords: multiwords}
 	for rows.Next() {
 		sentence, token, err := scanExportRow(rows)
 		if err != nil {
@@ -128,6 +133,24 @@ func (s *PostgresStore) exportUnprintedNodes(ctx context.Context, owner, runID s
 	return nodes, nil
 }
 
+// exportMultiwordTokens reads the run's Multiword tokens by sentence ordinal,
+// each sentence's in word order. A run from before they were stored returns
+// none, so its export carries no range line.
+func (s *PostgresStore) exportMultiwordTokens(ctx context.Context, owner, corpusID, runID string) (map[int64][]domain.AnalysisExportMultiword, error) {
+	rows, err := sqlcgen.New(s.pool).ListAnalysisExportMultiwordTokens(ctx, sqlcgen.ListAnalysisExportMultiwordTokensParams{Owner: owner, Corpus: corpusID, AnalysisRun: runID})
+	if err != nil {
+		return nil, fmt.Errorf("read multiword tokens: %w", err)
+	}
+	multiwords := map[int64][]domain.AnalysisExportMultiword{}
+	for _, row := range rows {
+		multiwords[row.SentenceOrdinal] = append(multiwords[row.SentenceOrdinal], domain.AnalysisExportMultiword{
+			FirstWord: row.FirstWordOrdinal, LastWord: row.LastWordOrdinal,
+			WrittenForm: row.WrittenForm, StartOffset: row.StartOffset, EndOffset: row.EndOffset,
+		})
+	}
+	return multiwords, nil
+}
+
 // sourceIDBefore orders source IDs numerically, so 10 follows 9; an ID that is
 // not a number follows every number.
 func sourceIDBefore(a, b string) bool {
@@ -147,10 +170,11 @@ func sourceIDBefore(a, b string) bool {
 // sentenceGroup collects the token rows of one sentence and hands the finished
 // sentence to the sink when the next one starts.
 type sentenceGroup struct {
-	current domain.AnalysisExportSentence
-	open    bool
-	written int
-	nodes   map[int64][]domain.AnalysisExportNode
+	current    domain.AnalysisExportSentence
+	open       bool
+	written    int
+	nodes      map[int64][]domain.AnalysisExportNode
+	multiwords map[int64][]domain.AnalysisExportMultiword
 }
 
 func (g *sentenceGroup) add(sentence domain.AnalysisExportSentence, token domain.AnalysisExportToken, sink domain.AnalysisExportSink) error {
@@ -160,6 +184,7 @@ func (g *sentenceGroup) add(sentence domain.AnalysisExportSentence, token domain
 		}
 		g.current, g.open = sentence, true
 		g.current.UnprintedNodes = g.nodes[sentence.Ordinal]
+		g.current.Multiwords = g.multiwords[sentence.Ordinal]
 	}
 	g.current.Tokens = append(g.current.Tokens, token)
 	return nil

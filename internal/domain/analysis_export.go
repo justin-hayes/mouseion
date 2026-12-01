@@ -16,8 +16,8 @@ type AnalysisExportHeader struct {
 }
 
 // AnalysisExportSentence is one sentence of the published analysis with its
-// printed tokens in token order. Offsets are source offsets within the readable
-// unit.
+// printed tokens in token order and its Multiword tokens. Offsets are source
+// offsets within the readable unit.
 type AnalysisExportSentence struct {
 	UnitID      string
 	Ordinal     int64
@@ -25,9 +25,21 @@ type AnalysisExportSentence struct {
 	StartOffset int64
 	EndOffset   int64
 	Tokens      []AnalysisExportToken
+	// Multiwords are the sentence's Multiword tokens in word order. Every
+	// syntax state can carry them; a run from before they were stored has none.
+	Multiwords []AnalysisExportMultiword
 	// UnprintedNodes are the sentence's unprinted syntax nodes in source order;
 	// only a native_agdt run has any.
 	UnprintedNodes []AnalysisExportNode
+}
+
+// AnalysisExportMultiword is one Multiword token of a sentence: the written
+// form the analyzer expanded into the words at ordinals FirstWord through
+// LastWord, which share its span.
+type AnalysisExportMultiword struct {
+	FirstWord, LastWord    int64
+	WrittenForm            string
+	StartOffset, EndOffset int64
 }
 
 // AnalysisExportNode is one unprinted syntax node of a sentence. SourceID is
