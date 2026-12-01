@@ -15,6 +15,11 @@ test('the Classical catalog is an ordinary card section; Add leaves the Catalog 
   // filter choice.
   await page.goto('/catalogs');
   await expect(page.getByRole('link', { name: 'Classical catalog', exact: true })).toHaveCount(0);
+  // The Catalog shows only the Classical catalog: no OPDS source management or
+  // status, and a pointer to Calibre library settings instead.
+  await expect(page.getByRole('link', { name: 'Manage sources' })).toHaveCount(0);
+  await expect(page.locator('#catalog-connection-form, [id^="source-status-"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Calibre library settings', exact: true })).toHaveAttribute('href', '/devices#calibre-plugin');
   await page.getByLabel('Language', { exact: true }).selectOption('grc');
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page).toHaveURL(/\/catalogs\?.*language=grc/);
@@ -78,7 +83,7 @@ test('the Classical catalog is an ordinary card section; Add leaves the Catalog 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
-test("I've read this works from a Classical card and confirms like an OPDS card", async ({ page }) => {
+test("I've read this works from a Classical card and confirms with a link to the Book", async ({ page }) => {
   await signIn(page);
   await page.goto('/catalogs?language=grc');
   const iliad = page.locator('#catalog-source-classical .catalog-entry', { hasText: 'Iliad' });

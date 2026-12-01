@@ -37,9 +37,10 @@ bibliographic Book surface. Its metadata-first and non-destructive behavior is g
 - When Reading is empty and the learner has no catalog connections, explain
   that Mouseion needs a learner-owned catalog connection to synchronize the
   ready-language collection.
-- The primary empty-state action enters the Catalog at `/catalogs`. Its OPDS
-  area offers **Connect an OPDS catalog**, which leads to **Manage sources** at
-  `/catalogs/sources`; it does not silently create a connection.
+- The primary empty-state action enters the Catalog at `/catalogs`. The Catalog
+  shows only the Classical catalog and points to **Calibre library settings**
+  for the learner's own books (ADR 0147); it no longer offers **Connect an OPDS
+  catalog**.
 - Books enter Reading only when the learner chooses a Catalog entry; sync and
   browsing never create them, and there is no manual metadata-entry path.
 
@@ -69,8 +70,9 @@ bibliographic Book surface. Its metadata-first and non-destructive behavior is g
   Classical catalog and every connection's local Catalog index. The filter
   defaults to the Last study language, is never stored, and is all languages
   when the learner has none.
-- Each connection appears as a section whose entries are a cover grid with
-  cover, title and author, ordered by title then author and paged locally.
+- The Catalog page shows only the Classical catalog; OPDS connections no longer
+  appear as sections (ADR 0147). Entries are a cover grid ordered by title then
+  author and paged locally.
 - Search compares the Go search key for title and author, so it ignores accents
   and case. Classical search also matches the Greek title. Search and browsing
   never contact the OPDS server.
@@ -92,8 +94,8 @@ bibliographic Book surface. Its metadata-first and non-destructive behavior is g
   preparation and changes no vocabulary. On a classical Work it is offered
   once per Edition and covers the whole Work. An entry whose Book left My
   Books restores that same Book as Read.
-- Distinct empty states cover no OPDS sources, no match, nothing in this
-  language, and nothing to browse yet. One live region announces result
+- Distinct empty states cover no match and nothing in this language, each beside
+  the Calibre library settings pointer. One live region announces result
   updates; search, filter, paging, ownership links and Add work without
   JavaScript.
 

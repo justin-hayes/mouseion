@@ -16,31 +16,32 @@ async function showStudyLanguage(page: Page, language: string) {
 test.describe('Remove from Reading', () => {
   // This spec has its own fixture server, so the Add/Remove state it creates
   // never leaks into another spec file.
-  test('removes an OPDS Book and restores it from the Catalog', async ({ page }) => {
+  test('removes a Classical Book and restores it from the Catalog', async ({ page }) => {
     await signIn(page);
-    await page.goto('/catalogs?language=de');
+    await page.goto('/catalogs?language=grc');
 
-    const entry = page.locator('#catalog-source-fixture-connection .catalog-entry', { hasText: 'Ein kurzer Sommer' });
+    const entry = page.locator('#catalog-source-classical .catalog-entry', { hasText: 'Odyssey' });
     await entry.getByRole('button', { name: 'Add to Reading', exact: true }).click();
+    await expect(page.locator('#catalog-add-confirmation')).toBeVisible();
     await expect(entry.getByRole('link', { name: 'In Reading', exact: true })).toBeVisible();
 
-    await page.goto('/de/reading');
-    const row = page.locator('#book-row-fixture-catalogue-restore');
+    await page.goto('/grc/reading');
+    const row = page.locator('.library-book', { hasText: 'Odyssey' }).first();
     await expect(row).toBeVisible();
     await row.getByText('More actions', { exact: true }).click();
     await row.getByRole('button', { name: 'Remove from Reading', exact: true }).click();
     await expect(page).toHaveURL(/\/reading\?.*message=/);
     await expect(page.getByText(/Removed from Reading\. Its analysis and history are unchanged/)).toBeVisible();
-    await expect(row).toHaveCount(0);
+    await expect(page.locator('.library-book', { hasText: 'Odyssey' })).toHaveCount(0);
 
-    // The Catalog offers Add again, and Add restores the same Book.
-    await page.goto('/catalogs?language=de');
-    const addedAgain = page.locator('#catalog-source-fixture-connection .catalog-entry', { hasText: 'Ein kurzer Sommer' });
+    // The Catalog offers Add again, and Add restores the Book.
+    await page.goto('/catalogs?language=grc');
+    const addedAgain = page.locator('#catalog-source-classical .catalog-entry', { hasText: 'Odyssey' });
     await expect(addedAgain.getByRole('button', { name: 'Add to Reading', exact: true })).toBeVisible();
     await addedAgain.getByRole('button', { name: 'Add to Reading', exact: true }).click();
     await expect(addedAgain.getByRole('link', { name: 'In Reading', exact: true })).toBeVisible();
-    await page.goto('/de/reading');
-    await expect(page.locator('#book-row-fixture-catalogue-restore')).toBeVisible();
+    await page.goto('/grc/reading');
+    await expect(page.locator('.library-book', { hasText: 'Odyssey' }).first()).toBeVisible();
   });
 
   test('refuses Remove on the current reading with a reason', async ({ page }) => {

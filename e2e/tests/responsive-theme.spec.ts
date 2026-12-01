@@ -221,10 +221,8 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Catalog', exact: true })).toBeVisible();
-    await expect(page.locator('.page-header__actions').getByRole('link', { name: 'Manage sources', exact: true })).toBeVisible();
-    await expect(page.locator('#source-status-fixture-connection')).toContainText('Last synced');
-    await expect(page.locator('#source-status-fixture-failed-connection')).toContainText('Authentication failed for this connection.');
-    await expect(page.locator('#source-status-fixture-failed-connection').getByRole('link', { name: 'Manage sources' })).toHaveAttribute('href', '/catalogs/sources#connection-fixture-failed-connection');
+    await expect(page.locator('#catalog-sources-heading, [id^="source-status-"]')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Calibre library settings', exact: true })).toHaveAttribute('href', '/devices#calibre-plugin');
     await expectNoPageOverflow(page);
 
     await page.goto('/catalogs/sources');
@@ -496,7 +494,7 @@ test.describe('responsive and theme regression coverage', () => {
     expect(colors.background).not.toBe('rgba(0, 0, 0, 0)');
     expect(colors.background).toBe(colors.tokenBackground);
 
-    await page.goto('/catalogs');
+    await page.goto('/catalogs?language=grc');
     const secondaryAction = page.locator('.button--outline:visible').first();
     await expect(secondaryAction).toBeVisible();
     await secondaryAction.hover();
