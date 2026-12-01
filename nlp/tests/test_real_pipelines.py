@@ -132,3 +132,42 @@ def test_real_pipeline_records_a_multiword_token(
         for token in analyzed.tokens[multiword.first_word_ordinal : multiword.last_word_ordinal + 1]
     ]
     assert covered == words
+
+
+@requires_provisioned_models
+def test_real_german_pipeline_emits_an_stts_native_tag() -> None:
+    from mouseion_nlp import producer as producer_module
+
+    environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
+    producer_module._stanza_pipeline.cache_clear()
+    try:
+        with patch.dict(os.environ, environment, clear=False):
+            producer = Producer()
+            producer.warmup("de")
+            artifact = producer.analyze("Der Hund schläft.", "de")
+    finally:
+        producer_module._stanza_pipeline.cache_clear()
+
+    assert producer.native_tag_scheme("de") == "stts"
+    tags = [token.native_tag for analyzed in artifact.sentences for token in analyzed.tokens]
+    assert "ART" in tags, f"the article keeps its STTS tag: {tags}"
+
+
+@requires_provisioned_models
+def test_real_french_pipeline_emits_no_native_tag() -> None:
+    from mouseion_nlp import producer as producer_module
+
+    environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
+    producer_module._stanza_pipeline.cache_clear()
+    try:
+        with patch.dict(os.environ, environment, clear=False):
+            producer = Producer()
+            producer.warmup("fr")
+            artifact = producer.analyze("Le chien dort.", "fr")
+    finally:
+        producer_module._stanza_pipeline.cache_clear()
+
+    assert producer.native_tag_scheme("fr") == ""
+    tags = [token.native_tag for analyzed in artifact.sentences for token in analyzed.tokens]
+    assert tags
+    assert all(tag == "" for tag in tags)

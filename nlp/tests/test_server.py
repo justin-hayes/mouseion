@@ -24,6 +24,9 @@ class StubProducer:
     def normalization_identity(self, language):
         return f"{language}-profile", "7"
 
+    def native_tag_scheme(self, language):
+        return {"de": "stts", "el": "gdt", "fr": "", "it": "isdt"}[language]
+
     def warmup(self, language):
         assert language in {"de", "el", "fr", "it"}
 
@@ -85,6 +88,8 @@ def test_grpc_server_reports_language_capabilities() -> None:
         )
         assert german.supported_features == ["tokenize", "pos", "lemma", "depparse"]
         assert (german.normalization_profile, german.normalization_version) == ("de-profile", "7")
+        assert german.native_tag_scheme == "stts"
+        assert italian.native_tag_scheme == "isdt"
         assert (italian.display_name, italian.model_version, italian.ready) == (
             "Italian",
             "it-fixture-2",
@@ -92,6 +97,15 @@ def test_grpc_server_reports_language_capabilities() -> None:
         )
     finally:
         server.stop(None).wait()
+
+
+def test_french_language_reports_no_native_tag_scheme() -> None:
+    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "fr"}, clear=True):
+        servicer = AnalyzerServicer(StubProducer())
+    servicer.warmup("fr")
+
+    capability = servicer.GetCapabilities(None, None).languages[0]
+    assert capability.native_tag_scheme == ""
 
 
 def test_unready_language_reports_no_normalization_identity(capsys) -> None:
@@ -106,6 +120,7 @@ def test_unready_language_reports_no_normalization_identity(capsys) -> None:
     capability = servicer.GetCapabilities(None, None).languages[0]
     assert not capability.ready
     assert (capability.normalization_profile, capability.normalization_version) == ("", "")
+    assert capability.native_tag_scheme == ""
     assert "model unavailable" in capsys.readouterr().err
 
 

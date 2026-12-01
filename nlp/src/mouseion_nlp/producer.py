@@ -51,16 +51,21 @@ def _language_family(language: str) -> str:
 # Analysis update for Books analysed under the earlier version. A model or
 # dependency upgrade bumps it only when it can change evidence.
 GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
-GERMAN_NORMALIZATION_VERSION = "8"
+GERMAN_NORMALIZATION_VERSION = "9"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
-GREEK_NORMALIZATION_VERSION = "2"
+GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
 FRENCH_NORMALIZATION_VERSION = "3"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 # Italian keeps the default profile but has its own version so that it can be
-# raised alone: Italian analyses now carry Multiword tokens.
-ITALIAN_NORMALIZATION_VERSION = "1.3.0"
+# raised alone: Italian analyses now carry Multiword tokens and Native tags.
+ITALIAN_NORMALIZATION_VERSION = "1.4.0"
+# Each Native tag scheme is the language-specific tagset the producer emits
+# beside Universal POS. A language with no declared scheme emits no Native tag.
+GERMAN_NATIVE_TAG_SCHEME = "stts"
+ITALIAN_NATIVE_TAG_SCHEME = "isdt"
+GREEK_NATIVE_TAG_SCHEME = "gdt"
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
@@ -440,6 +445,9 @@ class Producer:
         )
 
     def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:
+        # A language without a declared Native tag scheme emits no tag, even when
+        # its pipeline supplies a language-specific POS.
+        emits_native_tag = bool(self.native_tag_scheme(language))
         words = []
         for token in sentence.tokens:
             for word in token.words:
@@ -487,6 +495,7 @@ class Producer:
                 location=self._location(source, start, end),
                 dependency=dependency,
                 head=head,
+                native_tag=(getattr(word, "xpos", None) or "") if emits_native_tag else "",
             )
             tokens.append(value)
 
@@ -554,6 +563,16 @@ class Producer:
         if _language_family(language) == "it":
             return DEFAULT_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION
         return DEFAULT_NORMALIZATION_PROFILE, DEFAULT_NORMALIZATION_VERSION
+
+    def native_tag_scheme(self, language: str) -> str:
+        """Return the Native tag scheme emitted for a language, or '' for none."""
+        if self._is_german(language):
+            return GERMAN_NATIVE_TAG_SCHEME
+        if self._is_greek(language):
+            return GREEK_NATIVE_TAG_SCHEME
+        if _language_family(language) == "it":
+            return ITALIAN_NATIVE_TAG_SCHEME
+        return ""
 
     @classmethod
     def _reattach_separable_verbs(cls, tokens: list[Any]) -> None:

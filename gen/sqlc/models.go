@@ -53,6 +53,7 @@ type AnalysisRun struct {
 	CompletedAt       pgtype.Timestamptz
 	SyntaxState       string
 	FailureCode       pgtype.Text
+	NativeTagScheme   pgtype.Text
 }
 
 type AnalysisRunAttempt struct {
@@ -372,6 +373,7 @@ type CorpusToken struct {
 	Headword             string
 	SearchKey            string
 	HeadUnprintedNode    pgtype.Text
+	NativeTag            pgtype.Text
 }
 
 type CorpusUnprintedSyntaxNode struct {

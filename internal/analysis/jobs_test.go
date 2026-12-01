@@ -52,13 +52,14 @@ func TestRequireDependencyParsing(t *testing.T) {
 	}}}}
 
 	t.Run("available dependency parsing is accepted", func(t *testing.T) {
-		require.NoError(t, requireDependencyParsing(context.Background(), provider, "de"))
+		_, err := requireDependencyParsing(context.Background(), provider, "de")
+		require.NoError(t, err)
 	})
 
 	missing := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma"}, Ready: true,
 	}}}}
-	err := requireDependencyParsing(context.Background(), missing, "de")
+	_, err := requireDependencyParsing(context.Background(), missing, "de")
 	require.ErrorIs(t, err, ErrDependencyParsingUnavailable)
 	assert.Contains(t, err.Error(), `language "de"`)
 	assert.Equal(t, domain.BookPreparationCodeDependencyParsingUnavailable, analysisFailureCode(err))
@@ -68,11 +69,12 @@ func TestRequireDependencyParsing(t *testing.T) {
 		Languages: []analyzer.LanguageCapability{{Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse}}},
 	}}
 	t.Run("degraded provider state still permits dependency parsing", func(t *testing.T) {
-		require.NoError(t, requireDependencyParsing(context.Background(), degraded, "de"))
+		_, err := requireDependencyParsing(context.Background(), degraded, "de")
+		require.NoError(t, err)
 	})
 
 	outage := analyzertest.CapabilityProvider{Err: errors.New("NLP unavailable")}
-	err = requireDependencyParsing(context.Background(), outage, "de")
+	_, err = requireDependencyParsing(context.Background(), outage, "de")
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrDependencyParsingUnavailable)
 	assert.Equal(t, domain.BookPreparationCodeAnalysisFailed, analysisFailureCode(err))

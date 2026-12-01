@@ -53,6 +53,7 @@ func FromProto(corpus *mouseionv1.NormalizedCorpus) (Result, error) {
 				Morphology:     cloneMap(token.GetMorphology()),
 				Location:       locationFromProto(token.GetLocation()),
 
+				NativeTag:         token.GetNativeTag(),
 				HeadUnprintedNode: token.GetHeadUnprintedNode(),
 			})
 		}

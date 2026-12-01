@@ -649,3 +649,30 @@ func TestSentenceStudyThroughFallsBackToTheTarget(t *testing.T) {
 		})
 	}
 }
+
+// TestSentenceStudyNativeTagSitsQuietlyBesideUPOS holds the Native tag
+// presentation: the raw analyzer tag and the run's tagset name follow the UPOS
+// code in the complete text alternative, and a run without a scheme shows
+// neither.
+func TestSentenceStudyNativeTagSitsQuietlyBesideUPOS(t *testing.T) {
+	tagged := domain.SentenceStudy{
+		BookTitle: "Buch", SentenceText: "Der Hund schläft.", UnitText: "Der Hund schläft.",
+		SentenceStartOffset: 0, SentenceEndOffset: 17,
+		SentenceOrdinal: 0, TargetOrdinal: 1, TargetSurface: "Hund", NativeTagScheme: "stts",
+		Tokens: []domain.SentenceStudyToken{
+			{Surface: "Der", RawLemma: "der", EffectiveLemma: "der", UPOS: "DET", NativeTag: "ART", Dependency: "det", HeadOrdinal: 1, HeadSurface: "Hund", Ordinal: 0, StartOffset: 0, EndOffset: 3},
+			{Surface: "Hund", RawLemma: "hund", EffectiveLemma: "hund", UPOS: "NOUN", NativeTag: "NN", Dependency: "nsubj", HeadOrdinal: 2, HeadSurface: "schläft", Ordinal: 1, StartOffset: 4, EndOffset: 8},
+		},
+	}
+	body := renderSentenceStudy(t, tagged)
+	assert.Contains(t, body, `<code>DET</code><span class="sentence-study-native-tag"> · ART (stts)</span>, analyzer lemma <code>der</code>`)
+	assert.Contains(t, body, `<code>NOUN</code><span class="sentence-study-native-tag"> · NN (stts)</span>`)
+
+	tagged.NativeTagScheme = ""
+	body = renderSentenceStudy(t, tagged)
+	assert.NotContains(t, body, "sentence-study-native-tag", "a run without a scheme shows no Native tag")
+	assert.Contains(t, body, `<code>DET</code>, analyzer lemma <code>der</code>`, "the evidence line keeps its wording without a scheme")
+	assert.Equal(t, "NN (stts)", sentenceStudyNativeTag("stts", "NN"))
+	assert.Empty(t, sentenceStudyNativeTag("", "NN"))
+	assert.Empty(t, sentenceStudyNativeTag("stts", ""))
+}
