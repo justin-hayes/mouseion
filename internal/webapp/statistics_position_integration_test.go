@@ -45,8 +45,8 @@ func TestVisitsGiveALinkedBookAStatisticsPositionOnBookDetail(t *testing.T) {
 		assert.Contains(t, detail, `data-reading-position="50"`)
 		assert.Contains(t, detail, "from Palma statistics,")
 	})
-	t.Run("a statistics position offers no Undo", func(t *testing.T) {
-		assert.NotContains(t, detail, "Undo last entry")
+	t.Run("offers no Undo", func(t *testing.T) {
+		assert.NotContains(t, detail, "Undo last entry", "Undo is gone for every source")
 	})
 	t.Run("the report stores the Reading day and fraction", func(t *testing.T) {
 		var day string

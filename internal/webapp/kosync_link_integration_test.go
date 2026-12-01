@@ -75,7 +75,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		page := getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String()
 		assert.Contains(t, page, "<strong>40%</strong>")
 		assert.Regexp(t, `from Palma, <time datetime="[^"]+" title="[^"]+">just now</time>`, page)
-		assert.NotContains(t, page, "Undo last entry", "a device report cannot be undone")
+		assert.NotContains(t, page, "Undo last entry", "Undo is gone for every source")
 		assert.Contains(t, page, "Document links")
 		assert.Contains(t, page, `data-document-link="`+kosyncDocument+`"`)
 		assert.Contains(t, page, "linked automatically")
@@ -104,7 +104,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 
 		page := getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String()
 		assert.Contains(t, page, "from Palma")
-		assert.NotContains(t, page, "Undo last entry", "a push cannot be undone")
+		assert.NotContains(t, page, "Undo last entry", "Undo is gone for every source")
 		pulled := kosyncRequest(t, h, http.MethodGet, "/kosync/syncs/progress/"+kosyncDocument, username, key, "")
 		require.Equal(t, http.StatusOK, pulled.Code)
 		assert.JSONEq(t, `{"document":"`+kosyncDocument+`","percentage":0.6,"progress":"/body/DocFragment[5]/body/p.0","device":"PocketBook","device_id":"PB-1","timestamp":`+strconv.FormatInt(lastPushUnix(t, ctx, store, alice.ID), 10)+`}`, pulled.Body.String(), "GET returns the push")

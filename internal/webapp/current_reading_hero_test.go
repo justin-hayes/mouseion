@@ -312,11 +312,15 @@ func TestCurrentReadingHeroShowsTheFullPosition(t *testing.T) {
 	}
 	html := renderHero(t, item)
 
-	assert.Contains(t, html, "<strong>35%</strong>")
-	assert.Contains(t, html, `<time datetime="2026-11-28T09:00:00Z"`)
-	assert.Regexp(t, `from Palma, <time [^>]*>2 hours ago</time>`, html)
-	assert.NotContains(t, html, "page")
-	assert.NotContains(t, html, "No position yet")
+	t.Run("shows the fraction, time and Device", func(t *testing.T) {
+		require.Contains(t, html, "<strong>35%</strong>")
+		require.Contains(t, html, `<time datetime="2026-11-28T09:00:00Z"`)
+		require.Regexp(t, `from Palma, <time [^>]*>2 hours ago</time>`, html)
+	})
+	t.Run("shows no page place and no empty state", func(t *testing.T) {
+		require.NotContains(t, html, "page")
+		require.NotContains(t, html, "No position yet")
+	})
 }
 
 func TestCurrentReadingHeroShowsTheChapterOfADevicePositionOnlyWithAnAnchor(t *testing.T) {
