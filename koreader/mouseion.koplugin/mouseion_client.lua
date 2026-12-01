@@ -123,6 +123,13 @@ function Client:sendPageVisits(batch)
     end)
 end
 
+--- Sends a batch of Read spans: see sendBatch for the outcomes.
+function Client:sendReadSpans(batch)
+    return sendBatch(self, "read-spans", batch, function(decoded)
+        return type(decoded) == "table" and type(decoded.accepted) == "number" and type(decoded.duplicates) == "number"
+    end)
+end
+
 --- Sends a batch of Highlight upserts and deletes: see sendBatch for the outcomes.
 function Client:sendHighlights(batch)
     return sendBatch(self, "highlights", batch, function(decoded)
