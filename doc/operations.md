@@ -484,7 +484,7 @@ These commands run against `MOUSEION_DATABASE_URL`.
   history is kept, ...` line for each language-less Book with history. Its
   completions are kept, and adding the Book again with a language restores it. The refusal `refusing to run: every catalog connection must
   complete a sync first` means a connection has never completed a sync: run
-  **Sync now** for that connection from the Catalog page or Manage sources, or
+  **Sync now** for that connection from Manage sources, or
   delete a connection that no longer exists, then re-run. The command is
   idempotent and retry-safe: a repeated run removes nothing new, and re-running
   it restores nothing, because membership is the only thing it changes. Recover

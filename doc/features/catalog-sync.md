@@ -67,7 +67,7 @@ bibliographic Book surface. Its metadata-first and non-destructive behavior is g
 ### Catalog browsing
 
 - The Catalog at `/catalogs` has one search and one language filter over the
-  Classical catalog and every connection's local Catalog index. The filter
+  Classical catalog. The filter
   defaults to the Last study language, is never stored, and is all languages
   when the learner has none.
 - The Catalog page shows only the Classical catalog; OPDS connections no longer
@@ -241,7 +241,7 @@ attempt remains.
 - Synchronizing English, languages whose NLP pipeline is not ready, or languages
   the connected catalogue does not expose.
 - Adding a global sync dashboard or an upstream catalog browser. Catalog is a
-  primary destination for browsing and source status; Manage sources owns
+  primary destination for browsing the Classical catalog; Manage sources owns
   connection setup and sync maintenance.
 - Batch-selecting Books for analysis; whether a future batch contract exists is
   an open product question.

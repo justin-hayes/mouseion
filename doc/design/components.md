@@ -233,7 +233,7 @@ Canonical surface: Classical work page.
 **Answers:** Which sources offer something for my search in this language, and
 what does each one hold?
 
-The Catalog has one search field and one language filter above every source.
+The Catalog has one search field and one language filter above the Classical catalog.
 The filter defaults to the Last study language and offers **All languages**;
 a learner with no study language starts on all languages. Both controls and any
 per-source page are ordinary GET parameters carried in real links and forms, so

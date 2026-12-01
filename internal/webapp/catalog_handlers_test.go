@@ -198,6 +198,11 @@ func TestCatalogSearchAndLanguageFilterCoverTheClassicalCatalog(t *testing.T) {
 func TestCatalogLanguageFilterListsOnlyClassicalAndStudyLanguages(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
+		store, ok := services.Store.Shell.(*fixtures.Store)
+		require.True(t, ok)
+		require.NoError(t, store.SeedCatalogueEntries(fixtures.OwnerID, "fixture-connection", []domain.CatalogueIndexEntry{
+			{ConnectionID: "fixture-connection", EntryIdentifier: "nl-1", Title: "Een boek", LanguageTag: "nl"},
+		}))
 	})
 
 	body := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
