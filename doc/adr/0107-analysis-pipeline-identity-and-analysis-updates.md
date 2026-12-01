@@ -8,6 +8,10 @@ and [ADR 0040](0040-one-current-analysis-per-book.md), follows the adoption
 boundaries of [ADR 0103](0103-source-structure-and-poetry-evidence.md), and
 corrects the re-analysis claim in [ADR 0102](0102-french-language-support.md).
 
+Amended by [ADR 0153](0153-book-reading-state-is-a-projection.md): the Current
+reading is projected from stored facts and needs no analysis, so the
+Current reading eligibility concern in this ADR's alternatives no longer applies.
+
 ## Context
 
 The NLP producer versions its own behaviour: each language's normalization

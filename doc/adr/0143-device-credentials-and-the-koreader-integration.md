@@ -10,6 +10,11 @@ Tracked by [#2868](https://github.com/justin-hayes/mouseion/issues/2868)
 Reading feed of [ADR 0144](0144-push-from-calibre-and-serve-a-reading-feed.md)
 accept the credential this ADR defines.
 
+Amended by [ADR 0153](0153-book-reading-state-is-a-projection.md): §9's "signal
+only" is narrowed for one signal, because a Device's Finished Book status records
+a Reading completion and can withdraw its own. Everything else a Device reports
+stays signal only.
+
 ## Context
 
 The learner reads on a Boox Palma 2 running KOReader and wants Mouseion to see

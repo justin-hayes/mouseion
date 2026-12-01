@@ -6,6 +6,8 @@ Amended by [ADR 0086](0086-reading-working-desk-hidden-visibility-and-concordanc
 
 Amended by [ADR 0141](0141-boosts-order-new-words-the-current-reading-is-a-focus.md): the Current reading no longer affects Study; Boosts order new words.
 
+Amended by [ADR 0153](0153-book-reading-state-is-a-projection.md): reading state becomes a projection of learner assertions and Device signals, so Read next, End, Finish, Read again, the To Read disposition and the analysis freeze retire; Read history gains Device completions that their own Device can withdraw.
+
 Records the shipped Reading workflow specified by
 [issue #1187](https://github.com/justin-hayes/mouseion/issues/1187). The issue
 and repository history contain no separately accepted ADR 0078 predating this
