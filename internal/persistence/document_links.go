@@ -81,6 +81,22 @@ func registerPluginDocument(ctx context.Context, q *sqlcgen.Queries, owner, devi
 	return linkDocument(ctx, q, owner, document.Digest, bookID, domain.LinkAutomatic)
 }
 
+// queueDigestWork queues, in the caller's transaction, every durable job a newly
+// linked digest makes resolvable: its Lookups, Highlights, Position reports and
+// Read spans.
+func (s *PostgresStore) queueDigestWork(ctx context.Context, tx pgx.Tx, owner, digest string) error {
+	if err := s.queueDigestLookupResolutions(ctx, tx, owner, digest); err != nil {
+		return err
+	}
+	if err := s.queueDigestHighlightResolutions(ctx, tx, owner, digest); err != nil {
+		return err
+	}
+	if err := s.queueDigestPositionAnchors(ctx, tx, owner, digest); err != nil {
+		return err
+	}
+	return s.queueDigestReadSpanPlacements(ctx, tx, owner, digest)
+}
+
 // lockDocumentAndBook takes the row locks every writer of a Document link
 // takes, in one order: the pushed kosync_documents row first, then the Book
 // row. A push already holds its Document row when it adds a report of the

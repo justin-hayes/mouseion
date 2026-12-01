@@ -98,7 +98,14 @@ last ask. When it is older, KOReader shows **Mouseion plugin update available**,
 at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
-0.2.0 or later sends reading statistics and only 0.3.0 or later sends Highlights.
+0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights and
+only 0.4.0 or later records Read spans.
+
+The Devices page also tells the learner when a Device reads without recording it.
+A Device that sent Page visits in the last seven days and no Read span in the
+same seven days shows **Update the Mouseion plugin on this Device to record what
+you read.** A revoked Device never shows it. It is advisory: the Device keeps
+syncing, and the notice goes away once it sends a Read span.
 
 `GET /koreader/v1/plugin` answers `{"expected_version": "<version>"}` for a
 valid Device credential and the same `401` envelope as kosync otherwise. It
@@ -381,6 +388,93 @@ Reading day a batch touches replaces that digest's statistics Position report
 for the day with the position of the day's last visit, from the Device that sent
 it, and linking a digest records them for the visits already stored (see
 [`reading-workflow.md`](reading-workflow.md)).
+
+## Read spans
+
+The Mouseion KOReader plugin (version 0.4.0 or later) records a **Read span**
+each time the screen shows new text: the screen's start and end positions in
+the document (crengine xpointers that begin with a `DocFragment` step), when it
+was shown and for how long. Only EPUB documents with a Document digest are
+recorded.
+
+The plugin records an EPUB in both of KOReader's view modes, paged and scroll.
+It reads the whole screen through crengine's text-from-positions binding, with
+word grabbing off.
+In paged mode it handles `PageUpdate`; in scroll mode it handles `PosUpdate` as
+well, because a small movement often emits both events for the same screen.
+Both go through the same recorder, which keys on the start and end xpointers it
+reads rather than on the event, so that pair, and a redraw of the same text,
+open or extend one span. A two-column spread is drawn inside the same
+full-screen rectangle, so its right column is part of the span's end. A span
+runs while the same start and end are showing: a redraw of them extends it,
+while the next page change, scroll, suspend or document close ends it. Time
+asleep is never read time—suspend ends the span and resume starts a new one for
+the screen that is showing. A span is capped at 120 seconds and one shorter than
+a second is not sent. Values Mouseion would refuse for their shape are dropped
+before queueing, so one malformed span never refuses a batch. A batch can still
+be refused when a start is later than the server's clock allows, which a Device
+whose clock runs fast can produce; the plugin then retries and drops it like any
+refused batch.
+
+Spans go into the same persisted queue as Lookups and Highlights, so they
+survive closing or restarting KOReader. They are sent in batches of up to 200 to
+`POST /koreader/v1/read-spans` with the Device credential, through the same idle
+trigger, backoff, budget and network and credential rules as Lookups: the batch
+leaves the queue only once Mouseion settles it, a send over the network waits at
+most 6 seconds, an automatic send stops after about 10 seconds, and only Mouseion
+refusing a batch drops its spans (each is then retried on its own, and the ones
+refused are dropped and logged). **Send now** sends them at once.
+
+`POST /koreader/v1/read-spans` takes the Device credential and the JSON body
+`{documents: [{digest, title, authors}], spans: [{digest, start_xpointer,
+end_xpointer, start, duration}]}`, of at most 200 spans, 200 documents and
+1 MiB. `start` is Unix seconds and `duration` whole seconds from 1 to 120. A
+span may not start later than a small tolerance after the server receives it,
+since it cannot have been read yet. It answers `200 {"accepted": n,
+"duplicates": n}`, `400` for a malformed batch (413 for a body over the cap) and
+`401` without a valid credential. A span with the same learner, Device, digest,
+start time and start xpointer as a stored one is a duplicate, so a resend records
+nothing new. One value outside the rules refuses the whole batch.
+
+The batch's documents are registered as for Lookups, so a document seen only
+through its Read spans appears in Unlinked documents with its title and authors
+and links automatically when its digest matches a Book.
+
+Read spans are kept under their Document digest, not a Book: a Book's Read spans
+are those of its linked digests, so linking brings them onto the Book and
+unlinking takes them off without moving data, and linking again brings them
+back. They are kept indefinitely: unlinking, removing a Book from Reading and
+revoking a Device keep them. Read spans are a signal only: they never change
+Study, Boosts, coverage, the Current reading, Reading position or Reading time.
+
+A Read span is placed in the linked Book's current analysis: the unit, the
+half-open start and end offsets in the unit's stored text (code points), and how
+exactly each end was matched (exact, unwrapped or at an element). A screen whose
+ends fall in different units is placed in every unit it crosses in reading order:
+a piece from its start to the end of that unit, the whole text of each unit
+between, and a piece from the start of the end's unit to the end. A piece in a
+unit the analysis leaves out, such as front or back matter, is not placed and the
+span says so. So is an end in a spine item the analysis has no unit for, such as
+an image-only cover, while the end that is in a unit still keeps its piece.
+Placement is a durable job queued when a batch arrives, when a Document is
+linked, when an analysis is published, and at startup, so a span stored before
+its Book had an analysis is placed once it has one. A span with no piece at all
+is recorded as outside the analysed text too, so no linked span stays pending
+once the job has run. A span whose Document digest the analysis's content
+revision does not accept is recorded as **another file**, one whose end could be
+placed only to its unit as **position too coarse**, one whose placed start is at
+or after its end as **ends out of order**, and one with no piece in the analysed
+text as **outside the analysed text**. A span with at least one placed piece is
+not unplaced, even when it also names a piece the analysis could not place.
+
+Book detail says how many of the Book's linked spans its current analysis could
+not place, by reason, as one line such as "12 reading stretches couldn't be
+placed: another file (8), position too coarse (4)". The line is absent when every
+span has a placed piece. A span still waiting for placement is not counted.
+While the Book has no analysis, the spans the job recorded wait there and Book
+detail says how many, such as "3 reading stretches couldn't be placed: no
+analysis yet (3)"; the job does not rewrite those rows, and the first published
+analysis places them.
 
 ## Progress sync
 

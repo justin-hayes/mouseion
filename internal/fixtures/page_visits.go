@@ -11,10 +11,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// fixturePageVisit is one stored Page visit and the Device that sent it.
+// fixturePageVisit is one stored Page visit, the Device that sent it and when
+// the server received it.
 type fixturePageVisit struct {
 	owner, deviceID string
 	visit           domain.PageVisit
+	received        time.Time
 }
 
 // fixtureStatisticsDocument is what statistics know of a document, one per
@@ -52,7 +54,7 @@ func (s *Store) RecordPageVisits(_ context.Context, owner, deviceID string, batc
 			receipt.Duplicates++
 			continue
 		}
-		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v})
+		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v, received: at})
 		receipt.Accepted++
 		touched = append(touched, v)
 	}
@@ -206,11 +208,12 @@ func (s *Store) SeedBookPageVisits(owner, bookID, digest, deviceName string, vis
 	}
 	deviceID := "seeded-device-" + deviceName
 	s.deviceNames[deviceID] = deviceName
-	s.linkDocumentLocked(owner, digest, bookID, domain.LinkAutomatic, time.Now())
+	received := time.Now()
+	s.linkDocumentLocked(owner, digest, bookID, domain.LinkAutomatic, received)
 	var stored []domain.PageVisit
 	for _, v := range visits {
 		v.Digest = digest
-		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v})
+		s.pageVisits = append(s.pageVisits, fixturePageVisit{owner: owner, deviceID: deviceID, visit: v, received: received})
 		stored = append(stored, v)
 	}
 	s.replaceStatisticsPositionsLocked(owner, stored)

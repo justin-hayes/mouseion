@@ -42,7 +42,7 @@ const lookupBody = `{"documents":[{"digest":"abc123","title":"Faust","authors":"
 func TestKoreaderLookupsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	store := &fakeLookups{}
 
-	w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}), "good", lookupBody)
+	w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}), "good", lookupBody)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"accepted":1,"duplicates":0}`, w.Body.String())
@@ -55,7 +55,7 @@ func TestKoreaderLookupsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 func TestKoreaderLookupsRefuseWithoutAValidCredential(t *testing.T) {
 	store := &fakeLookups{}
 
-	w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}), "bad", lookupBody)
+	w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}), "bad", lookupBody)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Empty(t, store.batches)
@@ -84,7 +84,7 @@ func TestKoreaderLookupsRefuseAMalformedBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeLookups{}
 
-			w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}), "good", body)
+			w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}), "good", body)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"code":2003,"message":"Invalid lookup batch."}`, w.Body.String())
@@ -96,14 +96,14 @@ func TestKoreaderLookupsRefuseAMalformedBatch(t *testing.T) {
 func TestKoreaderLookupsCapTheBody(t *testing.T) {
 	store := &fakeLookups{}
 
-	w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}), "good", `{"lookups":[],"pad":"`+strings.Repeat("x", maxLookupsBody)+`"}`)
+	w := postLookups(NewKoreader(fakeDevices{}, store, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}), "good", `{"lookups":[],"pad":"`+strings.Repeat("x", maxLookupsBody)+`"}`)
 
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.Empty(t, store.batches)
 }
 
 func TestKoreaderLookupsAnswer500WhenTheStoreFails(t *testing.T) {
-	w := postLookups(NewKoreader(fakeDevices{}, &fakeLookups{err: errors.New("db down")}, &fakePageVisits{}, &fakeHighlights{}), "good", lookupBody)
+	w := postLookups(NewKoreader(fakeDevices{}, &fakeLookups{err: errors.New("db down")}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}), "good", lookupBody)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code, "the plugin keeps the batch and retries")
 }

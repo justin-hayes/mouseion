@@ -35,6 +35,11 @@ type Querier interface {
 	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
 	// Whether the Book is the learner's Current reading in a language other than the given one.
 	BookIsCurrentReadingInOtherLanguage(ctx context.Context, arg BookIsCurrentReadingInOtherLanguageParams) (bool, error)
+	// How many of the Book's linked Read spans have no placed piece in its current
+	// analysis, by reason, and how many wait for an analysis when it has none. A
+	// span with at least one placed piece in the current run is not counted, even
+	// when it also has a reason; one wholly outside the analysed text is.
+	BookReadSpans(ctx context.Context, arg BookReadSpansParams) ([]BookReadSpansRow, error)
 	// How many Reading days the Book has and the latest. A Reading day is the
 	// Berlin calendar date of the visit's start, shifted back by the Study day's
 	// start hour, so a visit before that hour counts for the day before. Wall-clock
@@ -61,6 +66,9 @@ type Querier interface {
 	// digest and key, as it is stored again: the upsert keeps the Highlight's id, so
 	// an edited Highlight is found again from scratch.
 	ClearHighlightResolutionByKey(ctx context.Context, arg ClearHighlightResolutionByKeyParams) error
+	// Removes a span's placements, so a placement pass stores exactly what it
+	// places and a span that is no longer placed keeps no stale piece.
+	ClearReadSpanPlacements(ctx context.Context, arg ClearReadSpanPlacementsParams) error
 	// Moves each word whose replacement material is ready onto it: the new
 	// Gloss becomes the learned meaning and the word is marked corrected, unless
 	// the replaced material is the placeholder of a word migrated from Known
@@ -86,6 +94,10 @@ type Querier interface {
 	// when the latest arrived: the revision a write queues the Book's resolution
 	// under.
 	CountBookLookupsToResolve(ctx context.Context, arg CountBookLookupsToResolveParams) (CountBookLookupsToResolveRow, error)
+	// How many of the Book's Read spans are pending, when the latest arrived, and
+	// the analysis run they would be placed against: the revision a write queues
+	// the Book's placement under.
+	CountBookReadSpansToPlace(ctx context.Context, arg CountBookReadSpansToPlaceParams) (CountBookReadSpansToPlaceRow, error)
 	// How many of the Book's reports await an anchor, the newest of them, and the
 	// analysis run they would anchor to. Pending is 0 for a Book with no analysis.
 	CountBookReportsToAnchor(ctx context.Context, arg CountBookReportsToAnchorParams) (CountBookReportsToAnchorRow, error)
@@ -166,6 +178,11 @@ type Querier interface {
 	// left alone.
 	DeleteUnreviewedStudyProgress(ctx context.Context, arg DeleteUnreviewedStudyProgressParams) (int64, error)
 	DeleteUserSessions(ctx context.Context, userID string) error
+	// The owner's Devices that sent Page visits in the window but no Read span in
+	// it: a plugin older than the one that records spans, so the Devices page asks
+	// for an update (ADR 0152). Measured by when the server received each send, so
+	// a statistics backfill from an old plugin counts as recent activity.
+	DevicesWithPageVisitsWithoutReadSpans(ctx context.Context, arg DevicesWithPageVisitsWithoutReadSpansParams) ([]string, error)
 	// Dismisses the owner's pushed Document that no link joins to a Book. An
 	// unknown digest, another owner's, a linked one and one already dismissed match
 	// no row. The row stays, so pushes keep updating it and KOReader's sync works.
@@ -449,6 +466,12 @@ type Querier interface {
 	// report of the Book, at the time of the push. A document only the plugin
 	// registered has no push and records nothing.
 	InsertProgressSyncReportFromPush(ctx context.Context, arg InsertProgressSyncReportFromPushParams) (int64, error)
+	// Read spans (#3093, spec #3091, ADR 0152): what the KOReader plugin showed
+	// the learner, keyed by Document digest. Every query is scoped to the owner.
+	// Stores one Read span. The same owner, Device, digest, start time and start
+	// xpointer is a duplicate and stores nothing, so zero rows affected means a
+	// duplicate.
+	InsertReadSpan(ctx context.Context, arg InsertReadSpanParams) (int64, error)
 	// Finish appends one completion with no snapshot and no vocabulary counts
 	// (ADR 0136 §4). Every Finish is a new row, so a Book can be completed again.
 	InsertReadingCompletion(ctx context.Context, arg InsertReadingCompletionParams) error
@@ -543,6 +566,13 @@ type Querier interface {
 	// The Book's Lookups that are pending (the lookups_to_resolve view): none yet,
 	// stale, or waiting for a link, the text or an analysis that may have arrived.
 	ListBookLookupsToResolve(ctx context.Context, arg ListBookLookupsToResolveParams) ([]ListBookLookupsToResolveRow, error)
+	// Read span placements (#3096, spec #3091, ADR 0152): where each Read span sits
+	// in the linked Book's current analysis, and why one could not be placed. Every
+	// query is scoped to the owner.
+	// The Book's Read spans that are pending (the read_spans_to_place view): none
+	// yet, a placement from an earlier analysis, or one waiting for a link or an
+	// analysis that may have arrived.
+	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
@@ -569,6 +599,8 @@ type Querier interface {
 	// there are and when the latest arrived: a revision that changes when another
 	// Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
+	// Every Book with Read spans awaiting placement, for the catch-up at startup.
+	ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error)
 	// Every Book with reports awaiting an anchor, for the catch-up at startup.
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
@@ -961,6 +993,10 @@ type Querier interface {
 	// never overwrites a newer anchor.
 	PutPositionAnchor(ctx context.Context, arg PutPositionAnchorParams) (int64, error)
 	PutProcessingHistory(ctx context.Context, arg PutProcessingHistoryParams) (PutProcessingHistoryRow, error)
+	// Stores one placement or unplaced row for the owner's Read span. A placed row
+	// names the analysis run, corpus, unit, offsets and each end's precision; an
+	// unplaced row names its reason. The caller clears the span's earlier rows.
+	PutReadSpanPlacement(ctx context.Context, arg PutReadSpanPlacementParams) error
 	PutSharedLemma(ctx context.Context, arg PutSharedLemmaParams) error
 	PutSourceMaterial(ctx context.Context, arg PutSourceMaterialParams) (string, error)
 	PutSupportedLanguage(ctx context.Context, arg PutSupportedLanguageParams) (SupportedLanguage, error)

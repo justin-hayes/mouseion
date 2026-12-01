@@ -1,0 +1,560 @@
+//go:build integration
+
+package persistence_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/analysis"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/storecontract"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/riverqueue/river"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	// readSpanDigest is the Document digest the probe Book's revision carries.
+	readSpanDigest = "0123456789abcdef0123456789abcdef"
+	// readSpanOtherDigest is linked to the Book but not accepted by its
+	// current revision, so its span is another file.
+	readSpanOtherDigest = "ffffffffffffffffffffffffffffffff"
+)
+
+type readSpanFixture struct {
+	h      *postgresHarness
+	owner  string
+	device string
+	book   string
+	at     time.Time
+}
+
+func newReadSpanFixture(t *testing.T) *readSpanFixture {
+	t.Helper()
+	return newReadSpanFixtureForEPUB(t, "../epub/testfixtures/koreader-probe", nil)
+}
+
+// newReadSpanFixtureForEPUB seeds a Book whose analysed text is the EPUB, with
+// the units the seed leaves out of Study.
+func newReadSpanFixtureForEPUB(t *testing.T, path string, units []storecontract.UnitSeed) *readSpanFixture {
+	t.Helper()
+	h, ok := newPostgresHarness(t).(*postgresHarness)
+	require.True(t, ok)
+	h.store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
+	book := h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: readSpanDigest, EPUB: testutil.ZipDirectory(t, path), Units: units}})
+	return &readSpanFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), book: book, at: time.Now().UTC().Add(-time.Hour)}
+}
+
+// newGutenbergReadSpanFixture seeds the four-unit Gutenberg fixture, with the
+// units the seed leaves out of Study.
+func newGutenbergReadSpanFixture(t *testing.T, unselected ...int) *readSpanFixture {
+	t.Helper()
+	units := make([]storecontract.UnitSeed, len(unselected))
+	for i, spine := range unselected {
+		units[i] = storecontract.UnitSeed{SpineIndex: spine, Unselected: true}
+	}
+	return newReadSpanFixtureForEPUB(t, "../epub/testfixtures/epub3-gutenberg", units)
+}
+
+// store records a Read span batch as the plugin sends it. Each span's digest is
+// named as one of the batch's documents.
+func (f *readSpanFixture) store(t *testing.T, spans ...domain.ReadSpan) {
+	t.Helper()
+	documents := make([]domain.ReadSpanDocument, 0, len(spans))
+	seen := map[string]bool{}
+	for _, span := range spans {
+		if !seen[span.Digest] {
+			seen[span.Digest] = true
+			documents = append(documents, domain.ReadSpanDocument{Digest: span.Digest, Title: "Probe", Authors: "Goethe"})
+		}
+	}
+	_, err := f.h.store.RecordReadSpans(f.h.ctx, f.owner, f.device, domain.ReadSpanBatch{Documents: documents, Spans: spans}, f.at)
+	require.NoError(t, err)
+}
+
+func (f *readSpanFixture) span(digest, start, end string, minute int) domain.ReadSpan {
+	return domain.ReadSpan{Digest: digest, StartXPointer: start, EndXPointer: end, Start: f.at.Add(time.Duration(minute) * time.Minute), Duration: 30}
+}
+
+func (f *readSpanFixture) jobs(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND state IN ('available','pending','scheduled','retryable','running') AND args->>'book_id'=$2`, (analysis.ReadSpanPlacementArgs{}).Kind(), f.book).Scan(&n))
+	return n
+}
+
+// pending is how many Read spans the pending view lists for the Book.
+func (f *readSpanFixture) pending(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM read_spans_to_place WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book).Scan(&n))
+	return n
+}
+
+func (f *readSpanFixture) work(t *testing.T, owner, book string) {
+	t.Helper()
+	job := &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: owner, BookID: book}}
+	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Pool: f.h.store.Pool()}).Work(f.h.ctx, job))
+}
+
+type readSpanPlacementRow struct {
+	Reason         string
+	Unit           string
+	Start, End     int64
+	StartPrecision string
+	EndPrecision   string
+	AnalysisRun    string
+}
+
+func (f *readSpanFixture) placement(t *testing.T, startXPointer string) readSpanPlacementRow {
+	t.Helper()
+	rows := f.placements(t, startXPointer)
+	require.Len(t, rows, 1)
+	return rows[0]
+}
+
+// placements is every row stored for the span that starts at startXPointer, in
+// unit order.
+func (f *readSpanFixture) placements(t *testing.T, startXPointer string) []readSpanPlacementRow {
+	t.Helper()
+	rows, err := f.h.store.Pool().Query(f.h.ctx, `
+SELECT coalesce(p.reason,''), coalesce(p.unit_id,''), coalesce(p.span_start,0), coalesce(p.span_end,0),
+       coalesce(p.start_precision,''), coalesce(p.end_precision,''), coalesce(p.analysis_run_id::text,'')
+  FROM read_span_placements p
+  JOIN read_spans s ON s.id = p.read_span_id
+ WHERE s.owner_id=$1 AND s.start_xpointer=$2
+ ORDER BY p.unit_id`, f.owner, startXPointer)
+	require.NoError(t, err)
+	defer rows.Close()
+	var placements []readSpanPlacementRow
+	for rows.Next() {
+		var row readSpanPlacementRow
+		require.NoError(t, rows.Scan(
+			&row.Reason, &row.Unit, &row.Start, &row.End, &row.StartPrecision, &row.EndPrecision, &row.AnalysisRun))
+		placements = append(placements, row)
+	}
+	require.NoError(t, rows.Err())
+	return placements
+}
+
+// unitID is the analysed unit the spine item holds.
+func (f *readSpanFixture) unitID(t *testing.T, spine int) string {
+	t.Helper()
+	var id string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT u.unit_id
+  FROM current_analysis_identity ca
+  JOIN source_material_units u
+    ON u.owner_id = ca.owner_id AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
+ WHERE ca.owner_id = $1 AND ca.book_id = $2 AND u.spine_index = $3`, f.owner, f.book, spine).Scan(&id))
+	return id
+}
+
+func (f *readSpanFixture) unplaced(t *testing.T) []domain.ReadSpanUnplacedCount {
+	t.Helper()
+	spans, err := f.h.store.BookReadSpans(f.h.ctx, f.owner, f.book)
+	require.NoError(t, err)
+	return spans.Unplaced
+}
+
+func TestStoringReadSpansQueuesThePlacementAndTheJobPlacesEachPrecision(t *testing.T) {
+	f := newReadSpanFixture(t)
+	f.store(t,
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0),
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[3]/autoBoxing/text()[1].0", "/body/DocFragment[2]/body/p[3]/autoBoxing/text()[1].4", 1),
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[3]", "/body/DocFragment[2]/body/p[3]/text()[1].4", 2),
+	)
+	require.Positive(t, f.jobs(t), "storing the batch queues the Book's placement")
+
+	f.work(t, f.owner, f.book)
+
+	t.Run("places a text match exactly", func(t *testing.T) {
+		exact := f.placement(t, "/body/DocFragment[2]/body/p[1]/text()[1].0")
+		require.Empty(t, exact.Reason)
+		require.EqualValues(t, 13, exact.Start)
+		require.EqualValues(t, 17, exact.End)
+		require.Equal(t, string(domain.PositionPrecisionExact), exact.StartPrecision)
+		require.Equal(t, string(domain.PositionPrecisionExact), exact.EndPrecision)
+	})
+	t.Run("places an auto-boxed match unwrapped", func(t *testing.T) {
+		unwrapped := f.placement(t, "/body/DocFragment[2]/body/p[3]/autoBoxing/text()[1].0")
+		require.Empty(t, unwrapped.Reason)
+		require.EqualValues(t, 731, unwrapped.Start)
+		require.EqualValues(t, 735, unwrapped.End)
+		require.Equal(t, string(domain.PositionPrecisionUnwrapped), unwrapped.StartPrecision)
+		require.Equal(t, string(domain.PositionPrecisionUnwrapped), unwrapped.EndPrecision)
+	})
+	t.Run("places an element's start to its element", func(t *testing.T) {
+		element := f.placement(t, "/body/DocFragment[2]/body/p[3]")
+		require.Empty(t, element.Reason)
+		require.EqualValues(t, 731, element.Start)
+		require.EqualValues(t, 735, element.End)
+		require.Equal(t, string(domain.PositionPrecisionElement), element.StartPrecision)
+		require.Equal(t, string(domain.PositionPrecisionExact), element.EndPrecision)
+	})
+	t.Run("counts no span as unplaced", func(t *testing.T) {
+		require.Empty(t, f.unplaced(t), "every span is placed")
+	})
+}
+
+func TestReadSpanTooCoarseAndEndsOutOfOrderAreExplained(t *testing.T) {
+	f := newReadSpanFixture(t)
+	f.store(t,
+		f.span(readSpanDigest, "/body/DocFragment[2]/svg/text().0", "/body/DocFragment[2]/body/p[3]/text()[1].4", 0),
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[3]/text()[1].4", "/body/DocFragment[2]/body/p[3]/text()[1].0", 1),
+	)
+
+	f.work(t, f.owner, f.book)
+
+	t.Run("explains an end placed only to its unit", func(t *testing.T) {
+		require.Equal(t, string(domain.ReadSpanTooCoarse), f.placement(t, "/body/DocFragment[2]/svg/text().0").Reason)
+	})
+	t.Run("explains a start at or after its end", func(t *testing.T) {
+		require.Equal(t, string(domain.ReadSpanEndsOutOfOrder), f.placement(t, "/body/DocFragment[2]/body/p[3]/text()[1].4").Reason)
+	})
+	t.Run("counts both reasons", func(t *testing.T) {
+		require.Equal(t, []domain.ReadSpanUnplacedCount{
+			{Reason: domain.ReadSpanEndsOutOfOrder, Count: 1},
+			{Reason: domain.ReadSpanTooCoarse, Count: 1},
+		}, f.unplaced(t))
+	})
+}
+
+func TestReadSpanForAnotherFileIsExplainedAndTheAcceptedFileIsPlaced(t *testing.T) {
+	f := newReadSpanFixture(t)
+	// The other digest is linked to the Book but the current revision does not
+	// accept it: a push makes it linkable, then the link is confirmed.
+	require.NoError(t, f.h.store.RecordKosyncPush(f.h.ctx, f.owner, f.device, domain.KosyncPush{
+		Document: readSpanOtherDigest, Progress: "/body/DocFragment[2]/body/p[1]/text().0", Percentage: 0.1, Device: "Palma", DeviceID: "palma-1",
+	}, f.at))
+	require.NoError(t, f.h.store.LinkUnlinkedDocument(f.h.ctx, f.owner, readSpanOtherDigest, f.book))
+	f.store(t,
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0),
+		f.span(readSpanOtherDigest, "/body/DocFragment[2]/body/p[2]/text()[1].0", "/body/DocFragment[2]/body/p[2]/text()[1].4", 1),
+	)
+
+	f.work(t, f.owner, f.book)
+
+	t.Run("explains a span in a file the revision does not accept", func(t *testing.T) {
+		another := f.placement(t, "/body/DocFragment[2]/body/p[2]/text()[1].0")
+		require.Equal(t, string(domain.ReadSpanAnotherFile), another.Reason)
+		require.Empty(t, another.Unit)
+		require.NotEmpty(t, another.AnalysisRun, "another file is a reason of the current run")
+	})
+	t.Run("places a span of the accepted file", func(t *testing.T) {
+		require.Empty(t, f.placement(t, "/body/DocFragment[2]/body/p[1]/text()[1].0").Reason)
+	})
+}
+
+func TestAReadSpanBeforeTheAnalysisIsPlacedOnceTheBookHasOne(t *testing.T) {
+	h, ok := newPostgresHarness(t).(*postgresHarness)
+	require.True(t, ok)
+	h.store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
+	book := h.SeedBook(t, h.owner, storecontract.BookSeed{Unanalysed: true, Text: &storecontract.BookTextSeed{DocumentDigest: readSpanDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
+	f := &readSpanFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), book: book, at: time.Now().UTC().Add(-time.Hour)}
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0))
+
+	const start = "/body/DocFragment[2]/body/p[1]/text()[1].0"
+	f.work(t, f.owner, f.book)
+
+	t.Run("records the span as waiting for an analysis", func(t *testing.T) {
+		require.Equal(t, string(domain.ReadSpanNoAnalysis), f.placement(t, start).Reason)
+	})
+	t.Run("Book detail shows the span as no analysis yet", func(t *testing.T) {
+		require.Equal(t, []domain.ReadSpanUnplacedCount{
+			{Reason: domain.ReadSpanNoAnalysis, Count: 1},
+		}, f.unplaced(t))
+	})
+	var before string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT p.id::text FROM read_span_placements p JOIN read_spans s ON s.id = p.read_span_id
+ WHERE s.owner_id=$1 AND s.start_xpointer=$2`, f.owner, start).Scan(&before))
+	f.work(t, f.owner, f.book)
+	t.Run("running the job again rewrites nothing", func(t *testing.T) {
+		var after string
+		require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT p.id::text FROM read_span_placements p JOIN read_spans s ON s.id = p.read_span_id
+ WHERE s.owner_id=$1 AND s.start_xpointer=$2`, f.owner, start).Scan(&after))
+		require.Equal(t, before, after, "the no_analysis row is not pending while there is no analysis")
+	})
+
+	h.SeedBookAnalysis(t, f.owner, f.book)
+	f.work(t, f.owner, f.book)
+
+	t.Run("places the span once the Book has an analysis", func(t *testing.T) {
+		require.Empty(t, f.placement(t, start).Reason)
+		require.Empty(t, f.unplaced(t))
+	})
+}
+
+func TestLinkingADocumentPlacesItsStoredReadSpans(t *testing.T) {
+	h, ok := newPostgresHarness(t).(*postgresHarness)
+	require.True(t, ok)
+	h.store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
+	f := &readSpanFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), at: time.Now().UTC().Add(-time.Hour)}
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0))
+	require.NoError(t, h.store.RecordKosyncPush(h.ctx, f.owner, f.device, domain.KosyncPush{
+		Document: readSpanDigest, Progress: "/body/DocFragment[2]/body/p[1]/text().0", Percentage: 0.1, Device: "Palma", DeviceID: "palma-1",
+	}, f.at))
+	f.book = h.SeedBook(t, f.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: readSpanDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
+
+	require.NoError(t, h.store.LinkUnlinkedDocument(h.ctx, f.owner, readSpanDigest, f.book))
+
+	t.Run("the link queues the Book's placement", func(t *testing.T) {
+		require.Positive(t, f.jobs(t))
+	})
+	f.work(t, f.owner, f.book)
+	t.Run("the stored span is placed", func(t *testing.T) {
+		require.Empty(t, f.placement(t, "/body/DocFragment[2]/body/p[1]/text()[1].0").Reason)
+	})
+}
+
+func TestMissingReadSpanPlacementsAreQueuedAtStartup(t *testing.T) {
+	f := newReadSpanFixture(t)
+	f.h.store.SetReadSpanPlacementEnqueuer(nil)
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0))
+	require.Zero(t, f.jobs(t), "no enqueuer, so the batch queued nothing")
+
+	service := analysis.NewService(f.h.store.Pool(), mustAnalysisClient(t, f.h))
+	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.h.ctx))
+	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.h.ctx))
+
+	require.Equal(t, 1, f.jobs(t), "a Book with a span to place is queued once")
+}
+
+func TestAReadSpanBatchThatFailsToQueueIsNotStored(t *testing.T) {
+	f := newReadSpanFixture(t)
+	f.h.store.SetReadSpanPlacementEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
+
+	_, err := f.h.store.RecordReadSpans(f.h.ctx, f.owner, f.device, domain.ReadSpanBatch{
+		Documents: []domain.ReadSpanDocument{{Digest: readSpanDigest, Title: "Probe", Authors: "Goethe"}},
+		Spans:     []domain.ReadSpan{f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0)},
+	}, f.at)
+
+	require.Error(t, err)
+	var stored int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM read_spans WHERE owner_id=$1`, f.owner).Scan(&stored))
+	require.Zero(t, stored, "the batch and its job are one transaction")
+}
+
+func TestReadSpansOfADismissedDigestAreDropped(t *testing.T) {
+	f := newReadSpanFixture(t)
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `DELETE FROM read_spans WHERE owner_id=$1`, f.owner)
+	require.NoError(t, err)
+	require.NoError(t, f.h.store.RecordKosyncPush(f.h.ctx, f.owner, f.device, domain.KosyncPush{
+		Document: readSpanDigest, Progress: "/body/DocFragment[2]/body/p[1]/text().0", Percentage: 0.1, Device: "Palma", DeviceID: "palma-1",
+	}, f.at))
+	_, err = f.h.store.Pool().Exec(f.h.ctx, `UPDATE kosync_documents SET dismissed_at = now() WHERE owner_id=$1 AND document_digest=$2`, f.owner, readSpanDigest)
+	require.NoError(t, err)
+
+	receipt, err := f.h.store.RecordReadSpans(f.h.ctx, f.owner, f.device, domain.ReadSpanBatch{
+		Documents: []domain.ReadSpanDocument{{Digest: readSpanDigest, Title: "Probe", Authors: "Goethe"}},
+		Spans:     []domain.ReadSpan{f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0)},
+	}, f.at)
+	require.NoError(t, err)
+
+	t.Run("counts the dropped span as accepted", func(t *testing.T) {
+		require.Equal(t, domain.ReadSpanReceipt{Accepted: 1}, receipt, "a dismissed digest is not resent")
+	})
+	t.Run("stores no Read span", func(t *testing.T) {
+		var stored int
+		require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT count(*) FROM read_spans WHERE owner_id=$1`, f.owner).Scan(&stored))
+		require.Zero(t, stored)
+	})
+}
+
+func TestAReadSpanAcrossTwoUnitsIsPlacedInBoth(t *testing.T) {
+	f := newGutenbergReadSpanFixture(t)
+	// The header's fourth paragraph starts at 144 of its 185 code points, and
+	// the chapter's first paragraph at 0, five characters in.
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[1]/body/p[4]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].5", 0))
+
+	f.work(t, f.owner, f.book)
+
+	rows := f.placements(t, "/body/DocFragment[1]/body/p[4]/text()[1].0")
+	require.Len(t, rows, 2, "a screen across two units is a piece in each")
+	t.Run("places the rest of the start's unit", func(t *testing.T) {
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 0), Start: 144, End: 185,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(rows[0]))
+	})
+	t.Run("places the start of the end's unit", func(t *testing.T) {
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 1), Start: 0, End: 5,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(rows[1]))
+	})
+	t.Run("counts no span as unplaced", func(t *testing.T) {
+		require.Empty(t, f.unplaced(t))
+	})
+}
+
+func TestAReadSpanAcrossThreeUnitsPlacesTheWholeUnitBetween(t *testing.T) {
+	f := newGutenbergReadSpanFixture(t)
+	// From the header's fifth paragraph, seven characters in, to the footer's
+	// second paragraph, three characters in: the chapter lies wholly between.
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[1]/body/p[5]/text()[1].7", "/body/DocFragment[3]/body/p[2]/text()[1].3", 0))
+
+	f.work(t, f.owner, f.book)
+
+	rows := f.placements(t, "/body/DocFragment[1]/body/p[5]/text()[1].7")
+	require.Len(t, rows, 3, "one piece for each unit the screen crosses")
+	t.Run("places the rest of the start's unit", func(t *testing.T) {
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 0), Start: 172, End: 185,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(rows[0]))
+	})
+	t.Run("places the unit between whole", func(t *testing.T) {
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 1), Start: 0, End: 20,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(rows[1]))
+	})
+	t.Run("places the start of the end's unit", func(t *testing.T) {
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 2), Start: 0, End: 56,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(rows[2]))
+	})
+	t.Run("counts no span as unplaced", func(t *testing.T) {
+		require.Empty(t, f.unplaced(t))
+	})
+}
+
+func TestAReadSpanFromASpineItemWithNoUnitKeepsTheAnalysedPiece(t *testing.T) {
+	f := newReadSpanFixture(t)
+	// The probe's third spine item is non-linear and has no unit, so a screen
+	// from it into the fourth keeps its fourth-item piece and records the rest
+	// as outside the analysed text. A screen wholly in the unit-less item is
+	// outside too, and neither is left pending.
+	fromUnitless := "/body/DocFragment[3]/body/p[1]/text()[1].0"
+	f.store(t,
+		f.span(readSpanDigest, fromUnitless, "/body/DocFragment[4]/body/p[1]/text()[1].4", 0),
+		f.span(readSpanDigest, "/body/DocFragment[3]/body/p[3]/text()[1].0", "/body/DocFragment[3]/body/p[3]/text()[1].4", 1),
+	)
+
+	f.work(t, f.owner, f.book)
+
+	t.Run("keeps the piece in the analysed unit and records the unit-less end", func(t *testing.T) {
+		rows := f.placements(t, fromUnitless)
+		require.Len(t, rows, 2)
+		var placed, outside readSpanPlacementRow
+		for _, row := range rows {
+			if row.Reason == "" {
+				placed = row
+			} else {
+				outside = row
+			}
+		}
+		require.Equal(t, f.unitID(t, 3), placed.Unit, "the chapter after the unit-less item is still placed")
+		require.Equal(t, string(domain.ReadSpanOutsideAnalysedText), outside.Reason)
+		require.Empty(t, outside.Unit, "the unit-less spine item has no unit to name")
+		require.NotEmpty(t, outside.AnalysisRun, "outside is a reason of the current run")
+	})
+	t.Run("records a span wholly in the unit-less item as outside", func(t *testing.T) {
+		wholly := f.placement(t, "/body/DocFragment[3]/body/p[3]/text()[1].0")
+		require.Equal(t, string(domain.ReadSpanOutsideAnalysedText), wholly.Reason)
+		require.Empty(t, wholly.Unit)
+	})
+	t.Run("leaves no span pending", func(t *testing.T) {
+		require.Zero(t, f.pending(t))
+	})
+	t.Run("counts only the span with no placed piece", func(t *testing.T) {
+		require.Equal(t, []domain.ReadSpanUnplacedCount{
+			{Reason: domain.ReadSpanOutsideAnalysedText, Count: 1},
+		}, f.unplaced(t))
+	})
+}
+
+func TestAReadSpanPieceOutsideTheAnalysedTextIsExplained(t *testing.T) {
+	// The chapter, between the header and the footer, is front or back matter
+	// the analysis leaves out.
+	f := newGutenbergReadSpanFixture(t, 1)
+	f.store(t,
+		f.span(readSpanDigest, "/body/DocFragment[1]/body/p[4]/text()[1].0", "/body/DocFragment[3]/body/p[2]/text()[1].3", 0),
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[3]/body/p[1]/text()[1].3", 1),
+		f.span(readSpanDigest, "/body/DocFragment[1]/body/p[5]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].5", 2),
+		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[3]/text()[1].0", "/body/DocFragment[2]/body/p[3]/text()[1].4", 3),
+	)
+
+	f.work(t, f.owner, f.book)
+
+	outside := f.unitID(t, 1)
+	t.Run("a unit between keeps its neighbours and names the unit left out", func(t *testing.T) {
+		between := f.placements(t, "/body/DocFragment[1]/body/p[4]/text()[1].0")
+		require.Len(t, between, 3)
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 0), Start: 144, End: 185,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(between[0]))
+		require.Equal(t, string(domain.ReadSpanOutsideAnalysedText), between[1].Reason)
+		require.Equal(t, outside, between[1].Unit)
+		require.NotEmpty(t, between[1].AnalysisRun)
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 2), Start: 0, End: 56,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(between[2]))
+	})
+
+	t.Run("a start in a unit left out gives no head piece", func(t *testing.T) {
+		fromOutside := f.placements(t, "/body/DocFragment[2]/body/p[1]/text()[1].0")
+		require.Len(t, fromOutside, 2)
+		require.Equal(t, string(domain.ReadSpanOutsideAnalysedText), fromOutside[0].Reason)
+		require.Equal(t, outside, fromOutside[0].Unit)
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 2), Start: 0, End: 3,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(fromOutside[1]))
+	})
+
+	t.Run("an end in a unit left out gives no tail piece", func(t *testing.T) {
+		toOutside := f.placements(t, "/body/DocFragment[1]/body/p[5]/text()[1].0")
+		require.Len(t, toOutside, 2)
+		require.Equal(t, readSpanPlacementRow{
+			Unit: f.unitID(t, 0), Start: 165, End: 185,
+			StartPrecision: string(domain.PositionPrecisionExact), EndPrecision: string(domain.PositionPrecisionExact),
+		}, withoutRun(toOutside[0]))
+		require.Equal(t, string(domain.ReadSpanOutsideAnalysedText), toOutside[1].Reason)
+		require.Equal(t, outside, toOutside[1].Unit)
+	})
+
+	t.Run("a span wholly in the unselected unit is unplaced", func(t *testing.T) {
+		wholly := f.placement(t, "/body/DocFragment[2]/body/p[3]/text()[1].0")
+		require.Equal(t, string(domain.ReadSpanOutsideAnalysedText), wholly.Reason)
+		require.Equal(t, outside, wholly.Unit)
+	})
+	t.Run("only the span with no placed piece is counted", func(t *testing.T) {
+		require.Equal(t, []domain.ReadSpanUnplacedCount{
+			{Reason: domain.ReadSpanOutsideAnalysedText, Count: 1},
+		}, f.unplaced(t), "the three partly placed spans are not unplaced")
+	})
+}
+
+func TestAReadSpanWhoseUnitsAreInReverseReadingOrderIsOutOfOrder(t *testing.T) {
+	f := newReadSpanFixture(t)
+	// The probe's fourth spine item (DocFragment[4]) comes after its first.
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[4]/body/p[1]/text()[1].0", "/body/DocFragment[1]/body/p[1]/text()[1].4", 0))
+
+	f.work(t, f.owner, f.book)
+
+	outOfOrder := f.placement(t, "/body/DocFragment[4]/body/p[1]/text()[1].0")
+	t.Run("explains the reversed ends", func(t *testing.T) {
+		require.Equal(t, string(domain.ReadSpanEndsOutOfOrder), outOfOrder.Reason)
+	})
+	t.Run("names the unit the start is in", func(t *testing.T) {
+		require.Equal(t, f.unitID(t, 3), outOfOrder.Unit)
+	})
+}
+
+// withoutRun clears the analysis run a placed row stores, which is the test's
+// own run and not part of what it asserts.
+func withoutRun(row readSpanPlacementRow) readSpanPlacementRow {
+	row.AnalysisRun = ""
+	return row
+}

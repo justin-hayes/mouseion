@@ -9,6 +9,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
 local Queue = require("mouseion_queue")
+local ReadSpans = require("mouseion_readspans")
 local Settings = require("mouseion_settings")
 local Statistics = require("mouseion_statistics")
 local UIManager = require("ui/uimanager")
@@ -31,6 +32,8 @@ local IDLE_SECONDS = 5
 local HIGHLIGHT_BATCH_SIZE = 25
 --- Page visits go out in batches of this many.
 local STATISTICS_BATCH_SIZE = 500
+--- Read spans go out in batches of this many.
+local READ_SPAN_BATCH_SIZE = 200
 
 --- The clock, in Unix seconds. Specs replace it.
 Mouseion.now = os.time
@@ -40,6 +43,7 @@ function Mouseion:init()
     self.client = Client:new(self.settings)
     self.queue = Queue:new()
     self.update_check = UpdateCheck:new(self.settings, Version)
+    self.read_spans = ReadSpans:new(self.ui, function() return self.now() end)
     self.ui.menu:registerToMainMenu(self)
 end
 
@@ -416,6 +420,47 @@ function Mouseion:onAnnotationsModified()
     self:queueHighlights()
 end
 
+--- Runs one of the recorder's transitions and queues the Read span it ends, if
+--- any, scheduling a send for when the reader is idle. It never touches the
+--- network and never raises, so a page turn is never slowed.
+function Mouseion:recordReadSpan(action)
+    local ok = pcall(function()
+        local event = self.read_spans[action](self.read_spans)
+        if event then
+            self.queue:push(event)
+            self:scheduleFlush()
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not record a Read span")
+    end
+end
+
+--- Whether the reader shows text a Read span can record: ReaderPaging for a
+--- fixed-layout document, or ReaderRolling for a reflowable one in either its
+--- page or scroll view mode. A two-column spread is drawn inside the same
+--- full-screen rectangle, so its right column is part of the span already.
+local function readable(ui)
+    return (ui.paging or ui.rolling) and true or false
+end
+
+--- The page changed or was redrawn: the recorder keeps one span for the screen.
+--- It does not consume the event.
+function Mouseion:onPageUpdate()
+    if readable(self.ui) then
+        self:recordReadSpan("pageChanged")
+    end
+end
+
+--- The text scrolled. Scroll mode emits this and often a PageUpdate for the same
+--- movement; both go through the recorder, which keys on the text on screen, so
+--- the pair opens one span. It does not consume the event.
+function Mouseion:onPosUpdate()
+    if readable(self.ui) then
+        self:recordReadSpan("pageChanged")
+    end
+end
+
 --- KOReader's dictionary lookup. It only appends to the persisted queue and
 --- schedules a send for when the reader is idle; it never touches the network
 --- and never raises, so a lookup is never slowed or interrupted. It does not
@@ -447,19 +492,48 @@ function Mouseion:scheduleFlush()
     UIManager:scheduleIn(IDLE_SECONDS, self.flush_callback)
 end
 
+--- The endpoints an event can go to: how to recognise one, the client call that
+--- sends its batch, the batch builder, and the most one batch holds. Lookups
+--- catch every event the other two do not.
+local DISPATCH = {
+    highlights = {
+        matches = Highlights.isHighlightEvent,
+        build = Batch.buildHighlights,
+        send = function(client, batch) return client:sendHighlights(batch) end,
+        limit = HIGHLIGHT_BATCH_SIZE,
+    },
+    read_spans = {
+        matches = ReadSpans.isEvent,
+        build = Batch.buildReadSpans,
+        send = function(client, batch) return client:sendReadSpans(batch) end,
+        limit = READ_SPAN_BATCH_SIZE,
+    },
+    lookups = {
+        build = Batch.build,
+        send = function(client, batch) return client:sendLookups(batch) end,
+        limit = BATCH_SIZE,
+    },
+}
+
+--- The endpoint an event goes to.
+local function kindOf(event)
+    for kind, dispatch in pairs(DISPATCH) do
+        if dispatch.matches and dispatch.matches(event) then
+            return kind
+        end
+    end
+    return "lookups"
+end
+
 --- Sends the batch and removes what Mouseion settled. A refused batch is
 --- split so one bad Lookup does not take the good ones with it; a Lookup it
 --- refuses on its own is dropped and logged. Returns OK, REJECTED (a single
 --- Lookup was dropped), UNAUTHORIZED or UNREACHABLE. Splitting stops once
 --- over_budget() says so, leaving the rest of the events queued.
 local function deliver(self, events, over_budget)
-    local highlights = Highlights.isHighlightEvent(events[1])
-    local outcome
-    if highlights then
-        outcome = self.client:sendHighlights(Batch.buildHighlights(events))
-    else
-        outcome = self.client:sendLookups(Batch.build(events))
-    end
+    local kind = kindOf(events[1])
+    local highlights = kind == "highlights"
+    local outcome = DISPATCH[kind].send(self.client, DISPATCH[kind].build(events))
     if outcome == Client.REJECTED and #events > 1 then
         for i, event in ipairs(events) do
             local single = deliver(self, { event }, over_budget)
@@ -473,7 +547,8 @@ local function deliver(self, events, over_budget)
         return Client.OK
     end
     if outcome == Client.REJECTED then
-        require("logger").warn("Mouseion: dropped an event the server refused:", tostring(events[1].word or events[1].key))
+        require("logger").warn("Mouseion: dropped an event the server refused:",
+            tostring(events[1].word or events[1].key or events[1].start_xpointer))
         self.dropped = (self.dropped or 0) + 1
         if highlights and events[1].kind == Highlights.UPSERT then
             -- Remember the refused state, so the unchanged Highlight is not
@@ -494,14 +569,15 @@ local function deliver(self, events, over_budget)
     return outcome
 end
 
---- The first events of the queue that go to one endpoint: Lookups, or Highlight
---- upserts and deletes (mixed, in queue order), at most a batch of them.
+--- The first events of the queue that go to one endpoint: Lookups, Highlight
+--- upserts and deletes (mixed, in queue order), or Read spans, at most a batch
+--- of them.
 local function nextRun(queue)
-    local first = queue:peek(BATCH_SIZE)
+    local first = queue:peek(READ_SPAN_BATCH_SIZE)
     local run = {}
-    local highlights = first[1] and Highlights.isHighlightEvent(first[1])
+    local kind = first[1] and kindOf(first[1])
     for _, event in ipairs(first) do
-        if Highlights.isHighlightEvent(event) ~= highlights or (highlights and #run >= HIGHLIGHT_BATCH_SIZE) then
+        if kindOf(event) ~= kind or #run >= DISPATCH[kind].limit then
             break
         end
         table.insert(run, event)
@@ -703,8 +779,12 @@ function Mouseion:onNetworkConnected()
     self:scheduleFlush()
 end
 
---- The device woke up: send what is waiting once the reader is idle.
+--- The device woke up: the open Read span starts again, and what is waiting is
+--- sent once the reader is idle.
 function Mouseion:onResume()
+    if readable(self.ui) then
+        self:recordReadSpan("resume")
+    end
     self:scheduleFlush()
 end
 
@@ -713,13 +793,15 @@ end
 function Mouseion:onCloseDocument()
     -- A text edit is not broadcast, so closing is when it is found.
     self:queueHighlights()
+    self:recordReadSpan("documentClosed")
     self:scheduleFlush()
 end
 
---- The device is going to sleep: KOReader writes its statistics rows now, so send
---- them shortly after, once the reader is idle.
+--- The device is going to sleep: the open Read span ends, and KOReader writes its
+--- statistics rows now, so send them shortly after, once the reader is idle.
 function Mouseion:onSuspend()
     self:queueHighlights()
+    self:recordReadSpan("suspend")
     self:scheduleFlush()
 end
 
@@ -770,6 +852,9 @@ function Mouseion:onReaderReady()
         -- Highlights are new.
         self.highlights_loaded = true
         self:queueHighlights()
+        if readable(self.ui) then
+            self:recordReadSpan("pageChanged")
+        end
         self:checkForUpdate()
     end)
 end

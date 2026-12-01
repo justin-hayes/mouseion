@@ -52,6 +52,13 @@ func (s *failingDeviceStore) RevokeDevice(ctx context.Context, ownerID, deviceID
 	return s.DeviceStore.RevokeDevice(ctx, ownerID, deviceID, at)
 }
 
+// failingDeviceReadSpanStore fails the advisory Read span check.
+type failingDeviceReadSpanStore struct{ err error }
+
+func (s failingDeviceReadSpanStore) DevicesWithoutReadSpans(context.Context, string, time.Time) ([]string, error) {
+	return nil, s.err
+}
+
 func devicesFixtureSession(t *testing.T, store auth.DeviceStore) (http.Handler, []*http.Cookie, string) {
 	t.Helper()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
@@ -126,6 +133,22 @@ func TestDevicesStoreFailuresAreServerErrors(t *testing.T) {
 			assert.NotContains(t, response.Body.String(), "will not be shown again")
 		})
 	}
+}
+
+func TestDevicesPageStillRendersWhenTheReadSpanCheckFails(t *testing.T) {
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+	requireHandler(t, h).services.Store.DeviceReadSpans = failingDeviceReadSpanStore{err: errDeviceStoreDown}
+
+	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
+	body := page.Body.String()
+
+	t.Run("renders the page", func(t *testing.T) {
+		require.Equal(t, http.StatusOK, page.Code)
+		require.Contains(t, body, `id="add-device"`)
+	})
+	t.Run("shows no update notice", func(t *testing.T) {
+		require.NotContains(t, body, "Update the Mouseion plugin")
+	})
 }
 
 func TestCalibrePluginZipDownloadNeedsASession(t *testing.T) {

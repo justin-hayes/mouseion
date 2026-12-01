@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"time"
 
 	calibreplugin "github.com/justin-hayes/mouseion/calibre-plugin"
 	"github.com/justin-hayes/mouseion/internal/auth"
@@ -20,6 +21,10 @@ const calibreLibraryRevokedNotice = "Calibre library revoked. Its credential no 
 const calibreLibraryNameError = "Enter a Calibre library name of 1 to 60 characters."
 
 const deviceNameError = "Enter a Device name of 1 to 60 characters."
+
+// deviceReadSpanNoticeWindow is how recently a Device must have read, and sent
+// no Read span, for the Devices page to ask for a plugin update.
+const deviceReadSpanNoticeWindow = 7 * 24 * time.Hour
 
 // devices lists the learner's Devices with the form to add one.
 func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +183,19 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 	view.Devices = devices
+	if h.services.Store.DeviceReadSpans != nil {
+		ids, err := h.services.Store.DeviceReadSpans.DevicesWithoutReadSpans(r.Context(), u.ID, h.now().Add(-deviceReadSpanNoticeWindow))
+		if err != nil {
+			// The notice is advisory: a check that fails leaves the page and
+			// every Device working, with no notice.
+			log.Printf("mouseion: check which Devices send no Read spans: %v", err)
+		} else {
+			view.PluginUpdateDevices = make(map[string]bool, len(ids))
+			for _, id := range ids {
+				view.PluginUpdateDevices[id] = true
+			}
+		}
+	}
 	view.CalibreLibraries = libraries
 	view.PluginVersion = webauth.CalibrePluginVersion
 	view.KoreaderPluginVersion = webauth.KoreaderPluginVersion
