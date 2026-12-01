@@ -66,6 +66,7 @@ func classicalExportBook(t *testing.T, source preparationSource) (body, syntaxSt
 }
 
 func TestNativeAGDTExportWritesTheEllipsisGraphInDEPS(t *testing.T) {
+	t.Parallel()
 	body, state := classicalExportBook(t, preparationSource{
 		file: "oga-src-syntax.conllu", firstStart: "1.1.1", firstEnd: "1.1.3", firstWords: 11, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 1,
 		interpretation: ancientgreek.InterpretationVersionNativeAGDT,
@@ -117,6 +118,7 @@ func TestNativeAGDTExportWritesTheEllipsisGraphInDEPS(t *testing.T) {
 }
 
 func TestImportedExportCarriesHeadwordsAndLexicalDiscriminators(t *testing.T) {
+	t.Parallel()
 	body, _ := classicalExportBook(t, preparationSource{
 		file: "oga-src-book1.conllu", firstStart: "1.1.1", firstEnd: "1.1.2", firstWords: 4, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
 	})
@@ -145,6 +147,7 @@ func TestImportedExportCarriesHeadwordsAndLexicalDiscriminators(t *testing.T) {
 }
 
 func TestImportedClassicalExportCarriesTheAGDTNativeTag(t *testing.T) {
+	t.Parallel()
 	body, _ := classicalExportBook(t, preparationSource{
 		file: "oga-src-book1.conllu", firstStart: "1.1.1", firstEnd: "1.1.2", firstWords: 4, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
 	})
@@ -172,6 +175,7 @@ func TestImportedClassicalExportCarriesTheAGDTNativeTag(t *testing.T) {
 }
 
 func TestAbsentSyntaxExportWritesNoHeadsOrRelations(t *testing.T) {
+	t.Parallel()
 	legacy := &legacyGreekWriter{}
 	legacy.legacy.Store(true)
 	body, state := classicalExportBook(t, preparationSource{
@@ -207,7 +211,7 @@ func TestAbsentSyntaxExportWritesNoHeadsOrRelations(t *testing.T) {
 // Latin Book's published run, first as the NLP service would write it and then
 // as the classical import does.
 func TestLatinImportedExportCarriesTheLatinNoticeOnlyForAnImportedAnalysis(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "latin-export-integration-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

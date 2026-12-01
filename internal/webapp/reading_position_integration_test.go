@@ -29,6 +29,7 @@ func (s *studyHarness) recordPage(bookID, page, pageCount, percent string) *http
 }
 
 func TestBookDetailWithoutAPositionSaysSo(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 
@@ -47,6 +48,7 @@ func TestBookDetailWithoutAPositionSaysSo(t *testing.T) {
 }
 
 func TestEnteringAPercentageShowsTheReadingPositionOnBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 
@@ -66,6 +68,7 @@ func TestEnteringAPercentageShowsTheReadingPositionOnBookDetail(t *testing.T) {
 }
 
 func TestTheLatestEntryIsTheReadingPositionEvenWhenLower(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "80", nil).Code)
@@ -76,6 +79,7 @@ func TestTheLatestEntryIsTheReadingPositionEvenWhenLower(t *testing.T) {
 }
 
 func TestARefusedPositionKeepsTheInput(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	for _, tc := range []struct{ name, input, want string }{
@@ -106,6 +110,7 @@ func TestARefusedPositionKeepsTheInput(t *testing.T) {
 }
 
 func TestPositionEntryRefusesForeignReturnTargetsAndMissingCSRF(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 
@@ -119,6 +124,7 @@ func TestPositionEntryRefusesForeignReturnTargetsAndMissingCSRF(t *testing.T) {
 }
 
 func TestPositionEntryForABookNotInReadingIsNotFound(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusNotFound, s.recordPosition("00000000-0000-4000-8000-000000000000", "10", nil).Code)
@@ -135,6 +141,7 @@ func (s *studyHarness) withdrawPosition(bookID string) *httptest.ResponseRecorde
 }
 
 func TestUndoLastEntryRestoresThePreviousPosition(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	assert.NotContains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "Undo last entry", "nothing to undo yet")
@@ -160,6 +167,7 @@ func TestUndoLastEntryRestoresThePreviousPosition(t *testing.T) {
 }
 
 func TestUndoWithNoEntryIsRefusedWithAReason(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	response := s.withdrawPosition(bookID)
@@ -170,6 +178,7 @@ func TestUndoWithNoEntryIsRefusedWithAReason(t *testing.T) {
 }
 
 func TestUndoRefusesMissingCSRFAndABookNotInReading(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "10", nil).Code)
@@ -188,6 +197,7 @@ func TestUndoRefusesMissingCSRFAndABookNotInReading(t *testing.T) {
 // for adapters, and no other source exists to exercise it.
 
 func TestEnteringAPageShowsItsPageFormAndRemembersThePageCount(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 
@@ -204,6 +214,7 @@ func TestEnteringAPageShowsItsPageFormAndRemembersThePageCount(t *testing.T) {
 }
 
 func TestThePageWinsWhenAPageAndAPercentageAreBothGiven(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.recordPage(bookID, "50", "200", "90").Code)
@@ -213,6 +224,7 @@ func TestThePageWinsWhenAPageAndAPercentageAreBothGiven(t *testing.T) {
 }
 
 func TestThePageCountComesFromTheLatestEntryThatHadOne(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.recordPage(bookID, "10", "300", "").Code)
@@ -228,6 +240,7 @@ func TestThePageCountComesFromTheLatestEntryThatHadOne(t *testing.T) {
 }
 
 func TestARefusedPageEntryKeepsTheInput(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	for _, tc := range []struct{ name, page, count, percent, want string }{
@@ -261,6 +274,7 @@ func TestARefusedPageEntryKeepsTheInput(t *testing.T) {
 }
 
 func TestARefusedPageEntryDoesNotBreakTheWordListPage(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	response := s.recordPage(bookID, "9", "5", "")
@@ -269,6 +283,7 @@ func TestARefusedPageEntryDoesNotBreakTheWordListPage(t *testing.T) {
 }
 
 func TestARefusedPageEntryKeepsTheRememberedCountOutOfTheWay(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.recordPage(bookID, "10", "300", "").Code)
@@ -278,6 +293,7 @@ func TestARefusedPageEntryKeepsTheRememberedCountOutOfTheWay(t *testing.T) {
 }
 
 func TestReadingListEntriesShowTheWholePercentWhenThereIsAPosition(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	positioned := s.seedBook("positioned", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	bare := s.seedBook("bare", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
@@ -318,6 +334,7 @@ func (s *studyHarness) recordFromReading(bookID string, form url.Values) *httpte
 }
 
 func TestTheCurrentReadingTakesAPositionFromReadingAndReturnsThere(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	_, err := s.store.StartCurrentReading(s.ctx, s.owner.ID, "de", bookID)
@@ -358,6 +375,7 @@ func TestTheCurrentReadingTakesAPositionFromReadingAndReturnsThere(t *testing.T)
 }
 
 func TestARefusedEntryOnTheCurrentReadingReturnsToReadingWithTheInput(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	_, err := s.store.StartCurrentReading(s.ctx, s.owner.ID, "de", bookID)
@@ -389,6 +407,7 @@ func (s *studyHarness) secondLearner() []*http.Cookie {
 }
 
 func TestAnotherLearnersBookIsRefusedAsNotFoundForRecordAndUndo(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.recordPosition(bookID, "40", nil).Code)

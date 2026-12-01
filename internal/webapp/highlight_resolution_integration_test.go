@@ -75,6 +75,7 @@ func highlightItem(detail, text string) string {
 // ein." "Das Haus am See ist alt." "Berlin liegt weit entfernt." "Das Haus am See
 // gefällt mir.", the passage "Das Haus am See" twice.
 func TestPluginHighlightsResolveToTheirCoveredSentencesAfterTheJob(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.runHighlightResolutionJobs(t)
 	s.link(t)
@@ -118,6 +119,7 @@ func TestPluginHighlightsResolveToTheirCoveredSentencesAfterTheJob(t *testing.T)
 }
 
 func TestAnEditedPluginHighlightIsResolvedAgainToItsNewSentences(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.runHighlightResolutionJobs(t)
 	s.link(t)
@@ -135,6 +137,7 @@ func TestAnEditedPluginHighlightIsResolvedAgainToItsNewSentences(t *testing.T) {
 }
 
 func TestHighlightsSentBeforeTheDocumentIsLinkedResolveWhenItLinks(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.runHighlightResolutionJobs(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Berlin liegt", "", 1)))
@@ -148,6 +151,7 @@ func TestHighlightsSentBeforeTheDocumentIsLinkedResolveWhenItLinks(t *testing.T)
 }
 
 func TestAHighlightInAUnitLeftOutOfStudyIsOutsideTheAnalysedText(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.runHighlightResolutionJobs(t)
 	// The units are immutable once stored: leave this one out of Study as a test may.
@@ -171,6 +175,7 @@ func TestAHighlightInAUnitLeftOutOfStudyIsOutsideTheAnalysedText(t *testing.T) {
 }
 
 func TestUnlinkingAConfirmedLinkClearsTheHighlightResolutionsAndRelinkingResolvesThem(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.runHighlightResolutionJobs(t)
 	other, _, _ := seedTextBook(t, t.Context(), s.store, s.alice.ID, "second", lookupResolutionText, "Berlin")

@@ -222,7 +222,8 @@ func studyOverride(tag string) (on, ok bool) {
 // OverrideStudyForTest sets the Study switch of one language until the returned
 // function is called. It is the test seam for exercising Study on a language
 // whose switch is still off in production: nothing outside tests calls it, and
-// there is no learner setting or runtime toggle (ADR 0138).
+// there is no learner setting or runtime toggle (ADR 0138). The switch is
+// process-wide, so a test that calls it must not run in parallel.
 func OverrideStudyForTest(language string, on bool) (restore func()) {
 	tag := canonicalization.NormalizeLanguage(language)
 	studyOverridesMu.Lock()

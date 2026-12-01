@@ -11,6 +11,7 @@ import (
 )
 
 func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _, _, _ := languageContextHandler(t)
 
 	books := getAs(t, h, "/de/reading", cookies)
@@ -35,6 +36,7 @@ func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 }
 
 func TestStudyTabIsCurrentOnTheRemediationPage(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.reportedHaus(3)
 	id := s.openReports()[0].ID

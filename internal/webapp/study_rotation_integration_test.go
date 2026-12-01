@@ -36,6 +36,7 @@ func (s *studyHarness) answerFluency(contextID, response string) {
 }
 
 func TestStudyFluencyBringsAContextNotRecognisedBackInTheSameSitting(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	word := s.matureHaus()
 	s.openFluency()
@@ -67,6 +68,7 @@ func TestStudyFluencyBringsAContextNotRecognisedBackInTheSameSitting(t *testing.
 }
 
 func TestStudyFluencyFavoursAContextNotRecognisedInALaterSitting(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.matureHaus()
 	s.openFluency()
@@ -91,6 +93,7 @@ func TestStudyFluencyFavoursAContextNotRecognisedInALaterSitting(t *testing.T) {
 }
 
 func TestStudyFluencyShowAnswerKeepsTheCardAcrossTheSittingBoundary(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.matureHaus()
 	s.openFluency()

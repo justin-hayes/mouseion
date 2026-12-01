@@ -26,6 +26,7 @@ func (s *lookupsSetup) devicesPage(t *testing.T, cookies []*http.Cookie) string 
 }
 
 func TestKoreaderBatchRegistersADocumentThatIsListedWithNoPosition(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 
 	status, body := s.postAsAlice(t, pluginDocumentBatch)
@@ -47,6 +48,7 @@ func TestKoreaderBatchRegistersADocumentThatIsListedWithNoPosition(t *testing.T)
 }
 
 func TestKoreaderBatchRegistrationKeepsWhatKosyncSent(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	push := `{"document":"` + lookupsDigest + `","progress":"/body/p","percentage":0.5,"device":"Palma","device_id":"palma-1"}`
 	response := kosyncRequest(t, s.h, http.MethodPut, "/kosync/syncs/progress", s.aliceUser, auth.DeviceKey(lookupsPassword), push)
@@ -62,6 +64,7 @@ func TestKoreaderBatchRegistrationKeepsWhatKosyncSent(t *testing.T) {
 }
 
 func TestKoreaderKosyncGetAnswersEmptyForAPluginOnlyDocument(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	status, body := s.postAsAlice(t, pluginDocumentBatch)
 	require.Equal(t, http.StatusOK, status, body)
@@ -73,6 +76,7 @@ func TestKoreaderKosyncGetAnswersEmptyForAPluginOnlyDocument(t *testing.T) {
 }
 
 func TestKoreaderBatchLinksADocumentOneBookCarriesAutomatically(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, "to_read"))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
@@ -88,6 +92,7 @@ func TestKoreaderBatchLinksADocumentOneBookCarriesAutomatically(t *testing.T) {
 }
 
 func TestLinkingAPluginOnlyDocumentBringsItsLookupsOntoTheBook(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	status, body := s.postAsAlice(t, pluginDocumentBatch)
 	require.Equal(t, http.StatusOK, status, body)
@@ -106,6 +111,7 @@ func TestLinkingAPluginOnlyDocumentBringsItsLookupsOntoTheBook(t *testing.T) {
 }
 
 func TestKoreaderBatchDocumentTitleFeedsTheBookSuggestion(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	batch := `{"documents":[{"digest":"` + lookupsDigest + `","title":"Alices Buch (German Edition)","authors":"A. Author"}],` +
 		`"lookups":[{"digest":"` + lookupsDigest + `","word":"Haus","looked_up_at":1790000000}]}`

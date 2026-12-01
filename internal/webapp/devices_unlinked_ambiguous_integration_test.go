@@ -32,6 +32,7 @@ func (s *unlinkedSetup) resolve(t *testing.T, bookID, csrf string, cookies []*ht
 }
 
 func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
 	second, secondSource, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "unlinked-alice-2", "Alices Zweites Buch", lemmas)
@@ -96,6 +97,7 @@ func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
 // TestDismissingAnAmbiguousDocumentHidesIt dismisses an ambiguous digest from its
 // row: it leaves the page, and the learner's other digests stay.
 func TestDismissingAnAmbiguousDocumentHidesIt(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
 	_, firstSource, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "ambiguous-dismiss-1", "Alices Erstes Buch", lemmas)

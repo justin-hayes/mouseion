@@ -58,6 +58,7 @@ func idiomStudyHarness(t *testing.T, on bool) *studyHarness {
 }
 
 func TestStudyPreparesIdiomMaterialAlongsideWordsInStreamOrder(t *testing.T) {
+	t.Parallel()
 	s := idiomStudyHarness(t, true)
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.idiomSettled() })
@@ -83,6 +84,7 @@ func TestStudyPreparesIdiomMaterialAlongsideWordsInStreamOrder(t *testing.T) {
 }
 
 func TestStudySkipsAnIdiomWhoseSentenceIsLiteralOrAmbiguous(t *testing.T) {
+	t.Parallel()
 	for answer, reason := range map[idiomAnswer]string{idiomLiteralUse: domain.StudyOmissionLiteralUse, idiomAmbiguous: domain.StudyOmissionMeaning} {
 		t.Run(string(answer), func(t *testing.T) {
 			s := idiomStudyHarness(t, true)
@@ -100,6 +102,7 @@ func TestStudySkipsAnIdiomWhoseSentenceIsLiteralOrAmbiguous(t *testing.T) {
 }
 
 func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {
+	t.Parallel()
 	s := idiomStudyHarness(t, true)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
 	s.startStudy()
@@ -118,6 +121,7 @@ func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {
 }
 
 func TestStudyPreparesNoIdiomWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
 	s := idiomStudyHarness(t, false)
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
@@ -127,6 +131,7 @@ func TestStudyPreparesNoIdiomWhileTheSwitchIsOff(t *testing.T) {
 }
 
 func TestStudyIdiomsFollowFrequencyWhateverTheCurrentReading(t *testing.T) {
+	t.Parallel()
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
@@ -144,6 +149,7 @@ func TestStudyIdiomsFollowFrequencyWhateverTheCurrentReading(t *testing.T) {
 }
 
 func TestStudyIdiomMaterialIgnoresExcludedOccurrences(t *testing.T) {
+	t.Parallel()
 	s := idiomStudyHarness(t, true)
 	// The learner excluded "haus" from the first two sentences, so only the
 	// third is a candidate of the Idiom.

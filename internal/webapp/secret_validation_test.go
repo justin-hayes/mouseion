@@ -9,13 +9,13 @@ import (
 )
 
 func TestNewWithErrorRejectsMissingSecret(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "")
+	t.Parallel()
 	_, err := NewWithError(Services{})
 	require.ErrorIs(t, err, deploysecret.ErrSecretRequired)
 }
 
 func TestNewWithErrorRejectsWeakSecret(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "too-short")
-	_, err := NewWithError(Services{})
+	t.Parallel()
+	_, err := NewWithError(Services{Secret: "too-short"})
 	require.ErrorIs(t, err, deploysecret.ErrSecretWeak)
 }

@@ -49,6 +49,7 @@ func (s *studyHarness) waitForNewIdiomMaterial(oldMaterialID string) domain.Stud
 }
 
 func TestStudyUnsuitableContextRetiresAnIdiomsSentenceAndReintroducesItNextDay(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	card := s.showIdiomCard()
@@ -84,6 +85,7 @@ func TestStudyUnsuitableContextRetiresAnIdiomsSentenceAndReintroducesItNextDay(t
 }
 
 func TestStudyUndoRestoresAReportedIdiom(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	card := s.showIdiomCard()
@@ -108,6 +110,7 @@ func TestStudyUndoRestoresAReportedIdiom(t *testing.T) {
 }
 
 func TestStudyReportOnAMemberWordLeavesTheIdiomAlone(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	idiom := s.idiomItem()
@@ -127,6 +130,7 @@ func TestStudyReportOnAMemberWordLeavesTheIdiomAlone(t *testing.T) {
 }
 
 func TestStudyReportOnAnIdiomLeavesMemberWordsAlone(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	card := s.showIdiomCard()
@@ -147,6 +151,7 @@ func TestStudyReportOnAnIdiomLeavesMemberWordsAlone(t *testing.T) {
 func (s *studyHarness) idiomBook(material domain.StudyMaterial) string { return material.BookID }
 
 func TestStudyExclusionThatBreaksAnIdiomsMatchReintroducesItWithItsProgressKept(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
@@ -178,6 +183,7 @@ func (s *studyHarness) rebuildIdiomCounts(bookID string) {
 }
 
 func TestStudyAnIdiomWhoseIntroducingMatchStandsIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
@@ -198,6 +204,7 @@ func TestStudyAnIdiomWhoseIntroducingMatchStandsIsLeftAlone(t *testing.T) {
 }
 
 func TestStudyRemovingTheOnlyBookWithCandidatesWithdrawsAnIdiomAndAddingOneBringsItBack(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
@@ -225,6 +232,7 @@ func TestStudyRemovingTheOnlyBookWithCandidatesWithdrawsAnIdiomAndAddingOneBring
 }
 
 func TestStudyAnIdiomWithABookStillBeingCountedIsNotWithdrawn(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
@@ -238,6 +246,7 @@ func TestStudyAnIdiomWithABookStillBeingCountedIsNotWithdrawn(t *testing.T) {
 }
 
 func TestStudyADictionaryRefreshThatDropsAnIdiomsHeadwordWithdrawsItWithItsProgress(t *testing.T) {
+	t.Parallel()
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
 	avoidance := germanIdiomAvoidance(t, lookup, true)
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: avoidance})
@@ -286,6 +295,7 @@ func (s *studyHarness) inflectHaus() {
 }
 
 func TestStudyLemmaCorrectionThatBreaksAnIdiomsMatchReintroducesItWithItsProgressKept(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.inflectHaus()
 	s.idiomsDueNextDay()

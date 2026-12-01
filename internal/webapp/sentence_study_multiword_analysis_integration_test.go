@@ -16,6 +16,7 @@ import (
 // "Er geht zum Haus." (zum expanded to zu + dem) through analysis persistence,
 // then requests Sentence study over HTTP.
 func TestAnalyzedMultiwordTokenShowsOnceInSentenceStudy(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	ctx := t.Context()
 	pool := s.store.Pool()

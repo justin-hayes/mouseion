@@ -24,6 +24,7 @@ import (
 // discriminator, and re-importing the same pinned file under a new
 // interpretation version carries none of those decisions onto the new run.
 func TestAncientGreekLemmaReviewCorrectsAndExcludesHomographs(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-lemma-learner", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())

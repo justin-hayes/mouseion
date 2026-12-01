@@ -26,6 +26,7 @@ import (
 // Citation. A learner who kept per-book Books from before the change can still
 // add the whole Work, and the old Books stay ordinary rows.
 func TestClassicalWholeWorkBookLoop(t *testing.T) {
+	// Not parallel: newClassicalLoopHarness captures the process-wide log output.
 	h := newClassicalLoopHarness(t)
 	learner := createAccount(t, h.ctx, h.store, "whole-work-learner", "learner-password")
 	cookies, csrf := loginCookies(t, h.handler, learner.Username, "learner-password")

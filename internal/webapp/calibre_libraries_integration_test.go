@@ -40,7 +40,7 @@ func calibreVersionRequest(t *testing.T, h http.Handler, user, key string, cooki
 }
 
 func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "calibre-integration-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

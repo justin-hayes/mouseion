@@ -53,6 +53,7 @@ func (latinStudyLexicon) LookupLatinLS(_ context.Context, lemma string) ([]enric
 // production (#2768): no override, the page offers the word, and taking it keeps
 // the citation of the one stacked entry the pass cited.
 func TestLatinStudyIntroducesAWordWithItsCitedEntry(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{
 		capabilities: readyLatin(),
 		dictionary:   latinStudyLexicon{},

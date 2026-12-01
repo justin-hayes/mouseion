@@ -17,6 +17,7 @@ import (
 // graded word on a day-scale schedule is Mature, a graded one that is not yet
 // is In study.
 func TestBookDetailShowsMatureAndInStudyWordsFromStudyProgress(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.introduceAllGotIt()
@@ -30,6 +31,7 @@ func TestBookDetailShowsMatureAndInStudyWordsFromStudyProgress(t *testing.T) {
 
 // Retry posted from the Book detail page returns to it, not to Reading.
 func TestBookDetailRetryReturnsToTheBookDetailPage(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.clock.Advance(time.Minute)

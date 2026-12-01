@@ -23,10 +23,9 @@ import (
 )
 
 func main() {
-	if os.Getenv("MOUSEION_SECRET") == "" {
-		if err := os.Setenv("MOUSEION_SECRET", "fixture-server-secret-0123456789"); err != nil {
-			log.Fatalf("set fixture server secret: %v", err)
-		}
+	secret := os.Getenv("MOUSEION_SECRET")
+	if secret == "" {
+		secret = "fixture-server-secret-0123456789"
 	}
 	addr := os.Getenv("MOUSEION_FIXTURE_ADDR")
 	if addr == "" {
@@ -92,7 +91,8 @@ func main() {
 		log.Fatalf("initialize fixture reading intent: %v", err)
 	}
 	h, err := webapp.NewWithError(webapp.Services{
-		Auth: authService, WebAuth: authHandler, Store: storeDeps,
+		Secret: secret,
+		Auth:   authService, WebAuth: authHandler, Store: storeDeps,
 		Analysis: fixtures.Analysis{Store: store}, AnalysisInsights: fixtures.ClassicalInsights{},
 		Study: fixtures.Study{Store: store}, StudyScheduler: study.NewScheduler(), Capabilities: fixtures.Capabilities{},
 		ClassicalPreparation: fixtures.ClassicalPreparation{}, ReadingIntent: readingIntent,

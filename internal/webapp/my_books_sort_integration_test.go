@@ -21,7 +21,7 @@ import (
 // words Mature first, then title, and Books without a coverage figure last
 // (ADR 0136 §3).
 func TestMyBooksToReadSortsByMatureCoverageOverHTTP(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "my-books-sort-secret-01234567890")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	store := openWebappIntegrationStore(t, ctx)

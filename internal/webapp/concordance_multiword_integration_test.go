@@ -16,6 +16,7 @@ import (
 // geht zum Haus." in which zum is expanded to zu + dem. The words share the
 // written token's span (words 2 and 3 of the sentence).
 func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	ctx := t.Context()
 	pool := s.store.Pool()
@@ -132,6 +133,7 @@ func concordanceForms(t *testing.T, s *lookupsSetup, term string) []string {
 // TestConcordanceSurfaceQueryDoesNotMatchAWordInsideAMultiwordToken searches
 // the forms of "Er geht zum Haus." analysed with zum as zu + dem.
 func TestConcordanceSurfaceQueryDoesNotMatchAWordInsideAMultiwordToken(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	analyzeZumBook(t, s, "multiword-surface", zumMultiword)
 	assert.Empty(t, concordanceForms(t, s, "dem"))
@@ -142,6 +144,7 @@ func TestConcordanceSurfaceQueryDoesNotMatchAWordInsideAMultiwordToken(t *testin
 // TestConcordanceSurfaceQueryMatchesZuDemWrittenOut searches the forms of "Er
 // geht zu dem Haus." analysed with zu and dem as words of their own.
 func TestConcordanceSurfaceQueryMatchesZuDemWrittenOut(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	analyzeZumBook(t, s, "multiword-written-out", zumWrittenOut)
 	assert.Equal(t, []string{"dem"}, concordanceForms(t, s, "dem"))

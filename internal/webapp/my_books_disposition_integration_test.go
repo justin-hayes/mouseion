@@ -21,7 +21,7 @@ import (
 )
 
 func TestAuthenticatedMyBooksTabsAndTransitions(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "my-books-disposition-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -93,7 +93,7 @@ func TestAuthenticatedMyBooksTabsAndTransitions(t *testing.T) {
 }
 
 func TestAuthenticatedMyBooksStaleDispositionFormsConflictAcrossTabs(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "my-books-stale-decision-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -165,7 +165,7 @@ func TestAuthenticatedMyBooksStaleDispositionFormsConflictAcrossTabs(t *testing.
 }
 
 func TestRemoveEndsMembershipAndPreservesBookEvidence(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "remove-preservation-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -205,7 +205,7 @@ func TestRemoveEndsMembershipAndPreservesBookEvidence(t *testing.T) {
 }
 
 func TestAuthenticatedPreviouslyReadHistoryAndRereading(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "my-books-previously-read-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

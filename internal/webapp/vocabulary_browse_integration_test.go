@@ -25,7 +25,7 @@ import (
 )
 
 func TestRetiredVocabularyRoutesDoNotExposeOrMutateStoredCustomData(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "retired-vocabulary-http-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -81,6 +81,7 @@ func TestRetiredVocabularyRoutesDoNotExposeOrMutateStoredCustomData(t *testing.T
 }
 
 func TestVocabularyBrowseRendersCrossBookOrderFromEvidenceProjection(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -158,7 +159,7 @@ func buildBrowseProjection(t *testing.T, ctx context.Context, store *persistence
 }
 
 func TestVocabularyBrowseServesOwnerScopedCurrentEvidenceOverHTTP(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "vocabulary-browse-http-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -439,7 +440,7 @@ func TestVocabularyBrowseServesOwnerScopedCurrentEvidenceOverHTTP(t *testing.T) 
 }
 
 func TestVocabularyBrowseServesReadyProjectionOverHTTP(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "vocabulary-browse-projection-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -502,7 +503,7 @@ func TestVocabularyBrowseServesReadyProjectionOverHTTP(t *testing.T) {
 }
 
 func TestVocabularyConcordanceTimesOutWithRetryInsteadOfReportingNoMatches(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "concordance-timeout-secret-012345")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

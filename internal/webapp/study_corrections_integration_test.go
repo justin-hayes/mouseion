@@ -63,6 +63,7 @@ func (s *studyHarness) decide(bookID, surface string, sentence int64, decision, 
 }
 
 func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.introduceAllGotIt()
@@ -124,6 +125,7 @@ func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *tes
 }
 
 func TestStudyExclusionsWithdrawAWordWithNoValidOccurrenceAndItsProgressIsKept(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.introduceAllGotIt()
@@ -204,6 +206,7 @@ func (s *studyHarness) republish(bookID string, relemma string, sentences ...int
 }
 
 func TestStudyAnalysisUpdateThatLeavesTheLemmaUnchangedKeepsTheMaterial(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.introduceAllGotIt()
@@ -234,6 +237,7 @@ func TestStudyAnalysisUpdateThatLeavesTheLemmaUnchangedKeepsTheMaterial(t *testi
 }
 
 func TestStudyAnalysisUpdateThatChangesTheLemmaReintroducesTheWord(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.introduceAllGotIt()
@@ -257,6 +261,7 @@ func TestStudyAnalysisUpdateThatChangesTheLemmaReintroducesTheWord(t *testing.T)
 }
 
 func TestStudyWordWithdrawnForUnpreparableMaterialReturnsOnlyWhenItsEvidenceChanges(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.introduceAllGotIt()

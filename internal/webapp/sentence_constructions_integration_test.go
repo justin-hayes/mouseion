@@ -51,6 +51,7 @@ func constructionRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, run
 // correction and an exclusion leave the rows exactly as they were (A9, A11,
 // A12).
 func TestAncientGreekSentenceStudyShowsConstructions(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-constructions", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())
@@ -152,6 +153,7 @@ func TestAncientGreekSentenceStudyShowsConstructions(t *testing.T) {
 // TestImportedAbsentRunGetsNoConstructions keeps A9's other half: a run that
 // stores no syntax has no rows and no marker, so its page shows no region.
 func TestImportedAbsentRunGetsNoConstructions(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-constructions-absent", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())
@@ -212,6 +214,7 @@ func prepareConstructionBooks(t *testing.T) (ctx context.Context, pool *pgxpool.
 // run has its occurrence rows and a current marker, and Sentence study over HTTP
 // lists them.
 func TestClassicalPreparationBuildsConstructionsBeforePublishing(t *testing.T) {
+	t.Parallel()
 	ctx, pool, h, client, learner, firstID, cookies := prepareConstructionBooks(t)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical preparation client", client.Stop)
@@ -247,6 +250,7 @@ func TestClassicalPreparationBuildsConstructionsBeforePublishing(t *testing.T) {
 // the marker is written rolls the whole run back, so no analysis, corpus rows,
 // occurrences or current-analysis pointer survive.
 func TestClassicalPreparationPublishesNothingWhenTheConstructionBuildFails(t *testing.T) {
+	t.Parallel()
 	ctx, pool, _, client, learner, _, _ := prepareConstructionBooks(t)
 	_, err := pool.Exec(ctx, `
 		CREATE FUNCTION fail_construction_marker() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -261,14 +265,16 @@ func TestClassicalPreparationPublishesNothingWhenTheConstructionBuildFails(t *te
 		var attempted int
 		return pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND attempt >= 1`, analysis.ClassicalPreparationQueue).Scan(&attempted) == nil && attempted >= 1
 	}, 60*time.Second, 50*time.Millisecond, "the preparation job never ran")
-	// Wait for the first attempt to finish failing, not merely start.
+	// Wait for an attempt to finish failing, not merely start. Each Book has
+	// its own job, so the failure is read from a job that recorded one rather
+	// than from any job that has started.
 	require.Eventually(t, func() bool {
 		var failing int
-		return pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND attempt >= 1 AND state <> 'running'`, analysis.ClassicalPreparationQueue).Scan(&failing) == nil && failing >= 1
+		return pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND errors IS NOT NULL`, analysis.ClassicalPreparationQueue).Scan(&failing) == nil && failing >= 1
 	}, 60*time.Second, 50*time.Millisecond, "the preparation attempt never finished")
 
 	var failure string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT errors::text FROM river_job WHERE kind=$1 AND attempt >= 1 LIMIT 1`, analysis.ClassicalPreparationQueue).Scan(&failure))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT errors::text FROM river_job WHERE kind=$1 AND errors IS NOT NULL LIMIT 1`, analysis.ClassicalPreparationQueue).Scan(&failure))
 	assert.Contains(t, failure, "construction build failed", "the build, not another step, failed the attempt")
 
 	count := func(query string) int {

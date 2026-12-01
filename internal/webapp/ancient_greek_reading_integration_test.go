@@ -26,6 +26,7 @@ import (
 // need no commitment. Finish records a completion and accepts no Known
 // vocabulary. Greek never shares state with the modern-language reading.
 func TestAncientGreekReadNextEndAndFinishBook1Reading(t *testing.T) {
+	t.Parallel()
 	ctx, store, _, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-reading-learner", "learner-password")
 	first, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())

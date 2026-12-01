@@ -22,6 +22,7 @@ func (s *studyHarness) studyStatuses() map[string]domain.StudyStatus {
 }
 
 func TestStudyOverviewShowsAcquiringUntilAStatusIsChosen(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	_, rows := s.overviewRows()
@@ -32,6 +33,7 @@ func TestStudyOverviewShowsAcquiringUntilAStatusIsChosen(t *testing.T) {
 }
 
 func TestChoosingAStudyStatusPersistsItAndChangesNothingElse(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.take()
@@ -55,6 +57,7 @@ func TestChoosingAStudyStatusPersistsItAndChangesNothingElse(t *testing.T) {
 }
 
 func TestStudyStatusRefusesForgedRequests(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := newStudyHarness(t)
 	s.prepared()
 	response := perform(t, s.h, http.MethodPost, "/study/status", url.Values{"language": {"de"}, "status": {"paused"}}, s.cookies)
@@ -80,6 +83,7 @@ func TestStudyStatusRefusesForgedRequests(t *testing.T) {
 }
 
 func TestStudyStatusNoticeNamesTheSavedStatusAndOnlyForServedLanguages(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := newStudyHarness(t)
 	s.prepared()
 	s.setStatus(domain.StudyStatusPaused)
@@ -96,6 +100,7 @@ func TestStudyStatusNoticeNamesTheSavedStatusAndOnlyForServedLanguages(t *testin
 }
 
 func TestStudyStatusIsOfferedOnlyForServedLanguages(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := newStudyHarness(t)
 	s.prepared()
 	restore := cardpolicy.OverrideStudyForTest("xx", false)
@@ -107,6 +112,7 @@ func TestStudyStatusIsOfferedOnlyForServedLanguages(t *testing.T) {
 }
 
 func TestStudyStatusSurvivesTheLastBookLeavingAndComingBack(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	book := s.seedBookIn("it", "casa", testutil.CorpusWord{Lemma: "casa", UPOS: "NOUN", Occurrences: 2})

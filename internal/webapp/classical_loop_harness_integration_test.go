@@ -98,9 +98,10 @@ type classicalLoopHarness struct {
 // fixture manifest through the same sequence cmd/server runs at startup,
 // converts the Book, and wires the real web application to in-process workers.
 // The workers are not started until the test has observed the queued jobs.
+// It captures the process-wide log output, so its callers must not run in
+// parallel.
 func newClassicalLoopHarness(t *testing.T) *classicalLoopHarness {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "classical-complete-loop-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)

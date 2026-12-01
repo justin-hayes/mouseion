@@ -16,6 +16,7 @@ import (
 // Restore labelled by the word that is the same operation as the Corpus page's
 // (ADR 0146 §8).
 func TestBookDetailShowsADiscardedWordWithRestore(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})

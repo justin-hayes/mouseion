@@ -118,6 +118,7 @@ func (s *studyHarness) openFluency() {
 }
 
 func TestStudyFluencyPreparesUpToFiveAgreeingContextsOfDifferentForms(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	// One occurrence answers "another sense"; it is kept with its reason as evidence, never shown.
 	s.provider.disagree["Mara ist nicht mit dem hauses."] = true
@@ -175,6 +176,7 @@ func TestStudyFluencyPreparesUpToFiveAgreeingContextsOfDifferentForms(t *testing
 }
 
 func TestStudyFluencyCardsAreUngradedAndNeverChangeProgress(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	// "la" stands for a language without Study; its switch is on in production.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
 	s := newStudyHarness(t)
@@ -224,6 +226,7 @@ func TestStudyFluencyCardsAreUngradedAndNeverChangeProgress(t *testing.T) {
 }
 
 func TestStudyFluencyIsReachableOnlyAfterTheFinishLineAndTheOfferedBatch(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.matureHaus()
 	s.openFluency()
@@ -285,6 +288,7 @@ func TestStudyFluencyIsReachableOnlyAfterTheFinishLineAndTheOfferedBatch(t *test
 }
 
 func TestStudyFluencyEndsWhenAWordLapsesAndTodayNotesNothingMature(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.matureHaus()
 	s.openFluency()

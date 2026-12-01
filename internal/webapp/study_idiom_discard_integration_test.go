@@ -14,6 +14,7 @@ import (
 )
 
 func TestStudyDiscardingAnIdiomOnItsIntroductionLeavesItsMemberWordsAndIsNeverOfferedAgain(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.preparedIdiom()
 	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
@@ -57,6 +58,7 @@ func TestStudyDiscardingAnIdiomOnItsIntroductionLeavesItsMemberWordsAndIsNeverOf
 }
 
 func TestStudyDiscardingAnIdiomOnItsReviewHoldsItAndRestoreMovesItsDue(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 

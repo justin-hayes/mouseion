@@ -89,7 +89,7 @@ func lookupRowCount(body string) int {
 }
 
 func TestConcordanceFindsEvidencedLemmasOrLiteralWordFormsOverHTTP(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "concordance-lookup-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

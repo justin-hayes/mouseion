@@ -32,6 +32,7 @@ func (s *studyHarness) overviewRows() (languages []string, rows map[string]strin
 }
 
 func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -59,6 +60,7 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 }
 
 func TestStudyOverviewPutsPausedLanguagesInACollapsedGroupBeforeUnserved(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -87,6 +89,7 @@ func TestStudyOverviewPutsPausedLanguagesInACollapsedGroupBeforeUnserved(t *test
 }
 
 func TestStudyOverviewCountsByTodaysRuleAtTheBoundary(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue() // 26 November 09:00 Berlin; the Study day ends 27 November 05:00.
@@ -135,6 +138,7 @@ func TestStudyOverviewCountsByTodaysRuleAtTheBoundary(t *testing.T) {
 }
 
 func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -146,6 +150,7 @@ func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
 }
 
 func TestStudyOverviewIsReadOnly(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -186,6 +191,7 @@ func TestStudyOverviewIsReadOnly(t *testing.T) {
 }
 
 func TestStudyOverviewLeavesTodayOnThePrefixedRoute(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 

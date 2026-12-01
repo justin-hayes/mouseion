@@ -97,7 +97,6 @@ type classicalFailureOptions struct {
 // worker and PostgreSQL store.
 func newClassicalFailureHarness(t *testing.T, opts classicalFailureOptions) *classicalFailureHarness {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "classical-failure-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -267,6 +266,7 @@ func containsGreek(value string) bool {
 // TestClassicalPreparationFailureRows covers every learner-facing row of the
 // failure table through the real worker and database.
 func TestClassicalPreparationFailureRows(t *testing.T) {
+	t.Parallel()
 	t.Run("queued and running are analysis incomplete", func(t *testing.T) {
 		h := newClassicalFailureHarness(t, classicalFailureOptions{})
 		learner, cookies, csrf := h.learner("classical-failure-in-progress")
@@ -485,6 +485,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 // source failure clears when a newer definition revision arrives and the Book
 // then prepares successfully.
 func TestClassicalPreparationNewerRevisionClearsTerminalFailure(t *testing.T) {
+	t.Parallel()
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	h.layer.set([]byte("different bytes\n"), http.StatusOK)
 	learner, cookies, csrf := h.learner("classical-failure-revision")
@@ -532,6 +533,7 @@ func (h *classicalFailureHarness) submitTerminal(owner, bookID string) bool {
 // does not take a published analysis away, while still refusing a new
 // preparation.
 func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
+	t.Parallel()
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	learner, cookies, csrf := h.learner("classical-prepared-withdrawn")
 	bookID := h.addBook(learner.ID)
@@ -562,6 +564,7 @@ func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
 // TestClassicalPreparationRetryRoutesToPreparation proves Reading's retry sends
 // a classical Book to classical_preparation, never the EPUB analysis path.
 func TestClassicalPreparationRetryRoutesToPreparation(t *testing.T) {
+	t.Parallel()
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	h.layer.set(nil, http.StatusBadGateway)
 	learner, cookies, csrf := h.learner("classical-retry-route")
@@ -586,6 +589,7 @@ func TestClassicalPreparationRetryRoutesToPreparation(t *testing.T) {
 // emitted failure code reaches the jobs surface and neither job output nor logs
 // carry Greek text.
 func TestClassicalPreparationJobsSurfaceShowsStableCodesAndNoGreek(t *testing.T) {
+	t.Parallel()
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	learner, cookies, _ := h.learner("classical-failure-codes")
 	bookID := h.addBook(learner.ID)
@@ -623,6 +627,7 @@ func (h *classicalFailureHarness) insertSettledFailure(ctx context.Context, owne
 // fail-closed catalog code is visible to the operator even though no Book can
 // start a preparation.
 func TestClassicalPreparationLegacyRowsCodeAppearsOnJobsSurface(t *testing.T) {
+	t.Parallel()
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	learner, cookies, _ := h.learner("classical-failure-legacy")
 	bookID := h.addBook(learner.ID)
@@ -641,6 +646,7 @@ func TestClassicalPreparationLegacyRowsCodeAppearsOnJobsSurface(t *testing.T) {
 // TestClassicalPreparationLogsCarryNoGreek runs one failure with the global
 // logger captured and asserts the operator log carries the stable code only.
 func TestClassicalPreparationLogsCarryNoGreek(t *testing.T) {
+	// Not parallel: it captures the process-wide log output.
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	h.layer.set([]byte("different bytes\n"), http.StatusOK)
 	learner, _, _ := h.learner("classical-failure-log")

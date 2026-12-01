@@ -67,7 +67,7 @@ func (r *recordingAnalysis) Get(_ context.Context, owner string, id int64) (anal
 }
 
 func TestFirstAccountOnboardingAndExistingLogin(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "first-account-web-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -117,7 +117,7 @@ func TestFirstAccountOnboardingAndExistingLogin(t *testing.T) {
 }
 
 func TestAuthenticatedNeedsLanguageBookIsRetiredFromMyBooks(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "needs-language-actionable-integration-secret")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

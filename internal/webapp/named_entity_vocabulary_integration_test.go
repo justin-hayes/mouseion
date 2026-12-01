@@ -23,7 +23,6 @@ const entityText = "Rosa besucht den Palazzo Madama."
 // list waits only for the Book a test analyses.
 func newEntityVocabularySetup(t *testing.T) *lookupsSetup {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "entity-vocabulary-secret-0123456789")
 	ctx := t.Context()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -80,6 +79,7 @@ func analyzeEntityBook(t *testing.T, s *lookupsSetup, suffix string) analyzedBoo
 // Palazzo, then reads the Book's word list over HTTP: Rosa leaves the
 // vocabulary and Palazzo stays (ADR 0148 decision 5).
 func TestPersonEntityWordsLeaveTheBooksVocabulary(t *testing.T) {
+	t.Parallel()
 	s := newEntityVocabularySetup(t)
 	ctx := t.Context()
 	fixture := analyzeEntityBook(t, s, "entity-source")

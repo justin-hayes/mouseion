@@ -13,6 +13,7 @@ import (
 )
 
 func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 
@@ -57,6 +58,7 @@ func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *
 }
 
 func TestStudyRestoreIsRefusedForAForgedForeignOrUnknownRequest(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -80,6 +82,7 @@ func TestStudyRestoreIsRefusedForAForgedForeignOrUnknownRequest(t *testing.T) {
 }
 
 func TestStudyCorpusPageSaysWhenTheDiscardedListCouldNotBeLoaded(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	_, err := s.store.Pool().Exec(s.ctx, `ALTER TABLE study_discard RENAME TO study_discard_unavailable`)

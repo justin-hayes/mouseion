@@ -14,6 +14,7 @@ import (
 )
 
 func TestClassicalPreviouslyReadRecordsAReadBookWithoutPreparing(t *testing.T) {
+	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
 	ctx, store, pool, h, layerRequests := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-read-learner", "learner-password")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "de"))

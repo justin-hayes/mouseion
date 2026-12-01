@@ -15,6 +15,7 @@ import (
 // TestSentenceStudyOfAnAnalysisWithoutMultiwordTokensRendersAsBefore reads the
 // sentence of "Er geht zum Haus." analysed with zum as one word.
 func TestSentenceStudyOfAnAnalysisWithoutMultiwordTokensRendersAsBefore(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := analyzeZumBook(t, s, "multiword-plain", zumOneWord)
 	query := url.Values{"book": {fixture.book.ID}, "run": {fixture.runID}, "corpus": {fixture.corpusID}, "unit": {fixture.unitID}, "sentence": {"0"}, "target": {"1"}}

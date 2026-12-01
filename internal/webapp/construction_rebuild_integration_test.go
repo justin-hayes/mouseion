@@ -37,6 +37,7 @@ func parseDigest(t *testing.T, ctx context.Context, pool *pgxpool.Pool, run stri
 // reimport, the parse is untouched, a failed rebuild keeps the old state, and
 // the startup scan finds exactly the runs that are missing or behind.
 func TestConstructionRebuildRepairsRunsBehindTheDetectorVersion(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-construction-rebuild", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())

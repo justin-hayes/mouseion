@@ -27,6 +27,7 @@ import (
 // mapped morphology line, and the syntax-unavailable state instead of a
 // fabricated relation and head.
 func TestAncientGreekConcordanceAndSentenceStudy(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-concordance", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())
