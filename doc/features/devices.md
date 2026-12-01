@@ -476,6 +476,28 @@ detail says how many, such as "3 reading stretches couldn't be placed: no
 analysis yet (3)"; the job does not rewrite those rows, and the first published
 analysis places them.
 
+## Book status
+
+`POST /koreader/v1/book-statuses` takes the Device credential and the JSON body
+`{documents: [{digest, title, authors}], statuses: [{digest, status,
+status_date, observed_at, backfill}]}`, of at most 200 statuses, 200 documents
+and 1 MiB. `status` is `reading`, `abandoned` (KOReader's **On hold**) or
+`complete`, `status_date` is a `YYYY-MM-DD` calendar date, `observed_at` is Unix
+seconds and `backfill` marks a status from a first-run sweep. A report's
+`observed_at` may not be later than five minutes after the server receives it,
+since it cannot have been noticed yet. It answers `200 {"accepted": n,
+"duplicates": n}`, `400` for a malformed batch (413 for a body over the cap) and
+`401` without a valid credential. One value outside the rules refuses the whole
+batch.
+
+A report is identified by learner, Device, digest, status, status date and
+observed time, so a resend records nothing new. Book status reports are kept
+under their Document digest, not a Book, indefinitely: unlinking, removing a
+Book from Reading and revoking a Device keep them. The batch's documents are
+registered as for Lookups, so a document seen only through its Book status
+appears in Unlinked documents with its title and authors and links automatically
+when its digest matches a Book.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes

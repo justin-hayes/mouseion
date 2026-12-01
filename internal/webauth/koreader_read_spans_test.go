@@ -40,7 +40,7 @@ func postReadSpans(h http.Handler, key, body string) *httptest.ResponseRecorder 
 }
 
 func newReadSpanHandler(store ReadSpanStore) http.Handler {
-	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, store)
+	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, store, &fakeBookStatuses{})
 }
 
 // readSpanContractCase is one shared Read span fixture. Setup batches are

@@ -173,6 +173,18 @@ type BookReadingUnit struct {
 	CreatedAt     time.Time
 }
 
+type BookStatusReport struct {
+	ID             string
+	OwnerID        string
+	DeviceID       string
+	DocumentDigest string
+	Status         string
+	StatusDate     pgtype.Date
+	ObservedAt     time.Time
+	Backfill       bool
+	ReceivedAt     time.Time
+}
+
 type BookVisibility struct {
 	OwnerID   string
 	BookID    string

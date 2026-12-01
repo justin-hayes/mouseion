@@ -424,6 +424,13 @@ type Querier interface {
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookMembership(ctx context.Context, arg InsertBookMembershipParams) error
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
+	// Book status reports (#3111, spec #3109, ADR 0153): the status KOReader keeps
+	// for a Book on a Device, keyed by Document digest. Every query is scoped to
+	// the owner.
+	// Stores one Book status report. The same owner, Device, digest, status, status
+	// date and observed time is a duplicate and stores nothing, so zero rows
+	// affected means a duplicate.
+	InsertBookStatusReport(ctx context.Context, arg InsertBookStatusReportParams) (int64, error)
 	InsertCalibreBookAlias(ctx context.Context, arg InsertCalibreBookAliasParams) error
 	// Calibre libraries and their credentials (ADR 0144, spec #2934). Every list
 	// query is scoped to the owner; the key hash never leaves the database in a list.
