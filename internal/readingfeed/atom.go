@@ -97,7 +97,7 @@ func writeFeed(w http.ResponseWriter, contentType string, f feed) {
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "no-store")
-	if _, err := w.Write(append([]byte(xml.Header), body...)); err != nil {
+	if _, err := w.Write(append([]byte(xml.Header), body...)); err != nil { //nolint:gosec // body is encoding/xml output, which escapes every value
 		log.Printf("opds: write feed: %v", err)
 	}
 }
