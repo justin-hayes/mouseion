@@ -446,18 +446,23 @@ Study, Boosts, coverage, the Current reading, Reading position or Reading time.
 
 A Read span is placed in the linked Book's current analysis: the unit, the
 half-open start and end offsets in the unit's stored text (code points), and how
-exactly each end was matched (exact, unwrapped or at an element). Placement is a
-durable job queued when a batch arrives, when a Document is linked, and at
-startup, so a span stored before its Book had an analysis is placed once it has
-one. A span whose Document digest the analysis's content revision does not
-accept is recorded as **another file**, one whose end could be placed only to its
-unit as **position too coarse**, and one whose placed start is at or after its
-end as **ends out of order**. Spans whose ends fall in different units are not
-placed yet. Book detail says how many of the Book's linked spans its current
-analysis could not place, by reason, as one line such as "12 reading stretches
-couldn't be placed: another file (8), position too coarse (4)". The line is
-absent when every span is placed, and spans still waiting for placement are not
-counted.
+exactly each end was matched (exact, unwrapped or at an element). A screen whose
+ends fall in different units is placed in every unit it crosses in reading order:
+a piece from its start to the end of that unit, the whole text of each unit
+between, and a piece from the start of the end's unit to the end. A piece in a
+unit the analysis leaves out, such as front or back matter, is not placed and the
+span says so. Placement is a durable job queued when a batch arrives, when a
+Document is linked, and at startup, so a span stored before its Book had an
+analysis is placed once it has one. A span whose Document digest the analysis's
+content revision does not accept is recorded as **another file**, one whose end
+could be placed only to its unit as **position too coarse**, one whose placed
+start is at or after its end as **ends out of order**, and one with a piece
+outside the analysed text as **outside the analysed text**. Book detail says how
+many of the Book's linked spans its current analysis could not place, by reason,
+as one line such as "12 reading stretches couldn't be placed: another file (8),
+position too coarse (4)". The line is absent when every span is placed, and spans
+still waiting for placement are not counted: those whose ends name a spine item
+the analysis has no unit for, and those whose pieces would all be empty.
 
 ## Progress sync
 
