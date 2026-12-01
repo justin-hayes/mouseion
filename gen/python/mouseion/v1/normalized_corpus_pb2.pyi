@@ -64,18 +64,30 @@ class NormalizedCorpus(_message.Message):
     def __init__(self, schema_version: _Optional[str] = ..., language: _Optional[str] = ..., sentences: _Optional[_Iterable[_Union[Sentence, _Mapping]]] = ..., source_documents: _Optional[_Iterable[_Union[SourceDocument, _Mapping]]] = ..., analysis: _Optional[_Union[AnalysisProvenance, _Mapping]] = ..., normalization_profile: _Optional[_Union[NormalizationProfile, _Mapping]] = ..., native_tag_scheme: _Optional[str] = ...) -> None: ...
 
 class Sentence(_message.Message):
-    __slots__ = ("text", "tokens", "location", "unprinted_nodes", "multiword_tokens")
+    __slots__ = ("text", "tokens", "location", "unprinted_nodes", "multiword_tokens", "named_entities")
     TEXT_FIELD_NUMBER: _ClassVar[int]
     TOKENS_FIELD_NUMBER: _ClassVar[int]
     LOCATION_FIELD_NUMBER: _ClassVar[int]
     UNPRINTED_NODES_FIELD_NUMBER: _ClassVar[int]
     MULTIWORD_TOKENS_FIELD_NUMBER: _ClassVar[int]
+    NAMED_ENTITIES_FIELD_NUMBER: _ClassVar[int]
     text: str
     tokens: _containers.RepeatedCompositeFieldContainer[Token]
     location: SourceLocation
     unprinted_nodes: _containers.RepeatedCompositeFieldContainer[UnprintedSyntaxNode]
     multiword_tokens: _containers.RepeatedCompositeFieldContainer[MultiwordToken]
-    def __init__(self, text: _Optional[str] = ..., tokens: _Optional[_Iterable[_Union[Token, _Mapping]]] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., unprinted_nodes: _Optional[_Iterable[_Union[UnprintedSyntaxNode, _Mapping]]] = ..., multiword_tokens: _Optional[_Iterable[_Union[MultiwordToken, _Mapping]]] = ...) -> None: ...
+    named_entities: _containers.RepeatedCompositeFieldContainer[NamedEntity]
+    def __init__(self, text: _Optional[str] = ..., tokens: _Optional[_Iterable[_Union[Token, _Mapping]]] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., unprinted_nodes: _Optional[_Iterable[_Union[UnprintedSyntaxNode, _Mapping]]] = ..., multiword_tokens: _Optional[_Iterable[_Union[MultiwordToken, _Mapping]]] = ..., named_entities: _Optional[_Iterable[_Union[NamedEntity, _Mapping]]] = ...) -> None: ...
+
+class NamedEntity(_message.Message):
+    __slots__ = ("first_word_ordinal", "last_word_ordinal", "type")
+    FIRST_WORD_ORDINAL_FIELD_NUMBER: _ClassVar[int]
+    LAST_WORD_ORDINAL_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    first_word_ordinal: int
+    last_word_ordinal: int
+    type: str
+    def __init__(self, first_word_ordinal: _Optional[int] = ..., last_word_ordinal: _Optional[int] = ..., type: _Optional[str] = ...) -> None: ...
 
 class MultiwordToken(_message.Message):
     __slots__ = ("first_word_ordinal", "last_word_ordinal", "written_form", "location")
@@ -145,16 +157,18 @@ class SourceDocument(_message.Message):
     def __init__(self, id: _Optional[str] = ..., source_identifier: _Optional[str] = ..., title: _Optional[str] = ...) -> None: ...
 
 class AnalysisProvenance(_message.Message):
-    __slots__ = ("run_id", "analyzed_at", "analyzer_name", "analyzer_version")
+    __slots__ = ("run_id", "analyzed_at", "analyzer_name", "analyzer_version", "named_entity_labels")
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     ANALYZED_AT_FIELD_NUMBER: _ClassVar[int]
     ANALYZER_NAME_FIELD_NUMBER: _ClassVar[int]
     ANALYZER_VERSION_FIELD_NUMBER: _ClassVar[int]
+    NAMED_ENTITY_LABELS_FIELD_NUMBER: _ClassVar[int]
     run_id: str
     analyzed_at: str
     analyzer_name: str
     analyzer_version: str
-    def __init__(self, run_id: _Optional[str] = ..., analyzed_at: _Optional[str] = ..., analyzer_name: _Optional[str] = ..., analyzer_version: _Optional[str] = ...) -> None: ...
+    named_entity_labels: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, run_id: _Optional[str] = ..., analyzed_at: _Optional[str] = ..., analyzer_name: _Optional[str] = ..., analyzer_version: _Optional[str] = ..., named_entity_labels: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class NormalizationProfile(_message.Message):
     __slots__ = ("name", "version")

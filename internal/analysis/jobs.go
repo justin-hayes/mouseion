@@ -1816,6 +1816,9 @@ const (
 	// multiwordTokenInsertBatchSize keeps one Multiword token INSERT (9
 	// parameters a row) under the protocol limit.
 	multiwordTokenInsertBatchSize = 65535 / 9 / 2
+	// namedEntityInsertBatchSize keeps one Named entity INSERT (7 parameters a
+	// row) under the protocol limit.
+	namedEntityInsertBatchSize = 65535 / 7 / 2
 )
 
 // persistNormalizedCorpus writes the normalized sentences and then the tokens
@@ -1835,6 +1838,9 @@ func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, 
 	if err := insertCorpusMultiwordTokens(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
 		return err
 	}
+	if err := insertCorpusNamedEntities(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
+		return err
+	}
 	return refreshCorpusStatistics(ctx, tx)
 }
 
@@ -1845,7 +1851,7 @@ func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, 
 // tens of minutes instead of well under a second. ANALYZE samples the caller's
 // uncommitted rows, so running it inside the writing transaction is enough.
 func refreshCorpusStatistics(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens`); err != nil {
+	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities`); err != nil {
 		return fmt.Errorf("refresh corpus planner statistics: %w", err)
 	}
 	return nil

@@ -44,6 +44,18 @@ def _language_family(language: str) -> str:
     return language.lower().replace("_", "-").split("-", 1)[0]
 
 
+# The model's Named-entity labels map onto four types (ADR 0148). OTH and MISC
+# are the models' catch-alls for a name that is none of the three specific
+# types; an unrecognised label is recorded in the provenance and mapped to
+# "other" with a warning, so a new model label never drops a span silently.
+NAMED_ENTITY_TYPES = {
+    "PER": "person",
+    "LOC": "place",
+    "ORG": "organisation",
+    "OTH": "other",
+    "MISC": "other",
+}
+NAMED_ENTITY_OTHER_TYPE = "other"
 # Each normalization version is the producer's declaration that a language's
 # evidence may change, and it is part of the Analysis pipeline identity
 # (ADR 0107). Bump it whenever normalization, segmentation, or other analyzer
@@ -51,16 +63,20 @@ def _language_family(language: str) -> str:
 # Analysis update for Books analysed under the earlier version. A model or
 # dependency upgrade bumps it only when it can change evidence.
 GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
-GERMAN_NORMALIZATION_VERSION = "9"
+# Version 10 adds Named entities, so words inside a person name stop being
+# vocabulary evidence (ADR 0148).
+GERMAN_NORMALIZATION_VERSION = "10"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-FRENCH_NORMALIZATION_VERSION = "3"
+# Version 4 adds Named entities (ADR 0148).
+FRENCH_NORMALIZATION_VERSION = "4"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 # Italian keeps the default profile but has its own version so that it can be
-# raised alone: Italian analyses now carry Multiword tokens and Native tags.
-ITALIAN_NORMALIZATION_VERSION = "1.4.0"
+# raised alone: Italian analyses now carry Multiword tokens, Native tags and
+# Named entities.
+ITALIAN_NORMALIZATION_VERSION = "1.5.0"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -419,9 +435,12 @@ class Producer:
         source = document or SourceDocument()
         analyzed = analyzed_at or datetime.now(UTC)
         stanza_document = self._pipeline_factory(language)(text)
-        sentences = [
-            self._map_sentence(sentence, source, language) for sentence in stanza_document.sentences
-        ]
+        sentences = []
+        named_entity_labels: set[str] = set()
+        for stanza_sentence in stanza_document.sentences:
+            sentence, labels = self._map_sentence(stanza_sentence, source, language)
+            sentences.append(sentence)
+            named_entity_labels.update(labels)
         profile_name, profile_version = self.normalization_identity(language)
 
         return normalized_corpus_pb2.NormalizedCorpus(
@@ -438,6 +457,7 @@ class Producer:
                 analyzed_at=analyzed.astimezone(UTC).isoformat().replace("+00:00", "Z"),
                 analyzer_name="stanza",
                 analyzer_version=stanza.__version__,
+                named_entity_labels=sorted(named_entity_labels),
             ),
             normalization_profile=normalized_corpus_pb2.NormalizationProfile(
                 name=profile_name, version=profile_version
@@ -445,7 +465,9 @@ class Producer:
             native_tag_scheme=self.native_tag_scheme(language),
         )
 
-    def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:
+    def _map_sentence(
+        self, sentence: Any, source: SourceDocument, language: str
+    ) -> tuple[Any, list[str]]:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
         emits_native_tag = bool(self.native_tag_scheme(language))
@@ -504,15 +526,85 @@ class Producer:
             self._reattach_separable_verbs(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence, words)
+        named_entities, named_entity_labels = self._named_entities(sentence, words)
 
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
-        return normalized_corpus_pb2.Sentence(
-            text=sentence.text,
-            tokens=tokens,
-            location=self._location(source, start, end),
-            multiword_tokens=multiword_tokens,
+        return (
+            normalized_corpus_pb2.Sentence(
+                text=sentence.text,
+                tokens=tokens,
+                location=self._location(source, start, end),
+                multiword_tokens=multiword_tokens,
+                named_entities=named_entities,
+            ),
+            named_entity_labels,
         )
+
+    def _named_entities(self, sentence: Any, words: list[Any]) -> tuple[list[Any], list[str]]:
+        """Map the sentence's Named entities onto the emitted words they cover.
+
+        Each entity's character span must lie inside emitted words: every word
+        the span overlaps is wholly inside it, and the covered words are
+        contiguous. A span that does not align, such as one whose offsets are
+        missing, partly outside a word, or in no word at all, is dropped and
+        logged rather than emitted as a dangling range. An entity over a
+        Multiword token covers every word that shares the written token's span.
+        """
+        spans = [
+            (ordinal, start, end)
+            for ordinal, (_word, _token, start, end, *_rest) in enumerate(words)
+        ]
+        entities: list[Any] = []
+        labels: set[str] = set()
+        for entity in getattr(sentence, "ents", None) or []:
+            label = getattr(entity, "type", None) or ""
+            if label:
+                labels.add(label)
+            start: int | None = getattr(entity, "start_char", None)
+            end: int | None = getattr(entity, "end_char", None)
+            entity_type = NAMED_ENTITY_TYPES.get(label)
+            if entity_type is None:
+                logger.warning(
+                    "unknown named-entity label; recording the span as other",
+                    extra={"named_entity_label": label, "sentence_text": sentence.text},
+                )
+                entity_type = NAMED_ENTITY_OTHER_TYPE
+            overlapping = (
+                [
+                    (ordinal, word_start, word_end)
+                    for ordinal, word_start, word_end in spans
+                    if word_start < end and word_end > start
+                ]
+                if start is not None and end is not None
+                else []
+            )
+            covered = [ordinal for ordinal, _start, _end in overlapping]
+            if (
+                not overlapping
+                or any(
+                    word_start < start or word_end > end for _, word_start, word_end in overlapping
+                )
+                or covered != list(range(covered[0], covered[-1] + 1))
+            ):
+                logger.warning(
+                    "named-entity span does not align with emitted words; dropping it",
+                    extra={
+                        "named_entity_label": label,
+                        "start_char": start,
+                        "end_char": end,
+                        "sentence_text": sentence.text,
+                    },
+                )
+                continue
+            entities.append(
+                normalized_corpus_pb2.NamedEntity(
+                    first_word_ordinal=covered[0],
+                    last_word_ordinal=covered[-1],
+                    type=entity_type,
+                )
+            )
+        return entities, sorted(labels)
 
     def _multiword_tokens(
         self, source: SourceDocument, sentence: Any, words: list[Any]

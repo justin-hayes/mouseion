@@ -63,6 +63,30 @@ type Sentence struct {
 	// words (German zum, Italian dirglielo). The words are ordinary entries of
 	// Tokens; a Multiword token is not a vocabulary occurrence.
 	MultiwordTokens []MultiwordToken
+	// Entities are the sentence's typed name spans the analyzer recognized
+	// (ADR 0148). Only a run whose language has an NER model carries any. The
+	// words are ordinary entries of Tokens; an entity is not a vocabulary
+	// occurrence, though a person entity's words are not vocabulary evidence.
+	Entities []NamedEntity
+}
+
+// The four Named-entity types the analysis reports (ADR 0148). They are the
+// mapping targets of each model's own labels, which AnalysisProvenance records.
+const (
+	NamedEntityPerson       = "person"
+	NamedEntityPlace        = "place"
+	NamedEntityOrganisation = "organisation"
+	NamedEntityOther        = "other"
+)
+
+// NamedEntity is one typed span of a sentence's words: the words at ordinals
+// FirstWord through LastWord (inclusive). Type is one of the four
+// NamedEntityPerson, NamedEntityPlace, NamedEntityOrganisation or
+// NamedEntityOther constants.
+type NamedEntity struct {
+	FirstWord uint32
+	LastWord  uint32
+	Type      string
 }
 
 // MultiwordToken is one written token that expands to the words at ordinals
@@ -185,6 +209,11 @@ type AnalysisProvenance struct {
 	AnalyzedAt      time.Time
 	AnalyzerName    string
 	AnalyzerVersion string
+	// NamedEntityLabels are the distinct Named-entity labels the model emitted
+	// for the corpus, verbatim and sorted. They are the model's own vocabulary
+	// the four NamedEntity types were mapped from, and are empty for a run with
+	// no entities.
+	NamedEntityLabels []string
 }
 
 // NormalizationProfile identifies the deterministic canonicalization rules

@@ -24,10 +24,11 @@ func FromProto(corpus *mouseionv1.NormalizedCorpus) (Result, error) {
 			return Result{}, fmt.Errorf("convert normalized corpus analysis time: %w", err)
 		}
 		result.Analysis = AnalysisProvenance{
-			RunID:           analysis.GetRunId(),
-			AnalyzedAt:      analyzedAt,
-			AnalyzerName:    analysis.GetAnalyzerName(),
-			AnalyzerVersion: analysis.GetAnalyzerVersion(),
+			RunID:             analysis.GetRunId(),
+			AnalyzedAt:        analyzedAt,
+			AnalyzerName:      analysis.GetAnalyzerName(),
+			AnalyzerVersion:   analysis.GetAnalyzerVersion(),
+			NamedEntityLabels: append([]string(nil), analysis.GetNamedEntityLabels()...),
 		}
 	}
 	if profile := corpus.GetNormalizationProfile(); profile != nil {
@@ -41,44 +42,54 @@ func FromProto(corpus *mouseionv1.NormalizedCorpus) (Result, error) {
 		})
 	}
 	for _, sentence := range corpus.GetSentences() {
-		converted := Sentence{Text: sentence.GetText(), Location: locationFromProto(sentence.GetLocation())}
-		for _, token := range sentence.GetTokens() {
-			converted.Tokens = append(converted.Tokens, Token{
-				Surface:        token.GetSurface(),
-				RawLemma:       token.GetRawLemma(),
-				CanonicalLemma: token.GetCanonicalLemma(),
-				UPOS:           token.GetPos(),
-				Dependency:     token.GetDependency(),
-				Head:           token.GetHead(),
-				Morphology:     cloneMap(token.GetMorphology()),
-				Location:       locationFromProto(token.GetLocation()),
-
-				NativeTag:         token.GetNativeTag(),
-				HeadUnprintedNode: token.GetHeadUnprintedNode(),
-			})
-		}
-		for _, node := range sentence.GetUnprintedNodes() {
-			converted.UnprintedNodes = append(converted.UnprintedNodes, UnprintedSyntaxNode{
-				SourceID:          node.GetSourceId(),
-				Dependency:        node.GetDependency(),
-				HeadTokenOrdinal:  headOrdinalFromProto(node),
-				HeadUnprintedNode: node.GetHeadUnprintedNode(),
-			})
-		}
-		for _, multiword := range sentence.GetMultiwordTokens() {
-			converted.MultiwordTokens = append(converted.MultiwordTokens, MultiwordToken{
-				FirstWord:   multiword.GetFirstWordOrdinal(),
-				LastWord:    multiword.GetLastWordOrdinal(),
-				WrittenForm: multiword.GetWrittenForm(),
-				Location:    locationFromProto(multiword.GetLocation()),
-			})
-		}
+		converted := sentenceFromProto(sentence)
 		if canonicalization.NormalizeLanguage(result.Language) == "de" {
 			normalizeRecoveredParticles(converted.Tokens)
 		}
 		result.Sentences = append(result.Sentences, converted)
 	}
 	return result, nil
+}
+
+// sentenceFromProto converts one sentence and everything it holds, copying
+// every ordinal rather than aliasing the proto message.
+func sentenceFromProto(sentence *mouseionv1.Sentence) Sentence {
+	converted := Sentence{Text: sentence.GetText(), Location: locationFromProto(sentence.GetLocation())}
+	for _, token := range sentence.GetTokens() {
+		converted.Tokens = append(converted.Tokens, Token{
+			Surface:        token.GetSurface(),
+			RawLemma:       token.GetRawLemma(),
+			CanonicalLemma: token.GetCanonicalLemma(),
+			UPOS:           token.GetPos(),
+			Dependency:     token.GetDependency(),
+			Head:           token.GetHead(),
+			Morphology:     cloneMap(token.GetMorphology()),
+			Location:       locationFromProto(token.GetLocation()),
+
+			NativeTag:         token.GetNativeTag(),
+			HeadUnprintedNode: token.GetHeadUnprintedNode(),
+		})
+	}
+	for _, node := range sentence.GetUnprintedNodes() {
+		converted.UnprintedNodes = append(converted.UnprintedNodes, UnprintedSyntaxNode{
+			SourceID:          node.GetSourceId(),
+			Dependency:        node.GetDependency(),
+			HeadTokenOrdinal:  headOrdinalFromProto(node),
+			HeadUnprintedNode: node.GetHeadUnprintedNode(),
+		})
+	}
+	for _, multiword := range sentence.GetMultiwordTokens() {
+		converted.MultiwordTokens = append(converted.MultiwordTokens, MultiwordToken{
+			FirstWord:   multiword.GetFirstWordOrdinal(),
+			LastWord:    multiword.GetLastWordOrdinal(),
+			WrittenForm: multiword.GetWrittenForm(),
+			Location:    locationFromProto(multiword.GetLocation()),
+		})
+	}
+	for _, entity := range sentence.GetNamedEntities() {
+		converted.Entities = append(converted.Entities, namedEntityFromProto(entity))
+	}
+	return converted
 }
 
 // normalizeRecoveredParticles gives every consumer the same view of a
@@ -123,6 +134,16 @@ func cloneMap(values map[string]string) map[string]string {
 	clone := make(map[string]string, len(values))
 	maps.Copy(clone, values)
 	return clone
+}
+
+// namedEntityFromProto copies one Named entity so the result never aliases the
+// proto message.
+func namedEntityFromProto(entity *mouseionv1.NamedEntity) NamedEntity {
+	return NamedEntity{
+		FirstWord: entity.GetFirstWordOrdinal(),
+		LastWord:  entity.GetLastWordOrdinal(),
+		Type:      entity.GetType(),
+	}
 }
 
 // headOrdinalFromProto copies the optional printed-head ordinal so the result
