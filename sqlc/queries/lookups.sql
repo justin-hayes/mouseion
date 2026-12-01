@@ -28,11 +28,16 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
        COALESCE(r.span_start, 0)::bigint AS span_start,
        COALESCE(r.span_end, 0)::bigint AS span_end,
        COALESCE(r.unit_id, '')::text AS unit_id,
+       COALESCE(r.analysis_run_id::text, '')::text AS analysis_run_id,
+       COALESCE(cai.corpus_id::text, '')::text AS corpus_id,
+       COALESCE(r.sentence_ordinal, 0)::bigint AS sentence_ordinal,
        (t.owner_id IS NOT NULL)::boolean AS has_occurrence,
        COALESCE(s.sentence_text, '')::text AS sentence_text,
        COALESCE(s.start_offset, 0)::bigint AS sentence_start,
        COALESCE(t.start_offset, 0)::bigint AS token_start,
        COALESCE(t.end_offset, 0)::bigint AS token_end,
+       COALESCE(m.first_word_ordinal, -1)::bigint AS multiword_first_word,
+       COALESCE(m.last_word_ordinal, -1)::bigint AS multiword_last_word,
        COALESCE(t.language, '')::text AS language,
        COALESCE(t.canonical_lemma, '')::text AS canonical_lemma,
        COALESCE(t.upos, '')::text AS upos,
@@ -52,6 +57,9 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
    AND s.corpus_id = cai.corpus_id AND s.sentence_ordinal = r.sentence_ordinal
   LEFT JOIN corpus_tokens t ON t.owner_id = l.owner_id AND t.analysis_run_id = r.analysis_run_id
    AND t.corpus_id = cai.corpus_id AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
+  LEFT JOIN corpus_multiword_tokens m ON m.owner_id = l.owner_id AND m.analysis_run_id = r.analysis_run_id
+   AND m.corpus_id = cai.corpus_id AND m.sentence_ordinal = r.sentence_ordinal
+   AND r.token_ordinal BETWEEN m.first_word_ordinal AND m.last_word_ordinal
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
    AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
    AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
@@ -60,6 +68,31 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
  ORDER BY l.looked_up_at DESC, l.id
  LIMIT sqlc.arg('row_limit')::int
 OFFSET sqlc.arg('row_offset')::int;
+
+-- name: ListLookupMultiwordWords :many
+-- The words of one Multiword token a Lookup resolved to, in order, with the
+-- analyzer's facts and any learner decision on each, so the caller applies
+-- confirmed corrections and exclusions as it does for a single word.
+SELECT t.token_ordinal::bigint AS token_ordinal,
+       t.surface::text AS surface,
+       t.start_offset::bigint AS token_start,
+       t.end_offset::bigint AS token_end,
+       t.language::text AS language,
+       t.canonical_lemma::text AS canonical_lemma,
+       t.upos::text AS upos,
+       t.dependency::text AS dependency,
+       t.lexical_discriminator::text AS lexical_discriminator,
+       COALESCE(t.headword, '')::text AS headword,
+       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
+       COALESCE(c.excluded, false)::boolean AS excluded
+  FROM corpus_tokens t
+  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = t.owner_id AND c.book_id = sqlc.arg('book')::uuid
+   AND c.corpus_id = t.corpus_id AND c.analysis_run_id = t.analysis_run_id
+   AND c.source_document_id = sqlc.arg('unit')::text AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+ WHERE t.owner_id = sqlc.arg('owner')::uuid AND t.analysis_run_id = sqlc.arg('analysis_run')::uuid
+   AND t.corpus_id = sqlc.arg('corpus')::uuid AND t.sentence_ordinal = sqlc.arg('sentence_ordinal')::bigint
+   AND t.token_ordinal BETWEEN sqlc.arg('first_word')::bigint AND sqlc.arg('last_word')::bigint
+ ORDER BY t.token_ordinal;
 
 -- name: GetBookCurrentAnalysisForLookups :one
 -- The Book's current completed analysis, which Lookups resolve against.

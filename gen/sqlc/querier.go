@@ -685,6 +685,10 @@ type Querier interface {
 	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
+	// The words of one Multiword token a Lookup resolved to, in order, with the
+	// analyzer's facts and any learner decision on each, so the caller applies
+	// confirmed corrections and exclusions as it does for a single word.
+	ListLookupMultiwordWords(ctx context.Context, arg ListLookupMultiwordWordsParams) ([]ListLookupMultiwordWordsRow, error)
 	// The titles of the owner's statistics documents under every digest that more
 	// than one statistics document reports, one row per document. Whether the
 	// titles differ is decided in Go, with the title normaliser SQL cannot call.
