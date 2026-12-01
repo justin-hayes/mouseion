@@ -98,8 +98,9 @@ last ask. When it is older, KOReader shows **Mouseion plugin update available**,
 at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
-0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights and
-only 0.4.0 or later records Read spans.
+0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights,
+only 0.4.0 or later records Read spans and only 0.5.0 or later reports Book
+status.
 
 The Devices page also tells the learner when a Device reads without recording it.
 A Device that sent Page visits in the last seven days and no Read span in the
@@ -497,6 +498,21 @@ Book from Reading and revoking a Device keep them. The batch's documents are
 registered as for Lookups, so a document seen only through its Book status
 appears in Unlinked documents with its title and authors and links automatically
 when its digest matches a Book.
+
+The Mouseion KOReader plugin (version 0.5.0 or later) reports the status
+KOReader keeps in a book's sidecar summary. When the learner marks a Book
+finished (from the end-of-Book dialog or the Book status screen), reading or
+**On hold**, the plugin reads the summary and queues the status, the
+`YYYY-MM-DD` date it last changed and when it saw it. It checks on opening a
+book, when the document closes, when the device sleeps or wakes, when the
+network connects and on **Send now**: marking a status is not broadcast, so
+those triggers are when the summary is read. Only EPUB documents with a
+Document digest are reported.
+
+The plugin remembers the last status it queued for each Document digest, per
+server and Device, so an unchanged status is not queued again at every trigger.
+A report waits in the plugin's offline queue until Mouseion accepts it; a
+resend of a report Mouseion already holds counts as a duplicate.
 
 ## Progress sync
 
