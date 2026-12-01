@@ -18,11 +18,15 @@ func TestBookDetailOffersNoPositionForm(t *testing.T) {
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 
 	body := getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String()
-	assert.Contains(t, body, "No position yet")
-	assert.NotContains(t, body, "Percentage read")
-	assert.NotContains(t, body, "Page count")
-	assert.NotContains(t, body, `action="/library/books/`+bookID+`/position"`)
-	assert.NotContains(t, body, "Record Reading position")
+	t.Run("says there is no position", func(t *testing.T) {
+		require.Contains(t, body, "No position yet")
+	})
+	t.Run("offers no form", func(t *testing.T) {
+		require.NotContains(t, body, "Percentage read")
+		require.NotContains(t, body, "Page count")
+		require.NotContains(t, body, `action="/library/books/`+bookID+`/position"`)
+		require.NotContains(t, body, "Record Reading position")
+	})
 }
 
 func TestThePositionRecordRouteIsGone(t *testing.T) {
@@ -31,8 +35,18 @@ func TestThePositionRecordRouteIsGone(t *testing.T) {
 
 	form := url.Values{"csrf_token": {s.cookies[0].Value}, "percent": {"10"}}
 	response := perform(t, s.h, http.MethodPost, "/library/books/"+bookID+"/position", form, s.cookies)
-	assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code)
-	assert.Contains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "No position yet", "the request records nothing")
+	require.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code)
+	require.Contains(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "No position yet", "the request records nothing")
+}
+
+func TestThePositionWithdrawRouteIsGone(t *testing.T) {
+	s := newChapterSetup(t)
+	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
+
+	form := url.Values{"csrf_token": {s.aliceCSRF}}
+	response := perform(t, s.h, http.MethodPost, "/library/books/"+s.aliceBook.ID+"/position/withdraw", form, s.aliceCookies)
+	require.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code)
+	require.Contains(t, s.alicePage(t), "<strong>43%</strong>", "the position stays")
 }
 
 func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *testing.T) {
@@ -70,14 +84,18 @@ func TestTheCurrentReadingShowsItsDevicePositionWithoutAForm(t *testing.T) {
 	s.startReading(t, s.alice, s.aliceBook)
 
 	reading := s.readingPage(t, s.aliceCookies)
-	assert.Contains(t, reading, "No position yet")
+	require.Contains(t, reading, "No position yet")
 
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
 	page := s.readingPage(t, s.aliceCookies)
-	assert.Contains(t, page, "<strong>43%</strong>")
-	assert.Contains(t, page, "from Palma")
-	assert.NotContains(t, page, "No position yet")
-	assert.NotContains(t, page, "Percentage read")
-	assert.NotContains(t, page, `action="/library/books/`+s.aliceBook.ID+`/position"`)
-	assert.NotContains(t, page, "Record Reading position")
+	t.Run("shows the Device position", func(t *testing.T) {
+		require.Contains(t, page, "<strong>43%</strong>")
+		require.Contains(t, page, "from Palma")
+		require.NotContains(t, page, "No position yet")
+	})
+	t.Run("offers no form", func(t *testing.T) {
+		require.NotContains(t, page, "Percentage read")
+		require.NotContains(t, page, `action="/library/books/`+s.aliceBook.ID+`/position"`)
+		require.NotContains(t, page, "Record Reading position")
+	})
 }

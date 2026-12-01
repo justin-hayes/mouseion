@@ -11,12 +11,19 @@
 -- Ownership: the release operator, through the normal migration Up. The
 -- statement matches only rows whose source is 'manual'.
 --
+-- Rollout: this runs at server startup, before the new binary serves traffic.
+-- No old binary may be running while it does: the previous binary still records
+-- manual reports, and one written between this migration and 000117 would fail
+-- 000117's new CHECK. Stop the old server, then start the new one.
+--
 -- Idempotency and retry safety: one DELETE over one table. A rerun finds no
 -- manual row and deletes nothing, so it changes nothing. The file runs in one
--- implicit transaction, takes row locks only, and matches only rows that still
--- need removing, so a retry after a failure is safe. Expected impact: it
--- deletes the learner's typed positions, at most a handful per Book, and leaves
--- every other report, anchor and Book unchanged.
+-- implicit transaction and matches only rows that still need removing, so a
+-- retry after a failure is safe. It takes row locks on the rows it deletes and
+-- on any anchor a foreign-key cascade would remove; anchors belong only to
+-- progress-sync reports, so no anchor cascades. Expected impact: it deletes the
+-- learner's typed positions, at most a handful per Book, and leaves every other
+-- report, anchor and Book unchanged.
 --
 -- Failure detection and recovery: golang-migrate marks the version dirty when
 -- the file fails and refuses to start until it is cleared. The operator reads

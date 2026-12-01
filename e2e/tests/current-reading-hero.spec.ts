@@ -1,4 +1,4 @@
-import { readNext } from '../support/reading';
+import { expectNoPositionForm, readNext } from '../support/reading';
 import { expect, Page, test } from '../support/test';
 
 async function signIn(page: Page) {
@@ -114,10 +114,7 @@ test.describe('the Current reading hero', () => {
 
     for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(viewport);
-      await expect(position().getByLabel('Page', { exact: true })).toHaveCount(0);
-      await expect(position().getByLabel('Page count')).toHaveCount(0);
-      await expect(position().getByLabel('Percentage read')).toHaveCount(0);
-      await expect(position().getByRole('button', { name: 'Record Reading position' })).toHaveCount(0);
+      await expectNoPositionForm(position());
       await expectNoOverflow(page);
     }
     await expect(page.locator('.current-hero')).toHaveCount(1);

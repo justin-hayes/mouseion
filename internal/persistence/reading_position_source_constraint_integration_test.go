@@ -9,7 +9,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,17 +37,19 @@ func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
 			INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at)
 			VALUES ($1, $2, 'manual', 0.25, $3)`, owner.ID, book.ID, at)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "reading_position_reports_source_check")
+		require.Contains(t, err.Error(), "reading_position_reports_source_check")
 	})
 
-	t.Run("the page columns and their CHECK are gone", func(t *testing.T) {
+	t.Run("the page columns are gone", func(t *testing.T) {
 		var columns int
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT count(*) FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = 'reading_position_reports'
 			  AND column_name IN ('page', 'page_count')`).Scan(&columns))
-		assert.Zero(t, columns, "page and page_count must be dropped")
+		require.Zero(t, columns, "page and page_count must be dropped")
+	})
 
+	t.Run("the page CHECK is gone", func(t *testing.T) {
 		var pageCheck bool
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT EXISTS(
@@ -56,8 +57,10 @@ func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
 				WHERE conrelid = to_regclass('public.reading_position_reports')
 				  AND conname = 'reading_position_reports_page_check'
 			)`).Scan(&pageCheck))
-		assert.False(t, pageCheck, "the page CHECK must be dropped")
+		require.False(t, pageCheck, "the page CHECK must be dropped")
+	})
 
+	t.Run("an insert naming page fails", func(t *testing.T) {
 		_, err := pool.Exec(ctx, `
 			INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, page)
 			VALUES ($1, $2, 'progress_sync', 0.4, $3, 120)`, owner.ID, book.ID, at)
@@ -73,11 +76,11 @@ func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
 			VALUES ($1, $2, 'progress_sync', 0.4, $3, $4, $5, $6)
 			RETURNING fraction::float8, device_id::text, document_digest, progress, reading_day`,
 			owner.ID, book.ID, at, device.ID, digest, progress).Scan(&fraction, &deviceID, &documentDigest, &storedProgress, &readingDay))
-		assert.InDelta(t, 0.4, fraction, 1e-6)
-		assert.Equal(t, device.ID, deviceID)
-		assert.Equal(t, digest, documentDigest)
-		assert.Equal(t, progress, storedProgress)
-		assert.Nil(t, readingDay)
+		require.InDelta(t, 0.4, fraction, 1e-6)
+		require.Equal(t, device.ID, deviceID)
+		require.Equal(t, digest, documentDigest)
+		require.Equal(t, progress, storedProgress)
+		require.Nil(t, readingDay)
 	})
 
 	t.Run("a statistics report inserts with its Reading day", func(t *testing.T) {
@@ -89,8 +92,8 @@ func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
 			VALUES ($1, $2, 'statistics', 0.5, $3, $4, $5, '2026-11-20')
 			RETURNING fraction::float8, progress, reading_day`,
 			owner.ID, book.ID, at.Add(time.Minute), device.ID, digest).Scan(&fraction, &storedProgress, &readingDay))
-		assert.InDelta(t, 0.5, fraction, 1e-6)
-		assert.Nil(t, storedProgress)
-		assert.Equal(t, "2026-11-20", readingDay.Format("2006-01-02"))
+		require.InDelta(t, 0.5, fraction, 1e-6)
+		require.Nil(t, storedProgress)
+		require.Equal(t, "2026-11-20", readingDay.Format("2006-01-02"))
 	})
 }

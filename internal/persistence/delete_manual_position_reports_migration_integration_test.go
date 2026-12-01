@@ -9,7 +9,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -67,21 +66,27 @@ func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing
 		return count(`SELECT count(*) FROM reading_position_anchors WHERE report_id = $1`, deviceID)
 	}
 
-	assert.Zero(t, report(manualID, 0.25), "the manual report must be deleted")
-	assert.Zero(t, manualReports(), "the manual report must be deleted")
-	assert.Equal(t, 1, report(deviceID, 0.4), "the device report must stay")
-	assert.Equal(t, 1, report(statisticsID, 0.5), "the statistics report must stay")
-	assert.Equal(t, 1, anchors(), "the device report's anchor must stay")
+	t.Run("the manual report is deleted", func(t *testing.T) {
+		require.Zero(t, report(manualID, 0.25), "the manual report must be deleted")
+		require.Zero(t, manualReports(), "the manual report must be deleted")
+	})
+	t.Run("the Device and statistics reports stay", func(t *testing.T) {
+		require.Equal(t, 1, report(deviceID, 0.4), "the device report must stay")
+		require.Equal(t, 1, report(statisticsID, 0.5), "the statistics report must stay")
+	})
+	t.Run("the Device report's anchor stays", func(t *testing.T) {
+		require.Equal(t, 1, anchors(), "the device report's anchor must stay")
+	})
 
 	t.Run("a rerun changes nothing", func(t *testing.T) {
 		up, err := migrations.FS.ReadFile("000116_delete_manual_position_reports.up.sql")
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, string(up))
 		require.NoError(t, err)
-		assert.Zero(t, report(manualID, 0.25))
-		assert.Zero(t, manualReports())
-		assert.Equal(t, 1, report(deviceID, 0.4))
-		assert.Equal(t, 1, report(statisticsID, 0.5))
-		assert.Equal(t, 1, anchors())
+		require.Zero(t, report(manualID, 0.25))
+		require.Zero(t, manualReports())
+		require.Equal(t, 1, report(deviceID, 0.4))
+		require.Equal(t, 1, report(statisticsID, 0.5))
+		require.Equal(t, 1, anchors())
 	})
 }

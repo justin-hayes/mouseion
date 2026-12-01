@@ -1,3 +1,4 @@
+import { expectNoPositionForm } from '../support/reading';
 import { expect, Page, test } from '../support/test';
 
 // A Book no other spec reads, with a Device position seeded by the fixture
@@ -30,10 +31,7 @@ test('Book detail shows the stored Device position and no position form', async 
   await expect(section).not.toContainText('No position yet');
 
   // Nothing on the page records a Reading position any more.
-  await expect(section.getByLabel('Percentage read')).toHaveCount(0);
-  await expect(section.getByLabel('Page', { exact: true })).toHaveCount(0);
-  await expect(section.getByLabel('Page count')).toHaveCount(0);
-  await expect(section.getByRole('button', { name: 'Record Reading position' })).toHaveCount(0);
+  await expectNoPositionForm(section);
 
   for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
@@ -67,9 +65,6 @@ test('a Book with no position says so and offers no form', async ({ page }) => {
   const section = page.locator('#reading-position');
   await expect(section).toBeVisible();
   await expect(section).toContainText('No position yet');
-  await expect(section.getByLabel('Percentage read')).toHaveCount(0);
-  await expect(section.getByLabel('Page', { exact: true })).toHaveCount(0);
-  await expect(section.getByLabel('Page count')).toHaveCount(0);
-  await expect(section.getByRole('button', { name: 'Record Reading position' })).toHaveCount(0);
+  await expectNoPositionForm(section);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
