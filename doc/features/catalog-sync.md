@@ -46,21 +46,17 @@ bibliographic Book surface. Its metadata-first and non-destructive behavior is g
 
 ### Connection configuration and status
 
-- **Manage sources** at `/catalogs/sources` is the learner-owned configuration
-  and maintenance surface for name, URL, username, encrypted credential, sync,
-  edit, and delete behavior. Connection mutations land there.
-- The **Catalog** at `/catalogs` shows one status line per connection with
-  **Sync now**, above the Classical catalog. `GET /connections` permanently
-  redirects to `/catalogs` while preserving supported deep-link parameters, and
-  the legacy `POST /connections` mutation routes remain supported.
+- **Manage sources** is retired (ADR 0147): `GET /catalogs/sources` and
+  `GET /connections` permanently redirect to Calibre library settings at
+  `/devices#calibre-plugin`, and no route adds, edits, deletes or syncs a
+  connection. The Catalog shows no connection status or **Sync now**.
 - Each connection distinguishes **Never synced**, **Syncing**, **Last synced**,
   and **Sync failed**. Last-synced information belongs to the connection, not a
   global dashboard.
 - **Sync now** enqueues the same River work used by the periodic schedule. It
   must not create a parallel execution contract.
-- A failure names the connection, preserves prior Reading data, and links to
-  Manage sources, where the learner can edit the connection or retry as
-  appropriate.
+- A failure names the connection and preserves prior Reading data; the learner
+  retries from `/jobs`, since Manage sources is retired.
 - Detailed attempts, retry, cancellation, and errors remain operationally
   visible through `/jobs`.
 
@@ -225,8 +221,8 @@ attempt remains.
 | No connections and empty Reading | Explain why a connection is needed and that sync records metadata before content. | Add catalog connection |
 | Never synced | Identify the connection and explain that every offered non-English language with a ready NLP pipeline is eligible. | Sync now |
 | Syncing | Preserve existing collection and show that metadata reconciliation is operational work. | View operational status |
-| Last synced | Show the last successful time and metadata-only reconciliation. Manage sources keeps the ordinary edit/delete actions. Do not present a per-connection language-scope summary. | Sync now or Reading |
-| Sync failed | Name the connection, preserve prior data, and show an actionable reason linked to Manage sources. | Edit connection in Manage sources or retry |
+| Last synced | Show the last successful time and metadata-only reconciliation. Do not present a per-connection language-scope summary. | Sync now or Reading |
+| Sync failed | Name the connection, preserve prior data, and show an actionable reason. | Retry from `/jobs` |
 | Metadata-only Book | Identify that content is not yet acquired and that analysis is unavailable until it is. | View in Reading or Read again |
 | Read outside Mouseion | Record that the learner read the text before using Mouseion, with no download, analysis or vocabulary change. | I've read this |
 | EPUB acquisition failed | Keep the Book To Read, name the reason (push from Calibre, download failed, unusable source, or import failed), and offer Retry only for fetch and import stages. The reason stays until an acquisition succeeds and never overrides an analysis in effect. | Push from Calibre, or Retry |
@@ -241,8 +237,8 @@ attempt remains.
 - Synchronizing English, languages whose NLP pipeline is not ready, or languages
   the connected catalogue does not expose.
 - Adding a global sync dashboard or an upstream catalog browser. Catalog is a
-  primary destination for browsing the Classical catalog; Manage sources owns
-  connection setup and sync maintenance.
+  primary destination for browsing the Classical catalog; connection setup is
+  retired (ADR 0147).
 - Batch-selecting Books for analysis; whether a future batch contract exists is
   an open product question.
 - Reintroducing an administrator role or administrator-managed catalogs.

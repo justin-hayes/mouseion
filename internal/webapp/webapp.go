@@ -103,14 +103,8 @@ type VocabularyStore interface {
 	GetVocabularySentenceStudy(context.Context, string, string, string, string, string, int64, int64, string) (domain.SentenceStudy, error)
 }
 
-// CatalogsStore provides owner-scoped OPDS connection management and the
-// catalogue alias and sync status reads shown beside it.
+// CatalogsStore provides the Catalog's owner-scoped reads and Classical adds.
 type CatalogsStore interface {
-	CreateOpdsConnection(context.Context, string, domain.OpdsConnection) (domain.OpdsConnection, error)
-	GetOpdsConnection(context.Context, string, string) (domain.OpdsConnection, error)
-	ListOpdsConnections(context.Context, string) ([]domain.OpdsConnection, error)
-	UpdateOpdsConnection(context.Context, string, domain.OpdsConnection) (domain.OpdsConnection, error)
-	DeleteOpdsConnection(context.Context, string, string) error
 	GetBookCatalogEntryAlias(context.Context, string, string) (domain.BookAlias, error)
 	// BrowseCatalogueEntries reads one connection's local Catalog index for
 	// browsing. It filters through the Go search key and attaches ownership;
@@ -247,16 +241,9 @@ type SourceStructureUpdates interface {
 	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (analysis.Handle, error)
 }
 
-// CatalogueSync is the catalogue sync seam. Connection CRUD maintains the River
-// periodic schedule through it without coupling handlers to River or exposing
-// job credentials; the Jobs surface and Library refresh act on sync runs through
-// the same seam.
+// CatalogueSync is the catalogue sync seam. The Jobs surface and Library refresh
+// act on sync runs through it without coupling handlers to River.
 type CatalogueSync interface {
-	RegisterConnection(context.Context, string, string) error
-	UnregisterConnection(string, string) error
-	// ListCatalogueSyncStatuses overlays durable sync status with River's live
-	// state, so the store alone cannot report a stale Syncing row accurately.
-	ListCatalogueSyncStatuses(context.Context, string) ([]domain.CatalogueSyncStatus, error)
 	List(context.Context, string) ([]cataloguesync.Status, error)
 	Get(context.Context, string, int64) (cataloguesync.Status, error)
 	Enqueue(context.Context, string, string) (cataloguesync.Handle, error)
@@ -422,11 +409,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /library/books/{id}/links/{digest}/unlink", h.user(http.HandlerFunc(h.unlinkDocument)))
 	h.mux.Handle("POST /devices/documents/{digest}/dismiss", h.user(http.HandlerFunc(h.dismissUnlinkedDocument)))
 	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
-	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(h.manageSources)))
-	h.mux.Handle("POST /catalogs/sources", h.user(http.HandlerFunc(h.createConnection)))
-	h.mux.Handle("POST /catalogs/sources/{id}", h.user(http.HandlerFunc(h.updateConnection)))
-	h.mux.Handle("POST /catalogs/sources/{id}/delete", h.user(http.HandlerFunc(h.deleteConnection)))
-	h.mux.Handle("POST /catalogs/sources/{id}/sync", h.user(http.HandlerFunc(h.syncConnection)))
+	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(redirectToCalibreSettings)))
 	h.mux.Handle("GET /catalogs/classical", h.user(http.HandlerFunc(h.classicalAuthorIndex)))
 	h.mux.Handle("GET /catalogs/classical/authors/{author}", h.user(http.HandlerFunc(h.classicalAuthor)))
 	h.mux.Handle("GET /catalogs/classical/works/{workKey}", h.user(http.HandlerFunc(h.classicalWork)))
@@ -434,11 +417,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /catalogs/classical/units/{unitKey}/previously-read", h.user(http.HandlerFunc(h.markClassicalUnitPreviouslyRead)))
 	h.mux.Handle("GET /catalogs/classical/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.classicalBookInMyBooks)))
 	h.mux.Handle("GET /catalogs/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.catalogBookInMyBooks)))
-	h.mux.Handle("GET /connections", h.user(http.HandlerFunc(h.legacyConnections)))
-	h.mux.Handle("POST /connections", h.user(http.HandlerFunc(h.createConnection)))
-	h.mux.Handle("POST /connections/{id}", h.user(http.HandlerFunc(h.updateConnection)))
-	h.mux.Handle("POST /connections/{id}/delete", h.user(http.HandlerFunc(h.deleteConnection)))
-	h.mux.Handle("POST /connections/{id}/sync", h.user(http.HandlerFunc(h.syncConnection)))
+	h.mux.Handle("GET /connections", h.user(http.HandlerFunc(redirectToCalibreSettings)))
 	h.mux.Handle("GET /jobs", h.user(http.HandlerFunc(h.jobs)))
 	h.mux.Handle("GET /jobs/{id}", h.user(http.HandlerFunc(h.job)))
 	h.mux.Handle("GET /jobs/{id}/status", h.user(http.HandlerFunc(h.jobStatus)))

@@ -9,17 +9,6 @@ async function signIn(page: Page) {
 }
 
 test.describe('compact task rhythm', () => {
-  test('Manage sources forms have deliberate interior spacing', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/catalogs/sources');
-
-    const catalogForm = page.locator('#catalog-connection-form');
-    await expect(catalogForm.getByRole('heading', { name: 'Add catalog connection' })).toBeVisible();
-    const catalogPadding = await catalogForm.evaluate(node => Number.parseFloat(getComputedStyle(node).paddingInlineStart));
-    expect(catalogPadding).toBeGreaterThanOrEqual(16);
-
-  });
-
   test('job status keeps its task identity, timestamps, progress, and recovery together', async ({ page }) => {
     await signIn(page);
     await page.goto('/jobs/43');

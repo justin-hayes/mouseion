@@ -126,7 +126,7 @@ background watcher. The learner expresses intent again to refresh evidence.
 
 - Destination navigation is exactly My Books, Reading Journey, Vocabulary, and
   Catalogs. The legacy `GET /connections` route permanently redirects to
-  `/catalogs` while preserving supported deep-link parameters.
+  Calibre library settings at `/devices#calibre-plugin`.
 - The current acquisition context is the selected Book and owner-scoped
   connection, not an upstream feed path.
 - On narrow screens, Book identity precedes the acquisition and refresh actions,

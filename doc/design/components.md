@@ -648,8 +648,7 @@ how can I reach the main task quickly?
 
 Use native `header`, `nav`, and `main` landmarks. The navigation label is
 `Primary navigation`. The canonical authenticated destinations are exactly Reading,
-Study, Corpus, and Catalog. Catalog owns the Classical catalog section at `/catalogs`;
-Manage sources owns catalogue setup and sync maintenance at `/catalogs/sources`.
+Study, Corpus, and Catalog. Catalog owns the Classical catalog section at `/catalogs`.
 Reading is the page of the learner's chosen Books, opening with the Current
 reading hero; the Catalog owns per-book acquisition. The shipped shell
 marks the current context while compatibility routes redirect without exposing

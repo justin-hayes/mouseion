@@ -127,57 +127,6 @@ const (
 	FeedbackError   FeedbackKind = "error"
 )
 
-type catalogueSyncConnectionView struct {
-	HasStatus       bool
-	State           string
-	Message         string
-	Error           string
-	LastSyncedAt    string
-	LastSyncedAtISO string
-	// UpsertSummary reports the linked Books whose metadata the last sync updated.
-	UpsertSummary   string
-	Syncing         bool
-	Failed          bool
-	HasLastSyncedAt bool
-}
-
-func catalogueSyncConnectionViewFor(connection domain.OpdsConnection, statuses map[string]domain.CatalogueSyncStatus) catalogueSyncConnectionView {
-	status, found := statuses[connection.ID]
-	view := catalogueSyncConnectionView{HasStatus: found}
-	if !found {
-		view.State = "Never synced"
-		view.Message = connection.Name + " has never synced. Sync now reconciles ready non-English catalog languages; it does not download EPUB content."
-		return view
-	}
-	switch status.State {
-	case domain.CatalogueSyncSyncing:
-		view.State = "Syncing"
-		view.Syncing = true
-		view.Message = connection.Name + " is syncing metadata. Existing Books remain available while Mouseion reconciles bibliographic entries."
-	case domain.CatalogueSyncSynced:
-		view.State = "Last synced"
-		if status.LastSyncedAt != nil && !status.LastSyncedAt.IsZero() {
-			view.HasLastSyncedAt = true
-			view.LastSyncedAt = status.LastSyncedAt.Format("2006-01-02 15:04 UTC")
-			view.LastSyncedAtISO = status.LastSyncedAt.Format(time.RFC3339)
-		}
-		if status.LastUpsertedCount == 0 {
-			view.Message = "Sync completed. The Catalog index is current; no Book metadata changed."
-		} else {
-			view.UpsertSummary = fmt.Sprintf("%d Books updated from their Catalog entries. Catalog sync changes metadata only; it does not download EPUB content.", status.LastUpsertedCount)
-		}
-	case domain.CatalogueSyncFailed:
-		view.State = "Sync failed"
-		view.Failed = true
-		view.Message = connection.Name + " sync failed. Existing Books remain unchanged and available."
-		view.Error = status.LastError
-	default:
-		view.State = "Never synced"
-		view.Message = connection.Name + " has never synced. Sync now reconciles ready non-English catalog languages; it does not download EPUB content."
-	}
-	return view
-}
-
 // NavigationContext identifies the authenticated shell context.
 type NavigationContext string
 
