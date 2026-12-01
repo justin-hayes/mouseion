@@ -20,16 +20,21 @@ const exportTokensQuery = /* #nosec G101 -- SQL text, not a credential */ `
 SELECT s.unit_id, s.sentence_ordinal, s.sentence_text, s.start_offset, s.end_offset,
        t.token_ordinal, t.surface, t.raw_lemma, t.canonical_lemma, t.upos, t.morphology,
        t.dependency, t.head, COALESCE(t.head_unprinted_node, ''), t.start_offset, t.end_offset,
-       t.headword, t.lexical_discriminator
+       t.headword, t.lexical_discriminator,
+       COALESCE(d.canonical_lemma, ''), COALESCE(d.excluded, false)
 FROM corpus_sentences s
 JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.corpus_id = s.corpus_id
   AND t.analysis_run_id = s.analysis_run_id AND t.sentence_ordinal = s.sentence_ordinal
+LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = s.owner_id AND d.book_id = $4
+  AND d.corpus_id = s.corpus_id AND d.analysis_run_id = s.analysis_run_id
+  AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
 WHERE s.owner_id = $1 AND s.corpus_id = $2 AND s.analysis_run_id = $3
 ORDER BY s.sentence_ordinal, t.token_ordinal`
 
 // ExportBookAnalysis streams the owner's Book's published analysis to the
 // sink: the header, then each sentence with its printed tokens in Reading
-// unit, sentence and token order. It returns domain.ErrNotFound, before the
+// unit, sentence and token order, each with the learner's Lemma correction or
+// Occurrence exclusion of that occurrence in this run. It returns domain.ErrNotFound, before the
 // sink has seen anything, when the Book has no published analysis.
 func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID string, sink domain.AnalysisExportSink) error {
 	header, err := sqlcgen.New(s.pool).GetPublishedAnalysisExportHeader(ctx, sqlcgen.GetPublishedAnalysisExportHeaderParams{Owner: owner, Book: bookID})
@@ -39,7 +44,7 @@ func (s *PostgresStore) ExportBookAnalysis(ctx context.Context, owner, bookID st
 	if err != nil {
 		return fmt.Errorf("read published analysis header: %w", err)
 	}
-	rows, err := s.pool.Query(ctx, exportTokensQuery, owner, header.CorpusID, header.AnalysisRunID)
+	rows, err := s.pool.Query(ctx, exportTokensQuery, owner, header.CorpusID, header.AnalysisRunID, bookID)
 	if err != nil {
 		return fmt.Errorf("stream published analysis: %w", err)
 	}
@@ -79,7 +84,8 @@ func scanExportRow(rows pgx.Rows) (domain.AnalysisExportSentence, domain.Analysi
 	if err := rows.Scan(&sentence.UnitID, &sentence.Ordinal, &sentence.Text, &sentence.StartOffset, &sentence.EndOffset,
 		&token.Ordinal, &token.Surface, &token.RawLemma, &token.CanonicalLemma, &token.UPOS, &morphology,
 		&token.Dependency, &token.Head, &token.HeadUnprintedNode, &token.StartOffset, &token.EndOffset,
-		&token.Headword, &token.LexicalDiscriminator); err != nil {
+		&token.Headword, &token.LexicalDiscriminator,
+		&token.CorrectedLemma, &token.Excluded); err != nil {
 		return sentence, token, fmt.Errorf("scan published analysis: %w", err)
 	}
 	if err := json.Unmarshal(morphology, &token.Morphology); err != nil {

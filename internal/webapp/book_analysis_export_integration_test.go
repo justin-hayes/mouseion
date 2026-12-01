@@ -283,3 +283,75 @@ func TestAnalysisDownloadReflectsThePublishedAnalysisWhileANewerRunIsInProgress(
 	assert.Equal(t, before, after)
 	assert.NotContains(t, after, "newer-analyzer")
 }
+
+// decide records one learner decision on the n-th occurrence of "Haupttext"
+// in the Book's published analysis.
+func (a *analysisExportHarness) decide(n int, decision domain.LemmaReviewDecision) {
+	a.t.Helper()
+	occurrences, err := a.store.ListLemmaReviewOccurrences(a.ctx, a.alice.ID, a.book.ID, "Haupttext")
+	require.NoError(a.t, err)
+	require.Greater(a.t, len(occurrences), n)
+	decision.Occurrence = occurrences[n]
+	require.NoError(a.t, a.store.PutLemmaDecisions(a.ctx, []domain.LemmaReviewDecision{decision}))
+}
+
+// wordsOf returns every exported word with the given form, in file order.
+func wordsOf(t *testing.T, body, form string) []testutil.CoNLLULine {
+	t.Helper()
+	var found []testutil.CoNLLULine
+	for _, sentence := range testutil.ParseCoNLLU(t, body).Sentences {
+		for _, word := range sentence.Words() {
+			if word.Form == form {
+				found = append(found, word)
+			}
+		}
+	}
+	return found
+}
+
+func TestAnalysisDownloadCarriesLearnerDecisionsBesideTheRawLemma(t *testing.T) {
+	a := newAnalysisExportHarness(t)
+	a.decide(0, domain.LemmaReviewDecision{CanonicalLemma: "haupttexte", NormalizationProfile: "casefold", NormalizationVersion: "3"})
+	a.decide(1, domain.LemmaReviewDecision{Excluded: true})
+
+	body, code, _ := a.download(a.cookies)
+	require.Equal(t, http.StatusOK, code, body)
+
+	texts := wordsOf(t, body, "Haupttext")
+	require.Len(t, texts, 2)
+	corrected, excluded := texts[0], texts[1]
+	assert.Equal(t, "Haupttext", corrected.Lemma, "LEMMA stays the analyzer's raw lemma")
+	assert.Equal(t, "haupttexte", corrected.Misc["EffectiveLemma"])
+	assert.NotContains(t, corrected.Misc, "Excluded")
+	assert.Equal(t, "Haupttext", excluded.Lemma)
+	assert.Equal(t, "Yes", excluded.Misc["Excluded"])
+	assert.NotContains(t, excluded.Misc, "EffectiveLemma")
+
+	document := testutil.ParseCoNLLU(t, body)
+	decided := 0
+	for _, sentence := range document.Sentences {
+		for _, word := range sentence.Words() {
+			_, hasEffective := word.Misc["EffectiveLemma"]
+			_, hasExcluded := word.Misc["Excluded"]
+			if hasEffective || hasExcluded {
+				decided++
+			}
+		}
+	}
+	assert.Equal(t, 2, decided, "words without a decision carry neither key")
+}
+
+func TestAnalysisDownloadOmitsADecisionThatNoLongerMatchesThePublishedAnalysis(t *testing.T) {
+	a := newAnalysisExportHarness(t)
+	a.decide(0, domain.LemmaReviewDecision{CanonicalLemma: "haupttexte", NormalizationProfile: "casefold", NormalizationVersion: "3"})
+	a.decide(1, domain.LemmaReviewDecision{Excluded: true})
+
+	// The spans the decisions were made on no longer hold a token.
+	_, err := a.store.Pool().Exec(a.ctx, `UPDATE occurrence_lemma_corrections SET start_offset = start_offset + 1000, end_offset = end_offset + 1000 WHERE owner_id=$1 AND book_id=$2`, a.alice.ID, a.book.ID)
+	require.NoError(t, err)
+
+	body, code, _ := a.download(a.cookies)
+	require.Equal(t, http.StatusOK, code, body)
+	assert.NotContains(t, body, "EffectiveLemma")
+	assert.NotContains(t, body, "Excluded")
+}

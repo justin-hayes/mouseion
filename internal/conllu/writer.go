@@ -132,6 +132,13 @@ func (w *Writer) tokenColumns(s domain.AnalysisExportSentence, text []rune, inde
 	if token.LexicalDiscriminator != "" {
 		misc = append(misc, "LexicalDiscriminator="+field(token.LexicalDiscriminator))
 	}
+	// LEMMA stays the analyzer's raw lemma: a learner decision sits beside it.
+	if token.CorrectedLemma != "" && !token.Excluded {
+		misc = append(misc, "EffectiveLemma="+field(token.CorrectedLemma))
+	}
+	if token.Excluded {
+		misc = append(misc, "Excluded=Yes")
+	}
 	return []string{
 		strconv.Itoa(index + 1), field(token.Surface), field(token.RawLemma), field(token.UPOS), "_",
 		feats(token.Morphology), headColumn, deprel, graph.wordDeps(token, index), strings.Join(misc, "|"),
