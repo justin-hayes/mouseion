@@ -45,7 +45,7 @@ const highlightBody = `{"documents":[{"digest":"abc123","title":"Faust","authors
 func TestKoreaderHighlightsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	store := &fakeHighlights{}
 
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store), "good", highlightBody)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}), "good", highlightBody)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"upserted":1,"deleted":0}`, w.Body.String())
@@ -63,7 +63,7 @@ func TestKoreaderHighlightsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 func TestKoreaderHighlightsRefuseWithoutAValidCredential(t *testing.T) {
 	store := &fakeHighlights{}
 
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store), "bad", highlightBody)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}), "bad", highlightBody)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Empty(t, store.batches)
@@ -91,7 +91,7 @@ func TestKoreaderHighlightsRefuseAMalformedBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeHighlights{}
 
-			w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store), "good", body)
+			w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}), "good", body)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"code":2003,"message":"Invalid highlight batch."}`, w.Body.String())
@@ -103,14 +103,14 @@ func TestKoreaderHighlightsRefuseAMalformedBatch(t *testing.T) {
 func TestKoreaderHighlightsCapTheBody(t *testing.T) {
 	store := &fakeHighlights{}
 
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store), "good", `{"upserts":[],"pad":"`+strings.Repeat("x", maxHighlightsBody)+`"}`)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}), "good", `{"upserts":[],"pad":"`+strings.Repeat("x", maxHighlightsBody)+`"}`)
 
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.Empty(t, store.batches)
 }
 
 func TestKoreaderHighlightsAnswer500WhenTheStoreFails(t *testing.T) {
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{err: errors.New("db down")}), "good", highlightBody)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{err: errors.New("db down")}, &fakeReadSpans{}), "good", highlightBody)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code, "the plugin keeps the batch and retries")
 }

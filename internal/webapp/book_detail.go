@@ -35,6 +35,9 @@ type bookDetailView struct {
 	Highlights bookHighlightsView
 	// ReadingTime is the Book's Reading time; empty when it has no Page visits.
 	ReadingTime bookReadingTimeView
+	// ReadSpans is the Book's unplaced Read spans, by reason; empty when every
+	// span is placed.
+	ReadSpans bookReadSpansView
 	// Now is the time a device position's age counts from.
 	Now time.Time
 }
@@ -80,6 +83,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Highlights = h.loadBookHighlights(r, owner.ID, detail.Book.ID, highlightsLanguage)
 	view.ReadingTime = h.loadBookReadingTime(r, owner.ID, detail.Book.ID)
+	view.ReadSpans = h.loadBookReadSpans(r, owner.ID, detail.Book.ID)
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

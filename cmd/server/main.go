@@ -167,7 +167,7 @@ func run() (err error) {
 	// take a Device credential in headers and never the session cookie.
 	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store), store))
 	// The KOReader plugin's own surface takes the same Device credential.
-	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store), store, store, store))
+	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store), store, store, store, store))
 	// The Calibre push surface sits beside it for the same reason: it takes a
 	// Calibre library credential in headers, never the session cookie or CSRF.
 	// It is mounted below, once the reading-intent preparation it submits exists.
@@ -347,6 +347,9 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.
 	// A push that adds a Position report to a linked digest queues the Book's
 	// anchoring the same way; the job runs on River, never in the kosync request.
 	store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
+	// A Read span batch or a Document link queues the Book's placement the same
+	// way; the job re-reads the EPUB on River, never in the request.
+	store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
 	return store, nil
 }
 
@@ -578,10 +581,13 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if err := analysisService.EnqueueMissingPositionAnchors(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing position anchors: %w", err)
 	}
+	if err := analysisService.EnqueueMissingReadSpanPlacements(ctx); err != nil {
+		return nil, nil, fmt.Errorf("schedule missing Read span placements: %w", err)
+	}
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)
 	}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(store), PushProvenance: store, AnalysisExport: store, Lookups: store, Highlights: store, ReadingTime: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(store), PushProvenance: store, AnalysisExport: store, Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{Store: store, BrowseCounts: analysisService})
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{
 		Classical:       analysisService,

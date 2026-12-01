@@ -112,6 +112,13 @@ type DevicesStore interface {
 	RevokeDevice(context.Context, string, string) error
 }
 
+// DeviceReadSpanStore reports which of the learner's Devices sent Page visits
+// but no Read spans in a window, so the Devices page can ask to update the
+// plugin on them. A nil store shows no notice.
+type DeviceReadSpanStore interface {
+	DevicesWithoutReadSpans(context.Context, string, time.Time) ([]string, error)
+}
+
 // CalibreLibrariesStore issues and lists the learner's Calibre libraries;
 // *auth.CalibreService satisfies it.
 type CalibreLibrariesStore interface {
@@ -144,6 +151,9 @@ type StoreDependencies struct {
 	Jobs          JobsStore
 	Study         StudyStore
 	Devices       DevicesStore
+	// DeviceReadSpans tells which Devices read without sending Read spans, so
+	// the Devices page can ask to update the plugin on them.
+	DeviceReadSpans DeviceReadSpanStore
 	// UnlinkedDocuments lists and links the Documents Devices pushed that no
 	// Book is linked to.
 	UnlinkedDocuments UnlinkedDocumentStore
@@ -163,6 +173,9 @@ type StoreDependencies struct {
 	// ReadingTime reads a Book's Reading time from its linked digests' Page
 	// visits on Book detail.
 	ReadingTime BookReadingTimeStore
+	// ReadSpans reads the Book's Read spans that could not be placed in its
+	// current analysis, by reason, on Book detail.
+	ReadSpans BookReadSpansStore
 }
 
 // BookAnalysisExportStore streams a Book's published analysis for its CoNLL-U

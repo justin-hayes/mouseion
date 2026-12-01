@@ -16,6 +16,9 @@ type DevicesView struct {
 	ErrorMessage  string
 	Name          string
 	Notice        string
+	// PluginUpdateDevices holds the IDs of the Devices that sent Page visits in
+	// the last seven days but no Read span, so their plugin needs updating.
+	PluginUpdateDevices map[string]bool
 
 	// The Calibre libraries section. IssuedLibrary is set only on the response
 	// to adding one, the one time its password is displayed.
@@ -68,6 +71,9 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 			<div class="catalog-list">
 				for _, device := range view.Devices {
 					<article class="catalog-record" id={ "device-" + device.ID } aria-labelledby={ "device-name-" + device.ID }><header><h3 id={ "device-name-" + device.ID }>{ device.Name }</h3></header><div class="catalog-record__details"><p>Username: <code>{ device.Username }</code></p><p>Added: { completedAtLabel(&device.CreatedAt) }</p><p>Last seen: { deviceLastSeen(device) }</p>
+					if view.PluginUpdateDevices[device.ID] && device.RevokedAt == nil {
+						<p class="plugin-update-notice">Update the Mouseion plugin on this Device to record what you read.</p>
+					}
 					if device.RevokedAt != nil {
 						<p>Status: @StatusBadge("Revoked", StatusDanger)</p>
 					} else {

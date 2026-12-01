@@ -815,6 +815,24 @@ time is derived from them. Pages are layout units, so only the page's fraction
 of the page count compares across layouts.
 _Avoid_: session (a later grouping of visits), page view.
 
+**Read span**:
+A stretch of a Book's text a Device showed the learner, with when and for how
+long. It belongs to the Document digest, like a Page visit, so it follows its
+Document link. Only text positions a Device reported make a Read span; a Page
+visit's page fraction is never turned into one.
+_Avoid_: read range, page span, estimated position.
+
+**Encounter**:
+One time the learner met a word while reading: an Annotation occurrence of a
+linked Book's current analysis that begins inside a Read span. A Read span gives
+Encounters only for occurrences it newly shows, so scrolling or a redraw does
+not count a word twice, while paging back or rereading counts again. A Read span
+too brief to have been read, or whose ends cannot be placed in the text, gives
+none. Encounters count by effective vocabulary identity, and text the analysis
+leaves out gives none. An Encounter is a signal only: it is not evidence the
+word is known and never changes Study.
+_Avoid_: exposure, sighting, view.
+
 **Reading time**:
 The time the learner spent reading a Book: the sum of the durations of the Page
 visits of its linked Document digests, in total and per Reading day. It counts

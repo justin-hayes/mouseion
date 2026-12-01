@@ -40,7 +40,7 @@ const pageVisitBody = `{"documents":[{"digest":"abc123","title":"Faust","authors
 func TestKoreaderPageVisitsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	store := &fakePageVisits{}
 
-	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}), "good", pageVisitBody)
+	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}, &fakeReadSpans{}), "good", pageVisitBody)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"accepted":1,"duplicates":0}`, w.Body.String())
@@ -53,7 +53,7 @@ func TestKoreaderPageVisitsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 func TestKoreaderPageVisitsRefuseWithoutAValidCredential(t *testing.T) {
 	store := &fakePageVisits{}
 
-	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}), "bad", pageVisitBody)
+	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}, &fakeReadSpans{}), "bad", pageVisitBody)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Empty(t, store.batches)
@@ -80,7 +80,7 @@ func TestKoreaderPageVisitsRefuseAMalformedBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &fakePageVisits{}
 
-			w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}), "good", body)
+			w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}, &fakeReadSpans{}), "good", body)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"code":2003,"message":"Invalid page visit batch."}`, w.Body.String())
@@ -92,14 +92,14 @@ func TestKoreaderPageVisitsRefuseAMalformedBatch(t *testing.T) {
 func TestKoreaderPageVisitsCapTheBody(t *testing.T) {
 	store := &fakePageVisits{}
 
-	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}), "good", `{"visits":[],"pad":"`+strings.Repeat("x", maxPageVisitsBody)+`"}`)
+	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}, &fakeReadSpans{}), "good", `{"visits":[],"pad":"`+strings.Repeat("x", maxPageVisitsBody)+`"}`)
 
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.Empty(t, store.batches)
 }
 
 func TestKoreaderPageVisitsAnswerAStoreFailureWithoutDetail(t *testing.T) {
-	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{err: assert.AnError}, &fakeHighlights{}), "good", pageVisitBody)
+	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{err: assert.AnError}, &fakeHighlights{}, &fakeReadSpans{}), "good", pageVisitBody)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.NotContains(t, w.Body.String(), assert.AnError.Error())
