@@ -242,7 +242,8 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept; a statistics report is replaced only by a later batch
-  of its Reading day and a device report by a newer push.
+  of its Reading day, and a device report by a newer push within the thinning
+  window.
 
 ## Lookups resolve to a word in the Book's text
 
