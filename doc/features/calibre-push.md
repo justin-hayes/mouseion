@@ -145,8 +145,10 @@ missing file on the volume is recorded as `library_file_missing`.
   changes nothing else.
 - The **Devices** page also has a **Reading feed** section with the address
   (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
-  catalog with a Device's username and password. The feed lists To Read and
-  Read Books that have a current Library file and serves that file unchanged.
+  catalog with a Device's username and password and syncing it (Sync catalog,
+  a sync folder, "max files" raised or Force sync once). The feed is one list, newest
+  join first, of the To Read, Currently reading and Read Books that have a
+  current Library file, and serves that file unchanged.
 - The **Book detail** page shows "Pushed from <Calibre library>, <date>" for a
   pushed Book.
 

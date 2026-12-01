@@ -95,14 +95,15 @@ templ DevicesPage(user domain.User, csrf string, view DevicesView) {
 		</article>
 		<h2>Reading feed</h2>
 		<article class="reading-feed" id="reading-feed">
-			<p>Browse the books you want to read on a KOReader e-reader and download them straight from Mouseion. It uses a Device's username and password.</p>
+			<p>Browse the Books in Reading that have a Library file in Mouseion, and download them to KOReader straight from Mouseion when you choose Sync. It uses a Device's username and password.</p>
 			<dl>
 				<dt>Feed address</dt><dd><code id="reading-feed-address">{ view.ReadingFeedAddress }</code></dd>
 			</dl>
 			<ol>
-				<li>In KOReader, open the search menu, then OPDS catalog, and choose the plus button to add a catalog.</li>
-				<li>Enter a name, the feed address above, and the username and password of a Device.</li>
-				<li>Open the catalog and choose To Read or Read to see the books that have a file, then tap one to download it.</li>
+				<li>In KOReader, open the search menu, then OPDS catalog, choose the plus button, and enter a name, the feed address above, and the username and password of a Device.</li>
+				<li>To download automatically, tick Sync catalog in the catalog's settings and choose a sync folder.</li>
+				<li>Before the first sync, raise max files in KOReader's OPDS sync settings above the number of Books in Reading, or run Force sync once.</li>
+				<li>Choose Sync (or set a gesture for it) whenever you want new Books.</li>
 			</ol>
 		</article>
 		<h2>Calibre libraries</h2>
