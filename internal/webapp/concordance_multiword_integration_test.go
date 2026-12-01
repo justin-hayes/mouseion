@@ -80,6 +80,8 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 	})
 
 	t.Run("a lemma correction on the written token's span still applies", func(t *testing.T) {
+		// Corrections are keyed by span, so this one reaches every word of the
+		// token; the test documents that current keying, not a desired rule.
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, 'bei', 'de', '1', false
 			  FROM corpus_tokens t
@@ -96,6 +98,8 @@ func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 	})
 
 	t.Run("an Occurrence exclusion still applies", func(t *testing.T) {
+		// Corrections are keyed by span, so this one reaches every word of the
+		// token; the test documents that current keying, not a desired rule.
 		_, err := pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 			SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, NULL, NULL, NULL, true
 			  FROM corpus_tokens t
