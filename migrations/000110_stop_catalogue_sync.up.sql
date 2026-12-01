@@ -22,9 +22,11 @@
 -- the file fails (for example the final check raising because a job was
 -- enqueued during the run) and refuses to start until it is cleared. The
 -- operator reads the error in the server log, stops any process still
--- enqueuing either kind, forces the version back to 107 (migrate force 107),
--- and restarts so this migration runs again; the rerun is safe because it only
--- matches rows that still need removing.
+-- enqueuing either kind, forces the version back to the one before 000110
+-- (the highest migration below it: 000109 once #3069 has shipped, so
+-- migrate force 109; otherwise 000107, so migrate force 107), and restarts so
+-- this migration runs again; the rerun is safe because it only matches rows
+-- that still need removing.
 --
 -- Rollback: nothing is restored; the discarded jobs cannot run without their
 -- workers. Periodic sync schedules were in-memory and are not persisted.
@@ -42,7 +44,7 @@ BEGIN
         WHERE kind IN ('catalogue_sync', 'catalog_entry_cover')
           AND state IN ('available', 'pending', 'running', 'retryable', 'scheduled');
         IF remaining <> 0 THEN
-            RAISE EXCEPTION 'migration 108: % live catalog sync or entry cover jobs remain', remaining;
+            RAISE EXCEPTION 'migration 110: % live catalog sync or entry cover jobs remain', remaining;
         END IF;
     END IF;
 END

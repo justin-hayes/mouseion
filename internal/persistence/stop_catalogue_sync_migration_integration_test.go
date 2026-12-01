@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const stopCatalogueSyncMigration = 108
+const stopCatalogueSyncMigration = 110
 
 var (
 	catalogueSyncJobKinds = []string{"catalogue_sync", "catalog_entry_cover"}
@@ -31,13 +31,13 @@ func countRiverJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kinds
 }
 
 // TestStopCatalogueSyncMigrationDiscardsQueuedJobs seeds both retired kinds in
-// every state next to an unrelated kind, runs migration 108, and proves it
+// every state next to an unrelated kind, runs migration 110, and proves it
 // leaves no pending job of either kind, keeps history and other kinds, and
 // changes nothing when its statement runs again.
 func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		if err := migrateApplicationTo(url, stopCatalogueSyncMigration-1); err != nil {
+		if err := migrateApplicationBefore(url, stopCatalogueSyncMigration); err != nil {
 			return err
 		}
 		riverPool, err := pgxpool.New(ctx, url)
@@ -77,7 +77,7 @@ func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
 	assert.Equal(t, len(catalogueLiveStates), countRiverJobs(t, ctx, pool, []string{"epub_acquisition"}, append(append([]string{}, catalogueLiveStates...), catalogueFinalStates...)), "another kind must stay untouched")
 
 	t.Run("a rerun changes nothing", func(t *testing.T) {
-		up, err := migrations.FS.ReadFile("000108_stop_catalogue_sync.up.sql")
+		up, err := migrations.FS.ReadFile("000110_stop_catalogue_sync.up.sql")
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, string(up))
 		require.NoError(t, err)
@@ -91,6 +91,6 @@ func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
 // install, where application migrations run before River creates its tables.
 func TestStopCatalogueSyncMigrationSucceedsBeforeRiverSchemaExists(t *testing.T) {
 	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, stopCatalogueSyncMigration-1) })
+	databaseURL, _ := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, stopCatalogueSyncMigration) })
 	moveApplicationMigrationsTo(t, databaseURL, stopCatalogueSyncMigration)
 }

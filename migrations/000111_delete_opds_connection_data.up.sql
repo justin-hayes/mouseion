@@ -50,8 +50,9 @@
 -- unselected cover and no connection, so it changes nothing. It is one DO block
 -- in one transaction, so a failed run leaves no partial change. golang-migrate
 -- marks the version dirty when a migration fails and refuses to start until it
--- is cleared: fix the cause, force the version back to 108 (migrate force 108),
--- and restart so this migration runs again.
+-- is cleared: fix the cause, force the version back to the one before 000111
+-- (the highest migration below it, 000110; migrate force 110), and restart so
+-- this migration runs again.
 --
 -- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
 -- down migration restores nothing; deleted connections, credentials, the
@@ -102,27 +103,27 @@ BEGIN
 
     SELECT count(*) INTO remaining FROM public.opds_connections;
     IF remaining <> 0 THEN
-        RAISE EXCEPTION 'migration 109: % connections remain', remaining;
+        RAISE EXCEPTION 'migration 111: % connections remain', remaining;
     END IF;
     SELECT count(*) INTO remaining FROM public.catalogue_entries;
     IF remaining <> 0 THEN
-        RAISE EXCEPTION 'migration 109: % Catalog index entries remain', remaining;
+        RAISE EXCEPTION 'migration 111: % Catalog index entries remain', remaining;
     END IF;
     SELECT count(*) INTO remaining FROM public.catalogue_sync_status;
     IF remaining <> 0 THEN
-        RAISE EXCEPTION 'migration 109: % sync statuses remain', remaining;
+        RAISE EXCEPTION 'migration 111: % sync statuses remain', remaining;
     END IF;
     SELECT count(*) INTO remaining FROM public.book_aliases WHERE alias_type = 'catalog_entry';
     IF remaining <> 0 THEN
-        RAISE EXCEPTION 'migration 109: % catalog-entry aliases remain', remaining;
+        RAISE EXCEPTION 'migration 111: % catalog-entry aliases remain', remaining;
     END IF;
     SELECT count(*) INTO remaining FROM public.book_preparation_failures WHERE connection_id IS NOT NULL;
     IF remaining <> 0 THEN
-        RAISE EXCEPTION 'migration 109: % preparation failures still name a connection', remaining;
+        RAISE EXCEPTION 'migration 111: % preparation failures still name a connection', remaining;
     END IF;
     SELECT count(*) INTO remaining FROM public.book_covers;
     IF remaining <> selected_before THEN
-        RAISE EXCEPTION 'migration 109: book_covers changed from % to % rows', selected_before, remaining;
+        RAISE EXCEPTION 'migration 111: book_covers changed from % to % rows', selected_before, remaining;
     END IF;
     SELECT count(*) INTO remaining FROM public.book_covers bc
      WHERE NOT EXISTS (SELECT 1 FROM public.catalog_entry_covers c
@@ -130,14 +131,14 @@ BEGIN
                           AND c.connection_id = bc.selected_connection_id
                           AND c.entry_identifier = bc.selected_source_identifier);
     IF remaining <> 0 THEN
-        RAISE EXCEPTION 'migration 109: % selected covers lost their image', remaining;
+        RAISE EXCEPTION 'migration 111: % selected covers lost their image', remaining;
     END IF;
     SELECT count(*) INTO remaining FROM public.book_aliases WHERE alias_type = 'calibre_book';
     IF remaining <> calibre_before THEN
-        RAISE EXCEPTION 'migration 109: calibre_book aliases changed from % to %', calibre_before, remaining;
+        RAISE EXCEPTION 'migration 111: calibre_book aliases changed from % to %', calibre_before, remaining;
     END IF;
 
-    RAISE NOTICE 'migration 109: % connections, % Catalog index entries, % sync statuses and % catalog-entry aliases deleted; % preparation failures converted to the push-from-Calibre failure; % stale failures of pushed Books deleted; % unselected entry covers deleted',
+    RAISE NOTICE 'migration 111: % connections, % Catalog index entries, % sync statuses and % catalog-entry aliases deleted; % preparation failures converted to the push-from-Calibre failure; % stale failures of pushed Books deleted; % unselected entry covers deleted',
         deleted_connections, deleted_entries, deleted_statuses, deleted_aliases, converted_failures, deleted_failures, deleted_covers;
 END
 $$;
