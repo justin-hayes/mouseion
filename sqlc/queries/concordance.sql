@@ -51,6 +51,19 @@ SELECT COALESCE(t.surface, '')::text AS surface,
    AND s.sentence_ordinal=sqlc.arg('sentence_ordinal')
  ORDER BY t.token_ordinal;
 
+-- name: GetSentenceStudyMultiwordTokens :many
+-- The Multiword tokens of one sentence, in word order. Every syntax state can
+-- carry them; an analysis from before they were stored has none.
+SELECT m.first_word_ordinal,
+       m.last_word_ordinal,
+       m.written_form,
+       m.start_offset,
+       m.end_offset
+  FROM corpus_multiword_tokens m
+ WHERE m.owner_id=sqlc.arg('owner') AND m.analysis_run_id=sqlc.arg('analysis_run')
+   AND m.corpus_id=sqlc.arg('corpus') AND m.sentence_ordinal=sqlc.arg('sentence_ordinal')
+ ORDER BY m.first_word_ordinal;
+
 -- name: GetSentenceStudyUnprintedNodes :many
 -- The Unprinted syntax nodes of one sentence of a native_agdt run. A run of any
 -- other syntax state stores none, and the caller does not ask.

@@ -359,6 +359,9 @@ type Querier interface {
 	// decision is not unique. The decision is attributed only when this count is
 	// exactly one and the addressed word is in the selected sentence.
 	GetSentenceStudyDecisions(ctx context.Context, arg GetSentenceStudyDecisionsParams) ([]GetSentenceStudyDecisionsRow, error)
+	// The Multiword tokens of one sentence, in word order. Every syntax state can
+	// carry them; an analysis from before they were stored has none.
+	GetSentenceStudyMultiwordTokens(ctx context.Context, arg GetSentenceStudyMultiwordTokensParams) ([]GetSentenceStudyMultiwordTokensRow, error)
 	// The Unprinted syntax nodes of one sentence of a native_agdt run. A run of any
 	// other syntax state stores none, and the caller does not ask.
 	GetSentenceStudyUnprintedNodes(ctx context.Context, arg GetSentenceStudyUnprintedNodesParams) ([]GetSentenceStudyUnprintedNodesRow, error)

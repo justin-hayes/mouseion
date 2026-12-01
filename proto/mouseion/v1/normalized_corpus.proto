@@ -65,6 +65,24 @@ message Sentence {
   // unprinted_nodes are the sentence's syntax nodes that have no printed token
   // (AGDT ellipsis nodes). Only a native-AGDT imported analysis carries any.
   repeated UnprintedSyntaxNode unprinted_nodes = 4;
+  // multiword_tokens are the sentence's written tokens that the analyzer
+  // expanded into more than one word (German zum, Italian dirglielo). Each
+  // covers a range of the sentence's tokens, which are the words.
+  repeated MultiwordToken multiword_tokens = 5;
+}
+
+// MultiwordToken is one written token that expands to several words. The words
+// are ordinary tokens of the sentence; this message records the written form
+// they came from. It is not an additional vocabulary occurrence.
+message MultiwordToken {
+  // first_word_ordinal and last_word_ordinal are the inclusive 0-based
+  // ordinals of the sentence tokens (the words) the written token expands to.
+  uint32 first_word_ordinal = 1;
+  uint32 last_word_ordinal = 2;
+  // written_form is the token as written, such as "zum".
+  string written_form = 3;
+  // location is the written token's span.
+  SourceLocation location = 4;
 }
 
 // UnprintedSyntaxNode is one node of a sentence's source parse with no printed

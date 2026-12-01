@@ -60,16 +60,30 @@ class NormalizedCorpus(_message.Message):
     def __init__(self, schema_version: _Optional[str] = ..., language: _Optional[str] = ..., sentences: _Optional[_Iterable[_Union[Sentence, _Mapping]]] = ..., source_documents: _Optional[_Iterable[_Union[SourceDocument, _Mapping]]] = ..., analysis: _Optional[_Union[AnalysisProvenance, _Mapping]] = ..., normalization_profile: _Optional[_Union[NormalizationProfile, _Mapping]] = ...) -> None: ...
 
 class Sentence(_message.Message):
-    __slots__ = ("text", "tokens", "location", "unprinted_nodes")
+    __slots__ = ("text", "tokens", "location", "unprinted_nodes", "multiword_tokens")
     TEXT_FIELD_NUMBER: _ClassVar[int]
     TOKENS_FIELD_NUMBER: _ClassVar[int]
     LOCATION_FIELD_NUMBER: _ClassVar[int]
     UNPRINTED_NODES_FIELD_NUMBER: _ClassVar[int]
+    MULTIWORD_TOKENS_FIELD_NUMBER: _ClassVar[int]
     text: str
     tokens: _containers.RepeatedCompositeFieldContainer[Token]
     location: SourceLocation
     unprinted_nodes: _containers.RepeatedCompositeFieldContainer[UnprintedSyntaxNode]
-    def __init__(self, text: _Optional[str] = ..., tokens: _Optional[_Iterable[_Union[Token, _Mapping]]] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., unprinted_nodes: _Optional[_Iterable[_Union[UnprintedSyntaxNode, _Mapping]]] = ...) -> None: ...
+    multiword_tokens: _containers.RepeatedCompositeFieldContainer[MultiwordToken]
+    def __init__(self, text: _Optional[str] = ..., tokens: _Optional[_Iterable[_Union[Token, _Mapping]]] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., unprinted_nodes: _Optional[_Iterable[_Union[UnprintedSyntaxNode, _Mapping]]] = ..., multiword_tokens: _Optional[_Iterable[_Union[MultiwordToken, _Mapping]]] = ...) -> None: ...
+
+class MultiwordToken(_message.Message):
+    __slots__ = ("first_word_ordinal", "last_word_ordinal", "written_form", "location")
+    FIRST_WORD_ORDINAL_FIELD_NUMBER: _ClassVar[int]
+    LAST_WORD_ORDINAL_FIELD_NUMBER: _ClassVar[int]
+    WRITTEN_FORM_FIELD_NUMBER: _ClassVar[int]
+    LOCATION_FIELD_NUMBER: _ClassVar[int]
+    first_word_ordinal: int
+    last_word_ordinal: int
+    written_form: str
+    location: SourceLocation
+    def __init__(self, first_word_ordinal: _Optional[int] = ..., last_word_ordinal: _Optional[int] = ..., written_form: _Optional[str] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ...) -> None: ...
 
 class UnprintedSyntaxNode(_message.Message):
     __slots__ = ("source_id", "dependency", "head_token_ordinal", "head_unprinted_node")

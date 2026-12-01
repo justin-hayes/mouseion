@@ -368,6 +368,66 @@ func (q *Queries) GetSentenceStudyDecisions(ctx context.Context, arg GetSentence
 	return items, nil
 }
 
+const getSentenceStudyMultiwordTokens = `-- name: GetSentenceStudyMultiwordTokens :many
+SELECT m.first_word_ordinal,
+       m.last_word_ordinal,
+       m.written_form,
+       m.start_offset,
+       m.end_offset
+  FROM corpus_multiword_tokens m
+ WHERE m.owner_id=$1 AND m.analysis_run_id=$2
+   AND m.corpus_id=$3 AND m.sentence_ordinal=$4
+ ORDER BY m.first_word_ordinal
+`
+
+type GetSentenceStudyMultiwordTokensParams struct {
+	Owner           string
+	AnalysisRun     string
+	Corpus          string
+	SentenceOrdinal int64
+}
+
+type GetSentenceStudyMultiwordTokensRow struct {
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	WrittenForm      string
+	StartOffset      int64
+	EndOffset        int64
+}
+
+// The Multiword tokens of one sentence, in word order. Every syntax state can
+// carry them; an analysis from before they were stored has none.
+func (q *Queries) GetSentenceStudyMultiwordTokens(ctx context.Context, arg GetSentenceStudyMultiwordTokensParams) ([]GetSentenceStudyMultiwordTokensRow, error) {
+	rows, err := q.db.Query(ctx, getSentenceStudyMultiwordTokens,
+		arg.Owner,
+		arg.AnalysisRun,
+		arg.Corpus,
+		arg.SentenceOrdinal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetSentenceStudyMultiwordTokensRow{}
+	for rows.Next() {
+		var i GetSentenceStudyMultiwordTokensRow
+		if err := rows.Scan(
+			&i.FirstWordOrdinal,
+			&i.LastWordOrdinal,
+			&i.WrittenForm,
+			&i.StartOffset,
+			&i.EndOffset,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getSentenceStudyUnprintedNodes = `-- name: GetSentenceStudyUnprintedNodes :many
 SELECT n.source_id,
        n.dependency,

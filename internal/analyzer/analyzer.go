@@ -55,6 +55,20 @@ type Sentence struct {
 	// does not print (AGDT ellipsis nodes). Only a native-AGDT imported analysis
 	// has any; they have no form, lemma, morphology or occurrence.
 	UnprintedNodes []UnprintedSyntaxNode
+	// MultiwordTokens are the written tokens the analyzer expanded into several
+	// words (German zum, Italian dirglielo). The words are ordinary entries of
+	// Tokens; a Multiword token is not a vocabulary occurrence.
+	MultiwordTokens []MultiwordToken
+}
+
+// MultiwordToken is one written token that expands to the words at ordinals
+// FirstWord through LastWord (inclusive) of its sentence's Tokens. WrittenForm
+// is the token as written and Location is its span.
+type MultiwordToken struct {
+	FirstWord   uint32
+	LastWord    uint32
+	WrittenForm string
+	Location    SourceLocation
 }
 
 // UnprintedSyntaxNode is one node of a sentence's source parse that has no
