@@ -2,7 +2,6 @@ package webapp
 
 import (
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -36,27 +35,16 @@ type catalogFilter struct {
 }
 
 // browseURL is the Catalog location for this filter and the sections' pages.
-func (f catalogFilter) browseURL(pages map[string]int) string {
+func (f catalogFilter) browseURL(classicalPage int) string {
 	values := url.Values{}
 	if f.Query != "" {
 		values.Set("q", f.Query)
 	}
 	values.Set("language", f.Language)
-	for connectionID, page := range pages {
-		if page > 1 {
-			values.Set("page_"+connectionID, strconv.Itoa(page))
-		}
+	if classicalPage > 1 {
+		values.Set("page_"+catalogClassicalSectionID, strconv.Itoa(classicalPage))
 	}
 	return "/catalogs?" + values.Encode()
-}
-
-// atPage changes one section's page while preserving the query, the language
-// filter, and every other section's page.
-func (f catalogFilter) atPage(pages map[string]int, connectionID string, page int) string {
-	next := make(map[string]int, len(pages))
-	maps.Copy(next, pages)
-	next[connectionID] = page
-	return f.browseURL(next)
 }
 
 func (f catalogFilter) withoutQuery() catalogFilter {
@@ -143,32 +131,32 @@ type catalogBrowseView struct {
 // loadCatalogBrowse applies one query and language filter to the Classical
 // catalog.
 func (h *Handler) loadCatalogBrowse(r *http.Request, classicalView classicalCatalogView) catalogBrowseView {
-	filter := catalogBrowseQuery(r)
 	hasClassical := h.services.Classical != nil && h.services.Classical.Counts().Works > 0
 	var classicalLanguages []string
 	if hasClassical {
 		classicalLanguages = h.services.Classical.Languages()
 	}
+	filter := catalogBrowseQuery(r, classicalLanguages)
 	view := catalogBrowseView{
 		Query:           filter.Query,
 		Language:        filter.Language,
-		LanguageOptions: catalogLanguageOptions(r, filter.Language, classicalLanguages),
+		LanguageOptions: catalogLanguageOptions(filter.Language, classicalLanguages),
 		HasClassical:    hasClassical,
 	}
 	view.LanguageLabel = catalogLanguageLabel(view.LanguageOptions, filter.Language)
-	view.ClearSearchURL = filter.withoutQuery().browseURL(nil)
-	view.ShowAllURL = filter.allLanguages().browseURL(nil)
-	pages := make(map[string]int, 1)
-	sections := make([]*catalogSection, 0, 1)
+	view.ClearSearchURL = filter.withoutQuery().browseURL(1)
+	view.ShowAllURL = filter.allLanguages().browseURL(1)
 	if hasClassical && (filter.Language == "" || slices.Contains(classicalLanguages, filter.Language)) {
 		view.Classical = h.loadCatalogClassicalSection(r, filter, classicalView)
-		pages[catalogClassicalSectionID] = view.Classical.Page
-		sections = append(sections, &view.Classical)
+		if view.Classical.Page > 1 {
+			view.Classical.PreviousURL = filter.browseURL(view.Classical.Page - 1)
+		}
+		if view.Classical.Page < view.Classical.PageCount {
+			view.Classical.NextURL = filter.browseURL(view.Classical.Page + 1)
+		}
 	}
-	catalogSetSectionPagingURLs(sections, pages, filter)
-	total := view.Classical.Total
-	view.TotalResults = total
-	view.ResultSummary = catalogResultSummary(view.TotalResults, catalogSourceCount(view))
+	view.TotalResults = view.Classical.Total
+	view.ResultSummary = catalogResultSummary(view.TotalResults)
 	view.EmptyTitle, view.EmptyMessage, view.EmptyActionLabel, view.EmptyActionURL = catalogEmptyState(view)
 	return view
 }
@@ -207,68 +195,39 @@ func catalogClampPage(page, total int) (int, int) {
 	return min(max(page, 1), pageCount), pageCount
 }
 
-func catalogBrowseQuery(r *http.Request) catalogFilter {
+// catalogBrowseQuery reads the filter. The Catalog has no page language, so the
+// filter defaults to the Last study language when the Classical catalog has it,
+// otherwise to no filter, and is never stored (ADR 0129, ADR 0131).
+func catalogBrowseQuery(r *http.Request, classicalLanguages []string) catalogFilter {
 	filter := catalogFilter{Query: strings.TrimSpace(r.URL.Query().Get("q"))}
-	// The Catalog has no page language, so the filter defaults to the Last
-	// study language and is never stored (ADR 0129, ADR 0131).
-	filter.Language = canonicalization.NormalizeLanguage(shellViewFromContext(r.Context()).lastLanguage())
+	if last := canonicalization.NormalizeLanguage(shellViewFromContext(r.Context()).lastLanguage()); slices.Contains(classicalLanguages, last) {
+		filter.Language = last
+	}
 	if r.URL.Query().Has("language") {
 		filter.Language = canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
 	}
 	return filter
 }
 
-func catalogSetSectionPagingURLs(sections []*catalogSection, pages map[string]int, filter catalogFilter) {
-	for _, section := range sections {
-		if section.Page > 1 {
-			section.PreviousURL = filter.atPage(pages, section.ID, section.Page-1)
-		}
-		if section.Page < section.PageCount {
-			section.NextURL = filter.atPage(pages, section.ID, section.Page+1)
-		}
-	}
-}
-
-// catalogLanguageOptions lists the learner's study languages and the Classical
-// catalog's languages. The empty value is first so "All languages" is always
-// available, and a requested language is kept visible even when no Book
-// currently derives it.
-func catalogLanguageOptions(r *http.Request, requested string, classicalLanguages []string) []catalogLanguageOption {
-	names := languageNames{}
-	if shell := shellViewFromContext(r.Context()); shell != nil {
-		for _, option := range shell.Options {
-			if language := canonicalization.NormalizeLanguage(option.Language); language != "" {
-				names[language] = option.DisplayName
-			}
-		}
-	}
-	for _, language := range classicalLanguages {
-		names.addIfAbsent(language, classical.DisplayName(language))
-	}
-	if requested != "" {
-		names.addIfAbsent(requested, requested)
-	}
-	languages := make([]string, 0, len(names))
-	for language := range names {
-		languages = append(languages, language)
+// catalogLanguageOptions lists the Classical catalog's languages. The empty
+// value is first so "All languages" is always available, and a requested
+// language is kept visible even when the Classical catalog has none of it.
+func catalogLanguageOptions(requested string, classicalLanguages []string) []catalogLanguageOption {
+	languages := slices.Clone(classicalLanguages)
+	if requested != "" && !slices.Contains(languages, requested) {
+		languages = append(languages, requested)
 	}
 	sort.Strings(languages)
 	options := make([]catalogLanguageOption, 0, len(languages)+1)
 	options = append(options, catalogLanguageOption{Value: "", Label: "All languages", Selected: requested == ""})
 	for _, language := range languages {
-		options = append(options, catalogLanguageOption{Value: language, Label: names[language], Selected: language == requested})
+		label := language
+		if slices.Contains(classicalLanguages, language) {
+			label = classical.DisplayName(language)
+		}
+		options = append(options, catalogLanguageOption{Value: language, Label: label, Selected: language == requested})
 	}
 	return options
-}
-
-// languageNames maps a language tag to the label the filter shows for it.
-type languageNames map[string]string
-
-// addIfAbsent keeps the first label a language was given.
-func (n languageNames) addIfAbsent(language, label string) {
-	if _, ok := n[language]; !ok {
-		n[language] = label
-	}
 }
 
 func catalogLanguageLabel(options []catalogLanguageOption, language string) string {
@@ -306,25 +265,14 @@ func catalogBookInMyBooksURL(bookID string) string {
 	return "/catalogs/books/" + url.PathEscape(bookID) + "/in-my-books"
 }
 
-func catalogSourceCount(view catalogBrowseView) int {
-	count := 0
-	if view.Classical.Total > 0 {
-		count++
-	}
-	return count
-}
-
-func catalogResultSummary(total, sources int) string {
-	if total == 0 {
+func catalogResultSummary(total int) string {
+	switch total {
+	case 0:
 		return ""
-	}
-	if total == 1 {
+	case 1:
 		return "1 result from 1 source."
 	}
-	if sources == 1 {
-		return fmt.Sprintf("%d results from 1 source.", total)
-	}
-	return fmt.Sprintf("%d results from %d sources.", total, sources)
+	return fmt.Sprintf("%d results from 1 source.", total)
 }
 
 // calibreLibrarySettingsURL is where the learner manages Calibre libraries.

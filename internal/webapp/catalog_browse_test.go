@@ -67,10 +67,10 @@ func TestCatalogPagingAndSummaryHelpers(t *testing.T) {
 	t.Run("one past a page adds a page", func(t *testing.T) {
 		require.Equal(t, 2, catalogPageCount(13))
 	})
-	t.Run("summary pluralizes results and sources", func(t *testing.T) {
-		require.Equal(t, "1 result from 1 source.", catalogResultSummary(1, 1))
-		require.Equal(t, "4 results from 1 source.", catalogResultSummary(4, 1))
-		require.Equal(t, "4 results from 2 sources.", catalogResultSummary(4, 2))
+	t.Run("summary pluralizes results", func(t *testing.T) {
+		require.Equal(t, "", catalogResultSummary(0))
+		require.Equal(t, "1 result from 1 source.", catalogResultSummary(1))
+		require.Equal(t, "4 results from 1 source.", catalogResultSummary(4))
 	})
 	t.Run("count label pluralizes", func(t *testing.T) {
 		require.Equal(t, "1 entry", catalogCountLabel(1, "entry", "entries"))

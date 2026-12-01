@@ -151,12 +151,12 @@ func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
 		`id="catalog-search-query"`,
 		`placeholder="Title, author, Greek title, or Book number"`,
 		`id="catalog-language-filter"`,
-		`<option value="de" selected>German</option>`,
-		`<option value="">All languages</option>`,
+		`<option value="" selected>All languages</option>`,
 		`<option value="grc">Ancient Greek</option>`,
 		`<button class="button" type="submit">Search</button>`,
 		`id="catalog-result-summary"`,
 		`role="status" aria-live="polite" aria-atomic="true"`,
+		`id="catalog-source-classical"`,
 	} {
 		assert.Contains(t, body, want, "GET /catalogs missing %q", want)
 	}
@@ -169,7 +169,7 @@ func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
 		`id="source-status-`,
 		"OPDS",
 		"Cyropaedia",
-		`id="catalog-source-classical"`,
+		`<option value="de"`,
 	} {
 		assert.NotContains(t, body, unwanted, "GET /catalogs must not show %q", unwanted)
 	}
@@ -194,7 +194,7 @@ func TestCatalogSearchAndLanguageFilterCoverTheClassicalCatalog(t *testing.T) {
 	assert.NotContains(t, body, "Xenophon", "non-matching entries stay out of the results")
 }
 
-func TestCatalogLanguageFilterListsOnlyClassicalAndStudyLanguages(t *testing.T) {
+func TestCatalogLanguageFilterListsOnlyClassicalLanguages(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -630,7 +630,7 @@ func TestCatalogLanguageFilterDefaultsToAllWithoutAStudyLanguage(t *testing.T) {
 	assert.Contains(t, body, `id="catalog-source-classical"`, "all languages includes the Classical catalog")
 }
 
-func TestCatalogLanguageFilterDefaultsToTheLastStudyLanguage(t *testing.T) {
+func TestCatalogLanguageFilterIgnoresAStudyLanguageTheClassicalCatalogLacks(t *testing.T) {
 	var fixtureStore *fixtures.Store
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
@@ -643,7 +643,9 @@ func TestCatalogLanguageFilterDefaultsToTheLastStudyLanguage(t *testing.T) {
 	for _, language := range []string{"it", "de"} {
 		require.Equal(t, http.StatusOK, catalogPage(t, h, cookies, "/"+language+"/reading").Code)
 		body := catalogPage(t, h, cookies, "/catalogs").Body.String()
-		assert.Contains(t, body, `<option value="`+language+`" selected`, "the filter follows the last per-language page viewed")
+		assert.Contains(t, body, `<option value="" selected>All languages</option>`, "a study language the Classical catalog lacks never becomes the default filter")
+		assert.Contains(t, body, `id="catalog-source-classical"`, "the Catalog is not empty because of a study language")
+		assert.NotContains(t, body, "Nothing in")
 
 		catalogPage(t, h, cookies, "/catalogs?language=grc")
 		stored, err := fixtureStore.GetStoredActiveStudyLanguage(t.Context(), fixtures.OwnerID)
@@ -656,7 +658,7 @@ func TestManageSourcesRedirectsToCalibreSettings(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := catalogPage(t, h, cookies, "/catalogs/sources?error=Sync+failed")
 
-	assert.Equal(t, http.StatusMovedPermanently, response.Code)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/devices#calibre-plugin", response.Header().Get("Location"))
 }
 
@@ -664,7 +666,7 @@ func TestLegacyConnectionsRedirectsToCalibreSettings(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := catalogPage(t, h, cookies, "/connections?book_id=book%2F1&message=Catalog+added&error=Try+again")
 
-	assert.Equal(t, http.StatusMovedPermanently, response.Code)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/devices#calibre-plugin", response.Header().Get("Location"))
 }
 

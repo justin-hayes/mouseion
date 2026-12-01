@@ -48,9 +48,7 @@ func TestCatalogCardsOrderByTitleThenAuthor(t *testing.T) {
 }
 
 func TestCatalogLanguageOptionsKeepARequestedLanguageVisible(t *testing.T) {
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/catalogs", nil)
-	require.NoError(t, err)
-	options := catalogLanguageOptions(request, "xx", nil)
+	options := catalogLanguageOptions("xx", nil)
 	labels := map[string]string{}
 	for _, option := range options {
 		labels[option.Value] = option.Label
