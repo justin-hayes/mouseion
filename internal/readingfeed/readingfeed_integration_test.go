@@ -43,6 +43,7 @@ type atomFeed struct {
 		Updated  string `xml:"updated"`
 		Author   string `xml:"author>name"`
 		Language string `xml:"http://purl.org/dc/terms/ language"`
+		Content  string `xml:"content"`
 		Links    []struct {
 			Rel    string `xml:"rel,attr"`
 			Href   string `xml:"href,attr"`
@@ -586,4 +587,24 @@ func TestRootOrderIsUnchangedWhenABookIsFinished(t *testing.T) {
 	require.Equal(t, []string{"Newer", "Older"}, titles())
 	f.finished(f.owner, older, "de")
 	assert.Equal(t, []string{"Newer", "Older"}, titles())
+}
+
+func TestEntriesSayCurrentlyReadingToReadOrRead(t *testing.T) {
+	f := newFixture(t)
+	f.seed(f.owner, bookSpec{title: "Current DE", language: "de", disposition: "to_read", current: "de", file: "current"})
+	f.seed(f.owner, bookSpec{title: "Current IT", language: "it", disposition: "inbox", current: "it", file: "current"})
+	f.seed(f.owner, bookSpec{title: "Queued", language: "de", disposition: "to_read", file: "current"})
+	read, _ := f.seed(f.owner, bookSpec{title: "Done", language: "el", disposition: "inbox", file: "current"})
+	f.finished(f.owner, read, "el")
+	again, _ := f.seed(f.owner, bookSpec{title: "Again", language: "de", disposition: "to_read", file: "current"})
+	f.finished(f.owner, again, "de")
+
+	labels := map[string]string{}
+	for _, e := range f.feed("/opds").Entries {
+		labels[e.Title] = e.Content
+	}
+	assert.Equal(t, map[string]string{
+		"Current DE": "Currently reading", "Current IT": "Currently reading",
+		"Queued": "To Read", "Done": "Read", "Again": "To Read",
+	}, labels)
 }

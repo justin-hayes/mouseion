@@ -25,7 +25,7 @@ func (s *PostgresStore) ListReadingFeedBooks(ctx context.Context, owner string, 
 	for _, row := range rows {
 		books = append(books, domain.ReadingFeedBook{
 			ID: row.BookID, Title: row.Title, Author: row.Author, Language: row.LanguageTag,
-			UpdatedAt: row.JoinedAt, Size: row.SizeBytes, HasCover: row.HasCover,
+			UpdatedAt: row.JoinedAt, Status: row.Status, Size: row.SizeBytes, HasCover: row.HasCover,
 		})
 	}
 	return books, nil
