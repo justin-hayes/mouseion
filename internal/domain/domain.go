@@ -145,7 +145,8 @@ type SourceMaterial struct {
 	CreatedAt            time.Time
 }
 
-// The origins of a Document digest recorded in a content revision's set
+// DocumentDigestOrigin says where a Document digest recorded in a content
+// revision's set came from; the constants are its values
 // (ADR 0149).
 type DocumentDigestOrigin string
 

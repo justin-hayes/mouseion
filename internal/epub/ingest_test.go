@@ -84,7 +84,7 @@ func (m *catalogDigestStore) FindSourceMaterialForAcquisition(_ context.Context,
 	return domain.SourceMaterial{}, false, nil
 }
 
-func (m *catalogDigestStore) FillContentRevisionDocumentDigest(_ context.Context, owner, revisionID, documentDigest, _ string) error {
+func (m *catalogDigestStore) FillContentRevisionDocumentDigest(_ context.Context, owner, revisionID, documentDigest string, _ domain.DocumentDigestOrigin) error {
 	m.fills = append(m.fills, [3]string{owner, revisionID, documentDigest})
 	return m.fillErr
 }
