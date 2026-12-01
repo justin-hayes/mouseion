@@ -219,9 +219,9 @@ func (q *Queries) InsertCalibreBookAlias(ctx context.Context, arg InsertCalibreB
 }
 
 const insertCurrentLibraryFile = `-- name: InsertCurrentLibraryFile :exec
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, calibre_library_id, content_revision_id)
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, calibre_library_id, content_revision_id)
 VALUES ($1, $2, 'current', $3, $4, $5,
-        $6, $7, $8)
+        $6, now(), $7, $8)
 `
 
 type InsertCurrentLibraryFileParams struct {
@@ -331,7 +331,7 @@ func (q *Queries) ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg 
 
 const promoteLibraryFile = `-- name: PromoteLibraryFile :execrows
 UPDATE library_files
-   SET state = 'current', content_revision_id = $1
+   SET state = 'current', content_revision_id = $1, became_current_at = now()
  WHERE owner_id = $2 AND book_id = $3 AND id = $4 AND state = 'pending'
 `
 
@@ -343,7 +343,7 @@ type PromoteLibraryFileParams struct {
 }
 
 // Makes the Book's pending Library file current, recording the content revision
-// imported from it. A file already current, or replaced, matches nothing.
+// imported from it and when it became current. A file already current, or replaced, matches nothing.
 func (q *Queries) PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error) {
 	result, err := q.db.Exec(ctx, promoteLibraryFile,
 		arg.Revision,
