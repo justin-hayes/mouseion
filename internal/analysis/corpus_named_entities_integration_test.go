@@ -13,7 +13,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river/rivertype"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -73,25 +72,35 @@ func TestAnalysisPersistsNamedEntitiesWithoutAddingVocabulary(t *testing.T) {
 	corpus, err := service.Result(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
 
-	rows, err := pool.Query(ctx, `SELECT sentence_ordinal, first_word_ordinal, last_word_ordinal, type
-		FROM corpus_named_entities WHERE owner_id=$1 AND corpus_id=$2 ORDER BY first_word_ordinal`, owner.ID, corpus.ID)
-	require.NoError(t, err)
-	defer rows.Close()
-	type stored struct {
-		Sentence        int64
-		First, Last     int64
-		NamedEntityType string
-	}
-	var got []stored
-	for rows.Next() {
-		var row stored
-		require.NoError(t, rows.Scan(&row.Sentence, &row.First, &row.Last, &row.NamedEntityType))
-		got = append(got, row)
-	}
-	require.NoError(t, rows.Err())
-	assert.Equal(t, []stored{{0, 0, 0, "person"}, {0, 3, 4, "place"}}, got)
+	t.Run("the spans are stored beside their words", func(t *testing.T) {
+		rows, queryErr := pool.Query(ctx, `SELECT sentence_ordinal, first_word_ordinal, last_word_ordinal, type
+			FROM corpus_named_entities WHERE owner_id=$1 AND corpus_id=$2 ORDER BY first_word_ordinal`, owner.ID, corpus.ID)
+		require.NoError(t, queryErr)
+		defer rows.Close()
+		type stored struct {
+			Sentence        int64
+			First, Last     int64
+			NamedEntityType string
+		}
+		var got []stored
+		for rows.Next() {
+			var row stored
+			require.NoError(t, rows.Scan(&row.Sentence, &row.First, &row.Last, &row.NamedEntityType))
+			got = append(got, row)
+		}
+		require.NoError(t, rows.Err())
+		require.Equal(t, []stored{{0, 0, 0, "person"}, {0, 3, 4, "place"}}, got)
+	})
 
-	var tokens int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1 AND corpus_id=$2`, owner.ID, corpus.ID).Scan(&tokens))
-	assert.Equal(t, int64(5), tokens, "the entity words are the tokens; the entity adds none")
+	t.Run("the entity words add no tokens", func(t *testing.T) {
+		var tokens int64
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1 AND corpus_id=$2`, owner.ID, corpus.ID).Scan(&tokens))
+		require.Equal(t, int64(5), tokens, "the entity words are the tokens; the entity adds none")
+	})
+
+	t.Run("the run records the model's label set", func(t *testing.T) {
+		var labels []string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT named_entity_labels FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID).Scan(&labels))
+		require.Equal(t, []string{"LOC", "PER"}, labels)
+	})
 }

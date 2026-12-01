@@ -887,10 +887,10 @@ type AnalysisProvenance struct {
 	AnalyzedAt      string `protobuf:"bytes,2,opt,name=analyzed_at,json=analyzedAt,proto3" json:"analyzed_at,omitempty"`
 	AnalyzerName    string `protobuf:"bytes,3,opt,name=analyzer_name,json=analyzerName,proto3" json:"analyzer_name,omitempty"`
 	AnalyzerVersion string `protobuf:"bytes,4,opt,name=analyzer_version,json=analyzerVersion,proto3" json:"analyzer_version,omitempty"`
-	// named_entity_labels are the distinct Named-entity labels the model emitted
-	// for this corpus, sorted, verbatim (for example PER, LOC). They are the
-	// source of NamedEntity.type's mapping and are empty when the analysis
-	// recognized no entities.
+	// named_entity_labels are the model's full original label set, sorted and
+	// verbatim (for example PER, LOC), not only the labels it emitted for this
+	// corpus. They are the vocabulary NamedEntity.type maps from and are empty
+	// when the analysis has no Named-entity model.
 	NamedEntityLabels []string `protobuf:"bytes,5,rep,name=named_entity_labels,json=namedEntityLabels,proto3" json:"named_entity_labels,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache

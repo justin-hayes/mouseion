@@ -54,6 +54,7 @@ type AnalysisRun struct {
 	SyntaxState       string
 	FailureCode       pgtype.Text
 	NativeTagScheme   pgtype.Text
+	NamedEntityLabels []string
 }
 
 type AnalysisRunAttempt struct {
