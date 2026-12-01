@@ -986,14 +986,14 @@ def test_default_languages_build_the_pipeline_without_pretrain_paths() -> None:
     assert german.kwargs == {
         "lang": "de",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse",
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
     assert italian.kwargs == {
         "lang": "it",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse",
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
