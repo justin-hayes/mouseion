@@ -49,6 +49,17 @@ const (
 	RunCompleted          LatestRunSignal = "completed"
 )
 
+// SettledForUnchangedLibraryFile reports whether the Book's current content is
+// an EPUB revision with the analysis published for it, and its latest run
+// completed. A queued, running, failed or cancelled run leaves the Book
+// unsettled. Only a settled Book compares a pushed file with its revision
+// (ADR 0149 decision 3).
+func (s AnalysisSignals) SettledForUnchangedLibraryFile() bool {
+	return s.Content == ContentCurrentEPUB &&
+		s.Published == PublishedCurrent &&
+		s.LatestRun == RunCompleted
+}
+
 // AnalysisSignals is the typed input to ClassifyBookEvidence. The zero value
 // describes a Book with no acquired content and no analysis.
 type AnalysisSignals struct {

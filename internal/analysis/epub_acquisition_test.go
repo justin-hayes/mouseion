@@ -22,6 +22,8 @@ type acquisitionStoreStub struct {
 	recordErr  error
 	clears     []string
 	clearErr   error
+	outputs    []domain.EPUBAcquisitionOutput
+	outputErr  error
 }
 
 func (s *acquisitionStoreStub) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
@@ -44,6 +46,11 @@ func (s *acquisitionStoreStub) RecordEPUBAcquisitionFailure(_ context.Context, r
 func (s *acquisitionStoreStub) ClearEPUBAcquisitionFailure(_ context.Context, owner, bookID string) error {
 	s.clears = append(s.clears, owner+"/"+bookID)
 	return s.clearErr
+}
+
+func (s *acquisitionStoreStub) RecordEPUBAcquisitionOutput(_ context.Context, _ int64, output domain.EPUBAcquisitionOutput) error {
+	s.outputs = append(s.outputs, output)
+	return s.outputErr
 }
 
 type acquisitionInserterStub struct {
@@ -77,6 +84,10 @@ func (s *acquisitionFilesStub) GetPendingLibraryFile(context.Context, string, st
 
 func (*acquisitionFilesStub) CompleteLibraryFile(context.Context, string, string, domain.LibraryFile, string) (string, error) {
 	return "", nil
+}
+
+func (*acquisitionFilesStub) JoinUnchangedLibraryFile(context.Context, string, string, string, string, domain.LibraryFile) (bool, string, error) {
+	return false, "", nil
 }
 
 func libraryStub(files *acquisitionFilesStub) *LibraryFileAcquisition {
@@ -231,7 +242,7 @@ func TestEPUBAcquisitionWorkerAcquireBranches(t *testing.T) {
 			t.Parallel()
 			store := &acquisitionStoreStub{}
 			worker := &EPUBAcquisitionWorker{Store: store, Library: libraryStub(tt.files), Analysis: &acquisitionAnalysisStub{}}
-			err := worker.acquireAndSubmit(context.Background(), "owner", "book")
+			err := worker.acquireAndSubmit(context.Background(), "owner", "book", 0)
 			require.Error(t, err)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
@@ -248,7 +259,7 @@ func TestEPUBAcquisitionWorkerRecordsPushGuidanceForANeverPushedBook(t *testing.
 	analysis := &acquisitionAnalysisStub{}
 	worker := &EPUBAcquisitionWorker{Store: store, Library: libraryStub(&acquisitionFilesStub{}), Analysis: analysis}
 
-	err := worker.acquireAndSubmit(context.Background(), "owner", "book")
+	err := worker.acquireAndSubmit(context.Background(), "owner", "book", 0)
 
 	require.ErrorIs(t, err, ErrNoLibraryFile)
 	require.Len(t, store.records, 1)
@@ -343,7 +354,7 @@ func TestEPUBAcquisitionWorkerStoppedForShutdownRecordsNoFailure(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancelCause(context.Background())
 		cancel(cause)
-		require.Error(t, worker.acquireAndSubmit(ctx, "owner", "book"))
+		require.Error(t, worker.acquireAndSubmit(ctx, "owner", "book", 0))
 		return store
 	}
 	t.Run("a shutdown records no failure", func(t *testing.T) {

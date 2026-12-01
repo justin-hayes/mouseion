@@ -133,3 +133,12 @@ type BookPreparationJob struct {
 	TextUnchanged bool
 	CreatedAt     time.Time
 }
+
+// EPUBAcquisitionOutput is the result an EPUB acquisition records on its River
+// job, so /jobs can attribute the result to the job that produced it rather
+// than guessing from when a file became current (ADR 0149).
+type EPUBAcquisitionOutput struct {
+	// TextUnchanged reports that the job joined an Unchanged Library file and
+	// imported no new content revision.
+	TextUnchanged bool `json:"text_unchanged,omitempty"`
+}

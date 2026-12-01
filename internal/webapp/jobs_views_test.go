@@ -137,15 +137,19 @@ func TestJobsPageShowsEveryPreparationKindInOneTable(t *testing.T) {
 
 	t.Run("a joined unchanged file says the published analysis stays", func(t *testing.T) {
 		row := preparationRow(t, html, "Der ferne Spiegel")
-		assert.Contains(t, row, "Text unchanged; the published analysis stays.")
-		assert.NotContains(t, preparationRow(t, html, "Analysis #2"), "Text unchanged")
+		require.Contains(t, row, "Text unchanged; the published analysis stays.")
+		require.NotContains(t, preparationRow(t, html, "Analysis #2"), "Text unchanged")
 	})
 
 	t.Run("every row states its status with the shared badge", func(t *testing.T) {
+		var missing []string
 		for _, label := range []string{"Failed", "Running", "Completed"} {
-			assert.Contains(t, html, label)
+			if !strings.Contains(html, label) {
+				missing = append(missing, label)
+			}
 		}
-		assert.NotContains(t, html, "Processing")
+		require.Empty(t, missing, "status badges missing from the page")
+		require.NotContains(t, html, "Processing")
 	})
 
 	t.Run("every row shows its created time", func(t *testing.T) {

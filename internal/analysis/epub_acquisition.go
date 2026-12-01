@@ -86,6 +86,9 @@ type EPUBAcquisitionStore interface {
 	// GetSourceContentRevisionContent returns one content revision's stored
 	// Retained EPUB bytes, which a pushed file is compared against.
 	GetSourceContentRevisionContent(ctx context.Context, owner, revisionID string) ([]byte, error)
+	// RecordEPUBAcquisitionOutput records the job's result on its River job, so
+	// /jobs attributes it to the job that produced it.
+	RecordEPUBAcquisitionOutput(ctx context.Context, jobID int64, output domain.EPUBAcquisitionOutput) error
 	RecordEPUBAcquisitionFailure(context.Context, domain.EPUBAcquisitionFailureRecord) error
 	ClearEPUBAcquisitionFailure(context.Context, string, string) error
 }
@@ -96,12 +99,17 @@ type LibraryFiles interface {
 	// GetPendingLibraryFile returns the Book's pending file, or
 	// domain.ErrNotFound when it has none.
 	GetPendingLibraryFile(ctx context.Context, owner, bookID string) (domain.LibraryFile, error)
-	// CompleteLibraryFile makes the prepared file current, recording the
-	// content revision it belongs to and adding its Document digest to that
-	// revision's set, even when a newer push replaced its pending row
+	// CompleteLibraryFile makes the imported file current, recording the content
+	// revision imported from it, even when a newer push replaced its pending row
 	// meanwhile. It returns the SHA-256 of the current file it replaced, or ""
 	// when there was none.
 	CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error)
+	// JoinUnchangedLibraryFile makes an unchanged file current on revisionID
+	// and adds its Document digest to that revision's set, when the Book is
+	// still settled on the revision. It reports false, changing nothing, when a
+	// run was queued, started, failed or cancelled meanwhile. It returns the
+	// SHA-256 of the current file it replaced, or "" when there was none.
+	JoinUnchangedLibraryFile(ctx context.Context, owner, bookID, sourceID, revisionID string, file domain.LibraryFile) (joined bool, superseded string, err error)
 }
 
 // ErrNoLibraryFile reports a Book that was never pushed from Calibre: it has
@@ -170,7 +178,7 @@ func (w *EPUBAcquisitionWorker) Work(ctx context.Context, job *river.Job[EPUBAcq
 	if err != nil || skip {
 		return err
 	}
-	return w.acquireAndSubmit(ctx, owner, bookID)
+	return w.acquireAndSubmit(ctx, owner, bookID, job.ID)
 }
 
 // validate rejects a worker whose collaborators were not attached. A missing
@@ -225,11 +233,11 @@ func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) 
 // acquireAndSubmit prepares the Book from its pending Library file. A Book with
 // none was never pushed from Calibre: the entry-stage failure is recorded with
 // no network request, and the learner pushes the Book.
-func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, bookID string) error {
+func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, bookID string, jobID int64) error {
 	file, err := w.Library.Files.GetPendingLibraryFile(ctx, owner, bookID)
 	switch {
 	case err == nil:
-		return w.acquireFromLibraryFile(ctx, owner, bookID, file)
+		return w.acquireFromLibraryFile(ctx, owner, bookID, jobID, file)
 	case errors.Is(err, domain.ErrNotFound):
 		w.recordFailure(ctx, owner, bookID, ErrNoLibraryFile)
 		return ErrNoLibraryFile
@@ -246,14 +254,15 @@ func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, boo
 // joins the published analysis's revision instead, so nothing is analysed. The
 // newest revision is then analysed, whatever the Book's disposition: a Book sent
 // as read joins the Corpus, and the Current reading stays in place.
-func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) error {
-	imported := false
+func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, jobID int64, file domain.LibraryFile) error {
+	imported, joined := false, false
 	for {
-		importedRevision, err := w.importLibraryFile(ctx, owner, bookID, file)
+		prepared, err := w.prepareLibraryFile(ctx, owner, bookID, file)
 		if err != nil {
 			return err
 		}
-		imported = imported || importedRevision
+		imported = imported || prepared == libraryFileImported
+		joined = joined || prepared == libraryFileJoined
 		next, err := w.Library.Files.GetPendingLibraryFile(ctx, owner, bookID)
 		if errors.Is(err, domain.ErrNotFound) {
 			break
@@ -265,6 +274,14 @@ func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owne
 		file = next
 	}
 	w.clearFailure(ctx, owner, bookID)
+	if joined && !imported {
+		// Record the result on the job so /jobs attributes it to the job that
+		// joined, not to a later job that leaves the same file current. A
+		// failure to record it never fails the preparation.
+		if err := w.Store.RecordEPUBAcquisitionOutput(ctx, jobID, domain.EPUBAcquisitionOutput{TextUnchanged: true}); err != nil {
+			logAcquisitionStepFailure(owner, bookID, "library file result", err)
+		}
+	}
 	if !imported {
 		logEPUBAcquisitionComplete(owner, bookID)
 		return nil
@@ -272,55 +289,64 @@ func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owne
 	return w.submitAnalysis(ctx, owner, bookID)
 }
 
-// importLibraryFile prepares one Library file: it joins the Book's current
+// libraryFilePreparation is what preparing one Library file did.
+type libraryFilePreparation int
+
+const (
+	// libraryFileJoined kept the Book's current content revision and published
+	// analysis, making the file current on that revision (ADR 0149).
+	libraryFileJoined libraryFilePreparation = iota
+	// libraryFileImported created a new content revision and made it current.
+	libraryFileImported
+)
+
+// prepareLibraryFile prepares one Library file: it joins the Book's current
 // content revision when the file is unchanged, and otherwise imports it and
 // makes it the Book's current file, deleting the bytes of the file it replaced.
-// It reports whether a new content revision was imported.
-func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) (bool, error) {
+func (w *EPUBAcquisitionWorker) prepareLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) (libraryFilePreparation, error) {
 	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return false, err
+		return 0, err
 	}
 	path, err := w.Library.Path(file.SHA256)
 	if err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
-		return false, err
+		return 0, err
 	}
 	if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
 		w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
-		return false, ErrLibraryFileMissing
+		return 0, ErrLibraryFileMissing
 	}
 	joined, err := w.joinUnchangedLibraryFile(ctx, owner, bookID, book, file, path)
-	if err != nil || joined {
-		return false, err
+	if err != nil {
+		return 0, err
+	}
+	if joined {
+		return libraryFileJoined, nil
 	}
 	local := epub.LocalFile{Path: path, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
 	if _, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local); err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
-		return false, err
+		return 0, err
 	}
 	imported, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return false, err
+		return 0, err
 	}
 	if imported.Acquired == nil || imported.Acquired.Source.ContentRevisionID == "" {
 		err = errors.New("analysis: Library file import produced no current content revision")
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return false, err
+		return 0, err
 	}
-	superseded, err := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, imported.Acquired.Source.ContentRevisionID)
-	if err != nil {
-		// The Book has a source but its file is still pending: fail the job so
-		// the learner sees a retryable import failure.
-		logAcquisitionStepFailure(owner, bookID, "library file completion", err)
-		err = epub.ImportError{Err: err}
-		w.recordFailure(ctx, owner, bookID, err)
-		return false, err
+	if _, err := w.finishLibraryFile(ctx, owner, bookID, func() (bool, string, error) {
+		superseded, completeErr := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, imported.Acquired.Source.ContentRevisionID)
+		return true, superseded, completeErr
+	}); err != nil {
+		return 0, err
 	}
-	w.discardSuperseded(ctx, owner, bookID, superseded)
-	return true, nil
+	return libraryFileImported, nil
 }
 
 // joinUnchangedLibraryFile compares the pending Library file with the Book's
@@ -329,9 +355,10 @@ func (w *EPUBAcquisitionWorker) importLibraryFile(ctx context.Context, owner, bo
 // (ADR 0149). It reports whether the file joined. Only a settled Book is
 // compared: one whose published analysis matches its current content revision,
 // with no newer run queued, running, failed or cancelled. A comparison that
-// cannot run leaves the file to be prepared as today.
+// cannot run leaves the file to be prepared as today, and a join whose
+// transaction finds the Book no longer settled does the same.
 func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, owner, bookID string, book domain.MyBook, file domain.LibraryFile, path string) (bool, error) {
-	if !settledForUnchangedLibraryFile(book) {
+	if book.Acquired == nil || !book.Acquired.Signals.SettledForUnchangedLibraryFile() {
 		return false, nil
 	}
 	pending, err := os.ReadFile(path) //nolint:gosec // the Library file directory's own path.
@@ -348,32 +375,34 @@ func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, ow
 	if !sourcecheck.IsUnchangedLibraryFile(pending, retained) {
 		return false, nil
 	}
-	superseded, err := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, revisionID)
+	joined, err := w.finishLibraryFile(ctx, owner, bookID, func() (bool, string, error) {
+		return w.Library.Files.JoinUnchangedLibraryFile(ctx, owner, bookID, book.Acquired.Source.ID, revisionID, file)
+	})
 	if err != nil {
-		// The revision and the published analysis stay; only the file is still
-		// pending, so fail the job for a retryable preparation.
+		return false, err
+	}
+	return joined, nil
+}
+
+// finishLibraryFile runs complete, which makes the prepared file current, and
+// discards the file it replaced. A persistence failure is recorded as a
+// retryable import failure. It reports whether the file became current: a join
+// reports false when its transaction found the Book no longer settled.
+func (w *EPUBAcquisitionWorker) finishLibraryFile(ctx context.Context, owner, bookID string, complete func() (bool, string, error)) (bool, error) {
+	completed, superseded, err := complete()
+	if err != nil {
+		// The Book has a source but its file is still pending: fail the job so
+		// the learner sees a retryable import failure.
 		logAcquisitionStepFailure(owner, bookID, "library file completion", err)
 		err = epub.ImportError{Err: err}
 		w.recordFailure(ctx, owner, bookID, err)
 		return false, err
 	}
+	if !completed {
+		return false, nil
+	}
 	w.discardSuperseded(ctx, owner, bookID, superseded)
 	return true, nil
-}
-
-// settledForUnchangedLibraryFile reports whether the Book's published analysis
-// matches its current EPUB revision with no newer run queued or running. Only a
-// settled Book compares a pushed file with its revision; a Book whose
-// preparation never published, or whose latest run is queued, running, failed or
-// cancelled, is prepared as before (ADR 0149 decision 3).
-func settledForUnchangedLibraryFile(book domain.MyBook) bool {
-	if book.Acquired == nil {
-		return false
-	}
-	signals := book.Acquired.Signals
-	return signals.Content == domain.ContentCurrentEPUB &&
-		signals.Published == domain.PublishedCurrent &&
-		signals.LatestRun == domain.RunCompleted
 }
 
 // discardSuperseded deletes the file the new current file replaced from the

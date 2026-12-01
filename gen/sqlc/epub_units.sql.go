@@ -184,6 +184,55 @@ func (q *Queries) GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetE
 	return i, err
 }
 
+const getSettledBookSourceForUpdate = `-- name: GetSettledBookSourceForUpdate :one
+SELECT e.source_id,
+       e.source_media_type,
+       e.source_content_revision_id,
+       e.source_content_snapshot_id,
+       e.analysis_status,
+       e.analysis_state,
+       e.analysis_run_id
+FROM source_materials s
+JOIN my_books_evidence e ON e.source_id = s.id::text AND e.book_owner_id = s.owner_id::text
+WHERE s.owner_id = $1 AND s.id = $2 AND s.book_id = $3::uuid
+FOR UPDATE OF s
+`
+
+type GetSettledBookSourceForUpdateParams struct {
+	OwnerID string
+	ID      string
+	Book    string
+}
+
+type GetSettledBookSourceForUpdateRow struct {
+	SourceID                string
+	SourceMediaType         string
+	SourceContentRevisionID string
+	SourceContentSnapshotID string
+	AnalysisStatus          string
+	AnalysisState           string
+	AnalysisRunID           string
+}
+
+// The Book's evidence source, locked, with the view's analysis signals. A
+// source that is not the Book's evidence source, or is no longer linked to the
+// Book, matches no row. Reusing the view keeps a join's re-check on the same
+// evidence as the Book detail that chose to compare.
+func (q *Queries) GetSettledBookSourceForUpdate(ctx context.Context, arg GetSettledBookSourceForUpdateParams) (GetSettledBookSourceForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getSettledBookSourceForUpdate, arg.OwnerID, arg.ID, arg.Book)
+	var i GetSettledBookSourceForUpdateRow
+	err := row.Scan(
+		&i.SourceID,
+		&i.SourceMediaType,
+		&i.SourceContentRevisionID,
+		&i.SourceContentSnapshotID,
+		&i.AnalysisStatus,
+		&i.AnalysisState,
+		&i.AnalysisRunID,
+	)
+	return i, err
+}
+
 const getSourceContentRevisionByDigest = `-- name: GetSourceContentRevisionByDigest :one
 SELECT revision_id::text
 FROM source_content_revisions
