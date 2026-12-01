@@ -539,9 +539,11 @@ The completion is dated `observed_at` when that is within one day of the status
 date, since the status date carries no time zone; otherwise it is dated noon UTC
 on the status date, which is how a change the plugin noticed late is recorded.
 Live statuses only: reports from the first-run sweep do not finish a Book yet.
-A report for a digest that is not linked, and a report for a Book outside
-Reading, are kept and change nothing. Unlinking a Document, removing a Book from
-Reading and revoking a Device never withdraw a completion. Finishing this way
+A report for a digest not linked yet is kept and takes effect when the Document
+is linked: linking applies the digest's stored reports in time order, with the
+same rules. A report for a Book outside Reading is kept and changes nothing.
+Unlinking a Document, removing a Book from Reading and revoking a Device never
+withdraw a completion. Finishing this way
 changes no vocabulary, Study, Boost or coverage, as **Mark reading finished**
 does. Reading history shows the completion as
 `<date> · Finished on <Device>`.

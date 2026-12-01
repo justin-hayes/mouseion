@@ -38,6 +38,17 @@ SELECT COALESCE((
      LIMIT 1
 ), false)::boolean;
 
+-- name: ListDigestBookStatusReports :many
+-- The owner's stored Book status reports of the digest, oldest first, for the
+-- reports a new Document link applies to its Book. Time order is the observed
+-- time the plugin reported, then the time the server received the report, then
+-- the stored row: the order the statuses changed, not the order they arrived.
+SELECT device_id::text AS device_id, status, status_date, observed_at, backfill
+  FROM book_status_reports
+ WHERE owner_id = sqlc.arg('owner')::uuid
+   AND document_digest = sqlc.arg('document')
+ ORDER BY observed_at, received_at, id;
+
 -- name: GetBookInReadingForDocument :one
 -- The Book the owner's linked Document digest belongs to, with the Book's
 -- language, only while it is in Reading: a persisted disposition and active My

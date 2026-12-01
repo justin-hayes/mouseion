@@ -3,7 +3,9 @@ package fixtures
 // Contract status: contractual. Held to internal/storecontract parity.
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -64,12 +66,44 @@ func (s *Store) recordBookStatusesLocked(owner, deviceID string, batch domain.Bo
 		}
 		s.bookStatusReports = append(s.bookStatusReports, stored)
 		receipt.Accepted++
-		if report.Backfill || report.Status != domain.BookStatusComplete {
-			continue
-		}
-		s.applyBookStatusCompletionLocked(stored)
+		s.applyBookStatusReportLocked(stored)
 	}
 	return receipt
+}
+
+// applyBookStatusReportLocked applies one stored report to the Book its digest
+// is linked to, with the same effects a newly arrived one has: a live Finished
+// report records a Device completion, and a backfill report records nothing
+// yet. Live recording and a link that applies the digest's stored reports both
+// go through it, so a rule added here applies whichever stored the report.
+// Callers hold s.mu.
+func (s *Store) applyBookStatusReportLocked(report fixtureBookStatusReport) {
+	switch {
+	case report.status == domain.BookStatusComplete && !report.backfill:
+		s.applyBookStatusCompletionLocked(report)
+	}
+}
+
+// applyStoredBookStatusesLocked applies the owner's stored Book status reports
+// of the digest to the Book a new link just joined, oldest first, so a status
+// the plugin reported before the link takes effect when the learner links it.
+// Each report goes through the same rule as a live report. Callers hold s.mu.
+func (s *Store) applyStoredBookStatusesLocked(owner, digest string) {
+	var reports []fixtureBookStatusReport
+	for _, stored := range s.bookStatusReports {
+		if stored.owner == owner && stored.digest == digest {
+			reports = append(reports, stored)
+		}
+	}
+	// Observed time is the order the statuses changed, and the received time
+	// breaks a tie; the stable sort keeps reports received together in the
+	// order they were stored.
+	slices.SortStableFunc(reports, func(left, right fixtureBookStatusReport) int {
+		return cmp.Or(left.observedAt.Compare(right.observedAt), left.received.Compare(right.received))
+	})
+	for _, stored := range reports {
+		s.applyBookStatusReportLocked(stored)
+	}
 }
 
 func (s *Store) hasBookStatusReportLocked(owner, deviceID string, report domain.BookStatusReport, statusDate time.Time) bool {

@@ -696,6 +696,11 @@ type Querier interface {
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.
 	ListDevices(ctx context.Context, owner string) ([]ListDevicesRow, error)
+	// The owner's stored Book status reports of the digest, oldest first, for the
+	// reports a new Document link applies to its Book. Time order is the observed
+	// time the plugin reported, then the time the server received the report, then
+	// the stored row: the order the statuses changed, not the order they arrived.
+	ListDigestBookStatusReports(ctx context.Context, arg ListDigestBookStatusReportsParams) ([]ListDigestBookStatusReportsRow, error)
 	// The owner's stored Page visits of the digest that started on the Reading day
 	// (the day as BookReadingDaySummary names it), with the Device that sent each.
 	ListDigestDayPageVisits(ctx context.Context, arg ListDigestDayPageVisitsParams) ([]ListDigestDayPageVisitsRow, error)

@@ -232,6 +232,96 @@ func bookStatusScenarios() []Scenario {
 			want := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
 			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
 		},
+	}, {
+		Name: "a Finished Book status stored before the link records the completion when a push links the digest",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "an unlinked digest records nothing")
+
+			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
+			pushDocument(t, h, owner, device, "/body/DocFragment[1]", 0.05, observed)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount, "the stored Finished report records the completion on linking")
+			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
+			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
+			assert.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
+			require.NotNil(t, detail.LatestCompletionAt)
+			assert.True(t, detail.LatestCompletionAt.Equal(observed), "completed at %v, want %v", detail.LatestCompletionAt, observed)
+			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "a Finished then Mark as reading Book status stored before the link records nothing",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			reading := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-01-16", reading, false)), reading)
+
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Zero(t, detail.CompletionCount, "the later Reading report withdraws the completion on linking")
+			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+			assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "linking a digest whose Book is not in Reading records no completion",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			const identifier = "status-link-not-in-reading"
+			bookID := seedBook(t, h, BookSeed{SourceIdentifier: identifier})
+			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
+			pushDocument(t, h, owner, device, "/body/DocFragment[1]", 0.05, observed)
+
+			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, identifier, Language, "Contract Book")
+			require.NoError(t, err)
+			require.Equal(t, bookID, restored)
+			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "a Book outside Reading records nothing")
+		},
+	}, {
+		Name: "unlinking keeps the completion the linked digest recorded",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, bookID, kosyncDigest))
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount, "unlinking withdraws no completion")
+			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
+			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "resolving an ambiguous digest applies its stored Book statuses to the chosen Book",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			first, second := seedAmbiguousDigest(t, h, owner, kosyncDigest)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+
+			require.NoError(t, h.Unlinked().ResolveAmbiguousDocument(owner, kosyncDigest, second))
+
+			assert.Equal(t, 1, requireDetail(t, h, owner, second).CompletionCount)
+			assert.Zero(t, requireDetail(t, h, owner, first).CompletionCount)
+		},
 	}}
 }
 

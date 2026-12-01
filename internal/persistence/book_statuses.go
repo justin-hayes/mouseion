@@ -79,10 +79,43 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	if inserted == 0 {
 		return false, nil
 	}
-	if report.Backfill || report.Status != domain.BookStatusComplete {
-		return true, nil
+	return true, applyBookStatusReport(ctx, q, ownerID, deviceID, report, statusDate)
+}
+
+// applyBookStatusReport applies one stored report to the Book its digest is
+// linked to, with the same effects a newly arrived one has: a live Finished
+// report records a Device completion, and a backfill report records nothing
+// yet. Live recording and a link that applies the digest's stored reports both
+// go through it, so a rule added here applies whichever stored the report.
+func applyBookStatusReport(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate time.Time) error {
+	switch {
+	case report.Status == domain.BookStatusComplete && !report.Backfill:
+		return recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
+	default:
+		return nil
 	}
-	return true, recordDeviceCompletion(ctx, q, ownerID, deviceID, report, statusDate)
+}
+
+// applyStoredBookStatuses applies the owner's stored Book status reports of the
+// digest to the Book a new link just joined, oldest first, so a status the
+// plugin reported before the link takes effect when the learner links it. Each
+// report goes through the same rule as a live report. A Book outside Reading
+// records nothing. Callers hold the digest's Document row and the Book row.
+func applyStoredBookStatuses(ctx context.Context, q *sqlcgen.Queries, owner, digest string) error {
+	rows, err := q.ListDigestBookStatusReports(ctx, sqlcgen.ListDigestBookStatusReportsParams{Owner: owner, Document: digest})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		report := domain.BookStatusReport{
+			Digest: digest, DeviceID: row.DeviceID, Status: domain.BookStatus(row.Status),
+			ObservedAt: row.ObservedAt, Backfill: row.Backfill,
+		}
+		if err := applyBookStatusReport(ctx, q, owner, row.DeviceID, report, row.StatusDate.Time); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // recordDeviceCompletion applies a live Finished report to the Book its digest
