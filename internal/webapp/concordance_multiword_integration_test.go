@@ -12,28 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestConcordanceMatchesAMultiwordTokensWrittenForm reads a stored analysis of
-// "Er geht zum Haus." in which zum is expanded to zu + dem. The words share the
-// written token's span (tokens 2 and 3 of the sentence).
+// TestConcordanceMatchesAMultiwordTokensWrittenForm reads an analysis of "Er
+// geht zum Haus." in which zum is expanded to zu + dem. The words share the
+// written token's span (words 2 and 3 of the sentence).
 func TestConcordanceMatchesAMultiwordTokensWrittenForm(t *testing.T) {
 	s := newLookupsSetup(t)
 	ctx := t.Context()
-	_, _, runID := seedTextBook(t, ctx, s.store, s.alice.ID, "multiword-concordance", "Er geht zum Haus.")
 	pool := s.store.Pool()
-	require.NoError(t, s.store.SetActiveStudyLanguage(ctx, s.alice.ID, "de"))
-
-	_, err := pool.Exec(ctx, `UPDATE corpus_tokens SET token_ordinal=4 WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='Haus'`, runID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE corpus_tokens SET surface='zu', raw_lemma='zu', canonical_lemma='zu', upos='ADP' WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='zum'`, runID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset)
-		SELECT owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,3,'dem','der','der','DET',dependency,head,'{}',start_offset,end_offset
-		  FROM corpus_tokens WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='zu'`, runID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `INSERT INTO corpus_multiword_tokens(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,written_form,start_offset,end_offset)
-		SELECT owner_id,analysis_run_id,corpus_id,sentence_ordinal,2,3,'zum',start_offset,end_offset
-		  FROM corpus_tokens WHERE analysis_run_id=$1 AND sentence_ordinal=0 AND surface='zu'`, runID)
-	require.NoError(t, err)
+	runID := analyzeZumBook(t, s, "multiword-concordance", true).runID
 
 	search := func(t *testing.T, values url.Values) string {
 		t.Helper()
