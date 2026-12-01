@@ -157,6 +157,7 @@ function Mouseion:testConnection()
         self:announceUpdate(expected)
         self:backfillEarlierWords()
         self:backfillHighlights()
+        self:backfillBookStatuses()
         self:startStatisticsCursor()
     end
 end
@@ -181,6 +182,7 @@ function Mouseion:checkForUpdate()
         self:announceUpdate(expected)
         self:backfillEarlierWords()
         self:backfillHighlights()
+        self:backfillBookStatuses()
         self:startStatisticsCursor()
     end
 end
@@ -278,6 +280,77 @@ function Mouseion:backfillHighlights()
     if not ok then
         self.highlights_backfilling = false
         require("logger").warn("Mouseion: could not backfill earlier Highlights")
+    end
+end
+
+--- The setting that records the Book status backfill as done for this server and
+--- username.
+function Mouseion:bookStatusBackfillKey()
+    return "book_status_backfill_done:" .. self.settings:serverUrl() .. "|" .. self.settings:username()
+end
+
+--- On the first successful connection for a server and username, queues the
+--- status every EPUB in KOReader's reading history holds, marked as a backfill,
+--- once. The files are read as data, never run, one book per scheduled tick so
+--- the reader stays responsive; the cache is filled as it goes, so a restarted
+--- plugin does not queue them again, and the once-only flag is recorded when
+--- every book is done. Never raises.
+function Mouseion:backfillBookStatuses()
+    if self.book_status_backfilling then
+        return
+    end
+    local ok = pcall(function()
+        local key = self:bookStatusBackfillKey()
+        if self.settings:readNumber(key) then
+            return
+        end
+        local files = HighlightsBackfill.books()
+        if not files then
+            return
+        end
+        self.book_status_backfilling = true
+        -- The open Book's status comes from its live settings in
+        -- queueBookStatuses. Its sidecar may still hold the previous status
+        -- until KOReader flushes it, so the backfill leaves that digest out.
+        local open = self.ui.document and self.ui.doc_settings
+            and self.ui.doc_settings:readSetting("partial_md5_checksum")
+        local index = 0
+        local function step()
+            local step_ok = pcall(function()
+                index = index + 1
+                local event = BookStatus.sidecarEvent(files[index], self.now())
+                if event and event.digest ~= open then
+                    local snapshot = self.settings:readTable(self:bookStatusKey()) or {}
+                    if BookStatus.changed(snapshot, event) then
+                        event.backfill = true
+                        self.queue:push(event)
+                        -- The event is in the persisted queue now, and the cache
+                        -- holds its state, so a restart does not queue it again.
+                        self.settings:saveTable(self:bookStatusKey(), BookStatus.remember(snapshot, { event }))
+                        self:scheduleFlush()
+                    end
+                end
+            end)
+            if not step_ok then
+                require("logger").warn("Mouseion: could not backfill a Book status")
+            end
+            if index < #files then
+                UIManager:scheduleIn(0, step)
+            else
+                self.book_status_backfilling = false
+                self.settings:saveNumber(key, 1)
+            end
+        end
+        if #files == 0 then
+            self.book_status_backfilling = false
+            self.settings:saveNumber(key, 1)
+        else
+            UIManager:scheduleIn(0, step)
+        end
+    end)
+    if not ok then
+        self.book_status_backfilling = false
+        require("logger").warn("Mouseion: could not backfill Book statuses")
     end
 end
 
