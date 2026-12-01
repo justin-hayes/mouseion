@@ -12,6 +12,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bookHasCompletionOnOrAfterDate = `-- name: BookHasCompletionOnOrAfterDate :one
+SELECT EXISTS (
+    SELECT 1
+      FROM reading_history h
+     WHERE h.owner_id = $1::uuid
+       AND h.book_id = $2::uuid
+       AND (h.completed_at AT TIME ZONE 'UTC')::date >= $3::date
+)::boolean
+`
+
+type BookHasCompletionOnOrAfterDateParams struct {
+	Owner      string
+	Book       string
+	StatusDate pgtype.Date
+}
+
+// Whether the Book has a Reading completion on or after a status date, the
+// condition a backfill Finished report defers to. completed_at is a timestamptz
+// and the status date is a calendar date with no zone, so the comparison is by
+// UTC calendar day: a backfill completion is dated noon UTC on its status date,
+// so any completion falling on that day in UTC is on or after it.
+func (q *Queries) BookHasCompletionOnOrAfterDate(ctx context.Context, arg BookHasCompletionOnOrAfterDateParams) (bool, error) {
+	row := q.db.QueryRow(ctx, bookHasCompletionOnOrAfterDate, arg.Owner, arg.Book, arg.StatusDate)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deviceReportedBookCompleteBefore = `-- name: DeviceReportedBookCompleteBefore :one
 SELECT COALESCE((
     SELECT r.status = 'complete'
@@ -189,4 +217,118 @@ func (q *Queries) InsertDeviceReadingCompletion(ctx context.Context, arg InsertD
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listUnappliedBackfillBookStatusReports = `-- name: ListUnappliedBackfillBookStatusReports :many
+SELECT r.id::text AS id,
+       r.owner_id::text AS owner,
+       r.device_id::text AS device,
+       r.document_digest AS document,
+       r.status_date,
+       r.observed_at
+  FROM book_status_reports r
+ WHERE r.backfill
+   AND r.status = 'complete'
+   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
+ ORDER BY r.owner_id, r.status_date, r.observed_at, r.id
+`
+
+type ListUnappliedBackfillBookStatusReportsRow struct {
+	ID         string
+	Owner      string
+	Device     string
+	Document   string
+	StatusDate pgtype.Date
+	ObservedAt time.Time
+}
+
+// Every stored backfill Finished report that no Reading completion names yet,
+// for the startup catch-up. Ordering is the order they are applied: oldest
+// status date first, then the time the plugin saw the change, then the report
+// ID. Oldest first lets a later backfill record a reread while an earlier
+// completion blocks only a report of its own date or earlier.
+func (q *Queries) ListUnappliedBackfillBookStatusReports(ctx context.Context) ([]ListUnappliedBackfillBookStatusReportsRow, error) {
+	rows, err := q.db.Query(ctx, listUnappliedBackfillBookStatusReports)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnappliedBackfillBookStatusReportsRow{}
+	for rows.Next() {
+		var i ListUnappliedBackfillBookStatusReportsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Owner,
+			&i.Device,
+			&i.Document,
+			&i.StatusDate,
+			&i.ObservedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnappliedBackfillBookStatusReportsForDigest = `-- name: ListUnappliedBackfillBookStatusReportsForDigest :many
+SELECT r.id::text AS id,
+       r.owner_id::text AS owner,
+       r.device_id::text AS device,
+       r.document_digest AS document,
+       r.status_date,
+       r.observed_at
+  FROM book_status_reports r
+ WHERE r.owner_id = $1::uuid
+   AND r.document_digest = $2
+   AND r.backfill
+   AND r.status = 'complete'
+   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
+ ORDER BY r.status_date, r.observed_at, r.id
+`
+
+type ListUnappliedBackfillBookStatusReportsForDigestParams struct {
+	Owner    string
+	Document string
+}
+
+type ListUnappliedBackfillBookStatusReportsForDigestRow struct {
+	ID         string
+	Owner      string
+	Device     string
+	Document   string
+	StatusDate pgtype.Date
+	ObservedAt time.Time
+}
+
+// The same reports for one owner's digest, in the same order, for applying when
+// a digest links and when a backfill report is stored.
+func (q *Queries) ListUnappliedBackfillBookStatusReportsForDigest(ctx context.Context, arg ListUnappliedBackfillBookStatusReportsForDigestParams) ([]ListUnappliedBackfillBookStatusReportsForDigestRow, error) {
+	rows, err := q.db.Query(ctx, listUnappliedBackfillBookStatusReportsForDigest, arg.Owner, arg.Document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnappliedBackfillBookStatusReportsForDigestRow{}
+	for rows.Next() {
+		var i ListUnappliedBackfillBookStatusReportsForDigestRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Owner,
+			&i.Device,
+			&i.Document,
+			&i.StatusDate,
+			&i.ObservedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

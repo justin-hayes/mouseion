@@ -126,6 +126,14 @@ func run() (err error) {
 		return fmt.Errorf("reconcile Classical catalog manifest: %w", err)
 	}
 	log.Print("classical catalog manifest reconciled")
+	// Backfill Book status reports stored before the rule existed record their
+	// completions once; a completion names its report, so later starts record
+	// nothing.
+	backfilled, err := store.ApplyBackfillBookStatuses(signalCtx)
+	if err != nil {
+		return fmt.Errorf("apply Book status backfill completions: %w", err)
+	}
+	log.Printf("Book status backfill: applied %d completion(s)", backfilled)
 	conversion, err := analysis.ConvertLegacyClassicalBooks(signalCtx, store)
 	if err != nil {
 		// Conversion is a fail-closed catalog precondition, not a startup gate:

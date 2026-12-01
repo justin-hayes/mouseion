@@ -12,14 +12,20 @@ import (
 )
 
 // BookStatusStore is the Book status surface under test: the reports the
-// KOReader plugin sends, and the Reading completion a live Finished report
-// records for the linked Book.
+// KOReader plugin sends, and the Reading completion a Finished report records
+// for the linked Book.
 type BookStatusStore interface {
 	// RecordBookStatuses stores the batch's Book status reports under the
 	// owner's Document digests on behalf of the Device and counts the new and
 	// duplicate ones. A live Finished report for a linked Book in Reading
-	// records a Device completion with Finish's effects.
+	// records a Device completion with Finish's effects. A backfill Finished
+	// report records one dated noon UTC on its status date, and only when the
+	// Book has no completion on or after that date.
 	RecordBookStatuses(owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error)
+	// ApplyBackfillBookStatuses applies the backfill Finished reports stored
+	// without a completion, oldest status date first, and returns how many
+	// completions it recorded. A second run records nothing.
+	ApplyBackfillBookStatuses() (int, error)
 }
 
 const (
@@ -67,6 +73,14 @@ func recordBookStatuses(t *testing.T, h Harness, owner, device string, batch dom
 	receipt, err := h.BookStatuses().RecordBookStatuses(owner, device, batch, at)
 	require.NoError(t, err)
 	return receipt
+}
+
+// applyBackfillBookStatuses runs the startup catch-up and fails on error.
+func applyBackfillBookStatuses(t *testing.T, h Harness) int {
+	t.Helper()
+	applied, err := h.BookStatuses().ApplyBackfillBookStatuses()
+	require.NoError(t, err)
+	return applied
 }
 
 // linkedReadingBook seeds a To Read Book, links the scenario digest to it, and
@@ -158,7 +172,7 @@ func bookStatusScenarios() []Scenario {
 			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "a Book outside Reading records nothing")
 		},
 	}, {
-		Name: "a backfill Finished Book status records nothing yet",
+		Name: "a backfill Finished Book status records a completion at noon UTC on its status date",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, device := linkedReadingBook(t, h)
@@ -168,8 +182,102 @@ func bookStatusScenarios() []Scenario {
 
 			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, receipt)
 			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount)
+			require.NotNil(t, detail.LatestCompletionAt)
+			want := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
+			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
+			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a backfill completion clears To Read as Finish does")
+			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
+			assert.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
+			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "a backfill Finished Book status is skipped when a completion exists on or after its date",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			later := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, later, true)), later)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount, "a completion on the status date blocks the backfill")
+			require.NotNil(t, detail.LatestCompletionAt)
+			assert.True(t, detail.LatestCompletionAt.Equal(observed), "the live completion stands, dated %v, want %v", detail.LatestCompletionAt, observed)
+		},
+	}, {
+		Name: "a backfill Finished Book status applies when an older completion exists",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			early := time.Date(2026, time.January, 10, 18, 0, 0, 0, time.UTC)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus("2026-01-10", early, false)), early)
+			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, true)), observed)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 2, detail.CompletionCount, "a backfill after an older completion is a reread and both remain")
+			require.NotNil(t, detail.LatestCompletionAt)
+			want := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
+			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
+		},
+	}, {
+		Name: "a non-Finished backfill Book status records nothing",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+
+			receipt := recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, observed, true)), observed)
+
+			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, receipt)
+			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount)
 			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+		},
+	}, {
+		Name: "a backfill Finished Book status for an unlinked digest applies when the digest is linked",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			observed := bookStatusObservedAt(t)
+
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, true)), observed)
+			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "an unlinked digest records no completion")
+
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount)
+			require.NotNil(t, detail.LatestCompletionAt)
+			want := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
+			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
+		},
+	}, {
+		Name: "a backfill report stored before the rule existed is applied by the catch-up, and a second run changes nothing",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+			h.Seeds().SeedStoredBookStatusReport(t, owner, device, completeBookStatus("2026-01-12", observed, true))
+			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "a stored report alone records no completion")
+
+			assert.Equal(t, 1, applyBackfillBookStatuses(t, h))
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount)
+			require.NotNil(t, detail.LatestCompletionAt)
+			want := time.Date(2026, time.January, 12, 12, 0, 0, 0, time.UTC)
+			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
+			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
+
+			assert.Zero(t, applyBackfillBookStatuses(t, h), "a second catch-up finds no unapplied report")
+			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
 		},
 	}, {
 		Name: "a reread Book gains a second Device completion",

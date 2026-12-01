@@ -31,8 +31,9 @@ func (s *Store) linkedBookLocked(owner, digest string) (string, bool) {
 }
 
 // linkDocumentLocked links the digest to the Book and records the digest's
-// stored push, if any, as the Book's report. A linked digest keeps its link.
-// Callers hold s.mu.
+// stored push, if any, as the Book's report, and its stored backfill Finished
+// Book status reports with no completion yet under the backfill rule. A linked
+// digest keeps its link. Callers hold s.mu.
 func (s *Store) linkDocumentLocked(owner, digest, bookID string, how domain.LinkHow, at time.Time) {
 	if _, linked := s.linkedBookLocked(owner, digest); linked {
 		return
@@ -46,6 +47,7 @@ func (s *Store) linkDocumentLocked(owner, digest, bookID string, how domain.Link
 		}
 	}
 	s.replaceStatisticsPositionsLocked(owner, stored)
+	s.applyStoredBackfillBookStatusesLocked(owner, digest)
 }
 
 // documentLinksLocked is the Book's Document links, oldest first, each with the

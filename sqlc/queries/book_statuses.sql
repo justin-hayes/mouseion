@@ -38,6 +38,55 @@ SELECT COALESCE((
      LIMIT 1
 ), false)::boolean;
 
+-- name: BookHasCompletionOnOrAfterDate :one
+-- Whether the Book has a Reading completion on or after a status date, the
+-- condition a backfill Finished report defers to. completed_at is a timestamptz
+-- and the status date is a calendar date with no zone, so the comparison is by
+-- UTC calendar day: a backfill completion is dated noon UTC on its status date,
+-- so any completion falling on that day in UTC is on or after it.
+SELECT EXISTS (
+    SELECT 1
+      FROM reading_history h
+     WHERE h.owner_id = sqlc.arg('owner')::uuid
+       AND h.book_id = sqlc.arg('book')::uuid
+       AND (h.completed_at AT TIME ZONE 'UTC')::date >= sqlc.arg('status_date')::date
+)::boolean;
+
+-- name: ListUnappliedBackfillBookStatusReports :many
+-- Every stored backfill Finished report that no Reading completion names yet,
+-- for the startup catch-up. Ordering is the order they are applied: oldest
+-- status date first, then the time the plugin saw the change, then the report
+-- ID. Oldest first lets a later backfill record a reread while an earlier
+-- completion blocks only a report of its own date or earlier.
+SELECT r.id::text AS id,
+       r.owner_id::text AS owner,
+       r.device_id::text AS device,
+       r.document_digest AS document,
+       r.status_date,
+       r.observed_at
+  FROM book_status_reports r
+ WHERE r.backfill
+   AND r.status = 'complete'
+   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
+ ORDER BY r.owner_id, r.status_date, r.observed_at, r.id;
+
+-- name: ListUnappliedBackfillBookStatusReportsForDigest :many
+-- The same reports for one owner's digest, in the same order, for applying when
+-- a digest links and when a backfill report is stored.
+SELECT r.id::text AS id,
+       r.owner_id::text AS owner,
+       r.device_id::text AS device,
+       r.document_digest AS document,
+       r.status_date,
+       r.observed_at
+  FROM book_status_reports r
+ WHERE r.owner_id = sqlc.arg('owner')::uuid
+   AND r.document_digest = sqlc.arg('document')
+   AND r.backfill
+   AND r.status = 'complete'
+   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
+ ORDER BY r.status_date, r.observed_at, r.id;
+
 -- name: GetBookInReadingForDocument :one
 -- The Book the owner's linked Document digest belongs to, with the Book's
 -- language, only while it is in Reading: a persisted disposition and active My

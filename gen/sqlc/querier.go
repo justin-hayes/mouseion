@@ -27,6 +27,12 @@ type Querier interface {
 	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
+	// Whether the Book has a Reading completion on or after a status date, the
+	// condition a backfill Finished report defers to. completed_at is a timestamptz
+	// and the status date is a calendar date with no zone, so the comparison is by
+	// UTC calendar day: a backfill completion is dated noon UTC on its status date,
+	// so any completion falling on that day in UTC is on or after it.
+	BookHasCompletionOnOrAfterDate(ctx context.Context, arg BookHasCompletionOnOrAfterDateParams) (bool, error)
 	// Whether the Book has acquired text: a source with an extracted snapshot.
 	BookHasSourceText(ctx context.Context, arg BookHasSourceTextParams) (bool, error)
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
@@ -904,6 +910,15 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
+	// Every stored backfill Finished report that no Reading completion names yet,
+	// for the startup catch-up. Ordering is the order they are applied: oldest
+	// status date first, then the time the plugin saw the change, then the report
+	// ID. Oldest first lets a later backfill record a reread while an earlier
+	// completion blocks only a report of its own date or earlier.
+	ListUnappliedBackfillBookStatusReports(ctx context.Context) ([]ListUnappliedBackfillBookStatusReportsRow, error)
+	// The same reports for one owner's digest, in the same order, for applying when
+	// a digest links and when a backfill report is stored.
+	ListUnappliedBackfillBookStatusReportsForDigest(ctx context.Context, arg ListUnappliedBackfillBookStatusReportsForDigestParams) ([]ListUnappliedBackfillBookStatusReportsForDigestRow, error)
 	// The analysed sentences of one unit of an analysis run, in order, with their
 	// offsets in the unit's text.
 	ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenceSpansParams) ([]ListUnitSentenceSpansRow, error)

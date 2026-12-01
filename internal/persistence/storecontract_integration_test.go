@@ -569,6 +569,18 @@ func (h *postgresHarness) SeedDismissedDocument(t *testing.T, owner, digest stri
 	require.EqualValues(t, 1, tag.RowsAffected(), "the digest was pushed before it was dismissed")
 }
 
+// SeedStoredBookStatusReport stores one Book status report as the first
+// reporter did, without applying the backfill rule.
+func (h *postgresHarness) SeedStoredBookStatusReport(t *testing.T, owner, deviceID string, report domain.BookStatusReport) {
+	t.Helper()
+	statusDate, err := time.Parse(time.DateOnly, report.StatusDate)
+	require.NoError(t, err)
+	tag, err := h.store.Pool().Exec(h.ctx, `INSERT INTO book_status_reports (owner_id, device_id, document_digest, status, status_date, observed_at, backfill, received_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $6)`, owner, deviceID, report.Digest, string(report.Status), statusDate, report.ObservedAt, report.Backfill)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected())
+}
+
 // SeedBookAnalysis completes an analysis for the Book's source and publishes it.
 // A Book that is analysed already gets another run, which replaces the current
 // analysis as a re-analysis does.
@@ -740,6 +752,10 @@ func (h *postgresHarness) RecordPageVisits(owner, deviceID string, batch domain.
 
 func (h *postgresHarness) RecordBookStatuses(owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error) {
 	return h.store.RecordBookStatuses(h.ctx, owner, deviceID, batch, at)
+}
+
+func (h *postgresHarness) ApplyBackfillBookStatuses() (int, error) {
+	return h.store.ApplyBackfillBookStatuses(h.ctx)
 }
 
 func (h *postgresHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {

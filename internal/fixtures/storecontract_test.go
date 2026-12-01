@@ -463,6 +463,10 @@ func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest stri
 	h.store.kosyncProgress[key] = doc
 }
 
+func (h *contractHarness) SeedStoredBookStatusReport(_ *testing.T, owner, deviceID string, report domain.BookStatusReport) {
+	h.store.SeedStoredBookStatusReport(owner, deviceID, report)
+}
+
 func (h *contractHarness) SeedBookAnalysis(_ *testing.T, owner, bookID string) {
 	h.store.mu.Lock()
 	analysed := h.store.analysisGenerationLocked(owner, bookID) > 0
@@ -557,6 +561,10 @@ func (h *contractHarness) RecordPageVisits(owner, deviceID string, batch domain.
 
 func (h *contractHarness) RecordBookStatuses(owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error) {
 	return h.store.RecordBookStatuses(context.Background(), owner, deviceID, batch, at)
+}
+
+func (h *contractHarness) ApplyBackfillBookStatuses() (int, error) {
+	return h.store.ApplyBackfillBookStatuses(context.Background())
 }
 
 func (h *contractHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {
