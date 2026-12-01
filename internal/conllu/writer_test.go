@@ -236,6 +236,43 @@ func TestMultiwordTokenRangeLineFollowsTheEmptyNodeBeforeIt(t *testing.T) {
 	require.Equal(t, []string{"1", "1.1", "2-3", "2", "3", "4"}, (testutil.CoNLLUSentence{Lines: lines}).LineIDs())
 }
 
+func TestNamedEntitiesMarkTheWordsOfTheirSpanInMISC(t *testing.T) {
+	text := writeSentence(t, domain.AnalysisExportHeader{Language: "de", SyntaxState: "ud"}, domain.AnalysisExportSentence{
+		UnitID: "u", Text: "Er besucht Palazzo Madama heute.",
+		Tokens: []domain.AnalysisExportToken{
+			{Surface: "Er", RawLemma: "er", UPOS: "PRON", Dependency: "nsubj", Head: 1, StartOffset: 0, EndOffset: 2},
+			{Surface: "besucht", RawLemma: "besuchen", UPOS: "VERB", Dependency: "root", Head: 1, StartOffset: 3, EndOffset: 10},
+			{Surface: "Palazzo", RawLemma: "Palazzo", UPOS: "PROPN", Dependency: "obj", Head: 1, StartOffset: 11, EndOffset: 18},
+			{Surface: "Madama", RawLemma: "Madama", UPOS: "PROPN", Dependency: "flat", Head: 2, StartOffset: 19, EndOffset: 25},
+			{Surface: "heute", RawLemma: "heute", UPOS: "ADV", Dependency: "advmod", Head: 1, StartOffset: 26, EndOffset: 31},
+			{Surface: ".", RawLemma: ".", UPOS: "PUNCT", Dependency: "punct", Head: 1, StartOffset: 31, EndOffset: 32},
+		},
+		NamedEntities: []domain.AnalysisExportNamedEntity{{FirstWord: 2, LastWord: 3, Type: "place"}},
+	})
+	words := testutil.ParseCoNLLU(t, text).Sentences[0].Words()
+	t.Run("the first word of the span is B-", func(t *testing.T) {
+		require.Equal(t, "B-place", words[2].Misc["NE"])
+	})
+	t.Run("a following word of the span is I-", func(t *testing.T) {
+		require.Equal(t, "I-place", words[3].Misc["NE"])
+	})
+	t.Run("words outside the span carry no NE", func(t *testing.T) {
+		var got []string
+		for _, index := range []int{0, 1, 4, 5} {
+			got = append(got, words[index].Misc["NE"])
+		}
+		require.Equal(t, []string{"", "", "", ""}, got)
+	})
+}
+
+func TestNoNamedEntitiesWriteNoNE(t *testing.T) {
+	text := write(t, domain.AnalysisExportHeader{Language: "el", SyntaxState: "ud"}, domain.AnalysisExportToken{UPOS: "NOUN", Dependency: "root"})
+	for _, word := range testutil.ParseCoNLLU(t, text).Sentences[0].Words() {
+		_, ok := word.Misc["NE"]
+		require.False(t, ok, "a run without entities writes no NE")
+	}
+}
+
 func TestSpaceAfterIndexesFromTheSentenceTextStart(t *testing.T) {
 	// The analyzer rejected the leading word "So", so the first emitted token
 	// starts after the start of the text. The spacing after each exported line
