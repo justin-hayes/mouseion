@@ -229,7 +229,7 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 
 // TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere covers
 // the failure shape acquisition records when it cannot resolve an entry at all.
-// Reading explains it with Retry, and /jobs lists the same failed preparation.
+// Reading asks for a push from Calibre with no Retry, and /jobs lists the same failed preparation.
 func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *testing.T) {
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "No catalog identity")
@@ -242,7 +242,7 @@ func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *tes
 	myBooks := perform(t, fixture.handler, http.MethodGet, "/reading?disposition=to_read", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, myBooks.Code, myBooks.Body.String())
 	assert.Contains(t, myBooks.Body.String(), epubAcquisitionEntryMissingLabel)
-	assert.Contains(t, myBooks.Body.String(), retryAction)
+	assert.NotContains(t, myBooks.Body.String(), retryAction, "an unresolvable catalog Book asks to be pushed, not retried")
 
 	jobs := perform(t, fixture.handler, http.MethodGet, "/jobs", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, jobs.Code, jobs.Body.String())
@@ -312,7 +312,7 @@ func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testi
 		wantRetry   bool
 		withCatalog bool
 	}{
-		{name: "entry", stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing, label: epubAcquisitionEntryMissingLabel, wantRetry: true},
+		{name: "entry", stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing, label: epubAcquisitionEntryMissingLabel},
 		{name: "fetch", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeSourceDownloadFailed, label: epubAcquisitionDownloadFailedLabel, wantRetry: true, withCatalog: true},
 		{name: "library file missing", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeLibraryFileMissing, label: epubAcquisitionFileMissingLabel, wantRetry: true},
 		{name: "oversize", stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize, label: epubAcquisitionOversizeLabel, withCatalog: true},

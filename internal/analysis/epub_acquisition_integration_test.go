@@ -191,7 +191,7 @@ func (h *acquisitionWorkerHarness) assertEntryFailureWithoutCatalogIdentity(t *t
 	require.NotNil(t, detail.EPUBAcquisition)
 	assert.Equal(t, domain.BookPreparationStageEntry, detail.EPUBAcquisition.Stage)
 	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, detail.EPUBAcquisition.Code)
-	assert.Equal(t, domain.RecoveryRetryAcquisition, detail.Classification().Recovery)
+	assert.Equal(t, domain.RecoveryNone, detail.Classification().Recovery)
 	assert.Zero(t, h.analysis.calls)
 	assert.Zero(t, h.requests.Load(), "an unresolved entry contacts no Catalog page")
 

@@ -37,7 +37,7 @@ func TestClassifyBookEvidenceEPUBAcquisitionStages(t *testing.T) {
 		{
 			name:        "entry missing",
 			status:      EPUBAcquisitionStatus{Stage: BookPreparationStageEntry, Code: BookPreparationCodeCatalogEntryMissing},
-			acquisition: AcquisitionEntryMissing, evidence: BookUnavailable, phase: PhaseNotAnalyzed, recovery: RecoveryRetryAcquisition,
+			acquisition: AcquisitionEntryMissing, evidence: BookUnavailable, phase: PhaseNotAnalyzed, recovery: RecoveryNone,
 		},
 		{
 			name:        "download failed",
