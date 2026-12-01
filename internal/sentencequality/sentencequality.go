@@ -57,12 +57,13 @@ type SentenceQuality struct {
 
 // ScoreSentenceQuality applies a deliberately small, explainable gate using only
 // sentence text, the selected target form, source location and, for German, the
-// persisted dependency parse.
-func ScoreSentenceQuality(language, sentence, target string, firstEncounter int64, tokens []analyzer.Token, sentenceStartOffset uint64) SentenceQuality {
+// persisted dependency parse. multiwords are the sentence's Multiword tokens: a
+// target that is a word inside one anchors to its written form.
+func ScoreSentenceQuality(language, sentence, target string, firstEncounter int64, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) SentenceQuality {
 	text := strings.TrimSpace(sentence)
 	quality := SentenceQuality{Reasons: make([]string, 0, 8)}
 	scoreLengthQuality(&quality, text)
-	scoreTargetQuality(&quality, text, target, tokens, sentenceStartOffset)
+	scoreTargetQuality(&quality, text, target, tokens, sentenceStartOffset, multiwords)
 	scoreSourceLocationQuality(&quality, firstEncounter)
 	scoreBoundaryQuality(&quality, language, text)
 	scoreStructuralNoiseQuality(&quality, text)
@@ -102,8 +103,8 @@ func scoreLengthQuality(quality *SentenceQuality, text string) {
 }
 
 // scoreTargetQuality requires the selected target to appear as a whole word.
-func scoreTargetQuality(quality *SentenceQuality, text, target string, tokens []analyzer.Token, sentenceStartOffset uint64) {
-	if targetIndex(text, strings.TrimSpace(target), tokens, sentenceStartOffset) < 0 {
+func scoreTargetQuality(quality *SentenceQuality, text, target string, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) {
+	if targetIndex(text, strings.TrimSpace(target), tokens, sentenceStartOffset, multiwords) < 0 {
 		quality.reject("target not present as a word")
 		return
 	}

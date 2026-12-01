@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_PROCESSORS = "tokenize,pos,lemma,depparse"
+MWT_PROCESSORS = "tokenize,mwt,pos,lemma,depparse"
 GREEK_BERT_MODEL = "nlpaueb/bert-base-greek-uncased-v1"
 GREEK_LEMMA_PRETRAIN = "conll17"
 # The Stanza resource manifest every language is provisioned from. Stanza
@@ -190,10 +191,10 @@ def _valid_artifact_checksums(checksums: object) -> bool:
 
 
 _LANGUAGE_MODEL_CONFIGS = {
-    "de": LanguageModelConfig(language="de"),
+    "de": LanguageModelConfig(language="de", processors=MWT_PROCESSORS),
     "el": LanguageModelConfig(
         language="el",
-        processors="tokenize,mwt,pos,lemma,depparse",
+        processors=MWT_PROCESSORS,
         package={
             "tokenize": "gdt",
             "mwt": "gdt",
@@ -207,7 +208,7 @@ _LANGUAGE_MODEL_CONFIGS = {
     ),
     "fr": LanguageModelConfig(
         language="fr",
-        processors="tokenize,mwt,pos,lemma,depparse",
+        processors=MWT_PROCESSORS,
         package={
             "tokenize": "combined_nocharlm",
             "mwt": "combined",
@@ -218,7 +219,7 @@ _LANGUAGE_MODEL_CONFIGS = {
         model_version=FRENCH_MODEL_VERSION,
         artifact_checksums=FRENCH_ARTIFACT_CHECKSUMS,
     ),
-    "it": LanguageModelConfig(language="it"),
+    "it": LanguageModelConfig(language="it", processors=MWT_PROCESSORS),
 }
 
 

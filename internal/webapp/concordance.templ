@@ -359,10 +359,29 @@ templ sentenceStudyLineSegments(segments []sentenceStudySegment) {
 	for _, segment := range segments {
 		if segment.Word != nil {
 			@sentenceStudyWordUnit(*segment.Word)
+		} else if segment.Multiword != nil {
+			@sentenceStudyMultiwordUnit(*segment.Multiword)
 		} else {
 			<span class="sentence-study-source">{ segment.Text }</span>
 		}
 	}
+}
+
+// sentenceStudyMultiwordUnit shows a Multiword token's written form once, with
+// its words, each with its own labels, beneath it.
+templ sentenceStudyMultiwordUnit(multiword sentenceStudyMultiword) {
+	<span class="sentence-study-multiword">
+		if multiword.Target {
+			<strong class="sentence-study-word">{ multiword.Text }</strong>
+		} else {
+			<span class="sentence-study-word">{ multiword.Text }</span>
+		}
+		<span class="sentence-study-multiword-words">
+			for _, word := range multiword.Words {
+				@sentenceStudyWordUnit(word)
+			}
+		</span>
+	</span>
 }
 
 // sentenceStudyWordUnit stacks one aligned source word with its labels so the
@@ -724,10 +743,16 @@ func concordanceFocusFallsBackToSummary(occurrences []domain.ConcordanceResultOc
 }
 
 func vocabularySentenceStudyURL(occurrence domain.ConcordanceResultOccurrence, lookup domain.ConcordanceLookup, origin browseOrigin) string {
+	// The row highlights the source text at the occurrence's span, which is a
+	// Multiword token's written form (zum) for a word inside one (zu).
+	surface := occurrence.Surface
+	if _, written, _ := concordanceSentenceParts(occurrence); written != "" {
+		surface = written
+	}
 	values := url.Values{
 		"book": {occurrence.BookID}, "run": {occurrence.AnalysisRunID}, "corpus": {occurrence.CorpusID},
 		"unit": {occurrence.UnitID}, "sentence": {fmt.Sprintf("%d", occurrence.SentenceOrdinal)},
-		"target": {fmt.Sprintf("%d", occurrence.TokenOrdinal)}, "target_surface": {occurrence.Surface},
+		"target": {fmt.Sprintf("%d", occurrence.TokenOrdinal)}, "target_surface": {surface},
 	}
 	focusTarget := concordanceOccurrenceID(occurrence)
 	backValues, _ := url.Parse(vocabularyConcordancePageURL(lookup.Page, lookup))

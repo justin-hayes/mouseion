@@ -322,6 +322,42 @@ type HighlightWord struct {
 	Ordinal     int64
 	Surface     string
 	Punctuation bool
+	// Last is the ordinal of the word's last word when it stands for a whole
+	// Multiword token, whose Surface is then the written form. Zero for an
+	// ordinary word.
+	Last int64
+}
+
+// End is the ordinal of the last word the word covers.
+func (w HighlightWord) End() int64 {
+	return max(w.Ordinal, w.Last)
+}
+
+// CollapseMultiwordHighlightWords merges the words that share a Multiword token
+// into one word with the token's written form, so a span over the token covers
+// it once. words are in order; multiword[i] is the token words[i] belongs to,
+// with an empty WrittenForm for an ordinary word, and must be as long as words.
+func CollapseMultiwordHighlightWords(words []HighlightWord, multiword []MultiwordRange) []HighlightWord {
+	collapsed := make([]HighlightWord, 0, len(words))
+	for i, w := range words {
+		m := multiword[i]
+		if m.WrittenForm == "" {
+			collapsed = append(collapsed, w)
+			continue
+		}
+		if n := len(collapsed); n > 0 && collapsed[n-1].Ordinal == m.First && collapsed[n-1].Last == m.Last {
+			continue
+		}
+		collapsed = append(collapsed, HighlightWord{Ordinal: m.First, Last: m.Last, Surface: m.WrittenForm, Punctuation: w.Punctuation})
+	}
+	return collapsed
+}
+
+// MultiwordRange is the Multiword token a word belongs to: the ordinals of its
+// first and last word and its written form. The zero value is no token.
+type MultiwordRange struct {
+	First, Last int64
+	WrittenForm string
 }
 
 // HighlightStudyWords picks the words Sentence study emphasises for a span's

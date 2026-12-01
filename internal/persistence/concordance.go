@@ -416,6 +416,9 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 	if err := s.loadNativeSentenceStudy(ctx, &study, owner, run, corpus, sentence); err != nil {
 		return domain.SentenceStudy{}, err
 	}
+	if study.MultiwordTokens, err = s.sentenceStudyMultiwordTokens(ctx, owner, run, corpus, sentence); err != nil {
+		return domain.SentenceStudy{}, err
+	}
 	decisions, err := s.queries().GetSentenceStudyDecisions(ctx, sqlcgen.GetSentenceStudyDecisionsParams{
 		Owner: owner, Book: book, AnalysisRun: run, Corpus: corpus, UnitID: unit,
 		SentenceStart: first.SentenceStartOffset, SentenceEnd: first.SentenceEndOffset,
@@ -430,17 +433,19 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 
 // attributeSentenceStudyDecisions applies each decision only to the single
 // persisted analyzed word its exact owner/Book/analysis/source-document/span
-// addresses. A decision that addresses no word, more than one, or a word the
+// addresses: the span's first word, which the query names by ordinal
+// (ADR 0150). A decision that addresses no word, more than one, or a word the
 // selected sentence does not present is recorded as unresolved and applied to
 // no word: a narrowed presentation subset never proves uniqueness, and no
 // sibling is chosen by lemma, part of speech or surface.
 func attributeSentenceStudyDecisions(study *domain.SentenceStudy, decisions []sqlcgen.GetSentenceStudyDecisionsRow) {
-	wordBySpan := make(map[[2]int64]int, len(study.Tokens))
+	type addressedWord struct{ start, end, ordinal int64 }
+	wordAt := make(map[addressedWord]int, len(study.Tokens))
 	for index, token := range study.Tokens {
-		wordBySpan[[2]int64{token.StartOffset, token.EndOffset}] = index
+		wordAt[addressedWord{token.StartOffset, token.EndOffset, token.Ordinal}] = index
 	}
 	for _, decision := range decisions {
-		index, matched := wordBySpan[[2]int64{decision.StartOffset, decision.EndOffset}]
+		index, matched := wordAt[addressedWord{decision.StartOffset, decision.EndOffset, decision.WordOrdinal}]
 		// A decision with no addressed word, more than one, or a correction
 		// with no proposed lemma (missing evidence) cannot be attributed.
 		if !matched || decision.AddressedWords != 1 || (!decision.Excluded && decision.CanonicalLemma == "") {
@@ -496,6 +501,25 @@ func (s *PostgresStore) loadNativeSentenceStudy(ctx context.Context, study *doma
 	}
 	study.Constructions, err = s.sentenceStudyConstructions(ctx, owner, run, corpus, sentence)
 	return err
+}
+
+// sentenceStudyMultiwordTokens reads the Multiword tokens of one sentence, for
+// a run of any syntax state.
+func (s *PostgresStore) sentenceStudyMultiwordTokens(ctx context.Context, owner, run, corpus string, sentence int64) ([]domain.SentenceStudyMultiwordToken, error) {
+	rows, err := s.queries().GetSentenceStudyMultiwordTokens(ctx, sqlcgen.GetSentenceStudyMultiwordTokensParams{
+		Owner: owner, AnalysisRun: run, Corpus: corpus, SentenceOrdinal: sentence,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var multiwords []domain.SentenceStudyMultiwordToken
+	for _, row := range rows {
+		multiwords = append(multiwords, domain.SentenceStudyMultiwordToken{
+			FirstWord: row.FirstWordOrdinal, LastWord: row.LastWordOrdinal,
+			WrittenForm: row.WrittenForm, StartOffset: row.StartOffset, EndOffset: row.EndOffset,
+		})
+	}
+	return multiwords, nil
 }
 
 // sentenceStudyUnprintedNodes reads the Unprinted syntax nodes of one sentence

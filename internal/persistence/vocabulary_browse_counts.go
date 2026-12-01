@@ -176,6 +176,7 @@ JOIN source_material_units u ON u.owner_id=$1 AND u.source_material_id=$3
 LEFT JOIN occurrence_lemma_corrections d ON d.owner_id=$1 AND d.book_id=$2
  AND d.analysis_run_id=t.analysis_run_id AND d.corpus_id=t.corpus_id
  AND d.source_document_id=s.unit_id AND d.start_offset=t.start_offset AND d.end_offset=t.end_offset
+ AND `+spanDecisionWordOfT+`
 WHERE t.owner_id=$1 AND t.analysis_run_id=$4 AND t.corpus_id=$5 AND t.language=$6
  AND ($8::text[] IS NULL OR btrim(t.canonical_lemma)=ANY($8) OR btrim(d.canonical_lemma)=ANY($8))
 ORDER BY s.sentence_ordinal,t.token_ordinal`,
@@ -185,6 +186,17 @@ ORDER BY s.sentence_ordinal,t.token_ordinal`,
 	}
 	return rows, nil
 }
+
+// spanDecisionWordOfT holds when the corpus_tokens row aliased t is the word
+// a stored occurrence decision on its span applies to (ADR 0150): the words of
+// a Multiword token share its span, and the decision applies only to the
+// span's first word. It is the SQL statement of selection's rule; the sqlc
+// queries repeat it.
+const spanDecisionWordOfT = `NOT EXISTS (SELECT 1 FROM corpus_tokens w
+ WHERE w.analysis_run_id=t.analysis_run_id AND w.sentence_ordinal=t.sentence_ordinal
+  AND w.owner_id=t.owner_id AND w.corpus_id=t.corpus_id
+  AND w.start_offset=t.start_offset AND w.end_offset=t.end_offset
+  AND w.token_ordinal<t.token_ordinal)`
 
 // browseCountFact is one persisted token fact with the correction persisted for
 // its occurrence, if any.
@@ -216,6 +228,10 @@ func scanBrowseCountFacts(rows pgx.Rows, scope browseCountReadiness, proposed []
 	proposedByOccurrence := proposeBrowseCountDecisions(proposed)
 	analysis := analyzer.Result{Language: scope.language}
 	var decisions []selection.OccurrenceDecision
+	// A proposed decision replaces the facts of every word at its span; only
+	// one decision per span reaches selection, which applies it to the span's
+	// first word.
+	decided := make(map[selection.OccurrenceIdentity]bool)
 	currentOrdinal := int64(-1)
 	for rows.Next() {
 		fact, err := scanBrowseCountFact(rows)
@@ -235,11 +251,17 @@ func scanBrowseCountFacts(rows pgx.Rows, scope browseCountReadiness, proposed []
 		location := analyzer.SourceLocation{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}
 		last := &analysis.Sentences[len(analysis.Sentences)-1]
 		last.Tokens = append(last.Tokens, analyzer.Token{CanonicalLemma: fact.lemma, UPOS: fact.upos, Dependency: fact.dependency, Location: location, LexicalDiscriminator: fact.discriminator})
+		occurrence := selection.OccurrenceIdentity{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}
+		if decided[occurrence] {
+			continue
+		}
 		switch {
 		case fact.excluded:
-			decisions = append(decisions, selection.OccurrenceDecision{Occurrence: selection.OccurrenceIdentity{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}, Excluded: true})
+			decisions = append(decisions, selection.OccurrenceDecision{Occurrence: occurrence, Excluded: true})
+			decided[occurrence] = true
 		case fact.correction != nil && strings.TrimSpace(*fact.correction) != "":
-			decisions = append(decisions, selection.OccurrenceDecision{Occurrence: selection.OccurrenceIdentity{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}, Lemma: *fact.correction})
+			decisions = append(decisions, selection.OccurrenceDecision{Occurrence: occurrence, Lemma: *fact.correction})
+			decided[occurrence] = true
 		}
 	}
 	if err := rows.Err(); err != nil {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -185,8 +186,9 @@ func TestGetVocabularySentenceStudyReadsStoredMorphology(t *testing.T) {
 // TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions holds the
 // correction/exclusion gate: a decision is attributed only when its exact
 // owner/Book/analysis/source-document/span addresses exactly one persisted
-// analyzed word. A span shared by siblings stays unresolved and is applied to
-// no word, while an attributed exclusion keeps every grammar feature.
+// analyzed word. A span shared by the words of a Multiword token addresses only
+// its first word (ADR 0150), while an attributed exclusion keeps every grammar
+// feature.
 func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
@@ -207,8 +209,8 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
 
 	// A decision whose span is shared by the two words of the contraction
-	// addresses two analyzed words, so it is unresolved and applied to neither.
-	insertOccurrenceDecision(t, ctx, store, owner.ID, book.ID, corpus, run, "epub-unit-v1:0:chapter", 0, 3, "zu", false)
+	// addresses only the first of them, zu.
+	insertOccurrenceDecision(t, ctx, store, owner.ID, book.ID, corpus, run, "epub-unit-v1:0:chapter", 0, 3, "bei", false)
 	// A decision whose span addresses exactly one word is attributed to it.
 	insertOccurrenceDecision(t, ctx, store, owner.ID, book.ID, corpus, run, "epub-unit-v1:0:chapter", 4, 8, "heim", false)
 	// An exclusion that addresses exactly one word is attributed to it.
@@ -218,10 +220,10 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, study.Tokens, 4)
 
-	t.Run("shared-span siblings carry no decision", func(t *testing.T) {
-		require.False(t, study.Tokens[0].Corrected, "a shared-span sibling is never corrected")
-		require.Equal(t, "zu", study.Tokens[0].EffectiveLemma)
-		require.False(t, study.Tokens[1].Corrected, "the other shared-span sibling is never corrected")
+	t.Run("a shared-span decision reaches only the span's first word", func(t *testing.T) {
+		require.True(t, study.Tokens[0].Corrected)
+		require.Equal(t, "bei", study.Tokens[0].EffectiveLemma)
+		require.False(t, study.Tokens[1].Corrected, "a later word at the shared span is never corrected")
 		require.Equal(t, "der", study.Tokens[1].EffectiveLemma)
 	})
 
@@ -241,12 +243,8 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 		require.Equal(t, "root", study.Tokens[3].Dependency, "an exclusion keeps its dependency")
 	})
 
-	t.Run("the shared-span decision is unresolved", func(t *testing.T) {
-		require.Len(t, study.UnresolvedDecisions, 1)
-		require.Equal(t, int64(0), study.UnresolvedDecisions[0].StartOffset)
-		require.Equal(t, int64(3), study.UnresolvedDecisions[0].EndOffset)
-		require.Equal(t, "zu", study.UnresolvedDecisions[0].CanonicalLemma)
-		require.Equal(t, int64(2), study.UnresolvedDecisions[0].AddressedWords)
+	t.Run("no decision is unresolved", func(t *testing.T) {
+		require.Empty(t, study.UnresolvedDecisions)
 	})
 }
 
@@ -622,6 +620,39 @@ func TestListCorpusSentencesReturnsBatchedTokenDependencyData(t *testing.T) {
 	require.Len(t, later.Tokens, 3)
 	assert.Equal(t, uint64(44), later.Tokens[1].Location.StartOffset)
 	assert.Equal(t, uint64(48), later.Tokens[1].Location.EndOffset)
+}
+
+func TestListCorpusSentencesCarriesMultiwordTokens(t *testing.T) {
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+
+	owner, err := store.CreateUser(ctx, "cardexport-multiword-owner", false)
+	require.NoError(t, err)
+	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-multiword", false, []domain.ExtractedUnit{
+		concordanceUnit(0, "chapter", "Er geht zum Haus. Das Haus steht.", 0, 33),
+	})
+	insertConcordanceAnalysis(t, ctx, store, source, false, []concordanceSentence{
+		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 0, Text: "Er geht zum Haus.", Start: 0, End: 17, Tokens: []concordanceToken{
+			{Surface: "Er", Lemma: "er", Upos: "PRON", Start: 0, End: 2},
+			{Surface: "geht", Lemma: "gehen", Upos: "VERB", Start: 3, End: 7},
+			{Surface: "zu", Lemma: "zu", Upos: "ADP", Start: 8, End: 11},
+			{Surface: "dem", Lemma: "der", Upos: "DET", Start: 8, End: 11},
+			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 12, End: 16},
+		}},
+		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 1, Text: "Das Haus steht.", Start: 18, End: 33, Tokens: []concordanceToken{
+			{Surface: "Das", Lemma: "das", Upos: "DET", Start: 18, End: 21},
+		}},
+	})
+	corpusID := corpusIDForSource(t, ctx, store, owner.ID, source.ID)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO corpus_multiword_tokens(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,written_form,start_offset,end_offset)
+		SELECT owner_id,analysis_run_id,corpus_id,0,2,3,'zum',8,11 FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=0`, owner.ID, corpusID)
+	require.NoError(t, err)
+
+	got, err := store.ListCorpusSentences(ctx, owner.ID, corpusID, []int64{0, 1})
+	require.NoError(t, err)
+	assert.Equal(t, []analyzer.MultiwordToken{{FirstWord: 2, LastWord: 3, WrittenForm: "zum", Location: analyzer.SourceLocation{StartOffset: 8, EndOffset: 11}}}, got[0].MultiwordTokens)
+	assert.Empty(t, got[1].MultiwordTokens, "a sentence with no Multiword token carries none")
+	assert.Len(t, got[0].Tokens, 5, "the words stay ordinary tokens")
 }
 
 func corpusIDForSource(t *testing.T, ctx context.Context, store *PostgresStore, ownerID, sourceID string) string {

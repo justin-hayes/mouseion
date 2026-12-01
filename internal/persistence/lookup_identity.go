@@ -49,6 +49,27 @@ func lookupIdentity(structure domain.SnapshotStructure, o lookupOccurrence) *dom
 	return found
 }
 
+// lookupMultiwordWords reads the words of the Multiword token a Lookup resolved
+// into, in order, each with the identity the Book's decisions give it.
+func lookupMultiwordWords(ctx context.Context, q *sqlcgen.Queries, structure domain.SnapshotStructure, owner, bookID string, row sqlcgen.ListBookLookupsRow) ([]domain.LookupWord, error) {
+	tokens, err := q.ListLookupMultiwordWords(ctx, sqlcgen.ListLookupMultiwordWordsParams{
+		Owner: owner, Book: bookID, AnalysisRun: row.AnalysisRunID, Corpus: row.CorpusID, Unit: row.UnitID,
+		SentenceOrdinal: row.SentenceOrdinal, FirstWord: row.MultiwordFirstWord, LastWord: row.MultiwordLastWord,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the words of the Multiword token of a Lookup: %w", err)
+	}
+	words := make([]domain.LookupWord, len(tokens))
+	for i, token := range tokens {
+		words[i] = domain.LookupWord{Surface: token.Surface, Identity: lookupIdentity(structure, lookupOccurrence{
+			Unit: row.UnitID, TokenStart: token.TokenStart, TokenEnd: token.TokenEnd,
+			Language: token.Language, CanonicalLemma: token.CanonicalLemma, UPOS: token.Upos, Dependency: token.Dependency,
+			LexicalDiscriminator: token.LexicalDiscriminator, Headword: token.Headword, CorrectedLemma: token.CorrectedLemma, Excluded: token.Excluded,
+		})}
+	}
+	return words, nil
+}
+
 // uint64Offset is a stored offset as the structure reads it; a negative one
 // (which is never stored) is an empty span, which overlaps no label.
 func uint64Offset(offset int64) uint64 {

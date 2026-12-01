@@ -3,6 +3,7 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import stanza
@@ -75,7 +76,7 @@ def test_maps_one_batch_stanza_result_to_versioned_artifact() -> None:
     )
 
     assert calls == ["Goethe schrieb."]
-    assert artifact.schema_version == "1.1.0"
+    assert artifact.schema_version == "1.2.0"
     assert artifact.source_documents[0].id == "book-1"
     assert artifact.analysis.analyzer_name == "stanza"
     assert artifact.analysis.analyzed_at == "2026-08-21T12:00:00Z"
@@ -327,7 +328,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "7"
+    assert artifact.normalization_profile.version == "8"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -558,7 +559,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "7"
+    assert artifact.normalization_profile.version == "8"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -757,7 +758,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "7"
+    assert artifact.normalization_profile.version == "8"
 
 
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
@@ -799,7 +800,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "1"
+    assert artifact.normalization_profile.version == "2"
 
 
 def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
@@ -985,14 +986,14 @@ def test_default_languages_build_the_pipeline_without_pretrain_paths() -> None:
     assert german.kwargs == {
         "lang": "de",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse",
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
     assert italian.kwargs == {
         "lang": "it",
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
-        "processors": "tokenize,pos,lemma,depparse",
+        "processors": "tokenize,mwt,pos,lemma,depparse",
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
@@ -2873,7 +2874,7 @@ def test_french_normalization_profile_is_recorded() -> None:
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     ).analyze("où", "fr")
     assert artifact.normalization_profile.name == "french"
-    assert artifact.normalization_profile.version == "2"
+    assert artifact.normalization_profile.version == "3"
 
 
 def test_normalization_identity_matches_the_recorded_profile() -> None:
@@ -2949,3 +2950,89 @@ def test_french_elision_contraction_and_clitic_expansion() -> None:
     assert tokens[4].dependency == "case"
     assert tokens[5].head == 1, "accord attaches to homme's ordinal"
     assert artifact.normalization_profile.name == "french"
+
+
+def _multiword_producer(sentence_tokens: list[Any]) -> Producer:
+    sentences = [SimpleNamespace(text="Er geht zum Haus", tokens=sentence_tokens)]
+    return Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    )
+
+
+def _zum_tokens(zu_lemma: str = "zu", dem_lemma: str = "der") -> list[Any]:
+    return [
+        SimpleNamespace(
+            text="Er", words=[word("Er", "er", "PRON", None, 0, 2, id=1, head=2, deprel="nsubj")]
+        ),
+        SimpleNamespace(
+            text="geht",
+            words=[word("geht", "gehen", "VERB", None, 3, 7, id=2, head=0, deprel="root")],
+        ),
+        SimpleNamespace(
+            text="zum",
+            start_char=8,
+            end_char=11,
+            words=[
+                word("zu", zu_lemma, "ADP", None, 8, 11, id=3, head=5, deprel="case"),
+                word("dem", dem_lemma, "DET", None, 8, 11, id=4, head=5, deprel="det"),
+            ],
+        ),
+        SimpleNamespace(
+            text="Haus",
+            words=[word("Haus", "Haus", "NOUN", None, 12, 16, id=5, head=2, deprel="obl")],
+        ),
+    ]
+
+
+def test_multiword_token_records_its_word_range_written_form_and_span() -> None:
+    sentence = _multiword_producer(_zum_tokens()).analyze("Er geht zum Haus", "de").sentences[0]
+
+    assert [token.surface for token in sentence.tokens] == ["Er", "geht", "zu", "dem", "Haus"]
+    assert len(sentence.multiword_tokens) == 1
+    multiword = sentence.multiword_tokens[0]
+    assert (multiword.first_word_ordinal, multiword.last_word_ordinal) == (2, 3)
+    assert multiword.written_form == "zum"
+    assert (multiword.location.start_offset, multiword.location.end_offset) == (8, 11)
+    assert [(t.location.start_offset, t.location.end_offset) for t in sentence.tokens[2:4]] == [
+        (8, 11),
+        (8, 11),
+    ]
+
+
+def test_single_word_tokens_make_no_multiword_token() -> None:
+    sentence = _multiword_producer(_zum_tokens()[:2]).analyze("Er geht", "de").sentences[0]
+
+    assert not sentence.multiword_tokens
+
+
+def test_multiword_token_ranges_over_the_words_that_were_emitted() -> None:
+    sentence = (
+        _multiword_producer(_zum_tokens(zu_lemma="|"))
+        .analyze("Er geht zum Haus", "de")
+        .sentences[0]
+    )
+
+    assert [token.surface for token in sentence.tokens] == ["Er", "geht", "dem", "Haus"]
+    multiword = sentence.multiword_tokens[0]
+    assert (multiword.first_word_ordinal, multiword.last_word_ordinal) == (2, 2)
+
+
+def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
+    sentence = (
+        _multiword_producer(_zum_tokens(zu_lemma="|", dem_lemma="|"))
+        .analyze("Er geht zum Haus", "de")
+        .sentences[0]
+    )
+
+    assert [token.surface for token in sentence.tokens] == ["Er", "geht", "Haus"]
+    assert not sentence.multiword_tokens
+
+
+def test_normalization_versions_are_raised_for_multiword_languages() -> None:
+    producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
+
+    assert producer.normalization_identity("de")[1] == "8"
+    assert producer.normalization_identity("el")[1] == "2"
+    assert producer.normalization_identity("fr")[1] == "3"
+    assert producer.normalization_identity("it") == ("unicode-casefold", "1.3.0")
+    assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")

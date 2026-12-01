@@ -428,6 +428,12 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
     AND d.book_id = cr.book_id AND d.corpus_id = l.corpus_id
     AND d.analysis_run_id = l.analysis_run_id AND d.source_document_id = s.unit_id
     AND d.start_offset = l.start_offset AND d.end_offset = l.end_offset
+    -- A decision on a shared span applies to its first word only (ADR 0150).
+    AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+      WHERE dw.analysis_run_id = l.analysis_run_id AND dw.sentence_ordinal = l.sentence_ordinal
+        AND dw.owner_id = l.owner_id AND dw.corpus_id = l.corpus_id
+        AND dw.start_offset = l.start_offset AND dw.end_offset = l.end_offset
+        AND dw.token_ordinal < l.token_ordinal)
  WHERE l.language = $1::text
 `
 

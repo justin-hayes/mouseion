@@ -73,7 +73,7 @@ type Querier interface {
 	// entered through the term (the indexed analyzer lemma, or a decision that
 	// names it), so a term that is not a lemma never reads the whole corpus
 	// (#2595). Keep the eligibility identical to the concordance_occurrences view
-	// and to ListVocabularyConcordance's located, eligible, current and ranked stages.
+	// and to ListVocabularyConcordance's located, eligible, current and matched stages.
 	// The decision branch omits the listing's DISTINCT and analyzer-lemma
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
@@ -320,11 +320,17 @@ type Querier interface {
 	GetSentenceStudyConstructions(ctx context.Context, arg GetSentenceStudyConstructionsParams) ([]GetSentenceStudyConstructionsRow, error)
 	// Stored occurrence decisions addressing the selected sentence, each with the
 	// number of persisted analyzed words its exact owner/Book/analysis/
-	// source-document/span addresses. The count spans the whole addressed scope,
-	// not just the selected sentence, so a filtered-away sibling still proves the
-	// decision is not unique. The decision is attributed only when this count is
-	// exactly one and the addressed word is in the selected sentence.
+	// source-document/span addresses and the token ordinal of the addressed word.
+	// The words of a Multiword token share its span; a decision on that span
+	// addresses only the span's first word (ADR 0150), so the words count one.
+	// The count spans the whole addressed scope, not just the selected sentence,
+	// so a filtered-away sibling still proves the decision is not unique. The
+	// decision is attributed only when this count is exactly one and the addressed
+	// word is in the selected sentence.
 	GetSentenceStudyDecisions(ctx context.Context, arg GetSentenceStudyDecisionsParams) ([]GetSentenceStudyDecisionsRow, error)
+	// The Multiword tokens of one sentence, in word order. Every syntax state can
+	// carry them; an analysis from before they were stored has none.
+	GetSentenceStudyMultiwordTokens(ctx context.Context, arg GetSentenceStudyMultiwordTokensParams) ([]GetSentenceStudyMultiwordTokensRow, error)
 	// The Unprinted syntax nodes of one sentence of a native_agdt run. A run of any
 	// other syntax state stores none, and the caller does not ask.
 	GetSentenceStudyUnprintedNodes(ctx context.Context, arg GetSentenceStudyUnprintedNodesParams) ([]GetSentenceStudyUnprintedNodesRow, error)
@@ -612,6 +618,10 @@ type Querier interface {
 	// The same occurrences across every Book in the learner's My Books of one
 	// language, for one observed form and its analyzer lemma (ADR 0136 §6).
 	ListCorpusLemmaReviewOccurrences(ctx context.Context, arg ListCorpusLemmaReviewOccurrencesParams) ([]ListCorpusLemmaReviewOccurrencesRow, error)
+	// The Multiword tokens of the requested sentences, for the same analysis run
+	// ListCorpusSentences reads, in word order. Card export and representative
+	// sentence selection anchor a target inside one to its written form.
+	ListCorpusMultiwordTokens(ctx context.Context, arg ListCorpusMultiwordTokensParams) ([]ListCorpusMultiwordTokensRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.
@@ -627,7 +637,9 @@ type Querier interface {
 	// The words of one analysed sentence that a Highlight's span overlaps, in order,
 	// with the sentence's offsets and the snapshot it was analysed from, for the
 	// Book's current analysis only. A run that is no longer current reads nothing.
-	// The span is in the unit's text, as the words' offsets are.
+	// The span is in the unit's text, as the words' offsets are. A word of a
+	// Multiword token carries the token's range and written form, so the caller
+	// covers the token once.
 	ListHighlightStudyWords(ctx context.Context, arg ListHighlightStudyWordsParams) ([]ListHighlightStudyWordsRow, error)
 	ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error)
 	// The one definition of a legacy classical Book. The catalog precondition
@@ -650,6 +662,10 @@ type Querier interface {
 	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
+	// The words of one Multiword token a Lookup resolved to, in order, with the
+	// analyzer's facts and any learner decision on each, so the caller applies
+	// confirmed corrections and exclusions as it does for a single word.
+	ListLookupMultiwordWords(ctx context.Context, arg ListLookupMultiwordWordsParams) ([]ListLookupMultiwordWordsRow, error)
 	// The titles of the owner's statistics documents under every digest that more
 	// than one statistics document reports, one row per document. Whether the
 	// titles differ is decided in Go, with the title normaliser SQL cannot call.
@@ -853,8 +869,9 @@ type Querier interface {
 	//   located     each candidate's sentence, giving its unit.
 	//   eligible    the owner's current analyses of chosen-language Books.
 	//   current     candidates in an eligible analysis, with their Book.
-	//   ranked      the candidate's current-snapshot unit and occurrence
-	//               decision, then the filter, order and page as narrow rows.
+	//   matched     the candidate's current-snapshot unit and occurrence
+	//               decision, the filter, and one word per written token.
+	//   ranked      the order and page of matched, as narrow rows.
 	//   (final)     the page's at most 27 rows fetch the wide text.
 	// Each stage joins one relation to the previous stage. Later stages restrict
 	// big and unit tables only through join keys, never a literal owner, so the
@@ -865,7 +882,7 @@ type Querier interface {
 	// immutable) does not state the membership, so it is wider than the lookups.
 	// The same eligibility is stated three times: in the concordance_occurrences
 	// view, here across located, eligible, current
-	// and the units join in ranked, and in ConcordanceLemmaEvidenced. Change all
+	// and the units join in matched, and in ConcordanceLemmaEvidenced. Change all
 	// three together; TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
 	// Holds the owner's Book shared until the transaction ends. Analysis publication

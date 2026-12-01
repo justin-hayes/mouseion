@@ -267,3 +267,32 @@ func TestSentenceStudyPageIsSilentWithoutConstructions(t *testing.T) {
 		})
 	}
 }
+
+func TestSentenceStudyConstructionExtractReadsAMultiwordTokenAsWritten(t *testing.T) {
+	study := zumSentence(domain.SentenceStudyMultiwordToken{FirstWord: 2, LastWord: 3, WrittenForm: "zum", StartOffset: 8, EndOffset: 11})
+	study.SyntaxState = "native_agdt"
+	study.Constructions = []domain.SentenceStudyConstruction{
+		{ConstructionID: "purpose", Anchor: 3, Extent: []int{2, 3, 4}},
+		{ConstructionID: "genitive_absolute", Anchor: 1, Extent: []int{1}},
+	}
+
+	t.Run("the source text shows zum, in the extent and as the anchor of a word inside it", func(t *testing.T) {
+		entries := sentenceStudyConstructionEntries(study)
+		require.Len(t, entries, 2)
+		assert.Equal(t, "[Er geht ]*zum* Haus", extractMarks(entries[1]))
+	})
+
+	t.Run("a Multiword token outside the extent is muted once", func(t *testing.T) {
+		entries := sentenceStudyConstructionEntries(study)
+		require.Len(t, entries, 2)
+		assert.Equal(t, "[Er ]*geht*[ zum Haus]", extractMarks(entries[0]))
+	})
+
+	t.Run("a Multiword token that does not match the source falls back to the stored words", func(t *testing.T) {
+		unmatched := zumSentence(domain.SentenceStudyMultiwordToken{FirstWord: 2, LastWord: 3, WrittenForm: "zur", StartOffset: 8, EndOffset: 11})
+		unmatched.SyntaxState, unmatched.Constructions = study.SyntaxState, study.Constructions
+		entries := sentenceStudyConstructionEntries(unmatched)
+		require.Len(t, entries, 2)
+		assert.Equal(t, "[Er ]*geht*[ zu dem Haus]", extractMarks(entries[0]))
+	})
+}

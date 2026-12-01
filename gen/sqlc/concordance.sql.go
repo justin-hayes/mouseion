@@ -14,13 +14,13 @@ import (
 const concordanceLemmaEvidenced = `-- name: ConcordanceLemmaEvidenced :one
 SELECT EXISTS (
   SELECT 1
-    FROM (SELECT t.analysis_run_id, t.corpus_id, t.sentence_ordinal,
+    FROM (SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
                  t.canonical_lemma, t.start_offset, t.end_offset
             FROM corpus_tokens t
            WHERE t.owner_id = $1::uuid AND t.language = $2::text
              AND t.canonical_lemma = $3::text
           UNION ALL
-          SELECT t.analysis_run_id, t.corpus_id, t.sentence_ordinal,
+          SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
                  t.canonical_lemma, t.start_offset, t.end_offset
             FROM occurrence_lemma_corrections dc
             JOIN corpus_sentences ds ON ds.analysis_run_id = dc.analysis_run_id
@@ -30,6 +30,12 @@ SELECT EXISTS (
               AND t.sentence_ordinal = ds.sentence_ordinal AND t.owner_id = ds.owner_id
               AND t.corpus_id = ds.corpus_id
               AND t.start_offset = dc.start_offset AND t.end_offset = dc.end_offset
+              -- A decision on a shared span applies to its first word only (ADR 0150).
+              AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+                WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+                  AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+                  AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+                  AND dw.token_ordinal < t.token_ordinal)
            WHERE dc.owner_id = $1::uuid AND dc.canonical_lemma = $3::text
              AND t.language = $2::text) c
     JOIN corpus_sentences s ON s.analysis_run_id = c.analysis_run_id
@@ -44,6 +50,12 @@ SELECT EXISTS (
       AND d.book_id = ca.book_id AND d.corpus_id = c.corpus_id
       AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = s.unit_id
       AND d.start_offset = c.start_offset AND d.end_offset = c.end_offset
+      -- A decision on a shared span applies to its first word only (ADR 0150).
+      AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+        WHERE dw.analysis_run_id = c.analysis_run_id AND dw.sentence_ordinal = c.sentence_ordinal
+          AND dw.owner_id = c.owner_id AND dw.corpus_id = c.corpus_id
+          AND dw.start_offset = c.start_offset AND dw.end_offset = c.end_offset
+          AND dw.token_ordinal < c.token_ordinal)
    WHERE NOT COALESCE(d.excluded, false)
      AND COALESCE(d.canonical_lemma, c.canonical_lemma) = $3::text
      AND EXISTS (
@@ -71,7 +83,7 @@ type ConcordanceLemmaEvidencedParams struct {
 // entered through the term (the indexed analyzer lemma, or a decision that
 // names it), so a term that is not a lemma never reads the whole corpus
 // (#2595). Keep the eligibility identical to the concordance_occurrences view
-// and to ListVocabularyConcordance's located, eligible, current and ranked stages.
+// and to ListVocabularyConcordance's located, eligible, current and matched stages.
 // The decision branch omits the listing's DISTINCT and analyzer-lemma
 // exclusion: a duplicate cannot change EXISTS.
 func (q *Queries) ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error) {
@@ -144,6 +156,12 @@ SELECT sm.book_id::text AS book_id,
   LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = r.owner_id AND d.book_id = sm.book_id
        AND d.corpus_id = r.corpus_id AND d.analysis_run_id = r.id AND d.source_document_id = s.unit_id
        AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset AND NOT d.excluded
+       -- A decision on a shared span applies to its first word only (ADR 0150).
+       AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+         WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+           AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+           AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+           AND dw.token_ordinal < t.token_ordinal)
   JOIN book_reading_units bru ON bru.owner_id = sm.owner_id AND bru.book_id = sm.book_id
   JOIN reading_units ru ON ru.id = bru.reading_unit_id
   JOIN editions e ON e.id = ru.edition_id
@@ -285,7 +303,27 @@ SELECT d.start_offset::bigint AS start_offset,
             AND ws.sentence_ordinal=w.sentence_ordinal
          WHERE w.owner_id=d.owner_id AND w.analysis_run_id=d.analysis_run_id
            AND w.corpus_id=d.corpus_id AND ws.unit_id=d.source_document_id
-           AND w.start_offset=d.start_offset AND w.end_offset=d.end_offset)::bigint AS addressed_words,
+           AND w.start_offset=d.start_offset AND w.end_offset=d.end_offset
+           -- A decision on a shared span applies to its first word only (ADR 0150).
+           AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+             WHERE dw.analysis_run_id = w.analysis_run_id AND dw.sentence_ordinal = w.sentence_ordinal
+               AND dw.owner_id = w.owner_id AND dw.corpus_id = w.corpus_id
+               AND dw.start_offset = w.start_offset AND dw.end_offset = w.end_offset
+               AND dw.token_ordinal < w.token_ordinal))::bigint AS addressed_words,
+       COALESCE((SELECT min(w.token_ordinal)
+          FROM corpus_tokens w
+          JOIN corpus_sentences ws ON ws.owner_id=w.owner_id
+            AND ws.analysis_run_id=w.analysis_run_id AND ws.corpus_id=w.corpus_id
+            AND ws.sentence_ordinal=w.sentence_ordinal
+         WHERE w.owner_id=d.owner_id AND w.analysis_run_id=d.analysis_run_id
+           AND w.corpus_id=d.corpus_id AND ws.unit_id=d.source_document_id
+           AND w.start_offset=d.start_offset AND w.end_offset=d.end_offset
+           -- A decision on a shared span applies to its first word only (ADR 0150).
+           AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+             WHERE dw.analysis_run_id = w.analysis_run_id AND dw.sentence_ordinal = w.sentence_ordinal
+               AND dw.owner_id = w.owner_id AND dw.corpus_id = w.corpus_id
+               AND dw.start_offset = w.start_offset AND dw.end_offset = w.end_offset
+               AND dw.token_ordinal < w.token_ordinal)), -1)::bigint AS word_ordinal,
        -- A correction stores only the lemma key, so its citation form is the
        -- headword of any analyzed word of the owner, in the sentence's
        -- language, that carries the same key. Empty when none does, or for an
@@ -323,15 +361,19 @@ type GetSentenceStudyDecisionsRow struct {
 	CanonicalLemma string
 	Excluded       bool
 	AddressedWords int64
+	WordOrdinal    int64
 	Headword       string
 }
 
 // Stored occurrence decisions addressing the selected sentence, each with the
 // number of persisted analyzed words its exact owner/Book/analysis/
-// source-document/span addresses. The count spans the whole addressed scope,
-// not just the selected sentence, so a filtered-away sibling still proves the
-// decision is not unique. The decision is attributed only when this count is
-// exactly one and the addressed word is in the selected sentence.
+// source-document/span addresses and the token ordinal of the addressed word.
+// The words of a Multiword token share its span; a decision on that span
+// addresses only the span's first word (ADR 0150), so the words count one.
+// The count spans the whole addressed scope, not just the selected sentence,
+// so a filtered-away sibling still proves the decision is not unique. The
+// decision is attributed only when this count is exactly one and the addressed
+// word is in the selected sentence.
 func (q *Queries) GetSentenceStudyDecisions(ctx context.Context, arg GetSentenceStudyDecisionsParams) ([]GetSentenceStudyDecisionsRow, error) {
 	rows, err := q.db.Query(ctx, getSentenceStudyDecisions,
 		arg.Language,
@@ -356,7 +398,68 @@ func (q *Queries) GetSentenceStudyDecisions(ctx context.Context, arg GetSentence
 			&i.CanonicalLemma,
 			&i.Excluded,
 			&i.AddressedWords,
+			&i.WordOrdinal,
 			&i.Headword,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getSentenceStudyMultiwordTokens = `-- name: GetSentenceStudyMultiwordTokens :many
+SELECT m.first_word_ordinal,
+       m.last_word_ordinal,
+       m.written_form,
+       m.start_offset,
+       m.end_offset
+  FROM corpus_multiword_tokens m
+ WHERE m.owner_id=$1 AND m.analysis_run_id=$2
+   AND m.corpus_id=$3 AND m.sentence_ordinal=$4
+ ORDER BY m.first_word_ordinal
+`
+
+type GetSentenceStudyMultiwordTokensParams struct {
+	Owner           string
+	AnalysisRun     string
+	Corpus          string
+	SentenceOrdinal int64
+}
+
+type GetSentenceStudyMultiwordTokensRow struct {
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	WrittenForm      string
+	StartOffset      int64
+	EndOffset        int64
+}
+
+// The Multiword tokens of one sentence, in word order. Every syntax state can
+// carry them; an analysis from before they were stored has none.
+func (q *Queries) GetSentenceStudyMultiwordTokens(ctx context.Context, arg GetSentenceStudyMultiwordTokensParams) ([]GetSentenceStudyMultiwordTokensRow, error) {
+	rows, err := q.db.Query(ctx, getSentenceStudyMultiwordTokens,
+		arg.Owner,
+		arg.AnalysisRun,
+		arg.Corpus,
+		arg.SentenceOrdinal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetSentenceStudyMultiwordTokensRow{}
+	for rows.Next() {
+		var i GetSentenceStudyMultiwordTokensRow
+		if err := rows.Scan(
+			&i.FirstWordOrdinal,
+			&i.LastWordOrdinal,
+			&i.WrittenForm,
+			&i.StartOffset,
+			&i.EndOffset,
 		); err != nil {
 			return nil, err
 		}
@@ -625,6 +728,12 @@ current AS MATERIALIZED (
             AND d.book_id = e.book_id AND d.corpus_id = c.corpus_id
             AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = s.unit_id
             AND d.start_offset = a.start_offset AND d.end_offset = a.end_offset
+            -- A decision on a shared span applies to its first word only (ADR 0150).
+            AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+              WHERE dw.analysis_run_id = a.analysis_run_id AND dw.sentence_ordinal = a.sentence_ordinal
+                AND dw.owner_id = a.owner_id AND dw.corpus_id = a.corpus_id
+                AND dw.start_offset = a.start_offset AND dw.end_offset = a.end_offset
+                AND dw.token_ordinal < a.token_ordinal)
          WHERE a.analysis_run_id = c.analysis_run_id AND a.sentence_ordinal = c.sentence_ordinal
            AND a.token_ordinal = c.anchor_token_ordinal
            AND a.owner_id = c.owner_id AND a.corpus_id = c.corpus_id
@@ -960,6 +1069,12 @@ WITH candidates AS MATERIALIZED (
       AND t.sentence_ordinal = ds.sentence_ordinal AND t.owner_id = ds.owner_id
       AND t.corpus_id = ds.corpus_id
       AND t.start_offset = dc.start_offset AND t.end_offset = dc.end_offset
+      -- A decision on a shared span applies to its first word only (ADR 0150).
+      AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+        WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
+          AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
+          AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+          AND dw.token_ordinal < t.token_ordinal)
    WHERE $2::text = 'lemma'
      AND dc.owner_id = $3::uuid AND dc.canonical_lemma = $5::text
      AND t.language = $4::text
@@ -979,6 +1094,28 @@ WITH candidates AS MATERIALIZED (
      AND (($7::boolean AND t.search_key = $5::text)
        OR (NOT $7::boolean
            AND translate(lower(t.surface), 'ς', 'σ') = $5::text))
+     -- A word inside a Multiword token (dem in zum) is not written on its own:
+     -- the written-form branch below finds the token instead.
+     AND NOT EXISTS (
+       SELECT 1 FROM corpus_multiword_tokens w
+        WHERE w.owner_id = t.owner_id AND w.analysis_run_id = t.analysis_run_id
+          AND w.corpus_id = t.corpus_id AND w.sentence_ordinal = t.sentence_ordinal
+          AND t.token_ordinal BETWEEN w.first_word_ordinal AND w.last_word_ordinal)
+  UNION ALL
+  -- A Multiword token's written form (zum) is no word's surface: its words
+  -- (zu, dem) carry their own. A written-form query starts at the token's
+  -- first word, which shares the written token's span. Dedicated-profile
+  -- languages have no Multiword tokens, and their stored search key is
+  -- word-level.
+  SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
+         t.canonical_lemma, t.start_offset, t.end_offset
+    FROM corpus_multiword_tokens m
+    JOIN corpus_tokens t ON t.owner_id = m.owner_id AND t.analysis_run_id = m.analysis_run_id
+      AND t.corpus_id = m.corpus_id AND t.sentence_ordinal = m.sentence_ordinal
+      AND t.token_ordinal = m.first_word_ordinal
+   WHERE $2::text = 'form' AND NOT $7::boolean
+     AND m.owner_id = $3::uuid AND t.language = $4::text
+     AND translate(lower(m.written_form), 'ς', 'σ') = $5::text
 ),
 located AS MATERIALIZED (
   SELECT c.owner_id, c.analysis_run_id, c.corpus_id, c.sentence_ordinal, c.token_ordinal, c.canonical_lemma, c.start_offset, c.end_offset, s.unit_id
@@ -1002,13 +1139,17 @@ current AS MATERIALIZED (
     JOIN eligible e ON e.owner_id = l.owner_id
       AND e.analysis_run_id = l.analysis_run_id AND e.corpus_id = l.corpus_id
 ),
-ranked AS MATERIALIZED (
+matched AS MATERIALIZED (
   SELECT c.analysis_run_id, c.corpus_id, c.sentence_ordinal, c.token_ordinal,
          c.book_id, c.source_material_id, c.snapshot_id, c.book_title,
          c.unit_id, u.unit_order,
          d.canonical_lemma AS decision_lemma, d.excluded AS decision_excluded,
-         -- Computed over the whole matched set, before paging.
-         COALESCE(bool_or(c.book_id::text = $1::text) OVER (), false) AS priority_matched
+         -- A written token holding several matching words is one match: its
+         -- words rank by ordinal and only the first stays (#3051).
+         row_number() OVER (
+           PARTITION BY c.analysis_run_id, c.sentence_ordinal,
+                        COALESCE(m.first_word_ordinal, c.token_ordinal)
+           ORDER BY c.token_ordinal) AS word_rank
     FROM current c
     JOIN source_material_units u ON u.owner_id = c.owner_id
       AND u.source_material_id = c.source_material_id
@@ -1017,12 +1158,31 @@ ranked AS MATERIALIZED (
       AND d.book_id = c.book_id AND d.corpus_id = c.corpus_id
       AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = c.unit_id
       AND d.start_offset = c.start_offset AND d.end_offset = c.end_offset
+      -- A decision on a shared span applies to its first word only (ADR 0150).
+      AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+        WHERE dw.analysis_run_id = c.analysis_run_id AND dw.sentence_ordinal = c.sentence_ordinal
+          AND dw.owner_id = c.owner_id AND dw.corpus_id = c.corpus_id
+          AND dw.start_offset = c.start_offset AND dw.end_offset = c.end_offset
+          AND dw.token_ordinal < c.token_ordinal)
+    LEFT JOIN corpus_multiword_tokens m ON m.owner_id = c.owner_id
+      AND m.analysis_run_id = c.analysis_run_id AND m.corpus_id = c.corpus_id
+      AND m.sentence_ordinal = c.sentence_ordinal
+      AND c.token_ordinal BETWEEN m.first_word_ordinal AND m.last_word_ordinal
    WHERE NOT COALESCE(d.excluded, false)
      AND ($2::text <> 'lemma'
        OR COALESCE(d.canonical_lemma, c.canonical_lemma) = $5::text)
-   ORDER BY (c.book_id::text = $1::text) DESC,
-            lower(c.book_title), c.book_title, c.book_id::text,
-            u.unit_order, c.sentence_ordinal, c.token_ordinal
+),
+ranked AS MATERIALIZED (
+  SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
+         x.book_id, x.source_material_id, x.snapshot_id, x.book_title,
+         x.unit_id, x.unit_order, x.decision_lemma, x.decision_excluded,
+         -- Computed over the whole matched set, before paging.
+         COALESCE(bool_or(x.book_id::text = $1::text) OVER (), false) AS priority_matched
+    FROM matched x
+   WHERE x.word_rank = 1
+   ORDER BY (x.book_id::text = $1::text) DESC,
+            lower(x.book_title), x.book_title, x.book_id::text,
+            x.unit_order, x.sentence_ordinal, x.token_ordinal
    -- The caller starts one row early on later pages and reads one row past
    -- the page: the first row decides "continued", the last decides "next".
    LIMIT 27 OFFSET $8::bigint
@@ -1142,8 +1302,9 @@ type ListVocabularyConcordanceRow struct {
 //	located     each candidate's sentence, giving its unit.
 //	eligible    the owner's current analyses of chosen-language Books.
 //	current     candidates in an eligible analysis, with their Book.
-//	ranked      the candidate's current-snapshot unit and occurrence
-//	            decision, then the filter, order and page as narrow rows.
+//	matched     the candidate's current-snapshot unit and occurrence
+//	            decision, the filter, and one word per written token.
+//	ranked      the order and page of matched, as narrow rows.
 //	(final)     the page's at most 27 rows fetch the wide text.
 //
 // Each stage joins one relation to the previous stage. Later stages restrict
@@ -1155,7 +1316,7 @@ type ListVocabularyConcordanceRow struct {
 // immutable) does not state the membership, so it is wider than the lookups.
 // The same eligibility is stated three times: in the concordance_occurrences
 // view, here across located, eligible, current
-// and the units join in ranked, and in ConcordanceLemmaEvidenced. Change all
+// and the units join in matched, and in ConcordanceLemmaEvidenced. Change all
 // three together; TestConcordanceLookupMatchesTheOccurrenceView compares them.
 func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error) {
 	rows, err := q.db.Query(ctx, listVocabularyConcordance,

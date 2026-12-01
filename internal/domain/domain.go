@@ -536,6 +536,10 @@ type SentenceStudy struct {
 	// UnprintedNodes are the sentence's Unprinted syntax nodes, read only for a
 	// native_agdt run. They have no form, lemma or occurrence.
 	UnprintedNodes []UnprintedSyntaxNode
+	// MultiwordTokens are the written tokens of the sentence that expand to
+	// several of its words, ordered by first word. An analysis without any
+	// (older or imported) has none.
+	MultiwordTokens []SentenceStudyMultiwordToken
 	// Constructions are the sentence's Construction occurrences, present only
 	// when the run's marker carries the current detector version.
 	Constructions []SentenceStudyConstruction
@@ -584,6 +588,15 @@ type SentenceStudyConstruction struct {
 	// Extent holds the sorted printed token ordinals of the construction. It may
 	// be discontinuous and contains the anchor.
 	Extent []int
+}
+
+// SentenceStudyMultiwordToken is one stored Multiword token of a sentence: the
+// written form of a token the analyzer expanded into the words at ordinals
+// FirstWord through LastWord, with the span the words share.
+type SentenceStudyMultiwordToken struct {
+	FirstWord, LastWord    int64
+	WrittenForm            string
+	StartOffset, EndOffset int64
 }
 
 // UnprintedSyntaxNode is one stored AGDT ellipsis node of a sentence: a node

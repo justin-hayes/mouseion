@@ -25,9 +25,11 @@ import (
 type pipelineFixture struct {
 	mu         sync.Mutex
 	reported   string
+	profile    string // the normalization profile; empty means "casefold"
 	produced   string
 	unreadable bool
 	notReady   bool
+	multiword  bool // Guten is expanded to Gu + ten under one Multiword token
 	gate       chan error
 }
 
@@ -35,6 +37,13 @@ func (p *pipelineFixture) set(reported, produced string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.reported, p.produced = reported, produced
+}
+
+func (p *pipelineFixture) profileName() string {
+	if p.profile == "" {
+		return "casefold"
+	}
+	return p.profile
 }
 
 func (p *pipelineFixture) GetCapabilities(context.Context) (analyzer.Capabilities, error) {
@@ -45,13 +54,13 @@ func (p *pipelineFixture) GetCapabilities(context.Context) (analyzer.Capabilitie
 	}
 	return analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma", "depparse"}, Ready: !p.notReady,
-		NormalizationProfile: "casefold", NormalizationVersion: p.reported,
+		NormalizationProfile: p.profileName(), NormalizationVersion: p.reported,
 	}}}, nil
 }
 
 func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
 	p.mu.Lock()
-	gate, produced := p.gate, p.produced
+	gate, produced, profile := p.gate, p.produced, p.profileName()
 	p.mu.Unlock()
 	if gate != nil {
 		if err := <-gate; err != nil {
@@ -73,15 +82,25 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		return analyzer.Token{Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: "NOUN", Dependency: dependency,
 			Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end}}
 	}
-	return analyzer.Result{SchemaVersion: "1.0.0", Language: req.Language,
+	p.mu.Lock()
+	multiword := p.multiword
+	p.mu.Unlock()
+	tokens := []analyzer.Token{token("Tag", "Tag", "tag", 0, 3), token("Guten", "Guten", "guten", 4, 9), token("Wort", "Wort", "wort", 10, 14), token("Ende", changing, "ende", 15, 19)}
+	sentence := analyzer.Sentence{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}}
+	if multiword {
+		// The two words of the Multiword token share its span, as Stanza reports them.
+		tokens = []analyzer.Token{tokens[0], token("Gu", "Gu", "gu", 4, 9), token("ten", "ten", "ten", 4, 9), tokens[2], tokens[3]}
+		sentence.MultiwordTokens = []analyzer.MultiwordToken{{FirstWord: 1, LastWord: 2, WrittenForm: "Guten", Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: 4, EndOffset: 9}}}
+	}
+	sentence.Tokens = tokens
+	schema := "1.0.0"
+	if multiword {
+		schema = "1.2.0"
+	}
+	return analyzer.Result{SchemaVersion: schema, Language: req.Language,
 		Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
-		NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: produced},
-		Sentences: []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}, Tokens: []analyzer.Token{
-			token("Tag", "Tag", "tag", 0, 3),
-			token("Guten", "Guten", "guten", 4, 9),
-			token("Wort", "Wort", "wort", 10, 14),
-			token("Ende", changing, "ende", 15, 19),
-		}}}}, nil
+		NormalizationProfile: analyzer.NormalizationProfile{Name: profile, Version: produced},
+		Sentences:            []analyzer.Sentence{sentence}}, nil
 }
 
 type analysisUpdateHarness struct {
@@ -415,4 +434,79 @@ func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
 	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{currentSource.ID, inboxSource.ID})
 	require.NoError(t, err)
 	assert.Len(t, offers, 2, "offers are raw identity differences; the classification decides eligibility")
+}
+
+// TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections
+// holds that a Book analysed under German's earlier normalization version (7)
+// is offered an Analysis update against the raised one (8), and that its Lemma
+// corrections and exclusion carry over to the replacement run, whose analysis
+// holds a Multiword token that the replacement run stores. One correction is on
+// the Multiword token's span: it applies to the span's first word, Gu
+// (ADR 0150), so the update publishes and carries it.
+func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-german")
+	h.pipeline.mu.Lock()
+	h.pipeline.profile = "german-standard-post-1996"
+	h.pipeline.multiword = true
+	h.pipeline.mu.Unlock()
+	h.pipeline.set("7", "7")
+	book, source, original := h.analyzedToReadBook(t, ctx, "german")
+
+	var corpusID, documentID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
+	_, err := h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,0,3,'tagen','german-standard-post-1996','7',false),
+		      ($1,$2,$3,$4,$5,4,9,'gut','german-standard-post-1996','7',false),
+		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, book.ID, corpusID, original.RunID, documentID)
+	require.NoError(t, err)
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID})
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an analysis under the current version is not offered an update")
+
+	h.pipeline.set("8", "8")
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID})
+	require.NoError(t, err)
+	require.Contains(t, offers, source.ID)
+	offer := offers[source.ID]
+	assert.Equal(t, original.RunID, offer.PublishedRunID)
+	assert.Equal(t, "german-standard-post-1996", offer.Target.NormalizationProfile)
+	assert.Equal(t, "8", offer.Target.NormalizationVersion)
+	assert.Equal(t, 2, offer.LemmaCorrections)
+	assert.Equal(t, 1, offer.OccurrenceExclusions)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, rivertype.JobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, book.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+
+	rows, err := h.store.Pool().Query(ctx, `SELECT start_offset, COALESCE(canonical_lemma,''), excluded FROM occurrence_lemma_corrections
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 ORDER BY start_offset`, h.owner, book.ID, update.RunID)
+	require.NoError(t, err)
+	defer rows.Close()
+	type carried struct {
+		Start    int
+		Lemma    string
+		Excluded bool
+	}
+	var got []carried
+	for rows.Next() {
+		var c carried
+		require.NoError(t, rows.Scan(&c.Start, &c.Lemma, &c.Excluded))
+		got = append(got, c)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []carried{{0, "tagen", false}, {4, "gut", false}, {10, "", true}}, got, "the corrections and the exclusion carry over")
+
+	var multiword int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_multiword_tokens WHERE owner_id=$1 AND analysis_run_id=$2 AND written_form='Guten' AND first_word_ordinal=1 AND last_word_ordinal=2`, h.owner, update.RunID).Scan(&multiword))
+	assert.Equal(t, 1, multiword, "the replacement run stores the Multiword token")
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID})
+	require.NoError(t, err)
+	assert.Empty(t, offers, "the replacement is current")
 }
