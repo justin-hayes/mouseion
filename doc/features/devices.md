@@ -412,6 +412,21 @@ back. They are kept indefinitely: unlinking, removing a Book from Reading and
 revoking a Device keep them. Read spans are a signal only: they never change
 Study, Boosts, coverage, the Current reading, Reading position or Reading time.
 
+A Read span is placed in the linked Book's current analysis: the unit, the
+half-open start and end offsets in the unit's stored text (code points), and how
+exactly each end was matched (exact, unwrapped or at an element). Placement is a
+durable job queued when a batch arrives, when a Document is linked, and at
+startup, so a span stored before its Book had an analysis is placed once it has
+one. A span whose Document digest the analysis's content revision does not
+accept is recorded as **another file**, one whose end could be placed only to its
+unit as **position too coarse**, and one whose placed start is at or after its
+end as **ends out of order**. Spans whose ends fall in different units are not
+placed yet. Book detail says how many of the Book's linked spans its current
+analysis could not place, by reason, as one line such as "12 reading stretches
+couldn't be placed: another file (8), position too coarse (4)". The line is
+absent when every span is placed, and spans still waiting for placement are not
+counted.
+
 ## Progress sync
 
 A push for a Document digest linked to one of the learner's Books also becomes

@@ -1,0 +1,19 @@
+package webapp
+
+// BookReadSpans explains the Read spans the Book could not place in its current
+// analysis, one line with the count by reason. It shows nothing when every span
+// is placed, or when none is linked yet. Read spans are a signal only: nothing
+// here changes Study. A failed read says so in place of the line.
+templ BookReadSpans(view bookReadSpansView) {
+	if view.Failed {
+		<section id="book-detail-read-spans" class="reading-note book-read-spans" aria-labelledby="book-detail-read-spans-heading">
+			<h2 id="book-detail-read-spans-heading">Read spans</h2>
+			<p role="alert">The unplaced Read spans could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
+		</section>
+	} else if view.Total > 0 {
+		<section id="book-detail-read-spans" class="reading-note book-read-spans" aria-labelledby="book-detail-read-spans-heading">
+			<h2 id="book-detail-read-spans-heading">Read spans</h2>
+			<p data-read-spans-unplaced>{ view.Summary() }</p>
+		</section>
+	}
+}

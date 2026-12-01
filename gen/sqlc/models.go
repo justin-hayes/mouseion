@@ -1113,6 +1113,28 @@ type ReadSpan struct {
 	ReceivedAt      time.Time
 }
 
+type ReadSpanPlacement struct {
+	ID             string
+	ReadSpanID     string
+	AnalysisRunID  pgtype.UUID
+	CorpusID       pgtype.UUID
+	UnitID         pgtype.Text
+	SpanStart      pgtype.Int8
+	SpanEnd        pgtype.Int8
+	StartPrecision pgtype.Text
+	EndPrecision   pgtype.Text
+	Reason         pgtype.Text
+	PlacedAt       time.Time
+}
+
+type ReadSpansToPlace struct {
+	OwnerID      string
+	ReadSpanID   string
+	BookID       string
+	CurrentRunID pgtype.UUID
+	ReceivedAt   time.Time
+}
+
 type ReadingHistory struct {
 	OwnerID                     string
 	Language                    string

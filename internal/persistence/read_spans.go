@@ -27,6 +27,7 @@ func (s *PostgresStore) RecordReadSpans(ctx context.Context, ownerID, deviceID s
 		return domain.ReadSpanReceipt{}, err
 	}
 	q := sqlcgen.New(tx)
+	digests := make([]string, 0, len(batch.Spans))
 	for _, span := range batch.Spans {
 		inserted, err := q.InsertReadSpan(ctx, sqlcgen.InsertReadSpanParams{
 			Owner: ownerID, Document: span.Digest, Device: deviceID,
@@ -36,11 +37,18 @@ func (s *PostgresStore) RecordReadSpans(ctx context.Context, ownerID, deviceID s
 		if err != nil {
 			return domain.ReadSpanReceipt{}, err
 		}
+		digests = append(digests, span.Digest)
 		if inserted == 0 {
 			receipt.Duplicates++
 		} else {
 			receipt.Accepted++
 		}
+	}
+	// The Books the batch's digests are linked to place their new spans in
+	// their own durable job, queued in this transaction so a crash never leaves
+	// a span stored with no job.
+	if err := s.queueDigestReadSpanPlacements(ctx, tx, ownerID, digests...); err != nil {
+		return domain.ReadSpanReceipt{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.ReadSpanReceipt{}, err
