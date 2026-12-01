@@ -9,6 +9,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
 local Queue = require("mouseion_queue")
+local ReadSpans = require("mouseion_readspans")
 local Settings = require("mouseion_settings")
 local Statistics = require("mouseion_statistics")
 local UIManager = require("ui/uimanager")
@@ -31,6 +32,8 @@ local IDLE_SECONDS = 5
 local HIGHLIGHT_BATCH_SIZE = 25
 --- Page visits go out in batches of this many.
 local STATISTICS_BATCH_SIZE = 500
+--- Read spans go out in batches of this many.
+local READ_SPAN_BATCH_SIZE = 200
 
 --- The clock, in Unix seconds. Specs replace it.
 Mouseion.now = os.time
@@ -40,6 +43,7 @@ function Mouseion:init()
     self.client = Client:new(self.settings)
     self.queue = Queue:new()
     self.update_check = UpdateCheck:new(self.settings, Version)
+    self.read_spans = ReadSpans:new(self.ui, function() return self.now() end)
     self.ui.menu:registerToMainMenu(self)
 end
 
@@ -416,6 +420,28 @@ function Mouseion:onAnnotationsModified()
     self:queueHighlights()
 end
 
+--- Runs one of the recorder's transitions and queues the Read span it ends, if
+--- any, scheduling a send for when the reader is idle. It never touches the
+--- network and never raises, so a page turn is never slowed.
+function Mouseion:recordReadSpan(action)
+    local ok = pcall(function()
+        local event = self.read_spans[action](self.read_spans)
+        if event then
+            self.queue:push(event)
+            self:scheduleFlush()
+        end
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not record a Read span")
+    end
+end
+
+--- The page changed or was redrawn: the recorder keeps one span for the screen.
+--- It does not consume the event.
+function Mouseion:onPageUpdate()
+    self:recordReadSpan("pageChanged")
+end
+
 --- KOReader's dictionary lookup. It only appends to the persisted queue and
 --- schedules a send for when the reader is idle; it never touches the network
 --- and never raises, so a lookup is never slowed or interrupted. It does not
@@ -454,9 +480,12 @@ end
 --- over_budget() says so, leaving the rest of the events queued.
 local function deliver(self, events, over_budget)
     local highlights = Highlights.isHighlightEvent(events[1])
+    local read_spans = ReadSpans.isEvent(events[1])
     local outcome
     if highlights then
         outcome = self.client:sendHighlights(Batch.buildHighlights(events))
+    elseif read_spans then
+        outcome = self.client:sendReadSpans(Batch.buildReadSpans(events))
     else
         outcome = self.client:sendLookups(Batch.build(events))
     end
@@ -473,7 +502,8 @@ local function deliver(self, events, over_budget)
         return Client.OK
     end
     if outcome == Client.REJECTED then
-        require("logger").warn("Mouseion: dropped an event the server refused:", tostring(events[1].word or events[1].key))
+        require("logger").warn("Mouseion: dropped an event the server refused:",
+            tostring(events[1].word or events[1].key or events[1].start_xpointer))
         self.dropped = (self.dropped or 0) + 1
         if highlights and events[1].kind == Highlights.UPSERT then
             -- Remember the refused state, so the unchanged Highlight is not
@@ -494,14 +524,30 @@ local function deliver(self, events, over_budget)
     return outcome
 end
 
---- The first events of the queue that go to one endpoint: Lookups, or Highlight
---- upserts and deletes (mixed, in queue order), at most a batch of them.
+--- The endpoint an event goes to.
+local function kindOf(event)
+    if Highlights.isHighlightEvent(event) then
+        return "highlights"
+    elseif ReadSpans.isEvent(event) then
+        return "read_spans"
+    end
+    return "lookups"
+end
+
+--- The most events of each kind one batch holds.
+local BATCH_LIMITS = {
+    lookups = BATCH_SIZE, highlights = HIGHLIGHT_BATCH_SIZE, read_spans = READ_SPAN_BATCH_SIZE,
+}
+
+--- The first events of the queue that go to one endpoint: Lookups, Highlight
+--- upserts and deletes (mixed, in queue order), or Read spans, at most a batch
+--- of them.
 local function nextRun(queue)
-    local first = queue:peek(BATCH_SIZE)
+    local first = queue:peek(READ_SPAN_BATCH_SIZE)
     local run = {}
-    local highlights = first[1] and Highlights.isHighlightEvent(first[1])
+    local kind = first[1] and kindOf(first[1])
     for _, event in ipairs(first) do
-        if Highlights.isHighlightEvent(event) ~= highlights or (highlights and #run >= HIGHLIGHT_BATCH_SIZE) then
+        if kindOf(event) ~= kind or #run >= BATCH_LIMITS[kind] then
             break
         end
         table.insert(run, event)
@@ -703,8 +749,10 @@ function Mouseion:onNetworkConnected()
     self:scheduleFlush()
 end
 
---- The device woke up: send what is waiting once the reader is idle.
+--- The device woke up: the open Read span starts again, and what is waiting is
+--- sent once the reader is idle.
 function Mouseion:onResume()
+    self:recordReadSpan("resume")
     self:scheduleFlush()
 end
 
@@ -713,13 +761,15 @@ end
 function Mouseion:onCloseDocument()
     -- A text edit is not broadcast, so closing is when it is found.
     self:queueHighlights()
+    self:recordReadSpan("documentClosed")
     self:scheduleFlush()
 end
 
---- The device is going to sleep: KOReader writes its statistics rows now, so send
---- them shortly after, once the reader is idle.
+--- The device is going to sleep: the open Read span ends, and KOReader writes its
+--- statistics rows now, so send them shortly after, once the reader is idle.
 function Mouseion:onSuspend()
     self:queueHighlights()
+    self:recordReadSpan("suspend")
     self:scheduleFlush()
 end
 
@@ -770,6 +820,7 @@ function Mouseion:onReaderReady()
         -- Highlights are new.
         self.highlights_loaded = true
         self:queueHighlights()
+        self:recordReadSpan("pageChanged")
         self:checkForUpdate()
     end)
 end
