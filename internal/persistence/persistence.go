@@ -565,9 +565,12 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 // FillContentRevisionDocumentDigest records a file's Document digest on a
 // content revision: it fills the revision's digest column when that is empty,
 // never overwriting it, and adds the digest to the revision's set with its
-// origin (a Catalog file when origin is empty). A digest the set holds keeps its
+// origin, which must be named. A digest the set holds keeps its
 // row.
 func (s *PostgresStore) FillContentRevisionDocumentDigest(ctx context.Context, owner, revisionID, documentDigest, origin string) error {
+	// The two writes are not in one transaction. Each is idempotent (the fill
+	// only touches an empty column, the insert ignores a digest the set holds),
+	// so a failure between them is healed by running the call again.
 	q := s.queries()
 	if err := q.FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest}); err != nil {
 		return err

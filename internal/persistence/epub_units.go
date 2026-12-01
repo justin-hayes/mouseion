@@ -167,7 +167,7 @@ type contentRevisionInput struct {
 	content        []byte
 	documentDigest string
 	// documentDigestOrigin is the origin recorded with documentDigest in the
-	// revision's set; empty means a Catalog file.
+	// revision's set; required when documentDigest is set.
 	documentDigestOrigin string
 }
 
@@ -269,14 +269,14 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 }
 
 // recordRevisionDocumentDigest adds a Document digest to the revision's set
-// with its origin (a Catalog file when origin is empty). An empty digest, and a
-// digest the set already holds, record nothing.
+// with its origin, which the caller must name. An empty digest, and a digest the
+// set already holds, record nothing.
 func recordRevisionDocumentDigest(ctx context.Context, q *sqlcgen.Queries, owner, revisionID, documentDigest, origin string) error {
 	if documentDigest == "" {
 		return nil
 	}
 	if origin == "" {
-		origin = domain.DocumentDigestOriginCatalogFile
+		return errors.New("persist document digest: origin is required")
 	}
 	_, err := q.InsertContentRevisionDocumentDigest(ctx, sqlcgen.InsertContentRevisionDocumentDigestParams{OwnerID: owner, RevisionID: revisionID, DocumentDigest: documentDigest, Origin: origin})
 	return err

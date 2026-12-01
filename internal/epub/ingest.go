@@ -78,12 +78,20 @@ type AcquisitionContent struct {
 	CatalogDigest string
 	// DocumentDigest is KOReader's partial MD5 of the Catalog file (ADR 0142).
 	DocumentDigest string
-	// DocumentDigestOrigin is where the file came from: a Catalog file (empty or
-	// domain.DocumentDigestOriginCatalogFile) or a pushed Library file.
+	// DocumentDigestOrigin is where the file came from (domain.DocumentDigestOrigin*);
+	// required when DocumentDigest is set.
 	DocumentDigestOrigin string
 	CatalogSize          int64
 	SlimmingVersion      int
 	Removed              []RemovedResource
+}
+
+// validateOrigin requires the origin of a Document digest the acquisition carries.
+func (a AcquisitionContent) validateOrigin() error {
+	if a.DocumentDigest != "" && a.DocumentDigestOrigin == "" {
+		return errors.New("epub: acquisition document digest origin is required")
+	}
+	return nil
 }
 
 func (s *Service) Import(ctx context.Context, ownerID, language string, content []byte) (ImportResult, error) {
@@ -124,6 +132,9 @@ func (s *Service) importForAcquisition(ctx context.Context, ownerID, language, b
 	}
 	if language == "" {
 		return ImportResult{}, errors.New("epub: language is required")
+	}
+	if err := acquisition.validateOrigin(); err != nil {
+		return ImportResult{}, err
 	}
 	content := acquisition.Content
 	extraction, err := ExtractV2(content)
@@ -202,6 +213,7 @@ func (s *Service) importBookForBook(ctx context.Context, ownerID, language, book
 	// An acquisition records the Catalog file's digest. A direct import has no
 	// other file than the bytes it stores, so it records theirs (ADR 0142).
 	material.DocumentDigest = download.PartialMD5Of(content)
+	material.DocumentDigestOrigin = domain.DocumentDigestOriginCatalogFile
 	if acquisition != nil {
 		material.DocumentDigest = acquisition.DocumentDigest
 		material.DocumentDigestOrigin = acquisition.DocumentDigestOrigin

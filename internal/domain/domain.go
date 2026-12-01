@@ -138,8 +138,8 @@ type SourceMaterial struct {
 	// and is empty when unknown.
 	DocumentDigest string
 	// DocumentDigestOrigin says where the file behind DocumentDigest came from
-	// (DocumentDigestOriginCatalogFile or DocumentDigestOriginLibraryFile). Empty
-	// means a Catalog file.
+	// (DocumentDigestOriginCatalogFile or DocumentDigestOriginLibraryFile). It is
+	// required whenever DocumentDigest is set.
 	DocumentDigestOrigin string
 	Content              []byte
 	CreatedAt            time.Time

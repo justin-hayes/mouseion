@@ -49,7 +49,6 @@ type LocalFile struct {
 	// DocumentDigest is KOReader's partial MD5 of the file (ADR 0142).
 	DocumentDigest string
 	// DocumentDigestOrigin is where the file came from (domain.DocumentDigestOrigin*);
-	// empty means a Catalog file.
 	DocumentDigestOrigin string
 	// RetainedLimit bounds the Retained EPUB; zero uses DefaultRetainedLimit.
 	RetainedLimit int64

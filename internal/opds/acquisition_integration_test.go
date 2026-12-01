@@ -229,6 +229,25 @@ func TestReacquiringFillsAMissingDocumentDigestWithoutANewRevision(t *testing.T)
 	})
 }
 
+func TestTheRevisionDigestSetIsInsertOnly(t *testing.T) {
+	ctx := t.Context()
+	store := openAcquisitionStore(t, ctx)
+	owner := newAcquisitionOwner(t, ctx, store)
+	catalog := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub2-clean"))
+	imported, err := epub.NewService(store).Import(ctx, owner.ID, "de", catalog)
+	require.NoError(t, err)
+	require.Len(t, revisionDigestSet(t, ctx, store, owner.ID, imported.Source.ID), 1)
+
+	_, err = store.Pool().Exec(ctx, `UPDATE source_content_revision_document_digests SET origin='library_file' WHERE revision_id=$1`, imported.Source.ContentRevisionID)
+	require.ErrorContains(t, err, "insert-only")
+	_, err = store.Pool().Exec(ctx, `DELETE FROM source_content_revision_document_digests WHERE revision_id=$1`, imported.Source.ContentRevisionID)
+	require.ErrorContains(t, err, "insert-only")
+
+	_, err = store.Pool().Exec(ctx, `DELETE FROM source_materials WHERE owner_id=$1 AND id=$2`, owner.ID, imported.Source.ID)
+	require.NoError(t, err, "deleting the source material cascades through the set")
+	require.Equal(t, 0, acquisitionRowCount(t, ctx, store, `SELECT count(*) FROM source_content_revision_document_digests WHERE revision_id=$1`, imported.Source.ContentRevisionID))
+}
+
 func TestReacquiringAnEarlierRevisionLeavesTheCurrentRevisionWithoutADigest(t *testing.T) {
 	ctx := t.Context()
 	store := openAcquisitionStore(t, ctx)

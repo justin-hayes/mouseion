@@ -288,7 +288,7 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "faust.epub")
 	require.NoError(t, os.WriteFile(path, data, 0o600))
 
-	result, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data))})
+	result, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 	require.NoError(t, err)
 	require.False(t, result.AlreadyPresent)
 
@@ -301,7 +301,7 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	require.NoError(t, admin.QueryRow(ctx, `SELECT r.document_digest FROM source_materials s JOIN source_content_revisions r ON r.owner_id=s.owner_id AND r.revision_id=s.current_content_revision_id WHERE s.owner_id=$1 AND s.id=$2`, owner.ID, result.Source.ID).Scan(&documentDigest))
 	assert.Equal(t, download.PartialMD5Of(data), documentDigest)
 
-	again, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data))})
+	again, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 	require.NoError(t, err)
 	assert.True(t, again.AlreadyPresent)
 

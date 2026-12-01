@@ -11,8 +11,11 @@
 -- migration. source_content_revisions.document_digest stays and is written as
 -- before until a later migration retires it. Nothing reads the table yet.
 --
--- Rows are insert-only. The only delete is the cascade from the revision (and so
--- from the source material). Forward-only in production (ADR 0038, ADR 0070);
+-- Rows are insert-only, enforced by a trigger. An UPDATE is always rejected. A
+-- DELETE is rejected unless it runs inside another trigger (pg_trigger_depth()
+-- above 1), which is how the foreign key's cascade from the revision (and so
+-- from the source material) reaches this table; a direct DELETE runs at depth 1.
+-- Forward-only in production (ADR 0038, ADR 0070);
 -- the down migration drops the table.
 CREATE TABLE public.source_content_revision_document_digests (
     owner_id uuid NOT NULL,
@@ -28,3 +31,17 @@ CREATE TABLE public.source_content_revision_document_digests (
 
 CREATE INDEX source_content_revision_document_digests_owner_digest_idx
     ON public.source_content_revision_document_digests (owner_id, document_digest);
+
+CREATE FUNCTION public.reject_source_content_revision_document_digest_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF TG_OP = 'DELETE' AND pg_trigger_depth() > 1 THEN
+  RETURN OLD;
+ END IF;
+ RAISE EXCEPTION 'source content revision document digests are insert-only';
+END;
+$$;
+
+CREATE TRIGGER source_content_revision_document_digests_insert_only BEFORE UPDATE OR DELETE ON public.source_content_revision_document_digests
+    FOR EACH ROW EXECUTE FUNCTION public.reject_source_content_revision_document_digest_change();

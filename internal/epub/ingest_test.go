@@ -164,7 +164,7 @@ func TestImportForAcquisitionFillsTheDocumentDigestOnAMatchedRevision(t *testing
 		foundHash: domain.EPUBContentDigest(content),
 	}
 	t.Run("records the digest on the matched revision", func(t *testing.T) {
-		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3"})
+		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 		require.NoError(t, err)
 		assert.Equal(t, [][3]string{{"owner-id", "revision-1", "59d481d168cca6267322f150c5f6a2a3"}}, store.fills)
 		assert.Zero(t, store.puts)
@@ -180,13 +180,13 @@ func TestImportForAcquisitionFillsTheDocumentDigestOnAMatchedRevision(t *testing
 		other := *store
 		other.existing.ContentDigest = domain.EPUBContentDigest([]byte("another revision"))
 		other.fillErr = nil
-		_, err := NewService(&other).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3"})
+		_, err := NewService(&other).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 		require.NoError(t, err)
 		assert.Empty(t, other.fills)
 	})
 	t.Run("reports a failed fill", func(t *testing.T) {
 		store.fillErr = errors.New("fill failed")
-		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3"})
+		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 		require.ErrorIs(t, err, store.fillErr)
 	})
 }
@@ -224,12 +224,13 @@ func TestImportForAcquisitionRecordsCatalogAndSlimmingProvenance(t *testing.T) {
 	store := &memoryStore{}
 	removed := []RemovedResource{{ID: "cover", Href: "images/cover.jpg", MediaType: "image/jpeg", Size: 42}}
 	result, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{
-		Content:         fixture(t),
-		CatalogDigest:   "sha256:catalog",
-		DocumentDigest:  "59d481d168cca6267322f150c5f6a2a3",
-		CatalogSize:     900,
-		SlimmingVersion: RetainedSlimmingVersion,
-		Removed:         removed,
+		Content:              fixture(t),
+		CatalogDigest:        "sha256:catalog",
+		DocumentDigest:       "59d481d168cca6267322f150c5f6a2a3",
+		DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
+		CatalogSize:          900,
+		SlimmingVersion:      RetainedSlimmingVersion,
+		Removed:              removed,
 	})
 	require.NoError(t, err)
 	var details struct {
