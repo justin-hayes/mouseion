@@ -17,7 +17,7 @@ func tokenAt(surface string, startRune, endRune uint64) analyzer.Token {
 // anchoredSpan reports the sentence text targetSpan selects, or ok=false.
 func anchoredSpan(t *testing.T, sentence, target string, tokens []analyzer.Token, sentenceStartOffset uint64) (string, int, int, bool) {
 	t.Helper()
-	start, end, ok := targetSpan(sentence, target, tokens, sentenceStartOffset)
+	start, end, ok := targetSpan(sentence, target, tokens, sentenceStartOffset, nil)
 	if !ok {
 		return "", 0, 0, false
 	}
@@ -166,7 +166,8 @@ func TestTargetSpanDoesNotAnchorInsideHyphenatedOrApostrophizedWord(t *testing.T
 }
 
 // TestTargetSpanRejectsUnverifiableTokenSpans pins the acceptance check: a
-// multiword-token part carrying a whole contraction's span, a stale offset and
+// multiword-token part carrying a whole contraction's span with no Multiword
+// data to anchor it, a stale offset and
 // an out-of-sentence offset are each rejected rather than mis-anchored.
 func TestTargetSpanRejectsUnverifiableTokenSpans(t *testing.T) {
 	for _, test := range []struct {
@@ -196,11 +197,11 @@ func TestTargetSpanRejectsUnverifiableTokenSpans(t *testing.T) {
 // TestTargetSpanWithoutTokensKeepsWordBoundedResult pins that a sentence with
 // no persisted tokens keeps today's result rather than inventing an anchor.
 func TestTargetSpanWithoutTokensKeepsWordBoundedResult(t *testing.T) {
-	_, _, ok := targetSpan("Je vois l'homme qui marche.", "homme", nil, 0)
+	_, _, ok := targetSpan("Je vois l'homme qui marche.", "homme", nil, 0, nil)
 	assert.False(t, ok)
-	_, _, ok = targetSpan("Je vois l'homme qui marche.", "", []analyzer.Token{tokenAt("homme", 10, 15)}, 0)
+	_, _, ok = targetSpan("Je vois l'homme qui marche.", "", []analyzer.Token{tokenAt("homme", 10, 15)}, 0, nil)
 	assert.False(t, ok, "an empty target never anchors")
-	start, end, ok := targetSpan("Das Haus steht dort.", "Haus", nil, 0)
+	start, end, ok := targetSpan("Das Haus steht dort.", "Haus", nil, 0, nil)
 	require.True(t, ok)
 	assert.Equal(t, "Haus", "Das Haus steht dort."[start:end])
 }
@@ -246,4 +247,42 @@ func TestTargetSpanHonorsSentenceStartOffset(t *testing.T) {
 	assert.Equal(t, "homme", span)
 	assert.Equal(t, 10, start)
 	assert.Equal(t, 15, end)
+}
+
+// TestTargetSpanAnchorsAWordInsideAMultiwordTokenToItsWrittenForm pins that a
+// target that is a word of a Multiword token anchors to the written token's
+// span, while a word with no Multiword data, or a stale written form, does not.
+func TestTargetSpanAnchorsAWordInsideAMultiwordTokenToItsWrittenForm(t *testing.T) {
+	const sentence = "Mario non vuole dirglielo domani mattina presto."
+	whole := analyzer.SourceLocation{StartOffset: 16, EndOffset: 25}
+	word := func(surface string) analyzer.Token { return analyzer.Token{Surface: surface, Location: whole} }
+	tokens := []analyzer.Token{
+		tokenAt("Mario", 0, 5), tokenAt("non", 6, 9), tokenAt("vuole", 10, 15),
+		word("dire"), word("gli"), word("lo"),
+		tokenAt("domani", 26, 32), tokenAt("mattina", 33, 40), tokenAt("presto", 41, 47), tokenAt(".", 47, 48),
+	}
+	multiwords := []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: whole}}
+
+	for _, target := range []string{"dire", "gli", "lo"} {
+		start, end, ok := targetSpan(sentence, target, tokens, 0, multiwords)
+		require.True(t, ok, target)
+		assert.Equal(t, "dirglielo", sentence[start:end], target)
+	}
+
+	start, end, ok := targetSpan(sentence, "domani", tokens, 0, multiwords)
+	require.True(t, ok)
+	assert.Equal(t, "domani", sentence[start:end], "a target outside a Multiword token anchors as before")
+
+	_, _, ok = targetSpan(sentence, "dire", tokens, 0, nil)
+	assert.False(t, ok, "without Multiword data the shared span is still rejected")
+	_, _, ok = targetSpan(sentence, "dire", tokens, 0, []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirgliela", Location: whole}})
+	assert.False(t, ok, "a written form the sentence text does not carry is rejected")
+	_, _, ok = targetSpan(sentence, "dire", tokens, 0, []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: analyzer.SourceLocation{StartOffset: 90, EndOffset: 99}}})
+	assert.False(t, ok, "an out-of-sentence written span is rejected")
+
+	quality := ScoreSentenceQuality("it", sentence, "dire", 10, tokens, 0, multiwords)
+	assert.True(t, quality.Accepted, quality.Reasons)
+	assert.Equal(t, "dirglielo", WrittenFormOf(multiwords, 3))
+	assert.Empty(t, WrittenFormOf(multiwords, 6))
+	assert.Empty(t, WrittenFormOf(multiwords, -1))
 }
