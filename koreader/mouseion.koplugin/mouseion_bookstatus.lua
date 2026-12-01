@@ -114,6 +114,21 @@ local function sidecarDocument(settings, file)
     }
 end
 
+--- The status event for one book's settings file (a sidecar), or nil when the
+--- file is missing, unreadable, not a book with a digest, or holds no status
+--- Mouseion takes. Never raises.
+function BookStatus.sidecarEvent(file, observed_at)
+    local read_ok, settings = pcall(Sidecar.read, file)
+    if not read_ok or type(settings) ~= "table" then
+        return nil
+    end
+    local digest = settings.partial_md5_checksum
+    if type(digest) ~= "string" or digest == "" then
+        return nil
+    end
+    return BookStatus.event(sidecarDocument(settings, file), settings.summary, observed_at)
+end
+
 --- The status events for every EPUB in KOReader's reading history whose summary
 --- the snapshot (digest -> state) does not hold, or nil when the history cannot
 --- be read. The file browser writes a status without opening the book, so the
@@ -129,15 +144,11 @@ function BookStatus.sweep(snapshot, observed_at, skip_digest)
     end
     local events, seen = {}, {}
     for _, file in ipairs(files) do
-        local read_ok, settings = pcall(Sidecar.read, file)
-        if read_ok and type(settings) == "table" then
-            local digest = settings.partial_md5_checksum
-            if type(digest) == "string" and digest ~= "" and digest ~= skip_digest and not seen[digest] then
-                seen[digest] = true
-                local event = BookStatus.event(sidecarDocument(settings, file), settings.summary, observed_at)
-                if event and BookStatus.changed(snapshot or {}, event) then
-                    table.insert(events, event)
-                end
+        local event = BookStatus.sidecarEvent(file, observed_at)
+        if event and event.digest ~= skip_digest and not seen[event.digest] then
+            seen[event.digest] = true
+            if BookStatus.changed(snapshot or {}, event) then
+                table.insert(events, event)
             end
         end
     end
