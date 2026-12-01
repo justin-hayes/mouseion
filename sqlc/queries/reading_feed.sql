@@ -66,12 +66,12 @@ SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
 -- Every Book in Reading with a current Library file that is To Read, a Current
 -- reading in any language, or Read (with reading history), newest join first.
 -- A Book joins the feed when the later of its membership activation (its
--- creation when it was never activated) and its current file's receipt
--- happened. Classical Books (those with a reading unit) and Books with no
+-- creation when it was never activated) and its current file's becoming
+-- current (its receipt, for a file without that time) happened. Classical Books (those with a reading unit) and Books with no
 -- disposition are left out.
 SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
        COALESCE(b.language_tag, '')::text AS language_tag,
-       GREATEST(COALESCE(m.activated_at, m.created_at), lf.received_at)::timestamptz AS joined_at,
+       GREATEST(COALESCE(m.activated_at, m.created_at), COALESCE(lf.became_current_at, lf.received_at))::timestamptz AS joined_at,
        lf.size_bytes,
        (COALESCE(bcs.state, 'none') = 'available')::bool AS has_cover
   FROM books b

@@ -51,15 +51,15 @@ RETURNING sha256;
 -- name: InsertCurrentLibraryFile :exec
 -- Records an imported file as the Book's current Library file when a newer
 -- push replaced its pending row during the import.
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, calibre_library_id, content_revision_id)
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, calibre_library_id, content_revision_id)
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
-        sqlc.arg('received_at'), sqlc.arg('calibre_library'), sqlc.arg('revision'));
+        sqlc.arg('received_at'), now(), sqlc.arg('calibre_library'), sqlc.arg('revision'));
 
 -- name: PromoteLibraryFile :execrows
 -- Makes the Book's pending Library file current, recording the content revision
--- imported from it. A file already current, or replaced, matches nothing.
+-- imported from it and when it became current. A file already current, or replaced, matches nothing.
 UPDATE library_files
-   SET state = 'current', content_revision_id = sqlc.arg('revision')
+   SET state = 'current', content_revision_id = sqlc.arg('revision'), became_current_at = now()
  WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND id = sqlc.arg('id') AND state = 'pending';
 
 -- name: UpsertBookPushProvenance :exec

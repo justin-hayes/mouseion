@@ -892,6 +892,7 @@ type LibraryFile struct {
 	ReceivedAt        time.Time
 	CalibreLibraryID  string
 	ContentRevisionID pgtype.UUID
+	BecameCurrentAt   pgtype.Timestamptz
 }
 
 type Lookup struct {

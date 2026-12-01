@@ -1,0 +1,11 @@
+-- A Book joins the Reading feed when its Library file becomes current (spec
+-- #3023, ticket #3025), not when the push arrives. became_current_at is when
+-- the file was promoted from pending to current, or inserted directly as
+-- current when a newer push replaced its pending row during the import (the
+-- original received_at is kept). The feed's join time reads it in place of
+-- received_at.
+--
+-- Additive and forward-only (ADR 0038, ADR 0070); no backfill: a row without
+-- it falls back to received_at when read. The down migration is a development
+-- convenience, not a supported production rollback.
+ALTER TABLE public.library_files ADD COLUMN became_current_at timestamp with time zone;
