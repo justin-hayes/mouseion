@@ -141,20 +141,23 @@ func TestEPUBAcquisitionWorkerSkipsAMissingBook(t *testing.T) {
 	assert.Zero(t, failures, "a missing Book records no failure")
 }
 
-func TestEPUBAcquisitionWorkerSkipsTheCurrentBook(t *testing.T) {
+func TestEPUBAcquisitionWorkerPreparesTheCurrentBook(t *testing.T) {
 	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 	// StartCurrentReading needs a completed analysis, which nothing has produced
-	// yet. The worker only reads the current Book's identity, so a directly
-	// seeded current reading is enough to prove the skip.
+	// yet. A directly seeded current reading is enough to prove the Book is
+	// prepared like any other To Read Book.
 	_, err := h.pool.Exec(context.Background(),
 		`INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, 'de')`, h.owner.ID, h.bookID)
 	require.NoError(t, err)
 
-	require.NoError(t, h.work(t, h.worker(untouchedLibraryFiles{t}), h.bookID))
+	err = h.work(t, h.worker(h.store), h.bookID)
 
+	require.ErrorIs(t, err, ErrNoLibraryFile)
+	detail := h.detail(t, h.bookID)
+	require.NotNil(t, detail.EPUBAcquisition, "the Current reading records its preparation failure")
+	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, detail.EPUBAcquisition.Code)
 	assert.Zero(t, h.analysis.calls)
-	assert.Nil(t, h.detail(t, h.bookID).EPUBAcquisition, "a current Book records no failure")
 }
 
 func TestEPUBAcquisitionWorkerSkipsABookThatIsNoLongerToRead(t *testing.T) {

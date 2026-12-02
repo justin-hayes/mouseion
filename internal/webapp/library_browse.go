@@ -144,9 +144,6 @@ func myBookEvidenceRecovery(book domain.MyBook) string {
 		// and stays the Current reading.
 		return epubAcquisitionRetryLabel
 	}
-	if book.IsCurrentReading {
-		return ""
-	}
 	action := myBookActionableRecovery(book)
 	if action == "" {
 		return ""

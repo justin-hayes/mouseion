@@ -49,9 +49,6 @@ const (
 	AnalysisUpdateNone AnalysisUpdateOffer = "none"
 	// AnalysisUpdateAvailable offers the learner-confirmed update.
 	AnalysisUpdateAvailable AnalysisUpdateOffer = "available"
-	// AnalysisUpdateEndReadingFirst names the update for the Current reading's
-	// Book, whose frozen evidence cannot be refreshed until the Reading ends.
-	AnalysisUpdateEndReadingFirst AnalysisUpdateOffer = "end-reading-first"
 )
 
 // analysisUpdateOffer offers an update only for a To Read Book whose
@@ -63,9 +60,6 @@ const (
 func analysisUpdateOffer(content ContentSignal, signals AnalysisSignals, disposition BookDisposition) AnalysisUpdateOffer {
 	if !signals.PipelineOutdated || !content.IsCurrentContent() || signals.Published != PublishedCurrent || signals.LatestRun != RunCompleted {
 		return AnalysisUpdateNone
-	}
-	if signals.CurrentReading {
-		return AnalysisUpdateEndReadingFirst
 	}
 	if disposition != BookDispositionToRead {
 		return AnalysisUpdateNone

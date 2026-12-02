@@ -486,10 +486,9 @@ func (h *Handler) readingIntentModule() (*readingintent.Module, error) {
 		return nil, err
 	}
 	return readingintent.New(readingintent.Config{
-		Books:           h.services.Store.MyBooks,
-		CurrentReadings: h.services.Store.Reading,
-		Dispositions:    h.services.Store.MyBooks,
-		Preparation:     preparation,
+		Books:        h.services.Store.MyBooks,
+		Dispositions: h.services.Store.MyBooks,
+		Preparation:  preparation,
 	})
 }
 

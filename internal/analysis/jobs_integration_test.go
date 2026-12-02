@@ -92,7 +92,7 @@ func publishCurrentAnalysis(t *testing.T, ctx context.Context, store *persistenc
 	require.NoError(t, err)
 }
 
-func TestSubmitToReadBookAnalysisRejectsCurrentBookBeforeOperationalWrites(t *testing.T) {
+func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
@@ -114,8 +114,9 @@ func TestSubmitToReadBookAnalysisRejectsCurrentBookBeforeOperationalWrites(t *te
 	require.NoError(t, err)
 	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
 	require.NoError(t, err)
-	_, err = service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
-	require.ErrorIs(t, err, ErrCurrentBook)
+	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	require.NoError(t, err, "the Current reading may refresh its analysis")
+	assert.Equal(t, accepted, handle, "the refresh reuses the already accepted queued job")
 
 	current, err := store.GetCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)
@@ -124,9 +125,9 @@ func TestSubmitToReadBookAnalysisRejectsCurrentBookBeforeOperationalWrites(t *te
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, owner.ID).Scan(&runCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM processing_history WHERE owner_id=$1 AND operation='analysis'`, owner.ID).Scan(&historyCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobCount))
-	assert.Equal(t, 2, runCount, "rejected refresh created no analysis run")
-	assert.Zero(t, historyCount, "rejected refresh wrote no operational history")
-	assert.Equal(t, 1, jobCount, "the previously accepted job remains independent")
+	assert.Equal(t, 2, runCount, "the refresh reuses the accepted run")
+	assert.Zero(t, historyCount, "the refresh writes no operational history")
+	assert.Equal(t, 1, jobCount, "the refresh keeps the one accepted job")
 	var acceptedState string
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, accepted.RunID).Scan(&acceptedState))
 	assert.Equal(t, "queued", acceptedState, "the accepted job remains queued")
@@ -155,22 +156,22 @@ func TestSubmitToReadBookAnalysisRejectsCurrentBookBeforeOperationalWrites(t *te
 	_, err = transition.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, owner.ID, book.ID)
 	require.NoError(t, err)
 	require.NoError(t, transition.Commit(ctx))
-	require.ErrorIs(t, <-racedSubmission, ErrCurrentBook, "submission must observe the current state after acquiring the shared Book lock")
+	require.NoError(t, <-racedSubmission, "submission observes the Book is still To Read after acquiring the shared Book lock")
 	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, owner.ID).Scan(&runCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM processing_history WHERE owner_id=$1 AND operation='analysis'`, owner.ID).Scan(&historyCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobCount))
-	assert.Equal(t, 2, runCount, "racing refresh created no analysis run")
-	assert.Zero(t, historyCount, "racing refresh wrote no operational history")
-	assert.Equal(t, 1, jobCount, "racing refresh did not cancel the previously accepted job")
+	assert.Equal(t, 2, runCount, "the racing refresh reuses the accepted run")
+	assert.Zero(t, historyCount, "the racing refresh writes no operational history")
+	assert.Equal(t, 1, jobCount, "the racing refresh does not cancel the accepted job")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, accepted.RunID).Scan(&acceptedState))
 	assert.Equal(t, "queued", acceptedState, "the accepted job remains queued after the race")
 
-	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
-	require.NoError(t, err, "non-current To Read recovery remains permitted")
-	assert.Equal(t, accepted, handle, "permitted recovery reuses the already accepted queued job")
+	handle, err = service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	require.NoError(t, err, "To Read recovery remains permitted")
+	assert.Equal(t, accepted, handle, "recovery reuses the already accepted queued job")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobCount))
-	assert.Equal(t, 1, jobCount, "permitted recovery enqueued a job")
+	assert.Equal(t, 1, jobCount, "recovery enqueued no job")
 }
 
 func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) {

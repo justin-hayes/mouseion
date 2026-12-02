@@ -726,7 +726,6 @@ func TestClassicalAddPreparationForClassifiesReadingIntentOutcomes(t *testing.T)
 	}{
 		{name: "queued", outcome: readingintent.Outcome{Kind: readingintent.OutcomeJobQueued}, want: classicalAddPreparation{Queued: 1}},
 		{name: "already current", outcome: readingintent.Outcome{Kind: readingintent.OutcomeAlreadyCurrent}, want: classicalAddPreparation{AlreadyPrepared: 1}},
-		{name: "current book", outcome: readingintent.Outcome{Kind: readingintent.OutcomeCurrentBookRefused}, want: classicalAddPreparation{AlreadyPrepared: 1}},
 		{name: "withdrawn", outcome: readingintent.Outcome{Kind: readingintent.OutcomeWithdrawnDefinition}, want: classicalAddPreparation{CouldNotStart: 1, Refusal: classicalWithdrawnRefusal}},
 		{name: "source refused", outcome: readingintent.Outcome{Kind: readingintent.OutcomeSourceRefused}, want: classicalAddPreparation{CouldNotStart: 1, Refusal: classicalSourceMismatchRefusal}},
 		{name: "could not start", outcome: readingintent.Outcome{Kind: readingintent.OutcomeCouldNotStart}, want: classicalAddPreparation{CouldNotStart: 1}},
@@ -747,7 +746,7 @@ func TestPrepareAddedClassicalBooksHandlesEmptyUnavailableAndFailedReads(t *test
 	assert.Equal(t, 1, unavailable.CouldNotStart, "a handler without reading-intent collaborators reports the recovery sentence")
 
 	module, err := readingintent.New(readingintent.Config{
-		Books: failingAddBooks{}, CurrentReadings: inactiveAddCurrentReadings{},
+		Books:        failingAddBooks{},
 		Dispositions: addDispositions{}, Preparation: noopPreparation{},
 	})
 	require.NoError(t, err)
@@ -755,7 +754,7 @@ func TestPrepareAddedClassicalBooksHandlesEmptyUnavailableAndFailedReads(t *test
 	assert.Equal(t, 1, failedRead.CouldNotStart, "a Book that cannot be read never blocks the Add")
 
 	withdrawnModule, err := readingintent.New(readingintent.Config{
-		Books: withdrawnAddBooks{}, CurrentReadings: inactiveAddCurrentReadings{},
+		Books:        withdrawnAddBooks{},
 		Dispositions: addDispositions{}, Preparation: refusedPreparation{refusal: readingintent.RefusalWithdrawnDefinition},
 	})
 	require.NoError(t, err)
@@ -778,12 +777,6 @@ func (withdrawnAddBooks) GetBookDetail(context.Context, string, string) (domain.
 		ReadingUnit: &domain.BookReadingUnit{ReadingUnitKey: "unit-1"},
 		Disposition: domain.BookDispositionToRead,
 	}, nil
-}
-
-type inactiveAddCurrentReadings struct{}
-
-func (inactiveAddCurrentReadings) GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error) {
-	return domain.CurrentReading{}, nil
 }
 
 type addDispositions struct{}
