@@ -4,63 +4,70 @@
 
 -- name: ListBookReadSpanPieces :many
 -- The placed pieces of the Book's linked Read spans in its current analysis,
--- one row per piece, with the span's Device, start and duration. A span in
--- another analysis run has no placed piece here, so its text counts for
--- nothing; an unplaced span has none either.
+-- one row per piece, with the span's Device, start and duration. A span is
+-- listed even when it has no placed piece here, with no piece columns: it
+-- still counts for "newly shows", because the Encounter rule treats a counting
+-- span with nothing placed as the previous span (internal/domain/encounter.go).
+-- A span placed against another analysis run has no placed piece here either.
 SELECT s.id::text AS span_id,
        s.document_digest::text AS document_digest,
        s.device_id::text AS device_id,
        s.started_at,
        s.duration_seconds::bigint AS duration_seconds,
-       p.unit_id::text AS unit_id,
-       p.span_start::bigint AS span_start,
-       p.span_end::bigint AS span_end
+       (p.id IS NOT NULL)::boolean AS placed,
+       COALESCE(p.unit_id, '')::text AS unit_id,
+       COALESCE(p.span_start, 0)::bigint AS span_start,
+       COALESCE(p.span_end, 0)::bigint AS span_end
   FROM read_spans s
   JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
   JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
-  JOIN read_span_placements p ON p.read_span_id = s.id
- WHERE s.owner_id = sqlc.arg('owner')::uuid
-   AND k.book_id = sqlc.arg('book')::uuid
+  LEFT JOIN read_span_placements p ON p.read_span_id = s.id
    AND p.reason IS NULL
    AND p.analysis_run_id = cai.analysis_run_id
    AND p.corpus_id = cai.corpus_id
+ WHERE s.owner_id = sqlc.arg('owner')::uuid
+   AND k.book_id = sqlc.arg('book')::uuid
  ORDER BY s.started_at, s.id, p.unit_id, p.span_start;
 
 -- name: ListReadSpanEncounterPiecesForBooks :many
 -- The placed pieces of every Read span of the asked-for Books, one row per
--- piece, with the span's Device, start and duration. A span in another analysis
--- run has no placed piece here, so its text counts for nothing; an unplaced
--- span has none either. Ordered so a span's pieces stay together and spans are
--- in start order, as the derivation requires.
+-- piece, with the span's Device, start and duration. A span is listed even when
+-- it has no placed piece here, with no piece columns: it still counts for
+-- "newly shows", because the Encounter rule treats a counting span with nothing
+-- placed as the previous span (internal/domain/encounter.go). A span placed
+-- against another analysis run has no placed piece here either. Ordered so a
+-- span's pieces stay together and spans are in start order, as the derivation
+-- requires.
 SELECT k.book_id::text AS book_id,
        s.id::text AS span_id,
        s.document_digest::text AS document_digest,
        s.device_id::text AS device_id,
        s.started_at,
        s.duration_seconds::bigint AS duration_seconds,
-       p.unit_id::text AS unit_id,
-       p.span_start::bigint AS span_start,
-       p.span_end::bigint AS span_end
+       (p.id IS NOT NULL)::boolean AS placed,
+       COALESCE(p.unit_id, '')::text AS unit_id,
+       COALESCE(p.span_start, 0)::bigint AS span_start,
+       COALESCE(p.span_end, 0)::bigint AS span_end
   FROM read_spans s
   JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
   JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
-  JOIN read_span_placements p ON p.read_span_id = s.id
- WHERE s.owner_id = sqlc.arg('owner')::uuid
-   AND k.book_id = ANY(sqlc.arg('books')::uuid[])
+  LEFT JOIN read_span_placements p ON p.read_span_id = s.id
    AND p.reason IS NULL
    AND p.analysis_run_id = cai.analysis_run_id
    AND p.corpus_id = cai.corpus_id
+ WHERE s.owner_id = sqlc.arg('owner')::uuid
+   AND k.book_id = ANY(sqlc.arg('books')::uuid[])
  ORDER BY k.book_id, s.started_at, s.id, p.unit_id, p.span_start;
 
--- name: ListReadSpanEncounterOccurrencesForLemmas :many
+-- name: ListReadSpanEncounterOccurrences :many
 -- The occurrences of the Books' current analyses that start inside one of the
 -- placed pieces of their Read spans and whose analyzer or corrected lemma is one
--- of the asked-for lemmas, with the analyzer's facts and any learner decision.
--- A token is listed once however many pieces cover it. The lemma filter is a
--- prefilter only: the Go reader applies the effective identity, the same way the
--- word list does. The correction applies to the first word of a shared span only
--- (ADR 0150), and a person entity is not vocabulary evidence unless corrected
--- (ADR 0148).
+-- of the asked-for lemmas, or whose written form matches the asked-for form,
+-- with the analyzer's facts and any learner decision. A token is listed once
+-- however many pieces cover it. The term filter is a prefilter only: the Go
+-- reader applies the effective identity, the same way the word list does. The
+-- correction applies to the first word of a shared span only (ADR 0150), and a
+-- person entity is not vocabulary evidence unless corrected (ADR 0148).
 SELECT k.book_id::text AS book_id,
        cs.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
@@ -101,8 +108,29 @@ SELECT k.book_id::text AS book_id,
    AND p.analysis_run_id = cai.analysis_run_id
    AND p.corpus_id = cai.corpus_id
    AND t.language = ANY(sqlc.arg('languages')::text[])
-   AND (btrim(t.canonical_lemma) = ANY(sqlc.arg('lemmas')::text[])
-     OR btrim(c.canonical_lemma) = ANY(sqlc.arg('lemmas')::text[]))
+   AND (
+     (sqlc.arg('form')::text = ''
+       AND (btrim(t.canonical_lemma) = ANY(sqlc.arg('lemmas')::text[])
+         OR btrim(c.canonical_lemma) = ANY(sqlc.arg('lemmas')::text[])))
+     OR (sqlc.arg('form')::text <> '' AND (
+       -- The same written-form rule the Concordance candidates use: a word
+       -- inside a Multiword token is not written on its own, and the token's
+       -- first word shares the written form.
+       (NOT sqlc.arg('form_on_key')::boolean
+         AND NOT EXISTS (SELECT 1 FROM corpus_multiword_tokens w
+           WHERE w.owner_id = t.owner_id AND w.analysis_run_id = t.analysis_run_id
+             AND w.corpus_id = t.corpus_id AND w.sentence_ordinal = t.sentence_ordinal
+             AND t.token_ordinal BETWEEN w.first_word_ordinal AND w.last_word_ordinal)
+         AND translate(lower(t.surface), 'ς', 'σ') = sqlc.arg('form')::text)
+       OR (sqlc.arg('form_on_key')::boolean AND t.search_key = sqlc.arg('form')::text)
+       OR (NOT sqlc.arg('form_on_key')::boolean AND EXISTS (
+         SELECT 1 FROM corpus_multiword_tokens m
+          WHERE m.owner_id = t.owner_id AND m.analysis_run_id = t.analysis_run_id
+            AND m.corpus_id = t.corpus_id AND m.sentence_ordinal = t.sentence_ordinal
+            AND t.token_ordinal = m.first_word_ordinal
+            AND translate(lower(m.written_form), 'ς', 'σ') = sqlc.arg('form')::text))
+     ))
+   )
  GROUP BY k.book_id, cs.unit_id, t.start_offset, t.end_offset, t.language, t.canonical_lemma, t.upos,
           t.dependency, t.lexical_discriminator, t.headword, c.canonical_lemma, c.excluded,
           t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal;

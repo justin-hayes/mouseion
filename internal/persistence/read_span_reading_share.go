@@ -44,7 +44,9 @@ func bookReadingShare(ctx context.Context, db sqlcgen.DBTX, owner, bookID string
 	anyCounting := false
 	minimum := int64(domain.MinEncounterSpanDuration / time.Second)
 	for _, piece := range pieces {
-		if piece.DurationSeconds < minimum {
+		// A span with no placed piece here still lists its duration, but it
+		// covers no text: only a placed piece counts.
+		if !piece.Placed || piece.DurationSeconds < minimum {
 			continue
 		}
 		anyCounting = true

@@ -224,11 +224,11 @@ func (s *Store) readByYouMatches(ctx context.Context, owner, language string, oc
 	return met
 }
 
-// attachConcordanceEncounters sets the seeded Encounter summary and last-met
-// markers on a lemma result, as the Postgres reader does. A form or construction
-// result shows none.
+// attachConcordanceEncounters sets the seeded last-met markers on every
+// occurrence, and the seeded summary on a lemma result, as the Postgres reader
+// does. A form or construction result shows no summary.
 func (s *Store) attachConcordanceEncounters(ctx context.Context, owner, language string, result *domain.ConcordanceResult) {
-	if result.Match != domain.ConcordanceMatchLemma || len(result.Occurrences) == 0 {
+	if len(result.Occurrences) == 0 {
 		return
 	}
 	stats, err := s.IdentityEncounters(ctx, owner, fixtureConcordanceIdentities(language, result.Occurrences))
@@ -244,6 +244,9 @@ func (s *Store) attachConcordanceEncounters(ctx context.Context, owner, language
 			continue
 		}
 		markSeededOccurrenceMet(occurrence, stat)
+		if result.Match != domain.ConcordanceMatchLemma {
+			continue
+		}
 		if _, added := seen[identity]; added || stat.Count == 0 {
 			continue
 		}

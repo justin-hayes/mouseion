@@ -49,13 +49,11 @@ func TestVocabularyBrowseMarksTheBooksEncounters(t *testing.T) {
 
 	page, err := store.ListVocabularyBrowsePage(t.Context(), OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: BookID, Page: 1})
 	require.NoError(t, err)
+	met := make(map[string]int64, len(page.Rows))
 	for _, row := range page.Rows {
-		if row.CanonicalLemma == "lesen" {
-			assert.Equal(t, int64(3), row.EncounterCount)
-			continue
-		}
-		assert.Zero(t, row.EncounterCount, "a word the reading did not give shows nothing")
+		met[row.CanonicalLemma] = row.EncounterCount
 	}
+	require.Equal(t, map[string]int64{"gehen": 0, "haus": 0, "lesen": 3}, met, "only the word the reading gave shows a count")
 }
 
 func TestIdentityEncountersAggregatesSeededReadingAcrossBooks(t *testing.T) {

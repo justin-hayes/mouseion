@@ -54,7 +54,7 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 								}
 							</ul>
 						}
-						<p class="concordance-results-summary">{ concordanceResultsSummary(result) }</p>
+						<p class="concordance-results-summary">{ concordanceResultsSummary(lookup, result) }</p>
 						if concordanceConstruction(lookup) {
 							@concordanceParallelsNav(lookup, result, origin)
 							@concordanceUnsearchedBooksLine(result.UnsearchedBooks)
@@ -693,10 +693,14 @@ func concordancePartOfSpeechName(upos string) string {
 
 // concordanceEncounterLine is one matched identity's reading history: the term
 // and part of speech, how many Encounters across how many Books, when it was
-// first and last met, and how many Lookups resolved to it. The age and date use
-// the Reading position's wording.
+// first and last met, and how many Lookups resolved to it. The term shows the
+// citation headword when there is one, as the other learner-facing views do.
+// The age and date use the Reading position's wording.
 func concordanceEncounterLine(language string, summary domain.ConcordanceEncounterSummary, now time.Time) string {
-	term := lemmadisplay.Format(language, summary.Identity.CanonicalLemma, summary.Identity.UPOS)
+	term := summary.Identity.Headword
+	if term == "" {
+		term = lemmadisplay.Format(language, summary.Identity.CanonicalLemma, summary.Identity.UPOS)
+	}
 	if summary.Identity.UPOS != "" {
 		term += " · " + concordancePartOfSpeechName(summary.Identity.UPOS)
 	}
@@ -713,12 +717,18 @@ func concordanceBookCountText(count int) string {
 	return fmt.Sprintf("%d Books", count)
 }
 
-func concordanceResultsSummary(result domain.ConcordanceResult) string {
+func concordanceResultsSummary(lookup domain.ConcordanceLookup, result domain.ConcordanceResult) string {
 	page := max(result.Page, 1)
-	if len(result.Occurrences) == 0 {
-		return "No results on page " + fmt.Sprintf("%d", page) + "."
+	// Name the applied filter so a checkbox the learner has toggled but not
+	// submitted cannot look applied.
+	scope := ""
+	if lookup.ReadByYou {
+		scope = "; read by you only"
 	}
-	summary := concordanceResultRange(result) + " on page " + fmt.Sprintf("%d", page)
+	if len(result.Occurrences) == 0 {
+		return "No results on page " + fmt.Sprintf("%d", page) + scope + "."
+	}
+	summary := concordanceResultRange(result) + " on page " + fmt.Sprintf("%d", page) + scope
 	if result.Continued {
 		summary += "; continues " + result.Occurrences[0].BookTitle + " from the previous page"
 	}

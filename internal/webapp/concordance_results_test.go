@@ -19,6 +19,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestConcordanceEncounterLineShowsTheCitationHeadword(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 2, 12, 0, 0, 0, time.UTC)
+	summary := domain.ConcordanceEncounterSummary{
+		Identity: domain.LookupIdentity{
+			Language: "grc", CanonicalLemma: "δεω", UPOS: "VERB", Headword: "δέω",
+		},
+		Count: 2, BookCount: 1, First: now.Add(-48 * time.Hour), Last: now.Add(-2 * time.Hour),
+	}
+	line := concordanceEncounterLine("grc", summary, now)
+	require.Contains(t, line, "δέω · verb")
+	require.NotContains(t, line, "δεω", "the stored canonical key is not the learner-facing term")
+}
+
 func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	t.Parallel()
 	sentence := `Vor 🐈 Haus.`
@@ -86,9 +100,13 @@ func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	if !strings.Contains(summary, `Results 1–3 on page 1.`) || !strings.Contains(body, `>Word form haus</h2>`) {
 		t.Fatal("results omitted the applied interpretation or result range")
 	}
-	emptySummary := concordanceResultsSummary(domain.ConcordanceResult{Page: 1})
+	emptySummary := concordanceResultsSummary(domain.ConcordanceLookup{}, domain.ConcordanceResult{Page: 1})
 	if emptySummary != `No results on page 1.` {
 		t.Fatalf("empty results summary is not concise and grammatical: %q", emptySummary)
+	}
+	filteredSummary := concordanceResultsSummary(domain.ConcordanceLookup{ReadByYou: true}, domain.ConcordanceResult{Page: 1})
+	if !strings.Contains(filteredSummary, "read by you only") {
+		t.Fatalf("filtered results summary does not name the applied scope: %q", filteredSummary)
 	}
 	for _, forbidden := range []string{`data-concordance-data=`, `<mouseion-concordance`, `concordance-keyboard.js`, `concordance.js`} {
 		if strings.Contains(body, forbidden) {
@@ -727,6 +745,14 @@ func TestConcordanceReadByYouFilterIsParsedAndCarriedByItsLinks(t *testing.T) {
 		t.Fatalf("an unknown filter value was accepted (status %d, rejected %t)", status, rejected)
 	}
 	require.Equal(t, concordanceNoticeState, message)
+
+	for _, malformed := range []string{"term=Haus&read=", "term=Haus&read=%20you", "term=Haus&read=you%20"} {
+		request := parse(malformed)
+		status, _, rejected := concordanceRequestRejection(request, request.lookup, "de")
+		require.True(t, rejected, malformed)
+		require.Equal(t, http.StatusBadRequest, status, malformed)
+		require.False(t, request.lookup.ReadByYou, malformed)
+	}
 
 	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 2, ReadByYou: true}
 	page := vocabularyConcordancePageURL(2, lookup)
