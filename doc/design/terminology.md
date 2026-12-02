@@ -113,6 +113,7 @@ remain only as compatibility redirects to Reading.
 | **Read next** | Make an eligible To Read Book the current Book in one step, with no confirmation and nothing frozen. When another Book is current, it is replaced and stays To Read. | Start reading, Switch current reading, Choose as Primary Goal |
 | **Finish** / **End** | **Finish** records a Reading completion, clears the current role and To Read, and changes no vocabulary. **End** clears the current role and keeps the Book in To Read. Neither takes a confirmation and neither chooses the next Book. | Mark reading finished, Complete Goal, finish Journey |
 | **Read again** | Return a previously read Book to To Read while retaining completion history. | Clear history, erase prior completion |
+| **Finished on &lt;Device&gt;** | The latest-completion label on a Read Book whose completion came from that Device's Finished Book status; it names the Device, or says **Finished on a Device** when the name is unavailable. It is a completion, shown with its date, and carries no claim about vocabulary. | Finished in KOReader, synced completion |
 
 Reading's document order is not a learner-authored order or recommendation.
 Never use coverage as a warning, readiness judgment, or literary evaluation.

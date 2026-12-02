@@ -57,6 +57,33 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedDeviceCompletion(t *testing.T) {
+	t.Run("seeds a Device completion for a To Read Book", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DEVICE_COMPLETION", "1")
+		store := fixtures.NewStore()
+
+		seedDeviceCompletion(store)
+
+		book, err := store.GetBookDetail(context.Background(), fixtures.OwnerID, fixtures.LemmaFlagBookID)
+		require.NoError(t, err)
+		require.Equal(t, 1, book.CompletionCount)
+		assert.Equal(t, domain.ReadingCompletionDevice, book.LatestCompletionSource)
+		assert.Equal(t, "Palma", book.LatestCompletionDeviceName)
+		assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket())
+	})
+
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DEVICE_COMPLETION", "")
+		store := fixtures.NewStore()
+
+		seedDeviceCompletion(store)
+
+		book, err := store.GetBookDetail(context.Background(), fixtures.OwnerID, fixtures.LemmaFlagBookID)
+		require.NoError(t, err)
+		assert.Zero(t, book.CompletionCount)
+	})
+}
+
 func TestSeedBookReadSpans(t *testing.T) {
 	store := fixtures.NewStore()
 

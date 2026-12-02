@@ -27,6 +27,12 @@ type Querier interface {
 	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error)
+	// Whether the Book has a Reading completion on or after a status date, the
+	// condition a backfill Finished report defers to. completed_at is a timestamptz
+	// and the status date is a calendar date with no zone, so the comparison is by
+	// UTC calendar day: a backfill completion is dated noon UTC on its status date,
+	// so any completion falling on that day in UTC is on or after it.
+	BookHasCompletionOnOrAfterDate(ctx context.Context, arg BookHasCompletionOnOrAfterDateParams) (bool, error)
 	// Whether the Book has acquired text: a source with an extracted snapshot.
 	BookHasSourceText(ctx context.Context, arg BookHasSourceTextParams) (bool, error)
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
@@ -86,6 +92,9 @@ type Querier interface {
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
 	CorpusOwned(ctx context.Context, arg CorpusOwnedParams) (bool, error)
+	// How many completions the Book has, so a withdrawal returns the Book to To
+	// Read only when none remain.
+	CountBookCompletions(ctx context.Context, arg CountBookCompletionsParams) (int64, error)
 	// How many of one Book's Highlights are pending (the highlights_to_resolve
 	// view), and when the latest arrived: the revision a write queues the Book's
 	// resolution under.
@@ -150,6 +159,11 @@ type Querier interface {
 	// Deletes the Book's progress_sync and statistics reports of the digest. A
 	// report without a digest, and other digests' reports, match no row.
 	DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error)
+	// Withdraws one Device completion by its id, scoped to the owner, Book and
+	// Device that recorded it, so a manual completion, a Previously read completion
+	// or another Device's completion can never match. Zero rows means there was
+	// nothing to withdraw.
+	DeleteDeviceReadingCompletion(ctx context.Context, arg DeleteDeviceReadingCompletionParams) (int64, error)
 	DeleteEPUBAcquisitionFailure(ctx context.Context, arg DeleteEPUBAcquisitionFailureParams) error
 	// Removes one Highlight of the owner's by digest and key; none stored removes
 	// nothing.
@@ -175,6 +189,18 @@ type Querier interface {
 	// left alone.
 	DeleteUnreviewedStudyProgress(ctx context.Context, arg DeleteUnreviewedStudyProgressParams) (int64, error)
 	DeleteUserSessions(ctx context.Context, userID string) error
+	// Whether the Device's latest report for the digest before observed_at was
+	// Finished. The status date is not consulted: a status the plugin sends again,
+	// even with a new observed time or an edited sidecar date, is not a second
+	// completion.
+	DeviceReportedBookCompleteBefore(ctx context.Context, arg DeviceReportedBookCompleteBeforeParams) (bool, error)
+	// Whether the Device reported the digest as Reading or On hold after this
+	// Finished report was observed and within one day of its status date: the
+	// learner had already taken Finished back, so the late Finished report records
+	// nothing. The day bound keeps a later reread from suppressing an earlier
+	// completion. Comparing observed times rather than arrival order makes the
+	// result independent of the order reports reach the server.
+	DeviceReportedBookReadingAfter(ctx context.Context, arg DeviceReportedBookReadingAfterParams) (bool, error)
 	// The owner's Devices that sent Page visits in the window but no Read span in
 	// it: a plugin older than the one that records spans, so the Devices page asks
 	// for an update (ADR 0152). Measured by when the server received each send, so
@@ -216,6 +242,10 @@ type Querier interface {
 	GetBookDisposition(ctx context.Context, arg GetBookDispositionParams) (string, error)
 	GetBookDispositionStateForUpdate(ctx context.Context, arg GetBookDispositionStateForUpdateParams) (GetBookDispositionStateForUpdateRow, error)
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
+	// The Book the owner's linked Document digest belongs to, with the Book's
+	// language, only while it is in Reading: a persisted disposition and active My
+	// Books membership. A digest linked to a Book outside Reading matches no row.
+	GetBookInReadingForDocument(ctx context.Context, arg GetBookInReadingForDocumentParams) (GetBookInReadingForDocumentRow, error)
 	// Whether the Book's current or pending Library file is the SHA-256, and which.
 	GetBookLibraryFileStateBySHA256(ctx context.Context, arg GetBookLibraryFileStateBySHA256Params) (string, error)
 	GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error)
@@ -230,6 +260,8 @@ type Querier interface {
 	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)
+	// The report the caller just stored, by the identity a resend repeats.
+	GetBookStatusReportID(ctx context.Context, arg GetBookStatusReportIDParams) (string, error)
 	// The pinned translation file a Book's reading unit imported its passage
 	// translations from, empty when it has none. Study reads it to freeze a
 	// representative sentence's passage with the word's material (ADR 0138).
@@ -310,6 +342,13 @@ type Querier interface {
 	// registered has no push and matches no row.
 	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
+	// The most recent completion the Device recorded for the owner's Book, among
+	// those whose Finished report was observed before this Reading or On hold
+	// report: a report takes back only a completion it was observed after, so
+	// arrival order does not matter. The producing report's status date comes with
+	// it, so the caller can leave a reread alone. Ordering is the order Reading
+	// history reads the latest completion.
+	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no
@@ -418,6 +457,13 @@ type Querier interface {
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookMembership(ctx context.Context, arg InsertBookMembershipParams) error
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
+	// Book status reports (#3111, spec #3109, ADR 0153): the status KOReader keeps
+	// for a Book on a Device, keyed by Document digest. Every query is scoped to
+	// the owner.
+	// Stores one Book status report. The same owner, Device, digest, status, status
+	// date and observed time is a duplicate and stores nothing, so zero rows
+	// affected means a duplicate.
+	InsertBookStatusReport(ctx context.Context, arg InsertBookStatusReportParams) (int64, error)
 	InsertCalibreBookAlias(ctx context.Context, arg InsertCalibreBookAliasParams) error
 	// Calibre libraries and their credentials (ADR 0144, spec #2934). Every list
 	// query is scoped to the owner; the key hash never leaves the database in a list.
@@ -437,6 +483,10 @@ type Querier interface {
 	// to the owner; the key hash never leaves the database in a list.
 	// Stores a new Device. A taken username violates devices_username_key.
 	InsertDevice(ctx context.Context, arg InsertDeviceParams) (InsertDeviceRow, error)
+	// Appends the completion a Device's Finished Book status records, with the
+	// Device, digest and report that produced it. One report records at most one
+	// completion, so a retry stores nothing.
+	InsertDeviceReadingCompletion(ctx context.Context, arg InsertDeviceReadingCompletionParams) (int64, error)
 	// Links the digest to the Book. A digest already linked keeps its link.
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
 	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader
@@ -668,6 +718,14 @@ type Querier interface {
 	// The owner's stored Page visits of the digest that started on the Reading day
 	// (the day as BookReadingDaySummary names it), with the Device that sent each.
 	ListDigestDayPageVisits(ctx context.Context, arg ListDigestDayPageVisitsParams) ([]ListDigestDayPageVisitsRow, error)
+	// The owner's stored live Book status reports of the digest that the server has
+	// not applied yet, oldest first, for the reports a new Document link applies to
+	// its Book. A report applied while its digest was linked is marked, so
+	// relinking never replays it. Time order is the observed time the plugin
+	// reported, then the time the server received the report, then the stored row:
+	// the order the statuses changed, not the order they arrived. Backfill reports
+	// are applied separately, oldest status date first.
+	ListDigestLiveBookStatusReports(ctx context.Context, arg ListDigestLiveBookStatusReportsParams) ([]ListDigestLiveBookStatusReportsRow, error)
 	// All the owner's stored Page visits of the digest, with the Device that sent
 	// each, for the statistics reports a new Document link starts with.
 	ListDigestPageVisits(ctx context.Context, arg ListDigestPageVisitsParams) ([]ListDigestPageVisitsRow, error)
@@ -873,6 +931,14 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
+	// The stored backfill Finished reports for one owner's digest that the server
+	// has not applied yet, for applying when the digest links. A report applied at
+	// receipt is already marked, so it is never applied twice. Ordering is the
+	// order they are applied: oldest status date first, then the time the plugin
+	// saw the change, then the report ID. Oldest first lets a later backfill record
+	// a reread while an earlier completion blocks only a report of its own date or
+	// earlier.
+	ListUnappliedBackfillBookStatusReportsForDigest(ctx context.Context, arg ListUnappliedBackfillBookStatusReportsForDigestParams) ([]ListUnappliedBackfillBookStatusReportsForDigestRow, error)
 	// The analysed sentences of one unit of an analysis run, in order, with their
 	// offsets in the unit's text.
 	ListUnitSentenceSpans(ctx context.Context, arg ListUnitSentenceSpansParams) ([]ListUnitSentenceSpansRow, error)
@@ -947,6 +1013,9 @@ type Querier interface {
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
 	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
+	// Records that the server applied the report to the Book its digest was linked
+	// to, so a later link applies it no more. A report is applied at most once.
+	MarkBookStatusReportApplied(ctx context.Context, report string) error
 	// A source-evidence word the dictionary has no entry for, with the pin of the
 	// dictionary that was asked (ADR 0138 §2).
 	MarkStudyMaterialNoDictionaryEntry(ctx context.Context, arg MarkStudyMaterialNoDictionaryEntryParams) (int64, error)

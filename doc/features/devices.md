@@ -98,8 +98,9 @@ last ask. When it is older, KOReader shows **Mouseion plugin update available**,
 at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
-0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights and
-only 0.4.0 or later records Read spans.
+0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights,
+only 0.4.0 or later records Read spans and only 0.5.0 or later reports Book
+status.
 
 The Devices page also tells the learner when a Device reads without recording it.
 A Device that sent Page visits in the last seven days and no Read span in the
@@ -475,6 +476,123 @@ While the Book has no analysis, the spans the job recorded wait there and Book
 detail says how many, such as "3 reading stretches couldn't be placed: no
 analysis yet (3)"; the job does not rewrite those rows, and the first published
 analysis places them.
+
+## Book status
+
+`POST /koreader/v1/book-statuses` takes the Device credential and the JSON body
+`{documents: [{digest, title, authors}], statuses: [{digest, status,
+status_date, observed_at, backfill}]}`, of at most 200 statuses, 200 documents
+and 1 MiB. `status` is `reading`, `abandoned` (KOReader's **On hold**) or
+`complete`, `status_date` is a `YYYY-MM-DD` calendar date, `observed_at` is Unix
+seconds and `backfill` marks a status from a first-run sweep. A report's
+`observed_at` may not be later than five minutes after the server receives it,
+since it cannot have been noticed yet. It answers `200 {"accepted": n,
+"duplicates": n}`, `400` for a malformed batch (413 for a body over the cap) and
+`401` without a valid credential. One value outside the rules refuses the whole
+batch.
+
+A report is identified by learner, Device, digest, status, status date and
+observed time, so a resend records nothing new. Book status reports are kept
+under their Document digest, not a Book, indefinitely: unlinking, removing a
+Book from Reading and revoking a Device keep them. The batch's documents are
+registered as for Lookups, so a document seen only through its Book status
+appears in Unlinked documents with its title and authors and links automatically
+when its digest matches a Book.
+
+The Mouseion KOReader plugin (version 0.5.0 or later) reports the status
+KOReader keeps in a book's sidecar summary. When the learner marks a Book
+finished (from the end-of-Book dialog or the Book status screen), reading or
+**On hold**, the plugin reads the summary and queues the status, the
+`YYYY-MM-DD` date it last changed and when it saw it. It checks on opening a
+book, when the document closes, when the device sleeps or wakes, when the
+network connects and on **Send now**: marking a status is not broadcast, so
+those triggers are when the summary is read. Only EPUB documents with a
+Document digest are reported.
+
+The plugin remembers the last status it queued for each Document digest, per
+server and Device, so an unchanged status is not queued again at every trigger.
+A report waits in the plugin's offline queue until Mouseion accepts it; a
+resend of a report Mouseion already holds counts as a duplicate.
+
+### Statuses set from the file browser
+
+KOReader's file browser can change a book's status without opening it, and
+marking a status is not broadcast, so the plugin also sweeps KOReader's reading
+history: it reads the summary of every EPUB in it and queues each status whose
+value or date the cache does not hold. The sweep runs when the network
+connects, when the device wakes and on **Send now**, so a status set from the
+file browser reaches Mouseion at the next of those. A book whose sidecar is
+missing or unreadable is skipped, as is a book listed twice, which is reported
+once. A reading history that cannot be read is skipped without an error.
+
+### Finishing a Book
+
+A live (not backfill) `complete` report for a digest linked to a Book in Reading
+records a Reading completion for that Book in the same transaction: the Book
+becomes Read, and if it holds the Current reading role in its language, the role
+ends. It records nothing when the Device's latest report for the digest was
+already Finished, so a status the plugin resends, even with a new observed time
+or an edited sidecar date, records no second completion, and a Finished report
+the plugin observed before a Reading or **On hold** report for the digest,
+within the withdrawal window below, records nothing. A status that goes back to
+reading or **On hold** withdraws that completion when it is a mistaken tap; see
+Taking Finished back below.
+
+The completion is dated `observed_at` when that is within one day of the status
+date, since the status date carries no time zone; otherwise it is dated noon UTC
+on the status date, which is how a change the plugin noticed late is recorded.
+
+A `complete` report from the first-run sweep (`backfill`) finishes a Book too,
+but the sweep knows only the date a status last changed: it records a completion
+dated noon UTC on its status date, and only when the Book has no completion on
+or after that date. The comparison is by UTC calendar day, the day the recorded
+completion is dated in. A completion after the status date blocks the backfill;
+an earlier one does not, so a backfilled reread keeps both completions. A
+backfill report of another status changes nothing. When several backfill
+reports for one Book are stored, they apply oldest status date first. A report
+for a digest not linked yet is kept and takes effect when the Document is
+linked: linking applies the digest's stored reports in time order, with the same
+rules, live reports first and the backfill reports after them oldest status date
+first. A report for a Book outside Reading is kept and changes nothing.
+
+Unlinking a Document, removing a Book from Reading and revoking a Device never
+withdraw a completion. Finishing this way changes no vocabulary, Study, Boost or
+coverage, as **Mark reading finished** does. Reading history shows the completion
+as `<date> · Finished on <Device>`.
+
+### Taking Finished back
+
+Marking a finished Book as reading again, or **On hold**, on the same Device
+takes its Finished report back when the new status date is within one day of
+the status date of the Finished report that recorded the completion: that is a
+mistaken tap, and that Device's most recent completion for the linked Book is
+withdrawn. A change more than a day later is a reread: the completion stays,
+and finishing again records a second completion. A report withdraws only a
+completion whose Finished report the plugin observed before the report itself,
+so the order reports reach Mouseion does not matter. Only the Device that
+recorded a completion can withdraw it, so a manual completion, a Previously
+read record and another Device's completion stay. If the Book has no completion
+left it returns to To Read; the Current reading role is not restored. A Reading
+or **On hold** report with no Device completion to withdraw changes nothing, and
+a Book not in Reading records nothing, so its completion stays.
+
+Withdrawal is the only deletion from Reading history; no other path deletes a
+completion.
+
+### The first run
+
+On the first successful connection for a server and username, the plugin queues
+the status of every EPUB in KOReader's reading history, whatever it is, and
+marks each report as a backfill. It reads one book's settings per scheduled
+tick, so a long reading history does not hold the reader, and records that the
+sweep is done, per server and username, only after the last book. The cache is
+filled as it goes, so a restarted plugin does not send the statuses again and
+the later sweeps report only changes; a new server address or username runs the
+first-run sweep again. The open Book's sidecar may still hold its previous
+status until KOReader flushes it, so the first run leaves that digest out just
+as the file-browser sweep does: the open Book's live status is reported by the
+ordinary triggers. Mouseion de-duplicates a backfilled report against a status
+it already holds.
 
 ## Progress sync
 

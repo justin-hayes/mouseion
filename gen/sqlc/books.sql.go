@@ -84,6 +84,7 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , COALESCE(history.completion_count, 0)::bigint AS completion_count
      , history.latest_completed_at
       , COALESCE(history.latest_completion_source, '')::text AS latest_completion_source
+     , COALESCE(history.latest_completion_device_name, '')::text AS latest_completion_device_name
      , EXISTS (
          SELECT 1 FROM primary_goals g
          WHERE g.owner_id::text = e.book_owner_id AND g.book_id::text = e.book_id
@@ -116,9 +117,18 @@ LEFT JOIN editions ed ON ed.id = ru.edition_id
 LEFT JOIN works w ON w.id = ed.work_id
 LEFT JOIN LATERAL (
     SELECT count(*) AS completion_count,
-           COALESCE((SELECT h.completed_at FROM reading_history h WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), 'epoch'::timestamptz) AS latest_completed_at,
-           (SELECT h.completion_source FROM reading_history h WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1) AS latest_completion_source
+           COALESCE(max(latest.completed_at), 'epoch'::timestamptz) AS latest_completed_at,
+           max(latest.completion_source) AS latest_completion_source,
+           COALESCE(max(dv.name), '')::text AS latest_completion_device_name
     FROM reading_history h
+    LEFT JOIN LATERAL (
+        SELECT h2.completed_at, h2.completion_source, h2.owner_id, h2.device_id
+        FROM reading_history h2
+        WHERE h2.owner_id::text = e.book_owner_id AND h2.book_id::text = e.book_id
+        ORDER BY h2.completed_at DESC, h2.completion_id DESC
+        LIMIT 1
+    ) latest ON true
+    LEFT JOIN devices dv ON dv.owner_id = latest.owner_id AND dv.id = latest.device_id
     WHERE h.owner_id::text = e.book_owner_id AND h.book_id::text = e.book_id
  ) history ON true
 LEFT JOIN LATERAL (
@@ -157,60 +167,61 @@ type BrowseMyBooksEvidenceParams struct {
 }
 
 type BrowseMyBooksEvidenceRow struct {
-	BookID                  string
-	BookOwnerID             string
-	BookTitle               string
-	BookMetadataProvenance  string
-	BookLanguageState       string
-	BookLanguageTag         string
-	BookCreatedAt           time.Time
-	BookUpdatedAt           time.Time
-	SourceID                string
-	SourceOwnerID           string
-	SourceLanguage          string
-	SourceIdentifier        string
-	SourceTitle             string
-	SourceMediaType         string
-	SourceContentHash       string
-	SourceContentDigest     string
-	SourceContentRevisionID string
-	SourceContentSnapshotID string
-	SourceDigestVersion     int
-	SourceCreatedAt         *time.Time
-	Acquired                bool
-	AnalysisStatus          string
-	AnalysisState           string
-	AnalysisRunID           string
-	CorpusID                string
-	AnalysisJobID           int64
-	BookAuthor              string
-	BookCoverState          string
-	BookCoverWidth          int
-	BookCoverHeight         int
-	AnalysisFailureCode     string
-	SortTitle               string
-	Disposition             string
-	DispositionRevision     int64
-	CompletionCount         int64
-	LatestCompletedAt       interface{}
-	LatestCompletionSource  string
-	IsCurrentReading        bool
-	EverCurrentReading      bool
-	ReadingUnitKey          string
-	WorkKey                 string
-	HasReadingPosition      bool
-	PositionFraction        float64
-	PositionSource          string
-	PositionDeviceName      string
-	PositionRecordedAt      time.Time
-	WorkTitle               string
-	WorkAuthor              string
-	GreekTitle              string
-	EditionLabel            string
-	ConstituentBook         int
-	ConstituentBooks        int
-	Revision                int
-	Withdrawn               bool
+	BookID                     string
+	BookOwnerID                string
+	BookTitle                  string
+	BookMetadataProvenance     string
+	BookLanguageState          string
+	BookLanguageTag            string
+	BookCreatedAt              time.Time
+	BookUpdatedAt              time.Time
+	SourceID                   string
+	SourceOwnerID              string
+	SourceLanguage             string
+	SourceIdentifier           string
+	SourceTitle                string
+	SourceMediaType            string
+	SourceContentHash          string
+	SourceContentDigest        string
+	SourceContentRevisionID    string
+	SourceContentSnapshotID    string
+	SourceDigestVersion        int
+	SourceCreatedAt            *time.Time
+	Acquired                   bool
+	AnalysisStatus             string
+	AnalysisState              string
+	AnalysisRunID              string
+	CorpusID                   string
+	AnalysisJobID              int64
+	BookAuthor                 string
+	BookCoverState             string
+	BookCoverWidth             int
+	BookCoverHeight            int
+	AnalysisFailureCode        string
+	SortTitle                  string
+	Disposition                string
+	DispositionRevision        int64
+	CompletionCount            int64
+	LatestCompletedAt          interface{}
+	LatestCompletionSource     string
+	LatestCompletionDeviceName string
+	IsCurrentReading           bool
+	EverCurrentReading         bool
+	ReadingUnitKey             string
+	WorkKey                    string
+	HasReadingPosition         bool
+	PositionFraction           float64
+	PositionSource             string
+	PositionDeviceName         string
+	PositionRecordedAt         time.Time
+	WorkTitle                  string
+	WorkAuthor                 string
+	GreekTitle                 string
+	EditionLabel               string
+	ConstituentBook            int
+	ConstituentBooks           int
+	Revision                   int
+	Withdrawn                  bool
 }
 
 func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error) {
@@ -268,6 +279,7 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 			&i.CompletionCount,
 			&i.LatestCompletedAt,
 			&i.LatestCompletionSource,
+			&i.LatestCompletionDeviceName,
 			&i.IsCurrentReading,
 			&i.EverCurrentReading,
 			&i.ReadingUnitKey,
@@ -372,10 +384,19 @@ func (q *Queries) GetLatestAnalysisFailureCode(ctx context.Context, arg GetLates
 
 const getMyBookCompletionSummary = `-- name: GetMyBookCompletionSummary :one
 SELECT count(*)::bigint AS completion_count,
-       COALESCE((SELECT h.completed_at FROM reading_history h WHERE h.owner_id = $1 AND h.book_id = $2 ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), 'epoch'::timestamptz) AS latest_completed_at,
-       COALESCE((SELECT h.completion_source FROM reading_history h WHERE h.owner_id = $1 AND h.book_id = $2 ORDER BY h.completed_at DESC, h.completion_id DESC LIMIT 1), '')::text AS latest_completion_source
-FROM reading_history
-WHERE owner_id = $1 AND book_id = $2
+       COALESCE(max(latest.completed_at), 'epoch'::timestamptz) AS latest_completed_at,
+       COALESCE(max(latest.completion_source), '')::text AS latest_completion_source,
+       COALESCE(max(dv.name), '')::text AS latest_completion_device_name
+FROM reading_history h
+LEFT JOIN LATERAL (
+    SELECT h2.completed_at, h2.completion_source, h2.owner_id, h2.device_id
+    FROM reading_history h2
+    WHERE h2.owner_id = $1 AND h2.book_id = $2
+    ORDER BY h2.completed_at DESC, h2.completion_id DESC
+    LIMIT 1
+) latest ON true
+LEFT JOIN devices dv ON dv.owner_id = latest.owner_id AND dv.id = latest.device_id
+WHERE h.owner_id = $1 AND h.book_id = $2
 `
 
 type GetMyBookCompletionSummaryParams struct {
@@ -384,15 +405,21 @@ type GetMyBookCompletionSummaryParams struct {
 }
 
 type GetMyBookCompletionSummaryRow struct {
-	CompletionCount        int64
-	LatestCompletedAt      interface{}
-	LatestCompletionSource string
+	CompletionCount            int64
+	LatestCompletedAt          interface{}
+	LatestCompletionSource     string
+	LatestCompletionDeviceName string
 }
 
 func (q *Queries) GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error) {
 	row := q.db.QueryRow(ctx, getMyBookCompletionSummary, arg.Owner, arg.Book)
 	var i GetMyBookCompletionSummaryRow
-	err := row.Scan(&i.CompletionCount, &i.LatestCompletedAt, &i.LatestCompletionSource)
+	err := row.Scan(
+		&i.CompletionCount,
+		&i.LatestCompletedAt,
+		&i.LatestCompletionSource,
+		&i.LatestCompletionDeviceName,
+	)
 	return i, err
 }
 

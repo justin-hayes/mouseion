@@ -173,6 +173,19 @@ type BookReadingUnit struct {
 	CreatedAt     time.Time
 }
 
+type BookStatusReport struct {
+	ID             string
+	OwnerID        string
+	DeviceID       string
+	DocumentDigest string
+	Status         string
+	StatusDate     pgtype.Date
+	ObservedAt     time.Time
+	Backfill       bool
+	ReceivedAt     time.Time
+	AppliedAt      pgtype.Timestamptz
+}
+
 type BookVisibility struct {
 	OwnerID   string
 	BookID    string
@@ -1157,6 +1170,9 @@ type ReadingHistory struct {
 	AlreadyKnownVocabularyCount int
 	CompletionID                string
 	CompletionSource            string
+	DeviceID                    pgtype.UUID
+	DocumentDigest              pgtype.Text
+	StatusReportID              pgtype.UUID
 }
 
 type ReadingPositionAnchor struct {

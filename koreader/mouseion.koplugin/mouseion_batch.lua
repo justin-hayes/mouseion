@@ -67,6 +67,24 @@ function Batch.buildReadSpans(events)
     return { documents = documents, spans = spans }
 end
 
+--- The batch POST /koreader/v1/book-statuses takes from queued Book status
+--- events: the statuses, oldest first, and each document they name once with
+--- its title and authors.
+function Batch.buildBookStatuses(events)
+    local documents, statuses, seen = {}, {}, {}
+    for _, event in ipairs(events) do
+        collectDocument(documents, seen, event)
+        table.insert(statuses, {
+            digest = event.digest,
+            status = event.status,
+            status_date = event.status_date,
+            observed_at = event.observed_at,
+            backfill = event.backfill == true,
+        })
+    end
+    return { documents = documents, statuses = statuses }
+end
+
 --- The batch POST /koreader/v1/highlights takes from queued Highlight events,
 --- oldest first: the upserts and deletes in queue order, and each document they
 --- name once with its title and authors. An empty list is left out, so the

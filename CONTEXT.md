@@ -275,10 +275,23 @@ Retired by ADR 0136 with the Prepared deck.
 _Avoid_: version, regeneration.
 
 **Reading completion**:
-An append-only, Book-anchored fact recorded when the learner finishes a current
-reading. It ends the current-reading role and clears To Read, and has no
-vocabulary effect: finishing records history only (ADR 0136).
+An append-only, Book-anchored fact recorded when the learner finishes a Book: by
+Finish, or by a Device's Finished Book status. It ends the current-reading role
+when it is the Current reading, clears To Read, and has no vocabulary effect:
+finishing records history only (ADR 0136). A Device completion records the
+Device that reported it, and only that Device can withdraw it by taking the
+status back while the new status date is within one day of the Finished report's
+(ADR 0153).
 _Avoid_: Journey completion, deck completion, mastery.
+
+**Book status**:
+The Reading, On hold or Finished status KOReader keeps for a Book on a Device,
+with the date it last changed. It is what the Device reports, not Mouseion's own
+reading state: only Finished, and taking Finished back, affect Mouseion, where
+Finished records a Reading completion and a Reading or On hold status withdraws
+that Device's completion when it is a same-day mistaken tap, while a later
+change is a reread (ADR 0153).
+_Avoid_: Book disposition, Book workflow bucket.
 
 **Previously read**:
 A one-time assertion that the learner read a Book outside its current-reading

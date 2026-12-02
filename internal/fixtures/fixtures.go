@@ -89,6 +89,16 @@ type Store struct {
 	// readSpanPlacements where each was placed or why it could not be.
 	readSpans          []fixtureReadSpan
 	readSpanPlacements []fixtureReadSpanPlacement
+	// bookStatusReports are the Book status reports in order of arrival.
+	bookStatusReports []fixtureBookStatusReport
+	// appliedBookStatusReports are the reports the server applied to a linked
+	// Book, whether they recorded a completion, withdrew one or had nothing to
+	// change. A report is applied at most once, so a later link never replays it.
+	appliedBookStatusReports map[string]bool
+	// completionReports names the Book status report that produced each Device
+	// Reading completion, so a withdrawal can compare their dates as the
+	// Postgres join does. Keyed like readingHistory.
+	completionReports map[string]string
 	// reanalyses counts, per owner and Book, the analyses published after the first.
 	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest
@@ -154,6 +164,18 @@ type Store struct {
 	// classicalDefinitions is the release the fixture's Add resolves Reading
 	// units from. Tests may install the shared contract's release.
 	classicalDefinitions map[string]classical.Definition
+	// readingHistorySeq numbers Reading completion keys. A withdrawal deletes a
+	// completion, so the map length is not a usable sequence: a key is never
+	// reused.
+	readingHistorySeq int
+}
+
+// nextReadingHistoryKeyLocked names a new Reading completion. A withdrawal can
+// delete one, so the map length is not a usable sequence; keys come from a
+// counter that never goes back. Callers hold s.mu.
+func (s *Store) nextReadingHistoryKeyLocked(owner, language string) string {
+	s.readingHistorySeq++
+	return fixtureReadingHistoryKey(owner, language, s.readingHistorySeq)
 }
 
 // Fixture Books state the typed analysis evidence they present. Eligibility is
@@ -279,13 +301,15 @@ func NewStore() *Store {
 			fixtureGoalKey(OwnerID, "de"): {OwnerID: OwnerID, Language: "de", BookID: BookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 			fixtureGoalKey(OwnerID, "it"): {OwnerID: OwnerID, Language: "it", BookID: ItalianGoalBookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 		},
-		readingHistory:       make(map[string]domain.ReadingCompletion),
-		storedActiveLanguage: &initialActiveLanguage,
-		mostRecentLanguage:   "it",
-		lemmaCorrections:     make(map[string]string),
-		lemmaExclusions:      make(map[string]bool),
-		lemmaOccurrences:     fixtureCannedLemmaOccurrences(),
-		classicalDefinitions: fixtureClassicalDefinitionsByKey(),
+		readingHistory:           make(map[string]domain.ReadingCompletion),
+		appliedBookStatusReports: make(map[string]bool),
+		completionReports:        make(map[string]string),
+		storedActiveLanguage:     &initialActiveLanguage,
+		mostRecentLanguage:       "it",
+		lemmaCorrections:         make(map[string]string),
+		lemmaExclusions:          make(map[string]bool),
+		lemmaOccurrences:         fixtureCannedLemmaOccurrences(),
+		classicalDefinitions:     fixtureClassicalDefinitionsByKey(),
 	}
 	// Their entries stay browsable and offer Add.
 	store.removedBooks[fixtureDispositionKey(OwnerID, catalogueRestoreBookID)] = struct{}{}

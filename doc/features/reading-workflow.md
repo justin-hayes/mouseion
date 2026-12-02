@@ -1,6 +1,6 @@
 # Reading workflow
 
-Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-11-28. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
+Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-01. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
 
 The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
 
@@ -37,8 +37,10 @@ language) and shows the others in neutral title order.
    Book that is already current says so. **End** ends the Current reading
    without a completion and leaves the Book in To Read. **Finish** appends a
    Reading completion, clears the current role and the To Read disposition, and
-   changes no vocabulary. None of the three takes a confirmation token. Reading
-   never ends from inactivity.
+   changes no vocabulary. A Book's status turning Finished on a KOReader Device
+   records the same completion for its linked Book, so finishing never has to be
+   recorded twice. None of the three takes a confirmation token. Reading never
+   ends from inactivity.
 5. Reading shows each Book in exactly one visible workflow bucket. In
    precedence order, that is **Currently reading**, **To Read**, then **Read**
    when completion history exists. A Book with reading history appears in Read

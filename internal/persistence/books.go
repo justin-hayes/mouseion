@@ -465,6 +465,7 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 		book.LatestCompletionAt = completionTime(completion.LatestCompletedAt)
 	}
 	book.LatestCompletionSource = domain.ReadingCompletionSource(completion.LatestCompletionSource)
+	book.LatestCompletionDeviceName = completion.LatestCompletionDeviceName
 	page := []domain.MyBook{book}
 	if err := s.populateMyBooksReadingUnits(ctx, owner, page); err != nil {
 		return domain.MyBook{}, err

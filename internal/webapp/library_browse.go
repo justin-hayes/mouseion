@@ -421,11 +421,18 @@ func myBooksReadCountLabel(count int) string {
 	return fmt.Sprintf("%d completions", count)
 }
 
-func myBooksCompletionSourceLabel(source domain.ReadingCompletionSource) string {
-	if source == domain.ReadingCompletionPreviouslyRead {
+func myBooksCompletionSourceLabel(book domain.MyBook) string {
+	switch book.LatestCompletionSource {
+	case domain.ReadingCompletionPreviouslyRead:
 		return "Read before Mouseion"
+	case domain.ReadingCompletionDevice:
+		if book.LatestCompletionDeviceName != "" {
+			return "Finished on " + book.LatestCompletionDeviceName
+		}
+		return "Finished on a Device"
+	default:
+		return "Finished in Mouseion"
 	}
-	return "Finished in Mouseion"
 }
 
 func myBooksCompletionDateLabel(completedAt *time.Time) string {

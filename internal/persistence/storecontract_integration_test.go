@@ -143,6 +143,7 @@ func (h *postgresHarness) Unlinks() storecontract.DocumentUnlinkStore    { retur
 func (h *postgresHarness) Seeds() storecontract.Seeder                   { return h }
 func (h *postgresHarness) Lookups() storecontract.LookupStore            { return h }
 func (h *postgresHarness) PageVisits() storecontract.PageVisitStore      { return h }
+func (h *postgresHarness) BookStatuses() storecontract.BookStatusStore   { return h }
 func (h *postgresHarness) Highlights() storecontract.HighlightStore      { return h }
 
 func (h *postgresHarness) AddClassicalReadingUnits(owner string, readingUnitKeys []string) (classical.AddReport, error) {
@@ -728,6 +729,10 @@ func (h *postgresHarness) BookLookups(owner, bookID string, offset, limit int) (
 
 func (h *postgresHarness) RecordPageVisits(owner, deviceID string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
 	return h.store.RecordPageVisits(h.ctx, owner, deviceID, batch, at)
+}
+
+func (h *postgresHarness) RecordBookStatuses(owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error) {
+	return h.store.RecordBookStatuses(h.ctx, owner, deviceID, batch, at)
 }
 
 func (h *postgresHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {

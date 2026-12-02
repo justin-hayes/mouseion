@@ -17,4 +17,7 @@ type ReadingCompletion struct {
 	GraduatedVocabularyCount    int
 	AlreadyKnownVocabularyCount int
 	Source                      ReadingCompletionSource
+	// DeviceID is the Device whose Finished Book status recorded the completion,
+	// empty for a completion Finish or a Previously read assertion recorded.
+	DeviceID string
 }

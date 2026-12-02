@@ -24,6 +24,11 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
+	// Linking applies the digest's stored Book statuses, which writes learner
+	// state; take the same first lock Finish takes, before any Document row.
+	if err := lockLemmaReviewLearnerState(ctx, tx, ownerID); err != nil {
+		return err
+	}
 	if err := q.UpsertKosyncDocument(ctx, sqlcgen.UpsertKosyncDocumentParams{
 		Owner:      ownerID,
 		Document:   push.Document,
