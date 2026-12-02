@@ -427,7 +427,11 @@ func TestAnalysisUpdateIsOfferedToTheCurrentReadingAndRefusedOutsideToRead(t *te
 	h.pipeline.set("2", "2")
 	target := domain.AnalysisUpdateTarget{AnalyzerName: snapshotAnalyzerName, AnalyzerVersion: snapshotAnalyzerVersion, NormalizationProfile: "casefold", NormalizationVersion: "2"}.Key()
 
-	_, err := h.store.StartCurrentReading(ctx, h.owner, "de", current.ID)
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{currentSource.ID, inboxSource.ID})
+	require.NoError(t, err)
+	assert.Len(t, offers, 2, "offers are raw identity differences; the classification decides eligibility")
+
+	_, err = h.store.StartCurrentReading(ctx, h.owner, "de", current.ID)
 	require.NoError(t, err)
 	handle, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, current.ID, currentSource.ID, currentRun.RunID, target)
 	require.NoError(t, err, "the Current reading may update its analysis")
@@ -440,10 +444,6 @@ func TestAnalysisUpdateIsOfferedToTheCurrentReadingAndRefusedOutsideToRead(t *te
 	require.Error(t, err, "a source of another Book is refused")
 	assert.Equal(t, 2, h.runCount(t, ctx, currentSource.ID))
 	assert.Equal(t, 1, h.runCount(t, ctx, inboxSource.ID))
-
-	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{currentSource.ID, inboxSource.ID})
-	require.NoError(t, err)
-	assert.Len(t, offers, 2, "offers are raw identity differences; the classification decides eligibility")
 }
 
 // TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections
