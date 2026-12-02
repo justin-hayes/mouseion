@@ -1,0 +1,209 @@
+//go:build integration
+
+package webapp
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// concordanceEncounter is one seeded analysed Book the Concordance reads, with
+// its current analysis and one linked digest that carries its Lookups and Read
+// spans.
+type concordanceEncounter struct {
+	book                    domain.Book
+	runID, corpusID, unitID string
+	digest                  string
+}
+
+// seedConcordanceEncountersBook analyses a Book of one sentence per entry and
+// links a digest to it, so Read spans and Lookups stored under that digest reach
+// the Book.
+func seedConcordanceEncountersBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, suffix, digest string, sentences [][]lookupToken) *concordanceEncounter {
+	t.Helper()
+	book, _, _ := seedMigrationAnalyzedBook(t, ctx, store, owner, suffix, "Buch "+suffix,
+		[]domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}})
+	seedLookupSentences(t, ctx, store, book, "de", sentences)
+	corpusID, unitID := analysisUnit(t, store, owner, book.ID)
+	var runID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+SELECT analysis_run_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, owner, book.ID).Scan(&runID))
+	_, err := store.Pool().Exec(ctx, `
+INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`, owner, digest, book.ID)
+	require.NoError(t, err)
+	return &concordanceEncounter{book: book, runID: runID, corpusID: corpusID, unitID: unitID, digest: digest}
+}
+
+// seedReadSpan stores a placed Read span of the Book's digest over the unit's
+// half-open offsets, started at startedAt.
+func seedReadSpan(t *testing.T, store *persistence.PostgresStore, owner, device string, encounter *concordanceEncounter, start, end int64, startedAt time.Time) {
+	t.Helper()
+	var spanID string
+	require.NoError(t, store.Pool().QueryRow(t.Context(), `
+INSERT INTO read_spans (owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds)
+VALUES ($1, $2, $3, $4, $4, $5, 30)
+RETURNING id::text`, owner, encounter.digest, device, fmt.Sprintf("/body/DocFragment[2]/body/p[%d]/text().0", start+1), startedAt).Scan(&spanID))
+	_, err := store.Pool().Exec(t.Context(), `
+INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, span_start, span_end, start_precision, end_precision)
+VALUES ($1, $2, $3, $4, $5, $6, 'exact', 'exact')`, spanID, encounter.runID, encounter.corpusID, encounter.unitID, start, end)
+	require.NoError(t, err)
+}
+
+// seedResolvedLookup records one of the learner's Lookups and its resolution to
+// the unit occurrence at the given sentence, token and half-open offsets.
+func seedResolvedLookup(t *testing.T, store *persistence.PostgresStore, owner, device string, encounter *concordanceEncounter, word string, at int64, sentence, token, start, end int64) {
+	t.Helper()
+	var lookupID string
+	require.NoError(t, store.Pool().QueryRow(t.Context(), `
+INSERT INTO lookups (owner_id, document_digest, device_id, word, looked_up_at)
+VALUES ($1, $2, $3, $4, to_timestamp($5))
+RETURNING id::text`, owner, encounter.digest, device, word, 1790000000+at).Scan(&lookupID))
+	_, err := store.Pool().Exec(t.Context(), `
+INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)
+VALUES ($1, $2, $3, $4, $5, $6, $7)`, lookupID, encounter.runID, encounter.unitID, start, end, sentence, token)
+	require.NoError(t, err)
+}
+
+// unitEnd is one past the last stored sentence offset of the Book's unit.
+func unitEnd(t *testing.T, store *persistence.PostgresStore, owner string, encounter *concordanceEncounter) int64 {
+	t.Helper()
+	var end int64
+	require.NoError(t, store.Pool().QueryRow(t.Context(), `
+SELECT COALESCE(max(end_offset)+1, 1) FROM corpus_sentences
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND unit_id=$4`,
+		owner, encounter.runID, encounter.corpusID, encounter.unitID).Scan(&end))
+	return end
+}
+
+var concordanceEncounterLinePattern = regexp.MustCompile(`(?s)<li class="concordance-encounter"[^>]*>(.*?)</li>`)
+
+// encounterLines returns the rendered summary lines of a Concordance page.
+func encounterLines(body string) []string {
+	var lines []string
+	for _, match := range concordanceEncounterLinePattern.FindAllStringSubmatch(lookupResults(body), -1) {
+		lines = append(lines, match[1])
+	}
+	return lines
+}
+
+func lastMetMarks(body string) int {
+	return strings.Count(lookupResults(body), `data-concordance-last-met`)
+}
+
+func TestConcordanceShowsTheLearnersEncountersAndLookups(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newLookupsSetup(t)
+
+	// Book A: Haus once, gehen VERB once, Gehen NOUN once, and Brücke once.
+	// Book B: Haus once more, so the Haus summary crosses Books.
+	first := time.Now().UTC().Add(-50 * time.Hour).Truncate(time.Second)
+	last := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	a := seedConcordanceEncountersBook(t, ctx, s.store, s.alice.ID, "encounter-concordance-a", "concordanceencountera", [][]lookupToken{
+		{{"Das", "das", "DET"}, {"Haus", "haus", "NOUN"}, {"ist", "sein", "AUX"}, {"alt", "alt", "ADJ"}},
+		{{"Wir", "wir", "PRON"}, {"gehen", "gehen", "VERB"}, {"heim", "heim", "ADV"}},
+		{{"Das", "das", "DET"}, {"Gehen", "gehen", "NOUN"}, {"gefällt", "gefallen", "VERB"}, {"mir", "ich", "PRON"}},
+		{{"Die", "der", "DET"}, {"Brücke", "brücke", "NOUN"}, {"ist", "sein", "AUX"}, {"alt", "alt", "ADJ"}},
+	})
+	b := seedConcordanceEncountersBook(t, ctx, s.store, s.alice.ID, "encounter-concordance-b", "concordanceencounterb", [][]lookupToken{
+		{{"Das", "das", "DET"}, {"Haus", "haus", "NOUN"}, {"am", "an", "ADP"}, {"See", "see", "NOUN"}},
+	})
+	// Book A's first three sentences are read first; Brücke lies after them and
+	// is never met.
+	seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, a, 0, 44, first)
+	seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, b, 0, 16, last)
+	seedResolvedLookup(t, s.store, s.alice.ID, s.aliceDevice, a, "Haus", 1, 0, 1, 4, 8)
+	seedResolvedLookup(t, s.store, s.alice.ID, s.aliceDevice, b, "Haus", 2, 0, 1, 4, 8)
+	seedResolvedLookup(t, s.store, s.alice.ID, s.aliceDevice, a, "gehen", 3, 1, 1, 22, 27)
+
+	get := func(values url.Values) string {
+		require.NoError(t, s.store.SetActiveStudyLanguage(ctx, s.alice.ID, "de"))
+		path := "/de/corpus/concordance?" + values.Encode()
+		response := perform(t, s.h, http.MethodGet, path, nil, s.aliceCookies)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		return response.Body.String()
+	}
+
+	t.Run("one identity shows its count, Books, first and last meeting and Lookup total", func(t *testing.T) {
+		body := get(url.Values{"term": {"Haus"}})
+		lines := encounterLines(body)
+		require.Len(t, lines, 1)
+		assert.Contains(t, lines[0], "Haus · noun")
+		assert.Contains(t, lines[0], "Met 2× in 2 Books")
+		assert.Contains(t, lines[0], "first "+first.UTC().Format("January 2, 2006"))
+		assert.Contains(t, lines[0], "last 2 hours ago")
+		assert.Contains(t, lines[0], "looked up 2×")
+		assert.Positive(t, lastMetMarks(body), "every met occurrence shows when it was last met")
+	})
+
+	t.Run("a lemma with several parts of speech gives a separate line for each", func(t *testing.T) {
+		body := get(url.Values{"term": {"gehen"}})
+		lines := encounterLines(body)
+		require.Len(t, lines, 2)
+		verbs, nouns := lineWith(lines, "verb"), lineWith(lines, "noun")
+		assert.Contains(t, verbs, "Met 1× in 1 Book", "the one VERB occurrence")
+		assert.Contains(t, verbs, "looked up 1×")
+		assert.Contains(t, nouns, "Met 1× in 1 Book", "the one NOUN occurrence")
+		assert.Contains(t, nouns, "looked up 0×")
+
+		exact := get(url.Values{"term": {"gehen"}, "as": {"lemma"}, "upos": {"NOUN"}})
+		require.Len(t, encounterLines(exact), 1)
+		assert.Contains(t, encounterLines(exact)[0], "Gehen · noun")
+	})
+
+	t.Run("a word never met shows no summary and no marker", func(t *testing.T) {
+		body := get(url.Values{"term": {"Brücke"}})
+		assert.Empty(t, encounterLines(body))
+		assert.Zero(t, lastMetMarks(body))
+	})
+
+	t.Run("form lookups show no summary and no marker", func(t *testing.T) {
+		body := get(url.Values{"term": {"Haus"}, "as": {"form"}})
+		assert.Empty(t, encounterLines(body))
+		assert.Zero(t, lastMetMarks(body))
+	})
+
+	t.Run("markers follow the occurrence across pages", func(t *testing.T) {
+		var base [][]lookupToken
+		for range 26 {
+			base = append(base, []lookupToken{{"Wir", "wir", "PRON"}, {"gehen", "gehen", "VERB"}})
+		}
+		end := unitEnd(t, s.store, s.alice.ID, a)
+		// The appended sentences start after Book A's seeded four (77), so the
+		// never-met Brücke stays outside both Read spans.
+		appendLookupSentences(t, ctx, s.store, a.book, "de", 4, 77, base)
+		seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, a, 77, unitEnd(t, s.store, s.alice.ID, a), last)
+		_ = end
+
+		pageOne := get(url.Values{"term": {"gehen"}})
+		require.Equal(t, 25, lookupRowCount(pageOne))
+		assert.Equal(t, 25, lastMetMarks(pageOne))
+		assert.Contains(t, pageOne, "Results 1–25 on page 1")
+
+		pageTwo := get(url.Values{"term": {"gehen"}, "as": {"lemma"}, "page": {"2"}, "priority": {domain.ConcordancePriorityNone}})
+		require.Positive(t, lookupRowCount(pageTwo))
+		assert.Equal(t, lookupRowCount(pageTwo), lastMetMarks(pageTwo))
+		assert.Contains(t, encounterLines(pageTwo)[0], "Met 27× in 1 Book", "each identity's summary is read across all Books, whichever page it appears on")
+	})
+}
+
+// lineWith returns the one summary line that names the part of speech.
+func lineWith(lines []string, part string) string {
+	for _, line := range lines {
+		if strings.Contains(line, "· "+part) {
+			return line
+		}
+	}
+	return ""
+}

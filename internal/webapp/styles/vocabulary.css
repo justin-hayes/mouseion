@@ -502,6 +502,23 @@ body.corpus-shell #concordance-results nav a {
   overflow-wrap: anywhere;
 }
 
+/* The learner's reading history for a matched lemma: one quiet line per
+   identity, above the page summary. It is absent when the identity was never
+   met, so the page stays quiet. */
+.concordance-encounters {
+  list-style: none;
+  padding-inline-start: 0;
+  margin-block: 0 var(--mouseion-space-1);
+  display: grid;
+  gap: var(--mouseion-space-1);
+}
+
+.concordance-encounter {
+  overflow-wrap: anywhere;
+  color: var(--mouseion-color-text-muted);
+  font-size: var(--mouseion-font-size-metadata);
+}
+
 #main-content:has(form.concordance-query) #concordance-summary {
   margin-block: var(--mouseion-space-2) var(--mouseion-space-1);
 }
@@ -639,6 +656,15 @@ body.corpus-shell #concordance-results nav a {
   color: var(--mouseion-color-text-muted);
   font-size: var(--mouseion-font-size-metadata);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* When the learner last met this occurrence while reading. Quiet metadata
+   beside the Citation and the Study link. */
+.concordance-last-met {
+  margin: 0;
+  color: var(--mouseion-color-text-muted);
+  font-size: var(--mouseion-font-size-metadata);
   white-space: nowrap;
 }
 

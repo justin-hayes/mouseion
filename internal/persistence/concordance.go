@@ -102,6 +102,7 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 	result.HasNext, result.Continued = page.hasNext, page.continued
 	result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, page.priorityMatched)
 	result.Occurrences = projectConcordanceOccurrences(page.rows, structures)
+	attachConcordanceEncounters(&result, language, page)
 	return result, nil
 }
 
@@ -117,10 +118,104 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
+	pageRows := trimConcordanceRows(rows, page)
+	// Only a lemma lookup shows reading history; a form lookup's identities are
+	// not the ones the word list and Study name, and a construction lookup has
+	// none at all.
+	if interpretation.match == domain.ConcordanceMatchLemma {
+		if err := loadConcordanceEncounters(ctx, tx, owner, language, &pageRows); err != nil {
+			return concordanceRowPage{}, nil, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return concordanceRowPage{}, nil, err
 	}
-	return trimConcordanceRows(rows, page), structures, nil
+	return pageRows, structures, nil
+}
+
+// loadConcordanceEncounters reads, once for the page, what the learner's reading
+// gave each identity the page matches and how many Lookups resolved to it. It
+// runs inside the page's repeatable snapshot, so the summary and markers
+// describe the same evidence as the rows.
+func loadConcordanceEncounters(ctx context.Context, db sqlcgen.DBTX, owner, language string, page *concordanceRowPage) error {
+	identities := concordancePageIdentities(language, page.rows)
+	if len(identities) == 0 {
+		return nil
+	}
+	encounters, err := identityEncounterStats(ctx, db, owner, identities)
+	if err != nil {
+		return err
+	}
+	lookups, err := identityLookupCounts(ctx, db, owner, language, identities)
+	if err != nil {
+		return err
+	}
+	page.encounters, page.lookups = encounters, lookups
+	return nil
+}
+
+// concordancePageIdentities lists the effective vocabulary identities the page's
+// rows match, once each, in page order.
+func concordancePageIdentities(language string, rows []sqlcgen.ListVocabularyConcordanceRow) []domain.LookupIdentity {
+	seen := make(map[domain.LookupIdentity]struct{}, len(rows))
+	identities := make([]domain.LookupIdentity, 0, len(rows))
+	for _, row := range rows {
+		identity := concordanceRowIdentity(language, row)
+		if _, ok := seen[identity]; ok {
+			continue
+		}
+		seen[identity] = struct{}{}
+		identities = append(identities, identity)
+	}
+	return identities
+}
+
+// concordanceRowIdentity is the effective vocabulary identity a page row
+// renders. A correction that changes the lemma carries no discriminator, as
+// selection.Effective gives it.
+func concordanceRowIdentity(language string, row sqlcgen.ListVocabularyConcordanceRow) domain.LookupIdentity {
+	discriminator := strings.TrimSpace(row.LexicalDiscriminator)
+	if strings.TrimSpace(row.CanonicalLemma) != strings.TrimSpace(row.EffectiveLemma) {
+		discriminator = ""
+	}
+	return domain.LookupIdentity{
+		Language:             language,
+		CanonicalLemma:       strings.TrimSpace(row.EffectiveLemma),
+		UPOS:                 strings.ToUpper(strings.TrimSpace(row.Upos)),
+		LexicalDiscriminator: discriminator,
+	}
+}
+
+// attachConcordanceEncounters sets each occurrence's last Encounter and one
+// summary line per matched identity the learner has met, in page order. An
+// identity met nowhere keeps no line, and the markers stay on it too.
+func attachConcordanceEncounters(result *domain.ConcordanceResult, language string, page concordanceRowPage) {
+	if len(page.encounters) == 0 {
+		return
+	}
+	seen := make(map[domain.LookupIdentity]struct{}, len(page.rows))
+	for index, row := range page.rows {
+		identity := concordanceRowIdentity(language, row)
+		stat, met := page.encounters[identity]
+		if met && index < len(result.Occurrences) {
+			if last, ok := stat.OccurrenceLast[domain.EncounterOccurrenceKey{
+				BookID: row.BookID, UnitID: row.UnitID, Start: row.UnitStartOffset, End: row.UnitEndOffset,
+			}]; ok {
+				result.Occurrences[index].LastMet = last
+			}
+		}
+		if _, added := seen[identity]; added {
+			continue
+		}
+		seen[identity] = struct{}{}
+		if !met || stat.Count == 0 {
+			continue
+		}
+		result.EncounterSummaries = append(result.EncounterSummaries, domain.ConcordanceEncounterSummary{
+			Identity: identity, Count: stat.Count, BookCount: stat.BookCount,
+			First: stat.First, Last: stat.Last, Lookups: page.lookups[identity],
+		})
+	}
 }
 
 // concordanceStructureKey identifies one exact snapshot that a page's
@@ -268,6 +363,10 @@ type concordanceRowPage struct {
 	priorityMatched bool
 	hasNext         bool
 	continued       bool
+	// encounters and lookups are the page identities' reading history, read in
+	// the page's snapshot. They are empty for a form lookup.
+	encounters map[domain.LookupIdentity]domain.EncounterStats
+	lookups    map[domain.LookupIdentity]int64
 }
 
 // trimConcordanceRows turns the one-extra-row fetch into a page: on later pages

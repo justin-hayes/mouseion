@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -206,7 +207,7 @@ func fixtureParallels(t *testing.T, term, subtype string) (domain.ConcordanceLoo
 func renderParallels(t *testing.T, lookup domain.ConcordanceLookup, result domain.ConcordanceResult) string {
 	t.Helper()
 	var rendered strings.Builder
-	view := VocabularyConcordancePageView(domain.User{}, "", "grc", lookup, result, true, false, "", "", browseOrigin{}, nil)
+	view := VocabularyConcordancePageView(domain.User{}, "", "grc", lookup, result, true, false, "", "", browseOrigin{}, nil, time.Now())
 	require.NoError(t, view.Render(t.Context(), &rendered))
 	return rendered.String()
 }
@@ -224,6 +225,8 @@ func TestConcordanceParallelsPageHeadsEachTierOnceAndReusesTheExtract(t *testing
 	assert.Contains(t, body, `<p class="sr-only">Words: λέγει … ἄνδρας καλούς</p>`)
 	assert.Contains(t, body, `value=""`, "a construction id is never a search term")
 	assert.NotContains(t, body, "the Book you were reading", "the origin Book is not a reading priority")
+	assert.NotContains(t, body, "data-concordance-encounter", "a parallels lookup shows no reading summary")
+	assert.NotContains(t, body, "data-concordance-last-met", "a parallels occurrence shows no last-met mark")
 	assert.NotContains(t, body, "concordance-parallels-widen", "an unfiltered lookup has nothing to widen")
 	assert.Contains(t, body, `id="concordance-parallels-origin"`)
 }

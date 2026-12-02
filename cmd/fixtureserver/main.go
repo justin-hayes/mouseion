@@ -510,13 +510,25 @@ func seedBookReadingShare(store *fixtures.Store) {
 
 // seedBookEncounters gives the fixture Book's word list the words the learner
 // met while reading it, so browser acceptance sees "met N×" beside "looked up
-// N×". It is the Book whose word list renders, not the one seeded with Read
-// spans.
+// N×". It also gives the Concordance lemma a history across two Books and a
+// seeded Lookup total, with the occurrence the fixture sentence shows. It is the
+// Book whose word list renders, not the one seeded with Read spans.
 func seedBookEncounters(store *fixtures.Store) {
 	last := time.Now().UTC().Add(-50 * time.Hour)
+	first := last.Add(-8 * 24 * time.Hour)
 	store.SeedBookEncounters(fixtures.OwnerID, fixtures.BookID, "de", []fixtures.SeededEncounter{
-		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2, First: last.Add(-8 * 24 * time.Hour), Last: last},
-		{CanonicalLemma: "lesen", UPOS: "VERB", Count: 5, First: last.Add(-8 * 24 * time.Hour), Last: last},
+		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2, First: first, Last: last, Occurrences: []fixtures.SeededEncounterOccurrence{
+			{UnitID: "fixture-concordance-unit", Start: 4, End: 8, Last: last},
+		}},
+		{CanonicalLemma: "lesen", UPOS: "VERB", Count: 5, First: first, Last: last},
+	})
+	// A second Book makes the Haus summary cross Books, as the Concordance line
+	// reads Encounters across every Book.
+	store.SeedBookEncounters(fixtures.OwnerID, "fixture-kwic-two", "de", []fixtures.SeededEncounter{
+		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 1, First: first, Last: last},
+	})
+	store.SeedConcordanceLookups(fixtures.OwnerID, "de", []fixtures.SeededLookupTotal{
+		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2},
 	})
 }
 

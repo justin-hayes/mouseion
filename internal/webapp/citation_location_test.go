@@ -3,6 +3,7 @@ package webapp
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
@@ -17,7 +18,7 @@ func concordanceBody(t *testing.T, occurrence domain.ConcordanceResultOccurrence
 	require.NoError(t, VocabularyConcordancePageView(domain.User{}, "", "grc",
 		domain.ConcordanceLookup{Term: "Haus", Page: 1},
 		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"},
-		true, false, "", "", browseOrigin{}, nil).Render(t.Context(), &rendered))
+		true, false, "", "", browseOrigin{}, nil, time.Now()).Render(t.Context(), &rendered))
 	return rendered.String()
 }
 

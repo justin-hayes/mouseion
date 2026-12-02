@@ -151,7 +151,7 @@ func fixtureVocabularyBrowseFilteredRows(rows []domain.VocabularyBrowseRow, quer
 
 // ListVocabularyConcordance serves deterministic synthetic evidence so browser
 // smoke tests can exercise KWIC presentation without PostgreSQL or NLP.
-func (s *Store) ListVocabularyConcordance(_ context.Context, _, _ string, query domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
+func (s *Store) ListVocabularyConcordance(ctx context.Context, owner, language string, query domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
 	if query.Page < 1 {
 		query.Page = 1
 	}
@@ -191,7 +191,70 @@ func (s *Store) ListVocabularyConcordance(_ context.Context, _, _ string, query 
 		result.PriorityState = domain.ConcordancePriorityMatches
 	}
 	fixtureConcordancePage(&result, fixtureConcordanceMatches(result.Match, lemma, query.UPOS), query.Page)
+	s.attachConcordanceEncounters(ctx, owner, language, &result)
 	return result, nil
+}
+
+// attachConcordanceEncounters sets the seeded Encounter summary and last-met
+// markers on a lemma result, as the Postgres reader does. A form or construction
+// result shows none.
+func (s *Store) attachConcordanceEncounters(ctx context.Context, owner, language string, result *domain.ConcordanceResult) {
+	if result.Match != domain.ConcordanceMatchLemma || len(result.Occurrences) == 0 {
+		return
+	}
+	stats, err := s.IdentityEncounters(ctx, owner, fixtureConcordanceIdentities(language, result.Occurrences))
+	if err != nil {
+		return
+	}
+	seen := make(map[domain.LookupIdentity]struct{}, len(stats))
+	for i := range result.Occurrences {
+		occurrence := &result.Occurrences[i]
+		identity := fixtureConcordanceIdentity(language, *occurrence)
+		stat, met := stats[identity]
+		if !met {
+			continue
+		}
+		markSeededOccurrenceMet(occurrence, stat)
+		if _, added := seen[identity]; added || stat.Count == 0 {
+			continue
+		}
+		seen[identity] = struct{}{}
+		result.EncounterSummaries = append(result.EncounterSummaries, domain.ConcordanceEncounterSummary{
+			Identity: identity, Count: stat.Count, BookCount: stat.BookCount,
+			First: stat.First, Last: stat.Last, Lookups: s.concordanceLookupTotal(owner, identity),
+		})
+	}
+}
+
+// fixtureConcordanceIdentity is the effective identity an occurrence renders.
+func fixtureConcordanceIdentity(language string, occurrence domain.ConcordanceResultOccurrence) domain.LookupIdentity {
+	return domain.LookupIdentity{Language: language, CanonicalLemma: occurrence.EffectiveLemma, UPOS: occurrence.UPOS}
+}
+
+// fixtureConcordanceIdentities lists the occurrences' identities, once each, in
+// page order.
+func fixtureConcordanceIdentities(language string, occurrences []domain.ConcordanceResultOccurrence) []domain.LookupIdentity {
+	identities := make([]domain.LookupIdentity, 0, len(occurrences))
+	requested := make(map[domain.LookupIdentity]struct{}, len(occurrences))
+	for _, occurrence := range occurrences {
+		identity := fixtureConcordanceIdentity(language, occurrence)
+		if _, ok := requested[identity]; ok {
+			continue
+		}
+		requested[identity] = struct{}{}
+		identities = append(identities, identity)
+	}
+	return identities
+}
+
+// markSeededOccurrenceMet sets when the seeded Encounters last met the
+// occurrence, when they did.
+func markSeededOccurrenceMet(occurrence *domain.ConcordanceResultOccurrence, stat domain.EncounterStats) {
+	if last, ok := stat.OccurrenceLast[domain.EncounterOccurrenceKey{
+		BookID: occurrence.BookID, UnitID: occurrence.UnitID, Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
+	}]; ok {
+		occurrence.LastMet = last
+	}
 }
 
 // fixtureConcordanceMatch applies the supplied interpretation, recognizing the
@@ -443,7 +506,10 @@ func fixtureConcordanceOccurrence(effectiveLemma string, corrected, excluded boo
 	return domain.ConcordanceResultOccurrence{
 		Surface: "Haus", CanonicalLemma: "haus", UPOS: "NOUN", Dependency: "obj",
 		HeadOrdinal: 1, HeadSurface: "sieht", SentenceText: "Das Haus sieht gut aus.",
-		SentenceStartOffset: 4, SentenceEndOffset: 8, BookID: BookID,
+		SentenceStartOffset: 4, SentenceEndOffset: 8,
+		// Every synthetic row stands for the same written occurrence of the
+		// fixture sentence, so a seeded Read span's mark reaches the page.
+		UnitStartOffset: 4, UnitEndOffset: 8, BookID: BookID,
 		BookTitle: "Der lange Weg nach Hause", SourceMaterialID: SourceID,
 		AnalysisRunID: ResultRunID, CorpusID: "fixture-corpus",
 		UnitID: "fixture-concordance-unit", ChapterTitle: "Kapitel 1", UnitOrder: 0,

@@ -86,6 +86,32 @@ test('Concordance query and applied results summary fit the first desktop and co
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('Concordance shows the reading history of a met lemma and marks each occurrence', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/de/corpus/concordance?term=Haus');
+
+  const summaries = page.locator('#concordance-encounters [data-concordance-encounter]');
+  await expect(summaries).toHaveCount(1);
+  await expect(summaries.first()).toContainText('Haus · noun');
+  await expect(summaries.first()).toContainText('Met 3× in 2 Books');
+  await expect(summaries.first()).toContainText(/first [A-Z][a-z]+ \d{1,2}, \d{4}/);
+  await expect(summaries.first()).toContainText('last 2 days ago');
+  await expect(summaries.first()).toContainText('looked up 2×');
+  await expect(page.locator('[data-concordance-last-met]').first()).toContainText('last met 2 days ago');
+
+  // A lemma the fixture learner never met keeps the page quiet.
+  await page.goto('/de/corpus/concordance?term=heim');
+  await expect(page.locator('#concordance-summary')).toBeVisible();
+  await expect(page.locator('[data-concordance-encounter]')).toHaveCount(0);
+  await expect(page.locator('[data-concordance-last-met]')).toHaveCount(0);
+
+  // A form lookup shows no reading history either.
+  await page.goto('/de/corpus/concordance?term=Haus&as=form');
+  await expect(page.locator('#concordance-summary')).toBeVisible();
+  await expect(page.locator('[data-concordance-encounter]')).toHaveCount(0);
+  await expect(page.locator('[data-concordance-last-met]')).toHaveCount(0);
+});
+
 test('Concordance groups and KWIC rows wrap long German, Italian, and Greek text', async ({ page }) => {
   await signIn(page);
   const examples = [

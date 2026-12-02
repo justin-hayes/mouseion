@@ -837,6 +837,12 @@ type Querier interface {
 	// nothing.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
+	// The occurrence each of the learner's Lookups in one study language resolved
+	// to against its Book's current analysis, across every Book, with the
+	// analyzer's facts and any learner decision on it, so the caller totals the
+	// Lookups by effective vocabulary identity. A Lookup with no resolution, an
+	// unresolved one or a stale one is not listed.
+	ListResolvedLookupOccurrencesForLanguage(ctx context.Context, arg ListResolvedLookupOccurrencesForLanguageParams) ([]ListResolvedLookupOccurrencesForLanguageRow, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
 	ListRetiredStudyReportsOfIdentity(ctx context.Context, arg ListRetiredStudyReportsOfIdentityParams) ([]StudyReport, error)
