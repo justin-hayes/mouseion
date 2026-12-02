@@ -36,7 +36,6 @@ REFUSALS = {
     "file_too_large": "the EPUB is too large",
     "not_epub": "the file is not a valid EPUB",
     "ambiguous_book": "the book matches more than one Mouseion book",
-    "language_changed_current": "the book is your Current reading, so its language cannot change",
 }
 
 

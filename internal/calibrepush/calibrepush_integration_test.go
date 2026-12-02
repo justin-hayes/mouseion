@@ -1167,48 +1167,36 @@ func TestARemovedNeverPreparedBookPushedWithItsOwnFileIsStillPrepared(t *testing
 	assert.Len(t, f.jobs.submitted, jobs+1, "a never-prepared Book is not stranded")
 }
 
-func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsRefusedAndChangesNothing(t *testing.T) {
+func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsAcceptedAndTheProjectionFollows(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 300, 300)})
-	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
-	bookID := decode(t, first).BookID
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	bookID := first.BookID
 	f.prepare(t, bookID)
-	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, bookID)
-	require.NoError(t, err)
 	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
-	coverBefore, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	current, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
 	require.NoError(t, err)
+	require.Equal(t, bookID, current.BookID)
 	changed := goodMetadata(uuidOne)
 	changed["languages"] = []string{"ita"}
 	changed["title"] = "Faust, tradotto"
 	other := f.otherEPUB(t, "epub3-main-text")
-	filesBefore := libraryFilesOnDisk(t, f.libraryDir)
 
-	response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: other, cover: pushCoverImage(t, 100, 100)})
-
-	require.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
-	assert.Equal(t, "language_changed_current", decode(t, response).Reason)
-	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, bookID, goal.BookID, "the Current reading stays")
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: other})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.Equal(t, "new_file", decode(t, response).Result)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, "Faust", book.Book.Title)
-	assert.Equal(t, "de", book.Book.LanguageTag)
-	assert.False(t, book.HasPendingLibraryFile, "the new file is not kept as pending")
-	assert.Equal(t, filesBefore, libraryFilesOnDisk(t, f.libraryDir), "the refused file is not kept")
-	coverAfter, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	assert.Equal(t, "Faust, tradotto", book.Book.Title)
+	assert.Equal(t, "it", book.Book.LanguageTag)
+	assert.True(t, book.HasPendingLibraryFile, "the changed file is kept as pending")
+	old, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
 	require.NoError(t, err)
-	assert.Equal(t, coverBefore.ContentHash, coverAfter.ContentHash, "a refused push changes no cover")
-
-	// The same language still applies, and a Book that is not the Current
-	// reading takes the language change.
-	_, err = f.store.Pool().Exec(ctx, `DELETE FROM primary_goals WHERE owner_id = $1`, f.alice.ID)
+	assert.Empty(t, old.BookID, "the Book has left the German Current reading")
+	moved, err := f.store.GetCurrentReading(ctx, f.alice.ID, "it")
 	require.NoError(t, err)
-	applied := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: f.epub})
-	require.Equal(t, http.StatusOK, applied.Code, applied.Body.String())
+	assert.Equal(t, bookID, moved.BookID, "the Current reading follows the Book's new language")
 }
 
 func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
