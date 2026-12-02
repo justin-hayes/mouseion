@@ -487,10 +487,10 @@ These commands run against `MOUSEION_DATABASE_URL`.
   must be rebuilt with `make dictionary-index`.
 - The one-time `cmd/backfill` My Books command was removed with the retired
   Inbox state and stored dispositions (ADR 0117, ADR 0153). No current
-  maintenance command replaces it.
-  a removed Book by pushing it again from Calibre, which restores the same Book
-  with its evidence; a classical Book is restored by adding its Reading unit
-  from the Classical catalog. See
+  maintenance command replaces it. A removed Book is restored by pushing it
+  again from Calibre, which restores the same Book with its evidence; a
+  classical Book is restored by adding its Reading unit from the Classical
+  catalog. See
   [My Books Collection Browsing](features/collection-browsing.md#upgrading-existing-accounts).
 
 Dated one-time cutover records are kept in

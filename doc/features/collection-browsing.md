@@ -41,10 +41,10 @@ contracts. Reading owns current evidence and current-reading presentation.
 - Reading always presents the active study language's Books. Browse, paging,
   and search are scoped to it; the shell's active-language switcher changes the
   scope instead of a per-page control.
-- Reading holds only chosen Books: every Book is Currently reading, To Read or
+- Reading holds only chosen Books: every Book is Started, On hold, To Read or
   Read. Books without a chosen language belong to no language partition and are
-  not listed; one with reading history keeps its membership and is reported by
-  the backfill (see [Upgrading existing accounts](#upgrading-existing-accounts)).
+  not listed; one with reading history keeps its membership. See
+  [Upgrading existing accounts](#upgrading-existing-accounts).
 - The active language is context, not a finding aid: it is carried by the page
   heading and the switcher, not repeated per row.
 
