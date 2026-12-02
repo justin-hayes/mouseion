@@ -1179,28 +1179,14 @@ matched AS MATERIALIZED (
        OR COALESCE(d.canonical_lemma, c.canonical_lemma) = $5::text)
      -- Read by you (spec #3101) narrows the matched set before paging, so the
      -- page, the next-page probe and the priority state all read the same
-     -- filtered set. An occurrence is kept when its start lies in a placed
-     -- piece of a counting Read span of its Book's current analysis. For an
-     -- occurrence with an effective identity this is exactly "has an
-     -- Encounter": the first counting span of its Document digest that shows it
-     -- gives one. Brief spans and spans placed against another run count
-     -- nothing, and an occurrence cut by a piece's end counts on the next
-     -- screen.
-     AND (NOT $8::boolean OR EXISTS (
-       SELECT 1
-         FROM read_spans rs
-         JOIN document_links rl ON rl.owner_id = rs.owner_id
-           AND rl.document_digest = rs.document_digest
-         JOIN read_span_placements rp ON rp.read_span_id = rs.id
-        WHERE rs.owner_id = c.owner_id
-          AND rl.book_id = c.book_id
-          AND rp.reason IS NULL
-          AND rp.analysis_run_id = c.analysis_run_id
-          AND rp.corpus_id = c.corpus_id
-          AND rp.unit_id = c.unit_id
-          AND c.start_offset >= rp.span_start
-          AND c.start_offset < rp.span_end
-          AND rs.duration_seconds >= $9::bigint))
+     -- filtered set. It keeps only occurrences with at least one Encounter.
+     -- The Go reader works those out with the same effective-identity path as
+     -- the rest of the word list (ADR 0087 keeps that rule out of SQL) and
+     -- passes their exact occurrence keys; membership is the whole filter.
+     AND (NOT $8::boolean OR (
+       c.book_id::text || chr(31) || c.unit_id || chr(31) || c.start_offset::text
+         || chr(31) || c.end_offset::text
+     ) = ANY($9::text[]))
 ),
 ranked AS MATERIALIZED (
   SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
@@ -1280,7 +1266,7 @@ type ListVocabularyConcordanceParams struct {
 	Upos            string
 	FormOnKey       bool
 	ReadByYou       bool
-	MinSpanDuration int64
+	ReadOccurrences []string
 	Offset          int64
 }
 
@@ -1362,7 +1348,7 @@ func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabul
 		arg.Upos,
 		arg.FormOnKey,
 		arg.ReadByYou,
-		arg.MinSpanDuration,
+		arg.ReadOccurrences,
 		arg.Offset,
 	)
 	if err != nil {

@@ -3,7 +3,9 @@ package persistence
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,8 +104,7 @@ func identityEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner string, 
 	if len(requested) == 0 {
 		return map[domain.LookupIdentity]domain.EncounterStats{}, nil
 	}
-	q := sqlcgen.New(db)
-	rows, err := q.ListReadSpanEncounterOccurrencesForLemmas(ctx, sqlcgen.ListReadSpanEncounterOccurrencesForLemmasParams{
+	rows, err := sqlcgen.New(db).ListReadSpanEncounterOccurrences(ctx, sqlcgen.ListReadSpanEncounterOccurrencesParams{
 		Owner: owner, Languages: languages, Lemmas: lemmas,
 	})
 	if err != nil {
@@ -112,7 +113,98 @@ func identityEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner string, 
 	if len(rows) == 0 {
 		return map[domain.LookupIdentity]domain.EncounterStats{}, nil
 	}
-	rowsByBook := make(map[string][]sqlcgen.ListReadSpanEncounterOccurrencesForLemmasRow)
+	stats, _, _, _, err := encounterHistory(ctx, db, owner, rows, func(identity domain.LookupIdentity) (domain.LookupIdentity, bool) {
+		original, ok := requested[identity]
+		return original, ok
+	})
+	return stats, err
+}
+
+// lemmaEncounterStats is what the learner's reading gave every effective
+// vocabulary identity a lemma lookup matches, across all Books: the same
+// aggregate IdentityEncounters returns, but the identities are discovered from
+// the term's met occurrences instead of being asked for. A lookup's summary is
+// therefore about the whole lookup, not only the identities on one page. upos,
+// when given, keeps only that part of speech. The returned order is stable and
+// occurrenceKeys is the exact key set the Read by you page filter uses.
+func lemmaEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner, language, lemma, upos string) (map[domain.LookupIdentity]domain.EncounterStats, []domain.LookupIdentity, map[domain.LookupIdentity]string, []string, error) {
+	lemma = strings.TrimSpace(lemma)
+	upos = strings.TrimSpace(upos)
+	if lemma == "" {
+		return map[domain.LookupIdentity]domain.EncounterStats{}, nil, nil, nil, nil
+	}
+	rows, err := sqlcgen.New(db).ListReadSpanEncounterOccurrences(ctx, sqlcgen.ListReadSpanEncounterOccurrencesParams{
+		Owner: owner, Languages: []string{language}, Lemmas: []string{lemma},
+	})
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("read the occurrences of %s inside the learner's Read spans: %w", lemma, err)
+	}
+	if len(rows) == 0 {
+		return map[domain.LookupIdentity]domain.EncounterStats{}, nil, nil, nil, nil
+	}
+	return encounterHistory(ctx, db, owner, rows, func(identity domain.LookupIdentity) (domain.LookupIdentity, bool) {
+		return identity, identity.Language == language && identity.CanonicalLemma == lemma &&
+			(upos == "" || identity.UPOS == upos)
+	})
+}
+
+// formEncounterStats is what the learner's reading gave every occurrence whose
+// written form matches a form lookup's term, across all Books. It marks the met
+// occurrences and supplies the exact key set the Read by you filter pages on.
+// It never supplies a summary.
+func formEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner, language, form string, formOnKey bool) (map[domain.LookupIdentity]domain.EncounterStats, []domain.LookupIdentity, map[domain.LookupIdentity]string, []string, error) {
+	form = strings.TrimSpace(form)
+	if form == "" {
+		return map[domain.LookupIdentity]domain.EncounterStats{}, nil, nil, nil, nil
+	}
+	rows, err := sqlcgen.New(db).ListReadSpanEncounterOccurrences(ctx, sqlcgen.ListReadSpanEncounterOccurrencesParams{
+		Owner: owner, Languages: []string{language}, Form: form, FormOnKey: formOnKey,
+	})
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("read the occurrences of form %s inside the learner's Read spans: %w", form, err)
+	}
+	if len(rows) == 0 {
+		return map[domain.LookupIdentity]domain.EncounterStats{}, nil, nil, nil, nil
+	}
+	return encounterHistory(ctx, db, owner, rows, func(identity domain.LookupIdentity) (domain.LookupIdentity, bool) {
+		return identity, identity.Language == language
+	})
+}
+
+// encounterHistory derives each Book's Encounters from the placed-span
+// occurrence rows and keeps the identities keep accepts, mapped to the key the
+// caller answers with. The returned order is stable, headwords holds each
+// identity's citation form, and occurrenceKeys is the encoded key set the Read
+// by you page filter uses.
+func encounterHistory(ctx context.Context, db sqlcgen.DBTX, owner string, rows []sqlcgen.ListReadSpanEncounterOccurrencesRow, keep func(domain.LookupIdentity) (domain.LookupIdentity, bool)) (map[domain.LookupIdentity]domain.EncounterStats, []domain.LookupIdentity, map[domain.LookupIdentity]string, []string, error) {
+	rowsByBook, bookIDs := groupEncounterRows(rows)
+	pieces, err := sqlcgen.New(db).ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{Owner: owner, Books: bookIDs})
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("read the placed Read spans of the learner's Books: %w", err)
+	}
+	spans := encounterSpansByBook(pieces)
+	stats := make(map[domain.LookupIdentity]domain.EncounterStats)
+	books := make(map[domain.LookupIdentity]map[string]struct{})
+	headwords := make(map[domain.LookupIdentity]string)
+	for _, bookID := range bookIDs {
+		occurrences, err := encounterOccurrencesForBook(ctx, db, owner, bookID, rowsByBook[bookID], keep)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+		maps.Copy(headwords, occurrenceHeadwords(occurrences))
+		recordIdentityEncounters(stats, books, bookID, keep, spans[bookID], occurrences)
+	}
+	for identity, stat := range stats {
+		stat.BookCount = len(books[identity])
+		stats[identity] = stat
+	}
+	return stats, sortedEncounterIdentities(stats), headwords, encounterOccurrenceKeys(stats), nil
+}
+
+// groupEncounterRows indexes the occurrence rows by Book and lists the Books in
+// first-seen order.
+func groupEncounterRows(rows []sqlcgen.ListReadSpanEncounterOccurrencesRow) (map[string][]sqlcgen.ListReadSpanEncounterOccurrencesRow, []string) {
+	rowsByBook := make(map[string][]sqlcgen.ListReadSpanEncounterOccurrencesRow)
 	bookIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		if _, seen := rowsByBook[row.BookID]; !seen {
@@ -120,31 +212,16 @@ func identityEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner string, 
 		}
 		rowsByBook[row.BookID] = append(rowsByBook[row.BookID], row)
 	}
-	pieces, err := q.ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{Owner: owner, Books: bookIDs})
-	if err != nil {
-		return nil, fmt.Errorf("read the placed Read spans of the learner's Books: %w", err)
-	}
-	spans := encounterSpansByBook(pieces)
-	stats := make(map[domain.LookupIdentity]domain.EncounterStats)
-	books := make(map[domain.LookupIdentity]map[string]struct{})
-	for _, bookID := range bookIDs {
-		structure, err := bookLookupStructure(ctx, db, owner, bookID)
-		if err != nil {
-			return nil, err
-		}
-		occurrences := identityEncounterOccurrences(rowsByBook[bookID], structure, requested)
-		recordIdentityEncounters(stats, books, bookID, requested, spans[bookID], occurrences)
-	}
-	for identity, stat := range stats {
-		stat.BookCount = len(books[identity])
-		stats[identity] = stat
-	}
-	return stats, nil
+	return rowsByBook, bookIDs
 }
 
-// identityEncounterOccurrences applies the Book's decisions and the asked-for
-// identities to the occurrences the Book's Read spans cover.
-func identityEncounterOccurrences(rows []sqlcgen.ListReadSpanEncounterOccurrencesForLemmasRow, structure domain.SnapshotStructure, requested map[domain.LookupIdentity]domain.LookupIdentity) []domain.EncounterOccurrence {
+// encounterOccurrencesForBook applies one Book's decisions and speaker labels to
+// the occurrences its Read spans cover.
+func encounterOccurrencesForBook(ctx context.Context, db sqlcgen.DBTX, owner, bookID string, rows []sqlcgen.ListReadSpanEncounterOccurrencesRow, keep func(domain.LookupIdentity) (domain.LookupIdentity, bool)) ([]domain.EncounterOccurrence, error) {
+	structure, err := bookLookupStructure(ctx, db, owner, bookID)
+	if err != nil {
+		return nil, err
+	}
 	occurrences := make([]domain.EncounterOccurrence, 0, len(rows))
 	for _, row := range rows {
 		occurrences = appendIdentityEncounterOccurrence(occurrences, row.BookID, row.UnitID, row.TokenStart, row.TokenEnd, lookupOccurrence{
@@ -153,20 +230,73 @@ func identityEncounterOccurrences(rows []sqlcgen.ListReadSpanEncounterOccurrence
 			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
 			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
 		}, structure, func(identity domain.LookupIdentity) bool {
-			_, ok := requested[identity]
+			_, ok := keep(identity)
 			return ok
 		})
 	}
-	return occurrences
+	return occurrences, nil
+}
+
+// occurrenceHeadwords is each identity's citation form, when its occurrences
+// carry one. Headword is not part of an identity.
+func occurrenceHeadwords(occurrences []domain.EncounterOccurrence) map[domain.LookupIdentity]string {
+	headwords := make(map[domain.LookupIdentity]string, len(occurrences))
+	for _, occurrence := range occurrences {
+		if occurrence.Identity == nil || occurrence.Identity.Headword == "" {
+			continue
+		}
+		key := *occurrence.Identity
+		key.Headword = ""
+		headwords[key] = occurrence.Identity.Headword
+	}
+	return headwords
+}
+
+// sortedEncounterIdentities lists the identities in a stable order.
+func sortedEncounterIdentities(stats map[domain.LookupIdentity]domain.EncounterStats) []domain.LookupIdentity {
+	order := make([]domain.LookupIdentity, 0, len(stats))
+	for identity := range stats {
+		order = append(order, identity)
+	}
+	slices.SortFunc(order, func(a, b domain.LookupIdentity) int {
+		if c := strings.Compare(a.CanonicalLemma, b.CanonicalLemma); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a.UPOS, b.UPOS); c != 0 {
+			return c
+		}
+		return strings.Compare(a.LexicalDiscriminator, b.LexicalDiscriminator)
+	})
+	return order
+}
+
+// encounterOccurrenceKeys is the encoded set of occurrences with an Encounter,
+// the exact membership the Read by you page filter applies before paging. The
+// encoding matches the SQL expression in ListVocabularyConcordance.
+func encounterOccurrenceKeys(stats map[domain.LookupIdentity]domain.EncounterStats) []string {
+	seen := make(map[string]struct{})
+	keys := make([]string, 0)
+	for _, stat := range stats {
+		for key := range stat.OccurrenceLast {
+			encoded := key.BookID + "\x1f" + key.UnitID + "\x1f" + strconv.FormatInt(key.Start, 10) + "\x1f" + strconv.FormatInt(key.End, 10)
+			if _, ok := seen[encoded]; ok {
+				continue
+			}
+			seen[encoded] = struct{}{}
+			keys = append(keys, encoded)
+		}
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 // recordIdentityEncounters adds one Book's Encounters to the asked-for
 // identities' running stats.
-func recordIdentityEncounters(stats map[domain.LookupIdentity]domain.EncounterStats, books map[domain.LookupIdentity]map[string]struct{}, bookID string, requested map[domain.LookupIdentity]domain.LookupIdentity, spans []domain.EncounterSpan, occurrences []domain.EncounterOccurrence) {
+func recordIdentityEncounters(stats map[domain.LookupIdentity]domain.EncounterStats, books map[domain.LookupIdentity]map[string]struct{}, bookID string, keep func(domain.LookupIdentity) (domain.LookupIdentity, bool), spans []domain.EncounterSpan, occurrences []domain.EncounterOccurrence) {
 	for _, encounter := range domain.DeriveEncounters(spans, occurrences) {
 		identity := encounter.Identity
 		identity.Headword = ""
-		original, ok := requested[identity]
+		original, ok := keep(identity)
 		if !ok {
 			continue
 		}
@@ -242,7 +372,9 @@ func appendIdentityEncounterOccurrence(occurrences []domain.EncounterOccurrence,
 }
 
 // encounterSpans groups the placed pieces by Read span, in start order as the
-// derivation requires. The query orders a span's rows together.
+// derivation requires. A span with no placed piece still appears, with no
+// pieces, so it resets "newly shows" as the Encounter rule says. The query
+// orders a span's rows together.
 func encounterSpans(rows []sqlcgen.ListBookReadSpanPiecesRow) []domain.EncounterSpan {
 	spans := make([]domain.EncounterSpan, 0, len(rows))
 	last := ""
@@ -254,14 +386,17 @@ func encounterSpans(rows []sqlcgen.ListBookReadSpanPiecesRow) []domain.Encounter
 			last = row.SpanID
 		}
 		span := &spans[len(spans)-1]
-		span.Pieces = append(span.Pieces, domain.EncounterPiece{Unit: row.UnitID, Start: row.SpanStart, End: row.SpanEnd})
+		if row.Placed {
+			span.Pieces = append(span.Pieces, domain.EncounterPiece{Unit: row.UnitID, Start: row.SpanStart, End: row.SpanEnd})
+		}
 	}
 	return spans
 }
 
 // encounterSpansByBook groups the placed pieces by Book, then by Read span, in
-// start order as the derivation requires. The query orders a Book's spans, and
-// a span's rows, together.
+// start order as the derivation requires. A span with no placed piece still
+// appears, with no pieces, so it resets "newly shows" as the Encounter rule
+// says. The query orders a Book's spans, and a span's rows, together.
 func encounterSpansByBook(rows []sqlcgen.ListReadSpanEncounterPiecesForBooksRow) map[string][]domain.EncounterSpan {
 	spans := make(map[string][]domain.EncounterSpan)
 	last := make(map[string]string)
@@ -275,7 +410,9 @@ func encounterSpansByBook(rows []sqlcgen.ListReadSpanEncounterPiecesForBooksRow)
 			last[row.BookID] = row.SpanID
 		}
 		span := &spans[row.BookID][len(spans[row.BookID])-1]
-		span.Pieces = append(span.Pieces, domain.EncounterPiece{Unit: row.UnitID, Start: row.SpanStart, End: row.SpanEnd})
+		if row.Placed {
+			span.Pieces = append(span.Pieces, domain.EncounterPiece{Unit: row.UnitID, Start: row.SpanStart, End: row.SpanEnd})
+		}
 	}
 	return spans
 }

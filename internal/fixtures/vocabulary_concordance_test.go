@@ -57,9 +57,13 @@ func TestFixtureConcordanceAttachesSeededEncountersAndLookupsToALemma(t *testing
 	form, err := store.ListVocabularyConcordance(t.Context(), OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchForm})
 	require.NoError(t, err)
 	assert.Empty(t, form.EncounterSummaries, "a form lookup shows no reading history")
+	var marked int
 	for _, occurrence := range form.Occurrences {
-		assert.True(t, occurrence.LastMet.IsZero(), "a form lookup marks no occurrence")
+		if !occurrence.LastMet.IsZero() {
+			marked++
+		}
 	}
+	assert.Positive(t, marked, "a form lookup still marks the occurrences the reading met")
 }
 
 // TestFixtureSentenceStudyServesStoredMorphology exercises the fixtureserver's

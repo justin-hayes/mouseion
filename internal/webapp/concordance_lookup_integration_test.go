@@ -497,4 +497,28 @@ SELECT min(start_offset), max(end_offset)+1 FROM corpus_sentences
 		assert.Contains(t, response.Body.String(), "This Concordance link is not valid.")
 		assert.NotContains(t, response.Body.String(), `id="concordance-results"`)
 	})
+
+	t.Run("a filtered page refreshes when a span or link changes, but an unfiltered one does not", func(t *testing.T) {
+		read := func(readByYou bool, revision string) domain.ConcordanceResult {
+			result, err := s.store.ListVocabularyConcordance(ctx, s.alice.ID, "de", domain.ConcordanceLookup{
+				Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: readByYou, Revision: revision,
+			})
+			require.NoError(t, err)
+			return result
+		}
+		first := read(true, "")
+		require.NotEmpty(t, first.Revision)
+		require.False(t, first.Stale)
+		unfilteredRevision := read(false, "").Revision
+
+		// A new Device sync adds a span; a Read by you page must notice.
+		seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, a, 0, 1, last.Add(time.Minute))
+		assert.True(t, read(true, first.Revision).Stale, "a new Read span asks the filtered lookup to refresh")
+
+		second := read(true, "")
+		_, err := s.store.Pool().Exec(ctx, `DELETE FROM document_links WHERE owner_id=$1 AND document_digest=$2`, s.alice.ID, a.digest)
+		require.NoError(t, err)
+		assert.True(t, read(true, second.Revision).Stale, "unlinking a Document asks the filtered lookup to refresh")
+		assert.False(t, read(false, unfilteredRevision).Stale, "an unfiltered lookup is unaffected by reading changes")
+	})
 }

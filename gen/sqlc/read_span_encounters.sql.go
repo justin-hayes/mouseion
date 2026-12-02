@@ -120,18 +120,19 @@ SELECT s.id::text AS span_id,
        s.device_id::text AS device_id,
        s.started_at,
        s.duration_seconds::bigint AS duration_seconds,
-       p.unit_id::text AS unit_id,
-       p.span_start::bigint AS span_start,
-       p.span_end::bigint AS span_end
+       (p.id IS NOT NULL)::boolean AS placed,
+       COALESCE(p.unit_id, '')::text AS unit_id,
+       COALESCE(p.span_start, 0)::bigint AS span_start,
+       COALESCE(p.span_end, 0)::bigint AS span_end
   FROM read_spans s
   JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
   JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
-  JOIN read_span_placements p ON p.read_span_id = s.id
- WHERE s.owner_id = $1::uuid
-   AND k.book_id = $2::uuid
+  LEFT JOIN read_span_placements p ON p.read_span_id = s.id
    AND p.reason IS NULL
    AND p.analysis_run_id = cai.analysis_run_id
    AND p.corpus_id = cai.corpus_id
+ WHERE s.owner_id = $1::uuid
+   AND k.book_id = $2::uuid
  ORDER BY s.started_at, s.id, p.unit_id, p.span_start
 `
 
@@ -146,6 +147,7 @@ type ListBookReadSpanPiecesRow struct {
 	DeviceID        string
 	StartedAt       time.Time
 	DurationSeconds int64
+	Placed          bool
 	UnitID          string
 	SpanStart       int64
 	SpanEnd         int64
@@ -155,9 +157,11 @@ type ListBookReadSpanPiecesRow struct {
 // reading a Book, worked out from the placed pieces of its linked Read spans
 // and the occurrences in them. Every query is scoped to the owner.
 // The placed pieces of the Book's linked Read spans in its current analysis,
-// one row per piece, with the span's Device, start and duration. A span in
-// another analysis run has no placed piece here, so its text counts for
-// nothing; an unplaced span has none either.
+// one row per piece, with the span's Device, start and duration. A span is
+// listed even when it has no placed piece here, with no piece columns: it
+// still counts for "newly shows", because the Encounter rule treats a counting
+// span with nothing placed as the previous span (internal/domain/encounter.go).
+// A span placed against another analysis run has no placed piece here either.
 func (q *Queries) ListBookReadSpanPieces(ctx context.Context, arg ListBookReadSpanPiecesParams) ([]ListBookReadSpanPiecesRow, error) {
 	rows, err := q.db.Query(ctx, listBookReadSpanPieces, arg.Owner, arg.Book)
 	if err != nil {
@@ -173,6 +177,7 @@ func (q *Queries) ListBookReadSpanPieces(ctx context.Context, arg ListBookReadSp
 			&i.DeviceID,
 			&i.StartedAt,
 			&i.DurationSeconds,
+			&i.Placed,
 			&i.UnitID,
 			&i.SpanStart,
 			&i.SpanEnd,
@@ -187,7 +192,7 @@ func (q *Queries) ListBookReadSpanPieces(ctx context.Context, arg ListBookReadSp
 	return items, nil
 }
 
-const listReadSpanEncounterOccurrencesForLemmas = `-- name: ListReadSpanEncounterOccurrencesForLemmas :many
+const listReadSpanEncounterOccurrences = `-- name: ListReadSpanEncounterOccurrences :many
 SELECT k.book_id::text AS book_id,
        cs.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
@@ -228,20 +233,43 @@ SELECT k.book_id::text AS book_id,
    AND p.analysis_run_id = cai.analysis_run_id
    AND p.corpus_id = cai.corpus_id
    AND t.language = ANY($2::text[])
-   AND (btrim(t.canonical_lemma) = ANY($3::text[])
-     OR btrim(c.canonical_lemma) = ANY($3::text[]))
+   AND (
+     ($3::text = ''
+       AND (btrim(t.canonical_lemma) = ANY($4::text[])
+         OR btrim(c.canonical_lemma) = ANY($4::text[])))
+     OR ($3::text <> '' AND (
+       -- The same written-form rule the Concordance candidates use: a word
+       -- inside a Multiword token is not written on its own, and the token's
+       -- first word shares the written form.
+       (NOT $5::boolean
+         AND NOT EXISTS (SELECT 1 FROM corpus_multiword_tokens w
+           WHERE w.owner_id = t.owner_id AND w.analysis_run_id = t.analysis_run_id
+             AND w.corpus_id = t.corpus_id AND w.sentence_ordinal = t.sentence_ordinal
+             AND t.token_ordinal BETWEEN w.first_word_ordinal AND w.last_word_ordinal)
+         AND translate(lower(t.surface), 'ς', 'σ') = $3::text)
+       OR ($5::boolean AND t.search_key = $3::text)
+       OR (NOT $5::boolean AND EXISTS (
+         SELECT 1 FROM corpus_multiword_tokens m
+          WHERE m.owner_id = t.owner_id AND m.analysis_run_id = t.analysis_run_id
+            AND m.corpus_id = t.corpus_id AND m.sentence_ordinal = t.sentence_ordinal
+            AND t.token_ordinal = m.first_word_ordinal
+            AND translate(lower(m.written_form), 'ς', 'σ') = $3::text))
+     ))
+   )
  GROUP BY k.book_id, cs.unit_id, t.start_offset, t.end_offset, t.language, t.canonical_lemma, t.upos,
           t.dependency, t.lexical_discriminator, t.headword, c.canonical_lemma, c.excluded,
           t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal
 `
 
-type ListReadSpanEncounterOccurrencesForLemmasParams struct {
+type ListReadSpanEncounterOccurrencesParams struct {
 	Owner     string
 	Languages []string
+	Form      string
 	Lemmas    []string
+	FormOnKey bool
 }
 
-type ListReadSpanEncounterOccurrencesForLemmasRow struct {
+type ListReadSpanEncounterOccurrencesRow struct {
 	BookID               string
 	UnitID               string
 	TokenStart           int64
@@ -259,21 +287,27 @@ type ListReadSpanEncounterOccurrencesForLemmasRow struct {
 
 // The occurrences of the Books' current analyses that start inside one of the
 // placed pieces of their Read spans and whose analyzer or corrected lemma is one
-// of the asked-for lemmas, with the analyzer's facts and any learner decision.
-// A token is listed once however many pieces cover it. The lemma filter is a
-// prefilter only: the Go reader applies the effective identity, the same way the
-// word list does. The correction applies to the first word of a shared span only
-// (ADR 0150), and a person entity is not vocabulary evidence unless corrected
-// (ADR 0148).
-func (q *Queries) ListReadSpanEncounterOccurrencesForLemmas(ctx context.Context, arg ListReadSpanEncounterOccurrencesForLemmasParams) ([]ListReadSpanEncounterOccurrencesForLemmasRow, error) {
-	rows, err := q.db.Query(ctx, listReadSpanEncounterOccurrencesForLemmas, arg.Owner, arg.Languages, arg.Lemmas)
+// of the asked-for lemmas, or whose written form matches the asked-for form,
+// with the analyzer's facts and any learner decision. A token is listed once
+// however many pieces cover it. The term filter is a prefilter only: the Go
+// reader applies the effective identity, the same way the word list does. The
+// correction applies to the first word of a shared span only (ADR 0150), and a
+// person entity is not vocabulary evidence unless corrected (ADR 0148).
+func (q *Queries) ListReadSpanEncounterOccurrences(ctx context.Context, arg ListReadSpanEncounterOccurrencesParams) ([]ListReadSpanEncounterOccurrencesRow, error) {
+	rows, err := q.db.Query(ctx, listReadSpanEncounterOccurrences,
+		arg.Owner,
+		arg.Languages,
+		arg.Form,
+		arg.Lemmas,
+		arg.FormOnKey,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListReadSpanEncounterOccurrencesForLemmasRow{}
+	items := []ListReadSpanEncounterOccurrencesRow{}
 	for rows.Next() {
-		var i ListReadSpanEncounterOccurrencesForLemmasRow
+		var i ListReadSpanEncounterOccurrencesRow
 		if err := rows.Scan(
 			&i.BookID,
 			&i.UnitID,
@@ -306,18 +340,19 @@ SELECT k.book_id::text AS book_id,
        s.device_id::text AS device_id,
        s.started_at,
        s.duration_seconds::bigint AS duration_seconds,
-       p.unit_id::text AS unit_id,
-       p.span_start::bigint AS span_start,
-       p.span_end::bigint AS span_end
+       (p.id IS NOT NULL)::boolean AS placed,
+       COALESCE(p.unit_id, '')::text AS unit_id,
+       COALESCE(p.span_start, 0)::bigint AS span_start,
+       COALESCE(p.span_end, 0)::bigint AS span_end
   FROM read_spans s
   JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
   JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
-  JOIN read_span_placements p ON p.read_span_id = s.id
- WHERE s.owner_id = $1::uuid
-   AND k.book_id = ANY($2::uuid[])
+  LEFT JOIN read_span_placements p ON p.read_span_id = s.id
    AND p.reason IS NULL
    AND p.analysis_run_id = cai.analysis_run_id
    AND p.corpus_id = cai.corpus_id
+ WHERE s.owner_id = $1::uuid
+   AND k.book_id = ANY($2::uuid[])
  ORDER BY k.book_id, s.started_at, s.id, p.unit_id, p.span_start
 `
 
@@ -333,16 +368,20 @@ type ListReadSpanEncounterPiecesForBooksRow struct {
 	DeviceID        string
 	StartedAt       time.Time
 	DurationSeconds int64
+	Placed          bool
 	UnitID          string
 	SpanStart       int64
 	SpanEnd         int64
 }
 
 // The placed pieces of every Read span of the asked-for Books, one row per
-// piece, with the span's Device, start and duration. A span in another analysis
-// run has no placed piece here, so its text counts for nothing; an unplaced
-// span has none either. Ordered so a span's pieces stay together and spans are
-// in start order, as the derivation requires.
+// piece, with the span's Device, start and duration. A span is listed even when
+// it has no placed piece here, with no piece columns: it still counts for
+// "newly shows", because the Encounter rule treats a counting span with nothing
+// placed as the previous span (internal/domain/encounter.go). A span placed
+// against another analysis run has no placed piece here either. Ordered so a
+// span's pieces stay together and spans are in start order, as the derivation
+// requires.
 func (q *Queries) ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg ListReadSpanEncounterPiecesForBooksParams) ([]ListReadSpanEncounterPiecesForBooksRow, error) {
 	rows, err := q.db.Query(ctx, listReadSpanEncounterPiecesForBooks, arg.Owner, arg.Books)
 	if err != nil {
@@ -359,6 +398,7 @@ func (q *Queries) ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg L
 			&i.DeviceID,
 			&i.StartedAt,
 			&i.DurationSeconds,
+			&i.Placed,
 			&i.UnitID,
 			&i.SpanStart,
 			&i.SpanEnd,

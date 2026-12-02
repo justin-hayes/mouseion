@@ -145,6 +145,83 @@ func TestSentenceStudyAttributionShowsOnlyTheSpeakerName(t *testing.T) {
 		"the expanded context carries the same quiet attribution")
 }
 
+// TestReadByYouKeepsOnlyOccurrencesWithAnEffectiveIdentity holds the filter's
+// identity rule: a speaker label and an ineligible part of speech are shown by
+// the reading but give no Encounter, so Read by you drops them while the
+// unfiltered lookup still finds them.
+func TestReadByYouKeepsOnlyOccurrencesWithAnEffectiveIdentity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "read-by-you-identity", false)
+	require.NoError(t, err)
+
+	const (
+		text   = "Haus spricht. Das Haus steht."
+		unitID = "epub-unit-v1:0:chapter"
+	)
+	unit := concordanceUnit(0, "chapter", text, 0, uint64(len([]rune(text))))
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Speaker", "read-by-you-identity", false, []domain.ExtractedUnit{unit})
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
+		{UnitID: unitID, Ordinal: 0, Text: "Haus spricht.", Start: 0, End: 13, Tokens: []concordanceToken{
+			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4},
+			{Surface: "spricht", Lemma: "sprechen", Upos: "VERB", Start: 5, End: 12},
+		}},
+		{UnitID: unitID, Ordinal: 1, Text: "Das Haus steht.", Start: 14, End: 29, Tokens: []concordanceToken{
+			{Surface: "Das", Lemma: "der", Upos: "DET", Start: 14, End: 17},
+			{Surface: "Haus", Lemma: "haus", Upos: "PRON", Start: 18, End: 22},
+			{Surface: "steht", Lemma: "stehen", Upos: "VERB", Start: 23, End: 28},
+		}},
+	})
+	var runID, corpusID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&runID, &corpusID))
+
+	// The whole unit is read. The first Haus is a speaker label; the second is
+	// an ineligible pronoun. Neither gives an Encounter.
+	snapshotID := insertStructureSnapshot(t, ctx, store.Pool(), owner.ID, source.ID, source.ContentRevisionID, domain.StructureConventionSet, []domain.ExtractedUnit{unit})
+	require.NoError(t, insertRoleSpan(t, ctx, store.Pool(), owner.ID, source.ID, snapshotID, unitID, "speaker", 0, 13))
+	_, err = store.Pool().Exec(ctx, `UPDATE analysis_runs SET snapshot_id=$3 WHERE owner_id=$1 AND source_material_id=$2`, owner.ID, source.ID, snapshotID)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `UPDATE source_materials SET current_snapshot_id=$3 WHERE owner_id=$1 AND id=$2`, owner.ID, source.ID, snapshotID)
+	require.NoError(t, err)
+
+	const digest = "readbyyouidentity"
+	_, err = store.Pool().Exec(ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`, owner.ID, digest, book.ID)
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "read-by-you-identity", "keyhash")
+	require.NoError(t, err)
+	var spanID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO read_spans (owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds)
+VALUES ($1, $2, $3, '/body/DocFragment[2]/body/p[1]/text().0', '/body/DocFragment[2]/body/p[1]/text().29', now() - interval '1 hour', 30)
+RETURNING id::text`, owner.ID, digest, device.ID).Scan(&spanID))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, span_start, span_end, start_precision, end_precision)
+VALUES ($1, $2, $3, $4, 0, 29, 'exact', 'exact')`, spanID, runID, corpusID, unitID)
+	require.NoError(t, err)
+
+	lookup := func(readByYou bool) domain.ConcordanceResult {
+		result, err := store.ListVocabularyConcordance(ctx, owner.ID, "de", domain.ConcordanceLookup{
+			Term: "haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: readByYou,
+		})
+		require.NoError(t, err)
+		return result
+	}
+	t.Run("the unfiltered lookup still finds both occurrences", func(t *testing.T) {
+		require.Len(t, lookup(false).Occurrences, 2)
+	})
+	t.Run("the filter keeps only the occurrence with an effective identity", func(t *testing.T) {
+		require.Empty(t, lookup(true).Occurrences)
+	})
+	t.Run("a form lookup is filtered the same way", func(t *testing.T) {
+		result, err := store.ListVocabularyConcordance(ctx, owner.ID, "de", domain.ConcordanceLookup{
+			Term: "haus", Match: domain.ConcordanceMatchForm, Page: 1, ReadByYou: true,
+		})
+		require.NoError(t, err)
+		require.Empty(t, result.Occurrences)
+	})
+}
+
 // TestStructureLoadersReportMissingSnapshotAndRun keeps the new loaders'
 // failure paths honest: a missing exact snapshot is unavailable, not "no
 // labels", and a missing run is an error rather than an empty snapshot.

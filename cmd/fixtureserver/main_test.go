@@ -104,14 +104,21 @@ func TestSeedBookReadingShare(t *testing.T) {
 
 	share, err := store.BookReadingShare(context.Background(), fixtures.OwnerID, fixtures.LemmaFlagBookID)
 	require.NoError(t, err)
-	assert.Equal(t, 58, share.Total)
 	require.Len(t, share.Units, 3)
-	assert.Equal(t, []string{"Kapitel Eins", "Kapitel Zwei", "Kapitel Drei"}, []string{
-		share.Units[0].Title, share.Units[1].Title, share.Units[2].Title,
+
+	t.Run("the Book total is the seeded share", func(t *testing.T) {
+		require.Equal(t, 58, share.Total)
 	})
-	assert.Equal(t, []int{100, 75, 0}, []int{share.Units[0].Share, share.Units[1].Share, share.Units[2].Share})
-	assert.False(t, share.Units[0].LastRead.IsZero(), "a read unit has a last read time")
-	assert.True(t, share.Units[2].LastRead.IsZero(), "a skipped unit has none")
+	t.Run("the units are titled and shared in reading order", func(t *testing.T) {
+		require.Equal(t, []string{"Kapitel Eins", "Kapitel Zwei", "Kapitel Drei"}, []string{
+			share.Units[0].Title, share.Units[1].Title, share.Units[2].Title,
+		})
+		require.Equal(t, []int{100, 75, 0}, []int{share.Units[0].Share, share.Units[1].Share, share.Units[2].Share})
+	})
+	t.Run("a read unit has a last read time and a skipped unit has none", func(t *testing.T) {
+		require.False(t, share.Units[0].LastRead.IsZero())
+		require.True(t, share.Units[2].LastRead.IsZero())
+	})
 }
 
 func TestSeedBookEncounters(t *testing.T) {

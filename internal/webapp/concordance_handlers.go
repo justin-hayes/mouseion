@@ -238,7 +238,9 @@ type concordanceRequest struct {
 // requested page only when it is a positive integer.
 func parseConcordanceRequest(r *http.Request) concordanceRequest {
 	query := r.URL.Query()
-	read := strings.TrimSpace(query.Get("read"))
+	// Only the literal "you" is a valid Read by you value: an empty but present
+	// key and a padded value are malformed links, so they are not trimmed.
+	read, readPresent := query.Get("read"), query.Has("read")
 	request := concordanceRequest{
 		lookup: domain.ConcordanceLookup{
 			Term: strings.TrimSpace(query.Get("term")), Match: strings.TrimSpace(query.Get("as")),
@@ -250,7 +252,7 @@ func parseConcordanceRequest(r *http.Request) concordanceRequest {
 		focusTarget: strings.TrimSpace(query.Get("focus")),
 		origin:      parseBrowseOrigin(query),
 		pageValid:   true,
-		readInvalid: read != "" && read != concordanceReadFilterValue,
+		readInvalid: readPresent && read != concordanceReadFilterValue,
 	}
 	if request.lookup.Match == domain.ConcordanceMatchConstruction {
 		request.lookup.Subtype = strings.TrimSpace(query.Get("subtype"))

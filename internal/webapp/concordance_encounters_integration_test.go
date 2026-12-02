@@ -175,10 +175,10 @@ func TestConcordanceShowsTheLearnersEncountersAndLookups(t *testing.T) {
 		assert.Zero(t, lastMetMarks(body))
 	})
 
-	t.Run("form lookups show no summary and no marker", func(t *testing.T) {
+	t.Run("form lookups show no summary but still mark the occurrences met", func(t *testing.T) {
 		body := get(url.Values{"term": {"Haus"}, "as": {"form"}})
 		assert.Empty(t, encounterLines(body))
-		assert.Zero(t, lastMetMarks(body))
+		assert.Positive(t, lastMetMarks(body), "every occurrence with Encounters shows when it was last met")
 	})
 
 	t.Run("a Lemma correction moves an Encounter and an exclusion removes one", func(t *testing.T) {
@@ -194,8 +194,11 @@ VALUES ($1, $2, $3, $4, $5, 4, 8, true)`,
 		require.NoError(t, err)
 
 		haus := get(url.Values{"term": {"Haus"}})
-		assert.Empty(t, encounterLines(haus), "no Haus occurrence is met any more")
-		assert.Zero(t, lastMetMarks(haus))
+		assert.Empty(t, encounterLines(haus), "no Haus identity has a summary any more")
+		// The corrected occurrence is still written "Haus", so without lemma
+		// evidence the term is a form lookup; every met occurrence still shows
+		// its last meeting (its identity is See now).
+		assert.Equal(t, 1, lastMetMarks(haus))
 
 		see := get(url.Values{"term": {"See"}})
 		lines := encounterLines(see)
@@ -223,7 +226,28 @@ VALUES ($1, $2, $3, $4, $5, 4, 8, true)`,
 		pageTwo := get(url.Values{"term": {"gehen"}, "as": {"lemma"}, "page": {"2"}, "priority": {domain.ConcordancePriorityNone}})
 		require.Positive(t, lookupRowCount(pageTwo))
 		assert.Equal(t, lookupRowCount(pageTwo), lastMetMarks(pageTwo))
-		assert.Contains(t, encounterLines(pageTwo)[0], "Met 27× in 1 Book", "each identity's summary is read across all Books, whichever page it appears on")
+		assert.Contains(t, lineWith(encounterLines(pageTwo), "verb"), "Met 27× in 1 Book", "each identity's summary is read across all Books, whichever page it appears on")
+	})
+
+	t.Run("an identity first matched on a later page still has its summary on page 1", func(t *testing.T) {
+		var nouns [][]lookupToken
+		for range 26 {
+			nouns = append(nouns, []lookupToken{{"Das", "das", "DET"}, {"Haus", "haus", "NOUN"}})
+		}
+		// The last match is the only VERB identity, and it lands on page 2.
+		nouns = append(nouns, []lookupToken{{"Wir", "wir", "PRON"}, {"Haus", "haus", "VERB"}})
+		c := seedConcordanceEncountersBook(t, ctx, s.store, s.alice.ID, "encounter-concordance-c", "concordanceencounterc", nouns)
+		seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, c, 0, unitEnd(t, s.store, s.alice.ID, c), last)
+
+		pageOne := get(url.Values{"term": {"Haus"}, "as": {"lemma"}, "read": {"you"}})
+		lines := encounterLines(pageOne)
+		require.Len(t, lines, 2, "both identities have a summary on the first page")
+		assert.Contains(t, lineWith(lines, "noun"), "Met 26× in 1 Book")
+		assert.Contains(t, lineWith(lines, "verb"), "Met 1× in 1 Book", "the identity first matched on page 2 is still summarized")
+
+		pageTwo := get(url.Values{"term": {"Haus"}, "as": {"lemma"}, "read": {"you"}, "page": {"2"}, "priority": {domain.ConcordancePriorityNone}})
+		require.Positive(t, lookupRowCount(pageTwo))
+		assert.Contains(t, lineWith(encounterLines(pageTwo), "verb"), "Met 1× in 1 Book")
 	})
 }
 

@@ -523,8 +523,9 @@ Concordance lemma lookup shows one quiet line for each matched identity the
 learner has met, with the Encounters across all Books, when it was first and
 last met, and how many of the learner's Lookups resolved to it, and marks every
 occurrence met with "last met <age>". Its **Read by you** filter keeps only the
-occurrences a counting span showed, applied before paging; a span shorter than 5
-seconds or one placed against an earlier analysis keeps nothing. See
+occurrences with an Encounter, applied before paging; an occurrence with no
+effective identity, a span shorter than 5 seconds or one placed against an
+earlier analysis keeps nothing. See
 [`vocabulary-browse-and-concordance.md`](vocabulary-browse-and-concordance.md).
 
 Book detail's **What you've read** section uses the same placed pieces to show

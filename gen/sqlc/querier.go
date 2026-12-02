@@ -617,9 +617,11 @@ type Querier interface {
 	// reading a Book, worked out from the placed pieces of its linked Read spans
 	// and the occurrences in them. Every query is scoped to the owner.
 	// The placed pieces of the Book's linked Read spans in its current analysis,
-	// one row per piece, with the span's Device, start and duration. A span in
-	// another analysis run has no placed piece here, so its text counts for
-	// nothing; an unplaced span has none either.
+	// one row per piece, with the span's Device, start and duration. A span is
+	// listed even when it has no placed piece here, with no piece columns: it
+	// still counts for "newly shows", because the Encounter rule treats a counting
+	// span with nothing placed as the previous span (internal/domain/encounter.go).
+	// A span placed against another analysis run has no placed piece here either.
 	ListBookReadSpanPieces(ctx context.Context, arg ListBookReadSpanPiecesParams) ([]ListBookReadSpanPiecesRow, error)
 	// Read span placements (#3096, spec #3091, ADR 0152): where each Read span sits
 	// in the linked Book's current analysis, and why one could not be placed. Every
@@ -813,18 +815,21 @@ type Querier interface {
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
 	// The occurrences of the Books' current analyses that start inside one of the
 	// placed pieces of their Read spans and whose analyzer or corrected lemma is one
-	// of the asked-for lemmas, with the analyzer's facts and any learner decision.
-	// A token is listed once however many pieces cover it. The lemma filter is a
-	// prefilter only: the Go reader applies the effective identity, the same way the
-	// word list does. The correction applies to the first word of a shared span only
-	// (ADR 0150), and a person entity is not vocabulary evidence unless corrected
-	// (ADR 0148).
-	ListReadSpanEncounterOccurrencesForLemmas(ctx context.Context, arg ListReadSpanEncounterOccurrencesForLemmasParams) ([]ListReadSpanEncounterOccurrencesForLemmasRow, error)
+	// of the asked-for lemmas, or whose written form matches the asked-for form,
+	// with the analyzer's facts and any learner decision. A token is listed once
+	// however many pieces cover it. The term filter is a prefilter only: the Go
+	// reader applies the effective identity, the same way the word list does. The
+	// correction applies to the first word of a shared span only (ADR 0150), and a
+	// person entity is not vocabulary evidence unless corrected (ADR 0148).
+	ListReadSpanEncounterOccurrences(ctx context.Context, arg ListReadSpanEncounterOccurrencesParams) ([]ListReadSpanEncounterOccurrencesRow, error)
 	// The placed pieces of every Read span of the asked-for Books, one row per
-	// piece, with the span's Device, start and duration. A span in another analysis
-	// run has no placed piece here, so its text counts for nothing; an unplaced
-	// span has none either. Ordered so a span's pieces stay together and spans are
-	// in start order, as the derivation requires.
+	// piece, with the span's Device, start and duration. A span is listed even when
+	// it has no placed piece here, with no piece columns: it still counts for
+	// "newly shows", because the Encounter rule treats a counting span with nothing
+	// placed as the previous span (internal/domain/encounter.go). A span placed
+	// against another analysis run has no placed piece here either. Ordered so a
+	// span's pieces stay together and spans are in start order, as the derivation
+	// requires.
 	ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg ListReadSpanEncounterPiecesForBooksParams) ([]ListReadSpanEncounterPiecesForBooksRow, error)
 	// Every Book in Reading with a current Library file that is To Read, a Current
 	// reading in any language, or Read (with reading history), newest join first.
