@@ -103,9 +103,11 @@ go-test-clean:
 # per-binary test timeout under the race detector in CI, so integration runs
 # set a longer one.
 INTEGRATION_TIMEOUT := 20m
+# CI splits the suite across two runners by overriding this (see ci.yml).
+INTEGRATION_PACKAGES ?= ./cmd/... ./internal/...
 
 test-integration: go-tmp
-	go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) ./cmd/... ./internal/...
+	go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(INTEGRATION_PACKAGES)
 
 test-integration-shared: go-tmp
 	@set -eu; \

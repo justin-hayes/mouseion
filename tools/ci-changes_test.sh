@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behavior tests for the CI change classifier and the Browser smoke gate.
+# Behavior tests for the CI change classifier and the split-job gate.
 #
 # Seams: tools/ci-changes.sh (changed paths on stdin -> GitHub outputs) and
 # tools/ci-gate.sh (job results -> exit status). The expected job selection for
@@ -197,10 +197,39 @@ gated() {
 gated ci build yes
 gated golangci go yes
 gated koreader-plugin lua yes
-gated integration go yes
+gated integration-part go yes
 gated govulncheck go yes
 gated browser-fixture browser yes
 gated browser-smoke-shard browser no
+
+# job_block prints one job's lines.
+job_block() {
+  awk -v job="$1" '
+    $0 == "  " job ":" { inside = 1; print; next }
+    inside && /^  [a-z-]+:/ { exit }
+    inside { print }
+  ' "$workflow"
+}
+
+# split_gate <job> <class> <parts job>: the required check that stands for
+# split jobs always runs and passes only through tools/ci-gate.sh, fed the
+# class and the parts' combined result.
+split_gate() {
+  local job=$1 class=$2 parts=$3 block
+  block=$(job_block "$job")
+  if [[ $block != *"if: always()"* ]] ||
+    [[ $block != *"needs.changes.outputs.$class }}"* ]] ||
+    [[ $block != *"needs.$parts.result }}"* ]] ||
+    [[ $block != *"tools/ci-gate.sh"* ]]; then
+    echo "FAIL $job does not gate $parts on $class through tools/ci-gate.sh"
+    failures=$((failures + 1))
+  else
+    echo "ok   $job gates $parts on $class"
+  fi
+}
+
+split_gate browser-smoke browser browser-smoke-shard
+split_gate integration go integration-part
 
 guards=$(grep -c 'Fail when change detection failed' "$workflow" || true)
 if [[ "$guards" -eq 6 ]]; then
@@ -221,7 +250,7 @@ else
   echo "skip actionlint not on PATH"
 fi
 
-echo "== browser smoke gate"
+echo "== split-job gate"
 gate "shards pass when browser changed" pass success true success
 gate "shard failure fails the gate" fail success true failure
 gate "shard cancellation fails the gate" fail success true cancelled

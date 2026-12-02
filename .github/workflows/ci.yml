@@ -309,13 +309,21 @@ jobs:
       - name: KOReader plugin lint and test
         run: make koreader-plugin-check
 
-  integration:
-    name: Integration tests
+  # The suite is CPU-bound under the race detector once its tests run in
+  # parallel, so it is split across two runners: internal/webapp, the largest
+  # package, on its own, and every other package on the other. The "other"
+  # leg lists packages by exclusion, so a new package can never be left out.
+  integration-part:
+    name: Integration tests (${{ matrix.part }})
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [webapp, other]
 
     steps:
       - name: Fail when change detection failed
@@ -333,9 +341,41 @@ jobs:
       # Every package with integration tests runs under the race detector,
       # through the same Makefile switch developers use locally
       # (doc/development.md); each test gets its own database cloned from a
-      # migrated template, so packages run in parallel.
+      # migrated template, so tests and packages run in parallel.
       - name: Go integration test
-        run: make test-integration RACE=1
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          webapp=github.com/justin-hayes/mouseion/internal/webapp
+          if [ "$PART" = webapp ]; then
+            packages=$webapp
+          else
+            packages=$(go list -tags=integration ./cmd/... ./internal/... | grep -vxF "$webapp" | tr '\n' ' ')
+          fi
+          make test-integration RACE=1 INTEGRATION_PACKAGES="$packages"
+
+  # The required status check is named "Integration tests". It passes only when
+  # both parts succeeded because Go changed, or were skipped because it did not;
+  # tools/ci-gate.sh holds the rule.
+  integration:
+    name: Integration tests
+    needs: [changes, integration-part]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require the integration outcome the changes call for
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          GO_REQUIRED: ${{ needs.changes.outputs.go }}
+          PARTS_RESULT: ${{ needs.integration-part.result }}
+        run: tools/ci-gate.sh "$CHANGES_RESULT" "$GO_REQUIRED" "$PARTS_RESULT"
 
   govulncheck:
     name: Go vulnerability check
