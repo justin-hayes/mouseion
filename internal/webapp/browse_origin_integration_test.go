@@ -199,9 +199,9 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	})
 
 	t.Run("the Current reading never gates a Book's words", func(t *testing.T) {
-		ended := get(back)
-		assert.Equal(t, http.StatusOK, ended.Code)
-		assert.Contains(t, ended.Body.String(), "Page 2 of 2")
+		withReading := get(back)
+		assert.Equal(t, http.StatusOK, withReading.Code)
+		assert.Contains(t, withReading.Body.String(), "Page 2 of 2")
 
 		seedCurrentReadingRole(t, ctx, store, alice.ID, "de", second.ID)
 		seedProjectionCurrent(t, ctx, store, alice.ID, second.ID)

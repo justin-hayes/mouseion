@@ -385,10 +385,10 @@ func TestVocabularyBrowseServesOwnerScopedCurrentEvidenceOverHTTP(t *testing.T) 
 	require.Equal(t, http.StatusOK, switched.Code)
 	assert.Contains(t, switched.Body.String(), `id="reading-started"`)
 
-	// Browse must not silently fall back to the former cross-Book inventory.
+	// Reading must not silently fall back to the former cross-Book inventory.
 	noReading := perform(t, h, http.MethodGet, "/de/reading?page=1", nil, cookies)
 	require.Equal(t, http.StatusOK, noReading.Code, "a bare Reading address is the Reading page")
-	assert.NotContains(t, noReading.Body.String(), `id="vocabulary-workflow"`, "between Books there is no Browse")
+	assert.NotContains(t, noReading.Body.String(), `id="vocabulary-workflow"`, "Reading shows no Browse")
 	assert.NotContains(t, noReading.Body.String(), "Browse selection")
 
 	// A Book with no current completed analysis gets Book-specific recovery and
