@@ -82,7 +82,7 @@ function BookStatus.event(document, summary, observed_at, opened_date)
     end
     summary = summary or {}
     local status, status_date = summary.status, summary.modified
-    if status == nil or status == "" then
+    if status == nil then
         status, status_date = "reading", opened_date
     end
     local event = {

@@ -565,10 +565,10 @@ The Mouseion KOReader plugin (version 0.6.0 or later) reports the status
 KOReader keeps in a book's sidecar summary. When the learner marks a Book
 finished (from the end-of-Book dialog or the Book status screen), reading or
 **On hold**, the plugin reads the summary and queues the status, the
-`YYYY-MM-DD` date it last changed and when it saw it. A Book KOReader has never
-been given a status has none in its summary, though KOReader's own Book list
-shows it as Reading: the plugin reports it as `reading` too, dated by its last
-open in KOReader's reading history. It checks on opening a
+`YYYY-MM-DD` date it last changed and when it saw it. A Book that KOReader has
+never been given a status for has none in its summary, though KOReader's own
+Book list shows it as Reading: the plugin reports it as `reading` too, dated by
+its last open in KOReader's reading history. It checks on opening a
 book, when the document closes, when the device sleeps or wakes, when the
 network connects and on **Send now**: marking a status is not broadcast, so
 those triggers are when the summary is read. Only EPUB documents with a
@@ -649,9 +649,9 @@ completion.
 ### The first run
 
 On the first successful connection for a server and username, the plugin queues
-the status of every EPUB in KOReader's reading history, whatever it is, and a
-Book with no status as Reading dated by its last open, and marks each report as
-a backfill. It reads one book's settings per scheduled
+a report for every EPUB in KOReader's reading history, whatever status it holds
+(a Book with no status is Reading, dated by its last open), and marks each
+report as a backfill. It reads one book's settings per scheduled
 tick, so a long reading history does not hold the reader, and records that the
 sweep is done, per server and username, only after the last book. The cache is
 filled as it goes, so a restarted plugin does not send the statuses again and
