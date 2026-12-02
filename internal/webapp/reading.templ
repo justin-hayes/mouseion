@@ -27,7 +27,7 @@ templ CurrentReadingSection(currentReading *readingBookView, csrf string, messag
 			<article role="alert" class="feedback feedback--error"><strong>Action needed</strong><p>{ sectionError }</p></article>
 		}
 		if currentReading == nil {
-			@EmptyState("No current Book yet", "Open a Book on your Device and read for five minutes to make it the Current reading.")
+			@EmptyState("No current Book yet", "Read a Book in Reading on your Device for five minutes to make it the Current reading.")
 		} else {
 			@CurrentReadingHero(*currentReading, csrf)
 		}

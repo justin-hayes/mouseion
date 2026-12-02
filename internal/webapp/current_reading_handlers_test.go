@@ -35,7 +35,7 @@ func TestCurrentReadingSectionRendersEmptyStateAndLiveFeedback(t *testing.T) {
 		`role="status"`,
 		"current reading cleared.",
 		"No current Book yet",
-		"Open a Book on your Device and read for five minutes to make it the Current reading.",
+		"Read a Book in Reading on your Device for five minutes to make it the Current reading.",
 	} {
 		assert.Contains(t, html, want, "Goal section missing %q: %s", want, html)
 	}

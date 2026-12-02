@@ -79,8 +79,7 @@ func (s *readNextHarness) current() domain.CurrentReading {
 // and End have a reading to act on until their own tickets.
 func (s *readNextHarness) seedRole(bookID string) {
 	s.t.Helper()
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, bookID)
-	require.NoError(s.t, err)
+	seedCurrentReadingRole(s.t, s.ctx, s.store, s.owner.ID, "de", bookID)
 }
 
 func (s *readNextHarness) count(query string, args ...any) int {
@@ -88,6 +87,21 @@ func (s *readNextHarness) count(query string, args ...any) int {
 	var n int
 	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, query, args...).Scan(&n))
 	return n
+}
+
+func TestReadNextRoutesAreNotFoundAndRecordNoRole(t *testing.T) {
+	t.Parallel()
+	s := newReadNextHarness(t)
+	book := s.toReadBook("removed")
+	before := s.current()
+
+	for _, action := range []string{"start", "switch"} {
+		t.Run(action, func(t *testing.T) {
+			response := s.post("/reading/books/" + book.ID + "/" + action)
+			assert.Equal(t, http.StatusNotFound, response.Code)
+		})
+	}
+	assert.Equal(t, before, s.current(), "a removed Read next route records no Current reading role")
 }
 
 func TestFinishAppendsACompletionAndClearsTheRoleWithNoVocabularyEffect(t *testing.T) {
