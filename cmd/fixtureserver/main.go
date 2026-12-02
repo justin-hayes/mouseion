@@ -23,11 +23,6 @@ import (
 )
 
 func main() {
-	if os.Getenv("MOUSEION_SECRET") == "" {
-		if err := os.Setenv("MOUSEION_SECRET", "fixture-server-secret-0123456789"); err != nil {
-			log.Fatalf("set fixture server secret: %v", err)
-		}
-	}
 	addr := os.Getenv("MOUSEION_FIXTURE_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8099"
@@ -92,7 +87,7 @@ func main() {
 		log.Fatalf("initialize fixture reading intent: %v", err)
 	}
 	h, err := webapp.NewWithError(webapp.Services{
-		Auth: authService, WebAuth: authHandler, Store: storeDeps,
+		Secret: fixtureSecret(), Auth: authService, WebAuth: authHandler, Store: storeDeps,
 		Analysis: fixtures.Analysis{Store: store}, AnalysisInsights: fixtures.ClassicalInsights{},
 		Study: fixtures.Study{Store: store}, StudyScheduler: study.NewScheduler(), Capabilities: fixtures.Capabilities{},
 		ClassicalPreparation: fixtures.ClassicalPreparation{}, ReadingIntent: readingIntent,
@@ -133,6 +128,16 @@ func main() {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}).ListenAndServe())
+}
+
+// fixtureSecret is MOUSEION_SECRET when set, and otherwise a fixed secret that
+// passes the web app's validation: the fixture server stores nothing it
+// protects.
+func fixtureSecret() string {
+	if secret := os.Getenv("MOUSEION_SECRET"); secret != "" {
+		return secret
+	}
+	return "fixture-server-secret-0123456789"
 }
 
 // readSpanFixtureDocument is the Document digest the Read span Device fixtures

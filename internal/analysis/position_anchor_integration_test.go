@@ -55,6 +55,7 @@ func (f *idiomCountFixture) anchorReport(t *testing.T, run string) {
 }
 
 func TestTheFirstAnalysisOfABookQueuesTheAnchoringOfReportsThatArrivedBeforeIt(t *testing.T) {
+	t.Parallel()
 	f := newPositionAnchorFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
@@ -69,6 +70,7 @@ func TestTheFirstAnalysisOfABookQueuesTheAnchoringOfReportsThatArrivedBeforeIt(t
 }
 
 func TestPublishingAReanalysisQueuesTheAnchoringOfStaleAnchors(t *testing.T) {
+	t.Parallel()
 	f := newPositionAnchorFixture(t)
 	f.anchorReport(t, f.run)
 	f.publish(t)
@@ -90,6 +92,7 @@ func TestPublishingAReanalysisQueuesTheAnchoringOfStaleAnchors(t *testing.T) {
 }
 
 func TestPublishingAnAnalysisQueuesNoAnchoringForABookWithoutReports(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
@@ -100,6 +103,7 @@ func TestPublishingAnAnalysisQueuesNoAnchoringForABookWithoutReports(t *testing.
 }
 
 func TestPublishingAnAnalysisQueuesNoAnchoringForAReportOfAnUnacceptedDigest(t *testing.T) {
+	t.Parallel()
 	f := newPositionAnchorFixtureFor(t, unacceptedAnchorDigest)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)

@@ -23,6 +23,7 @@ func (s *studyHarness) removeBoost(id string) (location string, status int) {
 // Today lists each active Boost of the language, most recent first, with its
 // Book linked and its progress; with no Boost the section is absent.
 func TestStudyTodayListsTheLanguagesActiveBoosts(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	second := s.seedBook("second", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
@@ -49,6 +50,7 @@ func TestStudyTodayListsTheLanguagesActiveBoosts(t *testing.T) {
 // A Boost in a language that is not Acquiring is marked as waiting beside its
 // progress and Remove; under Acquiring there is no mark. Remove still works.
 func TestStudyTodayMarksBoostsWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.nameGerman()
@@ -88,6 +90,7 @@ func indexOf(t *testing.T, page, needle string) int {
 // Remove ends the Boost and returns to Today with a notice; Study progress is
 // untouched, and a second tap leaves Today current.
 func TestStudyTodayRemoveEndsTheBoostAndKeepsProgress(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
@@ -117,6 +120,7 @@ func TestStudyTodayRemoveEndsTheBoostAndKeepsProgress(t *testing.T) {
 }
 
 func TestStudyTodayRemoveNeedsACSRFTokenAndTheBoostsLanguage(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	_, status := s.boostBook(book)

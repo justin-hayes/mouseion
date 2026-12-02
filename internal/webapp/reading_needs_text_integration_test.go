@@ -51,6 +51,7 @@ func (s *chapterSetup) pageOf(t *testing.T, book domain.Book, cookies []*http.Co
 }
 
 func TestAPreviouslyReadBookWithADevicePositionAndNoTextNeedsItsText(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	book := s.previouslyReadBook(t, s.alice.ID, "alice", "")
 	bobBook := s.previouslyReadBook(t, s.bob.ID, "bob", "")
@@ -92,6 +93,7 @@ func TestAPreviouslyReadBookWithADevicePositionAndNoTextNeedsItsText(t *testing.
 }
 
 func TestTheNeedsTextHintIsOnlyForABookWithNoText(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 
 	t.Run("a Previously read Book with text but no analysis has a different reason", func(t *testing.T) {

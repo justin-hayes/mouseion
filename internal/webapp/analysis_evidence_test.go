@@ -15,6 +15,7 @@ var testPublicationFailed = domain.AnalysisSignals{Content: domain.ContentCurren
 // that present a finished run awaiting publication. None may read as not
 // started, and none may offer a recovery action.
 func TestPublicationPendingHasOnePresentationOnEverySurface(t *testing.T) {
+	t.Parallel()
 	for name, signals := range map[string]domain.AnalysisSignals{"pending": testPending, "publication failed": testPublicationFailed} {
 		t.Run(name, func(t *testing.T) {
 			source := domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "book", OwnerID: "owner", Language: "de", MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"}, AnalysisRunID: "run", Signals: signals}
@@ -27,6 +28,7 @@ func TestPublicationPendingHasOnePresentationOnEverySurface(t *testing.T) {
 }
 
 func TestAnalysisReadyForReadingRequiresCompletedPublishedAnalysisAndCorpus(t *testing.T) {
+	t.Parallel()
 	ready := domain.SourceMaterialSummary{Source: domain.SourceMaterial{MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"}, AnalysisRunID: "run", CorpusID: "corpus", Signals: testAnalyzed}
 	assert.True(t, analysisReadyForReading(ready))
 

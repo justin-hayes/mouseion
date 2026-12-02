@@ -12,6 +12,7 @@ import (
 )
 
 func TestMyBooksMostReadableSortIsKeptInTheAddress(t *testing.T) {
+	t.Parallel()
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "sort=readable&q=faust"})
 	assert.True(t, ok)
 	assert.True(t, request.mostReadable)
@@ -43,6 +44,7 @@ func TestMyBooksMostReadableSortIsKeptInTheAddress(t *testing.T) {
 }
 
 func TestMyBooksSortControlOffersMostReadableOnTheToReadTab(t *testing.T) {
+	t.Parallel()
 	render := func(state MyBooksBrowseState) string {
 		var output bytes.Buffer
 		books := []domain.MyBook{{Book: domain.Book{ID: "book", OwnerID: "owner", Title: "A Book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, Disposition: domain.BookDispositionToRead}}

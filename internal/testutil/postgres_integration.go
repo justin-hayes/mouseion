@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"os"
 	"reflect"
 	"runtime"
 	"runtime/debug"
@@ -21,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/migrations"
+	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
@@ -86,7 +88,9 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 	if !explicit {
 		// The named server is shared across package processes; leave it alive
 		// for the next process instead of letting Ryuk reap it at process exit.
-		t.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")
+		// os.Setenv, not t.Setenv: the first caller may be a parallel test, and
+		// the setting must outlive it anyway.
+		require.NoError(t, os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")) //nolint:usetesting // t.Setenv panics in a parallel test and would end with the test
 		container, err := postgres.Run(ctx, "postgres:16-alpine",
 			postgres.WithDatabase("mouseion_test"),
 			postgres.WithUsername("postgres"),

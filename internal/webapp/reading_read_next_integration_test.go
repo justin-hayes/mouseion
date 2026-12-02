@@ -36,7 +36,6 @@ type readNextHarness struct {
 
 func newReadNextHarness(t *testing.T) *readNextHarness {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "reading-read-next-secret-0123456789abcdef")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -83,6 +82,7 @@ func (s *readNextHarness) count(query string, args ...any) int {
 }
 
 func TestReadNextStartsAndReplacesTheCurrentReadingWithoutConfirmation(t *testing.T) {
+	t.Parallel()
 	s := newReadNextHarness(t)
 	first, second := s.toReadBook("first"), s.toReadBook("second")
 
@@ -107,6 +107,7 @@ func TestReadNextStartsAndReplacesTheCurrentReadingWithoutConfirmation(t *testin
 }
 
 func TestReadNextIsNotGatedByLemmaReviewFlags(t *testing.T) {
+	t.Parallel()
 	s := newReadNextHarness(t)
 	book := s.toReadBook("flagged")
 	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO occurrence_lemma_review_flags(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,reason,evidence_provenance)
@@ -121,6 +122,7 @@ FROM (SELECT a.owner_id, a.book_id, c.id AS corpus_id, a.analysis_run_id FROM bo
 }
 
 func TestReadNextRefusalReasonsLeaveTheCurrentReadingUnchanged(t *testing.T) {
+	t.Parallel()
 	s := newReadNextHarness(t)
 	current := s.toReadBook("current")
 	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+current.ID+"/start").Code)
@@ -157,6 +159,7 @@ func TestReadNextRefusalReasonsLeaveTheCurrentReadingUnchanged(t *testing.T) {
 }
 
 func TestFinishAppendsACompletionAndClearsTheRoleWithNoVocabularyEffect(t *testing.T) {
+	t.Parallel()
 	s := newReadNextHarness(t)
 	book := s.toReadBook("finish")
 
@@ -184,6 +187,7 @@ func TestFinishAppendsACompletionAndClearsTheRoleWithNoVocabularyEffect(t *testi
 }
 
 func TestEndClearsTheRoleAndKeepsTheBookToRead(t *testing.T) {
+	t.Parallel()
 	s := newReadNextHarness(t)
 	book := s.toReadBook("end")
 
@@ -203,6 +207,7 @@ func TestEndClearsTheRoleAndKeepsTheBookToRead(t *testing.T) {
 }
 
 func TestReadingHeroFollowsReadNext(t *testing.T) {
+	t.Parallel()
 	s := newReadNextHarness(t)
 	first, second := s.toReadBook("first"), s.toReadBook("second")
 

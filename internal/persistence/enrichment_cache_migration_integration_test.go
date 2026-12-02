@@ -12,6 +12,7 @@ import (
 )
 
 func TestEnrichmentCacheBaselineRequiresTranslation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, pool := testutil.Postgres(t, ctx, Migrate)
 

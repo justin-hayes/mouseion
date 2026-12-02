@@ -42,6 +42,7 @@ func (s *studyHarness) waitForNewMaterial(lemma, oldMaterialID string) domain.St
 }
 
 func TestStudyUnsuitableContextReplacesTheSentenceAndReintroducesTheWordNextDay(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -114,6 +115,7 @@ func TestStudyUnsuitableContextReplacesTheSentenceAndReintroducesTheWordNextDay(
 }
 
 func TestStudyReportingTheSameCardTwiceYieldsOneUnsuitableContextReport(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -124,6 +126,7 @@ func TestStudyReportingTheSameCardTwiceYieldsOneUnsuitableContextReport(t *testi
 }
 
 func TestStudyWordWithNoContextLeftIsWithdrawnWithItsOwnReasonAndReturnsWithANewBook(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.clock.Set(berlinTime(t, 25, 22, 0))
@@ -188,6 +191,7 @@ func (s *studyHarness) bookTitleOf(material domain.StudyMaterial) string {
 }
 
 func TestStudyRetiredOccurrenceSurvivesAnAnalysisUpdate(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.clock.Set(berlinTime(t, 25, 22, 0))
@@ -240,6 +244,7 @@ func (s *studyHarness) corpusOfRun(runID string) string {
 }
 
 func TestStudyRepeatedUnsuitableReportReturnsToTheReportsUndoScreen(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()

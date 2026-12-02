@@ -17,6 +17,7 @@ import (
 // retirement backfill as a data-only operation: only unread, non-current,
 // non-To-Read members leave My Books, and every other learner fact survives.
 func TestBackfillChosenBooksSeedsEveryPreChangeState(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

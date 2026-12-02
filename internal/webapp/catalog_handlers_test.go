@@ -135,6 +135,7 @@ func catalogPage(t *testing.T, h http.Handler, cookies []*http.Cookie, path stri
 }
 
 func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -176,6 +177,7 @@ func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
 }
 
 func TestCatalogSearchAndLanguageFilterCoverTheClassicalCatalog(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -195,6 +197,7 @@ func TestCatalogSearchAndLanguageFilterCoverTheClassicalCatalog(t *testing.T) {
 }
 
 func TestCatalogLanguageFilterListsOnlyClassicalLanguages(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -205,6 +208,7 @@ func TestCatalogLanguageFilterListsOnlyClassicalLanguages(t *testing.T) {
 }
 
 func TestCatalogEmptyStatesAreDistinct(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -224,6 +228,7 @@ func TestCatalogEmptyStatesAreDistinct(t *testing.T) {
 }
 
 func TestCatalogWithoutAClassicalCatalogPointsToCalibre(t *testing.T) {
+	t.Parallel()
 	empty, err := classical.NewCatalog(legacyClassicalTombstones())
 	require.NoError(t, err)
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) { services.Classical = empty })
@@ -238,6 +243,7 @@ func TestCatalogWithoutAClassicalCatalogPointsToCalibre(t *testing.T) {
 }
 
 func TestRetiredClassicalIndexAndAuthorURLsRedirectToTheGreekCatalog(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -251,6 +257,7 @@ func TestRetiredClassicalIndexAndAuthorURLsRedirectToTheGreekCatalog(t *testing.
 }
 
 func TestClassicalSectionRendersOneOrdinaryCardPerReadingUnit(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := classical.NewCatalog(append(catalogFixtureDefinitions(), catalogFixtureWholeWorkWithBooks()))
 		require.NoError(t, err)
@@ -288,6 +295,7 @@ func TestClassicalSectionRendersOneOrdinaryCardPerReadingUnit(t *testing.T) {
 }
 
 func TestClassicalSectionsAreOrderedByTitleAndPagedTwelveAtATime(t *testing.T) {
+	t.Parallel()
 	definitions := legacyClassicalTombstones()
 	for i := range 14 {
 		key := fmt.Sprintf("work-%02d", i)
@@ -314,6 +322,7 @@ func TestClassicalSectionsAreOrderedByTitleAndPagedTwelveAtATime(t *testing.T) {
 }
 
 func TestClassicalWorkPageKeepsOpeningLengthContentsAndLeadsBackToTheCatalog(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := classical.NewCatalog(append(catalogFixtureDefinitions(), catalogFixtureWholeWorkWithBooks()))
 		require.NoError(t, err)
@@ -346,6 +355,7 @@ func TestClassicalWorkPageKeepsOpeningLengthContentsAndLeadsBackToTheCatalog(t *
 }
 
 func TestClassicalWorkPageRendersOpeningLengthAndTranslation(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := fixtures.NewClassicalCatalog()
 		require.NoError(t, err)
@@ -366,6 +376,7 @@ func TestClassicalWorkPageRendersOpeningLengthAndTranslation(t *testing.T) {
 }
 
 func TestClassicalCardsOwnershipAndAddInPlaceOnTheCatalog(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := fixtures.NewClassicalCatalog()
@@ -407,6 +418,7 @@ func TestClassicalCardsOwnershipAndAddInPlaceOnTheCatalog(t *testing.T) {
 }
 
 func TestCatalogClassicalConfirmationNeverLinksAnArbitraryBook(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -427,6 +439,7 @@ func (f failingCatalogueRead) MarkClassicalReadingUnitPreviouslyRead(context.Con
 }
 
 func TestCatalogueReadRoutesReportRefusalsOnThePage(t *testing.T) {
+	t.Parallel()
 	t.Run("classical legacy rows redirect with the stable reason", func(t *testing.T) {
 		h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
 			catalog, err := fixtures.NewClassicalCatalog()
@@ -470,12 +483,14 @@ func TestCatalogueReadRoutesReportRefusalsOnThePage(t *testing.T) {
 }
 
 func TestCatalogueReadMessageCoversCreatedChangedAndReplay(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "Recorded “Book” as previously read.", catalogueReadMessage(domain.CatalogueReadResult{Book: domain.Book{Title: "Book"}, Created: true}))
 	assert.Equal(t, "Marked “Book” as previously read.", catalogueReadMessage(domain.CatalogueReadResult{Book: domain.Book{Title: "Book"}, Changed: true}))
 	assert.Equal(t, "“Book” is already in Read.", catalogueReadMessage(domain.CatalogueReadResult{Book: domain.Book{Title: "Book"}}))
 }
 
 func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := fixtures.NewClassicalCatalog()
 		require.NoError(t, err)
@@ -514,6 +529,7 @@ func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testin
 }
 
 func TestClassicalAddMessageNamesOnlyMembershipChanges(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		created  int
@@ -544,6 +560,7 @@ func TestClassicalAddMessageNamesOnlyMembershipChanges(t *testing.T) {
 }
 
 func TestClassicalAddOutcomeNamesTheLanguageOnlyWhenAnotherIsActive(t *testing.T) {
+	t.Parallel()
 	created := classical.AddReport{Books: []classical.AddedBook{{BookID: "added-book", Created: true}}}
 	opened := classical.AddReport{Books: []classical.AddedBook{{BookID: "added-book"}}}
 	languageMessage := func(message string) string {
@@ -569,6 +586,7 @@ func TestClassicalAddOutcomeNamesTheLanguageOnlyWhenAnotherIsActive(t *testing.T
 }
 
 func TestClassicalAddPreparationMessageStatesDownloadAndPreparation(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		preparation classicalAddPreparation
@@ -588,6 +606,7 @@ func TestClassicalAddPreparationMessageStatesDownloadAndPreparation(t *testing.T
 }
 
 func TestClassicalAddRoutesRejectUnknownTargetsAndMissingCSRF(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -606,6 +625,7 @@ func TestClassicalAddRoutesRejectUnknownTargetsAndMissingCSRF(t *testing.T) {
 }
 
 func TestClassicalCatalogHidesWithdrawnAndUnknownEntries(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -616,6 +636,7 @@ func TestClassicalCatalogHidesWithdrawnAndUnknownEntries(t *testing.T) {
 }
 
 func TestCatalogLanguageFilterDefaultsToAllWithoutAStudyLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 		store, ok := services.Store.Shell.(*fixtures.Store)
@@ -631,6 +652,7 @@ func TestCatalogLanguageFilterDefaultsToAllWithoutAStudyLanguage(t *testing.T) {
 }
 
 func TestCatalogLanguageFilterIgnoresAStudyLanguageTheClassicalCatalogLacks(t *testing.T) {
+	t.Parallel()
 	var fixtureStore *fixtures.Store
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
@@ -655,6 +677,7 @@ func TestCatalogLanguageFilterIgnoresAStudyLanguageTheClassicalCatalogLacks(t *t
 }
 
 func TestManageSourcesRedirectsToCalibreSettings(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := catalogPage(t, h, cookies, "/catalogs/sources?error=Sync+failed")
 
@@ -663,6 +686,7 @@ func TestManageSourcesRedirectsToCalibreSettings(t *testing.T) {
 }
 
 func TestLegacyConnectionsRedirectsToCalibreSettings(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := catalogPage(t, h, cookies, "/connections?book_id=book%2F1&message=Catalog+added&error=Try+again")
 
@@ -671,6 +695,7 @@ func TestLegacyConnectionsRedirectsToCalibreSettings(t *testing.T) {
 }
 
 func TestConnectionMutationRoutesAreGone(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 
 	for _, path := range []string{
@@ -693,6 +718,7 @@ func TestConnectionMutationRoutesAreGone(t *testing.T) {
 }
 
 func TestClassicalAddPreparationForClassifiesReadingIntentOutcomes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		outcome readingintent.Outcome
@@ -713,6 +739,7 @@ func TestClassicalAddPreparationForClassifiesReadingIntentOutcomes(t *testing.T)
 }
 
 func TestPrepareAddedClassicalBooksHandlesEmptyUnavailableAndFailedReads(t *testing.T) {
+	t.Parallel()
 	empty := &Handler{}
 	assert.Zero(t, empty.prepareAddedClassicalBooks(t.Context(), "owner", classical.AddReport{}))
 
@@ -788,6 +815,7 @@ func (noStudyLanguageShell) MostRecentlyActivatedStudyLanguage(context.Context, 
 }
 
 func TestCatalogOwnedEntryOpensTheBookInMyBooks(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -804,6 +832,7 @@ func TestCatalogOwnedEntryOpensTheBookInMyBooks(t *testing.T) {
 }
 
 func TestCatalogOmitsTheShellStudyLanguagePicker(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
 	})
@@ -822,6 +851,7 @@ func TestCatalogOmitsTheShellStudyLanguagePicker(t *testing.T) {
 }
 
 func TestCatalogLanguageFilterAlwaysOffersAncientGreekAndGatesTheClassicalSection(t *testing.T) {
+	t.Parallel()
 	var fixtureStore *fixtures.Store
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = catalogFixture(t)
@@ -850,6 +880,7 @@ func TestCatalogLanguageFilterAlwaysOffersAncientGreekAndGatesTheClassicalSectio
 }
 
 func TestCatalogLanguageFilterCoversEachClassicalLanguagePresent(t *testing.T) {
+	t.Parallel()
 	latin := catalogFixtureDefinition("virgil-aeneid", "virgil-aeneid", "Aeneid", "Virgil", "Aeneis",
 		"virgil-aeneid-test", "1.1", "12.952", nil, 1, 63000, false, false)
 	latin.Language = classical.LanguageLatin

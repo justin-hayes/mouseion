@@ -18,6 +18,7 @@ import (
 // most recent, each in rank order; the rest follows by frequency across the To
 // Read Books (ADR 0141 §3).
 func TestNewWordBatchesTakeBoostedWordsInTurnThenTheExistingOrder(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	boostWords := func(prefix string) []testutil.CorpusWord {
 		var words []testutil.CorpusWord
@@ -74,6 +75,7 @@ func TestNewWordBatchesTakeBoostedWordsInTurnThenTheExistingOrder(t *testing.T) 
 // A Boosted word still being prepared is passed over: the batch takes the next
 // ready words, and Today counts it as being prepared like any other word.
 func TestNewWordBatchFallsBackWhileABoostedWordIsBeingPrepared(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	var boosted, library []testutil.CorpusWord
 	for i := 1; i <= 10; i++ {

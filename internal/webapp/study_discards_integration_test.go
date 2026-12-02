@@ -29,6 +29,7 @@ func (s *studyHarness) discards() []domain.StudyDiscard {
 }
 
 func TestStudyDiscardingANewWordLeavesTheBatchAndIsNeverOfferedAgain(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -93,6 +94,7 @@ func TestStudyDiscardingANewWordLeavesTheBatchAndIsNeverOfferedAgain(t *testing.
 }
 
 func TestStudyDiscardIsRefusedForAStaleOrForeignCard(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -115,6 +117,7 @@ func TestStudyDiscardIsRefusedForAStaleOrForeignCard(t *testing.T) {
 }
 
 func TestStudyDiscardingAWordIsNeverMature(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -131,6 +134,7 @@ func TestStudyDiscardingAWordIsNeverMature(t *testing.T) {
 // correction moves onto the Discarded identity is the Discarded item: it is
 // passed over like any other occurrence of it.
 func TestStudyLemmaCorrectionOntoADiscardedWordIsStillDiscarded(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},

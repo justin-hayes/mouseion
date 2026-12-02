@@ -13,6 +13,7 @@ import (
 )
 
 func TestReadingAddressesResolveTheLanguageThenServeOrRedirectToReading(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store, owner, _ := languageContextHandler(t)
 	ctx := context.Background()
 
@@ -61,6 +62,7 @@ func TestReadingAddressesResolveTheLanguageThenServeOrRedirectToReading(t *testi
 }
 
 func TestReadingActionsReturnToTheBooksLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store, owner, book := languageContextHandler(t)
 	ctx := context.Background()
 	// The learner is last in Italian; the German Book's actions return to German.
@@ -88,6 +90,7 @@ func TestReadingActionsReturnToTheBooksLanguage(t *testing.T) {
 }
 
 func TestReadingAddressNamingABookMovesToItsDetailPageInEveryLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store, owner, book := languageContextHandler(t)
 	ctx := context.Background()
 	start := readingTestRequest(t, h, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)

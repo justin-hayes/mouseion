@@ -26,6 +26,7 @@ func (s *chapterSetup) readingPage(t *testing.T, cookies []*http.Cookie) string 
 }
 
 func TestCurrentReadingShowsTheChapterOfADevicePosition(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.startReading(t, s.alice, s.aliceBook)
 
@@ -50,6 +51,7 @@ func TestCurrentReadingShowsTheChapterOfADevicePosition(t *testing.T) {
 }
 
 func TestCurrentReadingShowsNoChapterForAReadingListBook(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]")
 	// Alice's Book is in her Reading list, not her Current reading.
@@ -63,6 +65,7 @@ func TestCurrentReadingShowsNoChapterForAReadingListBook(t *testing.T) {
 }
 
 func TestANewerManualEntryRemovesTheChapterFromTheCurrentReading(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.startReading(t, s.alice, s.aliceBook)
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
@@ -80,6 +83,7 @@ func TestANewerManualEntryRemovesTheChapterFromTheCurrentReading(t *testing.T) {
 }
 
 func TestAnotherLearnersDevicePositionShowsNoChapterOnTheCurrentReading(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.startReading(t, s.alice, s.aliceBook)
 	s.startReading(t, s.bob, s.bobBook)

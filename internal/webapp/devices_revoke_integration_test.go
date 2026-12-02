@@ -20,7 +20,7 @@ import (
 )
 
 func TestDevicesRevokeAgainstPostgres(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "revoke-integration-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

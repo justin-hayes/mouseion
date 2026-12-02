@@ -46,6 +46,7 @@ func (s *resolutionSetup) words(t *testing.T, query string) string {
 }
 
 func TestWordListMarksLookedUpWordsByEffectiveIdentity(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t,
 		// Two Lookups of "Haus", at its two occurrences.

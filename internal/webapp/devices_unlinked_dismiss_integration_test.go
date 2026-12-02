@@ -22,7 +22,7 @@ import (
 // Unlinked document and checks KOReader's own requests still work: a later
 // push is accepted, reads back, and neither links nor reports.
 func TestDismissingAnUnlinkedDocumentHidesItAndKeepsKOReaderSyncing(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "unlinked-dismiss-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

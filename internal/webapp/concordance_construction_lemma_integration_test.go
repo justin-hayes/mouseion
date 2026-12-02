@@ -29,6 +29,7 @@ var unsearchedLinePattern = regexp.MustCompile(`(?s)<p id="concordance-unsearche
 // filter; the Books a parallels page could not search are named in one line,
 // and a rebuilding run stays silent (A15, A16, A17).
 func TestConcordanceConstructionLemmaFilterAndUnsearchedBooksOverHTTP(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "construction-lemma", "learner-password")
 	books := map[string]*constructionBook{}
@@ -269,6 +270,7 @@ func TestConcordanceConstructionLemmaFilterAndUnsearchedBooksOverHTTP(t *testing
 // read server-side, a corrected anchor shows a citation form, and the lemma
 // parameter is a key in every generated URL.
 func TestConcordanceConstructionLemmaParametersAreNormalisedAndTrustedOnlyFromTheServer(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "construction-lemma-probes", "learner-password")
 	books := map[string]*constructionBook{}

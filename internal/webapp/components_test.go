@@ -27,6 +27,7 @@ func renderPattern(t *testing.T, component templ.Component, child string) string
 }
 
 func TestActiveStudyLanguageSwitcherMarksReadOnlyAndNewOptions(t *testing.T) {
+	t.Parallel()
 	view := &shellView{
 		LastLanguage: "de",
 		PageLanguage: "de",
@@ -56,6 +57,7 @@ func TestActiveStudyLanguageSwitcherMarksReadOnlyAndNewOptions(t *testing.T) {
 }
 
 func TestActiveStudyLanguageSwitcherIsHiddenWithoutAPageLanguage(t *testing.T) {
+	t.Parallel()
 	view := &shellView{
 		LastLanguage: "de",
 		Options:      []activeStudyLanguageOption{{Language: "de", DisplayName: "German", HasBooks: true}},
@@ -65,6 +67,7 @@ func TestActiveStudyLanguageSwitcherIsHiddenWithoutAPageLanguage(t *testing.T) {
 }
 
 func TestActiveStudyLanguageSwitcherIsHiddenOnBookAddressedPages(t *testing.T) {
+	t.Parallel()
 	// A Book-addressed page (lemma review, deck preparation) has the Book's
 	// language as its page language but is not a per-language page kind.
 	view := &shellView{
@@ -77,6 +80,7 @@ func TestActiveStudyLanguageSwitcherIsHiddenOnBookAddressedPages(t *testing.T) {
 }
 
 func TestActiveStudyLanguageSwitcherIsHiddenWithoutOptions(t *testing.T) {
+	t.Parallel()
 	html := renderPattern(t, ActiveStudyLanguageSwitcher(&shellView{}, NavigationReading), "")
 	assert.Empty(t, html, "empty language switcher rendered markup")
 }
@@ -89,6 +93,7 @@ func requireMarkup(t *testing.T, html string, fragments ...string) {
 }
 
 func TestPageHeaderPattern(t *testing.T) {
+	t.Parallel()
 	html := renderPattern(t, PageHeader("Reading", "Choose a book to continue.", StatusBadge("Analyzed", StatusSuccess)), `<button type="button">Choose a book</button>`)
 	requireMarkup(t, html,
 		`<header class="page-header">`,
@@ -102,6 +107,7 @@ func TestPageHeaderPattern(t *testing.T) {
 }
 
 func TestBreadcrumbPattern(t *testing.T) {
+	t.Parallel()
 	html := renderPattern(t, Breadcrumb("/reading", "Reading"), "")
 	requireMarkup(t, html,
 		`<nav class="breadcrumb" aria-label="Breadcrumb">`,
@@ -111,6 +117,7 @@ func TestBreadcrumbPattern(t *testing.T) {
 }
 
 func TestStatusBadgePattern(t *testing.T) {
+	t.Parallel()
 	html := renderPattern(t, StatusBadge("Analysis running", StatusInfo), "")
 	requireMarkup(t, html,
 		`class="status-badge status-badge--info"`,
@@ -120,6 +127,7 @@ func TestStatusBadgePattern(t *testing.T) {
 }
 
 func TestStatusBadgeShapeUsesCurrentReadyAndFailureMeaning(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		label, shape string
 		tone         StatusTone
@@ -138,6 +146,7 @@ func TestStatusBadgeShapeUsesCurrentReadyAndFailureMeaning(t *testing.T) {
 }
 
 func TestStatusBadgeKeepsOrdinaryReadAndInboxRingShapes(t *testing.T) {
+	t.Parallel()
 	for _, label := range []string{"To Read", "Inbox", "Read"} {
 		t.Run(label, func(t *testing.T) {
 			html := renderPattern(t, StatusBadge(label, StatusNeutral), "")
@@ -147,6 +156,7 @@ func TestStatusBadgeKeepsOrdinaryReadAndInboxRingShapes(t *testing.T) {
 }
 
 func TestBookCoverPlaceholderRendersTitlePlateHiddenFromAssistiveTechnology(t *testing.T) {
+	t.Parallel()
 	plate := newTitlePlate("Die Verwandlung", "", "", "Franz Kafka")
 	html := renderPattern(t, BookCoverMedia("book-1", plate, domain.BookCover{State: domain.BookCoverPending}), "")
 	requireMarkup(t, html,
@@ -160,6 +170,7 @@ func TestBookCoverPlaceholderRendersTitlePlateHiddenFromAssistiveTechnology(t *t
 }
 
 func TestTitlePlateCarriesOriginalTitleForClassicalBook(t *testing.T) {
+	t.Parallel()
 	plate := newTitlePlate("Iliad", " Ἰλιάς ", "grc", "Homer")
 	html := renderPattern(t, BookCoverMedia("book-1", plate, domain.BookCover{}), "")
 	requireMarkup(t, html,
@@ -170,6 +181,7 @@ func TestTitlePlateCarriesOriginalTitleForClassicalBook(t *testing.T) {
 }
 
 func TestTitlePlateDropsAnOriginalTitleThatRepeatsTheEnglishTitle(t *testing.T) {
+	t.Parallel()
 	for name, original := range map[string]string{"identical": "Germania", "case": "GERMANIA", "spacing": "  Germania "} {
 		t.Run(name, func(t *testing.T) {
 			plate := newTitlePlate("Germania", original, "la", "Tacitus")
@@ -181,12 +193,14 @@ func TestTitlePlateDropsAnOriginalTitleThatRepeatsTheEnglishTitle(t *testing.T) 
 }
 
 func TestBookCoverImageReplacesTitlePlate(t *testing.T) {
+	t.Parallel()
 	html := renderPattern(t, BookCoverMedia("book-1", newTitlePlate("T", "", "", "A"), domain.BookCover{State: domain.BookCoverAvailable, Width: 10, Height: 15}), "")
 	assert.Contains(t, html, "book-cover-media__image")
 	assert.NotContains(t, html, "title-plate")
 }
 
 func TestFeedbackPatterns(t *testing.T) {
+	t.Parallel()
 	errorHTML := renderPattern(t, Feedback(FeedbackError, "Scope not saved", "Review the selected units and try again."), "")
 	requireMarkup(t, errorHTML,
 		`class="feedback feedback--error"`,
@@ -204,6 +218,7 @@ func TestFeedbackPatterns(t *testing.T) {
 }
 
 func TestEmptyStatePattern(t *testing.T) {
+	t.Parallel()
 	empty := renderPattern(t, EmptyState("Your library is empty", "Add a book to begin."), `<a href="/catalogs">Acquire an EPUB</a>`)
 	requireMarkup(t, empty,
 		`class="empty-state"`,
@@ -213,6 +228,7 @@ func TestEmptyStatePattern(t *testing.T) {
 }
 
 func TestActionAndConfirmationPatterns(t *testing.T) {
+	t.Parallel()
 	actions := renderPattern(t, ActionGroup(), `<button>Retry</button><button>Cancel</button>`)
 	requireMarkup(t, actions,
 		`<div class="action-group">`,
@@ -229,6 +245,7 @@ func TestActionAndConfirmationPatterns(t *testing.T) {
 }
 
 func TestDataDisplayPatterns(t *testing.T) {
+	t.Parallel()
 	table := renderPattern(t, ResponsiveTable("Analysis history"), `<thead><tr><th>Run</th></tr></thead>`)
 	requireMarkup(t, table,
 		`class="table-region"`,
@@ -240,6 +257,7 @@ func TestDataDisplayPatterns(t *testing.T) {
 }
 
 func TestAsyncStatusPattern(t *testing.T) {
+	t.Parallel()
 	html := renderPattern(t, AsyncStatus(nil, "analysis-progress", "Analysis running", "42% complete", 42, 100, true, nil), `<button>Cancel analysis</button>`)
 	requireMarkup(t, html,
 		`id="analysis-progress"`,
@@ -255,6 +273,7 @@ func TestAsyncStatusPattern(t *testing.T) {
 }
 
 func TestComponentStylesAvailable(t *testing.T) {
+	t.Parallel()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/app.css", nil)
 	response := httptest.NewRecorder()
 	StaticHandler().ServeHTTP(response, request)
@@ -281,6 +300,7 @@ func TestComponentStylesAvailable(t *testing.T) {
 }
 
 func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
+	t.Parallel()
 	unit := &domain.BookReadingUnit{WorkTitle: "Iliad", OriginalTitle: "Ἰλιάς"}
 	book := domain.MyBook{
 		Book:        domain.Book{ID: "book-1", Title: "Iliad", Author: "Homer", LanguageTag: "grc"},
@@ -324,6 +344,7 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 }
 
 func TestTitlePlateRendersTheOriginalTitleInTheDefinitionLanguage(t *testing.T) {
+	t.Parallel()
 	plate := newTitlePlate("Aeneid", "Aeneis", "la", "Virgil")
 	html := renderPattern(t, BookCoverMedia("book-1", plate, domain.BookCover{}), "")
 	requireMarkup(t, html, `class="title-plate__greek" lang="la">Aeneis</span>`)

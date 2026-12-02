@@ -25,6 +25,7 @@ import (
 // native syntax (A1): Add, To Read, the classical preparation worker, then the
 // stored run, tokens and unprinted nodes.
 func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h, _, client, _, fixture := preparationHarnessForSource(t, preparationSource{
 		file: "oga-src-syntax.conllu", firstStart: "1.1.1", firstEnd: "1.1.3", firstWords: 11, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 1,
 		interpretation: ancientgreek.InterpretationVersionNativeAGDT,
@@ -258,6 +259,7 @@ func (w *legacyGreekWriter) WriteImportedAnalysis(ctx context.Context, request a
 // oga-agdt-syntax/2; confirming publishes a native_agdt run and carries both
 // decisions onto its identical tokens.
 func TestClassicalBookPreparedBeforeNativeSyntaxIsOfferedTheNewAnalysis(t *testing.T) {
+	t.Parallel()
 	legacy := &legacyGreekWriter{}
 	legacy.legacy.Store(true)
 	ctx, store, pool, h, service, client, _, fixture := preparationHarnessForSource(t, preparationSource{
@@ -354,6 +356,7 @@ func TestClassicalBookPreparedBeforeNativeSyntaxIsOfferedTheNewAnalysis(t *testi
 // token tag, and once the catalog moves to oga-agdt-syntax/2 it is offered "A
 // newer analysis is available" like any other version raise.
 func TestClassicalBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing.T) {
+	t.Parallel()
 	legacy := &legacyGreekWriter{nativeSyntax: true}
 	legacy.legacy.Store(true)
 	ctx, store, pool, h, service, client, _, fixture := preparationHarnessForSource(t, preparationSource{

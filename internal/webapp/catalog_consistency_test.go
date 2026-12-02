@@ -22,6 +22,7 @@ func catalogClassicalSession(t *testing.T, definitions []classical.Definition) (
 }
 
 func TestCatalogClassicalSectionPages(t *testing.T) {
+	t.Parallel()
 	var definitions []classical.Definition
 	for i := range 14 {
 		key := fmt.Sprintf("work-%02d", i)
@@ -35,6 +36,7 @@ func TestCatalogClassicalSectionPages(t *testing.T) {
 }
 
 func TestCatalogCardsOrderByTitleThenAuthor(t *testing.T) {
+	t.Parallel()
 	definitions := []classical.Definition{
 		catalogFixtureDefinition("same-z", "same-z", "Same", "Zeta", "Τίτλος", "same-z-edition", "1.1.1", "1.1.10", nil, 1, 500, false, false),
 		catalogFixtureDefinition("same-a", "same-a", "Same", "Alpha", "Τίτλος", "same-a-edition", "1.1.1", "1.1.10", nil, 1, 500, false, false),
@@ -48,6 +50,7 @@ func TestCatalogCardsOrderByTitleThenAuthor(t *testing.T) {
 }
 
 func TestCatalogLanguageOptionsKeepARequestedLanguageVisible(t *testing.T) {
+	t.Parallel()
 	options := catalogLanguageOptions("xx", nil)
 	labels := map[string]string{}
 	for _, option := range options {

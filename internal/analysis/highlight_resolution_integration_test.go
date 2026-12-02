@@ -57,6 +57,7 @@ func (f *idiomCountFixture) highlightResolutions(t *testing.T) int {
 }
 
 func TestHighlightResolutionIsQueuedOncePerBookInItsOwnQueue(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 
 	f.highlightsSentAgain(t, "abc123")
@@ -70,6 +71,7 @@ func TestHighlightResolutionIsQueuedOncePerBookInItsOwnQueue(t *testing.T) {
 }
 
 func TestHighlightResolutionIsNotQueuedForADigestWithNoBook(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 
 	f.highlightsSentAgain(t, "def456")
@@ -78,6 +80,7 @@ func TestHighlightResolutionIsNotQueuedForADigestWithNoBook(t *testing.T) {
 }
 
 func TestAnEditedHighlightIsQueuedAgainAfterItWasResolved(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	_, err := f.pool.Exec(f.ctx, `UPDATE river_job SET state='completed',finalized_at=now() WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
@@ -91,6 +94,7 @@ func TestAnEditedHighlightIsQueuedAgainAfterItWasResolved(t *testing.T) {
 }
 
 func TestHighlightsAreStoredAndTheirResolutionQueuedInOneTransaction(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	now := time.Unix(1790000000, 0)
 	batch := domain.HighlightBatch{Upserts: []domain.Highlight{{
@@ -115,6 +119,7 @@ func TestHighlightsAreStoredAndTheirResolutionQueuedInOneTransaction(t *testing.
 }
 
 func TestPushingALinkedDigestQueuesTheResolutionOfItsHighlights(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
 	require.NoError(t, err)
@@ -130,6 +135,7 @@ func TestPushingALinkedDigestQueuesTheResolutionOfItsHighlights(t *testing.T) {
 }
 
 func TestHighlightResolutionJobResolvesTheBooksHighlightsAndRepeatsHarmlessly(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	worker := &HighlightResolutionWorker{Pool: f.pool}
 	job := &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}
@@ -142,6 +148,7 @@ func TestHighlightResolutionJobResolvesTheBooksHighlightsAndRepeatsHarmlessly(t 
 }
 
 func TestMissingHighlightResolutionsAreQueuedAtStartup(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind()) // an enqueue lost to a crash
 	require.NoError(t, err)
@@ -153,6 +160,7 @@ func TestMissingHighlightResolutionsAreQueuedAtStartup(t *testing.T) {
 }
 
 func TestNothingIsQueuedAtStartupOnceTheHighlightsAreResolved(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
@@ -209,6 +217,7 @@ func (f *idiomCountFixture) reanalyse(t *testing.T, text string) string {
 }
 
 func TestPublishingAnAnalysisQueuesTheResolutionOfHighlightsThatArrivedFirst(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
@@ -234,6 +243,7 @@ func TestPublishingAnAnalysisQueuesTheResolutionOfHighlightsThatArrivedFirst(t *
 }
 
 func TestPublishingAnAnalysisQueuesNothingForABookWithoutHighlights(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
@@ -244,6 +254,7 @@ func TestPublishingAnAnalysisQueuesNothingForABookWithoutHighlights(t *testing.T
 }
 
 func TestReanalysisMakesHighlightResolutionsStaleAndPublishingItResolvesThemAgain(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
 	worker := &HighlightResolutionWorker{Pool: f.pool}
@@ -269,6 +280,7 @@ func TestReanalysisMakesHighlightResolutionsStaleAndPublishingItResolvesThemAgai
 }
 
 func TestReanalysisInWhichTheHighlightTextIsGoneLeavesItNotFound(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
 	worker := &HighlightResolutionWorker{Pool: f.pool}
@@ -285,6 +297,7 @@ func TestReanalysisInWhichTheHighlightTextIsGoneLeavesItNotFound(t *testing.T) {
 }
 
 func TestAnAnalysisPublishedWhileTheHighlightsAreBeingResolvedQueuesItsOwnResolution(t *testing.T) {
+	t.Parallel()
 	f := newHighlightFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)

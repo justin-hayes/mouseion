@@ -16,6 +16,7 @@ import (
 // Planning after a discard prepares nothing more for a Discarded Idiom, as for
 // a Discarded word (#3001).
 func TestStudyPreparesNothingForADiscardedIdiom(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.preparedIdiom()
 	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)

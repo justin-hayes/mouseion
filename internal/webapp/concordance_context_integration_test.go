@@ -38,7 +38,7 @@ func concordanceContextHandler(t *testing.T, ctx context.Context, username, pass
 // language resolution: a learner who has no study language yet sees the blank
 // lookup rather than a lookup against an unavailable language.
 func TestConcordanceWithoutALearnerLanguageRendersTheInvitation(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "concordance-no-language-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	h, cookies := concordanceContextHandler(t, ctx, "no-language-learner", "password")
 
@@ -62,7 +62,7 @@ func TestConcordanceWithoutALearnerLanguageRendersTheInvitation(t *testing.T) {
 // validation: a carried Browse origin that names the owner's Book in a
 // different study language is dropped rather than exposed.
 func TestConcordanceDropsAnOriginBookInAnotherStudyLanguage(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "concordance-origin-language-secret")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

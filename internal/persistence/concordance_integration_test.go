@@ -15,6 +15,7 @@ import (
 )
 
 func TestConcordanceOccurrencesAreCurrentOwnerScopedAndDeterministic(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
@@ -129,6 +130,7 @@ func TestConcordanceOccurrencesAreCurrentOwnerScopedAndDeterministic(t *testing.
 // empty feature map stays empty, and a complete sentence with no persisted
 // parse tokens still returns the sentence and its target surface.
 func TestGetVocabularySentenceStudyReadsStoredMorphology(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "sentence-study-morphology", false)
@@ -190,6 +192,7 @@ func TestGetVocabularySentenceStudyReadsStoredMorphology(t *testing.T) {
 // its first word (ADR 0150), while an attributed exclusion keeps every grammar
 // feature.
 func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "sentence-study-decisions", false)
@@ -253,6 +256,7 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 // not just the selected sentence: a sibling the sentence subset filters away
 // still makes the decision unresolved.
 func TestGetVocabularySentenceStudyResolvesUniquenessBeforeSentenceFiltering(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "sentence-study-filtered-sibling", false)
@@ -287,6 +291,7 @@ func TestGetVocabularySentenceStudyResolvesUniquenessBeforeSentenceFiltering(t *
 // a decision bound to another source document or another analysis run never
 // attaches to this sentence's words.
 func TestGetVocabularySentenceStudyIsolatesDecisionsBySourceAndAnalysis(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "sentence-study-isolation", false)
@@ -364,6 +369,7 @@ func insertOccurrenceDecision(t *testing.T, ctx context.Context, store *Postgres
 }
 
 func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	alice, err := store.CreateUser(ctx, "browse-alice", false)
@@ -525,6 +531,7 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 }
 
 func TestCurrentReadingBrowseRanksLocalFrequencyThenAcrossBookTotal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-rank-owner", false)
@@ -575,6 +582,7 @@ func TestCurrentReadingBrowseRanksLocalFrequencyThenAcrossBookTotal(t *testing.T
 }
 
 func TestListCorpusSentencesReturnsBatchedTokenDependencyData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
@@ -623,6 +631,7 @@ func TestListCorpusSentencesReturnsBatchedTokenDependencyData(t *testing.T) {
 }
 
 func TestListCorpusSentencesCarriesMultiwordTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
@@ -656,6 +665,7 @@ func TestListCorpusSentencesCarriesMultiwordTokens(t *testing.T) {
 }
 
 func TestListCorpusSentencesCarriesNamedEntities(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
@@ -815,6 +825,7 @@ func insertConcordanceAnalysis(t *testing.T, ctx context.Context, store *Postgre
 // head surface (its stored head is its own ordinal), and the sentence's
 // unprinted nodes are read only for a native_agdt run.
 func TestGetVocabularySentenceStudyReadsUnprintedSyntax(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "sentence-study-unprinted", false)
@@ -870,6 +881,7 @@ func TestGetVocabularySentenceStudyReadsUnprintedSyntax(t *testing.T) {
 // citations reach both the Concordance result and the Sentence study, and a
 // sentence with none (every modern-language sentence) carries none.
 func TestConcordanceAndSentenceStudyCarryTheSentenceCitations(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "concordance-citations", false)

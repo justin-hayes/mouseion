@@ -150,6 +150,7 @@ func (g *greekStudyHarness) prepareGreek() {
 }
 
 func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	g := newGreekStudyHarness(t)
 	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
 	g.prepareGreek()
@@ -203,6 +204,7 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 }
 
 func TestGreekStudyUndoRestoresTheLearnedMeaningsCitations(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	g := newGreekStudyHarness(t)
 	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
 	g.prepareGreek()
@@ -253,6 +255,7 @@ func assertGreekCardBack(t *testing.T, page string) {
 }
 
 func TestGreekStudyCardShowsTheOutlineWithoutMarksWhenThePinMoved(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	g := newGreekStudyHarness(t)
 	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
 	g.prepareGreek()
@@ -266,6 +269,7 @@ func TestGreekStudyCardShowsTheOutlineWithoutMarksWhenThePinMoved(t *testing.T) 
 }
 
 func TestGreekStudyCardHasNoPassageSectionWithoutATranslation(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	g := newGreekStudyHarness(t)
 	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
 	_, err := g.store.Pool().Exec(g.ctx, `DELETE FROM book_reading_units`)
@@ -280,6 +284,7 @@ func TestGreekStudyCardHasNoPassageSectionWithoutATranslation(t *testing.T) {
 }
 
 func TestGreekStudyIdlePageCreditsTheDictionaryAndTranslationWithTheirPins(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	g := newGreekStudyHarness(t)
 	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
 	g.prepareGreek()
@@ -296,6 +301,7 @@ func TestGreekStudyIdlePageCreditsTheDictionaryAndTranslationWithTheirPins(t *te
 // becomes ready material that cites a sense of the second entry, and that the
 // card shows that entry alone with its position.
 func TestGreekStudyPreparesAnLSJHomographCitingTheSecondEntry(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	g := newGreekStudyHarness(t)
 	g.provider.citeLast = true
 	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyHomograph, UPOS: "VERB", Occurrences: 3})

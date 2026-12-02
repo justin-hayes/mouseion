@@ -15,6 +15,7 @@ import (
 const linkTestDigest = "0123456789abcdef0123456789abcdef"
 
 func TestADismissedDocumentIsNotLinkedByAPush(t *testing.T) {
+	t.Parallel()
 	h := newDirectPostgresHarness(t)
 	owner := h.Seeds().Owner()
 	device := h.SeedDevice(t, owner, "Kobo")
@@ -45,6 +46,7 @@ func TestADismissedDocumentIsNotLinkedByAPush(t *testing.T) {
 }
 
 func TestARevokedDeviceKeepsItsReports(t *testing.T) {
+	t.Parallel()
 	h := newDirectPostgresHarness(t)
 	owner := h.Seeds().Owner()
 	device := h.SeedDevice(t, owner, "Old Kobo")
@@ -61,6 +63,7 @@ func TestARevokedDeviceKeepsItsReports(t *testing.T) {
 }
 
 func TestAStatisticsReportNeedsADigestAndADevice(t *testing.T) {
+	t.Parallel()
 	h := newDirectPostgresHarness(t)
 	owner := h.Seeds().Owner()
 	device := h.SeedDevice(t, owner, "Palma")

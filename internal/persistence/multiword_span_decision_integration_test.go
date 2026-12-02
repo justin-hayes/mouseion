@@ -17,6 +17,7 @@ import (
 // its span, so a decision stored for that span applies to the span's first
 // word, dir (ADR 0150).
 func TestSpanDecisionOnAWordInsideAMultiwordToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "multiword-span-decision-owner", false)

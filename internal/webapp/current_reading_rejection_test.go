@@ -50,6 +50,7 @@ func rejectWith(err error) func(*Handler) {
 }
 
 func TestReadNextShowsTheMessageForEachPersistenceRejection(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		err  error
@@ -69,11 +70,13 @@ func TestReadNextShowsTheMessageForEachPersistenceRejection(t *testing.T) {
 }
 
 func TestStartOfUnknownBookIsNotFound(t *testing.T) {
+	t.Parallel()
 	code, _ := rejectionLocation(t, rejectWith(persistence.ErrNotFound), "/reading/books/fixture-route-match/start")
 	assert.Equal(t, 404, code)
 }
 
 func TestStartOfTheCurrentBookIsIdempotent(t *testing.T) {
+	t.Parallel()
 	code, location := rejectionLocation(t, func(*Handler) {}, "/reading/books/"+fixtures.BookID+"/start")
 	assert.Equal(t, 303, code)
 	assert.Contains(t, location, "is already your current reading")
@@ -81,6 +84,7 @@ func TestStartOfTheCurrentBookIsIdempotent(t *testing.T) {
 }
 
 func TestStartOfTheCurrentBookReplaysWithoutChangingIt(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	current, err := store.GetCurrentReading(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
@@ -92,6 +96,7 @@ func TestStartOfTheCurrentBookReplaysWithoutChangingIt(t *testing.T) {
 }
 
 func TestSwitchRouteIsReadNext(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	current, err := store.GetCurrentReading(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)

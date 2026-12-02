@@ -67,10 +67,12 @@ func replayContractFixtures(t *testing.T, subdirectory string, send func(*lookup
 }
 
 func TestKoreaderHighlightContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
+	t.Parallel()
 	replayContractFixtures(t, "highlights", (*lookupsSetup).highlightsAsAlice)
 }
 
 func TestKoreaderHighlightsNeedADeviceCredential(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	body := highlightsBody(highlightJSON("k", "text", "", 1))
 
@@ -91,6 +93,7 @@ func TestKoreaderHighlightsNeedADeviceCredential(t *testing.T) {
 }
 
 func TestKoreaderHighlightsRefuseAMalformedBatchAndStoreNothing(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "text", "", 1), `{"digest":"bad digest","key":"k2"}`))
@@ -102,6 +105,7 @@ func TestKoreaderHighlightsRefuseAMalformedBatchAndStoreNothing(t *testing.T) {
 }
 
 func TestKoreaderHighlightsAppearOnBookDetailThroughAnAutomaticLink(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	assert.NotContains(t, s.aliceDetail(t, ""), "Highlights", "a Book with none shows no section")
 	// Highlights for a digest no Book is linked to yet are kept.
@@ -126,6 +130,7 @@ func TestKoreaderHighlightsAppearOnBookDetailThroughAnAutomaticLink(t *testing.T
 }
 
 func TestKoreaderHighlightsAreIdempotentAndAnUpsertReplaces(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	first := highlightsBody(highlightJSON("k", "Alter Text", "", 1))
@@ -145,6 +150,7 @@ func TestKoreaderHighlightsAreIdempotentAndAnUpsertReplaces(t *testing.T) {
 }
 
 func TestKoreaderEditedHighlightsAppearOnBookDetailOnce(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"extend", "note_edit", "text_edit"} {
 		t.Run(name, func(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "highlights", name+".json")) //nolint:gosec // a repository fixture.
@@ -182,6 +188,7 @@ func TestKoreaderEditedHighlightsAppearOnBookDetailOnce(t *testing.T) {
 }
 
 func TestKoreaderHighlightsAreEscapedOnBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "<script>alert(1)</script>", "<b>", 1)))
@@ -194,6 +201,7 @@ func TestKoreaderHighlightsAreEscapedOnBookDetail(t *testing.T) {
 }
 
 func TestKoreaderHighlightsOfARevokedDeviceAreKept(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Bleibt", "", 1)))
@@ -210,6 +218,7 @@ func TestKoreaderHighlightsOfARevokedDeviceAreKept(t *testing.T) {
 }
 
 func TestKoreaderHighlightsAreTheOwnersOwn(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Alices Satz", "", 1)))
@@ -225,6 +234,7 @@ func TestKoreaderHighlightsAreTheOwnersOwn(t *testing.T) {
 }
 
 func TestKoreaderHighlightsOfADismissedDocumentAreDroppedAndAccepted(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.pushUnlinked(t)
 	require.NoError(t, s.store.DismissUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, time.Now()))
@@ -239,6 +249,7 @@ func TestKoreaderHighlightsOfADismissedDocumentAreDroppedAndAccepted(t *testing.
 }
 
 func TestUnlinkingAConfirmedLinkHidesTheHighlightsAndRelinkingRestoresThem(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.pushUnlinked(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Erster Absatz", "", 1), highlightJSON("j", "Zweiter Absatz", "", 2)))
@@ -266,6 +277,7 @@ func TestUnlinkingAConfirmedLinkHidesTheHighlightsAndRelinkingRestoresThem(t *te
 }
 
 func TestBookDetailPagesTheHighlights(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	var upserts []string
@@ -289,6 +301,7 @@ func TestBookDetailPagesTheHighlights(t *testing.T) {
 }
 
 func TestKoreaderBackfilledHighlightsAreStoredOnceHoweverOftenTheyAreReplayed(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "highlights", "backfill.json"))
 	require.NoError(t, err)
 	var fixture lookupContractCase

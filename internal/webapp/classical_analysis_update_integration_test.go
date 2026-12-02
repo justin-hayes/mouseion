@@ -151,6 +151,7 @@ func (h workUpdateHarness) book(t *testing.T, id string) domain.MyBook {
 }
 
 func TestClassicalAnalysisUpdateSkipsTheCurrentBookUntilEnd(t *testing.T) {
+	t.Parallel()
 	h := newWorkUpdateHarness(t)
 	second := h.book(t, h.secondID)
 
@@ -199,6 +200,7 @@ func TestClassicalAnalysisUpdateSkipsTheCurrentBookUntilEnd(t *testing.T) {
 }
 
 func TestClassicalAnalysisUpdateOffersAndQueuesEachBookOnItsOwn(t *testing.T) {
+	t.Parallel()
 	h := newWorkUpdateHarness(t)
 	first := h.book(t, h.firstID)
 	second := h.book(t, h.secondID)
@@ -231,6 +233,7 @@ func TestClassicalAnalysisUpdateOffersAndQueuesEachBookOnItsOwn(t *testing.T) {
 // handling: Reading asks to end the current Reading first and offers the other
 // Book its own update.
 func TestClassicalAnalysisUpdateNamesTheCurrentBook(t *testing.T) {
+	t.Parallel()
 	h := newWorkUpdateHarness(t)
 	_, err := h.store.StartCurrentReadingResult(h.ctx, h.learnerID, classical.Language, h.firstID)
 	require.NoError(t, err)
@@ -243,6 +246,7 @@ func TestClassicalAnalysisUpdateNamesTheCurrentBook(t *testing.T) {
 }
 
 func TestClassicalAnalysisUpdateRevalidatesEachBook(t *testing.T) {
+	t.Parallel()
 	h := newWorkUpdateHarness(t)
 	first := h.book(t, h.firstID)
 	second := h.book(t, h.secondID)
@@ -278,6 +282,7 @@ func TestClassicalAnalysisUpdateRevalidatesEachBook(t *testing.T) {
 }
 
 func TestClassicalAnalysisUpdatePublishesAndRefreshesPreparedDefinition(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h, service, client, requests, fixture := preparationHarness(t)
 	learner := createAccount(t, ctx, store, "work-analysis-update-publish", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -363,6 +368,7 @@ func TestClassicalAnalysisUpdatePublishesAndRefreshesPreparedDefinition(t *testi
 }
 
 func TestClassicalAnalysisUpdateIgnoresCuratorialAndTranslationRevisions(t *testing.T) {
+	t.Parallel()
 	h := newWorkUpdateHarness(t)
 
 	body := readingGet(t, h.h, "/reading", h.cookies)

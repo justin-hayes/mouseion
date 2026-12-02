@@ -67,6 +67,7 @@ func endGermanFixtureReading(t *testing.T, store *fixtures.Store) {
 }
 
 func TestMyBooksOffersReadNextOnlyOnAnalysedToReadBooks(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
@@ -91,6 +92,7 @@ func TestMyBooksOffersReadNextOnlyOnAnalysedToReadBooks(t *testing.T) {
 }
 
 func TestReanalyzeReportsAnUnclassifiedFailureAsAnError(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	requireHandler(t, h).services.Analysis = nil
@@ -102,6 +104,7 @@ func TestReanalyzeReportsAnUnclassifiedFailureAsAnError(t *testing.T) {
 }
 
 func TestReadNextReturnsToMyBooks(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	response := readingTestRequest(t, h, "/reading/books/fixture-route-match/start", url.Values{"csrf_token": {csrf}}, cookies)
@@ -128,6 +131,7 @@ func TestReadNextReturnsToMyBooks(t *testing.T) {
 }
 
 func TestAuthenticatedCurrentReadingCanSwitchAndEnd(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
@@ -194,6 +198,7 @@ func TestAuthenticatedCurrentReadingCanSwitchAndEnd(t *testing.T) {
 }
 
 func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	currentBefore, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
@@ -217,6 +222,7 @@ func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t
 }
 
 func TestRetiredReadingSwitchAndLibraryAddressesRedirectToReadingKeepingTheStudyLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 
 	unauthenticated := httptest.NewRecorder()

@@ -24,6 +24,7 @@ func (s *studyHarness) enqueuedFluencyJobs() int {
 }
 
 func TestStudyFluencyEnqueueSkipsAnExhaustedWordUntilItsCorpusChangesOrItLapses(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	word := s.matureHaus()
 	// With the workers stopped, nothing prepares the word behind the test.
@@ -116,6 +117,7 @@ func TestStudyFluencyEnqueueSkipsAnExhaustedWordUntilItsCorpusChangesOrItLapses(
 }
 
 func TestStudyFluencyExhaustedRecordIsKeptPerWordAndRefused(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	word := s.matureHaus()
 	require.NoError(t, s.client.Stop(s.ctx))

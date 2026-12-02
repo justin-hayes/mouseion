@@ -16,6 +16,7 @@ import (
 // Removing a Book from Reading ends its Boosts and leaves Study progress alone;
 // another Book's Boosts stay, and adding the Book back does not revive them.
 func TestRemovingABookFromReadingEndsItsBoosts(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.take() // words are in study before the Remove

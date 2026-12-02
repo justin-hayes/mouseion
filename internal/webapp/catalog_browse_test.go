@@ -9,6 +9,7 @@ import (
 )
 
 func TestClassicalCatalogCardsMatchTitlesAndAuthorsInTitleOrder(t *testing.T) {
+	t.Parallel()
 	authors := catalogFixture(t).Authors()
 	view := classicalCatalogView{AddAvailable: true}
 	titles := func(cards []catalogCard) []string {
@@ -36,6 +37,7 @@ func TestClassicalCatalogCardsMatchTitlesAndAuthorsInTitleOrder(t *testing.T) {
 }
 
 func TestCatalogEmptyStateChoosesOneDistinctReason(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		view       catalogBrowseView
@@ -58,6 +60,7 @@ func TestCatalogEmptyStateChoosesOneDistinctReason(t *testing.T) {
 }
 
 func TestCatalogPagingAndSummaryHelpers(t *testing.T) {
+	t.Parallel()
 	t.Run("an empty result still has one page", func(t *testing.T) {
 		require.Equal(t, 1, catalogPageCount(0))
 	})

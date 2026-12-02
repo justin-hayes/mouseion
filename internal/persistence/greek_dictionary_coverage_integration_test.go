@@ -15,6 +15,7 @@ import (
 // hit-rate report's source keeps two homographs that share a canonical lemma
 // and part of speech apart, and lists no other language.
 func TestListAncientGreekVocabularyIdentitiesKeepsHomographsDistinct(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

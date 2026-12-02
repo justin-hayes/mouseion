@@ -19,6 +19,7 @@ import (
 // An Idiom answered Already known enters study Mature, and a later lapse ends
 // its maturity, as for a word (ADR 0136 §1, ADR 0137).
 func TestStudyAlreadyKnownOnAnIdiomEntersItMatureUntilALapse(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.preparedIdiom()
 	s.take()
@@ -48,6 +49,7 @@ func TestStudyAlreadyKnownOnAnIdiomEntersItMatureUntilALapse(t *testing.T) {
 // The Current reading's Idiom takes no priority with its words: frequent
 // library words fill the first batch ahead of them (ADR 0141).
 func TestStudyDoesNotBoostTheCurrentReadingsIdiom(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	library := make([]testutil.CorpusWord, 0, 20)
 	for i := range 20 {

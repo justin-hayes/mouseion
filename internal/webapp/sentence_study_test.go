@@ -65,6 +65,7 @@ func studyPlainSegments(line sentenceStudyLine) []string {
 }
 
 func TestSentenceStudyLineAlignsOneToOne(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Das Haus steht.", 15,
 		studyWord(0, 0, 3, "Das", "DET", map[string]string{"Case": "Nom", "Number": "Sing"}),
 		studyWord(1, 4, 8, "Haus", "NOUN", map[string]string{"Case": "Nom"}),
@@ -86,6 +87,7 @@ func TestSentenceStudyLineAlignsOneToOne(t *testing.T) {
 }
 
 func TestSentenceStudyLineLocalFallbackKeepsNeighbours(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		text     string
@@ -172,6 +174,7 @@ func TestSentenceStudyLineLocalFallbackKeepsNeighbours(t *testing.T) {
 }
 
 func TestSentenceStudyLineWholeLineFallback(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		study domain.SentenceStudy
@@ -202,6 +205,7 @@ func TestSentenceStudyLineWholeLineFallback(t *testing.T) {
 }
 
 func TestSentenceStudyLineKeepsRepeatedFormsDistinct(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Haus und Haus", 13,
 		studyWord(0, 0, 4, "Haus", "NOUN", map[string]string{"Number": "Sing"}),
 		studyWord(1, 5, 8, "und", "CCONJ", nil),
@@ -218,6 +222,7 @@ func TestSentenceStudyLineKeepsRepeatedFormsDistinct(t *testing.T) {
 }
 
 func TestSentenceStudyLineLeavesEmptyMorphologyUnannotated(t *testing.T) {
+	t.Parallel()
 	study := studySentence("gut", 3, studyWord(0, 0, 3, "gut", "ADV", map[string]string{}))
 	line := alignSentenceStudy(study)
 	require.False(t, line.WholeLineFallback)
@@ -229,6 +234,7 @@ func TestSentenceStudyLineLeavesEmptyMorphologyUnannotated(t *testing.T) {
 }
 
 func TestSentenceStudyLineJoinsSuppliedAlternativesWithSlash(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Haus", 4, studyWord(0, 0, 4, "Haus", "NOUN", map[string]string{"Case": "Nom,Acc", "Number": "Sing"}))
 	line := alignSentenceStudy(study)
 	require.True(t, line.HasAlternatives)
@@ -238,6 +244,7 @@ func TestSentenceStudyLineJoinsSuppliedAlternativesWithSlash(t *testing.T) {
 }
 
 func TestSentenceStudyLineUsesCodePointOffsetsForGreek(t *testing.T) {
+	t.Parallel()
 	study := studySentence("ΟΔΌΣ σπίτι", 10,
 		studyWord(0, 0, 4, "ΟΔΌΣ", "NOUN", map[string]string{"Case": "Nom"}),
 		studyWord(1, 5, 10, "σπίτι", "NOUN", map[string]string{"Case": "Acc"}),
@@ -252,6 +259,7 @@ func TestSentenceStudyLineUsesCodePointOffsetsForGreek(t *testing.T) {
 }
 
 func TestSentenceStudyLineSurvivesMissingOrInvalidSyntax(t *testing.T) {
+	t.Parallel()
 	missing := studyWord(0, 0, 4, "Haus", "NOUN", map[string]string{"Case": "Nom"})
 	missing.Dependency = ""
 	invalid := studyWord(1, 5, 10, "steht", "VERB", map[string]string{"Person": "3", "Number": "Sing"})
@@ -268,6 +276,7 @@ func TestSentenceStudyLineSurvivesMissingOrInvalidSyntax(t *testing.T) {
 }
 
 func TestSentenceStudyLineWithoutATargetEmphasizesNothing(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Haus", 4, studyWord(0, 0, 4, "Haus", "NOUN", map[string]string{"Case": "Nom"}))
 	study.TargetOrdinal = 42
 	line := alignSentenceStudy(study)
@@ -277,6 +286,7 @@ func TestSentenceStudyLineWithoutATargetEmphasizesNothing(t *testing.T) {
 }
 
 func TestSentenceStudyCoreLabelsOrderAndFusion(t *testing.T) {
+	t.Parallel()
 	labels := sentenceStudyCoreLabels(map[string]string{
 		"Person": "3", "Number": "Sing", "Gender": "Fem", "Case": "Nom",
 		"Tense": "Pres", "Aspect": "Imp", "Mood": "Ind", "Voice": "Act", "VerbForm": "Fin",
@@ -295,6 +305,7 @@ func studyLabelText(label sentenceStudyLabel) string {
 }
 
 func TestSentenceStudyLabelsApplyTheAbbreviationTable(t *testing.T) {
+	t.Parallel()
 	tests := map[string]sentenceStudyLabelPart{
 		"Case\x00Gen":      {Abbreviation: "GEN", Expansion: "genitive case, the case of possession or belonging"},
 		"Number\x00Plur":   {Abbreviation: "PL", Expansion: "plural"},
@@ -322,6 +333,7 @@ func TestSentenceStudyLabelsApplyTheAbbreviationTable(t *testing.T) {
 }
 
 func TestSentenceStudyItalianImperfectIsNotGreekImperfective(t *testing.T) {
+	t.Parallel()
 	italian := sentenceStudyCoreLabels(map[string]string{"Tense": "Imp"})
 	greek := sentenceStudyCoreLabels(map[string]string{"Aspect": "Imp"})
 	require.Len(t, italian, 1)
@@ -332,6 +344,7 @@ func TestSentenceStudyItalianImperfectIsNotGreekImperfective(t *testing.T) {
 }
 
 func TestSentenceStudyKeyListsOnlyUsedAbbreviationsSorted(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Haus steht", 10,
 		studyWord(0, 0, 4, "Haus", "NOUN", map[string]string{"Case": "Nom", "Number": "Sing"}),
 		studyWord(1, 5, 10, "steht", "VERB", map[string]string{"Person": "3", "Number": "Sing"}),
@@ -361,6 +374,7 @@ func studyNotationKey(body string) string {
 }
 
 func TestSentenceStudyNotationKeyExplainsTermsForGermanItalianAndGreek(t *testing.T) {
+	t.Parallel()
 	t.Run("german explains each case term it uses", func(t *testing.T) {
 		study := studySentence("Ich helfe dem Mann.", 19,
 			studyWord(0, 0, 3, "Ich", "PRON", map[string]string{"Person": "1", "Number": "Sing", "Case": "Nom"}),
@@ -409,6 +423,7 @@ func TestSentenceStudyNotationKeyExplainsTermsForGermanItalianAndGreek(t *testin
 }
 
 func TestSentenceStudyNotationKeyExplainsTheSlashOnlyWhenAlternativesAppear(t *testing.T) {
+	t.Parallel()
 	const slashNote = "A slash separates analyzer-supplied alternatives"
 
 	withAlternatives := studySentence("Haus", 4,
@@ -425,6 +440,7 @@ func TestSentenceStudyNotationKeyExplainsTheSlashOnlyWhenAlternativesAppear(t *t
 }
 
 func TestSentenceStudyNotationKeyAlwaysExplainsUnannotatedWords(t *testing.T) {
+	t.Parallel()
 	const unannotated = "that does not mean the word lacks those features"
 
 	annotated := studySentence("Haus", 4, studyWord(0, 0, 4, "Haus", "NOUN", map[string]string{"Case": "Nom"}))
@@ -437,6 +453,7 @@ func TestSentenceStudyNotationKeyAlwaysExplainsUnannotatedWords(t *testing.T) {
 }
 
 func TestSentenceStudyNotationKeyMakesNoSentenceSpecificClaims(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Ich helfe dem Mann.", 19,
 		studyWord(0, 0, 3, "Ich", "PRON", map[string]string{"Person": "1", "Number": "Sing", "Case": "Nom"}),
 		studyWord(1, 4, 9, "helfe", "VERB", map[string]string{"Person": "1", "Number": "Sing", "Tense": "Pres", "Mood": "Ind", "VerbForm": "Fin"}),
@@ -451,6 +468,7 @@ func TestSentenceStudyNotationKeyMakesNoSentenceSpecificClaims(t *testing.T) {
 }
 
 func TestSentenceStudyNotationKeyIsAbsentWithoutAMorphologyLine(t *testing.T) {
+	t.Parallel()
 	t.Run("no analyzer evidence", func(t *testing.T) {
 		study := domain.SentenceStudy{BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Das Haus.",
 			SentenceStartOffset: 0, SentenceEndOffset: 9, TargetSurface: "Haus"}
@@ -465,6 +483,7 @@ func TestSentenceStudyNotationKeyIsAbsentWithoutAMorphologyLine(t *testing.T) {
 }
 
 func TestSentenceStudyLineDegradesASharedSpanSiblingEvenWhenOneSurfaceMatches(t *testing.T) {
+	t.Parallel()
 	// A legacy contraction may store one word whose surface happens to equal the
 	// shared source text alongside its siblings. It is still not uniquely
 	// attributable, so the whole shared region degrades.
@@ -482,6 +501,7 @@ func TestSentenceStudyLineDegradesASharedSpanSiblingEvenWhenOneSurfaceMatches(t 
 }
 
 func TestSentenceStudyLineIgnoresUnsafePunctuationWhenDecidingDegraded(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Haus .", 6,
 		studyWord(0, 0, 4, "Haus", "NOUN", map[string]string{"Case": "Nom"}),
 		studyWord(1, 90, 91, ".", "PUNCT", nil),
@@ -498,6 +518,7 @@ func TestSentenceStudyLineIgnoresUnsafePunctuationWhenDecidingDegraded(t *testin
 // edges are plain source text, so the sentence is preserved character for
 // character.
 func TestSentenceStudyLineAlignsSpansThatCoverStrippedEdgeDecoration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		text      string
@@ -559,6 +580,7 @@ func TestSentenceStudyLineAlignsSpansThatCoverStrippedEdgeDecoration(t *testing.
 // stripped decoration is not re-aligned, so it stays one plain source run
 // exactly as before.
 func TestSentenceStudyLineKeepsPunctuationTokensOnExactMatchOnly(t *testing.T) {
+	t.Parallel()
 	study := studySentence("„x“", studyEnd("„x“"),
 		studyWord(0, 0, 3, "x", "PUNCT", nil))
 	line := alignSentenceStudy(study)
@@ -574,6 +596,7 @@ func TestSentenceStudyLineKeepsPunctuationTokensOnExactMatchOnly(t *testing.T) {
 // lexical in elided forms: a surface that only matches after dropping an edge
 // apostrophe still degrades.
 func TestSentenceStudyLineKeepsLexicalApostrophesAtTheEdge(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		text    string
@@ -599,6 +622,7 @@ func TestSentenceStudyLineKeepsLexicalApostrophesAtTheEdge(t *testing.T) {
 // boundary of the tolerance: internal differences, letters at the edges, case
 // differences and a surface longer than the trimmed slice all stay unsafe.
 func TestSentenceStudyLineStillDegradesMismatchesThatAreNotEdgeDecoration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		text    string
@@ -628,6 +652,7 @@ func TestSentenceStudyLineStillDegradesMismatchesThatAreNotEdgeDecoration(t *tes
 // sub-span would not overlap the leading decoration, but the stored spans do, so
 // the word degrades conservatively as before.
 func TestSentenceStudyLineDegradesAnEdgeTrimmedWordWhoseStoredSpanOverlapsASibling(t *testing.T) {
+	t.Parallel()
 	study := studySentence("„Wort“", 6,
 		studyWord(0, 0, 6, "Wort", "NOUN", map[string]string{"Case": "Nom"}),
 		studyWord(1, 0, 1, "„", "PUNCT", nil),
@@ -641,6 +666,7 @@ func TestSentenceStudyLineDegradesAnEdgeTrimmedWordWhoseStoredSpanOverlapsASibli
 // TestSentenceStudyLineMarksTheTargetOnTheTrimmedUnit checks that target
 // emphasis attaches to the narrowed word unit, not the stripped edges.
 func TestSentenceStudyLineMarksTheTargetOnTheTrimmedUnit(t *testing.T) {
+	t.Parallel()
 	study := studySentence("„Wort“", 6,
 		studyWord(0, 0, 6, "Wort", "NOUN", map[string]string{"Case": "Nom"}))
 	study.TargetOrdinal = 0
@@ -659,6 +685,7 @@ func renderSentenceStudy(t *testing.T, study domain.SentenceStudy) string {
 }
 
 func TestSentenceStudyPageRendersTheMorphologyLineAndKey(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Das Haus sieht gut aus.", 23, studyWord(0, 0, 3, "Das", "DET", map[string]string{"Case": "Nom", "Number": "Sing"}),
 		studyWord(1, 4, 8, "Haus", "NOUN", map[string]string{"Case": "Nom", "Number": "Sing"}),
 		studyWord(2, 9, 14, "sieht", "VERB", map[string]string{"Person": "3", "Number": "Sing", "Tense": "Pres", "Mood": "Ind", "VerbForm": "Fin"}),
@@ -710,6 +737,7 @@ func TestSentenceStudyPageRendersTheMorphologyLineAndKey(t *testing.T) {
 }
 
 func TestSentenceStudyRowsSplitAtAuthorialBreaks(t *testing.T) {
+	t.Parallel()
 	text := "Der Geist\nist leicht."
 	study := studySentence(text, studyEnd(text),
 		studyWord(0, 0, 3, "Der", "DET", map[string]string{"Case": "Nom"}),
@@ -752,6 +780,7 @@ func studyRowSource(row sentenceStudyLineRow) string {
 }
 
 func TestSentenceStudyLineEndOrdinalsNoteOnlyLinesThatContinue(t *testing.T) {
+	t.Parallel()
 	text := "Haus steht,\nund gut."
 	study := studySentence(text, studyEnd(text),
 		studyWord(0, 0, 4, "Haus", "NOUN", nil),
@@ -783,6 +812,7 @@ func TestSentenceStudyLineEndOrdinalsNoteOnlyLinesThatContinue(t *testing.T) {
 }
 
 func TestSentenceStudyPageRendersSourceLinesAndPerLineMorphology(t *testing.T) {
+	t.Parallel()
 	text := "Der Geist\nist leicht."
 	study := studySentence(text, studyEnd(text),
 		studyWord(0, 0, 3, "Der", "DET", map[string]string{"Case": "Nom"}),
@@ -805,6 +835,7 @@ func TestSentenceStudyPageRendersSourceLinesAndPerLineMorphology(t *testing.T) {
 }
 
 func TestSentenceStudyPageLeavesNoBreakProseLayoutUnchanged(t *testing.T) {
+	t.Parallel()
 	study := studySentence("Das Haus.", 9,
 		studyWord(0, 0, 3, "Das", "DET", map[string]string{"Case": "Nom"}),
 		studyWord(1, 4, 8, "Haus", "NOUN", map[string]string{"Case": "Nom"}),
@@ -819,6 +850,7 @@ func TestSentenceStudyPageLeavesNoBreakProseLayoutUnchanged(t *testing.T) {
 }
 
 func TestSentenceStudyPageShowsQuietAttributionOrStageDirection(t *testing.T) {
+	t.Parallel()
 	t.Run("speaker name only, escaped as text", func(t *testing.T) {
 		study := studySentence("Das Haus.", 9, studyWord(0, 0, 3, "Das", "DET", nil))
 		study.Attribution = domain.SourceAttribution{Kind: domain.AttributionSpeaker, Speaker: `Valentin <script>alert(1)</script>`}
@@ -840,6 +872,7 @@ func TestSentenceStudyPageShowsQuietAttributionOrStageDirection(t *testing.T) {
 }
 
 func TestSentenceStudyPageWholeLineFallbackKeepsSourceLinesWithoutMorphology(t *testing.T) {
+	t.Parallel()
 	study := domain.SentenceStudy{BookTitle: "Buch", SentenceText: "Der Geist\nist leicht.", UnitText: "Anderer Text.",
 		SentenceStartOffset: 0, SentenceEndOffset: 21,
 		Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Der", "DET", nil)}}
@@ -853,6 +886,7 @@ func TestSentenceStudyPageWholeLineFallbackKeepsSourceLinesWithoutMorphology(t *
 }
 
 func TestSentenceStudyPageWholeLineFallbackOpensTheTextAlternative(t *testing.T) {
+	t.Parallel()
 	study := domain.SentenceStudy{BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Anderer Text.", SentenceStartOffset: 0, SentenceEndOffset: 13,
 		Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)}}
 	body := renderSentenceStudy(t, study)
@@ -872,6 +906,7 @@ func TestSentenceStudyPageWholeLineFallbackOpensTheTextAlternative(t *testing.T)
 }
 
 func TestSentenceStudyPageLocalFallbackNamesTheTextAlternative(t *testing.T) {
+	t.Parallel()
 	study := studySentence("zum Haus", 8,
 		studyWord(0, 0, 3, "zu", "ADP", nil),
 		studyWord(1, 0, 3, "dem", "DET", nil),
@@ -893,11 +928,13 @@ func TestSentenceStudyPageLocalFallbackNamesTheTextAlternative(t *testing.T) {
 }
 
 func TestSentenceStudyCoreLabelsIncludeDegree(t *testing.T) {
+	t.Parallel()
 	labels := sentenceStudyCoreLabels(map[string]string{"Case": "Acc", "Degree": "Cmp", "Gender": "Neut", "Number": "Sing"})
 	assert.Equal(t, "SG.N.ACC.CMP", sentenceStudyWordLabels(sentenceStudyWord{Labels: labels}))
 }
 
 func TestSentenceStudySyntaxUnavailableForImportedRuns(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		state string
 		want  bool
@@ -912,6 +949,7 @@ func TestSentenceStudySyntaxUnavailableForImportedRuns(t *testing.T) {
 }
 
 func TestSentenceStudyImportedRunCoversBothImportedStates(t *testing.T) {
+	t.Parallel()
 	for state, want := range map[string]bool{"": false, "ud": false, "native_agdt": true, "absent": true} {
 		assert.Equal(t, want, sentenceStudyImportedRun(domain.SentenceStudy{SyntaxState: state}), "state %q", state)
 	}
@@ -933,6 +971,7 @@ func relationStudy(tokens ...domain.SentenceStudyToken) domain.SentenceStudy {
 }
 
 func TestSentenceStudyWordRelationsRows(t *testing.T) {
+	t.Parallel()
 	study := relationStudy(
 		relationToken(0, "λέγει", "PRED", 0),
 		relationToken(1, "ὅτι", "AuxC", 0),
@@ -979,6 +1018,7 @@ func TestSentenceStudyWordRelationsRows(t *testing.T) {
 }
 
 func TestSentenceStudyWordRelationsUnprintedHeads(t *testing.T) {
+	t.Parallel()
 	unprintedToken := func(ordinal int64, surface, relation, node string) domain.SentenceStudyToken {
 		token := relationToken(ordinal, surface, relation, ordinal)
 		token.HeadUnprintedNode = node
@@ -1025,6 +1065,7 @@ func TestSentenceStudyWordRelationsUnprintedHeads(t *testing.T) {
 }
 
 func TestSentenceStudyPageShowsWordRelationsForNativeAGDTOnly(t *testing.T) {
+	t.Parallel()
 	native := relationStudy(
 		relationToken(0, "λέγει", "PRED", 0),
 		relationToken(1, "ὅτι", "AuxC", 0),
@@ -1073,6 +1114,7 @@ func TestSentenceStudyPageShowsWordRelationsForNativeAGDTOnly(t *testing.T) {
 // line are shown, the relation and head are replaced by the syntax-unavailable
 // state, and a token shows its citation headword rather than the canonical key.
 func TestSentenceStudyPageShowsSyntaxUnavailableAndTheCitationHeadword(t *testing.T) {
+	t.Parallel()
 	target := studyWord(3, 16, 19, "δέω", "VERB", map[string]string{"Person": "1", "Number": "Sing", "Tense": "Pres", "Mood": "Ind", "Voice": "Act"})
 	target.Headword = "δέω"
 	target.EffectiveLemma = "δεω"
@@ -1098,6 +1140,7 @@ func TestSentenceStudyPageShowsSyntaxUnavailableAndTheCitationHeadword(t *testin
 // evidence line of a run analyzed by the NLP service shows a corrected Ancient
 // Greek lemma by the same rule as an imported run.
 func TestSentenceStudyOrdinaryRunEvidenceNeverShowsAFoldedGreekKey(t *testing.T) {
+	t.Parallel()
 	stored := studyWord(0, 0, 5, "λόγον", "NOUN", nil)
 	stored.EffectiveLemma, stored.Corrected, stored.CorrectedHeadword = "λόγοσ", true, "λόγος"
 	unstored := studyWord(1, 6, 11, "φίλον", "ADJ", nil)
@@ -1123,6 +1166,7 @@ func TestSentenceStudyOrdinaryRunEvidenceNeverShowsAFoldedGreekKey(t *testing.T)
 }
 
 func TestSentenceStudyDisplayLemmaPrefersTheCitationHeadword(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, language string
 		token          domain.SentenceStudyToken
@@ -1151,6 +1195,7 @@ func TestSentenceStudyDisplayLemmaPrefersTheCitationHeadword(t *testing.T) {
 }
 
 func TestSentenceStudyWordRelationsReadsLatinSuffixes(t *testing.T) {
+	t.Parallel()
 	study := relationStudy(
 		relationToken(0, "incolunt", "PRED", 0),
 		relationToken(1, "Belgae", "SBJ_CO", 0),

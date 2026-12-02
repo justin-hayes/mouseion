@@ -89,6 +89,7 @@ func analyzeDirglieloBook(t *testing.T, s *lookupsSetup, suffix string) analyzed
 }
 
 func TestAnalysisExportWritesGermanMultiwordTokenRangeLine(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := analyzeZumBook(t, s, "export-zum", zumMultiword)
 	exports := newAnalysisExportRequester(t, s)
@@ -108,6 +109,7 @@ func TestAnalysisExportWritesGermanMultiwordTokenRangeLine(t *testing.T) {
 }
 
 func TestAnalysisExportWritesItalianMultiwordTokenOverThreeWords(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := analyzeDirglieloBook(t, s, "export-dirglielo")
 	exports := newAnalysisExportRequester(t, s)
@@ -134,6 +136,7 @@ func TestAnalysisExportWritesItalianMultiwordTokenOverThreeWords(t *testing.T) {
 }
 
 func TestAnalysisExportWithoutMultiwordTokensWritesNoRangeLine(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := analyzeZumBook(t, s, "export-one-word", zumOneWord)
 	exports := newAnalysisExportRequester(t, s)

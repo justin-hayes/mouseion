@@ -29,6 +29,7 @@ func (s *highlightsStub) BookHighlights(_ context.Context, _, _ string, offset, 
 }
 
 func TestBookHighlightsOfferStudyOnlyInALanguageTheLearnerIsStudying(t *testing.T) {
+	t.Parallel()
 	handler := &Handler{services: Services{Store: StoreDependencies{Highlights: &highlightsStub{}}}}
 	view := &shellView{Options: []activeStudyLanguageOption{{Language: "de"}}}
 	for language, want := range map[string]string{"de": "de", "it": "", "": ""} {
@@ -41,6 +42,7 @@ func TestBookHighlightsOfferStudyOnlyInALanguageTheLearnerIsStudying(t *testing.
 }
 
 func TestBookHighlightsPageNumberClampsTheQuery(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, value string
 		want        int
@@ -61,6 +63,7 @@ func TestBookHighlightsPageNumberClampsTheQuery(t *testing.T) {
 }
 
 func TestBookDetailKeepsServingWhenTheHighlightsCannotBeRead(t *testing.T) {
+	t.Parallel()
 	stub := &highlightsStub{err: errors.New("database down")}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Highlights = stub })
 
@@ -74,6 +77,7 @@ func TestBookDetailKeepsServingWhenTheHighlightsCannotBeRead(t *testing.T) {
 }
 
 func TestBookDetailBoundsTheHighlightsOffset(t *testing.T) {
+	t.Parallel()
 	stub := &highlightsStub{}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Highlights = stub })
 
@@ -86,6 +90,7 @@ func TestBookDetailBoundsTheHighlightsOffset(t *testing.T) {
 }
 
 func TestBookHighlightsShowThePassageAsAQuotationWithItsNoteChapterDeviceAndDate(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 	full := domain.BookHighlight{DeviceName: "Palma", Text: "Habe nun, ach!", Note: "Der Anfang", Chapter: "Nacht", CreatedAt: at}
 	bare := domain.BookHighlight{DeviceName: "Palma", Text: "Ohne Kapitel", CreatedAt: at}
@@ -105,6 +110,7 @@ func TestBookHighlightsShowThePassageAsAQuotationWithItsNoteChapterDeviceAndDate
 }
 
 func TestBookHighlightsSayWhyAHighlightIsNotInTheBooksText(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 	mk := func(text string, resolution domain.HighlightResolution) domain.BookHighlight {
 		return domain.BookHighlight{DeviceName: "Palma", Text: text, CreatedAt: at, Resolution: resolution}

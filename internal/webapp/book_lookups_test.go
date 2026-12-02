@@ -26,6 +26,7 @@ func (s *lookupsStub) BookLookups(_ context.Context, _, _ string, offset, _ int)
 }
 
 func TestBookLookupsPageNumberClampsTheQuery(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		value string
@@ -47,6 +48,7 @@ func TestBookLookupsPageNumberClampsTheQuery(t *testing.T) {
 }
 
 func TestBookDetailKeepsServingWhenTheLookupsCannotBeRead(t *testing.T) {
+	t.Parallel()
 	stub := &lookupsStub{err: errors.New("database down")}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
 
@@ -60,6 +62,7 @@ func TestBookDetailKeepsServingWhenTheLookupsCannotBeRead(t *testing.T) {
 }
 
 func TestBookDetailBoundsTheLookupsOffsetAndExplainsAnEmptyPage(t *testing.T) {
+	t.Parallel()
 	stub := &lookupsStub{}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
 
@@ -94,6 +97,7 @@ func lookupBodyFor(t *testing.T, lookups ...domain.BookLookup) string {
 }
 
 func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
+	t.Parallel()
 	body := lookupBodyFor(t, bookLookupOf("Eingehen", "einzugehen", "raw before", "raw after", domain.LookupResolution{
 		Tried: true, Resolved: true,
 		Sentence: domain.LookupSentence{Before: "Es ist schwer, darauf ", Surface: "einzugehen", After: " und zu schweigen."},
@@ -117,6 +121,7 @@ func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
 }
 
 func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
+	t.Parallel()
 	body := lookupBodyFor(t, bookLookupOf("Berlin", "", "", "", domain.LookupResolution{
 		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "In ", Surface: "Berlin", After: " regnet es."},
 	}))
@@ -130,6 +135,7 @@ func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
 }
 
 func TestBookLookupsShowAClassicalWordAsItsCitationHeadword(t *testing.T) {
+	t.Parallel()
 	body := lookupBodyFor(t, bookLookupOf("δέω", "", "", "", domain.LookupResolution{
 		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "", Surface: "δέω", After: " τὸν ἵππον."},
 		Identity: &domain.LookupIdentity{Language: "grc", CanonicalLemma: "δεω2", UPOS: "VERB", Headword: "δέω"},
@@ -144,6 +150,7 @@ func TestBookLookupsShowAClassicalWordAsItsCitationHeadword(t *testing.T) {
 }
 
 func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		reason domain.LookupUnresolvedReason
 		want   string
@@ -164,6 +171,7 @@ func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
 }
 
 func TestBookLookupsShowALookupNotTriedYetAsItsRawStrings(t *testing.T) {
+	t.Parallel()
 	body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{}))
 
 	assert.Contains(t, body, `das <strong>Haus</strong> am See`)

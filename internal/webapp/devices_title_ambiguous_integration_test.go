@@ -45,6 +45,7 @@ func (s *unlinkedSetup) recordSeveralTitles(t *testing.T) string {
 }
 
 func TestDigestUnderSeveralTitlesIsAmbiguousAndResolvedToAnyReadingBook(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	digest := s.recordSeveralTitles(t)
 	require.Equal(t, unlinkedTitledDigest, digest)
@@ -77,6 +78,7 @@ func TestDigestUnderSeveralTitlesIsAmbiguousAndResolvedToAnyReadingBook(t *testi
 }
 
 func TestTitlesDifferingOnlyInCaseOrEditionAreNotAmbiguous(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	_, err := s.store.RecordPageVisits(t.Context(), s.alice.ID, s.aliceDevice, domain.PageVisitBatch{Documents: []domain.PageVisitDocument{
 		{Digest: unlinkedTitledDigest, Title: "Alices Buch"},
@@ -90,6 +92,7 @@ func TestTitlesDifferingOnlyInCaseOrEditionAreNotAmbiguous(t *testing.T) {
 }
 
 func TestAlreadyLinkedDigestStaysLinkedWhenStatisticsReportAnotherTitle(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.push(t, unlinkedTitledDigest, 0.42, domain.KosyncMetadata{Title: "Alices Buch"})
 	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, unlinkedTitledDigest, s.aliceBook.ID))
@@ -105,6 +108,7 @@ func TestAlreadyLinkedDigestStaysLinkedWhenStatisticsReportAnotherTitle(t *testi
 }
 
 func TestResolvingAnAmbiguousDigestGivesItsStoredVisitsAStatisticsPosition(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	digest := s.recordSeveralTitles(t)
 	start := time.Now().Add(-time.Hour)

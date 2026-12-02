@@ -21,6 +21,7 @@ func highlightsDeleteBody(upserts []string, keys ...string) string {
 }
 
 func TestKoreaderHighlightDeleteRemovesTheHighlightFromBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("keep", "Bleibt stehen", "", 1), highlightJSON("drop", "Wird gelöscht", "", 2)))
@@ -37,6 +38,7 @@ func TestKoreaderHighlightDeleteRemovesTheHighlightFromBookDetail(t *testing.T) 
 }
 
 func TestKoreaderHighlightDeleteRepeatedIsANoOp(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Einmal", "", 1)))
@@ -51,6 +53,7 @@ func TestKoreaderHighlightDeleteRepeatedIsANoOp(t *testing.T) {
 }
 
 func TestKoreaderHighlightUpsertThenDeleteInOneBatchLeavesNothing(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 
@@ -65,6 +68,7 @@ func TestKoreaderHighlightUpsertThenDeleteInOneBatchLeavesNothing(t *testing.T) 
 }
 
 func TestKoreaderHighlightDeleteIsTheOwnersOwn(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.highlightsAsAlice(t, highlightsBody(highlightJSON("k", "Alices Satz", "", 1)))

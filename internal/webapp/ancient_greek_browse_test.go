@@ -12,6 +12,7 @@ import (
 // learner-facing Browse row for an imported classical identity: the citation
 // headword, never the stored canonical key, and the bare-lemma label.
 func TestVocabularyBrowseRowShowsCitationHeadwordAndBareLemmaNote(t *testing.T) {
+	t.Parallel()
 	page := domain.VocabularyBrowsePage{
 		Language: "grc",
 		Books:    []domain.VocabularyBrowseBook{{ID: "book-1", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
@@ -31,6 +32,7 @@ func TestVocabularyBrowseRowShowsCitationHeadwordAndBareLemmaNote(t *testing.T) 
 // two rows sharing a canonical lemma and part of speech, while a modern-language
 // row's key is unchanged.
 func TestBrowseRowKeyDistinguishesHomographs(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "VERB:δέω", browseRowKey("VERB", "δέω", ""), "a modern-language key is unchanged")
 	assert.NotEqual(t, browseRowKey("VERB", "δέω", "morpheus:1"), browseRowKey("VERB", "δέω", "morpheus:2"))
 }

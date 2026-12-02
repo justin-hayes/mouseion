@@ -71,7 +71,6 @@ func chapterTextSeed(digest string) storecontract.BookTextSeed {
 
 func newChapterSetup(t *testing.T) *chapterSetup {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "chapter-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -121,6 +120,7 @@ func (s *chapterSetup) alicePage(t *testing.T) string {
 }
 
 func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 
 	// Each push is the Book's latest report, so the steps run in order.
@@ -145,6 +145,7 @@ func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
 }
 
 func TestTheChapterIsDerivedOnBookDetailOnly(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]")
 
@@ -169,6 +170,7 @@ func TestTheChapterIsDerivedOnBookDetailOnly(t *testing.T) {
 }
 
 func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.pushAs(t, s.aliceDevice, chapterOtherDigest, "/body/DocFragment[1]/body/p[1]")
 	form := url.Values{"csrf_token": {s.aliceCSRF}, "book_id": {s.aliceBook.ID}}
@@ -184,6 +186,7 @@ func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
 }
 
 func TestANewerManualEntryShowsNoChapter(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
 	require.Contains(t, s.alicePage(t), "Vorwort")
@@ -200,6 +203,7 @@ func TestANewerManualEntryShowsNoChapter(t *testing.T) {
 }
 
 func TestReanalysisToANewSnapshotKeepsTheRightChapter(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	ctx := t.Context()
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]")
@@ -239,6 +243,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '', $12, '', '', 'applicat
 }
 
 func TestAnotherLearnersDigestAnchorsNothingOnThisBook(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	// Both learners' Books carry the digest, and only Bob pushed.
 	s.pushAs(t, s.bobDevice, kosyncDocument, "/body/DocFragment[5]/body/p[1]")

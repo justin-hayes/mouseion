@@ -34,7 +34,7 @@ var (
 // Browse excursion through exact Concordance lookup, a new search, Study, and
 // back, then shows each way the origin can stop being valid.
 func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "browse-origin-secret-0123456789abcdef")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

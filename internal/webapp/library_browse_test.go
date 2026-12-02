@@ -19,6 +19,7 @@ import (
 )
 
 func TestMyBooksBrowseControlsRenderScopedSearchAndPaging(t *testing.T) {
+	t.Parallel()
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "de-book", OwnerID: "owner", Title: "De book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 		{Book: domain.Book{ID: "unknown-book", OwnerID: "owner", Title: "Unknown book", LanguageState: domain.LanguageUnknown}},
@@ -44,6 +45,7 @@ func TestMyBooksBrowseControlsRenderScopedSearchAndPaging(t *testing.T) {
 }
 
 func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		state MyBooksBrowseState
@@ -66,6 +68,7 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 }
 
 func TestClearSearchResetsQueryAndPreservesTab(t *testing.T) {
+	t.Parallel()
 	state := MyBooksBrowseState{Enabled: true, Query: "missing", Language: "de", LanguageLabel: "German", Disposition: domain.BookDispositionToRead, AllCount: 3, TextNoMatch: true}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
@@ -76,6 +79,7 @@ func TestClearSearchResetsQueryAndPreservesTab(t *testing.T) {
 // A GET form submit replaces its action's query string with the form fields, so
 // the active tab has to travel as hidden fields for a search to stay on it.
 func TestMyBooksSearchFormCarriesTheActiveTabWithoutJavaScript(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		state     MyBooksBrowseState
@@ -106,6 +110,7 @@ func TestMyBooksSearchFormCarriesTheActiveTabWithoutJavaScript(t *testing.T) {
 }
 
 func TestMyBooksUnenhancedSearchSubmitStaysOnItsTab(t *testing.T) {
+	t.Parallel()
 	readSubmit := url.Values{"history": {"read"}, "q": {"iliad"}}
 	request, ok := parseMyBooksBrowseRequest(&url.URL{Path: "/de/reading", RawQuery: readSubmit.Encode()})
 	require.True(t, ok)
@@ -142,6 +147,7 @@ func (r *pagedBookBrowseReader) ListMyBooksBrowse(_ context.Context, owner, _, l
 }
 
 func TestMyBooksPageForBookFindsBookOnLaterReadPage(t *testing.T) {
+	t.Parallel()
 	reader := &pagedBookBrowseReader{Store: fixtures.NewStore(), bookID: "historical-book", requestedAt: myBooksPageSize}
 	book := domain.MyBook{
 		Book:            domain.Book{ID: "historical-book"},
@@ -161,6 +167,7 @@ func TestMyBooksPageForBookFindsBookOnLaterReadPage(t *testing.T) {
 }
 
 func TestMyBooksPageForCurrentReadingUsesToReadTab(t *testing.T) {
+	t.Parallel()
 	reader := &pagedBookBrowseReader{Store: fixtures.NewStore(), bookID: "current-book", requestedAt: 0}
 	book := domain.MyBook{
 		Book: domain.Book{ID: "current-book"}, Disposition: domain.BookDispositionToRead, IsCurrentReading: true,
@@ -191,6 +198,7 @@ func (s *browseRecordingStore) ListMyBooksBrowse(_ context.Context, owner, query
 }
 
 func TestLibraryHandlerUsesRequestAppropriateErrorRepresentationAndPreservesVary(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		partial bool
@@ -236,6 +244,7 @@ func TestLibraryHandlerUsesRequestAppropriateErrorRepresentationAndPreservesVary
 // tab's empty page recovers to page 1: the scope total counts Books the Read
 // tab does not list, so it cannot size the tab's last page.
 func TestMyBooksRedirectPageNeverTargetsAPageTheTabCannotList(t *testing.T) {
+	t.Parallel()
 	result := domain.MyBooksBrowseResult{Total: 0, ScopeTotal: 26}
 
 	page, redirect := myBooksRedirectPage(myBooksLibraryRequest{page: 3, history: true}, result)
@@ -248,6 +257,7 @@ func TestMyBooksRedirectPageNeverTargetsAPageTheTabCannotList(t *testing.T) {
 }
 
 func TestLibraryHandlerParsesBrowseStateAndClampsStalePages(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
 	store := &browseRecordingStore{Store: fixtureStore, result: persistence.MyBooksBrowseResult{
@@ -332,6 +342,7 @@ func TestLibraryHandlerParsesBrowseStateAndClampsStalePages(t *testing.T) {
 }
 
 func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
 	store := &browseRecordingStore{Store: fixtureStore, result: persistence.MyBooksBrowseResult{
@@ -357,6 +368,7 @@ func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
 }
 
 func TestMyBooksBrowseRequestDefaultsToToReadTab(t *testing.T) {
+	t.Parallel()
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "q=+title+&language=de&page=-4"})
 	assert.True(t, ok)
 	assert.Equal(t, "title", request.query)
@@ -385,6 +397,7 @@ func TestMyBooksBrowseRequestDefaultsToToReadTab(t *testing.T) {
 }
 
 func TestMyBooksTabsRenderOnlyToReadAndRead(t *testing.T) {
+	t.Parallel()
 	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 6, ScopeTotal: 6, Total: 2, Disposition: domain.BookDispositionToRead, ToReadCount: 3, ReadCount: 1}
 	var output bytes.Buffer
 	books := []domain.MyBook{
@@ -409,6 +422,7 @@ func TestMyBooksTabsRenderOnlyToReadAndRead(t *testing.T) {
 }
 
 func TestLibraryShowsCurrentReadingInToReadWithDistinctLabel(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	current, err := store.GetCurrentReading(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
@@ -441,6 +455,7 @@ func TestLibraryShowsCurrentReadingInToReadWithDistinctLabel(t *testing.T) {
 }
 
 func TestMyBooksDispositionTransitionsAreIdempotent(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	bookState, err := store.GetBookDetail(context.Background(), fixtures.OwnerID, fixtures.BookID)
 	require.NoError(t, err)
@@ -484,6 +499,7 @@ func mustFixtureBookDisposition(t *testing.T, store *fixtures.Store, owner, book
 }
 
 func TestEmptyMyBooksLeadsToTheCatalog(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	state := MyBooksBrowseState{Enabled: true}
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
@@ -493,6 +509,7 @@ func TestEmptyMyBooksLeadsToTheCatalog(t *testing.T) {
 }
 
 func TestLibraryHandlerOmitsRetiredLanguageView(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	handler := requireHandler(t, h)
 	request := func(path string) *httptest.ResponseRecorder {
@@ -514,6 +531,7 @@ func TestLibraryHandlerOmitsRetiredLanguageView(t *testing.T) {
 }
 
 func TestLibraryHandlerClampsAnEmptyScopeToItsFirstPage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
 	handler.services.Store = storeDependencies(&browseRecordingStore{Store: fixtureStore, result: persistence.MyBooksBrowseResult{Total: 0, ScopeTotal: 0}})
@@ -530,6 +548,7 @@ func TestLibraryHandlerClampsAnEmptyScopeToItsFirstPage(t *testing.T) {
 }
 
 func TestLibraryHandlerClampsAnEmptyFilteredScopeToItsFirstPage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
 	handler.services.Store = storeDependencies(&browseRecordingStore{Store: fixtureStore, result: persistence.MyBooksBrowseResult{Total: 0, ScopeTotal: 0}})
@@ -549,6 +568,7 @@ func TestLibraryHandlerClampsAnEmptyFilteredScopeToItsFirstPage(t *testing.T) {
 // Books. The clamp must recover to the tab's own first page rather than the
 // scope's last page, which would repeat the requested URL forever.
 func TestLibraryHandlerClampsAnEmptyTabToItsFirstPageDespiteScopeCounts(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
 	handler.services.Store = storeDependencies(&browseRecordingStore{Store: fixtureStore, result: persistence.MyBooksBrowseResult{Total: 0, ScopeTotal: 26, AllCount: 26}})
@@ -565,6 +585,7 @@ func TestLibraryHandlerClampsAnEmptyTabToItsFirstPageDespiteScopeCounts(t *testi
 }
 
 func TestLibraryHandlerDropsAnExplicitLanguageParameter(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
 	handler.services.Store = storeDependencies(&browseRecordingStore{Store: fixtureStore})

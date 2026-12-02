@@ -83,7 +83,6 @@ type latinAdmissionHarness struct {
 // interpretation version and waits for its published analysis.
 func newLatinAdmissionHarness(t *testing.T, interpretation string) latinAdmissionHarness {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "classical-latin-admission-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -158,6 +157,7 @@ func newLatinAdmissionHarness(t *testing.T, interpretation string) latinAdmissio
 // Latin Work and checks the identities Browse lists, the citation headword and
 // lemma review (correction and exclusion) on a Latin occurrence.
 func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
+	t.Parallel()
 	fixture := newLatinAdmissionHarness(t, classical.InterpretationVersionOLA)
 	ctx, store, pool, handler, learner, cookies := fixture.ctx, fixture.store, fixture.pool, fixture.handler, fixture.learner, fixture.cookies
 	bookID, run, corpus := fixture.bookID, fixture.runID, fixture.corpusID
@@ -218,6 +218,7 @@ func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
 // interpretation version that adds the Native tag, through the ordinary
 // Classical Analysis update path.
 func TestLatinBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing.T) {
+	t.Parallel()
 	fixture := newLatinAdmissionHarness(t, "ola-agdt-syntax/1")
 
 	var version string

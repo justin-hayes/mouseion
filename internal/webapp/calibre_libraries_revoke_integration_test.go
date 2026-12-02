@@ -19,7 +19,7 @@ import (
 )
 
 func TestCalibreLibraryRevokeAgainstPostgres(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "calibre-revoke-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

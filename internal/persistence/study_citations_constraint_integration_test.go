@@ -15,6 +15,7 @@ import (
 // entry, or with an entry count that differs from the senses, whatever the Go layer does (spec
 // #2759): the invariant lives in the table.
 func TestStudyMaterialReadyRowCitationsAreEnforcedByTheDatabase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "study-citations-constraint", false)

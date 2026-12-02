@@ -21,6 +21,7 @@ import (
 // back as one shape, newest first, with each row naming and linking to its
 // Book, and another owner's rows never leak in.
 func TestListBookPreparationJobsReturnsEveryKindInOneShapeNewestFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 
@@ -108,6 +109,7 @@ func TestListBookPreparationJobsReturnsEveryKindInOneShapeNewestFirst(t *testing
 // own failed row. A Classical failure whose revision has no job appears the
 // same way.
 func TestListBookPreparationJobsKeepsAcquisitionEvidenceHonest(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 
@@ -210,6 +212,7 @@ func TestListBookPreparationJobsKeepsAcquisitionEvidenceHonest(t *testing.T) {
 // job row states — because the latest job completed, or no job exists — stays
 // visible as its own failed row exactly once.
 func TestListBookPreparationJobsPlacesAcquisitionFailureOnTheLatestJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 
@@ -337,6 +340,7 @@ func TestListBookPreparationJobsPlacesAcquisitionFailureOnTheLatestJob(t *testin
 // whose latest revision job completed stays visible as its own failed row,
 // exactly as My Books reads the same evidence.
 func TestListBookPreparationJobsPlacesClassicalFailureOnTheLatestJobForTheRevision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 
@@ -429,6 +433,7 @@ func TestListBookPreparationJobsPlacesClassicalFailureOnTheLatestJobForTheRevisi
 // a Book removed from My Books keeps its history rows while reporting false,
 // exactly as the My Books route reports the Book missing.
 func TestListBookPreparationJobsReportsMyBooksMembershipOnEveryKind(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 
@@ -635,6 +640,7 @@ func setPreparationRiverJobOutput(t *testing.T, ctx context.Context, pool *pgxpo
 // that left the same file current reports nothing, and neither does a job that
 // has not completed.
 func TestListBookPreparationJobsAttributesAJoinToItsJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 

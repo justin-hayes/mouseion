@@ -23,7 +23,6 @@ import (
 // Catalog Book, so two study languages exist, and logs them in.
 func languageContextHandler(t *testing.T) (*Handler, []*http.Cookie, string, *persistence.PostgresStore, domain.User, domain.Book) {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "language-context-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -44,6 +43,7 @@ func languageContextHandler(t *testing.T) (*Handler, []*http.Cookie, string, *pe
 }
 
 func TestMyBooksResolvesItsLanguageFromTheURL(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store, owner, _ := languageContextHandler(t)
 	ctx := context.Background()
 	stored := func() string {
@@ -104,6 +104,7 @@ func TestMyBooksResolvesItsLanguageFromTheURL(t *testing.T) {
 }
 
 func TestBookActionsReturnToTheBooksLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store, owner, book := languageContextHandler(t)
 	ctx := context.Background()
 	// The learner is last in Italian, but the German Book's action returns to German.
@@ -114,6 +115,7 @@ func TestBookActionsReturnToTheBooksLanguage(t *testing.T) {
 }
 
 func TestMyBooksWithoutAStudyLanguageIsTheUnprefixedEmptyState(t *testing.T) {
+	t.Parallel()
 	h, _, _, store, _, _ := languageContextHandler(t)
 	ctx := context.Background()
 	empty := createAccount(t, ctx, store, "no-language", "empty-learner-password")
@@ -130,6 +132,7 @@ func TestMyBooksWithoutAStudyLanguageIsTheUnprefixedEmptyState(t *testing.T) {
 }
 
 func TestPerLanguageSurfacesWithoutAStudyLanguageRedirectToReading(t *testing.T) {
+	t.Parallel()
 	h, _, _, store, _, _ := languageContextHandler(t)
 	ctx := context.Background()
 	empty := createAccount(t, ctx, store, "no-language-surfaces", "empty-learner-password")

@@ -85,6 +85,7 @@ func speakerAnalysisFacts(t *testing.T, ctx context.Context, store *PostgresStor
 // coverage and the Reading freeze, while standalone direction words still count
 // and the raw analyzer evidence remains.
 func TestSpeakerLabelsAreStructuralNonVocabularyAcrossCountConsumers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "speaker-counts", false)
@@ -199,6 +200,7 @@ func TestSpeakerLabelsAreStructuralNonVocabularyAcrossCountConsumers(t *testing.
 // v1 snapshot (structure not recorded) keeps its ordinary counts when the
 // speaker-aware projection version rebuilds it.
 func TestV1CountsStayPinnedAcrossSpeakerAwareRebuild(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "speaker-v1-pinned", false)

@@ -83,6 +83,7 @@ func constructionMarkerCount(t *testing.T, ctx context.Context, store *PostgresS
 }
 
 func TestBuildConstructionOccurrencesWritesRowsAndMarkerForNativeRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, _, run, _, _ := constructionRun(t, ctx, store, "construction-native", "native_agdt")
@@ -119,6 +120,7 @@ func TestBuildConstructionOccurrencesWritesRowsAndMarkerForNativeRuns(t *testing
 }
 
 func TestBuildConstructionOccurrencesIsANoOpForOtherSyntaxStates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	for _, state := range []string{"absent", "ud"} {
@@ -133,6 +135,7 @@ func TestBuildConstructionOccurrencesIsANoOpForOtherSyntaxStates(t *testing.T) {
 }
 
 func TestGetVocabularySentenceStudyReadsCurrentConstructions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, book, run, corpus, unit := constructionRun(t, ctx, store, "construction-study", "native_agdt")
@@ -161,6 +164,7 @@ func TestGetVocabularySentenceStudyReadsCurrentConstructions(t *testing.T) {
 }
 
 func TestConstructionOccurrencesRejectMalformedExtents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, _, run, corpus, _ := constructionRun(t, ctx, store, "construction-extent-check", "native_agdt")

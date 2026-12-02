@@ -87,6 +87,7 @@ VALUES ($1, $2, $3, $4, $5)`, owner, sourceID, snapshotID, unitID, offset)
 // the snapshot text from ordered unit rows and never validates against the
 // content revision's historical FullText.
 func TestExtractedSnapshotTextComesFromItsOwnUnits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -126,6 +127,7 @@ func TestExtractedSnapshotTextComesFromItsOwnUnits(t *testing.T) {
 // real EPUB fixture's v1 snapshot text against reconstruction from its unit
 // rows, and confirms the writer still emits contract v1.
 func TestExtractedSnapshotReconstructionMatchesCurrentExtractedFixture(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -163,6 +165,7 @@ WHERE snap.owner_id=$1 AND snap.source_material_id=$2`, owner.ID, source.ID).Sca
 // text it needs to resolve speaker labels without falling back to newer source
 // evidence.
 func TestLoadSnapshotSourceUnitsReadsTheExactSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "prepared-deck-source-units", false)
@@ -183,6 +186,7 @@ func TestLoadSnapshotSourceUnitsReadsTheExactSnapshot(t *testing.T) {
 // owner/source/snapshot scoping, unit IDs that recur across snapshots, role
 // nesting and heading resets.
 func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -243,6 +247,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 // contradictory nesting are rejected, while a direction nested in a speaker
 // label is accepted.
 func TestSourceStructureMigrationValidatesRolesAndBounds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -302,6 +307,7 @@ func TestSourceStructureMigrationValidatesRolesAndBounds(t *testing.T) {
 // duplicate-shaped snapshots readable while enforcing one new snapshot per
 // revision, contract and convention set.
 func TestSourceStructureSnapshotUniquenessAppliesOnlyToV2(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -330,6 +336,7 @@ VALUES ($1, $2, $3, 1)`, owner.ID, source.ID, source.ContentRevisionID)
 }
 
 func TestSourceStructureCheckRecord(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -389,6 +396,7 @@ VALUES ($1, $2, $3, $4, 2, $5, 'failed', 'sha256:failed')`, owner.ID, source.ID,
 // TestExtractedSnapshotReadsMissingSourcesAndPropagatesFailures covers the
 // absent-snapshot sentinel and each new read path's database failure.
 func TestExtractedSnapshotReadsMissingSourcesAndPropagatesFailures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -441,6 +449,7 @@ func TestExtractedSnapshotReadsMissingSourcesAndPropagatesFailures(t *testing.T)
 // TestExtractedSnapshotV2RoundTrip stores a v2 extraction through the
 // ticket-1 schema and reads back the same units, role spans and heading resets.
 func TestExtractedSnapshotV2RoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -486,6 +495,7 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, sourc
 // TestSourceStructureV2MigrationReversesCleanly runs the successor migration
 // down and up again, so the down script is part of the tested contract.
 func TestSourceStructureV2MigrationReversesCleanly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 

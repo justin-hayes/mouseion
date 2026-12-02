@@ -35,6 +35,7 @@ func (s *readingTimeStub) BookReadingTime(context.Context, string, string) (doma
 }
 
 func TestReadingDurationIsHoursAndMinutes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		d    time.Duration
 		want string
@@ -58,6 +59,7 @@ func TestReadingDurationIsHoursAndMinutes(t *testing.T) {
 }
 
 func TestBookDetailShowsTheReadingTimeOnlyWhenThereAreVisits(t *testing.T) {
+	t.Parallel()
 	stub := &readingTimeStub{time: domain.BookReadingTime{Total: 5*time.Hour + 12*time.Minute, Visits: 4}}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.ReadingTime = stub })
 
@@ -73,6 +75,7 @@ func TestBookDetailShowsTheReadingTimeOnlyWhenThereAreVisits(t *testing.T) {
 }
 
 func TestBookDetailKeepsServingWhenTheReadingTimeCannotBeRead(t *testing.T) {
+	t.Parallel()
 	stub := &readingTimeStub{err: errors.New("database down")}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.ReadingTime = stub })
 
@@ -85,6 +88,7 @@ func TestBookDetailKeepsServingWhenTheReadingTimeCannotBeRead(t *testing.T) {
 }
 
 func TestBookDetailListsTheReadingDaysAndPagesThem(t *testing.T) {
+	t.Parallel()
 	stub := &readingTimeStub{
 		time: domain.BookReadingTime{Total: 3 * time.Hour, Visits: 4},
 		days: domain.BookReadingDays{Count: 12, Last: "2026-03-10", More: true, Days: []domain.ReadingDayTime{
@@ -119,6 +123,7 @@ func TestBookDetailListsTheReadingDaysAndPagesThem(t *testing.T) {
 }
 
 func TestBookReadingDaysPageNumberIsBounded(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		raw  string
 		want int
@@ -136,6 +141,7 @@ func TestBookReadingDaysPageNumberIsBounded(t *testing.T) {
 }
 
 func TestBookDetailKeepsServingWhenTheReadingDaysCannotBeRead(t *testing.T) {
+	t.Parallel()
 	stub := &readingTimeStub{time: domain.BookReadingTime{Total: time.Hour, Visits: 1}, daysErr: errors.New("database down")}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.ReadingTime = stub })
 

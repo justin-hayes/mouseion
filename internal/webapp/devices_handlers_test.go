@@ -69,6 +69,7 @@ func devicesFixtureSession(t *testing.T, store auth.DeviceStore) (http.Handler, 
 }
 
 func TestDevicesAddOverTLSShowsHTTPSKosyncAddress(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf := devicesFixtureSession(t, fixtures.NewDeviceStore())
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://mouseion.example/devices", strings.NewReader(url.Values{"csrf_token": {csrf}, "name": {"Palma"}}.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -84,6 +85,7 @@ func TestDevicesAddOverTLSShowsHTTPSKosyncAddress(t *testing.T) {
 }
 
 func TestDevicesAddOverPlainHTTPShowsHTTPKosyncAddress(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf := devicesFixtureSession(t, fixtures.NewDeviceStore())
 	response := performReadingRequest(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {csrf}, "name": {"Palma"}}, cookies)
 
@@ -92,6 +94,7 @@ func TestDevicesAddOverPlainHTTPShowsHTTPKosyncAddress(t *testing.T) {
 }
 
 func TestDevicesRevokeRedirectsWithNoticeAndRefusesARepeat(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf := devicesFixtureSession(t, fixtures.NewDeviceStore())
 	added := performReadingRequest(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {csrf}, "name": {"Palma"}}, cookies)
 	require.Equal(t, http.StatusOK, added.Code)
@@ -111,6 +114,7 @@ func TestDevicesRevokeRedirectsWithNoticeAndRefusesARepeat(t *testing.T) {
 }
 
 func TestDevicesStoreFailuresAreServerErrors(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		store        *failingDeviceStore
 		method, path string
@@ -136,6 +140,7 @@ func TestDevicesStoreFailuresAreServerErrors(t *testing.T) {
 }
 
 func TestDevicesPageStillRendersWhenTheReadSpanCheckFails(t *testing.T) {
+	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
 	requireHandler(t, h).services.Store.DeviceReadSpans = failingDeviceReadSpanStore{err: errDeviceStoreDown}
 
@@ -152,6 +157,7 @@ func TestDevicesPageStillRendersWhenTheReadSpanCheckFails(t *testing.T) {
 }
 
 func TestCalibrePluginZipDownloadNeedsASession(t *testing.T) {
+	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
 
 	anonymous := performReadingRequest(t, h, http.MethodGet, "/devices/calibre-plugin.zip", nil, nil)
@@ -174,6 +180,7 @@ func TestCalibrePluginZipDownloadNeedsASession(t *testing.T) {
 }
 
 func TestDevicesPageLinksTheCalibrePluginAndItsVersion(t *testing.T) {
+	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
 
 	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
@@ -184,6 +191,7 @@ func TestDevicesPageLinksTheCalibrePluginAndItsVersion(t *testing.T) {
 }
 
 func TestKoreaderPluginZipDownloadNeedsASession(t *testing.T) {
+	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
 
 	anonymous := performReadingRequest(t, h, http.MethodGet, "/devices/koreader-plugin.zip", nil, nil)
@@ -209,6 +217,7 @@ func TestKoreaderPluginZipDownloadNeedsASession(t *testing.T) {
 }
 
 func TestDevicesPageLinksTheKoreaderPluginAndItsVersion(t *testing.T) {
+	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
 
 	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
@@ -221,6 +230,7 @@ func TestDevicesPageLinksTheKoreaderPluginAndItsVersion(t *testing.T) {
 }
 
 func TestDevicesPageShowsTheReadingFeedAddressAndKOReaderSteps(t *testing.T) {
+	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
 
 	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
@@ -251,6 +261,7 @@ func TestDevicesPageShowsTheReadingFeedAddressAndKOReaderSteps(t *testing.T) {
 }
 
 func TestDevicesPageShowsAnHTTPSReadingFeedAddressOverTLS(t *testing.T) {
+	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://mouseion.example/devices", nil)
 	request.TLS = &tls.ConnectionState{}

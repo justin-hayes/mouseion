@@ -127,6 +127,7 @@ func newCurrentReadingRaceFixture(t *testing.T, ctx context.Context, store *Post
 }
 
 func TestConcurrentCurrentReadingStartsOnDifferentBooksLeaveOneReading(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -155,6 +156,7 @@ func TestConcurrentCurrentReadingStartsOnDifferentBooksLeaveOneReading(t *testin
 }
 
 func TestConcurrentCurrentReadingStartsOnSameBookKeepOneWinner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -192,6 +194,7 @@ func TestConcurrentCurrentReadingStartsOnSameBookKeepOneWinner(t *testing.T) {
 }
 
 func TestConcurrentCurrentReadingEndAndFinishKeepOneWinner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -223,6 +226,7 @@ func TestConcurrentCurrentReadingEndAndFinishKeepOneWinner(t *testing.T) {
 }
 
 func TestConcurrentCurrentReadingFinishesRecordOneCompletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

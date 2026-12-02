@@ -13,6 +13,7 @@ import (
 )
 
 func TestCurrentReadingPersistence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -69,6 +70,7 @@ func TestCurrentReadingPersistence(t *testing.T) {
 }
 
 func TestReadNextReplacesTheCurrentReadingWithoutASnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -118,6 +120,7 @@ BEFORE UPDATE ON primary_goals FOR EACH ROW EXECUTE FUNCTION test_current_readin
 // started before the snapshot was retired is replaced like any other; the store
 // no longer reads or releases the snapshot it names (ADR 0136 §4).
 func TestReadNextReplacesALegacyReadingThatNamesASnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -147,6 +150,7 @@ FROM current_analysis_identity ca WHERE ca.owner_id=$1 AND ca.book_id=$2 RETURNI
 }
 
 func TestEndCurrentReadingNeedsNoCommitmentAndRecordsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -171,6 +175,7 @@ func TestEndCurrentReadingNeedsNoCommitmentAndRecordsNothing(t *testing.T) {
 }
 
 func TestFinishCurrentReadingAppendsACompletionEachTime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -205,6 +210,7 @@ func TestFinishCurrentReadingAppendsACompletionEachTime(t *testing.T) {
 }
 
 func TestCurrentReadingStartRejectsEachIneligibilityReason(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -234,6 +240,7 @@ func TestCurrentReadingStartRejectsEachIneligibilityReason(t *testing.T) {
 }
 
 func TestCurrentReadingStartTreatsMalformedIdentitiesAsNotFound(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -251,6 +258,7 @@ func TestCurrentReadingStartTreatsMalformedIdentitiesAsNotFound(t *testing.T) {
 }
 
 func TestCurrentReadingStartAcceptsPublishedAnalysisDuringReAnalysis(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

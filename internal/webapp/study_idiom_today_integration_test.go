@@ -65,6 +65,7 @@ func (s *studyHarness) showIdiomCard() domain.StudyProgress {
 }
 
 func TestStudyTodayIntroducesAnIdiomAndShowsItsIdiomCard(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.preparedIdiom()
 
@@ -110,6 +111,7 @@ func TestStudyTodayIntroducesAnIdiomAndShowsItsIdiomCard(t *testing.T) {
 }
 
 func TestStudyTodayGradesAnIdiomLikeAWordWithItsOwnReviewLog(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.preparedIdiom()
 	s.take()
@@ -141,6 +143,7 @@ func TestStudyTodayGradesAnIdiomLikeAWordWithItsOwnReviewLog(t *testing.T) {
 }
 
 func TestStudyTodayReviewsAnIdiomAfterTheSwitchIsTurnedOff(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.preparedIdiom()
 	s.clock.Set(berlinTime(t, 25, 22, 0))
@@ -157,6 +160,7 @@ func TestStudyTodayReviewsAnIdiomAfterTheSwitchIsTurnedOff(t *testing.T) {
 }
 
 func TestStudyTodayOffersNoNewIdiomWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.preparedIdiom()
 	on.Store(false)
@@ -169,6 +173,7 @@ func TestStudyTodayOffersNoNewIdiomWhileTheSwitchIsOff(t *testing.T) {
 }
 
 func TestStudyTodayCountsAnIdiomStillBeingPrepared(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
 	s.startStudy()
@@ -183,6 +188,7 @@ func TestStudyTodayCountsAnIdiomStillBeingPrepared(t *testing.T) {
 }
 
 func TestStudyTodayAnIdiomInABatchCountsAgainstTheDailyCap(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.preparedIdiom()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -197,6 +203,7 @@ func TestStudyTodayAnIdiomInABatchCountsAgainstTheDailyCap(t *testing.T) {
 }
 
 func TestStudyTodayAPendingIdiomDoesNotHoldTheNoteUpWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
 	s.startStudy()

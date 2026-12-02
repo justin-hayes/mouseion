@@ -26,6 +26,7 @@ func (s stubJobsStore) ListBookPreparationJobs(context.Context, string) ([]domai
 // GET /jobs through the real handler with a page holding all three Book
 // preparation kinds.
 func TestJobsHandlerShowsAllThreePreparationKindsOnOnePage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Jobs = stubJobsStore{rows: bookPreparationFixtureRows()}
 	})
@@ -53,6 +54,7 @@ func TestJobsHandlerShowsAllThreePreparationKindsOnOnePage(t *testing.T) {
 // TestJobsHandlerServesTheFixturePage proves the fixture-backed handler still
 // renders the learner's own analysis rows end to end.
 func TestJobsHandlerServesTheFixturePage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, nil)
 
 	response := jobsPageRequest(t, h, cookies)

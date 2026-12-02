@@ -26,7 +26,6 @@ import (
 // whose real store holds the learner's Classical Books.
 func readingChooserWorkHarness(t *testing.T) (context.Context, *persistence.PostgresStore, *Handler, domain.User) {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "reading-chooser-work-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -114,6 +113,7 @@ func seedBrowseEvidenceTokensForLanguage(t *testing.T, ctx context.Context, stor
 }
 
 func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
+	t.Parallel()
 	ctx, store, h, learner := readingChooserWorkHarness(t)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
 	byUnit := addOrRegisterUnits(t, ctx, store, learner.ID,

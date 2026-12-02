@@ -77,6 +77,7 @@ func (f *anchorFixture) sentence(t *testing.T) *domain.PositionSentence {
 }
 
 func TestAPushQueuesTheAnchoringAndTheJobThenQuotesTheSentenceOnBookDetail(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 
 	f.push(t, anchorStop, f.at)
@@ -118,6 +119,7 @@ func pushedBeforeLinked(t *testing.T) *anchorFixture {
 }
 
 func TestAConfirmedLinkQueuesTheAnchoringAndTheLinkTimeReportGetsItsSentence(t *testing.T) {
+	t.Parallel()
 	f := pushedBeforeLinked(t)
 	require.Zero(t, f.jobs(t), "an Unlinked push has no Book to anchor")
 
@@ -131,6 +133,7 @@ func TestAConfirmedLinkQueuesTheAnchoringAndTheLinkTimeReportGetsItsSentence(t *
 }
 
 func TestResolvingAnAmbiguousDigestQueuesTheAnchoringOfTheChosenBook(t *testing.T) {
+	t.Parallel()
 	f := pushedBeforeLinked(t)
 	other := f.h.SeedBook(t, f.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
 
@@ -145,6 +148,7 @@ func TestResolvingAnAmbiguousDigestQueuesTheAnchoringOfTheChosenBook(t *testing.
 }
 
 func TestALinkToADifferentFileGetsNoSentence(t *testing.T) {
+	t.Parallel()
 	f := pushedBeforeLinked(t)
 	different := f.h.SeedBook(t, f.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: "ffffffffffffffffffffffffffffffff", EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
 	require.NoError(t, f.h.store.LinkUnlinkedDocument(f.h.ctx, f.owner, anchorDigest, different))
@@ -162,6 +166,7 @@ func TestALinkToADifferentFileGetsNoSentence(t *testing.T) {
 }
 
 func TestPluginRegistrationThatLinksAPushedDigestQueuesTheAnchoring(t *testing.T) {
+	t.Parallel()
 	for name, register := range map[string]func(f *anchorFixture) error{
 		"lookups": func(f *anchorFixture) error {
 			_, err := f.h.store.RecordLookups(f.h.ctx, f.owner, f.device, domain.LookupBatch{Documents: []domain.PluginDocument{{Digest: anchorDigest}}}, f.at)
@@ -185,6 +190,7 @@ func TestPluginRegistrationThatLinksAPushedDigestQueuesTheAnchoring(t *testing.T
 }
 
 func TestPluginRegistrationOfADigestNeverPushedQueuesNothing(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 
 	_, err := f.h.store.RecordLookups(f.h.ctx, f.owner, f.device, domain.LookupBatch{Documents: []domain.PluginDocument{{Digest: anchorDigest}}}, f.at)
@@ -194,6 +200,7 @@ func TestPluginRegistrationOfADigestNeverPushedQueuesNothing(t *testing.T) {
 }
 
 func TestAConfirmedLinkThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
+	t.Parallel()
 	f := pushedBeforeLinked(t)
 	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
 
@@ -203,6 +210,7 @@ func TestAConfirmedLinkThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
 }
 
 func TestAFallbackPositionQuotesTheSentenceWithItsPrecision(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, "/body/DocFragment[2]/body/p[3]/blink/text().0", f.at)
 
@@ -219,6 +227,7 @@ func TestAFallbackPositionQuotesTheSentenceWithItsPrecision(t *testing.T) {
 }
 
 func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
 
@@ -242,6 +251,7 @@ func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
 }
 
 func TestAPushThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
 
@@ -251,6 +261,7 @@ func TestAPushThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
 }
 
 func TestUnlinkingTheDigestDeletesTheAnchorsOfItsReports(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
 	f.work(t, f.owner, f.book)
@@ -264,6 +275,7 @@ func TestUnlinkingTheDigestDeletesTheAnchorsOfItsReports(t *testing.T) {
 }
 
 func TestThinningAReportDeletesItsAnchor(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, "/body/DocFragment[1]/body/p[2]/text().0", f.at)
 	f.work(t, f.owner, f.book)
@@ -280,6 +292,7 @@ func TestThinningAReportDeletesItsAnchor(t *testing.T) {
 }
 
 func TestAnchoringNeverReachesAnotherOwnersBook(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	h := f.h
 	otherBook := h.SeedBook(t, h.other, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
@@ -301,6 +314,7 @@ func TestAnchoringNeverReachesAnotherOwnersBook(t *testing.T) {
 }
 
 func TestMissingPositionAnchorsAreQueuedAtStartup(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.h.store.SetPositionAnchorEnqueuer(nil)
 	f.push(t, anchorStop, f.at)
@@ -335,6 +349,7 @@ func (f *anchorFixture) currentRun(t *testing.T) string {
 }
 
 func TestReanalysisMakesAnAnchorStaleAndTheJobResolvesItAgainstTheNewAnalysis(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
 	f.work(t, f.owner, f.book)
@@ -355,6 +370,7 @@ func TestReanalysisMakesAnAnchorStaleAndTheJobResolvesItAgainstTheNewAnalysis(t 
 }
 
 func TestResolvingAStaleAnchorAgainIsIdempotent(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
 	f.work(t, f.owner, f.book)
@@ -374,6 +390,7 @@ func TestResolvingAStaleAnchorAgainIsIdempotent(t *testing.T) {
 }
 
 func TestReanalysisOfAnotherContentRevisionGivesNoSentence(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
 	f.work(t, f.owner, f.book)
@@ -387,6 +404,7 @@ func TestReanalysisOfAnotherContentRevisionGivesNoSentence(t *testing.T) {
 }
 
 func TestMissingPositionAnchorsAtStartupIncludeStaleOnes(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.h.store.SetPositionAnchorEnqueuer(nil)
 	f.push(t, anchorStop, f.at)
@@ -417,6 +435,7 @@ func (f *anchorFixture) replaceRevision(t *testing.T) {
 }
 
 func TestAnchoringDeletesTheStaleAnchorOfAReportThatNamesNoUnitAnymore(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
 	f.work(t, f.owner, f.book)
@@ -436,6 +455,7 @@ func TestAnchoringDeletesTheStaleAnchorOfAReportThatNamesNoUnitAnymore(t *testin
 }
 
 func TestTheAnchorTableRejectsAPlacementWithoutItsOffsetAndOrdinal(t *testing.T) {
+	t.Parallel()
 	f := newAnchorFixture(t)
 	f.push(t, anchorStop, f.at)
 	f.work(t, f.owner, f.book)
@@ -460,6 +480,7 @@ func TestTheAnchorTableRejectsAPlacementWithoutItsOffsetAndOrdinal(t *testing.T)
 // digest anchors beside the Catalog file's, and a digest outside the set still
 // does not.
 func TestAReportForASecondAcceptedDigestAnchorsAndAnUnacceptedOneDoesNot(t *testing.T) {
+	t.Parallel()
 	const catalogDigest, unaccepted = "ffffffffffffffffffffffffffffffff", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 	h, ok := newPostgresHarness(t).(*postgresHarness)
 	require.True(t, ok)

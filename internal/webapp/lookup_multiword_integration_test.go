@@ -30,6 +30,7 @@ func zumLookups(t *testing.T, s *lookupsSetup, fixture analyzedBook) *resolution
 // TestLookupOnAnAnalysisWithoutMultiwordTokensResolvesToTheOneWord resolves a
 // Lookup of zum when the analysis holds it as one word.
 func TestLookupOnAnAnalysisWithoutMultiwordTokensResolvesToTheOneWord(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	setup := zumLookups(t, s, analyzeZumBook(t, s, "lookupplain", zumOneWord))
 	item := lookupItem(setup.detail(t), "zum")
@@ -41,6 +42,7 @@ func TestLookupOnAnAnalysisWithoutMultiwordTokensResolvesToTheOneWord(t *testing
 // zum in "Er geht zum Haus." analysed with zum expanded to zu + dem (which
 // share its span), and a Lookup of Haus in the same sentence.
 func TestLookupOnAMultiwordTokenListsItsWordsInOrder(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	detail := zumLookups(t, s, analyzeZumBook(t, s, "lookupmwt", zumMultiword)).detail(t)
 

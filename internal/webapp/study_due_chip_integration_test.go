@@ -115,6 +115,7 @@ func (s *studyHarness) assertChipIsTodaysCount(why string) int {
 }
 
 func TestStudyDueChipAppliesTodaysRuleAtEveryBoundary(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue() // 26 November 09:00 Berlin; the Study day ends 27 November 05:00.
@@ -161,6 +162,7 @@ func TestStudyDueChipAppliesTodaysRuleAtEveryBoundary(t *testing.T) {
 }
 
 func TestStudyDueChipSingularAndAbsentAtZero(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -174,6 +176,7 @@ func TestStudyDueChipSingularAndAbsentAtZero(t *testing.T) {
 }
 
 func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -199,6 +202,7 @@ func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
 }
 
 func TestStudyDueChipLeavesOutPausedLanguages(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -224,6 +228,7 @@ func TestStudyDueChipLeavesOutPausedLanguages(t *testing.T) {
 }
 
 func TestPausedLanguageTodayStillServesReviewsAndLeavesTheChip(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -243,6 +248,7 @@ func TestPausedLanguageTodayStillServesReviewsAndLeavesTheChip(t *testing.T) {
 }
 
 func TestStudyDueCountReportsADatabaseFailure(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	ctx, cancel := context.WithCancel(s.ctx)
 	cancel()
@@ -251,6 +257,7 @@ func TestStudyDueCountReportsADatabaseFailure(t *testing.T) {
 }
 
 func TestStudyDueChipFollowsTodayAfterAContextReportedYesterday(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -264,6 +271,7 @@ func TestStudyDueChipFollowsTodayAfterAContextReportedYesterday(t *testing.T) {
 }
 
 func TestStudyDueChipOnTodayAfterAnAnswerIsTodaysCountPlusTheOtherLanguages(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()

@@ -16,6 +16,7 @@ import (
 // seam: it rejects a corpus the owner does not own, validates each example's
 // rank and score, and atomically swaps the stored ranked set for one identity.
 func TestReplaceSelectedSentencesReplacesOneIdentity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "selected-sentences", false)

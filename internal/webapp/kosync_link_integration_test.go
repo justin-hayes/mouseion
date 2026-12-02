@@ -25,7 +25,7 @@ import (
 // digest one of the learner's Books carries links it and the Book shows where
 // the Device left off.
 func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "kosync-link-secret-0123456789abcdef")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -163,6 +163,7 @@ func lastPushUnix(t *testing.T, ctx context.Context, store *persistence.Postgres
 }
 
 func TestPositionAgeReadsAsTimeSinceTheReport(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		ago  time.Duration

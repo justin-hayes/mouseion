@@ -14,6 +14,7 @@ import (
 )
 
 func TestStudyDiscardingAWordOnItsReviewHoldsItWithoutGrading(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -57,6 +58,7 @@ func TestStudyDiscardingAWordOnItsReviewHoldsItWithoutGrading(t *testing.T) {
 }
 
 func TestStudyRestoringADiscardedReviewWordMovesItsDueByTheTimeItWasHeld(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -77,6 +79,7 @@ func TestStudyRestoringADiscardedReviewWordMovesItsDueByTheTimeItWasHeld(t *test
 }
 
 func TestStudyUndoOfAReviewDiscardJustLiftsTheHold(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -93,6 +96,7 @@ func TestStudyUndoOfAReviewDiscardJustLiftsTheHold(t *testing.T) {
 }
 
 func TestStudyHeldDiscardedWordsLeaveNoCardToDiscard(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()

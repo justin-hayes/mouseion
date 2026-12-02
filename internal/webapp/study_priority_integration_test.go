@@ -53,12 +53,14 @@ func (s *studyHarness) priorities() map[string]int {
 }
 
 func TestStudyOverviewKeepsNameOrderUntilALanguageIsMoved(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	assert.Equal(t, []string{"de", "fr", "it"}, s.order())
 	assert.Empty(t, s.priorities(), "showing the order writes nothing")
 }
 
 func TestMovingANeverPlacedLanguageRecordsTheGroupThenSwaps(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	response := s.move("it", "up")
 	require.Equal(t, http.StatusSeeOther, response.Code)
@@ -78,6 +80,7 @@ func TestMovingANeverPlacedLanguageRecordsTheGroupThenSwaps(t *testing.T) {
 }
 
 func TestStudyMoveControlsAreHiddenWhereNoMoveApplies(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	_, rows := s.overviewRows()
 	t.Run("the first row cannot move up", func(t *testing.T) {
@@ -99,6 +102,7 @@ func TestStudyMoveControlsAreHiddenWhereNoMoveApplies(t *testing.T) {
 }
 
 func TestStudyMoveRefusesPastTheEndsWithAMessageAndNoChange(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	t.Run("first", func(t *testing.T) {
 		response := s.move("de", "up")
@@ -115,6 +119,7 @@ func TestStudyMoveRefusesPastTheEndsWithAMessageAndNoChange(t *testing.T) {
 }
 
 func TestStudyMoveRefusesForgedRequests(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := threeLanguages(t)
 	form := url.Values{"language": {"it"}, "direction": {"up"}}
 	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
@@ -141,6 +146,7 @@ func TestStudyMoveRefusesForgedRequests(t *testing.T) {
 }
 
 func TestStudyMoveIsOfferedOnlyForServedLanguages(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := threeLanguages(t)
 	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
@@ -150,6 +156,7 @@ func TestStudyMoveIsOfferedOnlyForServedLanguages(t *testing.T) {
 }
 
 func TestStudyMovesWorkInsideThePausedGroupAndPausingKeepsThePlace(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
 	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
@@ -176,6 +183,7 @@ func TestStudyMovesWorkInsideThePausedGroupAndPausingKeepsThePlace(t *testing.T)
 }
 
 func TestStudyPriorityIsKeptWhenTheLastBookLeavesAndComesBack(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	book := s.seedBookIn("el", "haus", testutil.CorpusWord{Lemma: "σπίτι", UPOS: "NOUN", Occurrences: 2})
 	require.Equal(t, []string{"de", "fr", "it", "el"}, s.order())
@@ -195,6 +203,7 @@ func TestStudyPriorityIsKeptWhenTheLastBookLeavesAndComesBack(t *testing.T) {
 }
 
 func TestStudyPriorityNoticeFollowsTheSavedOrderAndNeverAddsALanguage(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	t.Run("the notice follows the saved order", func(t *testing.T) {
 		page := getAs(t, s.h, "/study?priority_language=it&priority=moved", s.cookies).Body.String()
@@ -215,6 +224,7 @@ func TestStudyPriorityNoticeFollowsTheSavedOrderAndNeverAddsALanguage(t *testing
 }
 
 func TestStudyPriorityLeavesTheDueChipAndStatusesAlone(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	chip := s.assertChipIsTodaysCount("before")
@@ -227,6 +237,7 @@ func TestStudyPriorityLeavesTheDueChipAndStatusesAlone(t *testing.T) {
 }
 
 func TestStudyMoveInPausedKeepsTheOtherGroupsPlaces(t *testing.T) {
+	t.Parallel()
 	s := threeLanguages(t)
 	s.seedWord("el", "σπίτι", "review", berlinTime(t, 27, 8, 0), nil)
 	require.NoError(t, s.store.SetStudyLanguagePriorities(s.ctx, s.owner.ID, map[string]int{"de": 1, "it": 2, "el": 3}, s.clock.Now()))

@@ -24,6 +24,7 @@ func (s dueCountFailure) CountStudyReviewsDueByLanguage(context.Context, string,
 }
 
 func TestShellShowsTheDueCount(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) { services.Clock = func() time.Time { return time.Now() } })
 	store.SeedDueStudyReviews(fixtures.OwnerID, 2, time.Now())
 	page := getAs(t, h, "/de/reading", cookies).Body.String()
@@ -31,6 +32,7 @@ func TestShellShowsTheDueCount(t *testing.T) {
 }
 
 func TestShellOmitsTheDueChipWithoutAStudyStore(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) { services.Store.Study = nil })
 	response := getAs(t, h, "/de/reading", cookies)
 	require.Equal(t, http.StatusOK, response.Code)
@@ -38,6 +40,7 @@ func TestShellOmitsTheDueChipWithoutAStudyStore(t *testing.T) {
 }
 
 func TestPagesKeepServingWhenTheDueCountCannotBeRead(t *testing.T) {
+	t.Parallel()
 	failing := func(services *Services) {
 		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
 	}
@@ -52,6 +55,7 @@ func TestPagesKeepServingWhenTheDueCountCannotBeRead(t *testing.T) {
 }
 
 func TestStudyOverviewKeepsItsRowsWhenTheDueCountCannotBeRead(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
 	})
@@ -81,6 +85,7 @@ func (s dueCountSpy) CountStudyReviewsDue(ctx context.Context, owner, language s
 }
 
 func TestShellReadsTheGroupedDueCountOncePerRender(t *testing.T) {
+	t.Parallel()
 	var grouped int
 	var languages []string
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
@@ -92,6 +97,7 @@ func TestShellReadsTheGroupedDueCountOncePerRender(t *testing.T) {
 }
 
 func TestStudyOverviewSharesItsGroupedDueReadWithTheChip(t *testing.T) {
+	t.Parallel()
 	var grouped int
 	var languages []string
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
@@ -102,6 +108,7 @@ func TestStudyOverviewSharesItsGroupedDueReadWithTheChip(t *testing.T) {
 }
 
 func TestTodayChipTakesItsOwnCountForItsLanguage(t *testing.T) {
+	t.Parallel()
 	var grouped int
 	var languages []string
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
@@ -119,6 +126,7 @@ func languageOption(language string) activeStudyLanguageOption {
 }
 
 func TestShellDueTotalSumsServedLanguages(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
 	view := &shellView{
 		Options: []activeStudyLanguageOption{languageOption("de"), languageOption("it"), languageOption("xx")},
@@ -132,6 +140,7 @@ func TestShellDueTotalSumsServedLanguages(t *testing.T) {
 }
 
 func TestShellDueTotalLeavesOutPausedLanguages(t *testing.T) {
+	t.Parallel()
 	statuses := map[string]domain.StudyStatus{"it": domain.StudyStatusPaused, "fr": domain.StudyStatusMaintaining}
 	view := func(load func(context.Context) (map[string]domain.StudyStatus, error)) *shellView {
 		return &shellView{
@@ -154,6 +163,7 @@ func TestShellDueTotalLeavesOutPausedLanguages(t *testing.T) {
 }
 
 func TestShellDueTotalAfterAFailedGroupedRead(t *testing.T) {
+	t.Parallel()
 	failing := func() *shellView {
 		return &shellView{due: dueRead{load: func(context.Context, time.Time) (map[string]int, error) {
 			return nil, errors.New("due count unavailable")
@@ -174,6 +184,7 @@ func TestShellDueTotalAfterAFailedGroupedRead(t *testing.T) {
 }
 
 func TestNavigationContextForTitle(t *testing.T) {
+	t.Parallel()
 	for title, want := range map[string]NavigationContext{
 		"Reading": NavigationReading, "My Books": NavigationReading, "My Library": NavigationReading, "Learning": NavigationReading,
 		"Study": NavigationStudy, "Corpus": NavigationCorpus,
@@ -184,6 +195,7 @@ func TestNavigationContextForTitle(t *testing.T) {
 }
 
 func TestSettingsRedirectsToReading(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(*Services) {})
 	response := getAs(t, h, "/settings", cookies)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
@@ -191,6 +203,7 @@ func TestSettingsRedirectsToReading(t *testing.T) {
 }
 
 func TestStudyLanguagePickerWithoutALanguageReturnsToReading(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(*Services) {})
 	response := getAs(t, h, "/study-language", cookies)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
@@ -198,6 +211,7 @@ func TestStudyLanguagePickerWithoutALanguageReturnsToReading(t *testing.T) {
 }
 
 func TestLanguageFallbackFollowsASuccessorToItsPage(t *testing.T) {
+	t.Parallel()
 	view := &shellView{LastLanguage: "de"}
 	path, query := languageFallback(view, pageKindLegacyLibrary, "/library", "x=1")
 	assert.Equal(t, "/de/reading", path)

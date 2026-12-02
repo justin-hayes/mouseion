@@ -14,6 +14,7 @@ import (
 // table's own rules (ADR 0146, ticket #3001): one discard per identity and
 // kind, a kind-aware identity check, and rows that go with their learner.
 func TestStudyDiscardTableKeepsItsIdentityRulesAndLeavesWithItsOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "study-discard-table", false)
