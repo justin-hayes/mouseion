@@ -23,21 +23,55 @@ local function bookEvents(settings, file, snapshot, queued, refused)
     return Highlights.newEvents(settings.annotations, document, snapshot[digest], queued, (refused or {})[digest])
 end
 
---- The EPUB files in KOReader's reading history, or nil when the history cannot
---- be read. Reading the list parses nothing.
-function HighlightsBackfill.books()
+--- KOReader's reading history, as {file, time} for each EPUB: time is the Unix
+--- seconds of the Book's last open, or nil when an entry carries none, and is
+--- what dates a Book KOReader has not written a status for. Returns nil when
+--- the history cannot be read. Reading the list parses nothing.
+function HighlightsBackfill.history()
     local ok, ReadHistory = pcall(require, "readhistory")
     if not ok or type(ReadHistory) ~= "table" then
         return nil
     end
-    local files = {}
+    local entries = {}
     for _, item in ipairs(ReadHistory.hist or {}) do
-        local file = type(item) == "table" and item.file
-        if type(file) == "string" and file:lower():match("%.epub$") then
-            table.insert(files, file)
+        if type(item) == "table" and type(item.file) == "string" and item.file:lower():match("%.epub$") then
+            table.insert(entries, {
+                file = item.file,
+                time = type(item.time) == "number" and item.time or nil,
+            })
         end
     end
+    return entries
+end
+
+--- The EPUB files in KOReader's reading history, or nil when the history cannot
+--- be read. Reading the list parses nothing.
+function HighlightsBackfill.books()
+    local entries = HighlightsBackfill.history()
+    if not entries then
+        return nil
+    end
+    local files = {}
+    for _, entry in ipairs(entries) do
+        table.insert(files, entry.file)
+    end
     return files
+end
+
+--- The Unix time of the Book's last open in KOReader's reading history, or nil
+--- when the history cannot be read, does not list the file, or carries no time.
+--- Reading the list parses nothing.
+function HighlightsBackfill.lastOpen(file)
+    local entries = HighlightsBackfill.history()
+    if not entries then
+        return nil
+    end
+    for _, entry in ipairs(entries) do
+        if entry.file == file then
+            return entry.time
+        end
+    end
+    return nil
 end
 
 --- The upsert events for one book's Highlights that the snapshot (digest -> key

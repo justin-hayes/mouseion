@@ -315,8 +315,8 @@ function Mouseion:backfillBookStatuses()
         if self.settings:readNumber(key) then
             return
         end
-        local files = HighlightsBackfill.books()
-        if not files then
+        local entries = HighlightsBackfill.history()
+        if not entries then
             return
         end
         self.book_status_backfilling = true
@@ -328,8 +328,8 @@ function Mouseion:backfillBookStatuses()
         -- Several files can share one digest, so the first file's status wins,
         -- as in the file-browser sweep.
         local seen = {}
-        stepThrough(files, function(file)
-            local event = BookStatus.sidecarEvent(file, self.now())
+        stepThrough(entries, function(entry)
+            local event = BookStatus.sidecarEvent(entry.file, self.now(), BookStatus.openedDate(entry.time))
             if not event or event.digest == open or seen[event.digest] then
                 return
             end
@@ -481,7 +481,9 @@ function Mouseion:bookStatusKey()
 end
 
 --- The Book status event for the open document, or nil when it is not an EPUB
---- with a partial MD5 digest, or its summary holds no status Mouseion takes.
+--- with a partial MD5 digest, or its summary holds a status Mouseion does not
+--- take. A summary with no status is Reading, dated by the Book's last open in
+--- KOReader's reading history.
 function Mouseion:captureBookStatus()
     local document = self.ui.document
     local file = document and document.file
@@ -497,7 +499,8 @@ function Mouseion:captureBookStatus()
         digest = digest,
         title = props.display_title or props.title or "",
         authors = props.authors or "",
-    }, self.ui.doc_settings:readSetting("summary"), self.now())
+    }, self.ui.doc_settings:readSetting("summary"), self.now(),
+        BookStatus.openedDate(HighlightsBackfill.lastOpen(file)))
 end
 
 --- Records the open document's Book status when it changed since the last one
