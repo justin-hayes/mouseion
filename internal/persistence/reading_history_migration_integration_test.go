@@ -74,6 +74,12 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 	moveApplicationMigrationsTo(t, databaseURL, 32)
 	_, err = pool.Exec(ctx, `UPDATE book_dispositions SET disposition='inbox' WHERE disposition='set_aside'`)
 	require.NoError(t, err)
+	// Migration 34 is the cleanup that deletes the provenance-less legacy Known
+	// row. Assert it while the Known table still exists; migration 122 drops the
+	// table later.
+	moveApplicationMigrationsTo(t, databaseURL, 34)
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1 AND language='de'`, owner.ID).Scan(&legacyKnownCount))
+	assert.Zero(t, legacyKnownCount, "migration 34 must delete the provenance-less legacy Known row")
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 	goal, err := store.GetCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)
@@ -87,8 +93,6 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 	finishedDisposition, err := store.GetBookDisposition(ctx, owner.ID, finishedBook.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookDispositionInbox, finishedDisposition, "finished Book disposition changed during history backfill")
-	known := testutil.LegacyKnownLemmas(t, ctx, store.Pool(), owner.ID, "de")
-	assert.Empty(t, known, "migration 34 must delete the provenance-less legacy Known row")
 }
 
 // insertLegacyBook seeds the pre-author schema used by migration backfill

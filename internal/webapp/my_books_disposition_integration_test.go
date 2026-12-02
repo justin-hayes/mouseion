@@ -155,13 +155,9 @@ func TestAuthenticatedMyBooksStaleDispositionFormsConflictAcrossTabs(t *testing.
 		retired := perform(t, h, http.MethodPost, path, url.Values{"csrf_token": {bobCSRF}}, bobCookies)
 		assert.Equalf(t, http.StatusNotFound, retired.Code, "retired disposition route is unavailable to another owner: %s", path)
 	}
-	var historyRows, reservedRows, knownRows int
+	var historyRows int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&historyRows))
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goal_snapshots WHERE owner_id=$1 AND book_id=$2 AND released_at IS NULL`, alice.ID, book.ID).Scan(&reservedRows))
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1 AND language='de'`, alice.ID).Scan(&knownRows))
 	assert.Equal(t, 1, historyRows, "the seeded Read state keeps its completion")
-	assert.Zero(t, reservedRows)
-	assert.Zero(t, knownRows)
 }
 
 func TestRemoveEndsMembershipAndPreservesBookEvidence(t *testing.T) {
@@ -252,13 +248,11 @@ func TestAuthenticatedPreviouslyReadHistoryAndRereading(t *testing.T) {
 	assert.NotContains(t, readPage.Body.String(), "Disposition</strong>")
 	assert.Contains(t, readPage.Body.String(), "Read (1)")
 
-	var historyCount, knownCount, snapshotCount, eligibleCount int
+	var historyCount, snapshotCount, eligibleCount int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*), max(snapshot_vocabulary_count), max(eligible_vocabulary_count) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&historyCount, &snapshotCount, &eligibleCount))
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1 AND language='de'`, alice.ID).Scan(&knownCount))
 	assert.Equal(t, 1, historyCount, "retries should leave one imported history record")
 	assert.Zero(t, snapshotCount, "an imported completion must not invent a vocabulary snapshot")
 	assert.Zero(t, eligibleCount, "an imported completion must not invent eligible vocabulary")
-	assert.Zero(t, knownCount, "importing reading history must not mark vocabulary known")
 
 	detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
 	require.NoError(t, err)
@@ -278,8 +272,6 @@ func TestAuthenticatedPreviouslyReadHistoryAndRereading(t *testing.T) {
 	assert.Contains(t, readPage.Body.String(), "Read (0)", "To Read history is not counted in Read")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&historyCount))
 	assert.Equal(t, 1, historyCount, "rereading must preserve prior history")
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1 AND language='de'`, alice.ID).Scan(&knownCount))
-	assert.Zero(t, knownCount, "rereading must not mark vocabulary Known")
 
 	// A historical Inbox Book projects into Read. Returning it to Inbox (no My
 	// Books control exists for that) changes only the visible bucket, not history.

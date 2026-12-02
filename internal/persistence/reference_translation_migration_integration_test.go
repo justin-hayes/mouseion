@@ -94,7 +94,9 @@ func TestReferenceTranslationMigrationCopiesAndDeduplicates(t *testing.T) {
 			'frozen passage text', '1.2.17', $4)`, owner.ID, preparationID, runID, frozenPin)
 	require.NoError(t, err)
 
-	migrateApplicationMigrationsToLatest(t, databaseURL)
+	// Stop after the migration under test: migration 122 drops the retired deck
+	// tables whose frozen columns this test inspects.
+	moveApplicationMigrationsTo(t, databaseURL, 51)
 
 	type translatedRow struct {
 		pin, citation, translation string

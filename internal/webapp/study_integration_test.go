@@ -301,9 +301,6 @@ func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
 		testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
 	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, reading.ID)
 	require.NoError(t, err)
-	// A Known word is still prepared and offered: Study never consults Known.
-	_, err = s.store.Pool().Exec(s.ctx, `INSERT INTO known_vocabulary(owner_id,language,canonical_lemma,upos,lexical_discriminator) VALUES($1,'de','haus','NOUN','')`, s.owner.ID)
-	require.NoError(t, err)
 
 	// Opening the page queues one planning job and never calls a provider or
 	// plans: no River client is running yet, so any planning or provider call

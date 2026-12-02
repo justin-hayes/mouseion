@@ -53,7 +53,11 @@ func backfillSnapshot(t *testing.T, ctx context.Context, store *PostgresStore) (
 func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	databaseURL := integrationDatabase(t, ctx)
+	// The Known vocabulary table is dropped by migration 122, so this backfill
+	// test stops at the migration immediately before the drop.
+	moveApplicationMigrationsTo(t, databaseURL, 121)
+	store := openIntegrationStore(t, ctx, databaseURL)
 	alice, err := store.CreateUser(ctx, "backfill-alice", false)
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "backfill-bob", false)

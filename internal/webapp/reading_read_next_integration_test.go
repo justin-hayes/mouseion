@@ -102,23 +102,6 @@ func TestReadNextStartsAndReplacesTheCurrentReadingWithoutConfirmation(t *testin
 	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, first.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "the former Book stays To Read")
-	assert.Zero(t, s.count(`SELECT count(*) FROM primary_goal_snapshots WHERE owner_id=$1`, s.owner.ID), "Read next freezes no snapshot")
-	assert.Zero(t, s.count(`SELECT count(*) FROM known_vocabulary WHERE owner_id=$1`, s.owner.ID), "Read next touches no Known vocabulary")
-}
-
-func TestReadNextIsNotGatedByLemmaReviewFlags(t *testing.T) {
-	t.Parallel()
-	s := newReadNextHarness(t)
-	book := s.toReadBook("flagged")
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO occurrence_lemma_review_flags(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,reason,evidence_provenance)
-SELECT owner_id,book_id,corpus_id,analysis_run_id,'unit',0,5,'Needs review','{}'::jsonb
-FROM (SELECT a.owner_id, a.book_id, c.id AS corpus_id, a.analysis_run_id FROM book_current_analyses a JOIN corpora c ON c.owner_id=a.owner_id AND c.analysis_run_id=a.analysis_run_id WHERE a.owner_id=$1 AND a.book_id=$2) x`, s.owner.ID, book.ID)
-	require.NoError(t, err)
-
-	response := s.post("/reading/books/" + book.ID + "/start")
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.NotContains(t, response.Header().Get("Location"), "lemma-review", "an unresolved flag no longer gates the Current reading")
-	assert.Equal(t, book.ID, s.current().BookID)
 }
 
 func TestReadNextRefusalReasonsLeaveTheCurrentReadingUnchanged(t *testing.T) {
@@ -178,7 +161,6 @@ func TestFinishAppendsACompletionAndClearsTheRoleWithNoVocabularyEffect(t *testi
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "Finish clears To Read")
 	assert.Equal(t, 1, detail.CompletionCount)
-	assert.Zero(t, s.count(`SELECT count(*) FROM known_vocabulary WHERE owner_id=$1`, s.owner.ID))
 	assert.Zero(t, s.count(`SELECT count(*) FROM study_progress WHERE owner_id=$1`, s.owner.ID), "Finish changes no Study progress")
 
 	again := s.post("/reading/finish")

@@ -295,7 +295,7 @@ func TestSourceStructureUpdateMissingBytesAndImportedSourcesOfferNothing(t *test
 	require.ErrorIs(t, err, ErrEPUBRequired)
 }
 
-func TestSourceStructureUpdateAdoptionPinsActiveReadingEvidence(t *testing.T) {
+func TestSourceStructureUpdateAdoptionPreservesPublishedAnalysisAndDecisions(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -305,7 +305,7 @@ func TestSourceStructureUpdateAdoptionPinsActiveReadingEvidence(t *testing.T) {
 	h.check(t, ctx, source)
 	candidate := h.candidate(t, ctx, source)
 
-	var runID, corpusID, goalSnapshotID string
+	var runID, corpusID string
 	artifact := "artifact-frozen-" + source.ID
 	_, err := h.pool.Exec(ctx, `INSERT INTO normalized_corpus_artifacts(content_hash,language,schema_version,normalization_profile,normalization_version,analyzer_name,analyzer_version)
 VALUES($1,'de','1','identity','1','fixture','1')`, artifact)
@@ -318,33 +318,21 @@ VALUES($1,$2,$3,'complete',$4) RETURNING id::text`, h.owner.ID, source.ID, artif
 	require.NoError(t, err)
 	_, err = h.pool.Exec(ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) VALUES($1,$2,$3,$4)`, h.owner.ID, book.ID, source.ID, runID)
 	require.NoError(t, err)
-	require.NoError(t, h.pool.QueryRow(ctx, `INSERT INTO primary_goal_snapshots(owner_id,language,book_id,source_material_id,analysis_run_id,content_revision_id,content_snapshot_id,corpus_id)
-VALUES($1,'de',$2,$3,$4,$5,$6,$7) RETURNING id::text`, h.owner.ID, book.ID, source.ID, runID, source.ContentRevisionID, candidate.SnapshotID, corpusID).Scan(&goalSnapshotID))
-	_, err = h.pool.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id,snapshot_id) VALUES($1,'de',$2,$3)`, h.owner.ID, book.ID, goalSnapshotID)
+	_, err = h.pool.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, h.owner.ID, book.ID)
 	require.NoError(t, err)
 	_, err = h.pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version)
 VALUES($1,$2,$3,$4,'unit',0,4,'wort','identity','1')`, h.owner.ID, book.ID, corpusID, runID)
-	require.NoError(t, err)
-	_, err = h.pool.Exec(ctx, `INSERT INTO primary_goal_snapshot_vocabulary(owner_id,snapshot_id,corpus_id,language,canonical_lemma,upos,occurrence_count,observed_forms,eligible_sentence_refs,provenance)
-VALUES($1,$2,$3,'de','wort','NOUN',1,'[]'::jsonb,'[]'::jsonb,'{}'::jsonb)`, h.owner.ID, goalSnapshotID, corpusID)
 	require.NoError(t, err)
 
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
 	require.NoError(t, err)
 
-	var pinnedGoal, pinnedContent, currentAnalysis string
-	require.NoError(t, h.pool.QueryRow(ctx, `SELECT snapshot_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'`, h.owner.ID).Scan(&pinnedGoal))
-	require.NoError(t, h.pool.QueryRow(ctx, `SELECT content_snapshot_id::text FROM primary_goal_snapshots WHERE owner_id=$1 AND id=$2`, h.owner.ID, goalSnapshotID).Scan(&pinnedContent))
+	var currentAnalysis string
 	require.NoError(t, h.pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, h.owner.ID, book.ID).Scan(&currentAnalysis))
-	assert.Equal(t, goalSnapshotID, pinnedGoal, "the active Reading keeps its reserved vocabulary snapshot")
-	assert.Equal(t, candidate.SnapshotID, pinnedContent, "the active Reading keeps its exact v1 content snapshot")
 	assert.Equal(t, runID, currentAnalysis, "adoption does not rewrite the published analysis before reanalysis")
 	var correction string
 	require.NoError(t, h.pool.QueryRow(ctx, `SELECT canonical_lemma FROM occurrence_lemma_corrections WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, h.owner.ID, book.ID, runID).Scan(&correction))
 	assert.Equal(t, "wort", correction, "confirmed corrections stay with the frozen analysis")
-	var reserved int
-	require.NoError(t, h.pool.QueryRow(ctx, `SELECT count(*) FROM primary_goal_snapshot_vocabulary WHERE owner_id=$1 AND snapshot_id=$2`, h.owner.ID, goalSnapshotID).Scan(&reserved))
-	assert.Equal(t, 1, reserved, "the active Reading's Reserved vocabulary stays pinned")
 	assert.Equal(t, 2, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID), "adoption queues a new snapshot-bound run")
 	assert.NotEqual(t, candidate.SnapshotID, currentSnapshot(t, ctx, h.pool, h.owner.ID, source.ID))
 }

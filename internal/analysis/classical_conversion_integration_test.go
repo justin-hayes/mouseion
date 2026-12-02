@@ -135,7 +135,6 @@ func seedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persistenc
 		firstStart, firstEnd, secondStart, secondEnd)
 	require.NoError(t, err)
 
-	testutil.SeedLegacyKnownVocabulary(t, ctx, pool, owner.ID, classical.Language, "λέγω", "VERB", "morpheus:1")
 	_, err = pool.Exec(ctx, `INSERT INTO reading_history(owner_id, language, book_id, completed_at)
 		VALUES($1,$2,$3,now())`, owner.ID, classical.Language, registration.BookID)
 	require.NoError(t, err)
@@ -211,15 +210,12 @@ func TestConvertLegacyAnabasisBookPreservesEveryPieceOfState(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, seed.ownerID).Scan(&preparedCount))
 	assert.Equal(t, 1, preparedCount, "conversion adds no analysis run")
 
-	// Learner decisions, vocabulary, completion and the current reading's
-	// frozen evidence survive.
-	var corrections, exclusions, known, completed int
+	// Learner decisions, completion and the current reading survive.
+	var corrections, exclusions, completed int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT excluded), count(*) FILTER (WHERE excluded)
 		FROM occurrence_lemma_corrections WHERE owner_id=$1 AND book_id=$2`, seed.ownerID, seed.bookID).Scan(&corrections, &exclusions))
 	assert.Equal(t, 1, corrections)
 	assert.Equal(t, 1, exclusions)
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1`, seed.ownerID).Scan(&known))
-	assert.Equal(t, 1, known)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, seed.ownerID, seed.bookID).Scan(&completed))
 	assert.Equal(t, 1, completed)
 	current, err := store.GetCurrentReading(ctx, seed.ownerID, classical.Language)
@@ -388,7 +384,6 @@ func seedUnpublishedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store 
 		owner.ID, stored.ID, definition.Source.FileName)
 	require.NoError(t, err)
 	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, registration.BookID, domain.BookDispositionToRead))
-	testutil.SeedLegacyKnownVocabulary(t, ctx, pool, owner.ID, classical.Language, "λέγω", "VERB", "morpheus:1")
 	return seed
 }
 
@@ -441,9 +436,6 @@ func TestConvertLegacyUnpublishedBookLetsOrdinaryPreparationPublish(t *testing.T
 	detail, err := store.GetBookDetail(ctx, seed.ownerID, seed.bookID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "the Book and its disposition survive")
-	var known int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1`, seed.ownerID).Scan(&known))
-	assert.Equal(t, 1, known, "learner vocabulary survives")
 	legacy, err = store.ListLegacyLanguageRows(ctx, classical.Language)
 	require.NoError(t, err)
 	assert.Empty(t, legacy, "the catalog is no longer blocked")
@@ -729,8 +721,8 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 		require.Equal(t, "different", publishedSentence, "the earlier analysis keeps its frozen evidence")
 	})
 
-	t.Run("learner state and frozen decks survive", func(t *testing.T) {
-		var corrections, exclusions, known, completed int
+	t.Run("learner state and frozen evidence survive", func(t *testing.T) {
+		var corrections, exclusions, completed int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT excluded), count(*) FILTER (WHERE excluded)
 			FROM occurrence_lemma_corrections WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, seed.ownerID, seed.bookID, seed.runID).Scan(&corrections, &exclusions))
 		require.Equal(t, 1, corrections, "the earlier analysis keeps its own decisions")
@@ -745,8 +737,6 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 		require.NoError(t, pool.QueryRow(ctx, `SELECT carried, total FROM analysis_decision_carry_overs WHERE owner_id=$1 AND analysis_run_id=$2`, seed.ownerID, newRun).Scan(&carried, &total))
 		require.Equal(t, 2, carried)
 		require.Equal(t, 2, total)
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1`, seed.ownerID).Scan(&known))
-		require.Equal(t, 1, known)
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, seed.ownerID, seed.bookID).Scan(&completed))
 		require.Equal(t, 1, completed)
 	})

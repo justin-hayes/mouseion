@@ -79,14 +79,12 @@ func requireOneRaceWinner(t *testing.T, errs []error, allowedLoserErrs ...error)
 }
 
 // requireCurrentReadingStateConsistent asserts the language holds at most one
-// Current reading and that no vocabulary snapshot exists.
+// Current reading.
 func requireCurrentReadingStateConsistent(t *testing.T, ctx context.Context, store *PostgresStore, owner string) domain.CurrentReading {
 	t.Helper()
-	var currentRows, snapshots int
+	var currentRows int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goals WHERE owner_id=$1 AND language='de'`, owner).Scan(&currentRows))
 	require.LessOrEqual(t, currentRows, 1, "more than one Current reading for the language")
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goal_snapshots WHERE owner_id=$1`, owner).Scan(&snapshots))
-	require.Zero(t, snapshots, "a transition wrote a vocabulary snapshot")
 	current, err := store.GetCurrentReading(ctx, owner, "de")
 	require.NoError(t, err)
 	return current

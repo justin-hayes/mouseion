@@ -177,7 +177,6 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	finished, err := store.FinishCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, book.ID, finished.Completion.BookID)
-	assert.Empty(t, testutil.LegacyKnownLemmas(t, ctx, store.Pool(), owner.ID, "de"), "Finish adds no Known identity")
 	completedBook, err := store.GetBookDetail(ctx, owner.ID, book.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 1, completedBook.CompletionCount)
