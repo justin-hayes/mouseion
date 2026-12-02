@@ -44,15 +44,24 @@ test.describe('Remove from Reading', () => {
     await expect(page.locator('.library-book', { hasText: 'Odyssey' }).first()).toBeVisible();
   });
 
-  test('refuses Remove on the current reading with a reason', async ({ page }) => {
+  test('removes the current reading without a refusal', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
 
     const current = page.locator('#book-row-fixture-book');
     await expect(current.locator('.library-book__membership')).toContainText('Started');
+    const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
+    await expect(hero).toBeVisible();
     await current.getByText('More actions', { exact: true }).click();
-    await expect(current.getByRole('button', { name: 'Remove from Reading', exact: true })).toBeDisabled();
-    await expect(current.getByText('Your current reading cannot be removed. Finish or end the reading first.')).toBeVisible();
+    const remove = current.getByRole('button', { name: 'Remove from Reading', exact: true });
+    await expect(remove).toBeEnabled();
+    await remove.click();
+    await expect(page).toHaveURL(/\/reading\?.*message=/);
+    await expect(page.getByText(/Removed from Reading\. Its analysis and history are unchanged/)).toBeVisible();
+    await expect(page.locator('#book-row-fixture-book')).toHaveCount(0);
+    // The only other Started Book has no qualifying Reading day, so no Book
+    // takes the hero.
+    await expect(hero).toHaveCount(0);
   });
 
   test('removes a withdrawn Book without offering to restore it', async ({ page }) => {

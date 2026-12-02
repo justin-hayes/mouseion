@@ -75,8 +75,9 @@ language) and shows the others in neutral title order.
    an address of the retired working desk, goes to that Book's detail page, and
    the former `/library` address redirects to Reading.
 9. **Remove from Reading** is the opposite of Add: it ends membership without
-   erasing the Book, its evidence or history, and the Current reading is
-   refused with a reason until its own change. It never costs Study progress.
+   erasing the Book, its evidence or history. It applies to the Current reading
+   too; once the Book leaves Reading, the next most recently read Started Book
+   becomes current. It never costs Study progress.
    Read history is append-only.
 
 Finish and Read again still exist while their retirement lands, but they no
