@@ -97,6 +97,67 @@ func TestSeedBookReadSpans(t *testing.T) {
 	}, spans.Unplaced, "the pending span is not counted")
 }
 
+func TestSeedBookReadingShare(t *testing.T) {
+	store := fixtures.NewStore()
+
+	seedBookReadingShare(store)
+
+	share, err := store.BookReadingShare(context.Background(), fixtures.OwnerID, fixtures.LemmaFlagBookID)
+	require.NoError(t, err)
+	require.Len(t, share.Units, 3)
+
+	t.Run("the Book total is the seeded share", func(t *testing.T) {
+		require.Equal(t, 58, share.Total)
+	})
+	t.Run("the units are titled and shared in reading order", func(t *testing.T) {
+		require.Equal(t, []string{"Kapitel Eins", "Kapitel Zwei", "Kapitel Drei"}, []string{
+			share.Units[0].Title, share.Units[1].Title, share.Units[2].Title,
+		})
+		require.Equal(t, []int{100, 75, 0}, []int{share.Units[0].Share, share.Units[1].Share, share.Units[2].Share})
+	})
+	t.Run("a read unit has a last read time and a skipped unit has none", func(t *testing.T) {
+		require.False(t, share.Units[0].LastRead.IsZero())
+		require.True(t, share.Units[2].LastRead.IsZero())
+	})
+}
+
+func TestSeedBookEncounters(t *testing.T) {
+	store := fixtures.NewStore()
+
+	seedBookEncounters(store)
+
+	page, err := store.ListVocabularyBrowsePage(t.Context(), fixtures.OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: fixtures.BookID, Page: 1})
+	require.NoError(t, err)
+	met := map[string]int64{}
+	for _, row := range page.Rows {
+		met[row.CanonicalLemma] = row.EncounterCount
+	}
+	assert.Equal(t, map[string]int64{"gehen": 0, "haus": 2, "lesen": 5}, met)
+
+	stats, err := store.IdentityEncounters(t.Context(), fixtures.OwnerID, []domain.LookupIdentity{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}})
+	require.NoError(t, err)
+	stat, ok := stats[domain.LookupIdentity{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}]
+	require.True(t, ok)
+	assert.Equal(t, int64(3), stat.Count)
+	assert.Equal(t, 2, stat.BookCount, "the Concordance summary crosses Books")
+	assert.NotZero(t, stat.Last, "the Study card can say when the word was last met")
+
+	// The Concordance lemma result carries the summary and the occurrence marker.
+	concordance, err := store.ListVocabularyConcordance(t.Context(), fixtures.OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "Haus", Page: 1})
+	require.NoError(t, err)
+	require.Len(t, concordance.EncounterSummaries, 1)
+	assert.Equal(t, int64(3), concordance.EncounterSummaries[0].Count)
+	assert.Equal(t, int64(2), concordance.EncounterSummaries[0].Lookups)
+	var haus domain.ConcordanceResultOccurrence
+	for _, occurrence := range concordance.Occurrences {
+		if occurrence.EffectiveLemma == "haus" {
+			haus = occurrence
+			break
+		}
+	}
+	assert.False(t, haus.LastMet.IsZero(), "the met occurrence shows when it was last met")
+}
+
 func TestSeedReadSpanDevices(t *testing.T) {
 	t.Run("seeds an outdated and a current reading Device", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_READ_SPANS", "1")

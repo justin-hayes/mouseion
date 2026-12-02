@@ -89,6 +89,15 @@ type Store struct {
 	// readSpanPlacements where each was placed or why it could not be.
 	readSpans          []fixtureReadSpan
 	readSpanPlacements []fixtureReadSpanPlacement
+	// encounters are the Encounters the Books' reading gives, keyed by Book
+	// and effective vocabulary identity.
+	encounters []fixtureEncounter
+	// concordanceLookups are the Lookup totals the Concordance summary shows,
+	// seeded per identity because the fixture store resolves no Lookups.
+	concordanceLookups []fixtureConcordanceLookup
+	// readingShares are what each Book's reading covered, seeded per Book
+	// because the fixture store has no analysed text to measure.
+	readingShares []fixtureReadingShare
 	// bookStatusReports are the Book status reports in order of arrival.
 	bookStatusReports []fixtureBookStatusReport
 	// appliedBookStatusReports are the reports the server applied to a linked

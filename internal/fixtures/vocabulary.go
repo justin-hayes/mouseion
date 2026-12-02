@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -69,7 +70,23 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	if page.Page > lastPage {
 		page.Page = lastPage
 	}
+	s.markEncounteredWords(ctx, owner, language, &page)
 	return page, nil
+}
+
+// markEncounteredWords sets the seeded Encounter count of each row, as the
+// Postgres reader marks a page.
+func (s *Store) markEncounteredWords(ctx context.Context, owner, language string, page *domain.VocabularyBrowsePage) {
+	counts, err := s.BookEncounters(ctx, owner, language, page.CurrentBookID)
+	if err != nil {
+		return
+	}
+	for i := range page.Rows {
+		row := &page.Rows[i]
+		row.EncounterCount = counts[domain.LookupIdentity{
+			Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.UPOS, LexicalDiscriminator: row.LexicalDiscriminator,
+		}]
+	}
 }
 
 // fixtureVocabularyBrowseScenario applies a named Browse scenario to the page
@@ -135,7 +152,7 @@ func fixtureVocabularyBrowseFilteredRows(rows []domain.VocabularyBrowseRow, quer
 
 // ListVocabularyConcordance serves deterministic synthetic evidence so browser
 // smoke tests can exercise KWIC presentation without PostgreSQL or NLP.
-func (s *Store) ListVocabularyConcordance(_ context.Context, _, _ string, query domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
+func (s *Store) ListVocabularyConcordance(ctx context.Context, owner, language string, query domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
 	if query.Page < 1 {
 		query.Page = 1
 	}
@@ -174,8 +191,102 @@ func (s *Store) ListVocabularyConcordance(_ context.Context, _, _ string, query 
 		result.PriorityBookID, result.PriorityTitle = BookID, "Der lange Weg nach Hause"
 		result.PriorityState = domain.ConcordancePriorityMatches
 	}
-	fixtureConcordancePage(&result, fixtureConcordanceMatches(result.Match, lemma, query.UPOS), query.Page)
+	matches := fixtureConcordanceMatches(result.Match, lemma, query.UPOS)
+	if query.ReadByYou {
+		matches = s.readByYouMatches(ctx, owner, language, matches)
+	}
+	fixtureConcordancePage(&result, matches, query.Page)
+	s.attachConcordanceEncounters(ctx, owner, language, &result)
 	return result, nil
+}
+
+// readByYouMatches keeps the occurrences the seeded Encounters met, as the
+// persisted reader keeps the occurrences a counting Read span showed, and
+// before paging so the page and its next link see the filtered set.
+func (s *Store) readByYouMatches(ctx context.Context, owner, language string, occurrences []domain.ConcordanceResultOccurrence) []domain.ConcordanceResultOccurrence {
+	if len(occurrences) == 0 {
+		return nil
+	}
+	stats, err := s.IdentityEncounters(ctx, owner, fixtureConcordanceIdentities(language, occurrences))
+	if err != nil {
+		return nil
+	}
+	met := make([]domain.ConcordanceResultOccurrence, 0, len(occurrences))
+	for _, occurrence := range occurrences {
+		stat := stats[fixtureConcordanceIdentity(language, occurrence)]
+		if _, ok := stat.OccurrenceLast[domain.EncounterOccurrenceKey{
+			BookID: occurrence.BookID, UnitID: occurrence.UnitID,
+			Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
+		}]; ok {
+			met = append(met, occurrence)
+		}
+	}
+	return met
+}
+
+// attachConcordanceEncounters sets the seeded last-met markers on every
+// occurrence, and the seeded summary on a lemma result, as the Postgres reader
+// does. A form or construction result shows no summary.
+func (s *Store) attachConcordanceEncounters(ctx context.Context, owner, language string, result *domain.ConcordanceResult) {
+	if len(result.Occurrences) == 0 {
+		return
+	}
+	stats, err := s.IdentityEncounters(ctx, owner, fixtureConcordanceIdentities(language, result.Occurrences))
+	if err != nil {
+		return
+	}
+	seen := make(map[domain.LookupIdentity]struct{}, len(stats))
+	for i := range result.Occurrences {
+		occurrence := &result.Occurrences[i]
+		identity := fixtureConcordanceIdentity(language, *occurrence)
+		stat, met := stats[identity]
+		if !met {
+			continue
+		}
+		markSeededOccurrenceMet(occurrence, stat)
+		if result.Match != domain.ConcordanceMatchLemma {
+			continue
+		}
+		if _, added := seen[identity]; added || stat.Count == 0 {
+			continue
+		}
+		seen[identity] = struct{}{}
+		result.EncounterSummaries = append(result.EncounterSummaries, domain.ConcordanceEncounterSummary{
+			Identity: identity, Count: stat.Count, BookCount: stat.BookCount,
+			First: stat.First, Last: stat.Last, Lookups: s.concordanceLookupTotal(owner, identity),
+		})
+	}
+}
+
+// fixtureConcordanceIdentity is the effective identity an occurrence renders.
+func fixtureConcordanceIdentity(language string, occurrence domain.ConcordanceResultOccurrence) domain.LookupIdentity {
+	return domain.LookupIdentity{Language: language, CanonicalLemma: occurrence.EffectiveLemma, UPOS: occurrence.UPOS}
+}
+
+// fixtureConcordanceIdentities lists the occurrences' identities, once each, in
+// page order.
+func fixtureConcordanceIdentities(language string, occurrences []domain.ConcordanceResultOccurrence) []domain.LookupIdentity {
+	identities := make([]domain.LookupIdentity, 0, len(occurrences))
+	requested := make(map[domain.LookupIdentity]struct{}, len(occurrences))
+	for _, occurrence := range occurrences {
+		identity := fixtureConcordanceIdentity(language, occurrence)
+		if _, ok := requested[identity]; ok {
+			continue
+		}
+		requested[identity] = struct{}{}
+		identities = append(identities, identity)
+	}
+	return identities
+}
+
+// markSeededOccurrenceMet sets when the seeded Encounters last met the
+// occurrence, when they did.
+func markSeededOccurrenceMet(occurrence *domain.ConcordanceResultOccurrence, stat domain.EncounterStats) {
+	if last, ok := stat.OccurrenceLast[domain.EncounterOccurrenceKey{
+		BookID: occurrence.BookID, UnitID: occurrence.UnitID, Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
+	}]; ok {
+		occurrence.LastMet = last
+	}
 }
 
 // fixtureConcordanceMatch applies the supplied interpretation, recognizing the
@@ -184,7 +295,7 @@ func fixtureConcordanceMatch(supplied, lemma string) string {
 	if supplied != "" {
 		return supplied
 	}
-	if lemma == "haus" || lemma == "heim" {
+	if lemma == "haus" || lemma == "heim" || lemma == "gewissen" {
 		return domain.ConcordanceMatchLemma
 	}
 	return domain.ConcordanceMatchForm
@@ -193,6 +304,9 @@ func fixtureConcordanceMatch(supplied, lemma string) string {
 // fixtureConcordanceMatches returns the synthetic occurrences the applied
 // interpretation selects, skipping the deliberately excluded row.
 func fixtureConcordanceMatches(match, lemma, upos string) []domain.ConcordanceResultOccurrence {
+	if lemma == "gewissen" {
+		return fixtureReadByYouMatches()
+	}
 	fixtureRows := []domain.ConcordanceResultOccurrence{
 		fixtureConcordanceOccurrence("heim", true, false),
 		fixtureConcordanceOccurrence("haus", false, true),
@@ -211,6 +325,53 @@ func fixtureConcordanceMatches(match, lemma, upos string) []domain.ConcordanceRe
 		}
 	}
 	return matches
+}
+
+// fixtureReadByYouMatches returns one occurrence per row: 27 of the 30 the
+// scenario's Read spans met, so Read by you narrows the set and still pages.
+// The last three are read nowhere.
+func fixtureReadByYouMatches() []domain.ConcordanceResultOccurrence {
+	occurrences := make([]domain.ConcordanceResultOccurrence, 0, fixtureReadByYouTotal)
+	for i := range fixtureReadByYouTotal {
+		occurrence := fixtureConcordanceOccurrence("gewissen", false, false)
+		occurrence.Surface = "Gewissen"
+		occurrence.SentenceText = "Das Gewissen meldet sich."
+		occurrence.SentenceStartOffset = 4
+		occurrence.SentenceEndOffset = 12
+		// Every row is its own occurrence, so a seeded Read span marks the row
+		// it covers and not the others.
+		occurrence.UnitStartOffset = int64(fixtureReadByYouFirstStart + i*fixtureReadByYouStride)
+		occurrence.UnitEndOffset = occurrence.UnitStartOffset + 8
+		// The fixture sentence study serves ordinals up to 27, so the last rows
+		// reuse the early sentences.
+		occurrence.SentenceOrdinal = int64(i % 27)
+		occurrence.TokenOrdinal = int64(i)
+		occurrences = append(occurrences, occurrence)
+	}
+	return occurrences
+}
+
+// fixtureReadByYouTotal, fixtureReadByYouMet and the occurrence keys below seed
+// the Read by you browser scenario: 27 of 30 occurrences were met.
+const (
+	fixtureReadByYouTotal      = 30
+	fixtureReadByYouMet        = 27
+	fixtureReadByYouFirstStart = 4
+	fixtureReadByYouStride     = 10
+)
+
+// ReadByYouFixtureEncounter is the Encounter history of the Read by you browser
+// scenario: the first fixtureReadByYouMet occurrences were met at last, and the
+// rest of fixtureReadByYouMatches was read nowhere. The caller sets First.
+func ReadByYouFixtureEncounter(last time.Time) SeededEncounter {
+	occurrences := make([]SeededEncounterOccurrence, 0, fixtureReadByYouMet)
+	for i := range fixtureReadByYouMet {
+		start := int64(fixtureReadByYouFirstStart + i*fixtureReadByYouStride)
+		occurrences = append(occurrences, SeededEncounterOccurrence{
+			UnitID: "fixture-concordance-unit", Start: start, End: start + 8, Last: last,
+		})
+	}
+	return SeededEncounter{CanonicalLemma: "gewissen", UPOS: "NOUN", Count: fixtureReadByYouMet, Last: last, Occurrences: occurrences}
 }
 
 // fixtureConcordanceRowMatched reports whether one occurrence fits the applied
@@ -427,7 +588,10 @@ func fixtureConcordanceOccurrence(effectiveLemma string, corrected, excluded boo
 	return domain.ConcordanceResultOccurrence{
 		Surface: "Haus", CanonicalLemma: "haus", UPOS: "NOUN", Dependency: "obj",
 		HeadOrdinal: 1, HeadSurface: "sieht", SentenceText: "Das Haus sieht gut aus.",
-		SentenceStartOffset: 4, SentenceEndOffset: 8, BookID: BookID,
+		SentenceStartOffset: 4, SentenceEndOffset: 8,
+		// Every synthetic row stands for the same written occurrence of the
+		// fixture sentence, so a seeded Read span's mark reaches the page.
+		UnitStartOffset: 4, UnitEndOffset: 8, BookID: BookID,
 		BookTitle: "Der lange Weg nach Hause", SourceMaterialID: SourceID,
 		AnalysisRunID: ResultRunID, CorpusID: "fixture-corpus",
 		UnitID: "fixture-concordance-unit", ChapterTitle: "Kapitel 1", UnitOrder: 0,

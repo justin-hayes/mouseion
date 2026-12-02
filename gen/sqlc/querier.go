@@ -616,15 +616,18 @@ type Querier interface {
 	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
+	// Reading share (#3104, spec #3101, ADR 0152): what Book detail says about how
+	// much of a Book's text the learner read, worked out from the placed pieces of
+	// its linked Read spans. Every query is scoped to the owner.
+	// The units of the Book's current analysis's snapshot with their title, whether
+	// Study selected them and the code-point length of their stored text, in reading
+	// order. The length is the denominator of a unit's share; the text itself is
+	// never sent.
+	ListBookReadingShareUnits(ctx context.Context, arg ListBookReadingShareUnitsParams) ([]ListBookReadingShareUnitsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The Book's progress_sync reports for the current content revision that have
 	// no anchor or an anchor from an earlier analysis, oldest first.
 	ListBookReportsToAnchor(ctx context.Context, arg ListBookReportsToAnchorParams) ([]ListBookReportsToAnchorRow, error)
-	// The occurrence each of the Book's Lookups resolved to against the Book's
-	// current analysis, with the analyzer's facts and any learner decision on it, so
-	// the caller counts the Lookups by effective vocabulary identity. A Lookup with
-	// no resolution, an unresolved one or a stale one is not listed.
-	ListBookResolvedLookupOccurrences(ctx context.Context, arg ListBookResolvedLookupOccurrencesParams) ([]ListBookResolvedLookupOccurrencesRow, error)
 	// The Document digests the content revision the Book's current analysis was
 	// built from accepts, in order.
 	ListBookRevisionDocumentDigests(ctx context.Context, arg ListBookRevisionDocumentDigestsParams) ([]string, error)
@@ -789,6 +792,29 @@ type Querier interface {
 	// produces no row. A ready projection with no counts produces one row with an
 	// empty identity so the two cases stay distinguishable.
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
+	// The occurrences of the Books' current analyses that start inside one of the
+	// placed pieces of their Read spans and whose analyzer or corrected lemma is one
+	// of the asked-for lemmas, or whose written form matches the asked-for form,
+	// with the analyzer's facts and any learner decision. any_term lists every
+	// occurrence instead, and a non-empty books keeps only those Books. A token is
+	// listed once however many pieces cover it. The term filter is a prefilter
+	// only: the Go reader applies the effective identity, the same way the word
+	// list does. The correction applies to the first word of a shared span only
+	// (ADR 0150), and a person entity is not vocabulary evidence unless corrected
+	// (ADR 0148).
+	ListReadSpanEncounterOccurrences(ctx context.Context, arg ListReadSpanEncounterOccurrencesParams) ([]ListReadSpanEncounterOccurrencesRow, error)
+	// Encounters (#3103, spec #3101, ADR 0152): the words a learner met while
+	// reading a Book, worked out from the placed pieces of its linked Read spans
+	// and the occurrences in them. Every query is scoped to the owner.
+	// The placed pieces of every Read span of the asked-for Books, one row per
+	// piece, with the span's Device, start and duration. A span is listed even when
+	// it has no placed piece here, with no piece columns: it still counts for
+	// "newly shows", because the Encounter rule treats a counting span with nothing
+	// placed as the previous span (internal/domain/encounter.go). A span placed
+	// against another analysis run has no placed piece here either. Ordered so a
+	// span's pieces stay together and spans are in start order, as the derivation
+	// requires.
+	ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg ListReadSpanEncounterPiecesForBooksParams) ([]ListReadSpanEncounterPiecesForBooksRow, error)
 	// Every Book in Reading with a current Library file that is To Read, a Current
 	// reading in any language, or Read (with reading history), newest join first.
 	// A Book joins the feed when the later of its membership activation (its
@@ -800,6 +826,13 @@ type Querier interface {
 	// nothing.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
+	// The occurrence each of the learner's Lookups in one study language resolved
+	// to against its Book's current analysis, with the analyzer's facts and any
+	// learner decision on it, so the caller counts the Lookups by effective
+	// vocabulary identity. A non-empty books keeps only those Books; an empty one
+	// lists every Book. A Lookup with no resolution, an unresolved one or a stale
+	// one is not listed.
+	ListResolvedLookupOccurrences(ctx context.Context, arg ListResolvedLookupOccurrencesParams) ([]ListResolvedLookupOccurrencesRow, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
 	ListRetiredStudyReportsOfIdentity(ctx context.Context, arg ListRetiredStudyReportsOfIdentityParams) ([]StudyReport, error)

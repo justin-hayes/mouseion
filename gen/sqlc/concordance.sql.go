@@ -1177,6 +1177,16 @@ matched AS MATERIALIZED (
    WHERE NOT COALESCE(d.excluded, false)
      AND ($2::text <> 'lemma'
        OR COALESCE(d.canonical_lemma, c.canonical_lemma) = $5::text)
+     -- Read by you (spec #3101) narrows the matched set before paging, so the
+     -- page, the next-page probe and the priority state all read the same
+     -- filtered set. It keeps only occurrences with at least one Encounter.
+     -- The Go reader works those out with the same effective-identity path as
+     -- the rest of the word list (ADR 0087 keeps that rule out of SQL) and
+     -- passes their exact occurrence keys; membership is the whole filter.
+     AND (NOT $8::boolean OR (
+       c.book_id::text || chr(31) || c.unit_id || chr(31) || c.start_offset::text
+         || chr(31) || c.end_offset::text
+     ) = ANY($9::text[]))
 ),
 ranked AS MATERIALIZED (
   SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
@@ -1191,7 +1201,7 @@ ranked AS MATERIALIZED (
             x.unit_order, x.sentence_ordinal, x.token_ordinal
    -- The caller starts one row early on later pages and reads one row past
    -- the page: the first row decides "continued", the last decides "next".
-   LIMIT 27 OFFSET $8::bigint
+   LIMIT 27 OFFSET $10::bigint
 )
 SELECT t.surface,
        t.canonical_lemma,
@@ -1225,6 +1235,7 @@ SELECT t.surface,
        s.start_offset::bigint AS sentence_unit_start_offset,
        s.end_offset::bigint AS sentence_unit_end_offset,
        t.raw_lemma,
+       t.lexical_discriminator::text AS lexical_discriminator,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(r.decision_lemma, t.canonical_lemma)::text AS effective_lemma,
        (r.decision_lemma IS NOT NULL AND NOT COALESCE(r.decision_excluded, false))::boolean AS corrected,
@@ -1247,14 +1258,16 @@ SELECT t.surface,
 `
 
 type ListVocabularyConcordanceParams struct {
-	PriorityBook string
-	Match        string
-	Owner        string
-	Language     string
-	Term         string
-	Upos         string
-	FormOnKey    bool
-	Offset       int64
+	PriorityBook    string
+	Match           string
+	Owner           string
+	Language        string
+	Term            string
+	Upos            string
+	FormOnKey       bool
+	ReadByYou       bool
+	ReadOccurrences []string
+	Offset          int64
 }
 
 type ListVocabularyConcordanceRow struct {
@@ -1287,6 +1300,7 @@ type ListVocabularyConcordanceRow struct {
 	SentenceUnitStartOffset int64
 	SentenceUnitEndOffset   int64
 	RawLemma                string
+	LexicalDiscriminator    string
 	Headword                string
 	EffectiveLemma          string
 	Corrected               bool
@@ -1333,6 +1347,8 @@ func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabul
 		arg.Term,
 		arg.Upos,
 		arg.FormOnKey,
+		arg.ReadByYou,
+		arg.ReadOccurrences,
 		arg.Offset,
 	)
 	if err != nil {
@@ -1372,6 +1388,7 @@ func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabul
 			&i.SentenceUnitStartOffset,
 			&i.SentenceUnitEndOffset,
 			&i.RawLemma,
+			&i.LexicalDiscriminator,
 			&i.Headword,
 			&i.EffectiveLemma,
 			&i.Corrected,

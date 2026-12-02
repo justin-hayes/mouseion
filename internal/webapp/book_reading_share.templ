@@ -1,0 +1,43 @@
+package webapp
+
+import (
+	"fmt"
+	"time"
+)
+
+// BookReadingShare shows what the learner read of the Book: each selected unit
+// in reading order with the share of its text read and when it was last read,
+// and the Book's total share over the selected units. A skipped unit shows 0%.
+// It shows nothing when the Book has no counting placed Read span in its current
+// analysis. What was read is a signal only: nothing here changes Study. A failed
+// read says so in place of the list.
+templ BookReadingShare(view bookReadingShareView, now time.Time) {
+	if view.Failed {
+		<section id="book-detail-reading-share" class="reading-note book-reading-share" aria-labelledby="book-detail-reading-share-heading">
+			<h2 id="book-detail-reading-share-heading">What you've read</h2>
+			<p role="alert">What you've read could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
+		</section>
+	} else if len(view.Units) > 0 {
+		<section id="book-detail-reading-share" class="reading-note book-reading-share" aria-labelledby="book-detail-reading-share-heading">
+			<h2 id="book-detail-reading-share-heading">What you've read</h2>
+			<p>
+				You have read
+				<strong data-reading-share-total>{ fmt.Sprintf("%d%%", view.Total) }</strong>
+				of this Book's selected text.
+			</p>
+			<ol class="reading-position__links" data-reading-share-units>
+				for _, unit := range view.Units {
+					<li data-reading-share-unit>
+						<span data-reading-share-unit-title>{ unit.Title }</span>
+						· <span data-reading-share-unit-share>{ fmt.Sprintf("%d%%", unit.Share) }</span>
+						if unit.LastRead.IsZero() {
+							· not read
+						} else {
+							· last read <time data-reading-share-unit-last datetime={ unit.LastRead.UTC().Format(time.RFC3339) } title={ unit.LastRead.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(unit.LastRead, now) }</time>
+						}
+					</li>
+				}
+			</ol>
+		</section>
+	}
+}

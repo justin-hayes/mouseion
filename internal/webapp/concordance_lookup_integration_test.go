@@ -382,3 +382,143 @@ func appendLookupSentences(t *testing.T, ctx context.Context, store *persistence
 		offset += length + 1
 	}
 }
+
+// TestConcordanceReadByYouFilterNarrowsResultsBeforePaging covers the Read by
+// you filter's acceptance: off is today's page, on keeps only the occurrences a
+// counting Read span showed, paging partitions that set, every link keeps it,
+// and nothing met says so without claiming a lookup failure.
+func TestConcordanceReadByYouFilterNarrowsResultsBeforePaging(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newLookupsSetup(t)
+	first := time.Now().UTC().Add(-50 * time.Hour).Truncate(time.Second)
+	last := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+
+	a := seedConcordanceEncountersBook(t, ctx, s.store, s.alice.ID, "readbyyou-a", "readbyyoua", [][]lookupToken{
+		{{"Das", "das", "DET"}, {"Haus", "haus", "NOUN"}, {"ist", "sein", "AUX"}, {"alt", "alt", "ADJ"}},
+		{{"Die", "der", "DET"}, {"Brücke", "brücke", "NOUN"}, {"ist", "sein", "AUX"}, {"neu", "neu", "ADJ"}},
+	})
+	var haus [][]lookupToken
+	for range 30 {
+		haus = append(haus, []lookupToken{{"Wir", "wir", "PRON"}, {"sehen", "sehen", "VERB"}, {"das", "das", "DET"}, {"Haus", "haus", "NOUN"}})
+	}
+	appendLookupSentences(t, ctx, s.store, a.book, "de", 2, int(unitEnd(t, s.store, s.alice.ID, a)), haus)
+	b := seedConcordanceEncountersBook(t, ctx, s.store, s.alice.ID, "readbyyou-b", "readbyyoub", [][]lookupToken{
+		{{"Die", "der", "DET"}, {"Brücke", "brücke", "NOUN"}, {"ist", "sein", "AUX"}, {"alt", "alt", "ADJ"}},
+	})
+
+	// One span reads Book A's first Haus sentence; a second reads 26 of the 30
+	// appended Haus sentences; a brief span over the Brücke sentence does not
+	// count. Book B's Brücke sentence is read.
+	sentences := func(encounter *concordanceEncounter, firstOrdinal, lastOrdinal int) (int64, int64) {
+		var start, end int64
+		require.NoError(t, s.store.Pool().QueryRow(ctx, `
+SELECT min(start_offset), max(end_offset)+1 FROM corpus_sentences
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND unit_id=$4
+   AND sentence_ordinal BETWEEN $5 AND $6`,
+			s.alice.ID, encounter.runID, encounter.corpusID, encounter.unitID, firstOrdinal, lastOrdinal).Scan(&start, &end))
+		return start, end
+	}
+	start, end := sentences(a, 0, 0)
+	seedReadSpanFor(t, s.store, s.alice.ID, s.aliceDevice, a, start, end, 30, first)
+	start, end = sentences(a, 1, 1)
+	seedReadSpanFor(t, s.store, s.alice.ID, s.aliceDevice, a, start, end, 2, first)
+	start, end = sentences(a, 2, 27)
+	seedReadSpanFor(t, s.store, s.alice.ID, s.aliceDevice, a, start, end, 30, last)
+	start, end = sentences(b, 0, 0)
+	seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, b, start, end, last)
+
+	get := func(values url.Values) *httptest.ResponseRecorder {
+		require.NoError(t, s.store.SetActiveStudyLanguage(ctx, s.alice.ID, "de"))
+		return perform(t, s.h, http.MethodGet, "/de/corpus/concordance?"+values.Encode(), nil, s.aliceCookies)
+	}
+	requireOK := func(values url.Values) string {
+		response := get(values)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		return response.Body.String()
+	}
+
+	t.Run("off is today's unfiltered page", func(t *testing.T) {
+		body := requireOK(url.Values{"term": {"Haus"}})
+		assert.Equal(t, 25, lookupRowCount(body))
+		assert.Contains(t, body, "Results 1–25 on page 1")
+		unfilteredSecond := requireOK(url.Values{"term": {"Haus"}, "as": {"lemma"}, "page": {"2"}, "priority": {domain.ConcordancePriorityNone}})
+		assert.Equal(t, 6, lookupRowCount(unfilteredSecond))
+		assert.Equal(t, 2, lookupRowCount(requireOK(url.Values{"term": {"Brücke"}})), "the brief span does not narrow anything without the filter")
+	})
+
+	t.Run("on keeps only the occurrences a counting Read span showed", func(t *testing.T) {
+		body := requireOK(url.Values{"term": {"Haus"}, "read": {"you"}})
+		assert.Equal(t, 25, lookupRowCount(body))
+		second := requireOK(url.Values{"term": {"Haus"}, "as": {"lemma"}, "read": {"you"}, "page": {"2"}, "priority": {domain.ConcordancePriorityNone}})
+		assert.Equal(t, 2, lookupRowCount(second), "27 of the 31 Haus occurrences were met")
+		assert.Contains(t, second, "Results 26–27 on page 2")
+		assert.NotContains(t, second, ">Next</a>", "the filtered set ends on page 2")
+
+		bridge := requireOK(url.Values{"term": {"Brücke"}, "read": {"you"}})
+		assert.Equal(t, 1, lookupRowCount(bridge), "only Book B's Brücke was read; Book A's span was too brief")
+		assert.NotContains(t, bridge, ">Next</a>", "a filtered set small enough for one page shows no Next")
+	})
+
+	t.Run("every paging, Study-return and refresh link keeps the filter", func(t *testing.T) {
+		body := requireOK(url.Values{"term": {"Haus"}, "read": {"you"}})
+		_, pages, found := strings.Cut(body, `aria-label="Concordance pages"`)
+		require.True(t, found, "a filtered first page offers paging")
+		next, _, _ := strings.Cut(pages, "</nav>")
+		assert.GreaterOrEqual(t, strings.Count(next, "read=you"), 2, "Previous/Next href and hx-get carry it")
+		assert.Contains(t, body, "read%3Dyou", "the sentence-Study return URL carries it")
+
+		refreshed := requireOK(url.Values{"term": {"Haus"}, "read": {"you"}, "priority": {a.book.ID}})
+		assert.Contains(t, refreshed, "Your reading changed after this lookup")
+		_, changed, found := strings.Cut(refreshed, `id="concordance-reading-changed"`)
+		require.True(t, found, "a changed reading offers Refresh")
+		changed, _, _ = strings.Cut(changed, "</p>")
+		assert.Contains(t, changed, "read=you")
+		assert.NotContains(t, changed, "priority=", "a restart recaptures the current reading")
+	})
+
+	t.Run("nothing read says no sentences you've read match without a lookup failure", func(t *testing.T) {
+		body := requireOK(url.Values{"term": {"neu"}, "read": {"you"}})
+		assert.Zero(t, lookupRowCount(body))
+		assert.Contains(t, body, "No sentences you've read match this lemma in your de Books.")
+		assert.Contains(t, body, "not a lookup failure")
+		assert.NotContains(t, body, "No analyzed occurrences of this")
+		_, main, found := strings.Cut(body, "<main")
+		require.True(t, found)
+		assert.NotContains(t, main, `role="alert"`)
+
+		unfiltered := requireOK(url.Values{"term": {"neu"}})
+		assert.Equal(t, 1, lookupRowCount(unfiltered), "the same term is still found without the filter")
+	})
+
+	t.Run("an unknown filter value is a bad link", func(t *testing.T) {
+		response := get(url.Values{"term": {"Haus"}, "read": {"maybe"}})
+		assert.Equal(t, http.StatusBadRequest, response.Code)
+		assert.Contains(t, response.Body.String(), "This Concordance link is not valid.")
+		assert.NotContains(t, response.Body.String(), `id="concordance-results"`)
+	})
+
+	t.Run("a filtered page refreshes when a span or link changes, but an unfiltered one does not", func(t *testing.T) {
+		read := func(readByYou bool, revision string) domain.ConcordanceResult {
+			result, err := s.store.ListVocabularyConcordance(ctx, s.alice.ID, "de", domain.ConcordanceLookup{
+				Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: readByYou, Revision: revision,
+			})
+			require.NoError(t, err)
+			return result
+		}
+		first := read(true, "")
+		require.NotEmpty(t, first.Revision)
+		require.False(t, first.Stale)
+		unfilteredRevision := read(false, "").Revision
+
+		// A new Device sync adds a span; a Read by you page must notice.
+		seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, a, 0, 1, last.Add(time.Minute))
+		assert.True(t, read(true, first.Revision).Stale, "a new Read span asks the filtered lookup to refresh")
+
+		second := read(true, "")
+		_, err := s.store.Pool().Exec(ctx, `DELETE FROM document_links WHERE owner_id=$1 AND document_digest=$2`, s.alice.ID, a.digest)
+		require.NoError(t, err)
+		assert.True(t, read(true, second.Revision).Stale, "unlinking a Document asks the filtered lookup to refresh")
+		assert.False(t, read(false, unfilteredRevision).Stale, "an unfiltered lookup is unaffected by reading changes")
+	})
+}

@@ -6,13 +6,14 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin, discards *studyDiscardsView) {
+templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin, discards *studyDiscardsView, now time.Time) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader()
 		<p id="concordance-pending" class="htmx-indicator" role="status">Searching. The previous results remain under their previously applied lookup.</p>
@@ -29,9 +30,10 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 					<div class="concordance-query-term">
 						<label for="concordance-term">Lemma or word form</label>
 						<div class="concordance-query-term-controls"><input class="input" id="concordance-term" type="search" name="term" value={ concordanceTermValue(lookup) } autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="concordance-term-help"/><button class="button" type="submit">Find</button></div>
+						<label class="concordance-query-filter" for="concordance-read-by-you"><input id="concordance-read-by-you" type="checkbox" name="read" value={ concordanceReadFilterValue } checked?={ lookup.ReadByYou }/>Read by you</label>
 					</div>
 				</form>
-				<p id="concordance-term-help" class="concordance-term-help">Searches every analyzed Book in this study language. An evidenced lemma finds its observed forms; any other word matches only that form.</p>
+				<p id="concordance-term-help" class="concordance-term-help">Searches every analyzed Book in this study language. An evidenced lemma finds its observed forms; any other word matches only that form. Read by you keeps only sentences you've read.</p>
 				if message != "" {
 					<div id="concordance-recovery" aria-live="polite">
 						<p role="alert">{ message }</p>
@@ -45,7 +47,14 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 				if applied {
 					<section id="concordance-results" aria-labelledby="concordance-summary">
 						<h2 id="concordance-summary" tabindex="-1" autofocus?={ concordanceFocusFallsBackToSummary(result.Occurrences, focusTarget) }>{ concordanceAppliedSummary(lookup, result) }</h2>
-						<p class="concordance-results-summary">{ concordanceResultsSummary(result) }</p>
+						if len(result.EncounterSummaries) > 0 {
+							<ul id="concordance-encounters" class="concordance-encounters" role="list" aria-label="Your reading history with this word">
+								for _, summary := range result.EncounterSummaries {
+									<li class="concordance-encounter" data-concordance-encounter>{ concordanceEncounterLine(lookup.Language, summary, now) }</li>
+								}
+							</ul>
+						}
+						<p class="concordance-results-summary">{ concordanceResultsSummary(lookup, result) }</p>
 						if concordanceConstruction(lookup) {
 							@concordanceParallelsNav(lookup, result, origin)
 							@concordanceUnsearchedBooksLine(result.UnsearchedBooks)
@@ -65,6 +74,8 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 						if len(result.Occurrences) == 0 && lookup.Page == 1 {
 							if concordanceConstruction(lookup) {
 								<p>{ concordanceNoParallelsText(lookup, language) }</p>
+							} else if lookup.ReadByYou {
+								<p>No sentences you've read match this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
 							} else {
 								<p>No analyzed occurrences of this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
 							}
@@ -77,13 +88,13 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 								for _, group := range concordanceTierGroups(result.Occurrences) {
 									<h3 class="concordance-tier" id={ "concordance-tier-" + group.Tier }>{ concordanceTierLabel(group.Tier) }</h3>
 									<ol class="concordance-results" role="list" aria-labelledby={ "concordance-tier-" + group.Tier }>
-										@concordanceResultItems(group.Occurrences, lookup, result, origin, focusTarget)
+										@concordanceResultItems(group.Occurrences, lookup, result, origin, focusTarget, now)
 									</ol>
 								}
 							</div>
 						} else if len(result.Occurrences) > 0 {
 							<ol id="concordance-native-results" class="concordance-results" role="list">
-								@concordanceResultItems(result.Occurrences, lookup, result, origin, focusTarget)
+								@concordanceResultItems(result.Occurrences, lookup, result, origin, focusTarget, now)
 							</ol>
 						}
 						if result.HasPrevious || result.HasNext {
@@ -107,7 +118,7 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 // concordanceResultItems renders one list of results: a per-Book label above the
 // first row of each Book, the key word in context, the expanded sentence and the
 // Study link. A parallels row also reprints its construction extract.
-templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, origin browseOrigin, focusTarget string) {
+templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, origin browseOrigin, focusTarget string, now time.Time) {
 	for index, occurrence := range occurrences {
 		<li class="concordance-result">
 			if concordanceStartsBookGroup(occurrences, index) {
@@ -144,6 +155,9 @@ templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, l
 			<div class="concordance-result-end">
 				if citation := sentenceCitation(occurrence.Citations); citation != "" {
 					<p class="concordance-location">{ citation }</p>
+				}
+				if !occurrence.LastMet.IsZero() {
+					<p class="concordance-last-met" data-concordance-last-met>last met <time datetime={ occurrence.LastMet.UTC().Format(time.RFC3339) } title={ occurrence.LastMet.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(occurrence.LastMet, now) }</time></p>
 				}
 				if occurrence.StudyUnavailable {
 					// A sentence overlapping a speaker label is
@@ -677,12 +691,44 @@ func concordancePartOfSpeechName(upos string) string {
 	return strings.ToLower(upos)
 }
 
-func concordanceResultsSummary(result domain.ConcordanceResult) string {
-	page := max(result.Page, 1)
-	if len(result.Occurrences) == 0 {
-		return "No results on page " + fmt.Sprintf("%d", page) + "."
+// concordanceEncounterLine is one matched identity's reading history: the term
+// and part of speech, how many Encounters across how many Books, when it was
+// first and last met, and how many Lookups resolved to it. The term shows the
+// citation headword when there is one, as the other learner-facing views do.
+// The age and date use the Reading position's wording.
+func concordanceEncounterLine(language string, summary domain.ConcordanceEncounterSummary, now time.Time) string {
+	term := summary.Identity.Headword
+	if term == "" {
+		term = lemmadisplay.Format(language, summary.Identity.CanonicalLemma, summary.Identity.UPOS)
 	}
-	summary := concordanceResultRange(result) + " on page " + fmt.Sprintf("%d", page)
+	if summary.Identity.UPOS != "" {
+		term += " · " + concordancePartOfSpeechName(summary.Identity.UPOS)
+	}
+	return fmt.Sprintf("%s · Met %d× in %s · first %s · last %s · looked up %d×",
+		term, summary.Count, concordanceBookCountText(summary.BookCount),
+		summary.First.UTC().Format("January 2, 2006"), positionAge(summary.Last, now), summary.Lookups)
+}
+
+// concordanceBookCountText names how many Books the identity was met in.
+func concordanceBookCountText(count int) string {
+	if count == 1 {
+		return "1 Book"
+	}
+	return fmt.Sprintf("%d Books", count)
+}
+
+func concordanceResultsSummary(lookup domain.ConcordanceLookup, result domain.ConcordanceResult) string {
+	page := max(result.Page, 1)
+	// Name the applied filter so a checkbox the learner has toggled but not
+	// submitted cannot look applied.
+	scope := ""
+	if lookup.ReadByYou {
+		scope = "; read by you only"
+	}
+	if len(result.Occurrences) == 0 {
+		return "No results on page " + fmt.Sprintf("%d", page) + scope + "."
+	}
+	summary := concordanceResultRange(result) + " on page " + fmt.Sprintf("%d", page) + scope
 	if result.Continued {
 		summary += "; continues " + result.Occurrences[0].BookTitle + " from the previous page"
 	}
@@ -912,6 +958,9 @@ templ VocabularyConcordanceErrorRecovery(lookup domain.ConcordanceLookup, timeou
 			}
 			if lookup.Priority != "" {
 				<input type="hidden" name="priority" value={ lookup.Priority }/>
+			}
+			if lookup.ReadByYou {
+				<input type="hidden" name="read" value={ concordanceReadFilterValue }/>
 			}
 			if lookup.Revision != "" {
 				<input type="hidden" name="rev" value={ lookup.Revision }/>

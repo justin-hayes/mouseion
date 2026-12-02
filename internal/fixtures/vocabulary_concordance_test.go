@@ -3,6 +3,7 @@ package fixtures
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -22,6 +23,47 @@ func TestFixtureConcordanceServesHausAndMultiBookOccurrences(t *testing.T) {
 	books, err := store.ListVocabularyConcordance(t.Context(), OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "fixture-books"})
 	require.NoError(t, err)
 	assert.NotEmpty(t, books.Occurrences)
+}
+
+func TestFixtureConcordanceAttachesSeededEncountersAndLookupsToALemma(t *testing.T) {
+	store := NewStore()
+	last := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	store.SeedBookEncounters(OwnerID, BookID, "de", []SeededEncounter{{
+		CanonicalLemma: "haus", UPOS: "NOUN", Count: 2, First: last.Add(-time.Hour), Last: last,
+		Occurrences: []SeededEncounterOccurrence{{UnitID: "fixture-concordance-unit", Start: 4, End: 8, Last: last}},
+	}})
+	store.SeedBookEncounters(OwnerID, "fixture-kwic-two", "de", []SeededEncounter{{
+		CanonicalLemma: "haus", UPOS: "NOUN", Count: 1, First: last, Last: last,
+	}})
+	store.SeedConcordanceLookups(OwnerID, "de", []SeededLookupTotal{{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2}})
+
+	result, err := store.ListVocabularyConcordance(t.Context(), OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "Haus"})
+	require.NoError(t, err)
+	require.Len(t, result.EncounterSummaries, 1)
+	summary := result.EncounterSummaries[0]
+	assert.Equal(t, "haus", summary.Identity.CanonicalLemma)
+	assert.Equal(t, int64(3), summary.Count)
+	assert.Equal(t, 2, summary.BookCount)
+	assert.Equal(t, int64(2), summary.Lookups)
+	var met domain.ConcordanceResultOccurrence
+	for _, occurrence := range result.Occurrences {
+		if occurrence.EffectiveLemma == "haus" {
+			met = occurrence
+			break
+		}
+	}
+	assert.True(t, met.LastMet.Equal(last), "the seeded occurrence shows when it was last met")
+
+	form, err := store.ListVocabularyConcordance(t.Context(), OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchForm})
+	require.NoError(t, err)
+	assert.Empty(t, form.EncounterSummaries, "a form lookup shows no reading history")
+	var marked int
+	for _, occurrence := range form.Occurrences {
+		if !occurrence.LastMet.IsZero() {
+			marked++
+		}
+	}
+	assert.Positive(t, marked, "a form lookup still marks the occurrences the reading met")
 }
 
 // TestFixtureSentenceStudyServesStoredMorphology exercises the fixtureserver's

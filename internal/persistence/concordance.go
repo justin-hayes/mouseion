@@ -64,7 +64,7 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 	if lookup.Match == domain.ConcordanceMatchConstruction {
 		return s.listConstructionConcordance(ctx, tx, owner, language, lookup)
 	}
-	revision, err := concordanceRevision(ctx, tx, owner, language)
+	revision, err := concordanceRevision(ctx, tx, owner, language, lookup.ReadByYou)
 	if err != nil {
 		return domain.ConcordanceResult{}, err
 	}
@@ -95,21 +95,65 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 		result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, false)
 		return result, nil
 	}
-	page, structures, err := loadConcordancePage(ctx, tx, queries, owner, language, lookup.Page, interpretation, result.PriorityBookID)
+	page, structures, err := loadConcordancePage(ctx, tx, queries, owner, language, lookup.Page, interpretation, result.PriorityBookID, lookup.ReadByYou)
 	if err != nil {
 		return domain.ConcordanceResult{}, err
 	}
 	result.HasNext, result.Continued = page.hasNext, page.continued
 	result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, page.priorityMatched)
 	result.Occurrences = projectConcordanceOccurrences(page.rows, structures)
+	attachConcordanceEncounters(&result, language, page)
 	return result, nil
+}
+
+// concordanceReading is what the learner's reading gave a lookup before its
+// rows are paged: a lemma lookup's whole identity set with summaries, or a
+// filtered form lookup's occurrence keys (and markers). occurrenceKeys is the
+// exact occurrence-key encoding the page query filters on.
+type concordanceReading struct {
+	stats          map[domain.LookupIdentity]domain.EncounterStats
+	order          []domain.LookupIdentity
+	headwords      map[domain.LookupIdentity]string
+	occurrenceKeys []string
+}
+
+// concordanceEncounterReading loads the reading a lookup needs before paging.
+// A lemma lookup always reads its whole-lookup history, because its summary
+// covers every matched identity whichever page it appears on. A form lookup
+// reads it only for the Read by you filter, whose membership is "has an
+// Encounter": its identities are not the ones the word list and Study name, so
+// it shows no summary. A construction lookup keeps its own path.
+func concordanceEncounterReading(ctx context.Context, db sqlcgen.DBTX, owner, language string, interpretation concordanceInterpretation, readByYou bool) (concordanceReading, bool, error) {
+	switch {
+	case interpretation.match == domain.ConcordanceMatchLemma:
+		stats, order, headwords, keys, err := lemmaEncounterStats(ctx, db, owner, language, interpretation.term, interpretation.upos)
+		if err != nil {
+			return concordanceReading{}, false, err
+		}
+		return concordanceReading{stats: stats, order: order, headwords: headwords, occurrenceKeys: keys}, true, nil
+	case interpretation.match == domain.ConcordanceMatchForm && readByYou:
+		stats, order, headwords, keys, err := formEncounterStats(ctx, db, owner, language, interpretation.term, interpretation.formOnKey)
+		if err != nil {
+			return concordanceReading{}, false, err
+		}
+		return concordanceReading{stats: stats, order: order, headwords: headwords, occurrenceKeys: keys}, true, nil
+	}
+	return concordanceReading{}, false, nil
 }
 
 // loadConcordancePage fetches the page's rows and their snapshots' structure,
 // then commits the read-only transaction. Structure is loaded before the
 // commit so the page and its roles come from the same repeatable snapshot.
-func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
-	rows, err := loadConcordanceRows(ctx, queries, owner, language, page, interpretation, priorityBook)
+func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string, readByYou bool) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
+	reading, hasReading, err := concordanceEncounterReading(ctx, tx, owner, language, interpretation, readByYou)
+	if err != nil {
+		return concordanceRowPage{}, nil, err
+	}
+	var occurrenceKeys []string
+	if hasReading {
+		occurrenceKeys = reading.occurrenceKeys
+	}
+	rows, err := loadConcordanceRows(ctx, queries, owner, language, page, interpretation, priorityBook, readByYou, occurrenceKeys)
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
@@ -117,10 +161,112 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
+	pageRows := trimConcordanceRows(rows, page)
+	// Every lookup marks the occurrences the learner met. A pre-paged reading
+	// already covers the whole lookup; otherwise (an unfiltered form lookup)
+	// the page identities are read now, once.
+	if hasReading {
+		pageRows.encounters = reading.stats
+		pageRows.summaryOrder = reading.order
+		pageRows.headwords = reading.headwords
+		if interpretation.match == domain.ConcordanceMatchLemma && len(reading.stats) > 0 {
+			lookups, err := identityLookupCounts(ctx, tx, owner, language, reading.order)
+			if err != nil {
+				return concordanceRowPage{}, nil, err
+			}
+			pageRows.lookups = lookups
+		}
+	} else if err := loadPageEncounterHistory(ctx, tx, owner, language, &pageRows); err != nil {
+		return concordanceRowPage{}, nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return concordanceRowPage{}, nil, err
 	}
-	return trimConcordanceRows(rows, page), structures, nil
+	return pageRows, structures, nil
+}
+
+// loadPageEncounterHistory reads, once for the page, what the learner's reading
+// gave the page's identities. It is used when no whole-lookup reading preceded
+// paging, so an unfiltered form lookup still marks its met occurrences.
+func loadPageEncounterHistory(ctx context.Context, db sqlcgen.DBTX, owner, language string, page *concordanceRowPage) error {
+	identities := concordancePageIdentities(language, page.rows)
+	if len(identities) == 0 {
+		return nil
+	}
+	encounters, err := identityEncounterStats(ctx, db, owner, identities)
+	if err != nil {
+		return err
+	}
+	page.encounters = encounters
+	return nil
+}
+
+// concordancePageIdentities lists the effective vocabulary identities the page's
+// rows match, once each, in page order.
+func concordancePageIdentities(language string, rows []sqlcgen.ListVocabularyConcordanceRow) []domain.LookupIdentity {
+	seen := make(map[domain.LookupIdentity]struct{}, len(rows))
+	identities := make([]domain.LookupIdentity, 0, len(rows))
+	for _, row := range rows {
+		identity := concordanceRowIdentity(language, row)
+		if _, ok := seen[identity]; ok {
+			continue
+		}
+		seen[identity] = struct{}{}
+		identities = append(identities, identity)
+	}
+	return identities
+}
+
+// concordanceRowIdentity is the effective vocabulary identity a page row
+// renders. A correction that changes the lemma carries no discriminator, as
+// selection.Effective gives it.
+func concordanceRowIdentity(language string, row sqlcgen.ListVocabularyConcordanceRow) domain.LookupIdentity {
+	discriminator := strings.TrimSpace(row.LexicalDiscriminator)
+	if strings.TrimSpace(row.CanonicalLemma) != strings.TrimSpace(row.EffectiveLemma) {
+		discriminator = ""
+	}
+	return domain.LookupIdentity{
+		Language:             language,
+		CanonicalLemma:       strings.TrimSpace(row.EffectiveLemma),
+		UPOS:                 strings.ToUpper(strings.TrimSpace(row.Upos)),
+		LexicalDiscriminator: discriminator,
+	}
+}
+
+// attachConcordanceEncounters sets each occurrence's last Encounter. A lemma
+// lookup also gets one summary line per matched identity the learner has met,
+// for the whole lookup, in a stable identity order. An identity met nowhere
+// keeps no line, and the markers stay on it too.
+func attachConcordanceEncounters(result *domain.ConcordanceResult, language string, page concordanceRowPage) {
+	if len(page.encounters) == 0 {
+		return
+	}
+	for index, row := range page.rows {
+		if index >= len(result.Occurrences) {
+			continue
+		}
+		identity := concordanceRowIdentity(language, row)
+		stat, met := page.encounters[identity]
+		if !met {
+			continue
+		}
+		if last, ok := stat.OccurrenceLast[domain.EncounterOccurrenceKey{
+			BookID: row.BookID, UnitID: row.UnitID, Start: row.UnitStartOffset, End: row.UnitEndOffset,
+		}]; ok {
+			result.Occurrences[index].LastMet = last
+		}
+	}
+	for _, identity := range page.summaryOrder {
+		stat := page.encounters[identity]
+		if stat.Count == 0 {
+			continue
+		}
+		identity.Headword = page.headwords[identity]
+		result.EncounterSummaries = append(result.EncounterSummaries, domain.ConcordanceEncounterSummary{
+			Identity: identity, Count: stat.Count, BookCount: stat.BookCount,
+			First: stat.First, Last: stat.Last, Lookups: page.lookups[identity],
+		})
+	}
 }
 
 // concordanceStructureKey identifies one exact snapshot that a page's
@@ -148,8 +294,11 @@ func loadConcordanceStructures(ctx context.Context, db sqlcgen.DBTX, owner strin
 
 // concordanceRevision fingerprints the current analysis identity and occurrence
 // corrections for the owner and study language, so a later page request can
-// detect that the evidence it was built from changed.
-func concordanceRevision(ctx context.Context, tx pgx.Tx, owner, language string) (string, error) {
+// detect that the evidence it was built from changed. A Read by you lookup also
+// fingerprints the Document links, Read spans and placements that decide its
+// membership: linking, unlinking or placing a span between two pages is a
+// change the Refresh path must offer.
+func concordanceRevision(ctx context.Context, tx pgx.Tx, owner, language string, readByYou bool) (string, error) {
 	var revision string
 	err := tx.QueryRow(ctx, `
 		SELECT md5(
@@ -165,7 +314,26 @@ func concordanceRevision(ctx context.Context, tx pgx.Tx, owner, language string)
 		      AND ca.analysis_run_id=d.analysis_run_id AND ca.corpus_id=d.corpus_id
 		    JOIN books b ON b.owner_id=ca.owner_id AND b.id=ca.book_id
 		    WHERE d.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
-		)`, owner, language).Scan(&revision)
+		  || CASE WHEN $3::boolean THEN
+		    '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(k.book_id, k.document_digest) ORDER BY k.book_id, k.document_digest)::text
+		      FROM document_links k
+		      JOIN books b ON b.owner_id=k.owner_id AND b.id=k.book_id
+		      WHERE k.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		    || '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(s.id, s.document_digest, s.device_id, s.started_at, s.duration_seconds)
+		        ORDER BY s.id)::text
+		      FROM read_spans s
+		      JOIN document_links k ON k.owner_id=s.owner_id AND k.document_digest=s.document_digest
+		      JOIN books b ON b.owner_id=k.owner_id AND b.id=k.book_id
+		      WHERE s.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		    || '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(p.read_span_id, p.analysis_run_id, p.corpus_id,
+		          p.unit_id, p.span_start, p.span_end, p.reason) ORDER BY p.read_span_id, p.unit_id)::text
+		      FROM read_span_placements p
+		      JOIN read_spans s ON s.id=p.read_span_id
+		      JOIN document_links k ON k.owner_id=s.owner_id AND k.document_digest=s.document_digest
+		      JOIN books b ON b.owner_id=k.owner_id AND b.id=k.book_id
+		      WHERE s.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		    ELSE '' END
+		)`, owner, language, readByYou).Scan(&revision)
 	return revision, err
 }
 
@@ -249,7 +417,7 @@ func loadConcordancePriority(ctx context.Context, queries *sqlcgen.Queries, owne
 
 // loadConcordanceRows fetches the page's rows. Later pages start one row early
 // so the preceding row can say whether the first Book group is a continuation.
-func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string) ([]sqlcgen.ListVocabularyConcordanceRow, error) {
+func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string, readByYou bool, occurrenceKeys []string) ([]sqlcgen.ListVocabularyConcordanceRow, error) {
 	offset := (int64(page) - 1) * 25
 	if page > 1 {
 		offset--
@@ -257,6 +425,7 @@ func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, l
 	return queries.ListVocabularyConcordance(ctx, sqlcgen.ListVocabularyConcordanceParams{
 		Owner: owner, Language: language, Match: interpretation.match, Term: interpretation.term, Upos: interpretation.upos,
 		PriorityBook: priorityBook, FormOnKey: interpretation.formOnKey, Offset: offset,
+		ReadByYou: readByYou, ReadOccurrences: occurrenceKeys,
 	})
 }
 
@@ -268,6 +437,14 @@ type concordanceRowPage struct {
 	priorityMatched bool
 	hasNext         bool
 	continued       bool
+	// encounters and lookups are the page identities' reading history, read in
+	// the page's snapshot. A lemma lookup's encounters cover every identity the
+	// whole lookup matches, and summaryOrder lists them deterministically;
+	// headwords carries each summary identity's citation form.
+	encounters   map[domain.LookupIdentity]domain.EncounterStats
+	lookups      map[domain.LookupIdentity]int64
+	summaryOrder []domain.LookupIdentity
+	headwords    map[domain.LookupIdentity]string
 }
 
 // trimConcordanceRows turns the one-extra-row fetch into a page: on later pages

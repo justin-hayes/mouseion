@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -17,6 +18,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestConcordanceEncounterLineShowsTheCitationHeadword(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 2, 12, 0, 0, 0, time.UTC)
+	summary := domain.ConcordanceEncounterSummary{
+		Identity: domain.LookupIdentity{
+			Language: "grc", CanonicalLemma: "δεω", UPOS: "VERB", Headword: "δέω",
+		},
+		Count: 2, BookCount: 1, First: now.Add(-48 * time.Hour), Last: now.Add(-2 * time.Hour),
+	}
+	line := concordanceEncounterLine("grc", summary, now)
+	require.Contains(t, line, "δέω · verb")
+	require.NotContains(t, line, "δεω", "the stored canonical key is not the learner-facing term")
+}
 
 func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	t.Parallel()
@@ -33,7 +48,7 @@ func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	otherBook.BookTitle = "Zweiter Titel"
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "Haus", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence, continued, otherBook}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil)
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence, continued, otherBook}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil, time.Now())
 	var rendered bytes.Buffer
 	if err := component.Render(t.Context(), &rendered); err != nil {
 		t.Fatal(err)
@@ -85,9 +100,13 @@ func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	if !strings.Contains(summary, `Results 1–3 on page 1.`) || !strings.Contains(body, `>Word form haus</h2>`) {
 		t.Fatal("results omitted the applied interpretation or result range")
 	}
-	emptySummary := concordanceResultsSummary(domain.ConcordanceResult{Page: 1})
+	emptySummary := concordanceResultsSummary(domain.ConcordanceLookup{}, domain.ConcordanceResult{Page: 1})
 	if emptySummary != `No results on page 1.` {
 		t.Fatalf("empty results summary is not concise and grammatical: %q", emptySummary)
+	}
+	filteredSummary := concordanceResultsSummary(domain.ConcordanceLookup{ReadByYou: true}, domain.ConcordanceResult{Page: 1})
+	if !strings.Contains(filteredSummary, "read by you only") {
+		t.Fatalf("filtered results summary does not name the applied scope: %q", filteredSummary)
 	}
 	for _, forbidden := range []string{`data-concordance-data=`, `<mouseion-concordance`, `concordance-keyboard.js`, `concordance.js`} {
 		if strings.Contains(body, forbidden) {
@@ -122,7 +141,7 @@ func TestConcordanceSummaryAndContextKeepAuthorialSourceLines(t *testing.T) {
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "Geist", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "geist"}, true, false, "", "", browseOrigin{}, nil)
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "geist"}, true, false, "", "", browseOrigin{}, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	body := rendered.String()
@@ -150,7 +169,7 @@ func TestConcordanceContextShowsStageDirectionAttribution(t *testing.T) {
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "schlägt", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "schlägt"}, true, false, "", "", browseOrigin{}, nil)
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "schlägt"}, true, false, "", "", browseOrigin{}, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	require.Contains(t, rendered.String(), `<p class="concordance-attribution">Stage direction</p>`)
@@ -165,7 +184,7 @@ func TestConcordanceNoBreakProseKeepsTheShippedLayout(t *testing.T) {
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "Haus", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil)
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	body := rendered.String()
@@ -183,7 +202,7 @@ func TestConcordanceContinuedBookKeepsItsPageLocalCount(t *testing.T) {
 		Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 2, Continued: true, Match: domain.ConcordanceMatchForm, Term: "haus",
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
-		domain.ConcordanceLookup{Term: "Haus", Page: 2}, result, true, false, "", "", browseOrigin{}, nil)
+		domain.ConcordanceLookup{Term: "Haus", Page: 2}, result, true, false, "", "", browseOrigin{}, nil, time.Now())
 	var rendered bytes.Buffer
 	if err := component.Render(t.Context(), &rendered); err != nil {
 		t.Fatal(err)
@@ -204,7 +223,7 @@ func TestConcordanceReturnFocusIsServerRendered(t *testing.T) {
 	lookup := domain.ConcordanceLookup{Term: "Haus", Page: 1}
 	result := domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}
 	render := func(target string, result domain.ConcordanceResult) string {
-		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", target, browseOrigin{}, nil)
+		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", target, browseOrigin{}, nil, time.Now())
 		var rendered bytes.Buffer
 		if err := component.Render(t.Context(), &rendered); err != nil {
 			t.Fatal(err)
@@ -617,7 +636,7 @@ func TestConcordanceWithholdsStudyForSpeakerLabelSentences(t *testing.T) {
 
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "fällt", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{labeled, otherWord, direction}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "fällt"}, true, false, "", "", browseOrigin{}, nil)
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{labeled, otherWord, direction}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "fällt"}, true, false, "", "", browseOrigin{}, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	body := rendered.String()
@@ -704,4 +723,87 @@ func TestSentenceStudyNativeTagSitsQuietlyBesideUPOS(t *testing.T) {
 		require.Empty(t, sentenceStudyNativeTag("", "NN"))
 		require.Empty(t, sentenceStudyNativeTag("stts", ""))
 	})
+}
+
+func TestConcordanceReadByYouFilterIsParsedAndCarriedByItsLinks(t *testing.T) {
+	t.Parallel()
+	parse := func(rawQuery string) concordanceRequest {
+		return parseConcordanceRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/corpus/concordance?"+rawQuery, nil))
+	}
+
+	filtered := parse("term=Haus&read=you")
+	require.True(t, filtered.lookup.ReadByYou)
+	if status, _, rejected := concordanceRequestRejection(filtered, filtered.lookup, "de"); rejected {
+		t.Fatalf("a filter request was rejected with %d", status)
+	}
+	blank := parse("term=Haus")
+	require.False(t, blank.lookup.ReadByYou)
+
+	unknown := parse("term=Haus&read=maybe")
+	status, message, rejected := concordanceRequestRejection(unknown, unknown.lookup, "de")
+	if !rejected || status != http.StatusBadRequest {
+		t.Fatalf("an unknown filter value was accepted (status %d, rejected %t)", status, rejected)
+	}
+	require.Equal(t, concordanceNoticeState, message)
+
+	for _, malformed := range []string{"term=Haus&read=", "term=Haus&read=%20you", "term=Haus&read=you%20"} {
+		request := parse(malformed)
+		status, _, rejected := concordanceRequestRejection(request, request.lookup, "de")
+		require.True(t, rejected, malformed)
+		require.Equal(t, http.StatusBadRequest, status, malformed)
+		require.False(t, request.lookup.ReadByYou, malformed)
+	}
+
+	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 2, ReadByYou: true}
+	page := vocabularyConcordancePageURL(2, lookup)
+	for _, want := range []string{"read=you", "page=2", "term=Haus"} {
+		require.Contains(t, page, want)
+	}
+	restart := vocabularyConcordanceRestartURL(lookup)
+	require.Contains(t, restart, "read=you", "Retry and Refresh keep the filter")
+	require.NotContains(t, restart, "page=2", "a restart starts at page 1")
+
+	returned := page + "&focus=occurrence-book-1-2-3#occurrence-book-1-2-3"
+	require.Equal(t, returned, safeConcordanceReturnURL(returned, "de"), "a Study return keeps the filter")
+	for _, bad := range []string{
+		"/de/corpus/concordance?term=Haus&page=1&read=maybe&focus=x#x",
+		"/de/corpus/concordance?term=Haus&page=1&as=construction&read=you&priority=b&from_run=00000000-0000-0000-0000-000000000001&from_sentence=0&from_anchor=0&focus=x#x",
+	} {
+		require.Equal(t, "/de/corpus/concordance", safeConcordanceReturnURL(bad, "de"), bad)
+	}
+}
+
+func TestConcordanceReadByYouEmptyStateSaysNoSentencesYouReadMatch(t *testing.T) {
+	t.Parallel()
+	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: true}
+	result := domain.ConcordanceResult{Page: 1, Match: domain.ConcordanceMatchLemma, Term: "haus"}
+	render := func(lookup domain.ConcordanceLookup) string {
+		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", "", browseOrigin{}, nil, time.Now())
+		var rendered bytes.Buffer
+		if err := component.Render(t.Context(), &rendered); err != nil {
+			t.Fatal(err)
+		}
+		return rendered.String()
+	}
+
+	filtered := render(lookup)
+	require.Contains(t, filtered, "No sentences you've read match this lemma in your de Books.")
+	require.Contains(t, filtered, "not a lookup failure")
+	require.NotContains(t, filtered, "No analyzed occurrences of this")
+	require.Contains(t, filtered, `name="read" value="you" checked`, "the applied filter is checked")
+	require.NotContains(t, filtered, `role="alert"`)
+
+	unfiltered := render(domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1})
+	require.Contains(t, unfiltered, "No analyzed occurrences of this lemma")
+	require.NotContains(t, unfiltered, "No sentences you've read match")
+	require.NotContains(t, unfiltered, `value="you" checked`)
+}
+
+func TestConcordanceRetryFormKeepsTheReadByYouFilter(t *testing.T) {
+	t.Parallel()
+	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: true}
+	component := VocabularyConcordanceErrorPageView(domain.User{}, "", "de", lookup, false, browseOrigin{})
+	var rendered bytes.Buffer
+	require.NoError(t, component.Render(t.Context(), &rendered))
+	require.Contains(t, rendered.String(), `<input type="hidden" name="read" value="you">`)
 }

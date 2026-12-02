@@ -25,6 +25,10 @@ const (
 	concordanceNoticePage    = "That results page is not valid. Start again from page 1."
 )
 
+// concordanceReadFilterValue is the applied value of the Read by you filter's
+// query key. Any other value is a bad link, as with the other query keys.
+const concordanceReadFilterValue = "you"
+
 func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) {
 	u := user(r)
 	queryCtx, cancel := context.WithTimeout(r.Context(), h.interactiveReadTimeout())
@@ -48,7 +52,7 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	}
 	discards := h.corpusDiscards(queryCtx, u.ID, language)
 	invite := func(status int, message string) {
-		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards))
+		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards, h.now()))
 	}
 	if status, message, rejected := concordanceRequestRejection(request, lookup, language); rejected {
 		if lookup.Match == domain.ConcordanceMatchConstruction {
@@ -88,7 +92,7 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	h.markUnsearchedBookUpdates(queryCtx, u.ID, &result)
 	// A parallels page is anchored to its origin Book, not to the reading.
 	readingChanged := lookup.Match != domain.ConcordanceMatchConstruction && lookup.Priority != currentPriority
-	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards))
+	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards, h.now()))
 }
 
 // corpusDiscards reads the language's Discarded items for the Corpus page. A
@@ -137,6 +141,9 @@ func concordanceRequestRejection(request concordanceRequest, lookup domain.Conco
 	switch {
 	case !request.pageValid:
 		return http.StatusBadRequest, concordanceNoticePage, true
+	case request.readInvalid,
+		lookup.Match == domain.ConcordanceMatchConstruction && lookup.ReadByYou:
+		return http.StatusBadRequest, concordanceNoticeState, true
 	case lookup.Match == domain.ConcordanceMatchConstruction:
 		if constructionRequestInvalid(lookup, language) {
 			return http.StatusBadRequest, concordanceNoticeState, true
@@ -222,22 +229,30 @@ type concordanceRequest struct {
 	focusTarget string
 	origin      browseOrigin
 	pageValid   bool
+	// readInvalid marks a Read by you value this build does not know; it is a
+	// bad link rather than a silently different lookup.
+	readInvalid bool
 }
 
 // parseConcordanceRequest reads the query into a lookup, keeping an explicitly
 // requested page only when it is a positive integer.
 func parseConcordanceRequest(r *http.Request) concordanceRequest {
 	query := r.URL.Query()
+	// Only the literal "you" is a valid Read by you value: an empty but present
+	// key and a padded value are malformed links, so they are not trimmed.
+	read, readPresent := query.Get("read"), query.Has("read")
 	request := concordanceRequest{
 		lookup: domain.ConcordanceLookup{
 			Term: strings.TrimSpace(query.Get("term")), Match: strings.TrimSpace(query.Get("as")),
 			UPOS: strings.TrimSpace(query.Get("upos")), Page: 1,
-			Revision: strings.TrimSpace(query.Get("rev")),
-			Priority: strings.TrimSpace(query.Get("priority")),
+			Revision:  strings.TrimSpace(query.Get("rev")),
+			Priority:  strings.TrimSpace(query.Get("priority")),
+			ReadByYou: read == concordanceReadFilterValue,
 		},
 		focusTarget: strings.TrimSpace(query.Get("focus")),
 		origin:      parseBrowseOrigin(query),
 		pageValid:   true,
+		readInvalid: readPresent && read != concordanceReadFilterValue,
 	}
 	if request.lookup.Match == domain.ConcordanceMatchConstruction {
 		request.lookup.Subtype = strings.TrimSpace(query.Get("subtype"))
@@ -458,6 +473,12 @@ func safeConcordanceReturnKeys(values url.Values) bool {
 	for key := range values {
 		switch key {
 		case "term", "as", "upos", "priority", "rev", "page", "focus":
+		case "read":
+			// A construction lookup has no reading history to filter.
+			if values.Get("read") != concordanceReadFilterValue ||
+				values.Get("as") == domain.ConcordanceMatchConstruction {
+				return false
+			}
 		case "subtype", "from_run", "from_sentence", "from_anchor", "lemma", "from_lemma":
 			if values.Get("as") != domain.ConcordanceMatchConstruction {
 				return false
@@ -495,6 +516,9 @@ func vocabularyConcordancePageURL(page int, lookup domain.ConcordanceLookup) str
 	}
 	if lookup.Revision != "" {
 		values.Set("rev", lookup.Revision)
+	}
+	if lookup.ReadByYou {
+		values.Set("read", concordanceReadFilterValue)
 	}
 	if lookup.Match == domain.ConcordanceMatchConstruction {
 		if lookup.Subtype != "" {

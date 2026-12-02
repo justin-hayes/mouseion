@@ -307,6 +307,16 @@ matched AS MATERIALIZED (
    WHERE NOT COALESCE(d.excluded, false)
      AND (sqlc.arg('match')::text <> 'lemma'
        OR COALESCE(d.canonical_lemma, c.canonical_lemma) = sqlc.arg('term')::text)
+     -- Read by you (spec #3101) narrows the matched set before paging, so the
+     -- page, the next-page probe and the priority state all read the same
+     -- filtered set. It keeps only occurrences with at least one Encounter.
+     -- The Go reader works those out with the same effective-identity path as
+     -- the rest of the word list (ADR 0087 keeps that rule out of SQL) and
+     -- passes their exact occurrence keys; membership is the whole filter.
+     AND (NOT sqlc.arg('read_by_you')::boolean OR (
+       c.book_id::text || chr(31) || c.unit_id || chr(31) || c.start_offset::text
+         || chr(31) || c.end_offset::text
+     ) = ANY(sqlc.arg('read_occurrences')::text[]))
 ),
 ranked AS MATERIALIZED (
   SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
@@ -355,6 +365,7 @@ SELECT t.surface,
        s.start_offset::bigint AS sentence_unit_start_offset,
        s.end_offset::bigint AS sentence_unit_end_offset,
        t.raw_lemma,
+       t.lexical_discriminator::text AS lexical_discriminator,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(r.decision_lemma, t.canonical_lemma)::text AS effective_lemma,
        (r.decision_lemma IS NOT NULL AND NOT COALESCE(r.decision_excluded, false))::boolean AS corrected,

@@ -190,12 +190,15 @@ SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, count(*)::bigin
  GROUP BY p.owner_id, p.book_id
  ORDER BY p.owner_id, p.book_id;
 
--- name: ListBookResolvedLookupOccurrences :many
--- The occurrence each of the Book's Lookups resolved to against the Book's
--- current analysis, with the analyzer's facts and any learner decision on it, so
--- the caller counts the Lookups by effective vocabulary identity. A Lookup with
--- no resolution, an unresolved one or a stale one is not listed.
-SELECT COALESCE(r.unit_id, '')::text AS unit_id,
+-- name: ListResolvedLookupOccurrences :many
+-- The occurrence each of the learner's Lookups in one study language resolved
+-- to against its Book's current analysis, with the analyzer's facts and any
+-- learner decision on it, so the caller counts the Lookups by effective
+-- vocabulary identity. A non-empty books keeps only those Books; an empty one
+-- lists every Book. A Lookup with no resolution, an unresolved one or a stale
+-- one is not listed.
+SELECT k.book_id::text AS book_id,
+       COALESCE(r.unit_id, '')::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
        t.language::text AS language,
@@ -229,7 +232,8 @@ SELECT COALESCE(r.unit_id, '')::text AS unit_id,
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
  WHERE l.owner_id = sqlc.arg('owner')::uuid
-   AND k.book_id = sqlc.arg('book')::uuid;
+   AND t.language = sqlc.arg('language')::text
+   AND (COALESCE(cardinality(sqlc.arg('books')::uuid[]), 0) = 0 OR k.book_id = ANY(sqlc.arg('books')::uuid[]));
 
 -- name: CountBookLookupsToResolve :one
 -- How many of one Book's Lookups are pending (the lookups_to_resolve view), and
