@@ -234,7 +234,11 @@ unrelated, and a figure from one never describes the other.
 
 `.github/workflows/sonarqube.yml` analyses the repository in SonarQube Cloud
 (organisation `justin-hayes`, project `justin-hayes_mouseion`) on every push to
-`main` and on every pull request. It runs on a GitHub-hosted runner, which
+`main` and on every pull request that is ready for review. Draft pull requests
+are skipped, because a pull-request analysis compares the head with `main` and
+only the commit about to merge decides the gate; marking a draft ready for
+review runs the analysis, and later pushes run it again. `make coverage-new`
+previews the coverage condition locally while a pull request is a draft. It runs on a GitHub-hosted runner, which
 provides Docker for the integration tests' Testcontainers PostgreSQL. It runs the
 filter behavior test, sets up the Python environment the same way `ci.yml` does,
 runs `make coverage` (Python, Go unit, and Go integration), and then runs the
