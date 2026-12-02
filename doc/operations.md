@@ -466,7 +466,7 @@ These commands run against `MOUSEION_DATABASE_URL`.
     recorded source format from the retired registration; the conversion reads
     that empty value as the OGA CoNLL-U dialect the old path required.
 
-  In every case the Book, its Reading-unit association, disposition, learner
+  In every case the Book, its Reading-unit association, reading evidence, learner
   decisions, vocabulary, completions, current-reading snapshots and prepared
   decks are kept. A source that cannot be reproduced (for example malformed
   bytes or a pin mismatch) stays whole-file, is reported as skipped in the

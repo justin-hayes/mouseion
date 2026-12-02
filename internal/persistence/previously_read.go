@@ -12,9 +12,9 @@ import (
 )
 
 // MarkBookPreviouslyRead records a To Read Book as read outside Mouseion in
-// one transaction. It refuses the Current reading and any Book that is not To
-// Read, because marking a started or finished Book would rewrite a reading the
-// learner already recorded.
+// one transaction. It refuses any Book that is not To Read, because marking a
+// started or finished Book would rewrite a reading the learner already
+// recorded.
 func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookID string) (err error) {
 	if owner == "" || bookID == "" {
 		return errors.New("persistence: previously read identity is incomplete")
@@ -43,14 +43,12 @@ func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookI
 
 // previouslyReadDecisionTx refuses a Book that is not To Read. Only a To Read
 // Book qualifies; a Started, On hold or Read Book would have its reading
-// rewritten.
+// rewritten. A To Read Book is never the Current reading, which is a Started
+// Book.
 func previouslyReadDecisionTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) error {
 	projection, err := loadReadingProjection(ctx, q, owner)
 	if err != nil {
 		return err
-	}
-	if readingCurrentBookIDs(projection)[bookID] {
-		return domain.ErrBookIsCurrentReading
 	}
 	if readingBucket(projection, bookID) != domain.ReadingBucketToRead {
 		return domain.ErrPreviouslyReadIneligible
@@ -58,18 +56,11 @@ func previouslyReadDecisionTx(ctx context.Context, q *sqlcgen.Queries, owner, bo
 	return nil
 }
 
-// restoreReadBookMembershipTx locks an existing Book, refuses the Current
-// reading and reactivates membership. It reports whether membership changed.
+// restoreReadBookMembershipTx locks an existing Book and reactivates
+// membership. It reports whether membership changed.
 func restoreReadBookMembershipTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
 	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
 		return false, err
-	}
-	projection, err := loadReadingProjection(ctx, q, owner)
-	if err != nil {
-		return false, err
-	}
-	if readingCurrentBookIDs(projection)[bookID] {
-		return false, domain.ErrBookIsCurrentReading
 	}
 	changed, err := membershipChanged(ctx, q, owner, bookID)
 	if err != nil {
@@ -94,8 +85,8 @@ func membershipChanged(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 }
 
 // insertPreviouslyReadTx records one Previously read assertion for an active,
-// chosen-language Book without history. A Book that already has history, or is
-// the Current reading, keeps it: the assertion is idempotent.
+// chosen-language Book without history. A Book that already has history keeps
+// it: the assertion is idempotent.
 func insertPreviouslyReadTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
 	_, err := q.InsertPreviouslyReadImport(ctx, sqlcgen.InsertPreviouslyReadImportParams{
 		Owner: owner, Book: bookID, CompletedAt: time.Now().UTC(),

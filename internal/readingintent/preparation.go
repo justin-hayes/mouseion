@@ -26,7 +26,7 @@ type ClassicalPreparation interface {
 
 // Analysis submits the analysis job an EPUB Book needs.
 type Analysis interface {
-	SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
+	SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
 }
 
 // EPUBAcquisition enqueues the durable acquisition job a Book without a current
@@ -133,7 +133,7 @@ func (p epubPreparation) Prepare(ctx context.Context, owner string, book domain.
 		return Submission{Kind: SubmissionQueued, Route: RouteEPUB, JobNumber: handle.JobID, Acquisition: true, Book: book}
 	}
 
-	handle, err := p.analysis.SubmitToReadBookAnalysis(ctx, owner, book.Book.ID, book.Acquired.Source.ID)
+	handle, err := p.analysis.SubmitReadingBookAnalysis(ctx, owner, book.Book.ID, book.Acquired.Source.ID)
 	if err != nil {
 		logAnalysisFailure(owner, book.Book.ID, "analysis submission", err)
 		if errors.Is(err, domain.ErrExtractedUnitsUnavailable) || errors.Is(err, analysis.ErrEPUBRequired) {

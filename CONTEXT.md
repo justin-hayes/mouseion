@@ -709,8 +709,9 @@ _Avoid_: generated cover, placeholder cover, cover (when no catalog supplied one
 **Book disposition** (retired):
 Retired by ADR 0153. A Book's Reading placement is its **Book workflow
 bucket**, worked out by the reading state projection from its Reading events;
-no stored disposition is read or written. Adding a Book or restoring it still
-starts it with no Reading event, so it is To Read.
+no stored disposition is read or written. A newly added Book starts To Read;
+restoring a removed Book keeps its events, so its bucket is worked out from
+them.
 _Avoid_: book status, reading state, workflow state.
 
 **Hidden (Book visibility)** (retired):

@@ -63,3 +63,9 @@ now rather than on a choice the learner made about the words.
   Current-reading coverage read, and the Current-reading tie-breaks in Study.
 - A migration adds the Boost tables and no data change. It is forward-only in
   production.
+
+## Amendment (2026-12-02)
+
+[ADR 0153](0153-book-reading-state-is-a-projection.md) retires decision 7's rule
+that the Current reading cannot be removed. Remove applies to it too; the next
+most recently read Started Book becomes the language's Current reading, if any.

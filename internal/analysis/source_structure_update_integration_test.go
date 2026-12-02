@@ -343,7 +343,7 @@ func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T
 	h := structureAdoptionHarness{store: update.store, pool: update.store.Pool(), service: update.service, owner: domain.User{ID: update.owner}}
 	data := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
 	source, book := h.putV1BookSource(t, ctx, "no-carry-faust", data, data)
-	first, err := h.service.SubmitToReadBookAnalysis(ctx, h.owner.ID, book.ID, source.ID)
+	first, err := h.service.SubmitReadingBookAnalysis(ctx, h.owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner.ID, first.ID)
 	require.NoError(t, err)

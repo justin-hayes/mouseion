@@ -69,7 +69,7 @@ Learner-facing labels use **Language** and the language's own name, never
 - Browse, paging, and search are scoped to the active language. The "All
   languages" pill and per-row language tags are removed; a section heading names
   the language.
-- The shipped Reading cover grid communicates disposition but not per-Book
+- The shipped Reading cover grid communicates the bucket but not per-Book
   evidence or current-reading state. Book evidence is on the Book detail page
   and in each entry's status line. The retired Language view panel does not render.
 - A Book without a chosen language is not listed in Reading, but one with
@@ -112,8 +112,8 @@ Learner-facing labels use **Language** and the language's own name, never
   stay owner/language validated and grant no authorization.
 - A catalog correction that makes a Current reading's Book language incompatible
   ends that reading with an explanation: no completion is recorded and history is
-  preserved; a fresh Read next in the corrected language is required.
-  Missing or stale analysis alone never ends a commitment.
+  preserved; the old language promotes another qualifying Started Book when it
+  has one. Missing or stale analysis alone never ends a commitment.
 - Native cached Back may show stale content without a request; safety is enforced
   on every subsequent request. No polling or Back interception is required.
 

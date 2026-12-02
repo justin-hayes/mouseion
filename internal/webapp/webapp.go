@@ -186,7 +186,7 @@ type BookAnalysisExportStore interface {
 
 type csrfFailureContextKey struct{}
 type Analysis interface {
-	SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
+	SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
 	Get(context.Context, string, int64) (analysis.Status, error)
 	Reconcile(context.Context, string, int64) (analysis.Status, error)
 	Retry(context.Context, string, int64) (analysis.Handle, error)

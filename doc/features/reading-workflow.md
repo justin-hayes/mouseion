@@ -7,9 +7,9 @@ The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary a
 ## Goal
 
 Support an explicit, reversible path from catalog discovery to reading without
-turning a set of intended books into an ordered plan. Reading records each
-Book's workflow disposition, pins the Current reading (at most one per study
-language) and shows the others in neutral title order.
+turning a set of intended books into an ordered plan. Reading derives each
+Book's bucket from its reading events and pins the Current reading (at most one
+per study language), showing the others in neutral title order.
 
 ## Shipped workflow
 
@@ -21,7 +21,8 @@ language) and shows the others in neutral title order.
    Book as **To Read** and prepares it. Preparation follows Reading membership,
    not the bucket: adding or restoring a Book prepares it, the Catalog's **I've
    read this** prepares the Book it records as Read, and the switchover tries
-   every Book in Reading without a current analysis once. A Book that was added
+   every Book in Reading without a current analysis (running it again only
+   queues Books that still lack one). A Book that was added
    from a retired catalog entry and never pushed has no file to prepare from:
    preparing it makes no network request and asks the learner to push it from
    Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
@@ -82,7 +83,12 @@ language) and shows the others in neutral title order.
    Read history is append-only.
 
 The projection decides Reading state from the stored Device facts. Read next,
-End, Finish and Read again are retired.
+End, Finish and Read again are retired. Migration
+`000123_drop_book_dispositions_and_primary_goals` drops the two retired tables;
+their rows are intentionally discarded (spec #3119), because nothing reads or
+writes them and the projection no longer needs them. Recovery is only from a
+database backup taken before the migration; the down script recreates the
+tables empty.
 
 The current product and architecture decisions are [ADR
 0153](../adr/0153-book-reading-state-is-a-projection.md), which amends
@@ -145,7 +151,7 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   Book detail shows a device position as the percentage, "from <Device>, <age>"
   with the age in a `<time>` element. A device report's fraction is KOReader's
   percentage rounded to six decimals, and it keeps KOReader's progress string.
-  Nothing here changes disposition, the Current reading or Reading history.
+  Nothing here changes a Book's bucket, the Current reading or Reading history.
 - **Statistics position.** The Page visits the KOReader plugin sends (see
   [`devices.md`](devices.md)) also place the learner. For each Reading day a
   batch touches, a Document digest linked to the Book gets one Position report
@@ -219,13 +225,13 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   day's statistics report, which never has one. Anchoring twice changes
   nothing, and an existing anchor is not rewritten: its precision improves
   only when its report is anchored again (a new analysis, or a new report). The
-  quote changes no Study state, disposition, Current reading
+  quote changes no Study state, bucket, Current reading
   or Reading history, and the Current reading never shows it.
 - **Books without text.** A Book with no text at all, as a Previously read
   Book added by its title alone, has nothing to find a chapter in. Book detail
   shows the Book's ordinary analysis status instead of a special hint under the
   position, so nothing tells the learner to move the Book to To Read. The
-  missing chapter changes no disposition, Current reading, Reading history or
+  missing chapter changes no bucket, Current reading, Reading history or
   Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
@@ -249,7 +255,7 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   the age in a `<time>` element ("35% · from Palma, 2 hours ago"), and
   "statistics" before the age for one the Page visits of a Reading day gave.
 - **A signal only.** A Position report never finishes, starts or ends a
-  reading and never changes a disposition or the Current reading, and 100% does
+  reading and never changes a bucket or the Current reading, and 100% does
   not finish a Book. Remove leaves the reports unchanged; reports belong to the
   Book, so they return if it is added back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
@@ -266,7 +272,7 @@ the word the dictionary was asked for, the selected text and 15 words of
 context either side. KOReader's word is not a lemma, so Mouseion ties each
 Lookup of a linked, analysed Book to the **Annotation occurrence** the learner
 selected, and shows that occurrence's effective vocabulary identity. This is
-display only: it never changes Study, Boost, an order or a disposition.
+display only: it never changes Study, Boost, an order or a bucket.
 
 - **The matching rule.** The surface is the selection, or the word when there
   is none. Mouseion looks for the context before, the surface and the context
@@ -336,7 +342,7 @@ A **Highlight** (see [`devices.md`](devices.md)) is a passage the learner marked
 in KOReader, kept with the xpointers that bound it and its text. Mouseion finds
 each Highlight of a linked, analysed Book in the Book's text and records the
 exact span and every sentence it touches (spec #2896). A Highlight is a signal
-only: it never changes Study, Boost, an order or a disposition. It only lets
+only: it never changes Study, Boost, an order or a bucket. It only lets
 later features ask whether a sentence is highlighted.
 
 - **The unit.** `DocFragment[N]` in `pos0` and `pos1` names the Nth spine item,
@@ -405,10 +411,10 @@ later features ask whether a sentence is highlighted.
 
 ## Acceptance coverage
 
-Playwright browser smoke covers the catalog-to-My-Books path, disposition
+Playwright browser smoke covers the catalog-to-My-Books path, bucket
 controls, Read history, the Book detail
 page, language-change recovery, recovery states, keyboard/focus semantics, and
-compact/desktop layouts. PostgreSQL integration tests cover disposition and
+compact/desktop layouts. PostgreSQL integration tests cover bucket and
 completion/history provenance. See
 [`../design/screen-inventory.md`](../design/screen-inventory.md) for current
 screen responsibilities and [`../../e2e/README.md`](../../e2e/README.md) for

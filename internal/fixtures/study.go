@@ -51,7 +51,7 @@ func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyC
 			tallies[identity] = entry
 		}
 		entry.PersonalOccurrences++
-		entry.ToReadOccurrences++
+		entry.ReadingOccurrences++
 	}
 }
 

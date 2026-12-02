@@ -174,7 +174,7 @@ Shared buttons use the default primary treatment, `.button--outline` or
 actions. Controls use the 14px interface size at a medium (550) weight and a
 6px radius, so Book identity rather than chrome carries a page's emphasis. A
 quiet action is borderless annotation-blue text that keeps a 44px target; use
-it for in-place secondary moves such as **Switch current reading**. Native disabled state remains authoritative and is visually distinct;
+it for in-place secondary moves such as **Open Book**. Native disabled state remains authoritative and is visually distinct;
 busy controls expose `aria-busy` and retain visible status text. Invalid inputs
 use the danger boundary, while read-only fields use the quiet surface without
 losing their meaningful control boundary.
@@ -408,7 +408,7 @@ overflow.
   Vocabulary, and Catalog. The shared top bar owns these destinations, the
   active study-language switcher, and the account disclosure. Catalog owns
   the built-in, read-only Classical catalog at `/catalogs`. My Books is the sole bibliographic Book browse surface for synced
-  metadata, and its items own per-book disposition and acquisition intent.
+  metadata, and its items own per-Book reading state and acquisition intent.
   Reading owns the current Book or the between-Books candidate chooser.
 - The Classical catalog is a section of the Catalog, one ordinary card per
   Reading unit ordered by title then author like every other source, and the

@@ -97,7 +97,7 @@ sequenceDiagram
     participant R as Analysis worker
     participant N as NLP service
 
-    L->>W: Push from Calibre, Move to To Read, or Retry
+    L->>W: Push from Calibre or Retry
     W->>DB: Insert EPUB acquisition job
     W-->>L: "Preparing the text for reading."
 

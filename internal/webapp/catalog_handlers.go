@@ -42,10 +42,6 @@ func catalogReturnTarget(r *http.Request) string {
 	return "/catalogs?" + url.Values{"language": {canonicalization.NormalizeLanguage(language)}}.Encode()
 }
 
-// catalogueReadCurrentReadingRefusal is the recovery sentence for a direct
-// assertion on the Book the learner is currently reading.
-const catalogueReadCurrentReadingRefusal = "End this Book's current reading before marking it previously read."
-
 // catalogueReadMessage states the history change and names the Book.
 func catalogueReadMessage(read domain.CatalogueReadResult) string {
 	title := strings.TrimSpace(read.Book.Title)
@@ -241,10 +237,6 @@ func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http
 		target = catalogReturnTarget(r)
 	}
 	read, err := h.services.Store.CatalogueRead.MarkClassicalReadingUnitPreviouslyRead(r.Context(), user(r).ID, key)
-	if errors.Is(err, domain.ErrBookIsCurrentReading) {
-		redirect(w, r, withQuery(target, url.Values{"error": {catalogueReadCurrentReadingRefusal}}))
-		return
-	}
 	if errors.Is(err, classical.ErrLegacyRows) {
 		log.Printf("mouseion: classical catalog previously read refused code=%s", classical.LegacyRowsCode)
 		redirect(w, r, withQuery(target, url.Values{"error": {classical.LegacyRowsReason}}))

@@ -204,12 +204,6 @@ func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[
 	s.applyFixtureBookCompletions(book)
 }
 
-// fixtureBookIsCurrentReading reports whether the Book is its language's
-// Current reading under the reading state projection. Callers hold s.mu.
-func (s *Store) fixtureBookIsCurrentReading(owner, bookID string) bool {
-	return readingCurrentBookIDs(s.fixtureReadingProjectionLocked(owner))[bookID]
-}
-
 // fixtureReadingProjectionLocked gathers the fixture's stored reading facts and
 // projects them (ADR 0153), as the PostgreSQL loader does. Callers hold s.mu.
 func (s *Store) fixtureReadingProjectionLocked(owner string) domain.ReadingProjection {
@@ -230,7 +224,7 @@ func (s *Store) fixtureReadingProjectionLocked(owner string) domain.ReadingProje
 	}
 	s.appendFixtureReadingCompletions(index, facts.Books)
 	s.appendFixtureReadingStatusReports(index, facts.Books)
-	s.appendFixtureReadingVisits(index, facts.Books)
+	s.appendFixtureReadingSpans(index, facts.Books)
 	return domain.ProjectReadingState(facts)
 }
 
@@ -264,7 +258,8 @@ func (s *Store) appendFixtureReadingStatusReports(index map[string]int, books []
 	}
 }
 
-func (s *Store) appendFixtureReadingVisits(index map[string]int, books []domain.BookReadingFacts) {
+func (s *Store) appendFixtureReadingSpans(index map[string]int, books []domain.BookReadingFacts) {
+	visits := make([][]domain.PageVisit, len(books))
 	for _, stored := range s.pageVisits {
 		bookID, linked := s.linkedBookLocked(stored.owner, stored.visit.Digest)
 		if !linked {
@@ -274,9 +269,12 @@ func (s *Store) appendFixtureReadingVisits(index map[string]int, books []domain.
 		if !ok {
 			continue
 		}
-		books[i].Visits = append(books[i].Visits, domain.PageVisit{
+		visits[i] = append(visits[i], domain.PageVisit{
 			Start: stored.visit.Start, Duration: stored.visit.Duration,
 		})
+	}
+	for i := range books {
+		books[i].Spans = domain.SummarizeReadingDays(visits[i])
 	}
 }
 

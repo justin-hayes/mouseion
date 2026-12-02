@@ -165,10 +165,6 @@ func (h *Handler) markBookPreviouslyRead(w http.ResponseWriter, r *http.Request)
 			http.NotFound(w, r)
 			return
 		}
-		if errors.Is(err, domain.ErrBookIsCurrentReading) {
-			redirectMyBooksBrowse(w, r, readingPath(language)+"?error="+url.QueryEscape(catalogueReadCurrentReadingRefusal))
-			return
-		}
 		if errors.Is(err, domain.ErrPreviouslyReadIneligible) {
 			redirectMyBooksBrowse(w, r, readingPath(language)+"?error="+url.QueryEscape(previouslyReadIneligibleRefusal))
 			return
@@ -287,7 +283,7 @@ func (unavailableEPUBAcquisition) SubmitEPUBAcquisition(context.Context, string,
 // unavailableAnalysis stands in for a deployment with no analysis seam.
 type unavailableAnalysis struct{}
 
-func (unavailableAnalysis) SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
+func (unavailableAnalysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
 	return analysis.Handle{}, errReadingIntentAnalysisUnavailable
 }
 

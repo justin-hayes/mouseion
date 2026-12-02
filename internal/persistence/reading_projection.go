@@ -40,7 +40,7 @@ func loadReadingProjection(ctx context.Context, q *sqlcgen.Queries, owner string
 	if err := appendReadingStatusReports(ctx, q, owner, index, facts.Books); err != nil {
 		return domain.ReadingProjection{}, err
 	}
-	if err := appendReadingVisits(ctx, q, owner, index, facts.Books); err != nil {
+	if err := appendReadingSpans(ctx, q, owner, index, facts.Books); err != nil {
 		return domain.ReadingProjection{}, err
 	}
 	return domain.ProjectReadingState(facts), nil
@@ -90,19 +90,23 @@ func appendReadingStatusReports(ctx context.Context, q *sqlcgen.Queries, owner s
 	return nil
 }
 
-func appendReadingVisits(ctx context.Context, q *sqlcgen.Queries, owner string, index map[string]int, books []domain.BookReadingFacts) error {
-	visits, err := q.ListReadingProjectionVisits(ctx, owner)
+func appendReadingSpans(ctx context.Context, q *sqlcgen.Queries, owner string, index map[string]int, books []domain.BookReadingFacts) error {
+	spans, err := q.ListReadingProjectionDaySpans(ctx, sqlcgen.ListReadingProjectionDaySpansParams{
+		Zone: domain.StudyTimeZone, StartHour: domain.StudyDayStartHour, Owner: owner,
+	})
 	if err != nil {
-		return fmt.Errorf("load Page visits: %w", err)
+		return fmt.Errorf("load Reading day spans: %w", err)
 	}
-	for _, visit := range visits {
-		i, ok := index[visit.BookID]
+	for _, span := range spans {
+		i, ok := index[span.BookID]
 		if !ok {
 			continue
 		}
-		books[i].Visits = append(books[i].Visits, domain.PageVisit{
-			Start:    visit.StartedAt,
-			Duration: visit.DurationSeconds,
+		books[i].Spans = append(books[i].Spans, domain.ReadingDaySpan{
+			Day:       span.Day.Time.Format(time.DateOnly),
+			StartDate: span.StartDate.Time.Format(time.DateOnly),
+			Total:     time.Duration(span.Seconds) * time.Second,
+			LatestEnd: span.LatestEnd,
 		})
 	}
 	return nil

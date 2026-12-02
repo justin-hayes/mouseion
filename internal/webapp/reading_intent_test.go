@@ -22,7 +22,7 @@ func TestReadingIntentModulePrefersTheComposedModule(t *testing.T) {
 
 func TestUnavailableAnalysisReportsItself(t *testing.T) {
 	t.Parallel()
-	_, err := (unavailableAnalysis{}).SubmitToReadBookAnalysis(context.Background(), "owner", "book-1", "source-1")
+	_, err := (unavailableAnalysis{}).SubmitReadingBookAnalysis(context.Background(), "owner", "book-1", "source-1")
 	require.ErrorIs(t, err, errReadingIntentAnalysisUnavailable)
 }
 

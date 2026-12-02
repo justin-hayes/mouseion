@@ -17,7 +17,7 @@ func boostOrderLemmas(ordered []StudyCandidate) []string {
 func boostOrderInput() []StudyCandidate {
 	var candidates []StudyCandidate
 	for lemma, count := range map[string]int64{"a": 50, "b": 40, "c": 30, "d": 20, "e": 10, "f": 5, "g": 1} {
-		candidates = append(candidates, StudyCandidate{StudyItem: studyID(lemma), ToReadOccurrences: count})
+		candidates = append(candidates, StudyCandidate{StudyItem: studyID(lemma), ReadingOccurrences: count})
 	}
 	return candidates
 }

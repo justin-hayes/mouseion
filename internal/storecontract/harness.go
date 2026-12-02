@@ -186,8 +186,8 @@ type BookStateStore interface {
 	RemoveBookFromMyBooks(owner, bookID string) error
 	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
-	// read in one transition. It refuses the Current reading with
-	// domain.ErrBookIsCurrentReading, and a replay or an already read Book
+	// read in one transition. It refuses any other bucket with
+	// domain.ErrPreviouslyReadIneligible, and a replay or an already read Book
 	// changes nothing.
 	MarkBookPreviouslyRead(owner, bookID string) error
 	// ResolveOrCreateBookForAcquisition is EPUB ingest's Book resolution. It

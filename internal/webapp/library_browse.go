@@ -366,23 +366,8 @@ func myBooksCompletionDateLabel(completedAt *time.Time) string {
 	return completedAt.Local().Format("2 Jan 2006")
 }
 
-func myBookBucketLabel(bucket domain.MyBookBucket) string {
-	switch bucket {
-	case domain.MyBookBucketStarted:
-		return "Started"
-	case domain.MyBookBucketOnHold:
-		return "On hold"
-	case domain.MyBookBucketToRead:
-		return "To Read"
-	case domain.MyBookBucketRead:
-		return "Read"
-	default:
-		return ""
-	}
-}
-
 func myBookWorkflowLabel(book domain.MyBook) string {
-	return myBookBucketLabel(book.WorkflowBucket())
+	return book.ReadingBucket.Label()
 }
 
 func myBookWorkflowTone(book domain.MyBook) StatusTone {
@@ -439,10 +424,10 @@ type myBooksSection struct {
 // sort; every other section keeps the store's title order.
 func myBooksSections(books []domain.MyBook, mostReadable bool) []myBooksSection {
 	sections := []myBooksSection{
-		{Bucket: domain.MyBookBucketStarted, ID: "reading-started", Label: "Started"},
-		{Bucket: domain.MyBookBucketOnHold, ID: "reading-on-hold", Label: "On hold"},
-		{Bucket: domain.MyBookBucketToRead, ID: "reading-to-read", Label: "To Read"},
-		{Bucket: domain.MyBookBucketRead, ID: "reading-read", Label: "Read"},
+		{Bucket: domain.MyBookBucketStarted, ID: "reading-started", Label: domain.ReadingBucketStarted.Label()},
+		{Bucket: domain.MyBookBucketOnHold, ID: "reading-on-hold", Label: domain.ReadingBucketOnHold.Label()},
+		{Bucket: domain.MyBookBucketToRead, ID: "reading-to-read", Label: domain.ReadingBucketToRead.Label()},
+		{Bucket: domain.MyBookBucketRead, ID: "reading-read", Label: domain.ReadingBucketRead.Label()},
 	}
 	for i := range sections {
 		for _, book := range books {

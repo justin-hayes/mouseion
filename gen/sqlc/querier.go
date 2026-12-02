@@ -797,12 +797,14 @@ type Querier interface {
 	ListReadingProjectionBooks(ctx context.Context, owner string) ([]ListReadingProjectionBooksRow, error)
 	// The Reading completions of the Books in Reading, of every source.
 	ListReadingProjectionCompletions(ctx context.Context, owner string) ([]ListReadingProjectionCompletionsRow, error)
+	// The Reading time of the Books in Reading's linked Document digests, per
+	// Reading day and Berlin calendar start date. Splitting each Reading day at the
+	// calendar midnight keeps the run-start filter exact: the morning part of a
+	// Reading day can fall after the run began while its evening part does not.
+	ListReadingProjectionDaySpans(ctx context.Context, arg ListReadingProjectionDaySpansParams) ([]ListReadingProjectionDaySpansRow, error)
 	// Every Book status report of the Books in Reading's linked Document digests,
 	// from every Device, including first-run backfill reports.
 	ListReadingProjectionStatusReports(ctx context.Context, owner string) ([]ListReadingProjectionStatusReportsRow, error)
-	// The Page visits of the Books in Reading's linked Document digests, which give
-	// each Reading day's Reading time.
-	ListReadingProjectionVisits(ctx context.Context, owner string) ([]ListReadingProjectionVisitsRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The occurrence each of the learner's Lookups in one study language resolved
 	// to against its Book's current analysis, with the analyzer's facts and any
@@ -868,8 +870,8 @@ type Querier interface {
 	// Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in
-	// My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and their
-	// To Read occurrences. The counts are the Browse count
+	// Reading (Read Books included, ADR 0136 §2) in the study language, with their
+	// Personal analyzed-Book occurrences. The counts are the Browse count
 	// projection, which already applies confirmed Lemma corrections and Occurrence
 	// exclusions. A Book whose projection is not ready contributes nothing yet.
 	// Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).

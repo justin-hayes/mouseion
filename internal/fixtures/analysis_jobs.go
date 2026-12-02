@@ -97,7 +97,7 @@ func fixtureJobs() []domain.AnalysisJob {
 // in fixtureCancellableJobID changes state, and only in Store memory.
 type Analysis struct{ Store *Store }
 
-func (Analysis) SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
+func (Analysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
 	return analysis.Handle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, nil
 }
 

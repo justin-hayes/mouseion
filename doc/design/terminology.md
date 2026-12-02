@@ -5,7 +5,7 @@ shipped one-current-analysis contract in
 [ADR 0040](../adr/0040-one-current-analysis-per-book.md) and the
 reading-intent trigger in
 [ADR 0049](../adr/0049-reading-intent-triggers-analysis.md). Current-reading,
-disposition, and history language follows the shipped
+bucket, and history language follows the shipped
 [Reading workflow](../features/reading-workflow.md). Journey and Primary Goal
 terms in older ADRs are historical; they must not become active learner-facing
 navigation or plan labels.
@@ -19,19 +19,19 @@ language without a product reason.
 
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
-| **Reading** | Every Book the learner has chosen, on one page per study language: the Current reading hero at the top, then To Read, then Read. It is a collection, not a task list or readiness ranking. A Book that needs action shows a status line. | My Books, My Library, Dashboard |
-| **To Read** | The persisted disposition expressing that a chosen Book is a possible future reading, ensuring acquisition and analysis when needed. Current reading and Read are derived visible buckets; each Book appears in exactly one bucket. It is in title order unless the learner chooses the optional **most readable** sort by Mature coverage. | Inbox (retired), Reading status, Journey position, Set Aside (retired), Hidden (retired) |
+| **Reading** | Every Book the learner has chosen, on one page per study language: the Current reading hero at the top, then Started, On hold, To Read and Read. It is a collection, not a task list or readiness ranking. A Book that needs action shows a status line. | My Books, My Library, Dashboard |
+| **To Read** | The visible bucket for a chosen Book with no Reading event, ensuring acquisition and analysis when needed. Current reading, Started, On hold and Read are derived visible buckets; each Book appears in exactly one bucket. It is in title order unless the learner chooses the optional **most readable** sort by Mature coverage. | Inbox (retired), Reading status, Journey position, Set Aside (retired), Hidden (retired) |
 | **Reading** (earlier page) | A separate Reading page that held the Current reading was retired by ADR 0136; Reading (formerly My Books) holds what it held, and `/reading?reading={bookID}` opens that Book's detail page. "Current reading" remains the role a Book has. | Reading Journey, learning queue, plan, roadmap |
 | **Current reading** | The one Book currently being read in a study language, when one exists; the Book the learner is focused on, shown as the hero of Reading. It has no effect on Study. Finishing records history and changes no vocabulary. | Primary Goal, current project |
-| **Read next** | The single action on a To Read Book that makes it the Current reading, replacing any other, with no confirmation. It is refused only when the Book is not analysed or has no Book language. | Start, Switch, Choose what to read next, Where next? |
-| **Read / Read again** | Read is the visible bucket for a Book with reading history, not a persisted disposition. Read again returns it to To Read without deleting prior completions. | Read as a disposition; reread replaces history |
+| **Read next** (retired) | Retired by ADR 0153: a Book becomes Started from its Device's Reading Book status and Read from a completion, so no action makes a Book current. | Start, Switch, Choose what to read next, Where next? |
+| **Read / Read again** | Read is the visible bucket for a Book with a completion, not a stored disposition. Read again is retired by ADR 0153; a Device's Reading status starts a Read Book again without deleting prior completions. | Read as a disposition; reread replaces history |
 
-Reading intent is expressed through the To Read disposition. Current reading,
-disposition, and reading history are independent facts; Reading derives one
-visible bucket in precedence order: Currently reading, To Read, then Read when
-history exists. The Current reading is the hero at the top and is also listed under To Read with its own label;
-Books with history appear in Read, while To Read Books stay in To Read. A learner may have no current Book and no To Read
-Books; neither state implies failure or urgency.
+Reading intent is expressed by adding a Book (a Calibre push or Catalog
+**Add**). Reading derives one visible bucket per Book from its latest Reading
+event: To Read, Started, On hold or Read. The Current reading is the Started
+Book with the latest qualifying Reading day in each study language and opens
+Reading as the hero; it is not a separate bucket. A learner may have no current
+Book and no To Read Books; neither state implies failure or urgency.
 
 **Reading Horizon** may remain an internal design metaphor for changing
 possibility. **Campaign**, **milestone**, **destination**, and **Journey
@@ -60,12 +60,12 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Add** | Choose a Catalog entry for Reading. It creates or restores the Book as To Read, then acquires the current EPUB when needed and ensures whole-book analysis once. The control's copy says adding prepares the text for reading; the confirmation names the Book, keeps the Catalog's Language filter, and links to Reading, the same for every source. | Add to library, import, queue |
 | **I've read this** | Record a Catalog entry the learner read outside Mouseion. It creates or restores the Book as Read with a **Previously read** record, downloads nothing and changes no vocabulary. It is offered on every Catalog card and once per Edition of a classical Work on the Work page; a classical Work is one Book, so there is no per-book control. | Mark as read, import as read |
 | **Mark as previously read** | The Reading form of **I've read this**. It appears only on an unstarted To Read Book and moves that Book to Read. | Mark as read, complete book |
-| **Move to To Read** | The reading-intent transition into the To Read disposition. Catalog **Add** is its entry point; **Read again** is its Reading form. It acquires the current EPUB when needed and ensures whole-book analysis once. | Start analysis, import and analyze, add to queue |
+| **Move to To Read** (retired) | Retired by ADR 0153 with the stored disposition. Add (a Calibre push or Catalog **Add**) creates or restores the Book as To Read; Read again is gone. | Start analysis, import and analyze, add to queue |
 | **Catalog connection** (retired, ADR 0147) | A learner-owned OPDS endpoint and credentials. Retired: the app no longer creates, manages, syncs or reads connections, and their data is deleted. Do not use it in new copy. | Global catalog, admin catalog |
 | **Catalog sync** (retired, ADR 0147) | The periodic reconciliation that maintained each OPDS connection's Catalog index. Retired with the connections: no job runs it and `/jobs` no longer lists it. | Import all books, mirror, admin sync |
 | **Catalog entry** | One entry of the built-in Classical catalog. It is browsable and addable but is not a Book until the learner chooses it. (An entry of a retired OPDS connection's Catalog index is retired with it, ADR 0147.) | Imported book, synced Book |
 | **Metadata-only Book** | A Book with active Reading membership and no validated EPUB source snapshot yet, such as a Classical Book awaiting preparation or a retired catalog Book that was never pushed. | Imported book, acquired book, placeholder source |
-| **Lazy content acquisition** | Fetch or import and validate EPUB content only after the learner expresses intent to use a metadata-only Book. Add (Classical) or Read again triggers acquisition and analysis. A never-pushed catalog Book is not fetched: it asks to be pushed from Calibre. | Sync download, automatic analysis |
+| **Lazy content acquisition** | Fetch or import and validate EPUB content only after the learner expresses intent to use a metadata-only Book. A Calibre push or Catalog **Add** triggers acquisition and analysis; restoring a removed Book reuses its work. A never-pushed catalog Book is not fetched: it asks to be pushed from Calibre. | Sync download, automatic analysis |
 | **Book preparation** | The durable work that makes a To Read Book readable. It has two kinds, **Classical preparation** and **EPUB preparation** (acquire, then analyze), and `/jobs` shows every preparation job in one Book preparations table: kind, Book, status, stage, code where one exists, progress where known, and created. An EPUB preparation appears as its acquisition row and its analysis row. | Download job, import, processing |
 | **Queued / Running / Completed / Failed / Cancelled** | The one lifecycle vocabulary every `/jobs` row uses, for Book preparations. | Processing, Syncing on `/jobs`, done |
 | **Book** | The learner-facing bibliographic object, led by title and author and qualified by edition when evidence depends on it. | Source, corpus, artifact when referring to the book |
@@ -75,10 +75,10 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 
 Mouseion's EPUB acquisition path is the Calibre push; OPDS catalog connections
 are retired (ADR 0147). Do not promise direct EPUB upload unless a shipped
-route and feature contract support it. Reading intent — expressed by a push,
-Catalog **Add** (Classical) or **Read again** — acquires and validates content
-when needed as an ensure-once consequence. Historical
-compatibility artifacts may retain **Add to My Books** or **Add to library**.
+route and feature contract support it. Reading intent — expressed by a push or
+Catalog **Add** (Classical) — acquires and validates content when needed as an
+ensure-once consequence. Historical compatibility artifacts may retain **Add to
+My Books** or **Add to library**.
 
 ## Scope and analysis
 
@@ -109,10 +109,10 @@ remain only as compatibility redirects to Reading.
 |---|---|---|
 | **Coverage band** | Classification of a To Read Book's Mature coverage. Each To Read Book shows its band in its own margin; a band provides no recommendation or predicted outcome. | Difficulty, readiness, best next book |
 | **Work position** | A constituent Book's plain bibliographic place, such as "Book 2 of 24", from the reviewed definition rather than the learner's added Books. A whole-work unit has none, and it never becomes a pointer to the next Book. | Next Book, recommended order |
-| **Move to To Read** | Express reading intent from Reading: **Read again** returns a Read Book to To Read. The action also ensures current content and analysis when needed. | Add to Journey, queue, schedule |
-| **Read next** | Make an eligible To Read Book the current Book in one step, with no confirmation and nothing frozen. When another Book is current, it is replaced and stays To Read. | Start reading, Switch current reading, Choose as Primary Goal |
+| **Move to To Read** (retired) | Retired by ADR 0153. A Book is To Read when it has no Reading event; Add restores a removed Book with the events it kept. | Add to Journey, queue, schedule |
+| **Read next** (retired) | Retired by ADR 0153: a Book becomes the Current reading by its Device's qualifying Reading days, never by a Reading action. | Start reading, Switch current reading, Choose as Primary Goal |
 | **Finish** / **End** (retired) | Retired by ADR 0153: the reading state is a projection of Device facts, so a Device's Finished Book status records the Reading completion, and a Book leaves Reading only by Remove. The former Finish action recorded a Reading completion, cleared the current role and To Read, and changed no vocabulary; End cleared the role without a completion. Neither action chooses the next Book. | Mark reading finished, Complete Goal, finish Journey, End current reading |
-| **Read again** | Return a previously read Book to To Read while retaining completion history. | Clear history, erase prior completion |
+| **Read again** (retired) | Retired by ADR 0153. A Device's Reading status starts a Read Book again while later completions keep their history. | Clear history, erase prior completion |
 | **Finished on &lt;Device&gt;** | The latest-completion label on a Read Book whose completion came from that Device's Finished Book status; it names the Device, or says **Finished on a Device** when the name is unavailable. It is a completion, shown with its date, and carries no claim about vocabulary. | Finished in KOReader, synced completion |
 
 Reading's document order is not a learner-authored order or recommendation.
@@ -208,8 +208,8 @@ Use complete, factual labels where space permits:
 - cannot currently assess.
 
 Avoid ambiguous pills such as **Reading**, **Completed**, **Ready**, or **Active**
-without naming the resource or fact. Current reading and a Book's disposition
-are separate facts.
+without naming the resource or fact. Current reading and a Book's bucket are
+separate facts.
 
 Use **error** for a failed request or operation, **warning** for risk or degraded
 quality that does not block all progress, **notice** for neutral contextual

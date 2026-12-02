@@ -203,6 +203,11 @@ func (m MyBook) CanMarkPreviouslyRead() bool {
 		m.Book.LanguageState == LanguageChosen
 }
 
+// ErrInvalidBrowseFilter refuses a My Books bucket filter other than the empty
+// filter or To Read. It lives in domain so callers can tell a bad request from
+// a read failure.
+var ErrInvalidBrowseFilter = errors.New("invalid My Books bucket filter")
+
 // MatchesBrowseFilter reports whether a visible bucket belongs in the legacy
 // bucket or read-history selection. An empty filter matches every visible
 // bucket.

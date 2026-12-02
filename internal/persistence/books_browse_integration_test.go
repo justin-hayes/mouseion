@@ -292,7 +292,7 @@ func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T)
 
 	t.Run("an unknown disposition is rejected before any read", func(t *testing.T) {
 		_, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "", "bogus", false, 0, 25)
-		require.ErrorContains(t, err, "invalid My Books bucket filter")
+		require.ErrorIs(t, err, domain.ErrInvalidBrowseFilter)
 	})
 
 	clamped, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "", "", false, -3, -1)

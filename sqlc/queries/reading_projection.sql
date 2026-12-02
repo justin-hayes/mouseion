@@ -41,14 +41,19 @@ SELECT l.book_id::text AS book_id,
  WHERE r.owner_id = sqlc.arg('owner')::uuid
  ORDER BY l.book_id, r.status_date, r.observed_at, r.id;
 
--- name: ListReadingProjectionVisits :many
--- The Page visits of the Books in Reading's linked Document digests, which give
--- each Reading day's Reading time.
+-- name: ListReadingProjectionDaySpans :many
+-- The Reading time of the Books in Reading's linked Document digests, per
+-- Reading day and Berlin calendar start date. Splitting each Reading day at the
+-- calendar midnight keeps the run-start filter exact: the morning part of a
+-- Reading day can fall after the run began while its evening part does not.
 SELECT l.book_id::text AS book_id,
-       p.started_at,
-       p.duration_seconds
+       ((p.started_at AT TIME ZONE sqlc.arg('zone')::text) - make_interval(hours => sqlc.arg('start_hour')::int))::date AS day,
+       (p.started_at AT TIME ZONE sqlc.arg('zone')::text)::date AS start_date,
+       SUM(p.duration_seconds)::bigint AS seconds,
+       MAX(p.started_at + make_interval(secs => p.duration_seconds))::timestamptz AS latest_end
   FROM page_visits p
   JOIN document_links l ON l.owner_id = p.owner_id AND l.document_digest = p.document_digest
   JOIN book_membership m ON m.owner_id = l.owner_id AND m.book_id = l.book_id AND m.state = 'active'
  WHERE p.owner_id = sqlc.arg('owner')::uuid
- ORDER BY l.book_id, p.started_at;
+ GROUP BY l.book_id, day, start_date
+ ORDER BY l.book_id, day, start_date;

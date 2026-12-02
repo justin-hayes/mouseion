@@ -26,9 +26,6 @@ func (s *Store) MarkBookPreviouslyRead(_ context.Context, owner, bookID string) 
 		return errNotFound
 	}
 	bookID = s.fixtureBookID(owner, bookID)
-	if s.fixtureBookIsCurrentReading(owner, bookID) {
-		return domain.ErrBookIsCurrentReading
-	}
 	if readingBucketForBook(s.fixtureReadingProjectionLocked(owner), bookID) != domain.ReadingBucketToRead {
 		return domain.ErrPreviouslyReadIneligible
 	}
@@ -49,14 +46,11 @@ func readingBucketForBook(projection domain.ReadingProjection, bookID string) do
 	return ""
 }
 
-// fixtureRestoreReadBookLocked refuses the Current reading, reactivates the
-// Book and records its Previously read assertion. Callers hold s.mu.
-func (s *Store) fixtureRestoreReadBookLocked(owner, bookID string) (bool, error) {
-	if s.fixtureBookIsCurrentReading(owner, bookID) {
-		return false, domain.ErrBookIsCurrentReading
-	}
+// fixtureRestoreReadBookLocked reactivates the Book and records its Previously
+// read assertion. Callers hold s.mu.
+func (s *Store) fixtureRestoreReadBookLocked(owner, bookID string) bool {
 	changed := s.restoreFixtureBookMembershipLocked(owner, bookID)
-	return s.markFixturePreviouslyReadLocked(owner, bookID) || changed, nil
+	return s.markFixturePreviouslyReadLocked(owner, bookID) || changed
 }
 
 // MarkClassicalReadingUnitPreviouslyRead creates or restores the learner's Book
@@ -76,10 +70,7 @@ func (s *Store) MarkClassicalReadingUnitPreviouslyRead(_ context.Context, owner,
 	s.ensureFixtureSupportedLanguageLocked(classical.Language, classical.LanguageDisplayName)
 	if index := s.fixtureClassicalBookIndexLocked(owner, readingUnitKey); index >= 0 {
 		bookID := s.myBooks[index].Book.ID
-		changed, err := s.fixtureRestoreReadBookLocked(owner, bookID)
-		if err != nil {
-			return domain.CatalogueReadResult{}, err
-		}
+		changed := s.fixtureRestoreReadBookLocked(owner, bookID)
 		return domain.CatalogueReadResult{Book: s.myBooks[index].Book, Changed: changed}, nil
 	}
 	book := s.newFixtureClassicalBookLocked(owner, definition)
@@ -89,13 +80,13 @@ func (s *Store) MarkClassicalReadingUnitPreviouslyRead(_ context.Context, owner,
 
 // markFixturePreviouslyReadLocked records one Previously read assertion for an
 // active, chosen-language Book without any reading history. A Book already read
-// or currently being read keeps its existing state. Callers hold s.mu.
+// keeps its existing state. Callers hold s.mu.
 func (s *Store) markFixturePreviouslyReadLocked(owner, bookID string) bool {
 	key := fixtureBookKey(owner, bookID)
 	if _, ok := s.importedHistory[key]; ok {
 		return false
 	}
-	if !s.fixtureBookActiveLocked(owner, bookID) || s.fixtureBookIsCurrentReading(owner, bookID) {
+	if !s.fixtureBookActiveLocked(owner, bookID) {
 		return false
 	}
 	var book domain.MyBook

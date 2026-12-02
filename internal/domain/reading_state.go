@@ -27,6 +27,23 @@ const (
 // a Started Book its language's Current reading (ADR 0153).
 const CurrentReadingQualifyingTime = 5 * time.Minute
 
+// Label is the bucket's learner-facing name, the one Reading and the OPDS feed
+// show. It is empty for an unknown bucket.
+func (b ReadingBucket) Label() string {
+	switch b {
+	case ReadingBucketStarted:
+		return "Started"
+	case ReadingBucketOnHold:
+		return "On hold"
+	case ReadingBucketToRead:
+		return "To Read"
+	case ReadingBucketRead:
+		return "Read"
+	default:
+		return ""
+	}
+}
+
 // BookReadingFacts are one Book in Reading and the stored facts its reading
 // state rests on: its Book status reports from every Device, its Reading
 // completions of every source, and the Page visits of its linked Document
@@ -40,8 +57,27 @@ type BookReadingFacts struct {
 	Classical     bool
 	StatusReports []BookStatusReport
 	Completions   []ReadingCompletion
-	// Visits are the Page visits of the Book's linked Document digests.
-	Visits []PageVisit
+	// Spans are the Reading time of the Page visits of the Book's linked
+	// Document digests, grouped by Reading day and Berlin calendar start date.
+	Spans []ReadingDaySpan
+}
+
+// ReadingDaySpan is one Book's Reading time for one Reading day and one Berlin
+// calendar start date. A Reading day runs from 05:00 to 05:00, so it can hold
+// visits that started on either of two calendar dates. Splitting them at the
+// calendar midnight keeps the run-start filter exact: a visit counts when it
+// started at or after midnight of the run's status date, and the after-midnight
+// part of the day before that status date still counts.
+type ReadingDaySpan struct {
+	// Day is the Reading day, as YYYY-MM-DD.
+	Day string
+	// StartDate is the Berlin calendar date the visits started on, as
+	// YYYY-MM-DD.
+	StartDate string
+	// Total is the total Reading time of the span's visits.
+	Total time.Duration
+	// LatestEnd is the end of the latest visit in the span.
+	LatestEnd time.Time
 }
 
 // ReadingFacts are one owner's Books in Reading.
@@ -91,7 +127,7 @@ func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 		if bucket != ReadingBucketStarted || book.Language == "" {
 			continue
 		}
-		days, ok := readingRunQualifyingDays(book.Visits, runStart)
+		days, ok := readingRunQualifyingDays(book.Spans, runStart)
 		if !ok {
 			continue
 		}
@@ -256,6 +292,32 @@ func readingRunStart(events []readingStateEvent) string {
 	return ""
 }
 
+// SummarizeReadingDays groups Page visits by Reading day and Berlin calendar
+// start date, keeping each group's total Reading time and latest visit end. A
+// store that aggregates the visits in SQL builds the same spans.
+func SummarizeReadingDays(visits []PageVisit) []ReadingDaySpan {
+	index := map[[2]string]int{}
+	spans := make([]ReadingDaySpan, 0, len(visits))
+	for _, visit := range visits {
+		day := ReadingDay(visit.Start)
+		startDate := visit.Start.In(studyLocation).Format(time.DateOnly)
+		key := [2]string{day, startDate}
+		i, ok := index[key]
+		if !ok {
+			i = len(spans)
+			index[key] = i
+			spans = append(spans, ReadingDaySpan{Day: day, StartDate: startDate})
+		}
+		duration := time.Duration(visit.Duration) * time.Second
+		spans[i].Total += duration
+		end := visit.Start.Add(duration)
+		if end.After(spans[i].LatestEnd) {
+			spans[i].LatestEnd = end
+		}
+	}
+	return spans
+}
+
 // readingRunDays are the qualifying Reading days in a Book's run: the earliest,
 // and the latest with that day's Reading time and latest visit end.
 type readingRunDays struct {
@@ -265,22 +327,20 @@ type readingRunDays struct {
 	latestEnd   time.Time
 }
 
-// readingRunQualifyingDays groups the Book's Page visits by Reading day, keeps
-// the days from runStart on, and reports the days with at least
-// CurrentReadingQualifyingTime of Reading time. The second result is false when
-// no day qualifies.
-func readingRunQualifyingDays(visits []PageVisit, runStart string) (readingRunDays, bool) {
+// readingRunQualifyingDays keeps the spans whose visits started at or after
+// midnight of the run's status date, groups them by Reading day, and reports
+// the days with at least CurrentReadingQualifyingTime of Reading time. The
+// second result is false when no day qualifies.
+func readingRunQualifyingDays(spans []ReadingDaySpan, runStart string) (readingRunDays, bool) {
 	totals := map[string]time.Duration{}
 	ends := map[string]time.Time{}
-	for _, visit := range visits {
-		day := ReadingDay(visit.Start)
-		if day < runStart {
+	for _, span := range spans {
+		if span.StartDate < runStart {
 			continue
 		}
-		totals[day] += time.Duration(visit.Duration) * time.Second
-		end := visit.Start.Add(time.Duration(visit.Duration) * time.Second)
-		if end.After(ends[day]) {
-			ends[day] = end
+		totals[span.Day] += span.Total
+		if span.LatestEnd.After(ends[span.Day]) {
+			ends[span.Day] = span.LatestEnd
 		}
 	}
 	var days readingRunDays

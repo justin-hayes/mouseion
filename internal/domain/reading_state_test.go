@@ -236,7 +236,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				Digest: "digest-" + id, DeviceID: "device-" + id, Status: BookStatusReading,
 				StatusDate: runDay, ObservedAt: at(runDay, 12, 0),
 			}},
-			Visits: visits,
+			Spans: SummarizeReadingDays(visits),
 		}
 	}
 	tests := []struct {
@@ -326,11 +326,11 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading,
 					StatusDate: "2026-01-10", ObservedAt: at("2026-01-10", 12, 0),
 				}},
-				Visits: []PageVisit{
+				Spans: SummarizeReadingDays([]PageVisit{
 					visit("2026-01-05", 12, 0, 30*time.Minute),
 					visit("2026-01-10", 12, 0, 10*time.Minute),
 					visit("2026-01-12", 12, 0, 10*time.Minute),
-				},
+				}),
 			}},
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
@@ -343,10 +343,10 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-02", ObservedAt: at("2026-01-02", 12, 0)},
 					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-03", ObservedAt: at("2026-01-03", 12, 0)},
 				},
-				Visits: []PageVisit{
+				Spans: SummarizeReadingDays([]PageVisit{
 					visit("2026-01-02", 12, 0, 30*time.Minute),
 					visit("2026-01-03", 12, 0, 10*time.Minute),
-				},
+				}),
 			}},
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-03"}},
 		},
@@ -367,13 +367,27 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusComplete, StatusDate: "2026-01-01", ObservedAt: at("2026-01-01", 12, 0)},
 					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-10", ObservedAt: at("2026-01-10", 12, 0)},
 				},
-				Visits: []PageVisit{
+				Spans: SummarizeReadingDays([]PageVisit{
 					visit("2026-01-05", 12, 0, 30*time.Minute),
 					visit("2026-01-10", 12, 0, 10*time.Minute),
 					visit("2026-01-12", 12, 0, 10*time.Minute),
-				},
+				}),
 			}},
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+		},
+		{
+			"a visit after midnight on the status date counts",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-10", visit("2026-01-10", 1, 0, 10*time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-09"}},
+		},
+		{
+			"a visit before midnight the day before does not count",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 23, 50, 10*time.Minute)),
+			},
+			[]CurrentReadingProjection{},
 		},
 		{
 			"a Classical Book is never current",
@@ -383,7 +397,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					CompletedAt: time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC),
 					Source:      ReadingCompletionPreviouslyRead,
 				}},
-				Visits: []PageVisit{visit("2026-01-05", 12, 0, 30*time.Minute)},
+				Spans: SummarizeReadingDays([]PageVisit{visit("2026-01-05", 12, 0, 30*time.Minute)}),
 			}},
 			[]CurrentReadingProjection{},
 		},
