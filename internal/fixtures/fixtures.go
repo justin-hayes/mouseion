@@ -89,6 +89,9 @@ type Store struct {
 	// readSpanPlacements where each was placed or why it could not be.
 	readSpans          []fixtureReadSpan
 	readSpanPlacements []fixtureReadSpanPlacement
+	// encounters are the Encounters the Books' reading gives, keyed by Book
+	// and effective vocabulary identity.
+	encounters []fixtureEncounter
 	// bookStatusReports are the Book status reports in order of arrival.
 	bookStatusReports []fixtureBookStatusReport
 	// appliedBookStatusReports are the reports the server applied to a linked

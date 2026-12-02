@@ -69,7 +69,23 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	if page.Page > lastPage {
 		page.Page = lastPage
 	}
+	s.markEncounteredWords(ctx, owner, language, &page)
 	return page, nil
+}
+
+// markEncounteredWords sets the seeded Encounter count of each row, as the
+// Postgres reader marks a page.
+func (s *Store) markEncounteredWords(ctx context.Context, owner, language string, page *domain.VocabularyBrowsePage) {
+	counts, err := s.BookEncounters(ctx, owner, language, page.CurrentBookID)
+	if err != nil {
+		return
+	}
+	for i := range page.Rows {
+		row := &page.Rows[i]
+		row.EncounterCount = counts[domain.LookupIdentity{
+			Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.UPOS, LexicalDiscriminator: row.LexicalDiscriminator,
+		}]
+	}
 }
 
 // fixtureVocabularyBrowseScenario applies a named Browse scenario to the page

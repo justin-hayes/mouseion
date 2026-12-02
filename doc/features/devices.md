@@ -475,7 +475,47 @@ span has a placed piece. A span still waiting for placement is not counted.
 While the Book has no analysis, the spans the job recorded wait there and Book
 detail says how many, such as "3 reading stretches couldn't be placed: no
 analysis yet (3)"; the job does not rewrite those rows, and the first published
-analysis places them.
+analysis places them. Encounters are worked out from the placed pieces of these
+spans; see [Encounters](#encounters).
+
+## Encounters
+
+An **Encounter** is one time the learner met a word while reading: the word
+began inside a stretch of text a Read span showed. Encounters are worked out
+every time a surface reads them, from the Book's [Read spans](#read-spans) and
+its current analysis; nothing is stored, so a new analysis, a Lemma correction
+or an Occurrence exclusion shows at once and needs no rebuild.
+
+A Read span gives Encounters only when it held the screen's text for at least 5
+seconds, so flipping past a page counts nothing. A word counts for a span when
+its start offset lies inside one of the span's placed pieces, as a half-open
+range, so a word cut by the screen edge counts on the screen where it begins.
+Overlapping scroll spans and a redraw of the same text count once. A span gives
+nothing for text the previous counting Read span of the same Document digest
+showed when that span ended at most 10 minutes before this one started: paging
+back and rereading after a longer gap count again, while a quick flip back does
+not make the page you return to count twice. Any Device counts, and a span with
+no placed piece, one placed only to its unit (too coarse) or one outside the
+analysed text gives nothing. A word in a unit the analysis leaves out gives
+nothing either, since the span has no piece there.
+
+Encounters use the same effective vocabulary identity as the rest of Mouseion,
+read as the Lookups and the word list read it: the Book's confirmed Lemma
+corrections apply, an excluded occurrence gives no Encounter, and a word inside
+a person entity is not evidence unless a correction names it (ADR 0148). Each
+word of a Multiword token is an ordinary occurrence, and a decision on a shared
+span applies to its first word only (ADR 0150). A word with no vocabulary
+identity, such as a proper noun or a function word, gives no Encounter, and the
+identity must be in the Book's study language.
+
+Encounters follow the Document link, because the Read spans stay under the
+digest: unlinking a Document removes its Encounters from the Book and linking it
+again brings them back. Only pieces placed against the Book's current analysis
+run count, so the counts follow an analysis update. Encounters are signal only:
+they never change Study, Boosts, coverage, ordering, scheduling or grading, and
+they are never evidence that a word is known. The Book detail word list shows
+"met N×" beside "looked up N×" for a word the learner met in that Book; the mark
+is Book-scoped, absent when the count is 0, and display only.
 
 ## Book status
 

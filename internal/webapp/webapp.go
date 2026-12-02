@@ -175,6 +175,9 @@ type StoreDependencies struct {
 	// ReadSpans reads the Book's Read spans that could not be placed in its
 	// current analysis, by reason, on Book detail.
 	ReadSpans BookReadSpansStore
+	// Encounters reads how many times the learner met each word while reading
+	// the Book, from its linked Read spans.
+	Encounters BookEncountersStore
 }
 
 // BookAnalysisExportStore streams a Book's published analysis for its CoNLL-U
