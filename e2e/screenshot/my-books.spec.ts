@@ -55,9 +55,9 @@ const manifest = JSON.parse(readFileSync(requiredEnv('MOUSEION_SCREENSHOT_MANIFE
 };
 const { concordance } = manifest;
 
-// Known vocabulary comes only from Reading completion (ADR 0092). The scenario
-// finishes every baseline Book (every analyzed Book except the target) and
-// returns the finished To Read Books to To Read with Read again. Known
+// The scenario finishes every baseline Read Book (every analyzed Book except
+// the target and the Books the manifest keeps To Read). Read again is retired,
+// so a To Read Book is never finished and returned. Known
 // identities from completion are exact (canonical lemma plus analyzed part of
 // speech), unlike the retired lemma-wide import, so the pinned corpus covers
 // about 84.5% of the target's running content words (deterministic: the books
@@ -299,28 +299,11 @@ async function measureCoverage(page: Page, book: ManifestBook): Promise<number> 
   return percent;
 }
 
-// Read again returns a finished Book to To Read without starting it, so a
-// baseline Book that the manifest keeps in To Read stays there. Its completion
-// history and the Known vocabulary it accepted are unchanged.
-async function readAgain(page: Page, book: ManifestBook): Promise<void> {
-  await page.goto(READ_TAB);
-  const item = myBookItem(page, book);
-  await item.locator('details.more-actions > summary').click();
-  await item.getByRole('button', { name: 'Read again' }).click();
-  await pollUntil(
-    async () => (await workflowLabel(page, book)) === WORKFLOW_LABEL['to-read'],
-    MEMBERSHIP_TIMEOUT_MS,
-    `${book.title} to return to To Read after finishing`,
-  );
-}
-
-// Seeds Known vocabulary the only way ADR 0092 allows: by finishing readings.
-// Every baseline Book (every analyzed Book except the target) is finished in
-// manifest order, so My Books still shows the `read` Books as Read; each
-// finished `to-read` Book is returned to To Read with Read again. The target's
-// coverage is measured once, before it is started, and must land inside
-// COVERAGE_MIN_PERCENT–COVERAGE_MAX_PERCENT, or the run fails with the finished
-// readings and the measured value.
+// Finishes the baseline Read Books in manifest order. A To Read Book is skipped
+// so the capture keeps its manifest bucket; Read again no longer returns it.
+// The target's coverage is measured once, before it is started, and must land
+// inside COVERAGE_MIN_PERCENT–COVERAGE_MAX_PERCENT, or the run fails with the
+// finished readings and the measured value.
 async function seedKnownVocabulary(page: Page, target: ManifestBook): Promise<void> {
   const finished: string[] = [];
 
@@ -328,9 +311,9 @@ async function seedKnownVocabulary(page: Page, target: ManifestBook): Promise<vo
   // except the target.
   const baseline = manifest.books.filter(book => !isPreviouslyRead(book) && book.title !== target.title);
   for (const book of baseline) {
+    if (book.journey === 'to-read') continue;
     await startReading(page, book);
     await finishReading(page, book);
-    if (book.journey === 'to-read') await readAgain(page, book);
     finished.push(book.title);
   }
 

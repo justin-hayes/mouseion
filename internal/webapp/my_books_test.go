@@ -164,8 +164,8 @@ func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T)
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))
 	book.Disposition = domain.BookDispositionInbox
 	book.CompletionCount = 1
-	assert.Equal(t, "Retry analysis by reading again", myBookEvidenceRecovery(book), "failed evidence on a Read Book retains a valid recovery action")
-	assert.Equal(t, "/library/books/book/read-again", myBookEvidenceRecoveryURL(domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox, CompletionCount: 1}))
+	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "failed evidence on a Read Book offers the ordinary retry")
+	assert.Equal(t, "/reading/books/book/reanalyze", myBookEvidenceRecoveryURL(domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox, CompletionCount: 1}))
 	book.Disposition = domain.BookDispositionToRead
 	book.IsCurrentReading = true
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "the Current reading may retry its own analysis")
@@ -177,7 +177,7 @@ func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T)
 	assert.Equal(t, "Retry acquisition", myBookEvidenceRecovery(book), "either missing content identity makes content unavailable")
 }
 
-func TestMyBooksReadFailureOffersReadAgainRecovery(t *testing.T) {
+func TestMyBooksReadFailureOffersRetryRecovery(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
 		Book:            domain.Book{ID: "read-failed", OwnerID: "owner", Title: "Read failure"},
@@ -192,9 +192,9 @@ func TestMyBooksReadFailureOffersReadAgainRecovery(t *testing.T) {
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "Analysis failed.")
-	assert.Contains(t, html, "Retry analysis by reading again")
-	assert.Contains(t, html, `action="/library/books/read-failed/read-again"`)
-	assert.Contains(t, html, `name="expected_revision" value="0"`)
+	assert.Contains(t, html, "Retry analysis")
+	assert.Contains(t, html, `action="/reading/books/read-failed/reanalyze"`)
+	assert.NotContains(t, html, `name="expected_revision"`)
 }
 
 func TestMyBooksRemoveActionIsOfferedOnTheCurrentReading(t *testing.T) {

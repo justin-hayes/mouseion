@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,7 +22,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -221,7 +219,7 @@ func waitForPreparedBooks(t *testing.T, pool *pgxpool.Pool, owner string, want i
 }
 
 // TestClassicalPreparationFetchesOnceAndPublishesEachUnit is the acceptance
-// seam for classical preparation: Add -> To Read -> the in-process worker runs
+// seam for classical preparation: Add -> the in-process worker runs
 // -> ordinary analyses publish -> the Book is readable, with no NLP service and
 // no whole-work file stored per Book.
 func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
@@ -238,19 +236,7 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	require.NotEmpty(t, secondID)
 	ids := []string{firstID, secondID}
 
-	// To Read queues the dedicated job; the shared analysis queue is never used.
-	for _, id := range ids {
-		detail, err := store.GetBookDetail(ctx, learner.ID, id)
-		require.NoError(t, err)
-		moved := perform(t, h, http.MethodPost, "/library/books/"+id+"/to-read", url.Values{
-			"csrf_token":        {csrf},
-			"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-		}, cookies)
-		require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
-		after, err := store.GetBookDetail(ctx, learner.ID, id)
-		require.NoError(t, err)
-		assert.Equal(t, domain.BookDispositionToRead, after.Disposition)
-	}
+	// Add queues the dedicated job; the shared analysis queue is never used.
 	assert.Zero(t, layerRequests.source.Load(), "enqueueing a preparation fetches nothing")
 	var prepJobs, analysisJobs int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue).Scan(&prepJobs))
@@ -348,16 +334,7 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, learner.ID, classical.Language).Scan(&roleBook))
 	assert.Equal(t, firstID, roleBook)
 
-	// A second To Read after publication is a no-op.
-	beforeSecondToRead := countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue)
-	detail, err := store.GetBookDetail(ctx, learner.ID, secondID)
-	require.NoError(t, err)
-	again := perform(t, h, http.MethodPost, "/library/books/"+secondID+"/to-read", url.Values{
-		"csrf_token":        {csrf},
-		"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, again.Code)
-	assert.Equal(t, beforeSecondToRead, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	// A second submission after publication queues nothing.
 	complete, err := service.SubmitClassicalPreparation(ctx, learner.ID, secondID)
 	require.NoError(t, err)
 	assert.True(t, complete.Complete, "a published preparation is already current")
@@ -393,13 +370,6 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	require.Len(t, otherOwned, 1)
 	otherID := otherOwned[fixture.unitOneKey]
 	require.NotEmpty(t, otherID)
-	otherDetail, err := store.GetBookDetail(ctx, other.ID, otherID)
-	require.NoError(t, err)
-	otherMoved := perform(t, h, http.MethodPost, "/library/books/"+otherID+"/to-read", url.Values{
-		"csrf_token":        {otherCSRF},
-		"expected_revision": {strconv.FormatInt(otherDetail.DispositionRevision, 10)},
-	}, otherCookies)
-	require.Equal(t, http.StatusSeeOther, otherMoved.Code, otherMoved.Body.String())
 	waitForPreparedBooks(t, pool, other.ID, 1)
 	assert.Equal(t, int64(1), layerRequests.source.Load(), "a second learner reuses the installation-wide source")
 }
@@ -430,13 +400,6 @@ func TestClassicalPreparationPrunesSourcesAtStartup(t *testing.T) {
 	require.Len(t, owned, 1)
 	bookID := owned[fixture.unitOneKey]
 	require.NotEmpty(t, bookID)
-	detail, err := store.GetBookDetail(ctx, learner.ID, bookID)
-	require.NoError(t, err)
-	moved := perform(t, h, http.MethodPost, "/library/books/"+bookID+"/to-read", url.Values{
-		"csrf_token":        {csrf},
-		"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, moved.Code)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical preparation client", client.Stop)
 	waitForPreparedBooks(t, pool, learner.ID, 1)
@@ -470,13 +433,6 @@ func TestClassicalTranslationFetchedOnceAndSharedByTwoLearners(t *testing.T) {
 	owned := booksByReadingUnit(t, store, learner.ID)
 	bookID := owned[fixture.unitOneKey]
 	require.NotEmpty(t, bookID)
-	detail, err := store.GetBookDetail(ctx, learner.ID, bookID)
-	require.NoError(t, err)
-	moved := perform(t, h, http.MethodPost, "/library/books/"+bookID+"/to-read", url.Values{
-		"csrf_token":        {csrf},
-		"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
 
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical prep translation client", client.Stop)
@@ -497,13 +453,6 @@ func TestClassicalTranslationFetchedOnceAndSharedByTwoLearners(t *testing.T) {
 	addClassicalTestUnits(t, h, otherCookies, otherCSRF, fixture.unitOneKey)
 	otherBookID := booksByReadingUnit(t, store, other.ID)[fixture.unitOneKey]
 	require.NotEmpty(t, otherBookID)
-	otherDetail, err := store.GetBookDetail(ctx, other.ID, otherBookID)
-	require.NoError(t, err)
-	otherMoved := perform(t, h, http.MethodPost, "/library/books/"+otherBookID+"/to-read", url.Values{
-		"csrf_token":        {otherCSRF},
-		"expected_revision": {strconv.FormatInt(otherDetail.DispositionRevision, 10)},
-	}, otherCookies)
-	require.Equal(t, http.StatusSeeOther, otherMoved.Code, otherMoved.Body.String())
 	waitForPreparedBooks(t, pool, other.ID, 1)
 	waitForReferenceTranslations(t, pool, translationPin, 4)
 	assert.Equal(t, int64(1), requests.translation.Load(), "a second learner reuses the parsed translation")
@@ -545,13 +494,6 @@ func TestClassicalTranslationFailureLeavesBookAnalyzed(t *testing.T) {
 	addClassicalTestUnits(t, h, cookies, csrf, fixture.unitOneKey)
 	bookID := booksByReadingUnit(t, store, learner.ID)[fixture.unitOneKey]
 	require.NotEmpty(t, bookID)
-	detail, err := store.GetBookDetail(ctx, learner.ID, bookID)
-	require.NoError(t, err)
-	moved := perform(t, h, http.MethodPost, "/library/books/"+bookID+"/to-read", url.Values{
-		"csrf_token":        {csrf},
-		"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
 
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical translation failure client", client.Stop)

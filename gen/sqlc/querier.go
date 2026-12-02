@@ -1167,7 +1167,6 @@ type Querier interface {
 	TouchCalibreLibraryPush(ctx context.Context, arg TouchCalibreLibraryPushParams) error
 	// Records last seen at most once a minute: a newer write inside the minute is a no-op.
 	TouchDeviceLastSeen(ctx context.Context, arg TouchDeviceLastSeenParams) error
-	TransitionBookDisposition(ctx context.Context, arg TransitionBookDispositionParams) (int64, error)
 	// Returns a replaced Study material record to be the word's current one.
 	UnsupersedeStudyMaterial(ctx context.Context, arg UnsupersedeStudyMaterialParams) (int64, error)
 	UpdateBookMetadata(ctx context.Context, arg UpdateBookMetadataParams) (UpdateBookMetadataRow, error)

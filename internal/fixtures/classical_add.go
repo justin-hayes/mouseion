@@ -128,14 +128,9 @@ func (s *Store) newFixtureClassicalBookLocked(owner string, definition classical
 	return book
 }
 
-// restoreFixtureToReadLocked sets the Add's reading intent, advancing the
-// disposition revision only when the disposition really changes.
+// restoreFixtureToReadLocked sets the Add's reading intent.
 func (s *Store) restoreFixtureToReadLocked(owner, bookID string) {
-	key := fixtureDispositionKey(owner, bookID)
-	if s.bookDispositionLocked(owner, bookID) != domain.BookDispositionToRead {
-		s.dispositionRevisions[key] = s.bookDispositionRevisionLocked(owner, bookID) + 1
-	}
-	s.dispositions[key] = domain.BookDispositionToRead
+	s.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 }
 
 func (s *Store) fixtureClassicalBookIndexLocked(owner, readingUnitKey string) int {

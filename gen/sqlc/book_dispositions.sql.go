@@ -86,36 +86,6 @@ func (q *Queries) ListBookDispositions(ctx context.Context, ownerID string) ([]L
 	return items, nil
 }
 
-const transitionBookDisposition = `-- name: TransitionBookDisposition :execrows
-UPDATE book_dispositions
-SET disposition = $1,
-    revision = CASE WHEN revision = $2 THEN revision + 1 ELSE revision END,
-    updated_at = CASE WHEN revision = $2 THEN now() ELSE updated_at END
-WHERE owner_id = $3 AND book_id = $4
-  AND (revision = $2 OR
-       (revision = $2 + 1 AND disposition = $1))
-`
-
-type TransitionBookDispositionParams struct {
-	Disposition      string
-	ExpectedRevision int64
-	Owner            string
-	Book             string
-}
-
-func (q *Queries) TransitionBookDisposition(ctx context.Context, arg TransitionBookDispositionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, transitionBookDisposition,
-		arg.Disposition,
-		arg.ExpectedRevision,
-		arg.Owner,
-		arg.Book,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const upsertBookDisposition = `-- name: UpsertBookDisposition :exec
 INSERT INTO book_dispositions(owner_id, book_id, disposition)
 VALUES ($1, $2, $3)

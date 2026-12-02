@@ -187,10 +187,6 @@ func (h *contractHarness) GetBookDetailWithChapter(owner, bookID string) (domain
 	return h.store.GetBookDetailWithChapter(context.Background(), owner, bookID)
 }
 
-func (h *contractHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
-	return h.store.TransitionBookDisposition(context.Background(), owner, bookID, expectedRevision, disposition)
-}
-
 func (h *contractHarness) SetBookDisposition(owner, bookID string, disposition domain.BookDisposition) error {
 	return h.store.SetBookDisposition(context.Background(), owner, bookID, disposition)
 }

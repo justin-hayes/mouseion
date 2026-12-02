@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -262,47 +261,6 @@ func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
 	assert.Contains(t, html, `id="book-row-no-alias"`, "metadata-only rows missing: %s", html)
 	assert.NotContains(t, html, "Refresh metadata")
 	assert.NotContains(t, html, "/refresh")
-}
-
-func TestMyBooksDispositionTransitionsAreIdempotent(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	bookState, err := store.GetBookDetail(context.Background(), fixtures.OwnerID, fixtures.BookID)
-	require.NoError(t, err)
-	retiredCurrent := readingTestRequest(t, h, "/library/books/"+fixtures.BookID+"/set-aside", url.Values{
-		"csrf_token": {csrf}, "expected_revision": {strconv.FormatInt(bookState.DispositionRevision, 10)},
-	}, cookies)
-	assert.Equal(t, http.StatusNotFound, retiredCurrent.Code, "retired Set Aside route is not served, even for the current reading")
-	assert.Equal(t, domain.BookDispositionToRead, mustFixtureBookDisposition(t, store, fixtures.OwnerID, fixtures.BookID))
-
-	bookState, err = store.GetBookDetail(context.Background(), fixtures.OwnerID, "fixture-failed")
-	require.NoError(t, err)
-	retired := readingTestRequest(t, h, "/library/books/fixture-failed/set-aside", url.Values{
-		"csrf_token": {csrf}, "expected_revision": {strconv.FormatInt(bookState.DispositionRevision, 10)},
-	}, cookies)
-	assert.Equal(t, http.StatusNotFound, retired.Code)
-	assert.Equal(t, domain.BookDispositionToRead, mustFixtureBookDisposition(t, store, fixtures.OwnerID, "fixture-failed"), "retired route changed disposition")
-	toRead := readingTestRequest(t, h, "/library/books/fixture-failed/to-read", url.Values{
-		"csrf_token": {csrf}, "expected_revision": {strconv.FormatInt(bookState.DispositionRevision, 10)},
-	}, cookies)
-	assert.Equal(t, http.StatusSeeOther, toRead.Code)
-	assert.NotContains(t, toRead.Header().Get("Location"), "error=")
-	assert.Contains(t, toRead.Header().Get("Location"), "#reading-to-read")
-
-	repeated := readingTestRequest(t, h, "/library/books/fixture-failed/to-read", url.Values{
-		"csrf_token": {csrf}, "expected_revision": {strconv.FormatInt(bookState.DispositionRevision, 10)},
-	}, cookies)
-	assert.Equal(t, http.StatusSeeOther, repeated.Code)
-	disposition, err := store.GetBookDisposition(context.Background(), fixtures.OwnerID, "fixture-failed")
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, disposition, "repeated disposition write changed state")
-}
-
-func mustFixtureBookDisposition(t *testing.T, store *fixtures.Store, owner, bookID string) domain.BookDisposition {
-	t.Helper()
-	disposition, err := store.GetBookDisposition(context.Background(), owner, bookID)
-	require.NoError(t, err)
-	return disposition
 }
 
 func TestEmptyMyBooksLeadsToTheCatalog(t *testing.T) {

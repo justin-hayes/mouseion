@@ -746,16 +746,14 @@ func TestPrepareAddedClassicalBooksHandlesEmptyUnavailableAndFailedReads(t *test
 	assert.Equal(t, 1, unavailable.CouldNotStart, "a handler without reading-intent collaborators reports the recovery sentence")
 
 	module, err := readingintent.New(readingintent.Config{
-		Books:        failingAddBooks{},
-		Dispositions: addDispositions{}, Preparation: noopPreparation{},
+		Books: failingAddBooks{}, Preparation: noopPreparation{},
 	})
 	require.NoError(t, err)
 	failedRead := (&Handler{services: Services{ReadingIntent: module}}).prepareAddedClassicalBooks(t.Context(), "owner", classical.AddReport{Books: []classical.AddedBook{{BookID: "book-1"}}})
 	assert.Equal(t, 1, failedRead.CouldNotStart, "a Book that cannot be read never blocks the Add")
 
 	withdrawnModule, err := readingintent.New(readingintent.Config{
-		Books:        withdrawnAddBooks{},
-		Dispositions: addDispositions{}, Preparation: refusedPreparation{refusal: readingintent.RefusalWithdrawnDefinition},
+		Books: withdrawnAddBooks{}, Preparation: refusedPreparation{refusal: readingintent.RefusalWithdrawnDefinition},
 	})
 	require.NoError(t, err)
 	withdrawn := (&Handler{services: Services{ReadingIntent: withdrawnModule}}).prepareAddedClassicalBooks(t.Context(), "owner", classical.AddReport{Books: []classical.AddedBook{{BookID: "book-1"}}})
@@ -777,12 +775,6 @@ func (withdrawnAddBooks) GetBookDetail(context.Context, string, string) (domain.
 		ReadingUnit: &domain.BookReadingUnit{ReadingUnitKey: "unit-1"},
 		Disposition: domain.BookDispositionToRead,
 	}, nil
-}
-
-type addDispositions struct{}
-
-func (addDispositions) TransitionBookDisposition(context.Context, string, string, int64, domain.BookDisposition) (bool, error) {
-	return true, nil
 }
 
 // noStudyLanguageShell removes every derived and remembered study language so

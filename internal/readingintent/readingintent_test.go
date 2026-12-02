@@ -36,24 +36,7 @@ func (f *fakeBooks) GetBookDetail(context.Context, string, string) (domain.MyBoo
 	return f.results[index].book, f.results[index].err
 }
 
-type fakeDispositions struct {
-	applied     bool
-	err         error
-	calls       int
-	bookID      string
-	revision    int64
-	disposition domain.BookDisposition
-}
-
-func (f *fakeDispositions) TransitionBookDisposition(_ context.Context, _, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
-	f.calls++
-	f.bookID = bookID
-	f.revision = expectedRevision
-	f.disposition = disposition
-	return f.applied, f.err
-}
-
-// fakePreparation is the one seam Move and Retry depend on. It returns the
+// fakePreparation is the one seam Retry depends on. It returns the
 // queued submissions in order and repeats the last one.
 type fakePreparation struct {
 	submissions []Submission
@@ -75,33 +58,23 @@ func (f *fakePreparation) Prepare(_ context.Context, _ string, book domain.MyBoo
 
 // harness wires a module over in-memory fakes.
 type harness struct {
-	books        *fakeBooks
-	dispositions *fakeDispositions
-	preparation  *fakePreparation
-	module       *Module
+	books       *fakeBooks
+	preparation *fakePreparation
+	module      *Module
 }
 
 func newHarness(t *testing.T, book domain.MyBook) *harness {
 	t.Helper()
 	h := &harness{
-		books:        &fakeBooks{results: []bookResult{{book: book}}},
-		dispositions: &fakeDispositions{applied: true},
-		preparation:  &fakePreparation{},
+		books:       &fakeBooks{results: []bookResult{{book: book}}},
+		preparation: &fakePreparation{},
 	}
 	module, err := New(Config{
-		Books: h.books, Dispositions: h.dispositions,
-		Preparation: h.preparation,
+		Books: h.books, Preparation: h.preparation,
 	})
 	require.NoError(t, err)
 	h.module = module
 	return h
-}
-
-func move(t *testing.T, h *harness) Outcome {
-	t.Helper()
-	outcome, err := h.module.Move(context.Background(), "owner", "book-1", 3)
-	require.NoError(t, err)
-	return outcome
 }
 
 func retry(t *testing.T, h *harness) Outcome {
@@ -113,18 +86,16 @@ func retry(t *testing.T, h *harness) Outcome {
 
 func classicalBook() domain.MyBook {
 	return domain.MyBook{
-		Book:                domain.Book{ID: "book-1", Title: "Anabasis"},
-		ReadingUnit:         &domain.BookReadingUnit{ReadingUnitKey: "anabasis-1"},
-		Disposition:         domain.BookDispositionInbox,
-		DispositionRevision: 3,
+		Book:        domain.Book{ID: "book-1", Title: "Anabasis"},
+		ReadingUnit: &domain.BookReadingUnit{ReadingUnitKey: "anabasis-1"},
+		Disposition: domain.BookDispositionInbox,
 	}
 }
 
 func epubBook(sourceID string) domain.MyBook {
 	return domain.MyBook{
-		Book:                domain.Book{ID: "book-1", Title: "Der lange Weg"},
-		Disposition:         domain.BookDispositionInbox,
-		DispositionRevision: 3,
+		Book:        domain.Book{ID: "book-1", Title: "Der lange Weg"},
+		Disposition: domain.BookDispositionInbox,
 		Acquired: &domain.SourceMaterialSummary{
 			Source:  domain.SourceMaterial{ID: sourceID},
 			Signals: domain.AnalysisSignals{Content: domain.ContentCurrentEPUB},
@@ -161,22 +132,16 @@ func toReadAnalyzedBook() domain.MyBook {
 	return toRead(analyzedBook())
 }
 
-func toReadEPUBBook(sourceID string) domain.MyBook {
-	return toRead(epubBook(sourceID))
-}
-
 func TestNewRequiresCollaborators(t *testing.T) {
 	t.Parallel()
 	full := Config{
-		Books:        &fakeBooks{},
-		Dispositions: &fakeDispositions{}, Preparation: &fakePreparation{},
+		Books: &fakeBooks{}, Preparation: &fakePreparation{},
 	}
 	tests := []struct {
 		name   string
 		change func(*Config)
 	}{
 		{name: "books", change: func(c *Config) { c.Books = nil }},
-		{name: "dispositions", change: func(c *Config) { c.Dispositions = nil }},
 		{name: "preparation", change: func(c *Config) { c.Preparation = nil }},
 	}
 	for _, tt := range tests {
@@ -217,146 +182,6 @@ func TestNewPreparationRequiresCollaborators(t *testing.T) {
 	require.NoError(t, err, "acquisition is optional")
 }
 
-func TestMoveNotFound(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t, domain.MyBook{})
-	h.books.results = []bookResult{{err: domain.ErrNotFound}}
-
-	outcome := move(t, h)
-
-	assert.Equal(t, OutcomeNotFound, outcome.Kind)
-	assert.Zero(t, h.dispositions.calls, "a missing Book is never transitioned")
-}
-
-func TestMoveStaleRevision(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t, classicalBook())
-	h.dispositions.err = domain.ErrStaleBookDisposition
-
-	outcome := move(t, h)
-
-	assert.Equal(t, OutcomeStaleRevision, outcome.Kind)
-	assert.Equal(t, "book-1", outcome.Book.Book.ID)
-	assert.Zero(t, h.preparation.calls)
-}
-
-func TestMoveUnchangedDoesNotSubmit(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t, classicalBook())
-	h.dispositions.applied = false
-
-	outcome := move(t, h)
-
-	assert.Equal(t, OutcomeUnchanged, outcome.Kind)
-	assert.Equal(t, "book-1", h.dispositions.bookID)
-	assert.EqualValues(t, 3, h.dispositions.revision)
-	assert.Equal(t, domain.BookDispositionToRead, h.dispositions.disposition)
-	assert.Zero(t, h.preparation.calls, "an unchanged disposition starts no preparation")
-}
-
-func TestMoveAlreadyToReadIsUnchangedEvenWhenApplied(t *testing.T) {
-	t.Parallel()
-	for name, book := range map[string]domain.MyBook{
-		"classical": toReadClassicalBook(),
-		"epub":      toReadEPUBBook("source-1"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			h := newHarness(t, book)
-			h.dispositions.applied = true
-
-			outcome := move(t, h)
-
-			assert.Equal(t, OutcomeUnchanged, outcome.Kind)
-			assert.Equal(t, 1, h.dispositions.calls)
-			assert.Zero(t, h.preparation.calls, "moving a To Read Book again starts no preparation")
-		})
-	}
-}
-
-// A Book deleted between the load and the transition is an unexpected
-// infrastructure error, exactly as the handlers treated it before the module.
-func TestMoveTransitionNotFoundIsReturned(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t, classicalBook())
-	h.dispositions.err = domain.ErrNotFound
-
-	_, err := h.module.Move(context.Background(), "owner", "book-1", 3)
-
-	require.ErrorIs(t, err, domain.ErrNotFound)
-	assert.Zero(t, h.preparation.calls)
-}
-
-// TestMoveClassifiesSubmissions proves reading intent owns the classification
-// of every typed submission the seam can return.
-func TestMoveClassifiesSubmissions(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name       string
-		submission Submission
-		want       OutcomeKind
-		job        int64
-	}{
-		{name: "queued", submission: Submission{Kind: SubmissionQueued, Route: RouteClassical, JobNumber: 7}, want: OutcomeJobQueued, job: 7},
-		{name: "already current", submission: Submission{Kind: SubmissionAlreadyCurrent, Route: RouteClassical}, want: OutcomeAlreadyCurrent},
-		{name: "legacy rows", submission: Submission{Kind: SubmissionRefused, Refusal: RefusalLegacyRows, Route: RouteClassical}, want: OutcomeLegacyRows},
-		{name: "withdrawn definition", submission: Submission{Kind: SubmissionRefused, Refusal: RefusalWithdrawnDefinition, Route: RouteClassical}, want: OutcomeWithdrawnDefinition},
-		{name: "source refused", submission: Submission{Kind: SubmissionRefused, Refusal: RefusalSourceRefused, Route: RouteClassical}, want: OutcomeSourceRefused},
-		{name: "preparation unavailable", submission: Submission{Kind: SubmissionRefused, Refusal: RefusalPreparationUnavailable, Route: RouteClassical}, want: OutcomePreparationUnavailable},
-		{name: "no usable units", submission: Submission{Kind: SubmissionRefused, Refusal: RefusalNoUsableEPUBUnits, Route: RouteEPUB}, want: OutcomeNoUsableEPUBUnits},
-		{name: "could not start", submission: Submission{Kind: SubmissionCouldNotStart, Route: RouteClassical}, want: OutcomeCouldNotStart},
-		{name: "unspecified", submission: Submission{}, want: OutcomeCouldNotStart},
-		{name: "unknown refusal", submission: Submission{Kind: SubmissionRefused, Route: RouteEPUB}, want: OutcomeCouldNotStart},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			h := newHarness(t, classicalBook())
-			h.preparation.submissions = []Submission{tt.submission}
-
-			outcome := move(t, h)
-
-			assert.Equal(t, tt.want, outcome.Kind)
-			assert.Equal(t, tt.submission.Route, outcome.Route)
-			assert.Equal(t, tt.job, outcome.JobNumber)
-			assert.Equal(t, 1, h.preparation.calls)
-			assert.Equal(t, "book-1", outcome.Book.Book.ID)
-		})
-	}
-}
-
-func TestMoveClassicalWithAnalysisInEffectSubmitsNothing(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t, analyzedBook())
-
-	outcome := move(t, h)
-
-	assert.Equal(t, OutcomeMoved, outcome.Kind)
-	assert.Equal(t, RouteClassical, outcome.Route)
-	assert.Zero(t, h.preparation.calls, "settled evidence is not prepared again")
-}
-
-func TestMoveReturnsUnexpectedErrors(t *testing.T) {
-	t.Parallel()
-	boom := errors.New("database unavailable")
-	tests := []struct {
-		name  string
-		setup func(*harness)
-	}{
-		{name: "load", setup: func(h *harness) { h.books.results = []bookResult{{err: boom}} }},
-		{name: "transition", setup: func(h *harness) { h.dispositions.err = boom }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			h := newHarness(t, classicalBook())
-			tt.setup(h)
-			_, err := h.module.Move(context.Background(), "owner", "book-1", 3)
-			require.ErrorIs(t, err, boom)
-		})
-	}
-}
-
 func TestRetryNotFound(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, domain.MyBook{})
@@ -365,7 +190,6 @@ func TestRetryNotFound(t *testing.T) {
 	outcome := retry(t, h)
 
 	assert.Equal(t, OutcomeNotFound, outcome.Kind)
-	assert.Zero(t, h.dispositions.calls)
 	assert.Zero(t, h.preparation.calls)
 }
 
@@ -390,7 +214,6 @@ func TestRetryPreparesAToReadBook(t *testing.T) {
 
 	assert.Equal(t, OutcomeJobQueued, outcome.Kind)
 	assert.Equal(t, "book-1", outcome.Book.Book.ID)
-	assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
 	assert.Equal(t, 1, h.preparation.calls)
 }
 
@@ -403,7 +226,6 @@ func TestRetryPreparesABookWithAPendingLibraryFileWhateverItsDisposition(t *test
 	retry(t, h)
 
 	assert.Equal(t, 1, h.preparation.calls, "Retry resubmits from the kept file")
-	assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
 }
 
 func TestRetryPreparesAReadBookInReading(t *testing.T) {
@@ -418,7 +240,6 @@ func TestRetryPreparesAReadBookInReading(t *testing.T) {
 
 	assert.Equal(t, OutcomeJobQueued, outcome.Kind, "preparation follows membership, not the To Read disposition")
 	assert.Equal(t, int64(9), outcome.JobNumber)
-	assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
 	assert.Equal(t, 1, h.preparation.calls)
 }
 
@@ -451,7 +272,6 @@ func TestRetryClassifiesSubmissions(t *testing.T) {
 			assert.Equal(t, tt.submission.Route, outcome.Route)
 			assert.Equal(t, tt.job, outcome.JobNumber)
 			assert.Equal(t, 1, h.preparation.calls)
-			assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
 			assert.Equal(t, "book-1", outcome.Book.Book.ID)
 		})
 	}

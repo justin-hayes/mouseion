@@ -53,14 +53,13 @@ func fixtureReadingHistoryKey(owner, language string, sequence int) string {
 }
 
 type Store struct {
-	mu                   sync.Mutex
-	books                []domain.SourceMaterialSummary
-	jobs                 []domain.AnalysisJob
-	supported            []domain.SupportedLanguage
-	aliases              []domain.BookAlias
-	myBooks              []domain.MyBook
-	dispositions         map[string]domain.BookDisposition
-	dispositionRevisions map[string]int64
+	mu           sync.Mutex
+	books        []domain.SourceMaterialSummary
+	jobs         []domain.AnalysisJob
+	supported    []domain.SupportedLanguage
+	aliases      []domain.BookAlias
+	myBooks      []domain.MyBook
+	dispositions map[string]domain.BookDisposition
 	// unchosen holds legacy active members with no chosen workflow role, keyed
 	// like dispositions. My Books neither lists nor counts them.
 	unchosen map[string]bool
@@ -303,10 +302,9 @@ func NewStore() *Store {
 				Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 			},
 		},
-		dispositionRevisions: make(map[string]int64),
-		unchosen:             make(map[string]bool),
-		removedBooks:         make(map[string]struct{}),
-		importedHistory:      make(map[string]domain.ReadingCompletion),
+		unchosen:        make(map[string]bool),
+		removedBooks:    make(map[string]struct{}),
+		importedHistory: make(map[string]domain.ReadingCompletion),
 		currentReadings: map[string]domain.CurrentReading{
 			fixtureGoalKey(OwnerID, "de"): {OwnerID: OwnerID, Language: "de", BookID: BookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 			fixtureGoalKey(OwnerID, "it"): {OwnerID: OwnerID, Language: "it", BookID: ItalianGoalBookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},

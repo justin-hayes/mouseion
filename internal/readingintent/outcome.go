@@ -9,14 +9,8 @@ type OutcomeKind string
 const (
 	// OutcomeNotFound reports a Book the owner no longer has.
 	OutcomeNotFound OutcomeKind = "not_found"
-	// OutcomeStaleRevision reports a form rendered before another decision.
-	OutcomeStaleRevision OutcomeKind = "stale_revision"
-	// OutcomeUnchanged reports a Book that was already To Read, or a replayed form.
-	OutcomeUnchanged OutcomeKind = "unchanged"
-	// OutcomeMoved reports a disposition change with nothing left to submit.
-	OutcomeMoved OutcomeKind = "moved"
-	// OutcomePreparationUnavailable reports a classical move in a deployment
-	// with no preparation seam: the Book moved, but no job was submitted.
+	// OutcomePreparationUnavailable reports a classical preparation in a
+	// deployment with no preparation seam: no job was submitted.
 	OutcomePreparationUnavailable OutcomeKind = "preparation_unavailable"
 	// OutcomeAlreadyCurrent reports a classical Book whose analysis is in effect.
 	OutcomeAlreadyCurrent OutcomeKind = "already_current"
@@ -34,7 +28,7 @@ const (
 	OutcomeNoUsableEPUBUnits OutcomeKind = "no_usable_epub_units"
 )
 
-// Route names the submission a moved Book took.
+// Route names the submission a prepared Book took.
 type Route string
 
 const (
@@ -44,7 +38,7 @@ const (
 	RouteEPUB Route = "epub"
 )
 
-// Outcome is what Move or Retry decided. Book is the Book the module loaded,
+// Outcome is what Retry decided. Book is the Book the module loaded,
 // so a caller can render its hidden scope without reading it again. Err carries
 // an infrastructure failure that the caller may report without learner text.
 type Outcome struct {

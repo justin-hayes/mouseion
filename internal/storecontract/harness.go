@@ -183,18 +183,14 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 }
 
 // BookStateStore is the Book workflow disposition, My Books membership, and
-// previously read import surface under test. The revision-checked writes take
-// the revision the learner rendered; the adapter returns its own stale and
-// not-found errors.
+// previously read import surface under test.
 type BookStateStore interface {
-	// GetBookDetail returns the Book with its disposition and the revision a
-	// write must present.
+	// GetBookDetail returns the Book with its disposition.
 	GetBookDetail(owner, bookID string) (domain.MyBook, error)
-	TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (applied bool, err error)
-	// SetBookDisposition stores the Book's workflow disposition without a
-	// revision protocol. The stored Inbox value is refused with
-	// domain.ErrBookNotChosen for a Book that is neither the current reading
-	// nor has reading history; every other state is allowed.
+	// SetBookDisposition stores the Book's workflow disposition. The stored
+	// Inbox value is refused with domain.ErrBookNotChosen for a Book that is
+	// neither the current reading nor has reading history; every other state is
+	// allowed.
 	SetBookDisposition(owner, bookID string, disposition domain.BookDisposition) error
 	// RemoveBookFromMyBooks ends the Book's membership without deleting its
 	// evidence. A later Add restores the same Book. It applies to the Current

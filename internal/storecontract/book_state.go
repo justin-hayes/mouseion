@@ -10,11 +10,9 @@ import (
 )
 
 // bookStateScenarios cover Book workflow disposition and the previously read
-// import. Revisions are read back from the store rather than assumed, so a
-// scenario holds whatever revision an adapter starts from.
+// import.
 func bookStateScenarios() []Scenario {
-	scenarios := dispositionScenarios()
-	scenarios = append(scenarios, bucketScenarios()...)
+	scenarios := bucketScenarios()
 	scenarios = append(scenarios, importScenarios()...)
 	scenarios = append(scenarios, removalScenarios()...)
 	return append(scenarios, epubAcquisitionFailureScenarios()...)
@@ -178,57 +176,6 @@ func requireDetail(t *testing.T, h Harness, owner, bookID string) domain.MyBook 
 	detail, err := h.BookState().GetBookDetail(owner, bookID)
 	require.NoError(t, err)
 	return detail
-}
-
-func dispositionScenarios() []Scenario {
-	return []Scenario{{
-		Name: "a disposition change applies at the expected revision and a verified replay is a no-op",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedReadBook(t, h)
-			initial := requireDetail(t, h, owner, bookID).DispositionRevision
-			applied, err := h.BookState().TransitionBookDisposition(owner, bookID, initial, domain.BookDispositionToRead)
-			require.NoError(t, err)
-			assert.True(t, applied)
-			applied, err = h.BookState().TransitionBookDisposition(owner, bookID, initial, domain.BookDispositionToRead)
-			require.NoError(t, err)
-			assert.False(t, applied)
-			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
-			assert.Equal(t, initial+1, detail.DispositionRevision)
-		},
-	}, {
-		Name: "a stale disposition choice cannot reverse a newer one",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedReadBook(t, h)
-			initial := requireDetail(t, h, owner, bookID).DispositionRevision
-			applied, err := h.BookState().TransitionBookDisposition(owner, bookID, initial, domain.BookDispositionToRead)
-			require.NoError(t, err)
-			require.True(t, applied)
-			applied, err = h.BookState().TransitionBookDisposition(owner, bookID, initial+1, domain.BookDispositionInbox)
-			require.NoError(t, err)
-			require.True(t, applied)
-			_, err = h.BookState().TransitionBookDisposition(owner, bookID, initial, domain.BookDispositionToRead)
-			require.ErrorIs(t, err, domain.ErrStaleBookDisposition)
-			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
-			assert.Equal(t, initial+2, detail.DispositionRevision)
-			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "recorded history keeps the reversed Book Read")
-		},
-	}, {
-		Name: "disposition is owner-scoped",
-		Run: func(t *testing.T, h Harness) {
-			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
-			bookID := seedBook(t, h, BookSeed{})
-			initial := requireDetail(t, h, owner, bookID).DispositionRevision
-			_, err := h.BookState().TransitionBookDisposition(other, bookID, initial, domain.BookDispositionToRead)
-			require.ErrorIs(t, err, domain.ErrNotFound)
-			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
-			assert.Equal(t, initial, detail.DispositionRevision)
-		},
-	}}
 }
 
 // bucketScenarios pin the projection's one-bucket invariant: every active

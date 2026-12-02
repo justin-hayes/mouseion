@@ -154,11 +154,10 @@ func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) dom
 		source.BookTitle = source.Source.Title
 	}
 	return domain.MyBook{
-		Book:                domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageState: languageState, LanguageTag: languageTag},
-		Cover:               fixtureCover(bookID),
-		Acquired:            &source,
-		Disposition:         s.bookDispositionLocked(source.Source.OwnerID, bookID),
-		DispositionRevision: s.bookDispositionRevisionLocked(source.Source.OwnerID, bookID),
+		Book:        domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageState: languageState, LanguageTag: languageTag},
+		Cover:       fixtureCover(bookID),
+		Acquired:    &source,
+		Disposition: s.bookDispositionLocked(source.Source.OwnerID, bookID),
 	}
 }
 
@@ -172,7 +171,6 @@ func (s *Store) fixtureBooksFromMetadata(owner string) []domain.MyBook {
 			continue
 		}
 		book.Disposition = s.bookDispositionLocked(book.Book.OwnerID, book.Book.ID)
-		book.DispositionRevision = s.bookDispositionRevisionLocked(book.Book.OwnerID, book.Book.ID)
 		out = append(out, book)
 	}
 	return out
@@ -326,33 +324,11 @@ func (s *Store) applyFixtureBookCompletions(book *domain.MyBook) {
 
 func fixtureDispositionKey(owner, bookID string) string { return owner + "\x00" + bookID }
 
-// fixtureRevisionCheck is the expected-revision protocol disposition writes
-// use, mirroring the PostgreSQL adapter. A single-step replay of an accepted
-// request (accepted reports that the stored state already equals the request)
-// is done without writing; any other revision that is not the expected one is
-// stale. Otherwise the caller decides whether to write.
-func fixtureRevisionCheck(revision, expected int64, accepted bool, stale error) (done bool, err error) {
-	if revision == expected+1 && accepted {
-		return true, nil
-	}
-	if revision != expected {
-		return false, stale
-	}
-	return false, nil
-}
-
 func (s *Store) bookDispositionLocked(owner, bookID string) domain.BookDisposition {
 	if disposition, ok := s.dispositions[fixtureDispositionKey(owner, bookID)]; ok {
 		return disposition
 	}
 	return domain.BookDispositionInbox
-}
-
-func (s *Store) bookDispositionRevisionLocked(owner, bookID string) int64 {
-	if revision := s.dispositionRevisions[fixtureDispositionKey(owner, bookID)]; revision > 0 {
-		return revision
-	}
-	return 1
 }
 
 // ListMyBooksBrowse mirrors the production collection browser in memory for
@@ -571,9 +547,6 @@ func (s *Store) SetBookDisposition(_ context.Context, owner, bookID string, disp
 		return err
 	}
 	key := fixtureDispositionKey(owner, bookID)
-	if s.bookDispositionLocked(owner, bookID) != disposition {
-		s.dispositionRevisions[key] = s.bookDispositionRevisionLocked(owner, bookID) + 1
-	}
 	s.dispositions[key] = disposition
 	return nil
 }
@@ -589,29 +562,6 @@ func (s *Store) refuseUnchosenDispositionLocked(owner, bookID string, dispositio
 		return nil
 	}
 	return domain.ErrBookNotChosen
-}
-
-func (s *Store) TransitionBookDisposition(_ context.Context, owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
-	if err := disposition.Validate(); err != nil {
-		return false, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.fixtureBookExists(owner, bookID) {
-		return false, errNotFound
-	}
-	key := fixtureDispositionKey(owner, bookID)
-	revision := s.bookDispositionRevisionLocked(owner, bookID)
-	current := s.bookDispositionLocked(owner, bookID)
-	if done, err := fixtureRevisionCheck(revision, expectedRevision, current == disposition, domain.ErrStaleBookDisposition); done || err != nil {
-		return false, err
-	}
-	if err := s.refuseUnchosenDispositionLocked(owner, bookID, disposition); err != nil {
-		return false, err
-	}
-	s.dispositions[key] = disposition
-	s.dispositionRevisions[key] = revision + 1
-	return true, nil
 }
 
 func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) error {

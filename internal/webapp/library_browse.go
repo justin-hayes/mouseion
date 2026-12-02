@@ -143,17 +143,7 @@ func myBookEvidenceRecovery(book domain.MyBook) string {
 		// and stays the Current reading.
 		return epubAcquisitionRetryLabel
 	}
-	action := myBookActionableRecovery(book)
-	if action == "" {
-		return ""
-	}
-	if book.WorkflowBucket() == domain.MyBookBucketToRead || book.WorkflowBucket() == domain.MyBookBucketStarted {
-		return action
-	}
-	if book.CompletionCount > 0 {
-		return action + " by reading again"
-	}
-	return action + " by moving to To Read"
+	return myBookActionableRecovery(book)
 }
 
 // myBookActionableRecovery names the recovery the Book's applicable evidence
@@ -178,13 +168,9 @@ func myBookActionableRecovery(book domain.MyBook) string {
 }
 
 func myBookEvidenceRecoveryURL(book domain.MyBook) string {
-	if book.WorkflowBucket() == domain.MyBookBucketToRead || pendingLibraryFileRetry(book) {
-		return readingReanalyzeURL(book.Book.ID)
-	}
-	if book.CompletionCount > 0 {
-		return "/library/books/" + url.PathEscape(book.Book.ID) + "/read-again"
-	}
-	return "/library/books/" + url.PathEscape(book.Book.ID) + "/to-read"
+	// Every Book in Reading is prepared through the one retry route; no bucket
+	// or completion changes which form the recovery uses.
+	return readingReanalyzeURL(book.Book.ID)
 }
 
 // MyBooksBrowseState carries the server-rendered collection controls and

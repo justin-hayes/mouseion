@@ -48,9 +48,6 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
 							<form method="post" action={ templ.SafeURL("/library/books/"+url.PathEscape(book.Book.ID)+"/previously-read") }><input type="hidden" name="csrf_token" value={ csrf }/><button type="submit" class="btn btn-outline">Confirm previously read</button></form>
 						}
 					}
-					if book.CompletionCount > 0 && book.Book.LanguageState == domain.LanguageChosen {
-						<form method="post" action={ templ.SafeURL("/library/books/"+url.PathEscape(book.Book.ID)+"/read-again") }><input type="hidden" name="csrf_token" value={ csrf }/><input type="hidden" name="expected_revision" value={ fmt.Sprint(book.DispositionRevision) }/><button type="submit" class="btn btn-outline">Read again</button></form>
-					}
 					<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
 						<input type="hidden" name="csrf_token" value={ csrf }/>
 						<input type="hidden" name="return_to" value={ returnTo }/>
@@ -70,9 +67,6 @@ templ MyBookEvidenceRecovery(book domain.MyBook, csrf, returnTo string) {
 			<input type="hidden" name="csrf_token" value={ csrf }/>
 			if returnTo != "" {
 				<input type="hidden" name="return_to" value={ returnTo }/>
-			}
-			if book.WorkflowBucket() != domain.MyBookBucketToRead && !pendingLibraryFileRetry(book) {
-				<input type="hidden" name="expected_revision" value={ fmt.Sprint(book.DispositionRevision) }/>
 			}
 			<button type="submit" class="library-book__recovery">{ action }</button>
 		</form>

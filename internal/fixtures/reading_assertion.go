@@ -158,7 +158,6 @@ func (s *Store) setFixtureDispositionLocked(owner, bookID string, disposition do
 	if s.bookDispositionLocked(owner, bookID) == disposition {
 		return false
 	}
-	s.dispositionRevisions[key] = s.bookDispositionRevisionLocked(owner, bookID) + 1
 	s.dispositions[key] = disposition
 	return true
 }
