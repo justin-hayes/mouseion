@@ -175,6 +175,7 @@ func TestFinishReturnsToThePostedStudyLanguage(t *testing.T) {
 	finished := readingTestRequest(t, h, "/reading/finish", url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
 	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
 	require.Contains(t, finished.Body.String(), "Reading finished")
+	require.Contains(t, finished.Body.String(), `href="/de/reading"`, "Finish returns to the posted language, not the Last study language")
 }
 
 func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
