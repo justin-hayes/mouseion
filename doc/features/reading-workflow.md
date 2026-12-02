@@ -211,14 +211,12 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   only when its report is anchored again (a new analysis, or a new report). The
   quote changes no Study state, disposition, Current reading
   or Reading history, and the Current reading never shows it.
-- **Needs the Book's text.** A Book with no text at all, as a Previously read
-  Book added by its title alone, has nothing to find a chapter in. When such a
-  Previously read Book's latest report is a device report, Book detail says
-  "Needs the Book's text: add it to To Read" under the position, which tells
-  the learner how to get chapter positions. The hint shows for no other reason
-  a chapter is missing (another file, no analysis yet, a position outside the
-  text), is only a note with no link, and changes no disposition, Current
-  reading, Reading history or Study.
+- **Books without text.** A Book with no text at all, as a Previously read
+  Book added by its title alone, has nothing to find a chapter in. Book detail
+  shows the Book's ordinary analysis status instead of a special hint under the
+  position, so nothing tells the learner to move the Book to To Read. The
+  missing chapter changes no disposition, Current reading, Reading history or
+  Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision

@@ -84,6 +84,31 @@ func TestCatchUpQueuesPreparationOnceForUnpreparedBooksInReading(t *testing.T) {
 	assert.Equal(t, domain.BookDispositionToRead, mustDetail(t, ctx, store, owner.ID, epubBook.ID).Disposition)
 }
 
+// TestEnqueueCatchUpIsDurableAndOneTime pins the switchover scheduling: the
+// catch-up is one job, and once it settles a restart inserts nothing.
+func TestEnqueueCatchUpIsDurableAndOneTime(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "catch-up enqueue store", store.Close)
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	require.NoError(t, err)
+	testutil.StopOnCleanup(t, "catch-up enqueue client", client.Stop)
+	kind := (CatchUpArgs{}).Kind()
+
+	require.NoError(t, EnqueueCatchUp(ctx, client))
+	require.NoError(t, EnqueueCatchUp(ctx, client))
+	assert.Equal(t, 1, countCatchUpJobs(t, pool, kind), "a live catch-up is not duplicated")
+
+	_, err = pool.Exec(ctx, `UPDATE river_job SET state='completed', finalized_at=now() WHERE kind=$1`, kind)
+	require.NoError(t, err)
+	require.NoError(t, EnqueueCatchUp(ctx, client))
+	assert.Equal(t, 1, countCatchUpJobs(t, pool, kind), "a settled catch-up is never enqueued again")
+}
+
 func createCatchUpBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, title string) domain.Book {
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{

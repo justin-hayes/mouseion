@@ -99,11 +99,12 @@ type serverConfig struct {
 // instances, so requests and workers share one capability cache and one River
 // client.
 type serverDependencies struct {
-	authService  *auth.Service
-	authHandler  *webauth.Handler
-	capabilities analyzer.CapabilityProvider
-	riverClient  *river.Client[pgx.Tx]
-	studyService *study.Service
+	authService   *auth.Service
+	authHandler   *webauth.Handler
+	capabilities  analyzer.CapabilityProvider
+	riverClient   *river.Client[pgx.Tx]
+	studyService  *study.Service
+	catchUpWorker *readingintent.CatchUpWorker
 }
 
 func run() (err error) {
@@ -404,6 +405,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		}
 	}
 	workers := river.NewWorkers()
+	catchUpWorker := readingintent.AddCatchUpWorker(workers)
 	sourcecheck.AddWorker(workers, store)
 	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir)
 	if err != nil {
@@ -445,11 +447,12 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		return nil, err
 	}
 	return &serverDependencies{
-		authService:  authService,
-		authHandler:  authHandler,
-		capabilities: capabilities,
-		riverClient:  riverClient,
-		studyService: studyService,
+		authService:   authService,
+		authHandler:   authHandler,
+		capabilities:  capabilities,
+		riverClient:   riverClient,
+		studyService:  studyService,
+		catchUpWorker: catchUpWorker,
 	}, nil
 }
 
@@ -602,10 +605,11 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 		return nil, nil, fmt.Errorf("initialize reading intent preparation: %w", err)
 	}
 	// The switchover catch-up prepares every Book in Reading whose analysis is
-	// not in effect. Submissions are ensure-once, so a restart queues nothing
-	// that is already queued.
-	if err := readingintent.NewCatchUp(store, preparation).Run(ctx); err != nil {
-		return nil, nil, fmt.Errorf("prepare Books in Reading: %w", err)
+	// not in effect. It is one durable job: a restart reuses the settled job
+	// instead of scanning again.
+	deps.catchUpWorker.CatchUp = readingintent.NewCatchUp(store, preparation)
+	if err := readingintent.EnqueueCatchUp(ctx, deps.riverClient); err != nil {
+		return nil, nil, fmt.Errorf("schedule preparation catch-up: %w", err)
 	}
 	readingIntent, err := readingintent.New(readingintent.Config{
 		Books: store, Dispositions: store,
