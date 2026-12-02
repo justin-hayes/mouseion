@@ -36,9 +36,6 @@ type Querier interface {
 	// Whether the Book has acquired text: a source with an extracted snapshot.
 	BookHasSourceText(ctx context.Context, arg BookHasSourceTextParams) (bool, error)
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
-	// Remove refuses the Book a reading is on. A Book can be current in more than
-	// one study language, so this deliberately ignores the language.
-	BookIsCurrentReading(ctx context.Context, arg BookIsCurrentReadingParams) (bool, error)
 	// How many of the Book's linked Read spans have no placed piece in its current
 	// analysis, by reason, and how many wait for an analysis when it has none. A
 	// span with at least one placed piece in the current run is not counted, even

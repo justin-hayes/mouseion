@@ -621,9 +621,6 @@ func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) e
 	if bookID == "" {
 		return domain.ErrNotFound
 	}
-	if s.fixtureBookHoldsRoleLocked(owner, bookID) {
-		return domain.ErrBookIsCurrentReading
-	}
 	s.removedBooks[fixtureDispositionKey(owner, bookID)] = struct{}{}
 	// Leaving Reading ends the Book's Boosts, as it does in PostgreSQL.
 	s.endBookBoostsLocked(owner, bookID, time.Now().UTC())

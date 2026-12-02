@@ -7,10 +7,9 @@ import "errors"
 // persistence package re-exports them under its own names.
 var (
 	ErrStaleBookDisposition = errors.New("book disposition changed since this page was loaded")
-	// ErrBookIsCurrentReading refuses ending membership for the Book a reading
-	// is on. Remove is the opposite of Add, and the current Book cannot leave
-	// My Books while it is being read. The same refusal covers recording the
-	// Book as Previously read.
+	// ErrBookIsCurrentReading refuses marking the Book a reading is on as
+	// Previously read, or restoring it as Read, because either would rewrite
+	// the reading. Remove does not refuse the Current reading.
 	ErrBookIsCurrentReading = errors.New("book is the current reading")
 	// ErrPreviouslyReadIneligible refuses the My Books assertion for a Book that
 	// is not an unstarted To Read Book.

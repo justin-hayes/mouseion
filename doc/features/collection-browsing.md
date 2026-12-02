@@ -84,9 +84,8 @@ contracts. Reading owns current evidence and current-reading presentation.
   Book's More actions. It ends Reading membership and changes nothing else:
   Book identity, analysis, corrections, exclusions, completions and Known
   vocabulary all remain.
-- The current reading is never removed. Its row states
-  why the action is unavailable, and a direct request is refused with the same
-  reason instead of ending the reading.
+- The Current reading can be removed too: it ends membership like any other
+  Book, and the next most recently read Started Book becomes current.
 - The Catalog offers **Add** for a Classical entry whose Book left Reading.
   Adding it again restores the same Book with its evidence. A pushed Book is
   restored by pushing it again from Calibre.
@@ -179,8 +178,9 @@ command's prerequisites, output, and recovery.
 - Analyzed To Read items link to their canonical Reading anchor;
   other rows do not link to a detail page.
 - Empty, no-match, and paging-boundary states are distinct.
-- Remove on a To Read or Read Book ends membership only, and the Catalog then
-  offers Add again; the current Book is refused with a reason.
+- Remove on any Book in Reading, the Current reading included, ends membership
+  only, and the Catalog then offers Add again; the next Started Book becomes
+  current.
 - Add restores the same Book after Remove.
 - The full workflow is keyboard-operable and usable without JavaScript; HTMX
   enhancement preserves focus, announcements, and URL meaning.
