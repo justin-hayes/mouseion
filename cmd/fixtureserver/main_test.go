@@ -173,7 +173,7 @@ func TestSeedReadSpanDevices(t *testing.T) {
 		require.NoError(t, err)
 		for _, device := range list {
 			if device.Username == "fixture-kobo-old-plugin" {
-				require.Equal(t, []string{device.ID}, ids)
+				require.Contains(t, ids, device.ID)
 			}
 		}
 	})

@@ -285,8 +285,6 @@ func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) domain.MyBook {
 			Withdrawn:        row.Withdrawn,
 		}
 	}
-	book.IsCurrentReading = row.IsCurrentReading
-	book.EverCurrentReading = row.EverCurrentReading
 	book.CompletionCount = int(row.CompletionCount)
 	book.LatestCompletionAt = completionTime(row.LatestCompletedAt)
 	book.LatestCompletionSource = domain.ReadingCompletionSource(row.LatestCompletionSource)

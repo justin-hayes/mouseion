@@ -103,19 +103,9 @@ type readingPageView struct {
 	CurrentReading *readingBookView
 }
 
-func (h *Handler) annotateMyBooksWithDisposition(ctx context.Context, owner string, books []domain.MyBook) error {
-	language, _ := activeStudyLanguageForContext(ctx)
-	currentReading, err := h.services.Store.Reading.GetCurrentReading(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	currentReadingBookID := ""
-	if currentReading.IsActive() {
-		currentReadingBookID = currentReading.BookID
-	}
+func (h *Handler) annotateMyBooksWithDisposition(_ context.Context, _ string, books []domain.MyBook) error {
 	for i := range books {
-		books[i].IsToRead = books[i].Disposition == domain.BookDispositionToRead
-		books[i].IsCurrentReading = books[i].Book.ID == currentReadingBookID
+		books[i].IsToRead = books[i].WorkflowBucket() == domain.MyBookBucketToRead
 		if books[i].Acquired != nil {
 			books[i].Acquired.IsToRead = books[i].IsToRead
 			books[i].Acquired.IsCurrentReading = books[i].IsCurrentReading
@@ -124,18 +114,12 @@ func (h *Handler) annotateMyBooksWithDisposition(ctx context.Context, owner stri
 	return nil
 }
 
-func (h *Handler) annotateBookToReadLanguage(ctx context.Context, owner, language string, book *domain.MyBook) error {
-	currentReading, err := h.services.Store.Reading.GetCurrentReading(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	book.IsToRead = book.Disposition == domain.BookDispositionToRead
-	book.IsCurrentReading = currentReading.IsActive() && currentReading.BookID == book.Book.ID
+func (h *Handler) annotateBookToReadLanguage(_ context.Context, _, _ string, book *domain.MyBook) {
+	book.IsToRead = book.WorkflowBucket() == domain.MyBookBucketToRead
 	if book.Acquired != nil {
 		book.Acquired.IsToRead = book.IsToRead
 		book.Acquired.IsCurrentReading = book.IsCurrentReading
 	}
-	return nil
 }
 
 func (h *Handler) buildReadingView(ctx context.Context, owner, language string) (readingPageView, error) {

@@ -18,7 +18,7 @@ const representativePages: Array<[string, RegExp]> = [
   ['/de/reading', /Reading/],
   ['/books/fixture-book', /Der lange Weg nach Hause/],
   ['/jobs/42', /Analysis job #1/],
-  ['/books/fixture-book/analyses/fixture-run', /Der lange Weg nach Hause/],
+  ['/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run', /Route tie A/],
   ['/jobs', /Jobs/],
   ['/catalogs', /Catalog/],
   ['/de/reading', /Reading/],

@@ -90,6 +90,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 
 	started := perform(t, h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, started.Code)
+	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	page, err := h.buildReadingView(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	require.NotNil(t, page.CurrentReading)

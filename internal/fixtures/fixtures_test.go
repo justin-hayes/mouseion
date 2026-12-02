@@ -143,9 +143,9 @@ func TestStoreMyBooksBrowseUsesCurrentReadingWorkflowBucket(t *testing.T) {
 	store := NewStore()
 	toRead, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
 	require.NoError(t, err)
-	assert.Contains(t, fixtureBookIDs(toRead.Items), BookID, "current reading belongs in To Read")
-	// The To Read projection counts the active German Books that are not Read.
-	assert.Equal(t, 16, dispositionCount(toRead.DispositionCounts, domain.BookDispositionToRead))
+	assert.NotContains(t, fixtureBookIDs(toRead.Items), BookID, "a Started Book is not To Read")
+	// The To Read filter selects exactly the To Read bucket.
+	assert.Equal(t, toRead.Total, toRead.ToReadCount)
 	all, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
 	var current domain.MyBook
@@ -155,7 +155,7 @@ func TestStoreMyBooksBrowseUsesCurrentReadingWorkflowBucket(t *testing.T) {
 		}
 	}
 	assert.True(t, current.IsCurrentReading)
-	assert.Equal(t, domain.MyBookBucketCurrentReading, current.WorkflowBucket())
+	assert.Equal(t, domain.MyBookBucketStarted, current.WorkflowBucket())
 }
 
 // TestStoreMyBooksBrowseSearchesTitlesAndPages holds the search and pagination
@@ -234,7 +234,7 @@ func TestStoreMyBooksBrowseCountsSkipUnchosenMembers(t *testing.T) {
 		assert.Zero(t, result.AllCount, "language %q", language)
 		assert.Zero(t, result.ScopeTotal, "language %q", language)
 		assert.Zero(t, result.Total, "language %q", language)
-		assert.Empty(t, result.DispositionCounts, "language %q", language)
+		assert.Zero(t, result.ToReadCount, "language %q", language)
 		assert.Zero(t, result.ReadCount, "language %q", language)
 	}
 }
@@ -246,12 +246,16 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 	store.books = nil
 	store.myBooks = []domain.MyBook{
 		{Book: domain.Book{ID: "browse-de-toread", OwnerID: OwnerID, Title: "To Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-de-read", OwnerID: OwnerID, Title: "Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, CompletionCount: 1},
+		{Book: domain.Book{ID: "browse-de-read", OwnerID: OwnerID, Title: "Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageState: domain.LanguageUnknown}},
 		{Book: domain.Book{ID: "browse-it-toread", OwnerID: OwnerID, Title: "Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
 	}
 	for _, id := range []string{"browse-de-toread", "browse-unknown", "browse-it-toread"} {
 		store.dispositions[fixtureDispositionKey(OwnerID, id)] = domain.BookDispositionToRead
+	}
+	store.importedHistory[fixtureDispositionKey(OwnerID, "browse-de-read")] = domain.ReadingCompletion{
+		OwnerID: OwnerID, BookID: "browse-de-read", CompletedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+		Source: domain.ReadingCompletionPreviouslyRead,
 	}
 
 	all, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "", "", false, 0, 25)
@@ -261,7 +265,7 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 		assert.Equal(t, 4, all.ScopeTotal)
 		assert.Equal(t, 4, all.Total)
 		assert.Equal(t, 1, all.ReadCount)
-		assert.Equal(t, 3, dispositionCount(all.DispositionCounts, domain.BookDispositionToRead))
+		assert.Equal(t, 3, all.ToReadCount)
 	})
 
 	history, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "", "", true, 0, 25)
@@ -398,35 +402,25 @@ func fixtureBookIDs(books []domain.MyBook) []string {
 	return ids
 }
 
-func dispositionCount(counts []domain.DispositionCount, disposition domain.BookDisposition) int {
-	for _, count := range counts {
-		if count.Disposition == disposition {
-			return count.Count
-		}
-	}
-	return 0
-}
-
 func TestStoreCurrentReadingIsIndependentByLanguage(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 
 	deGoal, err := store.GetCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err, "German Goal=%+v err=%v", deGoal, err)
-	assert.Equal(t, BookID, deGoal.BookID, "German Goal=%+v err=%v", deGoal, err)
+	require.NoError(t, err)
+	assert.Equal(t, BookID, deGoal.BookID)
 	itGoal, err := store.GetCurrentReading(ctx, OwnerID, "it")
-	require.NoError(t, err, "Italian Goal=%+v err=%v", itGoal, err)
-	assert.Equal(t, ItalianGoalBookID, itGoal.BookID, "Italian Goal=%+v err=%v", itGoal, err)
+	require.NoError(t, err)
+	assert.Equal(t, ItalianGoalBookID, itGoal.BookID)
 
-	err = store.EndCurrentReading(ctx, OwnerID, "it")
-	require.NoError(t, err, "end Italian reading: %v", err)
+	// End still writes the retired role, but the projection no longer reads it.
+	require.NoError(t, store.EndCurrentReading(ctx, OwnerID, "it"))
 	deGoal, err = store.GetCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err, "German Goal after Italian clear=%+v err=%v", deGoal, err)
-	assert.Equal(t, BookID, deGoal.BookID, "German Goal after Italian clear=%+v err=%v", deGoal, err)
+	require.NoError(t, err)
+	assert.Equal(t, BookID, deGoal.BookID)
 	itGoal, err = store.GetCurrentReading(ctx, OwnerID, "it")
-	require.NoError(t, err, "Italian Goal after clear=%+v err=%v", itGoal, err)
-	assert.Empty(t, itGoal.BookID, "Italian Goal after clear=%+v err=%v", itGoal, err)
-
+	require.NoError(t, err)
+	assert.Equal(t, ItalianGoalBookID, itGoal.BookID, "End no longer moves the hero")
 }
 
 func TestFixtureToReadBooksExposeDeterministicCoverStates(t *testing.T) {

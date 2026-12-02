@@ -160,7 +160,6 @@ func classicalScenarios() []Scenario {
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 			assert.Equal(t, 1, detail.CompletionCount)
 			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
-			assert.False(t, detail.EverCurrentReading, "the assertion never starts a reading")
 			require.NotNil(t, detail.ReadingUnit)
 			assert.Equal(t, ClassicalUnitBook1Key, detail.ReadingUnit.ReadingUnitKey)
 			assert.Contains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook1Key)

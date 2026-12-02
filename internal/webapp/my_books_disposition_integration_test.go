@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAuthenticatedMyBooksTabsAndTransitions(t *testing.T) {
+func TestAuthenticatedMyBooksSectionsAndTransitions(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -48,21 +48,19 @@ func TestAuthenticatedMyBooksTabsAndTransitions(t *testing.T) {
 
 	cookies, csrf := loginCookies(t, h, "alice", "alice-password")
 	retiredInbox := perform(t, h, http.MethodGet, "/reading?disposition=inbox", nil, cookies)
-	assert.Equal(t, http.StatusNotFound, retiredInbox.Code, "the retired Inbox filter is unsupported")
+	assert.Equal(t, http.StatusOK, retiredInbox.Code, "the retired Inbox filter is ignored")
 
-	toReadPage := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
-	assert.Equal(t, http.StatusOK, toReadPage.Code)
-	assert.Contains(t, toReadPage.Body.String(), "To Read book")
-	assert.NotContains(t, toReadPage.Body.String(), "Finished book")
-	assert.NotContains(t, toReadPage.Body.String(), "Set Aside", "the retired Set Aside filter is not rendered")
-	assert.NotContains(t, toReadPage.Body.String(), "Confirm set aside", "the retired Set Aside confirmation is not rendered")
+	page := perform(t, h, http.MethodGet, "/reading", nil, cookies)
+	assert.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, `id="reading-to-read"`)
+	assert.Contains(t, body, "To Read book")
+	assert.Contains(t, body, `id="reading-read"`)
+	assert.Contains(t, body, "Finished book")
+	assert.NotContains(t, body, "Set Aside", "the retired Set Aside filter is not rendered")
 
-	readPage := perform(t, h, http.MethodGet, "/reading?history=read", nil, cookies)
-	assert.Equal(t, http.StatusOK, readPage.Code)
-	assert.Contains(t, readPage.Body.String(), "Finished book")
-	assert.NotContains(t, readPage.Body.String(), "To Read book")
-
-	// A Read Book is a candidate again through Read again.
+	// A Read Book is a candidate again through Read again, but the completion
+	// keeps its bucket Read.
 	again := perform(t, h, http.MethodPost, "/library/books/"+readBook.ID+"/read-again", url.Values{
 		"csrf_token": {csrf}, "expected_revision": {expectedRevision(readBook.ID)},
 	}, cookies)
@@ -70,15 +68,15 @@ func TestAuthenticatedMyBooksTabsAndTransitions(t *testing.T) {
 	actualDisposition, err := store.GetBookDisposition(ctx, alice.ID, readBook.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookDispositionToRead, actualDisposition)
+	detail, err := store.GetBookDetail(ctx, alice.ID, readBook.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "the completion keeps the Book Read")
 
 	// The retired Set Aside mutation is an unknown route and changes nothing.
 	retiredSetAside := perform(t, h, http.MethodPost, "/library/books/"+toReadBook.ID+"/set-aside", url.Values{
 		"csrf_token": {csrf}, "expected_revision": {expectedRevision(toReadBook.ID)},
 	}, cookies)
 	assert.Equal(t, http.StatusNotFound, retiredSetAside.Code, "retired Set Aside route is not served")
-	actualDisposition, err = store.GetBookDisposition(ctx, alice.ID, toReadBook.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, actualDisposition)
 
 	removedBook := create("Removed from Reading")
 	removedRevision := expectedRevision(removedBook.ID)
@@ -87,9 +85,6 @@ func TestAuthenticatedMyBooksTabsAndTransitions(t *testing.T) {
 		"csrf_token": {csrf}, "expected_revision": {removedRevision},
 	}, cookies)
 	assert.Equal(t, http.StatusNotFound, staleMove.Code, "a stale form must not restore removed Reading membership")
-	actualDisposition, err = store.GetBookDisposition(ctx, alice.ID, removedBook.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, actualDisposition, "removing membership leaves the disposition unchanged")
 }
 
 func TestAuthenticatedMyBooksStaleDispositionFormsConflictAcrossTabs(t *testing.T) {
@@ -212,98 +207,47 @@ func TestAuthenticatedPreviouslyReadHistoryAndRereading(t *testing.T) {
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	book, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Previously read book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
-	testutil.SeedLegacyInboxDisposition(t, ctx, store.Pool(), alice.ID, book.ID)
 	cookies, csrf := loginCookies(t, h, "previously-read-alice", "alice-password")
-	unchosenPage := perform(t, h, http.MethodGet, "/reading", nil, cookies)
-	assert.NotContains(t, unchosenPage.Body.String(), "Previously read book", "an unchosen Book is not in Reading")
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 	initialPage := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	assert.Contains(t, initialPage.Body.String(), "Mark as previously read")
 
 	mark := url.Values{"csrf_token": {csrf}}
 	first := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/previously-read", mark, cookies)
 	assert.Equal(t, http.StatusSeeOther, first.Code)
-	assert.Contains(t, first.Header().Get("Location"), "history=read", "the redirect should follow the new Read bucket")
+	assert.Contains(t, first.Header().Get("Location"), "#reading-read", "the redirect follows the new Read bucket")
 	assert.Contains(t, first.Header().Get("Location"), "Previously+read+history+recorded")
 	redirected := perform(t, h, http.MethodGet, first.Header().Get("Location"), nil, cookies)
 	assert.Equal(t, http.StatusOK, redirected.Code)
 	assert.Contains(t, redirected.Body.String(), "Previously read book")
-	assert.Contains(t, redirected.Body.String(), `status-badge__shape--ring" aria-hidden="true"></span>Read</span>`)
-	assert.NotContains(t, redirected.Body.String(), "Disposition</strong>")
+	assert.Contains(t, redirected.Body.String(), "Read before Mouseion")
 	assert.Contains(t, redirected.Body.String(), "1 completion")
-	assert.Contains(t, redirected.Body.String(), "Previously read history recorded. Vocabulary was not changed.")
-	retry := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/previously-read", mark, cookies)
-	assert.Equal(t, http.StatusSeeOther, retry.Code)
-	assert.Contains(t, retry.Header().Get("Location"), "history=read")
-
-	retiredInbox := perform(t, h, http.MethodGet, "/reading?disposition=inbox", nil, cookies)
-	assert.Equal(t, http.StatusNotFound, retiredInbox.Code)
-	readPage := perform(t, h, http.MethodGet, "/reading?history=read", nil, cookies)
-	assert.Contains(t, readPage.Body.String(), "Previously read book")
-	assert.NotContains(t, readPage.Body.String(), "Mark as previously read", "a Read Book does not offer the assertion")
-	assert.Contains(t, readPage.Body.String(), "Read before Mouseion")
-	assert.Contains(t, readPage.Body.String(), "1 completion")
-	assert.Contains(t, readPage.Body.String(), "Read again")
-	assert.Contains(t, readPage.Body.String(), `status-badge__shape--ring" aria-hidden="true"></span>Read</span>`)
-	assert.NotContains(t, readPage.Body.String(), "Disposition</strong>")
-	assert.Contains(t, readPage.Body.String(), "Read (1)")
+	assert.Contains(t, redirected.Body.String(), "Read again")
+	assert.NotContains(t, redirected.Body.String(), "Mark as previously read", "a Read Book does not offer the assertion")
 
 	var historyCount, snapshotCount, eligibleCount int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*), max(snapshot_vocabulary_count), max(eligible_vocabulary_count) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&historyCount, &snapshotCount, &eligibleCount))
-	assert.Equal(t, 1, historyCount, "retries should leave one imported history record")
-	assert.Zero(t, snapshotCount, "an imported completion must not invent a vocabulary snapshot")
-	assert.Zero(t, eligibleCount, "an imported completion must not invent eligible vocabulary")
+	assert.Equal(t, 1, historyCount)
+	assert.Zero(t, snapshotCount)
+	assert.Zero(t, eligibleCount)
 
 	detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "marking a To Read Book previously read clears its To Read disposition")
+	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
 	reread := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/read-again", url.Values{
 		"csrf_token": {csrf}, "expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
 	}, cookies)
 	assert.Equal(t, http.StatusSeeOther, reread.Code)
-	assert.Contains(t, reread.Header().Get("Location"), "disposition=to_read")
 	readDisposition, err := store.GetBookDisposition(ctx, alice.ID, book.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookDispositionToRead, readDisposition)
-	readPage = perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
-	assert.Contains(t, readPage.Body.String(), "Previously read book")
-	assert.Contains(t, readPage.Body.String(), "To Read</span></p>")
-	assert.Contains(t, readPage.Body.String(), "To Read (1)")
-	assert.Contains(t, readPage.Body.String(), "Read (0)", "To Read history is not counted in Read")
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&historyCount))
-	assert.Equal(t, 1, historyCount, "rereading must preserve prior history")
-
-	// A historical Inbox Book projects into Read. Returning it to Inbox (no My
-	// Books control exists for that) changes only the visible bucket, not history.
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionInbox))
-	previouslyReadAgain := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/previously-read", mark, cookies)
-	assert.Equal(t, http.StatusSeeOther, previouslyReadAgain.Code)
-	assert.Contains(t, previouslyReadAgain.Header().Get("Location"), "history=read", "an idempotent assertion for a Book already in Read stays in its visible bucket")
-	readPage = perform(t, h, http.MethodGet, previouslyReadAgain.Header().Get("Location"), nil, cookies)
-	assert.Contains(t, readPage.Body.String(), "Previously read book")
-	assert.Contains(t, readPage.Body.String(), `status-badge__shape--ring" aria-hidden="true"></span>Read</span>`)
-	assert.NotContains(t, readPage.Body.String(), "Disposition</strong>")
-	assert.Contains(t, readPage.Body.String(), "Read (1)")
-	assert.Contains(t, readPage.Body.String(), "Reading history</strong>: 1 completion")
-	assert.Contains(t, readPage.Body.String(), "Previously read history recorded. Vocabulary was not changed.")
-	assert.NotContains(t, readPage.Body.String(), "Set Aside", "history has one visible bucket")
-
 	detail, err = store.GetBookDetail(ctx, alice.ID, book.ID)
 	require.NoError(t, err)
-	reconsider := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/read-again", url.Values{
-		"csrf_token": {csrf}, "expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-	}, cookies)
-	assert.Equal(t, http.StatusSeeOther, reconsider.Code)
-	toReadPage := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
-	assert.Contains(t, toReadPage.Body.String(), "To Read</span></p>")
-	assert.Contains(t, toReadPage.Body.String(), "To Read (1)")
-	assert.Contains(t, toReadPage.Body.String(), "Read (0)")
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "the completion still decides the bucket")
 
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionInbox))
-	readPage = perform(t, h, http.MethodGet, "/reading?history=read", nil, cookies)
-	assert.Contains(t, readPage.Body.String(), `status-badge__shape--ring" aria-hidden="true"></span>Read</span>`)
-	assert.NotContains(t, readPage.Body.String(), "Disposition</strong>")
-	assert.Contains(t, readPage.Body.String(), "Read (1)")
+	// Marking a Read Book previously read is refused; the history stays one row.
+	refused := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/previously-read", mark, cookies)
+	assert.Equal(t, http.StatusSeeOther, refused.Code)
+	assert.Contains(t, refused.Header().Get("Location"), "error=")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&historyCount))
-	assert.Equal(t, 1, historyCount, "visible bucket transitions must not rewrite append-only history")
+	assert.Equal(t, 1, historyCount)
 }

@@ -150,7 +150,7 @@ func (h workUpdateHarness) book(t *testing.T, id string) domain.MyBook {
 	return book
 }
 
-func TestClassicalAnalysisUpdateSkipsTheCurrentBookUntilEnd(t *testing.T) {
+func TestClassicalAnalysisUpdateOffersEachToReadBook(t *testing.T) {
 	t.Parallel()
 	h := newWorkUpdateHarness(t)
 	second := h.book(t, h.secondID)
@@ -161,14 +161,11 @@ func TestClassicalAnalysisUpdateSkipsTheCurrentBookUntilEnd(t *testing.T) {
 	addLemmaDecisions(t, h.pool, h.learnerID, h.secondID, secondRun, 2, 1)
 	bumpInterpretation(t, h.pool, "oga-agdt-upos/6", h.fixture.unitOneKey, h.fixture.unitTwoKey)
 
-	// The current Reading's Book asks to end first; only the other Book has an
-	// update to confirm.
-	started, err := h.store.StartCurrentReadingResult(context.Background(), h.learnerID, classical.Language, h.firstID)
-	require.NoError(t, err)
 	body := readingGet(t, h.h, "/reading", h.cookies)
-	assert.Contains(t, body, html.EscapeString(analysisUpdateEndReadingFirst), "the current Book's own row asks to end the Reading first")
-	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.secondID)+`"`, "the other Book has its own ordinary update")
-	assert.NotContains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`)
+	assert.Equal(t, 2, strings.Count(body, analysisUpdateNotice), "each To Read Book's row offers its own update")
+	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`)
+	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.secondID)+`"`)
+	assert.NotContains(t, body, html.EscapeString(analysisUpdateEndReadingFirst))
 	assert.NotContains(t, body, "/reading/works/", "Reading carries no Work-level update")
 
 	submitted := submitBookAnalysisUpdate(t, h, second)
@@ -177,28 +174,14 @@ func TestClassicalAnalysisUpdateSkipsTheCurrentBookUntilEnd(t *testing.T) {
 
 	queues, bookIDs := workPreparationJobs(t, h.pool)
 	require.NotEmpty(t, bookIDs)
-	assert.Equal(t, h.secondID, bookIDs[len(bookIDs)-1], "only the non-current Book is queued")
+	assert.Equal(t, h.secondID, bookIDs[len(bookIDs)-1])
 	assert.Equal(t, analysis.ClassicalPreparationQueue, queues[len(queues)-1])
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind='analyze_corpus'`), "a classical update never calls the NLP service")
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE queue='analysis'`))
 
-	// The published analysis and its decisions stay in effect until the update
-	// publishes; the current Reading keeps its exact snapshot.
 	assert.Equal(t, secondRun, preparedRunID(t, h.pool, h.learnerID, h.secondID))
 	assert.Equal(t, 3, countRows(t, h.pool, `SELECT count(*) FROM occurrence_lemma_corrections WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, h.learnerID, h.secondID, secondRun))
-	reading, err := h.store.GetCurrentReading(context.Background(), h.learnerID, classical.Language)
-	require.NoError(t, err)
-	assert.Equal(t, started.Reading.BookID, reading.BookID)
-
-	// After End the Book is To Read and its offer returns with the other Book.
-	require.NoError(t, h.store.EndCurrentReading(context.Background(), h.learnerID, classical.Language))
-	body = readingGet(t, h.h, "/reading", h.cookies)
-	assert.Equal(t, 2, strings.Count(body, analysisUpdateNotice), "each Book's row offers its own update")
-	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`)
-	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.secondID)+`"`)
-	assert.NotContains(t, body, html.EscapeString(analysisUpdateEndReadingFirst))
 }
-
 func TestClassicalAnalysisUpdateOffersAndQueuesEachBookOnItsOwn(t *testing.T) {
 	t.Parallel()
 	h := newWorkUpdateHarness(t)
@@ -235,14 +218,12 @@ func TestClassicalAnalysisUpdateOffersAndQueuesEachBookOnItsOwn(t *testing.T) {
 func TestClassicalAnalysisUpdateNamesTheCurrentBook(t *testing.T) {
 	t.Parallel()
 	h := newWorkUpdateHarness(t)
-	_, err := h.store.StartCurrentReadingResult(h.ctx, h.learnerID, classical.Language, h.firstID)
-	require.NoError(t, err)
 	bumpInterpretation(t, h.pool, "oga-agdt-upos/6", h.fixture.unitOneKey, h.fixture.unitTwoKey)
 
 	body := readingGet(t, h.h, "/reading", h.cookies)
-	require.Contains(t, body, html.EscapeString(analysisUpdateEndReadingFirst))
+	require.NotContains(t, body, html.EscapeString(analysisUpdateEndReadingFirst))
 	require.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.secondID)+`"`)
-	require.NotContains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`, "the current Book is never queued")
+	require.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`)
 }
 
 func TestClassicalAnalysisUpdateRevalidatesEachBook(t *testing.T) {

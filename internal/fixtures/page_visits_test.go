@@ -12,6 +12,7 @@ import (
 func TestFixtureRecordPageVisitsKeepsNoStatisticsDocumentForADismissedDigest(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef"
 	store := NewStore()
+	store.pageVisits = nil
 	at := time.Unix(1790000000, 0)
 	named := func(title string, page int) domain.PageVisitBatch {
 		return domain.PageVisitBatch{

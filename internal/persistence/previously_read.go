@@ -28,13 +28,6 @@ func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookI
 	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
 		return err
 	}
-	current, err := q.BookHasActiveCurrentReading(ctx, sqlcgen.BookHasActiveCurrentReadingParams{Owner: owner, Book: bookID})
-	if err != nil {
-		return err
-	}
-	if current {
-		return domain.ErrBookIsCurrentReading
-	}
 	record, err := previouslyReadDecisionTx(ctx, q, owner, bookID)
 	if err != nil {
 		return err
@@ -56,48 +49,21 @@ func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookI
 }
 
 // previouslyReadDecisionTx decides whether the learner may record the Book:
-// true means insert the assertion, false is an idempotent no-op for an already
-// read Book. A To Read Book with history was already read, so it is refused
-// rather than cleared again.
+// true means insert the assertion, false is an idempotent no-op for a Book that
+// already has a Previously read record. Only a To Read Book qualifies; a
+// Started, On hold or Read Book would have its reading rewritten.
 func previouslyReadDecisionTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
-	disposition, err := previouslyReadDispositionTx(ctx, q, owner, bookID)
+	projection, err := loadReadingProjection(ctx, q, owner)
 	if err != nil {
 		return false, err
 	}
-	history, err := q.GetMyBookCompletionSummary(ctx, sqlcgen.GetMyBookCompletionSummaryParams{Owner: owner, Book: bookID})
-	if err != nil {
-		return false, err
+	if readingCurrentBookIDs(projection)[bookID] {
+		return false, domain.ErrBookIsCurrentReading
 	}
-	if history.CompletionCount > 0 {
-		if disposition == domain.BookDispositionToRead {
-			return false, domain.ErrPreviouslyReadIneligible
-		}
-		return false, nil
-	}
-	if disposition != domain.BookDispositionToRead {
-		return false, domain.ErrPreviouslyReadIneligible
-	}
-	started, err := q.BookEverCurrentReading(ctx, sqlcgen.BookEverCurrentReadingParams{Owner: owner, Book: bookID})
-	if err != nil {
-		return false, err
-	}
-	if started {
+	if readingBucket(projection, bookID) != domain.ReadingBucketToRead {
 		return false, domain.ErrPreviouslyReadIneligible
 	}
 	return true, nil
-}
-
-// previouslyReadDispositionTx loads the Book's disposition under the row lock.
-// A Book without a row has never been given a disposition and is Inbox.
-func previouslyReadDispositionTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (domain.BookDisposition, error) {
-	disposition, err := q.GetBookDispositionStateForUpdate(ctx, sqlcgen.GetBookDispositionStateForUpdateParams{OwnerID: owner, BookID: bookID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.BookDispositionInbox, nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return domain.BookDisposition(disposition.Disposition), nil
 }
 
 // restoreReadBookMembershipTx locks an existing Book, refuses the Current

@@ -124,13 +124,13 @@ func TestMyBooksOffersTheUpdateOnTheToReadLifecycleCard(t *testing.T) {
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
-	sourceID := fixtureSourceID(t, store, fixtures.BookID)
+	sourceID := fixtureSourceID(t, store, "fixture-route-tie-a")
 	handler.services.AnalysisUpdates = &fakeAnalysisUpdates{offers: map[string]domain.AnalysisUpdateCandidate{sourceID: {PublishedRunID: "published-run", Target: testUpdateTarget}}}
 
 	body := readingGet(t, h, "/de/reading", cookies)
 	assert.Contains(t, body, "A newer analysis is available.")
 	assert.Contains(t, body, "You have no confirmed lemma corrections or occurrence exclusions on it.")
-	assert.Contains(t, body, `action="/reading/books/`+fixtures.BookID+`/analysis-update"`)
+	assert.Contains(t, body, `action="/reading/books/fixture-route-tie-a/analysis-update"`)
 	assert.NotContains(t, body, "End the Reading first")
 }
 

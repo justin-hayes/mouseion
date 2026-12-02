@@ -32,14 +32,8 @@ func TestMarkClassicalReadingUnitPreviouslyReadRefusesTheCurrentReading(t *testi
 func TestMarkBookPreviouslyReadRefusesIneligibleBooks(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
-	store.myBooks = append(store.myBooks, domain.MyBook{
-		Book: domain.Book{ID: "fixture-unchosen", OwnerID: OwnerID, Title: "Unchosen", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
-	})
-	require.ErrorIs(t, store.MarkBookPreviouslyRead(ctx, OwnerID, "fixture-unchosen"), domain.ErrPreviouslyReadIneligible)
-
-	store.readingHistory["fixture-history"] = domain.ReadingCompletion{OwnerID: OwnerID, BookID: routeDiffersBookID, Source: domain.ReadingCompletionCurrentReading}
-	require.ErrorIs(t, store.MarkBookPreviouslyRead(ctx, OwnerID, routeDiffersBookID), domain.ErrPreviouslyReadIneligible, "a To Read Book with history was already read")
+	require.ErrorIs(t, store.MarkBookPreviouslyRead(ctx, OwnerID, routeDiffersBookID), domain.ErrPreviouslyReadIneligible, "an On hold Book is not To Read")
 
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, OwnerID, routeTieABookID))
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, OwnerID, routeTieABookID), "an already Read Book is an idempotent replay")
+	require.ErrorIs(t, store.MarkBookPreviouslyRead(ctx, OwnerID, routeTieABookID), domain.ErrPreviouslyReadIneligible, "a Read Book is not To Read")
 }

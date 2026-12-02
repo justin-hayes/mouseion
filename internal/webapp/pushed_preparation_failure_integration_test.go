@@ -63,6 +63,7 @@ func TestAPushedBooksPreparationFailureIsShownWithRetryInReadingAndBookDetail(t 
 			if tt.current {
 				_, err := fixture.pool.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, fixture.owner.ID, bookID)
 				require.NoError(t, err)
+				seedProjectionCurrent(t, ctx, fixture.store, fixture.owner.ID, bookID)
 			}
 			retryAction := `action="/reading/books/` + bookID + `/reanalyze"`
 

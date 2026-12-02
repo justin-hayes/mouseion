@@ -421,11 +421,10 @@ func withinOneDay(left, right time.Time) bool {
 	return diff >= -24*time.Hour && diff <= 24*time.Hour
 }
 
-// bookInReadingLocked is the Book when it has a persisted disposition and
-// active My Books membership, the condition the Postgres link query applies.
+// bookInReadingLocked is the Book when it has active My Books membership: only
+// membership keeps a Book in Reading (ADR 0153).
 func (s *Store) bookInReadingLocked(owner, bookID string) (domain.MyBook, bool) {
-	key := fixtureDispositionKey(owner, bookID)
-	if _, persisted := s.dispositions[key]; !persisted {
+	if !s.fixtureBookActiveLocked(owner, bookID) {
 		return domain.MyBook{}, false
 	}
 	for _, book := range s.myBooksForOwner(owner) {
@@ -452,6 +451,22 @@ func (s *Store) SeedBookDeviceCompletion(owner, bookID, digest, deviceID, device
 		Documents: []domain.BookStatusDocument{{Digest: digest, Title: "Fixture Book", Authors: "Fixture Author"}},
 		Statuses: []domain.BookStatusReport{{
 			Digest: digest, Status: domain.BookStatusComplete, StatusDate: statusDate, ObservedAt: observedAt,
+		}},
+	}, observedAt)
+}
+
+// SeedBookStatus links the Document digest to the Book and records one live Book
+// status from a Device, for browser scenarios. It goes through the recording
+// path a real report takes, so the bucket and the Current reading come from the
+// same projection the server uses.
+func (s *Store) SeedBookStatus(owner, bookID, digest, deviceID, statusDate string, status domain.BookStatus, observedAt time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.linkDocumentLocked(owner, digest, bookID, domain.LinkAutomatic, observedAt)
+	s.recordBookStatusesLocked(owner, deviceID, domain.BookStatusBatch{
+		Documents: []domain.BookStatusDocument{{Digest: digest, Title: "Fixture Book", Authors: "Fixture Author"}},
+		Statuses: []domain.BookStatusReport{{
+			Digest: digest, Status: status, StatusDate: statusDate, ObservedAt: observedAt,
 		}},
 	}, observedAt)
 }

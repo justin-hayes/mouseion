@@ -79,20 +79,12 @@ const browseMyBooksEvidence = `-- name: BrowseMyBooksEvidence :many
 SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.book_language_state, e.book_language_tag, e.book_created_at, e.book_updated_at, e.source_id, e.source_owner_id, e.source_language, e.source_identifier, e.source_title, e.source_media_type, e.source_content_hash, e.source_content_digest, e.source_content_revision_id, e.source_content_snapshot_id, e.source_digest_version, e.source_created_at, e.acquired, e.analysis_status, e.analysis_state, e.analysis_run_id, e.corpus_id, e.analysis_job_id, e.book_author, e.book_cover_state, e.book_cover_width, e.book_cover_height
       , COALESCE(f.failure_code, '')::text AS analysis_failure_code
       , lower(e.book_title)::text AS sort_title
-      , d.disposition::text AS disposition
-     , d.revision AS disposition_revision
+      , COALESCE(d.disposition::text, '')::text AS disposition
+     , COALESCE(d.revision, 0)::bigint AS disposition_revision
      , COALESCE(history.completion_count, 0)::bigint AS completion_count
      , history.latest_completed_at
       , COALESCE(history.latest_completion_source, '')::text AS latest_completion_source
      , COALESCE(history.latest_completion_device_name, '')::text AS latest_completion_device_name
-     , EXISTS (
-         SELECT 1 FROM primary_goals g
-         WHERE g.owner_id::text = e.book_owner_id AND g.book_id::text = e.book_id
-       ) AS is_current_reading
-     , (EXISTS (
-         SELECT 1 FROM primary_goals g
-         WHERE g.owner_id::text = e.book_owner_id AND g.book_id::text = e.book_id
-       ))::boolean AS ever_current_reading
      , COALESCE(ru.definition_key, '')::text AS reading_unit_key
      , COALESCE(w.definition_key, '')::text AS work_key
      , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
@@ -109,7 +101,7 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , COALESCE(ru.revision, 0)::integer AS revision
      , COALESCE(ru.withdrawn, false)::boolean AS withdrawn
 FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
+LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN latest_analysis_failure f ON f.owner_id::text = e.book_owner_id AND f.source_material_id::text = e.source_id
 LEFT JOIN book_reading_units bru ON bru.owner_id::text = e.book_owner_id AND bru.book_id::text = e.book_id
 LEFT JOIN reading_units ru ON ru.id = bru.reading_unit_id
@@ -205,8 +197,6 @@ type BrowseMyBooksEvidenceRow struct {
 	LatestCompletedAt          interface{}
 	LatestCompletionSource     string
 	LatestCompletionDeviceName string
-	IsCurrentReading           bool
-	EverCurrentReading         bool
 	ReadingUnitKey             string
 	WorkKey                    string
 	HasReadingPosition         bool
@@ -280,8 +270,6 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 			&i.LatestCompletedAt,
 			&i.LatestCompletionSource,
 			&i.LatestCompletionDeviceName,
-			&i.IsCurrentReading,
-			&i.EverCurrentReading,
 			&i.ReadingUnitKey,
 			&i.WorkKey,
 			&i.HasReadingPosition,
@@ -310,7 +298,6 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 
 const countMyBooksAll = `-- name: CountMyBooksAll :one
 SELECT count(*) FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 WHERE e.book_owner_id = $1
 `
 
@@ -324,7 +311,6 @@ func (q *Queries) CountMyBooksAll(ctx context.Context, owner string) (int64, err
 
 const countMyBooksScope = `-- name: CountMyBooksScope :one
 SELECT count(*) FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 WHERE e.book_owner_id = $1
   AND (
     $2::text = ''
@@ -434,7 +420,7 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , COALESCE(pos.progress, '')::text AS position_progress
      , COALESCE(pos.document_digest, '')::text AS position_document_digest
 FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
+LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
     SELECT r.id, r.fraction, r.source, r.recorded_at, dev.name AS device_name,
            r.progress, r.document_digest

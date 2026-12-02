@@ -69,9 +69,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		require.Contains(t, toReadBody, "Book 1 of 24")
 		require.Contains(t, toReadBody, "By Homer")
 		require.Contains(t, toReadBody, "Classical catalog")
-		require.NotContains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove", "the current Reading's Book cannot be removed")
-		require.Contains(t, toReadBody, "Your current reading cannot be removed.")
-		require.NotContains(t, toReadBody, "Iliad, Book 2", "the To Read tab keeps only its own Books")
+		require.Contains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove")
 		require.Contains(t, readBody, `id="book-row-`+byPosition[2].Book.ID+`"`)
 		require.Contains(t, readBody, "Iliad, Book 2")
 		require.Contains(t, readBody, "/library/books/"+byPosition[2].Book.ID+"/remove")
@@ -83,15 +81,15 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 			}
 		}
 	})
-	t.Run("tabs count Books", func(t *testing.T) {
+	t.Run("sections count Books", func(t *testing.T) {
 		for _, want := range []string{"To Read (1)", "Read (1)"} {
-			require.Contains(t, toReadBody, want, "tab count missing %q", want)
+			require.Contains(t, toReadBody, want, "section count missing %q", want)
 		}
 		require.NotContains(t, toReadBody, "All (")
 	})
-	t.Run("the retired Inbox filter is unsupported", func(t *testing.T) {
+	t.Run("the retired Inbox filter is ignored", func(t *testing.T) {
 		inbox := perform(t, h, http.MethodGet, "/reading?disposition=inbox", nil, cookies)
-		require.Equal(t, http.StatusNotFound, inbox.Code)
+		require.Equal(t, http.StatusOK, inbox.Code)
 	})
 }
 
@@ -228,7 +226,7 @@ func TestMyBooksSearchMatchesAuthorEnglishAndOriginalTitlesButNotATrailingBookNu
 	t.Run("a trailing number is not a Book number", func(t *testing.T) {
 		missing := perform(t, h, http.MethodGet, "/reading?q="+url.QueryEscape("iliad 2"), nil, cookies)
 		require.Equal(t, http.StatusOK, missing.Code)
-		assert.Contains(t, missing.Body.String(), "No To Read books in Ancient Greek match “iliad 2”.")
+		assert.Contains(t, missing.Body.String(), "No Books in Ancient Greek match “iliad 2”.")
 	})
 }
 

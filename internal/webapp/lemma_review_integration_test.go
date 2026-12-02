@@ -141,6 +141,7 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 
 	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
 	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	buildBrowseProjection(t, ctx, store, book.ID)
 	reservedCoverage, err := analysisinsights.NewService(store).Coverage(ctx, owner.ID, corpus.ID)
 	require.NoError(t, err)
@@ -174,6 +175,7 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: currentOccurrences[0], CanonicalLemma: "drachen", NormalizationProfile: "german-post-1996", NormalizationVersion: "6"}}), "ending the reading permits an identity change")
 	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
 	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	finished, err := store.FinishCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, book.ID, finished.Completion.BookID)

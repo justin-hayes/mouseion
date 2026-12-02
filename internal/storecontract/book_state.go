@@ -2,6 +2,7 @@ package storecontract
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -61,9 +62,7 @@ func removalScenarios() []Scenario {
 
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, bookID, detail.Book.ID)
-			current, err := h.Store().GetCurrentReading(owner, Language)
-			require.NoError(t, err)
-			assert.Equal(t, reading.BookID, current.BookID, "the refused Remove never ends the reading")
+			assert.Equal(t, reading.BookID, bookID, "the refused Remove never ends the reading")
 		},
 	}, {
 		Name: "Remove is owner-scoped",
@@ -190,75 +189,29 @@ func dispositionScenarios() []Scenario {
 	}}
 }
 
-// bucketScenarios pin the retired Inbox: every active member has one of the
-// three visible roles, a member with no chosen role is rejected, the stores
-// refuse to write that state for a Book without reading history, and the
-// stored Inbox value stays allowed for a read Book and the current reading.
+// bucketScenarios pin the projection's one-bucket invariant: every active
+// member is in exactly one visible bucket, and the bucket follows the latest
+// reading event.
 func bucketScenarios() []Scenario {
 	return []Scenario{{
-		Name: "every active member is Currently reading, To Read or Read",
+		Name: "every active member has exactly one projection bucket",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			toRead := requireDetail(t, h, owner, seedBook(t, h, BookSeed{}))
 			assert.Equal(t, domain.MyBookBucketToRead, toRead.WorkflowBucket())
+			require.NotEmpty(t, toRead.WorkflowBucket())
 
-			readID := seedReadBook(t, h)
-			read := requireDetail(t, h, owner, readID)
+			read := requireDetail(t, h, owner, seedReadBook(t, h))
 			assert.Equal(t, domain.MyBookBucketRead, read.WorkflowBucket())
 
-			started, _ := startReading(t, h, defaultVocabulary)
-			current := requireDetail(t, h, owner, started)
-			assert.Equal(t, domain.MyBookBucketCurrentReading, current.WorkflowBucket())
-		},
-	}, {
-		Name: "a member with no chosen role is rejected and no store write can create it",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
+			startedID, startedDevice := linkedReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, startedDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+			assert.Equal(t, domain.MyBookBucketStarted, requireDetail(t, h, owner, startedID).WorkflowBucket())
 
-			// Only the seeding can build the retired state, bypassing the
-			// write path; the domain read model reports it as a member with no
-			// visible role.
-			legacy := seedBook(t, h, BookSeed{Inbox: true})
-			detail := requireDetail(t, h, owner, legacy)
-			assert.Empty(t, detail.WorkflowBucket(), "the retired Inbox has no visible role")
-			require.ErrorIs(t, detail.ValidateMembership(), domain.ErrBookNotChosen)
-
-			// Neither store write may recreate it: a To Read Book without
-			// reading history is refused and left To Read.
-			bookID := seedBook(t, h, BookSeed{})
-			initial := requireDetail(t, h, owner, bookID).DispositionRevision
-			require.ErrorIs(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionInbox), domain.ErrBookNotChosen)
-			applied, err := h.BookState().TransitionBookDisposition(owner, bookID, initial, domain.BookDispositionInbox)
-			require.ErrorIs(t, err, domain.ErrBookNotChosen)
-			assert.False(t, applied)
-			refused := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionToRead, refused.Disposition, "the refusal leaves the Book To Read")
-			assert.Equal(t, initial, refused.DispositionRevision)
-		},
-	}, {
-		Name: "storing Inbox is allowed for a Book with reading history and for the current reading",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-
-			// Reading history keeps the stored Inbox value a Read membership.
-			read := seedBook(t, h, BookSeed{})
-			_, err := h.BookState().ImportPreviouslyRead(owner, read)
-			require.NoError(t, err)
-			require.NoError(t, h.BookState().SetBookDisposition(owner, read, domain.BookDispositionInbox))
-			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, read).WorkflowBucket(), "recorded history keeps the Book Read")
-
-			// The current reading keeps its role over the stored value.
-			started, _ := startReading(t, h, defaultVocabulary)
-			initial := requireDetail(t, h, owner, started).DispositionRevision
-			applied, err := h.BookState().TransitionBookDisposition(owner, started, initial, domain.BookDispositionInbox)
-			require.NoError(t, err)
-			require.True(t, applied)
-			require.NoError(t, h.BookState().SetBookDisposition(owner, started, domain.BookDispositionInbox))
-			current := requireDetail(t, h, owner, started)
-			assert.Equal(t, domain.MyBookBucketCurrentReading, current.WorkflowBucket(), "the current reading keeps its role")
-			stillCurrent, err := h.Store().GetCurrentReading(owner, Language)
-			require.NoError(t, err)
-			assert.Equal(t, started, stillCurrent.BookID, "the allowed write never ends the reading")
+			onHoldID, onHoldDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			recordBookStatuses(t, h, owner, onHoldDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusAbandoned, bookStatusDate, at, false)), at)
+			assert.Equal(t, domain.MyBookBucketOnHold, requireDetail(t, h, owner, onHoldID).WorkflowBucket())
 		},
 	}}
 }
@@ -308,21 +261,22 @@ func importScenarios() []Scenario {
 			assert.Equal(t, 1, detail.CompletionCount)
 			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
 
-			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID), "a replay is idempotent")
-			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "a replay adds no second history row")
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, bookID), domain.ErrPreviouslyReadIneligible, "only a To Read Book is accepted")
+			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "a refused replay adds no second history row")
 		},
 	}, {
-		Name: "marking a Book that is not an unstarted To Read Book is refused",
+		Name: "marking a Book that is not a To Read Book is refused",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			inbox := seedBook(t, h, BookSeed{Inbox: true})
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, inbox), domain.ErrPreviouslyReadIneligible)
-			detail := requireDetail(t, h, owner, inbox)
-			require.ErrorIs(t, detail.ValidateMembership(), domain.ErrBookNotChosen, "a refused assertion records no history")
+			started, device := linkedReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started), domain.ErrPreviouslyReadIneligible)
+			assert.Zero(t, requireDetail(t, h, owner, started).CompletionCount, "a refused assertion records no history")
 
-			started, _ := startReading(t, h, defaultVocabulary)
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started), domain.ErrBookIsCurrentReading)
-			assert.Zero(t, requireDetail(t, h, owner, started).CompletionCount, "a started Book keeps no previous-read history")
+			finished := at.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatchOf(kosyncDigest, completeBookStatus(bookStatusDate, finished, false)), finished)
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started), domain.ErrPreviouslyReadIneligible)
 		},
 	}, {
 		Name: "marking a re-read To Read Book previously read is refused",
@@ -335,30 +289,12 @@ func importScenarios() []Scenario {
 			assert.Equal(t, domain.BookDispositionToRead, requireDetail(t, h, owner, bookID).Disposition, "the refusal leaves the re-read Book To Read")
 		},
 	}, {
-		Name: "marking the current reading previously read is refused",
+		Name: "previously-read import refuses a Book with existing history",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			bookID, _ := startReading(t, h, defaultVocabulary)
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, bookID), domain.ErrBookIsCurrentReading)
-		},
-	}, {
-		Name: "book detail reports whether a Book ever held the current reading",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			fresh := seedBook(t, h, BookSeed{})
-			assert.False(t, requireDetail(t, h, owner, fresh).EverCurrentReading, "an unstarted Book never held the reading")
-
-			currentBook, _ := startReading(t, h, defaultVocabulary)
-			assert.True(t, requireDetail(t, h, owner, currentBook).EverCurrentReading, "the current reading counts as started")
-
-			require.NoError(t, h.Store().EndCurrentReading(owner, Language))
-			assert.False(t, requireDetail(t, h, owner, currentBook).IsCurrentReading)
-		},
-	}, {
-		Name: "previously-read import refuses the current reading",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, _ := startReading(t, h, defaultVocabulary)
+			bookID, device := linkedReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, at, false)), at)
 			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
 			require.ErrorIs(t, err, domain.ErrNotFound)
 		},

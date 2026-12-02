@@ -82,7 +82,7 @@ templ MyBookEvidenceRecovery(book domain.MyBook, csrf, returnTo string) {
 			if returnTo != "" {
 				<input type="hidden" name="return_to" value={ returnTo }/>
 			}
-			if book.Disposition != domain.BookDispositionToRead && !pendingLibraryFileRetry(book) {
+			if book.WorkflowBucket() != domain.MyBookBucketToRead && !pendingLibraryFileRetry(book) {
 				<input type="hidden" name="expected_revision" value={ fmt.Sprint(book.DispositionRevision) }/>
 			}
 			<button type="submit" class="library-book__recovery">{ action }</button>
@@ -105,10 +105,6 @@ templ MyBookIdentityDetails(book domain.MyBook) {
 	}
 }
 
-templ MyBooksBrowseLink(browse MyBooksBrowseState, page int, label string, selected, focusResults bool) {
-	<a class="btn btn-outline" data-reading-enhanced data-focus-results={ boolString(focusResults) } { myBooksSelectedAttributes(selected)... } href={ templ.SafeURL(myBooksResultsURL(browse, page)) } hx-get={ myBooksResultsURL(browse, page) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">{ label }</a>
-}
-
 templ MyBooksNeedsActionFilter(browse MyBooksBrowseState) {
 	<p class="library-needs-filter">
 		<a data-needs-action-filter { myBooksSelectedAttributes(browse.NeedsAction)... } href={ templ.SafeURL(myBooksNeedsActionToggleURL(browse)) }>
@@ -122,17 +118,15 @@ templ MyBooksNeedsActionFilter(browse MyBooksBrowseState) {
 }
 
 templ MyBooksSortControl(browse MyBooksBrowseState) {
-	if !browse.History {
-		<p class="library-sort">
-			<a data-sort-toggle { myBooksSelectedAttributes(browse.MostReadable)... } href={ templ.SafeURL(myBooksSortToggleURL(browse)) }>
-				if browse.MostReadable {
-					Title order
-				} else {
-					Most readable first
-				}
-			</a>
-		</p>
-	}
+	<p class="library-sort">
+		<a data-sort-toggle { myBooksSelectedAttributes(browse.MostReadable)... } href={ templ.SafeURL(myBooksSortToggleURL(browse)) }>
+			if browse.MostReadable {
+				Title order
+			} else {
+				Most readable first
+			}
+		</a>
+	</p>
 }
 
 templ MyBooksResultsError(message, retryURL string) {
@@ -151,52 +145,38 @@ templ MyBooksFailurePage(user domain.User, csrf, message, retryURL string) {
 	}
 }
 
-templ MyBooksDispositionFilters(browse MyBooksBrowseState) {
-	<nav class="library-filters" aria-label="Reading tabs">
-		<a { myBooksSelectedAttributes(browse.Disposition == domain.BookDispositionToRead && !browse.History)... } href={ templ.SafeURL(myBooksToReadTabURL(browse)) }>{ fmt.Sprintf("To Read (%d)", browse.ToReadCount) }</a>
-		<a { myBooksSelectedAttributes(browse.History)... } href={ templ.SafeURL(myBooksReadTabURL(browse)) }>{ fmt.Sprintf("Read (%d)", browse.ReadCount) }</a>
-	</nav>
-}
-
-templ MyBooksResults(csrf string, books []domain.MyBook, browse MyBooksBrowseState) {
+templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseState) {
 	{{ visible := myBooksBrowseBooks(browse, books) }}
+	{{ sections := myBooksSections(visible, browse.MostReadable) }}
 	<section id="library-results" tabindex="-1" aria-label="Reading results" data-focus-id="library-results">
 		if browse.Total == 0 {
 			<p { myBooksResultAnnouncementAttributes()... }>
 				if browse.NeedsAction {
-					No { myBooksTabLabel(browse) } books in { myBooksLanguageName(browse) } need action.
+					No Books in { myBooksLanguageName(browse) } need action.
 					if browse.Query != "" {
 						<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) }>Clear search</a>
 					}
 				} else if browse.TextNoMatch {
-					No { myBooksTabLabel(browse) } books in { myBooksLanguageName(browse) } match “{ browse.Query }”.
+					No Books in { myBooksLanguageName(browse) } match “{ browse.Query }”.
 					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) } hx-get={ myBooksClearSearchURL(browse) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">Clear search</a>
-				} else if browse.History {
-					No books read in { myBooksLanguageName(browse) } yet.
 				} else if browse.Language != "" {
-					No books in your To Read list in { myBooksLanguageName(browse) }. <a href="/catalogs">Find a Book in the Catalog</a>.
+					No Books in Reading in { myBooksLanguageName(browse) }. <a href="/catalogs">Find a Book in the Catalog</a>.
 				}
 			</p>
 		} else if myBooksHasActiveResultFilter(browse) {
 			<p { myBooksResultAnnouncementAttributes()... }>{ myBooksResultCount(browse.Total) }</p>
 		}
-		if len(visible) > 0 {
-			<ul class="library-books" role="list">
-				for _, book := range visible {
-					@MyBookRow(csrf, book, myBooksResultsURL(browse, browse.Page))
-				}
-			</ul>
-		}
-		if browse.PageCount > 1 {
-			<nav class="library-paging" aria-label="Paging">
-				if browse.Page > 1 {
-					@MyBooksBrowseLink(browse, browse.Page-1, "Previous", false, true)
-				}
-				@MyBooksBrowseLink(browse, browse.Page, fmt.Sprintf("Page %d of %d", browse.Page, browse.PageCount), true, true)
-				if browse.Page < browse.PageCount {
-					@MyBooksBrowseLink(browse, browse.Page+1, "Next", false, true)
-				}
-			</nav>
+		for _, section := range sections {
+			if len(section.Books) > 0 {
+				<section id={ section.ID } class="library-section" aria-labelledby={ section.ID + "-heading" }>
+					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ fmt.Sprintf("%s (%d)", section.Label, len(section.Books)) }</h2>
+					<ul class="library-books" role="list">
+						for _, book := range section.Books {
+							@MyBookRow(csrf, book, myBooksResultsURL(browse))
+						}
+					</ul>
+				</section>
+			}
 		}
 	</section>
 }
@@ -234,13 +214,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		} else if browse.Enabled && browse.AllCount > 0 {
 			<section class="library-finder" aria-label="Find books">
 				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath(browse.Language)) } hx-get={ readingPath(browse.Language) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>
-					// A GET submit replaces the action's query string with the form fields, so the active tab travels as hidden fields.
-					if browse.Disposition != "" {
-						<input type="hidden" name="disposition" value={ string(browse.Disposition) }/>
-					}
-					if browse.History {
-						<input type="hidden" name="history" value="read"/>
-					}
+					// A GET submit replaces the action's query string with the form fields, so the active controls travel as hidden fields.
 					if browse.NeedsAction {
 						<input type="hidden" name="needs" value="action"/>
 					}
@@ -253,12 +227,11 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 						<button class="btn btn-outline" type="submit">Search</button>
 					</div>
 				</form>
-				@MyBooksDispositionFilters(browse)
 				@MyBooksNeedsActionFilter(browse)
 				@MyBooksSortControl(browse)
 			</section>
 			<div id="library-recovery" aria-live="polite"></div>
-			@MyBooksResults(csrf, books, browse)
+			@MyBooksSections(csrf, books, browse)
 		} else if len(books) > 0 {
 			<section class="library-list" aria-labelledby="acquired-books-heading">
 				<h2 id="acquired-books-heading">Books</h2>

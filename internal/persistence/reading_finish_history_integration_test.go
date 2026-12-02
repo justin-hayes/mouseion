@@ -42,7 +42,7 @@ func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
 
 	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketCurrentReading, finishedBookState(t, ctx, store, owner.ID, book.ID).WorkflowBucket())
+	assert.Equal(t, domain.MyBookBucketToRead, finishedBookState(t, ctx, store, owner.ID, book.ID).WorkflowBucket())
 
 	_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)
@@ -62,7 +62,7 @@ func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, applied)
 	again := finishedBookState(t, ctx, store, owner.ID, book.ID)
-	assert.Equal(t, domain.MyBookBucketToRead, again.WorkflowBucket())
+	assert.Equal(t, domain.MyBookBucketRead, again.WorkflowBucket(), "a stored disposition no longer decides the bucket")
 	assert.Equal(t, 1, again.CompletionCount)
 	current, err = store.GetCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)

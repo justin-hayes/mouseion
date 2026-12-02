@@ -561,7 +561,14 @@ registered as for Lookups, so a document seen only through its Book status
 appears in Unlinked documents with its title and authors and links automatically
 when its digest matches a Book.
 
-The Mouseion KOReader plugin (version 0.6.0 or later) reports the status
+Every status is a **Reading event** that places the Book in Reading: Reading is
+Started, On hold is On hold, and Finished is Read. A Device's first Reading report
+for a Book is an **Opening**; it never overrides a Finished or On hold report
+from another Device. A Reading completion, including Previously read, is also a
+Reading event and makes the Book Read. Device reading decides the **Current
+reading** too: the Started Book in each language with the most recent Reading day
+of 5 minutes or more in its current run is the hero, and a Started Book with no
+such day never takes it. The Mouseion KOReader plugin (version 0.6.0 or later) reports the status
 KOReader keeps in a book's sidecar summary. When the learner marks a Book
 finished (from the end-of-Book dialog or the Book status screen), reading or
 **On hold**, the plugin reads the summary and queues the status, the
@@ -639,7 +646,8 @@ completion whose Finished report the plugin observed before the report itself,
 so the order reports reach Mouseion does not matter. Only the Device that
 recorded a completion can withdraw it, so a manual completion, a Previously
 read record and another Device's completion stay. If the Book has no completion
-left it returns to To Read; the Current reading role is not restored. A Reading
+left, the Reading report is still the latest Reading event, so the Book is
+Started; it is not returned to To Read. A Reading
 or **On hold** report with no Device completion to withdraw changes nothing, and
 a Book not in Reading records nothing, so its completion stays.
 

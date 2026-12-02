@@ -87,6 +87,7 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 	started := perform(t, h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, started.Code)
 	assert.Contains(t, started.Header().Get("Location"), "/de/reading?message=")
+	seedProjectionCurrent(t, ctx, store, alice.ID, book.ID)
 	current, err := store.GetCurrentReading(ctx, alice.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, book.ID, current.BookID)

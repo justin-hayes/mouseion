@@ -823,8 +823,7 @@ func TestCatalogOwnedEntryOpensTheBookInMyBooks(t *testing.T) {
 	opened := catalogPage(t, h, cookies, "/catalogs/books/"+fixtures.BookID+"/in-my-books")
 	require.Equal(t, http.StatusSeeOther, opened.Code)
 	location := opened.Header().Get("Location")
-	assert.Contains(t, location, "/reading?")
-	assert.Contains(t, location, "disposition=to_read")
+	assert.Contains(t, location, "/de/reading")
 	assert.Contains(t, location, "#book-row-"+fixtures.BookID)
 
 	unknown := catalogPage(t, h, cookies, "/catalogs/books/no-such-book/in-my-books")

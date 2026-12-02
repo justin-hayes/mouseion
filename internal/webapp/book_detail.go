@@ -59,10 +59,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	if bookLanguage := bookStudyLanguage(detail); detail.Book.LanguageState == domain.LanguageChosen && bookLanguage != "" {
 		language = bookLanguage
 	}
-	if err := h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail); err != nil {
-		fail(w, err)
-		return
-	}
+	h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail)
 	boosts, err := h.loadBookBoosts(r, owner.ID, detail.Book.ID)
 	if err != nil {
 		fail(w, err)

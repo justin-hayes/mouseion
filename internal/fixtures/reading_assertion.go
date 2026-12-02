@@ -16,26 +16,22 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// MarkBookPreviouslyRead records an unstarted To Read Book as read outside
-// Mouseion and clears its To Read disposition in one transition. A Book already
-// read is unchanged, so a replay is idempotent.
+// MarkBookPreviouslyRead records a To Read Book as read outside Mouseion and
+// clears its To Read disposition in one transition. A Book that already has a
+// Previously read record is unchanged, so a replay is idempotent. Any other
+// bucket is refused, because marking it would rewrite a reading the learner
+// already recorded.
 func (s *Store) MarkBookPreviouslyRead(_ context.Context, owner, bookID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.fixtureBookExists(owner, bookID) {
 		return errNotFound
 	}
+	bookID = s.fixtureBookID(owner, bookID)
 	if s.fixtureBookIsCurrentReading(owner, bookID) {
 		return domain.ErrBookIsCurrentReading
 	}
-	disposition := s.bookDispositionLocked(owner, bookID)
-	if s.fixtureBookHasHistoryLocked(owner, bookID) {
-		if disposition == domain.BookDispositionToRead {
-			return domain.ErrPreviouslyReadIneligible
-		}
-		return nil
-	}
-	if disposition != domain.BookDispositionToRead || s.fixtureBookEverCurrentReading(owner, bookID) {
+	if readingBucketForBook(s.fixtureReadingProjectionLocked(owner), bookID) != domain.ReadingBucketToRead {
 		return domain.ErrPreviouslyReadIneligible
 	}
 	if !s.markFixturePreviouslyReadLocked(owner, bookID) {
@@ -43,6 +39,29 @@ func (s *Store) MarkBookPreviouslyRead(_ context.Context, owner, bookID string) 
 	}
 	s.setFixtureDispositionLocked(owner, bookID, domain.BookDispositionInbox)
 	return nil
+}
+
+// readingBucketForBook is the projection's bucket for one Book, empty when the
+// Book is not in the projection.
+func readingBucketForBook(projection domain.ReadingProjection, bookID string) domain.ReadingBucket {
+	for _, book := range projection.Books {
+		if book.BookID == bookID {
+			return book.Bucket
+		}
+	}
+	return ""
+}
+
+// fixtureBookHoldsRoleLocked reports whether the retired Current reading role
+// names the Book. The role still drives the actions that outlive this ticket;
+// the projection decides the bucket and hero. Callers hold s.mu.
+func (s *Store) fixtureBookHoldsRoleLocked(owner, bookID string) bool {
+	for _, reading := range s.currentReadings {
+		if reading.OwnerID == owner && reading.BookID == bookID {
+			return true
+		}
+	}
+	return false
 }
 
 // fixtureBookHasHistoryLocked reports whether the Book already has any reading
@@ -64,7 +83,7 @@ func (s *Store) fixtureBookHasHistoryLocked(owner, bookID string) bool {
 // Book as visible and not-To-Read, and records its Previously read assertion.
 // Callers hold s.mu.
 func (s *Store) fixtureRestoreReadBookLocked(owner, bookID string) (bool, error) {
-	if s.fixtureBookIsCurrentReading(owner, bookID) {
+	if s.fixtureBookHoldsRoleLocked(owner, bookID) {
 		return false, domain.ErrBookIsCurrentReading
 	}
 	changed := s.restoreFixtureBookMembershipLocked(owner, bookID, domain.BookDispositionInbox)

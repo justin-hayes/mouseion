@@ -863,6 +863,7 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 		first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 		_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, first.BookID)
 		require.NoError(t, err)
+		seedProjectionCurrent(t, ctx, f.store, f.alice.ID, first.BookID)
 		changed := goodMetadata(uuidOne)
 		changed["title"] = "Faust, corrected"
 
@@ -1120,6 +1121,7 @@ func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *
 	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
 	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, bookID)
 	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 
@@ -1175,6 +1177,7 @@ func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsRefusedAndChangesNothin
 	f.prepare(t, bookID)
 	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, bookID)
 	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
 	coverBefore, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
 	changed := goodMetadata(uuidOne)

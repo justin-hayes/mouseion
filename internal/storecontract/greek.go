@@ -2,6 +2,7 @@ package storecontract
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -22,25 +23,27 @@ var greekVocabulary = []domain.SnapshotIdentity{
 	greekIdentity("δέω", "VERB", "morpheus:2", "δέω"),
 }
 
-// greekOtherVocabulary is the analysis of a second Greek Book.
-var greekOtherVocabulary = []domain.SnapshotIdentity{
-	greekIdentity("λέγω", "VERB", "", "λέγω"),
-	greekIdentity("λόγος", "NOUN", "", "λόγος"),
-}
-
 // seedGreekToRead seeds an analyzed To Read Greek Book for the learner under test.
 func seedGreekToRead(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) string {
 	t.Helper()
 	return h.Seeds().SeedBook(t, h.Seeds().Owner(), BookSeed{Language: GreekLanguage, Imported: true, Vocabulary: vocabulary})
 }
 
-// startGreekReading seeds an eligible Greek Book with vocabulary and starts it.
+// startGreekReading seeds a Greek Book with vocabulary, reports it Reading
+// from a Device and records a qualifying Reading day, so the projection makes
+// it the grc Current reading.
 func startGreekReading(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) (string, domain.CurrentReading) {
 	t.Helper()
+	owner := h.Seeds().Owner()
 	bookID := seedGreekToRead(t, h, vocabulary)
-	reading, err := h.Store().StartCurrentReading(h.Seeds().Owner(), GreekLanguage, bookID)
+	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+	confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+	at := bookStatusObservedAt(t)
+	recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+	recordReadingVisits(t, h, owner, device, kosyncDigest, at.Add(time.Hour))
+	current, err := h.Store().GetCurrentReading(owner, GreekLanguage)
 	require.NoError(t, err)
-	return bookID, reading
+	return bookID, current
 }
 
 // greekScenarios are the Ancient Greek variants of the Current reading
@@ -48,13 +51,10 @@ func startGreekReading(t *testing.T, h Harness, vocabulary []domain.SnapshotIden
 // state with the modern-language scenarios or with Modern Greek.
 func greekScenarios() []Scenario {
 	return []Scenario{{
-		Name: "grc read next makes a Greek Book the grc reading only",
+		Name: "a grc Device reading makes a Greek Book the grc reading only",
 		Run: func(t *testing.T, h Harness) {
 			bookID, reading := startGreekReading(t, h, greekVocabulary)
 			assert.Equal(t, bookID, reading.BookID)
-			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), GreekLanguage)
-			require.NoError(t, err)
-			assert.Equal(t, bookID, current.BookID)
 
 			// A Greek reading never appears in the modern-language study language.
 			modern, err := h.Store().GetCurrentReading(h.Seeds().Owner(), Language)
@@ -62,58 +62,49 @@ func greekScenarios() []Scenario {
 			assert.Empty(t, modern.BookID, "a grc reading does not become the de reading")
 		},
 	}, {
-		Name: "grc end clears the reading",
+		Name: "grc End does not move the hero",
 		Run: func(t *testing.T, h Harness) {
-			startGreekReading(t, h, greekVocabulary)
+			bookID, _ := startGreekReading(t, h, greekVocabulary)
+			_, err := h.Store().StartCurrentReading(h.Seeds().Owner(), GreekLanguage, bookID)
+			require.NoError(t, err, "the retired role still exists until its own ticket")
 			require.NoError(t, h.Store().EndCurrentReading(h.Seeds().Owner(), GreekLanguage))
 			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), GreekLanguage)
 			require.NoError(t, err)
-			assert.Empty(t, current.BookID)
+			assert.Equal(t, bookID, current.BookID, "the projection no longer reads the retired role")
 		},
 	}, {
-		Name: "grc read next moves between two Greek Books",
+		Name: "a grc Finished Book is Read and loses the hero",
 		Run: func(t *testing.T, h Harness) {
-			startGreekReading(t, h, greekVocabulary)
-			second := seedGreekToRead(t, h, greekOtherVocabulary)
-			switched, err := h.Store().StartCurrentReading(h.Seeds().Owner(), GreekLanguage, second)
+			owner := h.Seeds().Owner()
+			bookID, _ := startGreekReading(t, h, greekVocabulary)
+			device := h.Kosync().SeedDevice(t, owner, bookStatusOtherDeviceName)
+			finished := bookStatusObservedAt(t).Add(24 * time.Hour)
+			confirmDocumentLink(t, h, owner, device, bookID, otherKosyncDigest, 0.6, positionEpoch)
+			recordBookStatuses(t, h, owner, device, bookStatusBatchOf(otherKosyncDigest, completeBookStatus("2026-01-16", finished, false)), finished)
+
+			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket())
+			current, err := h.Store().GetCurrentReading(owner, GreekLanguage)
 			require.NoError(t, err)
-			assert.Equal(t, second, switched.BookID)
-			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), GreekLanguage)
-			require.NoError(t, err)
-			assert.Equal(t, second, current.BookID)
+			assert.Empty(t, current.BookID)
 		},
 	}, {
 		Name: "grc and el readings are independent",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			greekBook := seedGreekToRead(t, h, greekVocabulary)
+			greekBook, _ := startGreekReading(t, h, greekVocabulary)
 			elBook := h.Seeds().SeedBook(t, owner, BookSeed{Language: "el", Vocabulary: []domain.SnapshotIdentity{{Language: "el", CanonicalLemma: "σπίτι", UPOS: "NOUN"}}})
+			elDevice := h.Kosync().SeedDevice(t, owner, "Modern Greek Device")
+			confirmDocumentLink(t, h, owner, elDevice, elBook, otherKosyncDigest, 0.5, positionEpoch)
+			at := bookStatusObservedAt(t).Add(48 * time.Hour)
+			recordBookStatuses(t, h, owner, elDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, "2026-01-17", at, false)), at)
+			recordReadingVisits(t, h, owner, elDevice, otherKosyncDigest, at.Add(time.Hour))
 
-			greekReading, err := h.Store().StartCurrentReading(owner, GreekLanguage, greekBook)
-			require.NoError(t, err)
-			elReading, err := h.Store().StartCurrentReading(owner, "el", elBook)
+			greekReading, err := h.Store().GetCurrentReading(owner, GreekLanguage)
 			require.NoError(t, err)
 			assert.Equal(t, greekBook, greekReading.BookID)
-			assert.Equal(t, elBook, elReading.BookID)
-
-			// Ending Greek leaves the Modern Greek reading intact.
-			require.NoError(t, h.Store().EndCurrentReading(owner, GreekLanguage))
-			stillEl, err := h.Store().GetCurrentReading(owner, "el")
+			elReading, err := h.Store().GetCurrentReading(owner, "el")
 			require.NoError(t, err)
-			assert.Equal(t, elBook, stillEl.BookID)
-		},
-	}, {
-		Name: "grc finish records a completion and clears only the grc reading",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, _ := startGreekReading(t, h, greekVocabulary)
-			result, err := h.Store().FinishCurrentReading(owner, GreekLanguage)
-			require.NoError(t, err)
-			assert.Equal(t, bookID, result.Completion.BookID)
-			assert.Equal(t, GreekLanguage, result.Completion.Language)
-			current, err := h.Store().GetCurrentReading(owner, GreekLanguage)
-			require.NoError(t, err)
-			assert.Empty(t, current.BookID)
+			assert.Equal(t, elBook, elReading.BookID, "each language keeps its own Current reading")
 		},
 	}}
 }

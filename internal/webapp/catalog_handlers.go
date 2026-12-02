@@ -513,12 +513,7 @@ func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, book
 		http.NotFound(w, r)
 		return
 	}
-	page, err := myBooksPageForBook(r.Context(), h.services.Store.MyBooks, owner, language, book)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	redirect(w, r, myBookBucketURL(book, page)+"#"+myBookRowID(book.Book.ID))
+	redirect(w, r, readingPath(language)+"#"+myBookRowID(book.Book.ID))
 }
 
 // redirectToCalibreSettings sends a retired connection-management address to

@@ -6,6 +6,7 @@ package fixtures
 // acceptance harness; each feature file states its own status.
 
 import (
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -323,5 +324,31 @@ func NewStore() *Store {
 	// Their entries stay browsable and offer Add.
 	store.removedBooks[fixtureDispositionKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
 	store.removedBooks[fixtureDispositionKey(OwnerID, catalogueRestoreSecond)] = struct{}{}
+	// The reading state projection needs stored facts, so the fixture seeds one
+	// Book in each bucket and a Current reading in each study language:
+	// Der lange Weg nach Hause is Started and current, Route match is Started,
+	// Route differs is On hold, and a Previously read completion makes the Read
+	// Book Read.
+	store.importedHistory[fixtureDispositionKey(OwnerID, "fixture-read-history")] = domain.ReadingCompletion{
+		OwnerID: OwnerID, Language: "de", BookID: "fixture-read-history",
+		CompletedAt: fixtureJourneyTime.AddDate(0, 0, -12), Source: domain.ReadingCompletionPreviouslyRead,
+	}
+	currentStart := time.Date(2026, time.January, 1, 10, 0, 0, 0, time.UTC)
+	store.SeedBookStatus(OwnerID, BookID, "fixture-current-de", "fixture-current-device-de", "2026-01-01", domain.BookStatusReading, currentStart)
+	store.SeedBookPageVisits(OwnerID, BookID, "fixture-current-de", "Fixture Boox", []domain.PageVisit{
+		{Page: 1, TotalPages: 300, Start: currentStart.Add(10 * time.Minute), Duration: 360},
+	})
+	store.SeedBookStatus(OwnerID, ItalianGoalBookID, "fixture-current-it", "fixture-current-device-it", "2026-01-01", domain.BookStatusReading, currentStart)
+	store.SeedBookPageVisits(OwnerID, ItalianGoalBookID, "fixture-current-it", "Fixture Boox", []domain.PageVisit{
+		{Page: 1, TotalPages: 300, Start: currentStart.Add(10 * time.Minute), Duration: 360},
+	})
+	store.SeedBookStatus(OwnerID, routeMatchBookID, "fixture-started-de", "fixture-current-device-de", "2026-01-02", domain.BookStatusReading, currentStart.Add(24*time.Hour))
+	store.SeedBookStatus(OwnerID, routeDiffersBookID, "fixture-on-hold-de", "fixture-current-device-de", "2026-01-03", domain.BookStatusAbandoned, currentStart.Add(48*time.Hour))
+	// The seeded Reading days give the hero its Current reading, but the fixture
+	// Books have no Device position: drop the statistics positions the visits
+	// would otherwise derive, so "no position yet" stays the deterministic state.
+	store.positionReports = slices.DeleteFunc(store.positionReports, func(report fixturePositionReport) bool {
+		return report.owner == OwnerID && (report.bookID == BookID || report.bookID == ItalianGoalBookID)
+	})
 	return store
 }

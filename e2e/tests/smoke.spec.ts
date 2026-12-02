@@ -46,13 +46,13 @@ test.describe('authenticated learner smoke', () => {
 
     await expect(page).toHaveURL(/\/login\?/);
     await expect.poll(() => new URL(page.url()).searchParams.get('next'))
-      .toBe('/de/reading?disposition=to_read&q=retry+after+sign+in');
+      .toBe('/de/reading?q=retry+after+sign+in');
     await expect(page.getByRole('heading', { name: /sign in|log in/i })).toBeVisible();
     await page.getByLabel('Username').fill('fixture-learner');
     await page.getByLabel('Password').fill('fixture-password');
     await page.getByRole('button', { name: /sign in|log in/i }).click();
 
-    await expect(page).toHaveURL(/\/reading\?disposition=to_read&q=retry\+after\+sign\+in$/);
+    await expect(page).toHaveURL(/\/de\/reading\?q=retry\+after\+sign\+in$/);
     await expect(page.getByText('authentication required')).toHaveCount(0);
   });
 
@@ -812,9 +812,9 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
       await switcher.selectOption('de');
       await expect(page).toHaveURL(/\/de\/reading$/);
     }
-    await page.goto('/books/fixture-book/analyses/fixture-run');
-    await expect(page).toHaveURL('/de/reading#book-row-fixture-book');
-    await expect(page.locator('#book-row-fixture-book')).toBeVisible();
+    await page.goto('/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run');
+    await expect(page).toHaveURL('/de/reading#book-row-fixture-route-tie-a');
+    await expect(page.locator('#book-row-fixture-route-tie-a')).toBeVisible();
   });
 
   test('the Prepared deck pages and downloads are gone', async ({ page }) => {

@@ -23,7 +23,8 @@ test('a Device completion shows in Read history as finished on its Device', asyn
 
 test('the Device completion leaves the Book out of To Read', async ({ page }) => {
   await signIn(page);
-  await page.goto('/de/reading?disposition=to_read');
+  await page.goto('/de/reading');
 
-  await expect(page.locator('#book-row-fixture-lemma-flag-book')).toHaveCount(0);
+  await expect(page.locator('#reading-to-read #book-row-fixture-lemma-flag-book')).toHaveCount(0);
+  await expect(page.locator('#reading-read #book-row-fixture-lemma-flag-book')).toHaveCount(1);
 });

@@ -286,11 +286,11 @@ _Avoid_: Journey completion, deck completion, mastery.
 
 **Book status**:
 The Reading, On hold or Finished status KOReader keeps for a Book on a Device,
-with the date it last changed. It is what the Device reports, not Mouseion's own
-reading state: only Finished, and taking Finished back, affect Mouseion, where
-Finished records a Reading completion and a Reading or On hold status withdraws
-that Device's completion when it is a same-day mistaken tap, while a later
-change is a reread (ADR 0153).
+with the date it last changed. It is what the Device reports, and every status
+is a Reading event that places the Book: Reading is Started, On hold is On hold,
+and Finished is Read. Finished also records a Reading completion, and a Reading
+or On hold status withdraws that Device's completion when it is a same-day
+mistaken tap, while a later change is a reread (ADR 0153).
 _Avoid_: Book disposition, Book workflow bucket.
 
 **Previously read**:
@@ -722,25 +722,53 @@ data cleanup, and a Book with a stored row is an ordinary Book.
 _Avoid_: archived, deleted, set aside.
 
 **Book workflow bucket**:
-The one visible Reading placement of a Book, derived in precedence order from
-Current reading, To Read, then Read. Every Book in Reading has one. The Current
-reading opens Reading as its hero, and is also listed under To Read,
-where it keeps its distinct Currently reading label.
+The one visible Reading placement of a Book in Reading, worked out by the
+reading state projection: Started, On hold, To Read or Read, from the Book's
+latest Reading event (ADR 0153). Every Book in Reading has exactly one. The
+Current reading also opens Reading as its hero; it is a Started Book, not a
+separate bucket.
 _Avoid_: Book disposition, shelf.
+
+**Started**:
+The bucket of a Book in Reading whose latest Reading event is a Reading Book
+status. It is a Book the learner has begun, not necessarily the Current
+reading: only a qualifying Reading day makes it current (ADR 0153).
+_Avoid_: in progress, reading (the page's name), current.
+
+**On hold**:
+The bucket of a Book in Reading whose latest Reading event is an On hold Book
+status. Putting a Book aside on a Device moves it here without removing it from
+Reading; setting it back to Reading makes it Started again (ADR 0153).
+_Avoid_: paused, abandoned (KOReader's stored value), set aside.
+
+**Reading event**:
+A fact the reading state projection orders: a Book status report, from any
+Device and any Document digest linked to the Book, or a Reading completion.
+Events are ordered by date (a report's status date, a completion's UTC date),
+then by time, so the order they reach Mouseion does not matter. The latest
+event that is not a skipped Opening decides the Book's bucket (ADR 0153).
+_Avoid_: disposition change, sync event.
+
+**Opening (Reading state)**:
+A Device's first Reading Book status report for a Book, which KOReader writes
+by itself when the Book is first opened. An Opening is skipped when an earlier
+Finished or On hold report from another Device exists, so opening a Book on a
+second Device never undoes finishing or pausing it on the first (ADR 0153).
+Different from a Reading unit's Opening, the text's first sentence.
+_Avoid_: start, first read, new reading, text opening.
 
 **Reading**:
 The learner's chosen Books, on one page per study language at
 `/{language}/reading`: the Current reading hero at the top with its coverage,
-then To Read, then Read. It owns Read next, Finish, End,
-To Read, Read again, Mark as previously read and Remove from Reading, but not
-finding texts (Catalog). A Book that needs action shows a status line, and a
-filter shows only those Books. To Read is in title order unless the learner
-chooses the optional **most readable** sort by Mature coverage, which the
-address keeps. It was called My Books until the rename. A separate, earlier
-Reading page that held the Current reading was retired by ADR 0136; its
-addresses still redirect, to Reading or to the Book detail page they name.
-A classical Book is a whole Work in one Edition, so it is read, finished and
-chosen as one unit; its Constituent books are locations within it, never
+then Started, On hold, To Read and Read. It owns Mark as previously read and
+Remove from Reading, but not finding texts (Catalog). A Book that needs action
+shows a status line, and a filter shows only those Books. To Read is in title
+order unless the learner chooses the optional **most readable** sort by Mature
+coverage, which the address keeps. It was called My Books until the rename. A
+separate, earlier Reading page that held the Current reading was retired by ADR
+0136; its addresses still redirect, to Reading or to the Book detail page they
+name. A classical Book is a whole Work in one Edition, so it is read, finished
+and chosen as one unit; its Constituent books are locations within it, never
 entries of their own. Reading keeps no learner-authored order.
 _Avoid_: My Books, library queue, reading plan.
 
@@ -753,8 +781,9 @@ read, and a Book whose reading was finished, appears in Read.
 _Avoid_: unprocessed queue, notification.
 
 **To Read**:
-The disposition expressing that a Book is a possible future reading, with
-acquisition and analysis intent but no current-reading commitment.
+The bucket of a Book in Reading with no Reading event. It is a possible future
+reading, with acquisition and analysis intent but nothing the learner or a
+Device has begun (ADR 0153).
 _Avoid_: Journey member, backlog, queue.
 
 **Set Aside** (retired):
@@ -764,14 +793,14 @@ Hidden or End. The one production legacy row was mapped to Inbox by hand.
 _Avoid_: current disposition, archived, rejected, abandoned.
 
 **Current reading**:
-The analyzed To Read Book the learner has committed to reading in a study
-language, at most one per language: the Book the learner is focused on, shown
-as the hero of Reading. It has no effect on Study; its words come first only
-if the learner boosts it. A Book is eligible to become the Current
-reading only when it is To Read, has a chosen Book language, and its Analysis
-evidence is analyzed; an ineligible Book has one reason: not To Read, no chosen
-language, missing current content, analysis in progress, failed or cancelled
-analysis, stale analysis, or no completed analysis.
+The Started Book in each study language with the latest qualifying Reading day
+in its current run, at most one per language: the Book shown as the hero of
+Reading. A Reading day qualifies at 5 minutes or more of Reading time, and a tie
+goes to the larger Reading time that day. "Reading since" is the first
+qualifying day of the run. A Started Book with no qualifying day is never
+current, and the Current reading needs no analysis: an unanalysed Book shows
+coverage as unavailable. It has no effect on Study; its words come first only if
+the learner boosts it (ADR 0153).
 _Avoid_: Primary Goal, reading status, current project.
 
 **End current reading**:

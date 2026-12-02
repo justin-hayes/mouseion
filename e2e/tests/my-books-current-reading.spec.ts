@@ -17,12 +17,11 @@ async function expectNoPageOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 
-// The fixture store is file-scoped, so the journey stays ordered: it reads the
-// pinned Current reading first, then replaces it with Read next, then ends it.
+// The fixture store is file-scoped, so the journey stays ordered.
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Reading pins the Current reading', () => {
-  test('the Current reading is pinned above To Read with its coverage', async ({ page }) => {
+  test('the Current reading is pinned above the sections with its coverage', async ({ page }) => {
     await signIn(page);
     const pinned = page.locator('#primary-goal-section');
     await expect(pinned).toBeVisible();
@@ -39,7 +38,6 @@ test.describe('Reading pins the Current reading', () => {
     await expect(pinned).toContainText('45,678 of 123,456 word occurrences are Mature.');
     await expect(pinned).not.toContainText('Target coverage');
 
-    // Pinned above the list, with Finish and End acting on this Book.
     expect(await pinned.evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await expect(pinned.locator('form[action="/reading/finish"] input[name="language"]')).toHaveValue('de');
     await expect(pinned.locator('form[action="/reading/end"] input[name="language"]')).toHaveValue('de');
@@ -51,7 +49,23 @@ test.describe('Reading pins the Current reading', () => {
     await expectNoPageOverflow(page);
   });
 
-  test('Reading is the first shell destination and the retired Switch address returns to Reading in the same language', async ({ page }) => {
+  test('the sections show Started, On hold, To Read and Read in order', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/reading');
+    for (const [id, label] of [
+      ['reading-started', 'Started'],
+      ['reading-on-hold', 'On hold'],
+      ['reading-to-read', 'To Read'],
+      ['reading-read', 'Read'],
+    ] as const) {
+      await expect(page.locator(`#${id} .library-section__heading`)).toContainText(label);
+    }
+    const positions = await page.locator('#library-results section.library-section').evaluateAll((nodes) => nodes.map((node) => node.id));
+    expect(positions).toEqual(['reading-started', 'reading-on-hold', 'reading-to-read', 'reading-read']);
+    await expect(page.locator('.library-filters')).toHaveCount(0, 'the retired tab strip is gone');
+  });
+
+  test('Reading is the first shell destination and the retired Switch address returns to Reading', async ({ page }) => {
     await signIn(page);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(navigation.locator('.site-header__navigation a')).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
@@ -62,8 +76,6 @@ test.describe('Reading pins the Current reading', () => {
       ['/it/reading', /\/it\/reading$/],
       ['/it/reading/switch', /\/it\/reading$/],
       ['/de/reading?message=Saved', /\/de\/reading\?message=Saved$/],
-      ['/de/reading', /\/de\/reading$/],
-      ['/it/reading?message=Saved', /\/it\/reading\?message=Saved$/],
     ] as const) {
       await page.goto(path);
       await expect(page, path).toHaveURL(expected);
@@ -71,56 +83,9 @@ test.describe('Reading pins the Current reading', () => {
     await page.goto('/de/reading');
   });
 
-  test('Read next on a To Read row replaces the Current reading and offers no confirmation', async ({ page }) => {
+  test('Finish records the reading and the Book leaves Started', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading?disposition=to_read');
-    const candidate = page.locator('.library-books .library-book').filter({ hasText: 'Route match: familiar German' });
-    const readNext = candidate.getByRole('button', { name: 'Read next' });
-    await expect(readNext).toBeVisible();
-    expect((await readNext.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    await expect(candidate.locator('details.confirmation form[action$="/start"]')).toHaveCount(0);
-
-    // The pinned Book has no Read next of its own.
-    const current = page.locator('.library-books .library-book').filter({ hasText: 'Der lange Weg nach Hause' });
-    await expect(current.getByRole('button', { name: 'Read next' })).toHaveCount(0);
-
-    await readNext.click();
-    await expect(page).toHaveURL(/\/de\/reading\?message=/);
-    await expect(page.getByRole('status').first()).toContainText('is now your current reading');
-    await expect(page.locator('#primary-goal-section').getByRole('heading', { level: 2, name: 'Route match: familiar German' })).toBeVisible();
-    await expect(page.locator('#primary-goal-section')).not.toContainText('Der lange Weg nach Hause');
-    await expectNoPageOverflow(page);
-  });
-
-  test('Finish and End act on the pinned Book with native confirmations that work without JavaScript', async ({ browser, baseURL }) => {
-    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
-    const page = await context.newPage();
-    await signIn(page);
-    const pinned = page.locator('#primary-goal-section');
-    await expect(pinned).toContainText('Route match: familiar German');
-
-    const finish = pinned.locator('details.confirmation').filter({ hasText: 'Mark reading finished' });
-    await finish.locator('summary').click();
-    await expect(finish.getByRole('button', { name: 'Mark reading finished' })).toBeVisible();
-    await expect(pinned).toContainText('This changes no vocabulary');
-    await expect(pinned.locator('input[name="expected_current_book_id"]')).toHaveCount(0);
-    await expect(pinned.locator('input[name="expected_current_snapshot_id"]')).toHaveCount(0);
-
-    const end = pinned.locator('details.confirmation').filter({ hasText: 'End current reading' });
-    await end.locator('summary').click();
-    await end.getByRole('button', { name: 'Confirm end current reading' }).click();
-    await expect(page).toHaveURL(/\/de\/reading\?message=/);
-    await expect(page.getByRole('status').first()).toContainText('Reading ended');
-    await expect(page.locator('#primary-goal-section')).toHaveCount(0);
-    await context.close();
-  });
-
-  test('Finish records the reading and returns to Reading', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/de/reading?disposition=to_read');
-    await page.locator('.library-books .library-book').filter({ hasText: 'Der lange Weg nach Hause' }).getByRole('button', { name: 'Read next' }).click();
-    await expect(page.locator('#primary-goal-section')).toContainText('Der lange Weg nach Hause');
-
+    await page.goto('/de/reading');
     const finish = page.locator('#primary-goal-section details.confirmation').filter({ hasText: 'Mark reading finished' });
     await finish.locator('summary').click();
     await finish.getByRole('button', { name: 'Mark reading finished' }).click();
@@ -128,6 +93,32 @@ test.describe('Reading pins the Current reading', () => {
     await expect(page.getByRole('link', { name: 'Choose a To Read book in Reading' })).toHaveAttribute('href', '/de/reading');
     await page.getByRole('link', { name: 'Choose a To Read book in Reading' }).click();
     await expect(page).toHaveURL(/\/de\/reading$/);
-    await expect(page.locator('#primary-goal-section')).toHaveCount(0);
+    await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'the finished Book is no longer Started');
+  });
+
+  test('Read next no longer replaces the Current reading', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/reading');
+    const candidate = page.locator('.library-books .library-book').filter({ hasText: 'Route tie A' });
+    const readNext = candidate.getByRole('button', { name: 'Read next' });
+    await expect(readNext).toBeVisible();
+    expect((await readNext.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(candidate.locator('details.confirmation form[action$="/start"]')).toHaveCount(0);
+
+    await readNext.click();
+    await expect(page).toHaveURL(/\/de\/reading\?message=/);
+    await expect(page.getByRole('status').first()).toContainText('is now your current reading');
+    await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'the finished hero is not restored by Read next');
+    await expect(candidate.getByText('To Read', { exact: true })).toBeVisible();
+    await expectNoPageOverflow(page);
+  });
+
+  test("End leaves the projection's Current reading alone", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    const page = await context.newPage();
+    await signIn(page);
+    await page.goto('/de/reading');
+    await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'there is no Current reading in German');
+    await context.close();
   });
 });

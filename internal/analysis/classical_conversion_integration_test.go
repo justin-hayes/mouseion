@@ -218,9 +218,7 @@ func TestConvertLegacyAnabasisBookPreservesEveryPieceOfState(t *testing.T) {
 	assert.Equal(t, 1, exclusions)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, seed.ownerID, seed.bookID).Scan(&completed))
 	assert.Equal(t, 1, completed)
-	current, err := store.GetCurrentReading(ctx, seed.ownerID, classical.Language)
-	require.NoError(t, err)
-	assert.Equal(t, seed.bookID, current.BookID)
+	assert.Equal(t, seed.bookID, currentReadingRoleBook(t, ctx, store, seed.ownerID, classical.Language))
 
 	// The installation-wide translation row is exactly what it was before conversion.
 	var translation string

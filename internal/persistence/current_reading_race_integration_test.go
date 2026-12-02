@@ -85,9 +85,17 @@ func requireCurrentReadingStateConsistent(t *testing.T, ctx context.Context, sto
 	var currentRows int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goals WHERE owner_id=$1 AND language='de'`, owner).Scan(&currentRows))
 	require.LessOrEqual(t, currentRows, 1, "more than one Current reading for the language")
-	current, err := store.GetCurrentReading(ctx, owner, "de")
-	require.NoError(t, err)
-	return current
+	return domain.CurrentReading{OwnerID: owner, Language: "de", BookID: currentReadingRoleBook(t, ctx, store, owner, "de")}
+}
+
+// currentReadingRoleBook reads the retired Current reading role directly. The
+// role still exists until its own ticket, but GetCurrentReading now returns the
+// reading state projection's answer instead.
+func currentReadingRoleBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, language string) string {
+	t.Helper()
+	var book string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, owner, language).Scan(&book))
+	return book
 }
 
 // requireCompletions asserts how many completions Reading history holds for the

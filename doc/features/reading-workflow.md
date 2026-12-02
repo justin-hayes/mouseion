@@ -1,6 +1,6 @@
 # Reading workflow
 
-Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-01. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
+Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-02. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
 
 The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
 
@@ -24,56 +24,65 @@ language) and shows the others in neutral title order.
    learner to push it from Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
-   at the top with its coverage (Mature coverage and in-study coverage), then
-   **To Read**, then **Read**. The Current reading is also listed under To Read,
-   labelled Currently reading. To Read is in title order. The optional **most
-   readable** sort orders it by Mature coverage; the choice is kept in the
-   address (`?sort=readable`), and the Read tab never takes it.
-4. **Read next** is on every To Read Book that has a chosen Book language and a
-   current analysis. One action starts a reading or, when another Book is
-   current, switches to this one and leaves the former Book in To Read. It
-   takes no confirmation and freezes nothing. It is refused, with its reason,
-   when the Book is not To Read, not analysed or has no Book language, and a
-   Book that is already current says so. **End** ends the Current reading
-   without a completion and leaves the Book in To Read. **Finish** appends a
-   Reading completion, clears the current role and the To Read disposition, and
-   changes no vocabulary. A Book's status turning Finished on a KOReader Device
-   records the same completion for its linked Book, so finishing never has to be
-   recorded twice. None of the three takes a confirmation token. Reading never
-   ends from inactivity.
-5. Reading shows each Book in exactly one visible workflow bucket. In
-   precedence order, that is **Currently reading**, **To Read**, then **Read**
-   when completion history exists. A Book with reading history appears in Read
-   without changing its persisted disposition or completion provenance. A
-   finished Book is not To Read underneath and projects as Read through its
-   history. **Read again** moves a Read Book to To Read without starting it or
-   erasing history. A **Previously read** assertion is an idempotent
-   assertion-time fact. From the Catalog, **I've read this** creates or
-   restores the Book as Read; Reading offers **Mark as previously read** only
-   on an unstarted To Read Book and moves that Book to Read. Finishing claims
-   no mastery and has no vocabulary effect.
-6. A Book that needs action shows a **status line** on its entry: a failed
+   at the top with its coverage, then **Started**, **On hold**, **To Read**, then
+   **Read**. A Book appears in exactly one section. The hero shows the Book's
+   Reading since date, position, coverage (or "coverage unavailable"), and
+   Boosts. To Read is in title order; the optional **most readable** sort orders
+   it by Mature coverage, the choice is kept in the address (`?sort=readable`),
+   and no other section takes it.
+4. A Book's bucket follows its latest **Reading event**, ordered by the report's
+   status date or the completion's UTC date, then by time. Its Reading events are
+   the Book status reports of its linked Document digests, from every Device and
+   every digest, and its Reading completions (a Device's Finished status, the
+   retired Finish, and Previously read). No event is **To Read**, a Reading
+   status is **Started**, an On hold status is **On hold**, and a Finished status
+   or a completion is **Read**. A Device's first Reading report is an **Opening**
+   and is skipped when an earlier Finished or On hold report from another Device
+   exists, so opening a Book on a second Device never undoes the first. Reopening
+   a Read Book reports nothing; **Mark as reading** on the Device starts it
+   again. On hold moves a Book aside, and Reading takes it back to Started.
+5. The **Current reading** in each study language is the Started Book with the
+   most recent qualifying Reading day in its current run; a day qualifies at 5
+   minutes or more, and a tie goes to the larger Reading time that day. A run
+   begins on the date of the reading event that made the Book Started, and
+   "Reading since" is the first qualifying day of the run. A Started Book with
+   no qualifying day is never current, so opening a Book to look at it never
+   takes the hero. The Current reading needs no analysis: an unanalysed Book
+   shows coverage as unavailable. Device reading never adds a Book to Reading or
+   restores a removed one.
+6. **Mark as previously read** is offered and accepted only on a To Read Book;
+   it records one completion and moves the Book to Read. From the Catalog,
+   **I've read this** creates or restores a Classical Book as Read. Finishing
+   claims no mastery and has no vocabulary effect.
+7. A Book that needs action shows a **status line** on its entry: a failed
    acquisition or preparation, a failed or out-of-date analysis, an Analysis
    update or a main-text selection update available, or a missing Book
    language. A **needs action** filter (`?needs=…`) lists only those Books; a
    Book with nothing to do has no status line.
-7. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
+8. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
-   update), shows its Book language, holds its **Reading position** section
-   (below), shows its **Reading time** when the KOReader plugin has sent Page
-   visits for its linked documents (the sum of their durations as hours and
-   minutes, also for a Previously read Book, nothing when there are none; see
-   [Devices](devices.md)) with the Book's **Reading days** (below), and lists the Book's words in a read-only list of the Book's words by Study state
-   ([Vocabulary Browse and Concordance](vocabulary-browse-and-concordance.md)).
-   `/reading?reading={bookID}`, an address of the retired working desk, goes to
-   that Book's detail page, and the former `/library` address redirects to Reading.
-8. **Remove from Reading** is the opposite of Add: it ends membership without
+   update), shows its Book language and its bucket, holds its **Reading
+   position** section (below), shows its **Reading time** when the KOReader
+   plugin has sent Page visits for its linked documents (the sum of their
+   durations as hours and minutes, also for a Previously read Book, nothing when
+   there are none; see [Devices](devices.md)) with the Book's **Reading days**
+   (below), and lists the Book's words in a read-only list of the Book's words by
+   Study state ([Vocabulary Browse and
+   Concordance](vocabulary-browse-and-concordance.md)). `/reading?reading={bookID}`,
+   an address of the retired working desk, goes to that Book's detail page, and
+   the former `/library` address redirects to Reading.
+9. **Remove from Reading** is the opposite of Add: it ends membership without
    erasing the Book, its evidence or history, and the Current reading is
-   refused with a reason. It never costs Study progress. Read history is
-   append-only.
+   refused with a reason until its own change. It never costs Study progress.
+   Read history is append-only.
+
+Read next, End, Finish and Read again still exist while their retirement lands,
+but they no longer move the hero: the projection decides Reading state from the
+stored Device facts.
 
 The current product and architecture decisions are [ADR
-0078](../adr/0078-book-dispositions-and-current-reading.md) as amended by
+0153](../adr/0153-book-reading-state-is-a-projection.md), which amends
+[ADR 0078](../adr/0078-book-dispositions-and-current-reading.md) as amended by
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md).
 ADR 0072 records the superseded Goal/ordered-Journey model as historical
 context.
