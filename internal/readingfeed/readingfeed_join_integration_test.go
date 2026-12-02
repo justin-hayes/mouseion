@@ -59,7 +59,7 @@ func TestABookPushedFirstButPreparedLastListsAboveOneThatBecameCurrentFirst(t *t
 func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testing.T) {
 	f := newFixture(t)
 	spec := func(title string) bookSpec {
-		return bookSpec{title: title, language: "de", disposition: "to_read", file: "current"}
+		return bookSpec{title: title, language: "de", file: "current"}
 	}
 	older, _ := f.seed(f.owner, spec("Older receipt"))
 	newer, _ := f.seed(f.owner, spec("Newer receipt"))
@@ -76,8 +76,8 @@ func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testin
 func TestABookRestoredToReadingMovesToTheTopOfTheFeed(t *testing.T) {
 	f := newFixture(t)
 	const isbn = "978-feed-restore"
-	restored, _ := f.seed(f.owner, bookSpec{title: "Restored", language: "de", disposition: "to_read", file: "current"})
-	f.seed(f.owner, bookSpec{title: "Other", language: "de", disposition: "to_read", file: "current"})
+	restored, _ := f.seed(f.owner, bookSpec{title: "Restored", language: "de", file: "current"})
+	f.seed(f.owner, bookSpec{title: "Other", language: "de", file: "current"})
 	require.NoError(t, f.store.AddBookAlias(f.ctx, f.owner, restored, domain.AliasStrongBibliographic, "isbn", isbn))
 	require.NoError(t, f.store.RemoveBookFromMyBooks(f.ctx, f.owner, restored))
 	require.Equal(t, []string{"Other"}, f.feed("/opds").titles())
