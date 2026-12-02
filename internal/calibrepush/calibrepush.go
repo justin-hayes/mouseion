@@ -57,9 +57,6 @@ const (
 	reasonLanguageEnglish  = "language_english"
 	reasonLanguageNotReady = "language_not_ready"
 	reasonLanguageUnknown  = "language_unknown"
-	// reasonLanguageChangedCurrent refuses a push that would change the language
-	// of the Book the learner is currently reading.
-	reasonLanguageChangedCurrent = "language_changed_current"
 )
 
 var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -165,9 +162,6 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, domain.ErrCalibreBookAmbiguous):
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: reasonAmbiguousBook})
-		return
-	case errors.Is(err, domain.ErrCalibreLanguageChangedCurrent):
-		respond(w, http.StatusUnprocessableEntity, answer{Reason: reasonLanguageChangedCurrent})
 		return
 	}
 	if err != nil {

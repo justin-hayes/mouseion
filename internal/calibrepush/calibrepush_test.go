@@ -295,17 +295,6 @@ func TestAPushAnswersServerErrorsWithoutLeavingItsFile(t *testing.T) {
 		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
 		assert.Equal(t, "ambiguous_book", decodeAnswer(t, w)["reason"])
 	})
-
-	t.Run("a language change of a Current reading", func(t *testing.T) {
-		f := newUnitFixture(t)
-		f.store.pushErr = domain.ErrCalibreLanguageChangedCurrent
-
-		w := f.send(t, metadataPart(t, nil), epub)
-		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
-		assert.Equal(t, "language_changed_current", decodeAnswer(t, w)["reason"])
-		assert.Zero(t, f.preparer.prepared)
-		assert.Empty(t, keptFiles(t, f.files))
-	})
 }
 
 func keptFiles(t *testing.T, root string) []string {

@@ -576,11 +576,10 @@ func (s *PostgresStore) UpdateBookMetadata(ctx context.Context, owner, bookID, t
 			return err
 		}
 		updated = domain.Book(row)
-		if languageState == domain.LanguageChosen {
-			err = removeIncompatibleBookGoals(ctx, q, owner, bookID, languageTag)
-			return err
+		if languageState != domain.LanguageChosen {
+			return q.DeleteBookGoals(ctx, sqlcgen.DeleteBookGoalsParams{OwnerID: owner, BookID: bookID})
 		}
-		return q.DeleteBookGoals(ctx, sqlcgen.DeleteBookGoalsParams{OwnerID: owner, BookID: bookID})
+		return nil
 	})
 	return updated, err
 }
@@ -752,10 +751,6 @@ func (s *PostgresStore) LinkSourceToBook(ctx context.Context, owner, bookID, sou
 
 func (s *PostgresStore) ResolveOrCreateBookForAcquisition(ctx context.Context, owner, sourceIdentifier, language, title string) (string, error) {
 	return s.resolveOrCreateBookForAcquisition(ctx, owner, "", sourceIdentifier, language, title)
-}
-
-func removeIncompatibleBookGoals(ctx context.Context, q *sqlcgen.Queries, owner, bookID, language string) error {
-	return q.DeleteBookGoalsExceptLanguage(ctx, sqlcgen.DeleteBookGoalsExceptLanguageParams{OwnerID: owner, BookID: bookID, Language: language})
 }
 
 // ResolveOrCreateBookForAcquisitionForBook promotes an explicitly selected
