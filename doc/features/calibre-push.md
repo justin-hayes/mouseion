@@ -152,8 +152,9 @@ the kept file. A missing file on the volume is recorded as
   (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
   catalog with a Device's username and password and syncing it (Sync catalog,
   a sync folder, "max files" raised or Force sync once). The feed is one list, newest
-  join first, of the To Read, Currently reading and Read Books that have a
-  current Library file, and serves that file unchanged.
+  join first, of every Book in Reading with a current Library file, each labelled
+  **Currently reading**, **Started**, **On hold**, **To Read** or **Read** from
+  the worked-out reading state, and serves that file unchanged.
 - The **Book detail** page shows "Pushed from <Calibre library>, <date>" for a
   pushed Book.
 

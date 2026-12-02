@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -111,8 +112,6 @@ func newFixture(t *testing.T) *fixture {
 
 type bookSpec struct {
 	title, author, language string
-	disposition             string // "to_read", "inbox", or "" for none
-	current                 string // language it is the Current reading of, or ""
 	file                    string // "current", "pending", "both" or ""
 	classical, removed      bool
 }
@@ -142,12 +141,6 @@ func (f *fixture) seed(owner string, spec bookSpec) (string, []byte) {
 		exec(`INSERT INTO book_membership(owner_id, book_id, state, removed_at) VALUES ($1, $2, 'removed', now())`, owner, id)
 	} else {
 		exec(`INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, id)
-	}
-	if spec.disposition != "" {
-		exec(`INSERT INTO book_dispositions(owner_id, book_id, disposition) VALUES ($1, $2, $3)`, owner, id, spec.disposition)
-	}
-	if spec.current != "" {
-		exec(`INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, owner, id, spec.current)
 	}
 	if spec.classical {
 		exec(`ALTER TABLE book_reading_units DROP CONSTRAINT IF EXISTS book_reading_units_reading_unit_id_fkey`)
@@ -225,7 +218,7 @@ func TestDeviceCredentialsAuthenticateAndEverythingElseGetsAChallenge(t *testing
 
 func TestRootServesAtBothPathsAsOneAcquisitionFeed(t *testing.T) {
 	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Faust", author: "Goethe", language: "de", disposition: "to_read", file: "current"})
+	id, _ := f.seed(f.owner, bookSpec{title: "Faust", author: "Goethe", language: "de", file: "current"})
 	for _, path := range []string{"/opds", "/opds/"} {
 		t.Run(path, func(t *testing.T) {
 			w := f.as(path)
@@ -256,23 +249,27 @@ func TestRootServesAtBothPathsAsOneAcquisitionFeed(t *testing.T) {
 	})
 }
 
-func TestRootListsToReadCurrentlyReadingAndReadBooksAcrossLanguages(t *testing.T) {
+func TestRootListsEveryBookInReadingWithACurrentFileAcrossLanguages(t *testing.T) {
 	f := newFixture(t)
 	other, err := f.store.CreateUser(f.ctx, "feed-carol", false)
 	require.NoError(t, err)
-	f.seed(f.owner, bookSpec{title: "To Read DE", language: "de", disposition: "to_read", file: "current"})
-	f.seed(f.owner, bookSpec{title: "Current IT", language: "it", disposition: "inbox", current: "it", file: "current"})
-	read, _ := f.seed(f.owner, bookSpec{title: "Read EL", language: "el", disposition: "inbox", file: "current"})
-	f.finished(f.owner, read, "el")
-	f.seed(f.owner, bookSpec{title: "Inbox", language: "de", disposition: "inbox", file: "current"})
-	f.seed(f.owner, bookSpec{title: "No disposition", language: "de", file: "current"})
-	f.seed(f.owner, bookSpec{title: "No file", language: "de", disposition: "to_read"})
-	f.seed(f.owner, bookSpec{title: "Pending only", language: "de", disposition: "to_read", file: "pending"})
-	f.seed(f.owner, bookSpec{title: "Classical", language: "el", disposition: "to_read", file: "current", classical: true})
-	f.seed(f.owner, bookSpec{title: "Removed", language: "de", disposition: "to_read", file: "current", removed: true})
-	f.seed(other.ID, bookSpec{title: "Someone else", language: "de", disposition: "to_read", file: "current"})
+	f.seed(f.owner, bookSpec{title: "To Read DE", language: "de", file: "current"})
+	started, _ := f.seed(f.owner, bookSpec{title: "Started DE", language: "de", file: "current"})
+	f.report(f.owner, started, string(domain.BookStatusReading), "2026-05-01")
+	current, _ := f.seed(f.owner, bookSpec{title: "Current IT", language: "it", file: "current"})
+	f.report(f.owner, current, string(domain.BookStatusReading), "2026-05-01")
+	f.readingDay(f.owner, current, "2026-05-01")
+	onHold, _ := f.seed(f.owner, bookSpec{title: "On hold EL", language: "el", file: "current"})
+	f.report(f.owner, onHold, string(domain.BookStatusAbandoned), "2026-05-02")
+	read, _ := f.seed(f.owner, bookSpec{title: "Read DE", language: "de", file: "current"})
+	f.finished(f.owner, read, "de")
+	f.seed(f.owner, bookSpec{title: "No file", language: "de"})
+	f.seed(f.owner, bookSpec{title: "Pending only", language: "de", file: "pending"})
+	f.seed(f.owner, bookSpec{title: "Classical", language: "el", file: "current", classical: true})
+	f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
+	f.seed(other.ID, bookSpec{title: "Someone else", language: "de", file: "current"})
 
-	require.ElementsMatch(t, []string{"To Read DE", "Current IT", "Read EL"}, f.feed("/opds").titles())
+	require.ElementsMatch(t, []string{"To Read DE", "Started DE", "Current IT", "On hold EL", "Read DE"}, f.feed("/opds").titles())
 }
 
 func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
@@ -285,7 +282,7 @@ func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
 		require.NoError(t, err)
 	}
 	spec := func(title string) bookSpec {
-		return bookSpec{title: title, language: "de", disposition: "to_read", file: "current"}
+		return bookSpec{title: title, language: "de", file: "current"}
 	}
 	// Joined when the later of membership and file arrived.
 	oldFileLateMember, _ := f.seed(f.owner, spec("Late member"))
@@ -330,7 +327,7 @@ func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
 func TestRootPagesAcrossMoreThanFiftyBooks(t *testing.T) {
 	f := newFixture(t)
 	for i := range 51 {
-		f.seed(f.owner, bookSpec{title: fmt.Sprintf("Book %02d", i), language: "de", disposition: "to_read", file: "current"})
+		f.seed(f.owner, bookSpec{title: fmt.Sprintf("Book %02d", i), language: "de", file: "current"})
 	}
 	first := f.feed("/opds")
 	second := f.feed("/opds?page=2")
@@ -352,7 +349,7 @@ func TestRootPagesAcrossMoreThanFiftyBooks(t *testing.T) {
 
 func TestRootEntryDescribesTheBookAndItsFile(t *testing.T) {
 	f := newFixture(t)
-	id, content := f.seed(f.owner, bookSpec{title: "Faust", author: "Goethe", language: "de", disposition: "to_read", file: "current"})
+	id, content := f.seed(f.owner, bookSpec{title: "Faust", author: "Goethe", language: "de", file: "current"})
 
 	feed := f.feed("/opds")
 
@@ -381,27 +378,33 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 	f := newFixture(t)
 	other, err := f.store.CreateUser(f.ctx, "feed-bob", false)
 	require.NoError(t, err)
-	listed, _ := f.seed(f.owner, bookSpec{title: "Listed", language: "de", disposition: "to_read", file: "both"})
+	listed := map[string]string{}
+	listed["to read"], _ = f.seed(f.owner, bookSpec{title: "To Read", language: "de", file: "both"})
+	listed["started"], _ = f.seed(f.owner, bookSpec{title: "Started", language: "de", file: "current"})
+	f.report(f.owner, listed["started"], string(domain.BookStatusReading), "2026-05-01")
+	listed["read"], _ = f.seed(f.owner, bookSpec{title: "Read", language: "de", file: "current"})
+	f.finished(f.owner, listed["read"], "de")
 	hidden := map[string]string{}
-	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de", disposition: "to_read"})
-	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending only", language: "de", disposition: "to_read", file: "pending"})
-	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", disposition: "to_read", file: "current", classical: true})
-	hidden["read"], _ = f.seed(f.owner, bookSpec{title: "Read", language: "de", disposition: "inbox", file: "current"})
-	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", disposition: "to_read", file: "current", removed: true})
-	hidden["read without a current file"], _ = f.seed(f.owner, bookSpec{title: "Read no file", language: "de", disposition: "inbox"})
+	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de"})
+	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending only", language: "de", file: "pending"})
+	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", file: "current", classical: true})
+	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
+	hidden["read without a current file"], _ = f.seed(f.owner, bookSpec{title: "Read no file", language: "de"})
 	f.finished(f.owner, hidden["read without a current file"], "de")
-	hidden["classical read"], _ = f.seed(f.owner, bookSpec{title: "Classical read", language: "grc", disposition: "inbox", file: "current", classical: true})
+	hidden["classical read"], _ = f.seed(f.owner, bookSpec{title: "Classical read", language: "grc", file: "current", classical: true})
 	f.finished(f.owner, hidden["classical read"], "grc")
-	hidden["removed read"], _ = f.seed(f.owner, bookSpec{title: "Removed read", language: "de", disposition: "inbox", file: "current", removed: true})
+	hidden["removed read"], _ = f.seed(f.owner, bookSpec{title: "Removed read", language: "de", file: "current", removed: true})
 	f.finished(f.owner, hidden["removed read"], "de")
-	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", disposition: "to_read", file: "current"})
+	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", file: "current"})
 
-	t.Run("lists only the Reading Book with a current file", func(t *testing.T) {
-		require.Equal(t, []string{"Listed"}, f.feed("/opds").titles())
+	t.Run("lists every Reading Book with a current file", func(t *testing.T) {
+		require.ElementsMatch(t, []string{"To Read", "Started", "Read"}, f.feed("/opds").titles())
 	})
-	t.Run("serves the listed Book's file", func(t *testing.T) {
-		require.Equal(t, http.StatusOK, f.as("/opds/books/"+listed+"/file").Code)
-	})
+	for name, id := range listed {
+		t.Run("serves the "+name+" Book's file", func(t *testing.T) {
+			require.Equal(t, http.StatusOK, f.as("/opds/books/"+id+"/file").Code)
+		})
+	}
 	for name, id := range hidden {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code)
@@ -421,7 +424,7 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 
 func TestFileDownloadStreamsTheCurrentFileUnchanged(t *testing.T) {
 	f := newFixture(t)
-	id, content := f.seed(f.owner, bookSpec{title: `Faust: Part/1 "Der Tragödie"`, author: "Johann Wolfgang von Goethe", language: "de", disposition: "to_read", file: "both"})
+	id, content := f.seed(f.owner, bookSpec{title: `Faust: Part/1 "Der Tragödie"`, author: "Johann Wolfgang von Goethe", language: "de", file: "both"})
 
 	w := f.as("/opds/books/" + id + "/file")
 
@@ -440,7 +443,7 @@ func TestFileDownloadStreamsTheCurrentFileUnchanged(t *testing.T) {
 
 func TestFileRouteAnswers404WhenTheFileIsMissingFromTheVolume(t *testing.T) {
 	f := newFixture(t)
-	id, content := f.seed(f.owner, bookSpec{title: "Gone", language: "de", disposition: "to_read", file: "current"})
+	id, content := f.seed(f.owner, bookSpec{title: "Gone", language: "de", file: "current"})
 	sum := sha256.Sum256(content)
 	path, err := f.files.Path(hex.EncodeToString(sum[:]))
 	require.NoError(t, err)
@@ -457,10 +460,58 @@ func (f *fixture) finished(owner, id, language string) {
 	require.NoError(f.t, err)
 }
 
-func TestABookWithNoDispositionIsInNeitherFeedAndItsRoutesAnswer404(t *testing.T) {
+// currentDigest returns the Document digest of the Book's current Library file
+// and links it to the Book, so Device facts about the digest reach the Book.
+func (f *fixture) currentDigest(owner, id string) string {
+	f.t.Helper()
+	var digest string
+	require.NoError(f.t, f.store.Pool().QueryRow(f.ctx,
+		`SELECT document_digest FROM library_files WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`, owner, id).Scan(&digest))
+	_, err := f.store.Pool().Exec(f.ctx,
+		`INSERT INTO document_links(owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'automatic') ON CONFLICT (owner_id, document_digest) DO NOTHING`, owner, digest, id)
+	require.NoError(f.t, err)
+	return digest
+}
+
+// report records a Book status report on day for the Book's current Library
+// file's Document digest, as a Device sends it.
+func (f *fixture) report(owner, id, status, day string) {
+	f.t.Helper()
+	digest := f.currentDigest(owner, id)
+	parsed, err := time.Parse(time.DateOnly, day)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx,
+		`INSERT INTO book_status_reports(owner_id, device_id, document_digest, status, status_date, observed_at)
+		 VALUES ($1, $2, $3, $4, $5::date, $6)`,
+		owner, f.device.Device.ID, digest, status, day, parsed.Add(12*time.Hour))
+	require.NoError(f.t, err)
+}
+
+// readingDay records a qualifying Reading day on day for the Book's current
+// Library file's Document digest.
+func (f *fixture) readingDay(owner, id, day string) {
+	f.t.Helper()
+	digest := f.currentDigest(owner, id)
+	parsed, err := time.Parse(time.DateOnly, day)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx,
+		`INSERT INTO page_visits(owner_id, document_digest, device_id, page, total_pages, started_at, duration_seconds)
+		 VALUES ($1, $2, $3, 1, 300, $4, 600)`,
+		owner, digest, f.device.Device.ID, parsed.Add(12*time.Hour))
+	require.NoError(f.t, err)
+}
+
+// makeCurrent records the Device facts that make the Book Started and its
+// language's Current reading: a Reading Book status and a qualifying day.
+func (f *fixture) makeCurrent(owner, id, _ string) {
+	f.t.Helper()
+	f.report(owner, id, string(domain.BookStatusReading), "2026-05-01")
+	f.readingDay(owner, id, "2026-05-01")
+}
+
+func TestABookOutsideReadingIsInNeitherFeedAndItsRoutesAnswer404(t *testing.T) {
 	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Undisposed", language: "de", file: "current"})
-	f.finished(f.owner, id, "de")
+	id, _ := f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
 	f.pushCover(id, "image/png", "v", []byte("cover"))
 
 	require.Empty(t, f.feed("/opds").titles())
@@ -473,7 +524,7 @@ func TestABookWithNoDispositionIsInNeitherFeedAndItsRoutesAnswer404(t *testing.T
 
 func TestReadBooksAreDownloadable(t *testing.T) {
 	f := newFixture(t)
-	id, content := f.seed(f.owner, bookSpec{title: "Done", language: "de", disposition: "inbox", file: "current"})
+	id, content := f.seed(f.owner, bookSpec{title: "Done", language: "de", file: "current"})
 	f.finished(f.owner, id, "de")
 
 	w := f.as("/opds/books/" + id + "/file")
@@ -484,7 +535,7 @@ func TestReadBooksAreDownloadable(t *testing.T) {
 
 func TestReadBooksListAndServeTheirPushedCover(t *testing.T) {
 	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Done", language: "de", disposition: "inbox", file: "current"})
+	id, _ := f.seed(f.owner, bookSpec{title: "Done", language: "de", file: "current"})
 	f.finished(f.owner, id, "de")
 	f.pushCover(id, "image/png", "v1", []byte("cover bytes"))
 
@@ -511,8 +562,8 @@ func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
-			older, _ := f.seed(f.owner, bookSpec{title: "Older", language: "de", disposition: "to_read", file: "current"})
-			f.seed(f.owner, bookSpec{title: "Newer", language: "de", disposition: "to_read", file: "current"})
+			older, _ := f.seed(f.owner, bookSpec{title: "Older", language: "de", file: "current"})
+			f.seed(f.owner, bookSpec{title: "Newer", language: "de", file: "current"})
 			require.Equal(t, []string{"Newer", "Older"}, f.feed("/opds").titles())
 
 			change(f, older)
@@ -520,14 +571,6 @@ func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
 			require.Equal(t, []string{"Newer", "Older"}, f.feed("/opds").titles())
 		})
 	}
-}
-
-// makeCurrent makes the Book the Current reading of the language, as Read next
-// does.
-func (f *fixture) makeCurrent(owner, id, language string) {
-	f.t.Helper()
-	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, owner, id, language)
-	require.NoError(f.t, err)
 }
 
 func TestOldSectionAddressesRedirectToTheRoot(t *testing.T) {
@@ -566,14 +609,19 @@ func TestOldSectionAddressesRefuseAnyCredentialButAnActiveDevice(t *testing.T) {
 	}
 }
 
-func TestEntriesSayCurrentlyReadingToReadOrRead(t *testing.T) {
+func TestEntriesSayCurrentlyReadingStartedOnHoldToReadOrRead(t *testing.T) {
 	f := newFixture(t)
-	f.seed(f.owner, bookSpec{title: "Current DE", language: "de", disposition: "to_read", current: "de", file: "current"})
-	f.seed(f.owner, bookSpec{title: "Current IT", language: "it", disposition: "inbox", current: "it", file: "current"})
-	f.seed(f.owner, bookSpec{title: "Queued", language: "de", disposition: "to_read", file: "current"})
-	read, _ := f.seed(f.owner, bookSpec{title: "Done", language: "el", disposition: "inbox", file: "current"})
+	current, _ := f.seed(f.owner, bookSpec{title: "Current DE", language: "de", file: "current"})
+	f.report(f.owner, current, string(domain.BookStatusReading), "2026-05-01")
+	f.readingDay(f.owner, current, "2026-05-01")
+	started, _ := f.seed(f.owner, bookSpec{title: "Started DE", language: "de", file: "current"})
+	f.report(f.owner, started, string(domain.BookStatusReading), "2026-05-02")
+	onHold, _ := f.seed(f.owner, bookSpec{title: "On hold EL", language: "el", file: "current"})
+	f.report(f.owner, onHold, string(domain.BookStatusAbandoned), "2026-05-03")
+	f.seed(f.owner, bookSpec{title: "Queued", language: "de", file: "current"})
+	read, _ := f.seed(f.owner, bookSpec{title: "Done", language: "el", file: "current"})
 	f.finished(f.owner, read, "el")
-	again, _ := f.seed(f.owner, bookSpec{title: "Again", language: "de", disposition: "to_read", file: "current"})
+	again, _ := f.seed(f.owner, bookSpec{title: "Again", language: "de", file: "current"})
 	f.finished(f.owner, again, "de")
 
 	labels := map[string]string{}
@@ -581,7 +629,8 @@ func TestEntriesSayCurrentlyReadingToReadOrRead(t *testing.T) {
 		labels[e.Title] = e.Content
 	}
 	assert.Equal(t, map[string]string{
-		"Current DE": "Currently reading", "Current IT": "Currently reading",
-		"Queued": "To Read", "Done": "Read", "Again": "To Read",
+		"Current DE": "Currently reading", "Started DE": "Started",
+		"On hold EL": "On hold", "Queued": "To Read",
+		"Done": "Read", "Again": "Read",
 	}, labels)
 }

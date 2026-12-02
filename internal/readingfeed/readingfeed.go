@@ -38,6 +38,9 @@ const (
 // Store is what the feed reads.
 type Store interface {
 	ListReadingFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
+	// ReadingProjection is the reading state projection the feed labels each
+	// Book from (ADR 0153).
+	ReadingProjection(ctx context.Context, owner string) (domain.ReadingProjection, error)
 	GetCurrentLibraryFile(ctx context.Context, owner, bookID string) (domain.ReadingFeedFile, error)
 	GetActiveBookCoverResource(ctx context.Context, owner, bookID string) (domain.BookCoverResource, error)
 }
@@ -114,6 +117,13 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	projection, err := h.store.ReadingProjection(r.Context(), owner)
+	if err != nil {
+		log.Printf("opds: load reading state projection: %v", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	labels := readingFeedLabels(projection)
 	feed := newFeed("urn:mouseion:reading-feed", "Mouseion", newest(books, h.now()), pageHref(rootPath, page))
 	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: acquisitionType})
 	if page > 1 {
@@ -123,9 +133,33 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 		feed.Links = append(feed.Links, link{Rel: "next", Href: pageHref(rootPath, page+1), Type: acquisitionType})
 	}
 	for _, b := range books {
+		b.Status = labels[b.ID]
 		feed.Entries = append(feed.Entries, bookEntry(b))
 	}
 	writeFeed(w, acquisitionType, feed)
+}
+
+// readingFeedLabels names each Book in Reading by its bucket, except that the
+// Current reading in a language keeps the name learners know it by. A Book the
+// projection does not know gets no label.
+func readingFeedLabels(projection domain.ReadingProjection) map[string]string {
+	labels := make(map[string]string, len(projection.Books))
+	for _, book := range projection.Books {
+		switch book.Bucket {
+		case domain.ReadingBucketStarted:
+			labels[book.BookID] = "Started"
+		case domain.ReadingBucketOnHold:
+			labels[book.BookID] = "On hold"
+		case domain.ReadingBucketToRead:
+			labels[book.BookID] = "To Read"
+		case domain.ReadingBucketRead:
+			labels[book.BookID] = "Read"
+		}
+	}
+	for _, current := range projection.Current {
+		labels[current.BookID] = "Currently reading"
+	}
+	return labels
 }
 
 // pageNumber reads ?page=, which defaults to 1; anything else that is not a
