@@ -38,11 +38,33 @@ type EncounterSpan struct {
 
 // EncounterOccurrence is one occurrence of a unit's analysed text that a Read
 // span might show. Identity is the occurrence's effective vocabulary identity,
-// or nil when it is excluded, ineligible or a speaker label.
+// or nil when it is excluded, ineligible or a speaker label. Key names the
+// occurrence in its Book when a surface needs to mark it by occurrence.
 type EncounterOccurrence struct {
 	Unit     string
 	Start    int64
 	Identity *LookupIdentity
+	Key      EncounterOccurrenceKey
+}
+
+// EncounterOccurrenceKey identifies one occurrence of one Book's current
+// analysis by the Book, its unit and its half-open code-point span. A surface
+// that lists an analysed occurrence carries these fields, so it can find the
+// occurrence's last Encounter.
+type EncounterOccurrenceKey struct {
+	BookID, UnitID string
+	Start, End     int64
+}
+
+// EncounterStats is what the learner's reading gave one vocabulary identity
+// across all Books. Count is every Encounter, BookCount the Books it was met
+// in, First and Last when it was first and last met, and OccurrenceLast when
+// each occurrence was last met. The zero value gives no Encounters.
+type EncounterStats struct {
+	Count          int64
+	BookCount      int
+	First, Last    time.Time
+	OccurrenceLast map[EncounterOccurrenceKey]time.Time
 }
 
 // Encounter is one word met while reading: an occurrence that begins inside a

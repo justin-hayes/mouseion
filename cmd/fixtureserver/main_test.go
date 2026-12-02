@@ -126,6 +126,13 @@ func TestSeedBookEncounters(t *testing.T) {
 		met[row.CanonicalLemma] = row.EncounterCount
 	}
 	assert.Equal(t, map[string]int64{"gehen": 0, "haus": 2, "lesen": 5}, met)
+
+	stats, err := store.IdentityEncounters(t.Context(), fixtures.OwnerID, []domain.LookupIdentity{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}})
+	require.NoError(t, err)
+	stat, ok := stats[domain.LookupIdentity{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}]
+	require.True(t, ok)
+	assert.Equal(t, int64(2), stat.Count)
+	assert.NotZero(t, stat.Last, "the Study card can say when the word was last met")
 }
 
 func TestSeedReadSpanDevices(t *testing.T) {
