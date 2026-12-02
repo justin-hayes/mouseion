@@ -197,7 +197,7 @@ func TestMyBooksReadFailureOffersReadAgainRecovery(t *testing.T) {
 	assert.Contains(t, html, `name="expected_revision" value="0"`)
 }
 
-func TestMyBooksRemoveActionIsRefusedOnTheCurrentReading(t *testing.T) {
+func TestMyBooksRemoveActionIsOfferedOnTheCurrentReading(t *testing.T) {
 	t.Parallel()
 	current := domain.MyBook{Book: domain.Book{ID: "current-book", OwnerID: "owner", Title: "Current book"}, IsCurrentReading: true}
 	other := domain.MyBook{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}, Disposition: domain.BookDispositionToRead}
@@ -205,9 +205,9 @@ func TestMyBooksRemoveActionIsRefusedOnTheCurrentReading(t *testing.T) {
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{current, other}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "Remove from Reading")
-	assert.Contains(t, html, "Your current reading cannot be removed. Finish or end the reading first.")
+	assert.NotContains(t, html, "Your current reading cannot be removed. Finish or end the reading first.")
+	assert.Contains(t, html, `action="/library/books/current-book/remove"`, "the current Book offers the ordinary Remove form")
 	assert.Contains(t, html, `action="/library/books/other-book/remove"`)
-	assert.NotContains(t, html, `action="/library/books/current-book/remove"`, "the current Book exposes no Remove form")
 }
 
 func TestMyBooksReadingActionHidesAddForExistingMember(t *testing.T) {

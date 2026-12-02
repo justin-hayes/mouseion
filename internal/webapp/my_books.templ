@@ -51,16 +51,11 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
 					if book.CompletionCount > 0 && book.Book.LanguageState == domain.LanguageChosen {
 						<form method="post" action={ templ.SafeURL("/library/books/"+url.PathEscape(book.Book.ID)+"/read-again") }><input type="hidden" name="csrf_token" value={ csrf }/><input type="hidden" name="expected_revision" value={ fmt.Sprint(book.DispositionRevision) }/><button type="submit" class="btn btn-outline">Read again</button></form>
 					}
-					if book.IsCurrentReading {
-						<button type="submit" class="btn btn-outline" disabled>Remove from Reading</button>
-						<p class="metadata">Your current reading cannot be removed. Finish or end the reading first.</p>
-					} else {
-						<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
-							<input type="hidden" name="csrf_token" value={ csrf }/>
-							<input type="hidden" name="return_to" value={ returnTo }/>
-							<button type="submit" class="btn btn-outline">Remove from Reading</button>
-						</form>
-					}
+					<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<input type="hidden" name="return_to" value={ returnTo }/>
+						<button type="submit" class="btn btn-outline">Remove from Reading</button>
+					</form>
 				</div>
 			</details>
 		</div>

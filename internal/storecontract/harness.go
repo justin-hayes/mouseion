@@ -197,8 +197,8 @@ type BookStateStore interface {
 	// nor has reading history; every other state is allowed.
 	SetBookDisposition(owner, bookID string, disposition domain.BookDisposition) error
 	// RemoveBookFromMyBooks ends the Book's membership without deleting its
-	// evidence. A later Add restores the same Book. The current reading is
-	// refused with domain.ErrBookIsCurrentReading.
+	// evidence. A later Add restores the same Book. It applies to the Current
+	// reading; the next most recently read Started Book becomes current.
 	RemoveBookFromMyBooks(owner, bookID string) error
 	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously

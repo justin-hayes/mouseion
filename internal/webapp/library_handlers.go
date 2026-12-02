@@ -255,9 +255,6 @@ func (h *Handler) removeBookFromMyBooks(w http.ResponseWriter, r *http.Request) 
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 		return
-	case errors.Is(err, domain.ErrBookIsCurrentReading):
-		myBooksRedirectWithNotice(w, r, returnTo, "This Book is your current reading. Finish or end the reading before removing it from Reading.")
-		return
 	case err != nil:
 		fail(w, err)
 		return

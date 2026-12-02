@@ -113,14 +113,16 @@ func TestFixtureClassicalRemoveEndsMembershipAndAddRestores(t *testing.T) {
 	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
 }
 
-func TestFixtureRemoveRefusesCurrentAndUnknownBooks(t *testing.T) {
+func TestFixtureRemoveCurrentReadingAndUnknownBook(t *testing.T) {
 	store := NewStore()
 	ctx := context.Background()
 
-	err := store.RemoveBookFromMyBooks(ctx, OwnerID, BookID)
-	require.ErrorIs(t, err, domain.ErrBookIsCurrentReading)
-	_, err = store.GetBookDetail(ctx, OwnerID, BookID)
-	require.NoError(t, err, "the current Book stays in My Books")
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, OwnerID, BookID))
+	_, err := store.GetBookDetail(ctx, OwnerID, BookID)
+	require.ErrorIs(t, err, domain.ErrNotFound, "the Current reading leaves My Books")
+	current, err := store.GetCurrentReading(ctx, OwnerID, "de")
+	require.NoError(t, err)
+	require.Empty(t, current.BookID, "no other Started Book is current")
 
 	err = store.RemoveBookFromMyBooks(ctx, OwnerID, "not-a-book")
 	require.ErrorIs(t, err, domain.ErrNotFound)

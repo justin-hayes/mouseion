@@ -630,17 +630,10 @@ func (s *PostgresStore) RemoveBookFromMyBooks(ctx context.Context, owner, bookID
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	// The Book lock is the same first lock a Current reading Start takes, so a
-	// Start and this refusal cannot interleave.
+	// The Book lock is the first lock a Book deck writer takes, so a removal
+	// cannot interleave with a concurrent restore.
 	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
 		return err
-	}
-	current, err := q.BookIsCurrentReading(ctx, sqlcgen.BookIsCurrentReadingParams{Owner: owner, Book: bookID})
-	if err != nil {
-		return err
-	}
-	if current {
-		return domain.ErrBookIsCurrentReading
 	}
 	if err := q.RemoveBookMembership(ctx, sqlcgen.RemoveBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
 		return err
