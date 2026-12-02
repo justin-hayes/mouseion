@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -93,17 +92,6 @@ func chooserWorkBooks() ([]domain.MyBook, chooserWorkInsights) {
 		"corpus-anabasis": chooserCoverage(96, 100),
 	}}
 	return books, insights
-}
-
-func TestMyBooksCompletionReceiptNeverPointsToTheNextBook(t *testing.T) {
-	t.Parallel()
-	var output bytes.Buffer
-	require.NoError(t, CurrentReadingFinish(currentReadingFinishView{BookTitle: "Finished Book"}).Render(context.Background(), &output))
-	html := output.String()
-	assert.Contains(t, html, `href="/reading">Choose a To Read book in Reading</a>`)
-	for _, unwanted := range []string{"next Book", "Book 2", "Continue", "Start reading"} {
-		assert.NotContains(t, html, unwanted)
-	}
 }
 
 func chooserWorkBody(t *testing.T, books []domain.MyBook, insights chooserWorkInsights, offers map[string]domain.AnalysisUpdateCandidate) string {

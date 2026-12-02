@@ -781,9 +781,8 @@ test.describe('responsive and theme regression coverage', () => {
     const current = page.locator('#primary-goal-section');
     if (await current.locator('.current-hero').count()) {
       await expect(current.getByRole('link', { name: 'Switch current reading' })).toHaveCount(0);
-      const finishSummary = current.locator('details').filter({ hasText: 'Mark reading finished' }).locator('summary');
-      await expect(finishSummary).toBeVisible();
-      const primaryActions = await current.locator('.current-hero__actions > a.button, .journey-book__lifecycle > .confirmation > summary').evaluateAll((nodes) => nodes.map((node) => {
+      await expect(current.getByText('Mark reading finished')).toHaveCount(0);
+      const primaryActions = await current.locator('.current-hero__actions > a.button, .current-hero__actions button').evaluateAll((nodes) => nodes.map((node) => {
         const box = node.getBoundingClientRect();
         return { width: box.width, height: box.height, left: box.left, right: box.right, text: node.textContent?.trim() };
       }));

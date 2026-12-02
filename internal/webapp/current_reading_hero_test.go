@@ -54,8 +54,8 @@ func TestCurrentReadingHeroShowsEveryElementInOrder(t *testing.T) {
 		`Reading since <time datetime="2026-01-03">January 3, 2026</time>`,
 		`data-current-reading-mature`,
 		`>Open Book</a>`,
-		`Mark reading finished`,
 	)
+	assert.NotContains(t, html, "Mark reading finished", "Finish is retired")
 	assert.NotContains(t, html, "End current reading", "End is retired")
 	assert.NotContains(t, html, "data-needs-action", "a ready Book has no status line")
 	assert.NotContains(t, html, "Analysis details")

@@ -47,39 +47,6 @@ func (q *Queries) GetCurrentReadingBookID(ctx context.Context, arg GetCurrentRea
 	return book_id, err
 }
 
-const getCurrentReadingForUpdate = `-- name: GetCurrentReadingForUpdate :one
-SELECT g.owner_id::text, g.language, g.book_id::text, g.created_at, g.updated_at
-FROM primary_goals g
-WHERE g.owner_id = $1 AND g.language = $2
-FOR UPDATE OF g
-`
-
-type GetCurrentReadingForUpdateParams struct {
-	Owner    string
-	Language string
-}
-
-type GetCurrentReadingForUpdateRow struct {
-	GOwnerID  string
-	Language  string
-	GBookID   string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
-func (q *Queries) GetCurrentReadingForUpdate(ctx context.Context, arg GetCurrentReadingForUpdateParams) (GetCurrentReadingForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, getCurrentReadingForUpdate, arg.Owner, arg.Language)
-	var i GetCurrentReadingForUpdateRow
-	err := row.Scan(
-		&i.GOwnerID,
-		&i.Language,
-		&i.GBookID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getPreviouslyReadImport = `-- name: GetPreviouslyReadImport :one
 SELECT owner_id::text, language, book_id::text, completed_at,
        COALESCE(goal_snapshot_id::text, '')::text AS goal_snapshot_id,
@@ -185,28 +152,4 @@ func (q *Queries) InsertPreviouslyReadImport(ctx context.Context, arg InsertPrev
 		&i.CompletionSource,
 	)
 	return i, err
-}
-
-const insertReadingCompletion = `-- name: InsertReadingCompletion :exec
-INSERT INTO reading_history(owner_id, language, book_id, completed_at)
-VALUES ($1, $2, $3, $4)
-`
-
-type InsertReadingCompletionParams struct {
-	Owner       string
-	Language    string
-	Book        string
-	CompletedAt time.Time
-}
-
-// Finish appends one completion with no snapshot and no vocabulary counts
-// (ADR 0136 §4). Every Finish is a new row, so a Book can be completed again.
-func (q *Queries) InsertReadingCompletion(ctx context.Context, arg InsertReadingCompletionParams) error {
-	_, err := q.db.Exec(ctx, insertReadingCompletion,
-		arg.Owner,
-		arg.Language,
-		arg.Book,
-		arg.CompletedAt,
-	)
-	return err
 }

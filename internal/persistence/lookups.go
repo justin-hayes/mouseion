@@ -114,7 +114,7 @@ func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, dev
 // and the placement of its Read spans.
 func (s *PostgresStore) registerAndAnchorPluginDocuments(ctx context.Context, tx pgx.Tx, owner, deviceID string, documents []domain.PluginDocument) error {
 	// Registering may link a digest, and linking applies its stored Book
-	// statuses to learner state. Take the same first lock Finish takes, before
+	// statuses to learner state. Take the same first learner-state lock before
 	// any Document row.
 	if err := lockLemmaReviewLearnerState(ctx, tx, owner); err != nil {
 		return err

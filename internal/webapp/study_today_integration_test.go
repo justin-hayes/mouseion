@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -221,14 +222,32 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'),'')`, s.owner.ID).Scan(&book))
 		return book
 	}
-	token := url.Values{"csrf_token": {s.cookies[0].Value}}
 	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, book.ID)
 	require.NoError(t, err)
-	finished := perform(t, s.h, http.MethodPost, "/reading/finish", token, s.cookies)
-	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
+	s.completeOnDevice(book.ID)
 	assert.Empty(t, current())
-	assert.Equal(t, before, s.progress(), "finishing a Book takes none of its words out of study and changes no due time")
+	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+	assert.Equal(t, before, s.progress(), "a Device completion takes none of the Book's words out of study and changes no due time")
 	assert.Equal(t, today, s.today())
+}
+
+// completeOnDevice records a Finished Book status from a new Device and links
+// its digest to the Book, so the Device completion path records the completion.
+func (s *studyHarness) completeOnDevice(bookID string) {
+	s.t.Helper()
+	digest := fmt.Sprintf("%032x", time.Now().UnixNano())
+	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Study Device", fmt.Sprintf("study-device-%d", time.Now().UnixNano()), "study-key-hash")
+	require.NoError(s.t, err)
+	observed := time.Now().UTC()
+	receipt, err := s.store.RecordBookStatuses(s.ctx, s.owner.ID, device.ID, domain.BookStatusBatch{
+		Documents: []domain.BookStatusDocument{{Digest: digest, Title: "Reading", Authors: "Fixture"}},
+		Statuses:  []domain.BookStatusReport{{Digest: digest, Status: domain.BookStatusComplete, StatusDate: observed.Format(time.DateOnly), ObservedAt: observed}},
+	}, observed)
+	require.NoError(s.t, err)
+	require.Equal(s.t, 1, receipt.Accepted)
+	require.NoError(s.t, s.store.LinkUnlinkedDocument(s.ctx, s.owner.ID, digest, bookID))
 }
 
 // A review belongs to the Study day that contains its due time, so one due in

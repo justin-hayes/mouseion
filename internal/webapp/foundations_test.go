@@ -100,7 +100,6 @@ func TestReadingPagesUseCompiledFoundationAndRetainMouseionStyles(t *testing.T) 
 		component templ.Component
 	}{
 		{name: "current reading", component: readingPageForTest(domain.User{Username: "learner"}, "csrf", readingPageView{})},
-		{name: "completion receipt", component: CurrentReadingFinishPage(domain.User{Username: "learner"}, "csrf", currentReadingFinishView{BookTitle: "A finished Book"})},
 	}
 	for _, page := range pages {
 		t.Run(page.name, func(t *testing.T) {
@@ -117,13 +116,8 @@ func TestReadingPagesUseCompiledFoundationAndRetainMouseionStyles(t *testing.T) 
 	var current bytes.Buffer
 	currentReading := testReadingBook("book-1", "Current book", testNoContent)
 	require.NoError(t, readingPageForTest(domain.User{}, "csrf", readingPageView{CurrentReading: &currentReading}).Render(context.Background(), &current))
-	assert.Contains(t, current.String(), `<button class="button" type="submit">Mark reading finished</button>`)
+	assert.NotContains(t, current.String(), "Mark reading finished", "Finish is retired")
 	assert.NotContains(t, current.String(), "/reading/switch", "the Switch page is retired")
-
-	var fragment bytes.Buffer
-	require.NoError(t, CurrentReadingFinish(currentReadingFinishView{BookTitle: "A finished Book"}).Render(context.Background(), &fragment))
-	assert.Contains(t, fragment.String(), `class="journey-goal journey-finish-outcome"`)
-	assert.NotContains(t, fragment.String(), `<html`)
 }
 
 func renderBookWords(t *testing.T, language string, page domain.VocabularyBrowsePage, prefix string) string {

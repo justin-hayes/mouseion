@@ -45,7 +45,6 @@ templ CurrentReadingHero(item readingBookView, csrf string) {
 						<button class="button button--outline" type="submit" data-boost-book>Boost</button>
 					</form>
 				}
-				@CurrentReadingLifecycleActions(item, csrf)
 			</div>
 			@CurrentReadingPosition(item, item.Now)
 		</div>

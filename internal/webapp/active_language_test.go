@@ -80,7 +80,7 @@ func TestSubmissionsIgnoreTheLastStudyLanguage(t *testing.T) {
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
 
 	for _, path := range []string{
-		"/reading/finish", "/library/books/" + fixtures.BookID + "/previously-read",
+		"/library/books/" + fixtures.BookID + "/previously-read",
 	} {
 		t.Run(path, func(t *testing.T) {
 			response := readingTestRequest(t, h, path, url.Values{
@@ -98,7 +98,7 @@ func TestSubmissionsIgnoreTheLastStudyLanguage(t *testing.T) {
 func TestForgedCSRFTokenIsRefused(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	forged := readingTestRequest(t, h, "/reading/finish", url.Values{"csrf_token": {"forged"}}, cookies)
+	forged := readingTestRequest(t, h, "/library/books/"+fixtures.BookID+"/previously-read", url.Values{"csrf_token": {"forged"}}, cookies)
 	assert.Equal(t, http.StatusForbidden, forged.Code)
 }
 

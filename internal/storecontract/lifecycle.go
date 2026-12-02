@@ -22,17 +22,6 @@ func seedToRead(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) s
 	return h.Seeds().SeedBook(t, h.Seeds().Owner(), BookSeed{Vocabulary: vocabulary})
 }
 
-// seedReadingRole seeds an eligible To Read Book with vocabulary and records the
-// retired Current reading role for it, so the transitions that outlive this
-// ticket have a reading to act on. The projection works the Current reading out
-// from Device facts, not this role.
-func seedReadingRole(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) (string, domain.CurrentReading) {
-	t.Helper()
-	bookID := seedToRead(t, h, vocabulary)
-	h.Seeds().SeedCurrentReading(t, h.Seeds().Owner(), Language, bookID)
-	return bookID, domain.CurrentReading{OwnerID: h.Seeds().Owner(), Language: Language, BookID: bookID}
-}
-
 // requireCurrent asserts that the learner's current reading is bookID.
 func requireCurrent(t *testing.T, h Harness, bookID string) {
 	t.Helper()

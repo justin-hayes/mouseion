@@ -25,7 +25,6 @@ func studyBoostScenarios() []Scenario {
 
 		{Name: "removing a Book from Reading ends its Boosts and leaves Study progress alone", Run: boostRemovedWithBookScenario},
 		{Name: "removing the Current reading ends its Boosts", Run: boostRemovedCurrentEndsScenario},
-		{Name: "finishing the Current reading leaves its Boosts active", Run: boostSurvivesFinishScenario},
 		{Name: "a Boost counts items in study and unpreparable items as done, and a Boost with nothing remaining leaves the lists and the stream", Run: boostCompletesScenario},
 		{Name: "a discarded item is never listed by a new Boost, counts as done on an active one, and is remaining again once restored", Run: boostDiscardedScenario},
 		{Name: "a correction or exclusion that leaves an item with no occurrence in the Book drops it from the Boost", Run: boostDropsItemsScenario},
@@ -377,20 +376,6 @@ func boostRemovedCurrentEndsScenario(t *testing.T, h Harness) {
 
 	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, book))
 	requireNoBoosts(t, h, book)
-}
-
-func boostSurvivesFinishScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	book := boostBook(t, h, 3)
-	h.Seeds().SeedCurrentReading(t, owner, Language, book)
-	_, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
-	require.NoError(t, err)
-	_, err = h.Store().FinishCurrentReading(owner, Language)
-	require.NoError(t, err)
-	boosts, err := h.StudyBoosts().ListStudyBoostsForBook(owner, book)
-	require.NoError(t, err)
-	assert.Len(t, boosts, 1, "a Boost keeps running after the Current reading finishes")
 }
 
 // requireBoostDone checks the Book's single listed Boost has done of total items

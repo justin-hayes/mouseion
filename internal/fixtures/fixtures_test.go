@@ -657,34 +657,6 @@ func TestClassicalFixtureListsNoPreparationJobs(t *testing.T) {
 	}
 }
 
-func TestStoreFinishCurrentReadingNeedsNoCommitment(t *testing.T) {
-	ctx := context.Background()
-	store := NewStore()
-
-	_, err := store.FinishCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err)
-	_, err = store.FinishCurrentReading(ctx, OwnerID, "de")
-	require.ErrorIs(t, err, domain.ErrNotFound, "nothing to finish")
-	italian, err := store.GetCurrentReading(ctx, OwnerID, "it")
-	require.NoError(t, err)
-	assert.Equal(t, ItalianGoalBookID, italian.BookID, "finishing the German reading leaves the Italian one")
-}
-
-func TestStoreReadingCompletionHistoryAllowsFutureCompletionOfSameBook(t *testing.T) {
-	ctx := context.Background()
-	store := NewStore()
-	first, err := store.FinishCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, BookID, first.Completion.BookID)
-
-	require.NoError(t, store.SetBookDisposition(ctx, OwnerID, BookID, domain.BookDispositionToRead))
-	store.currentReadings[fixtureGoalKey(OwnerID, "de")] = domain.CurrentReading{OwnerID: OwnerID, Language: "de", BookID: BookID}
-	second, err := store.FinishCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err)
-	assert.False(t, second.Completion.CompletedAt.Before(first.Completion.CompletedAt))
-	assert.Len(t, store.readingHistory, 2, "every Finish appends a completion")
-}
-
 func TestInsightsCoverageHasDegradedStatesForTwoBooks(t *testing.T) {
 	t.Run("counts updating", func(t *testing.T) {
 		_, err := Insights{}.Coverage(t.Context(), OwnerID, CountsUpdatingCorpusID)

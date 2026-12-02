@@ -81,9 +81,8 @@ language) and shows the others in neutral title order.
    becomes current. It never costs Study progress.
    Read history is append-only.
 
-Finish still exists while its retirement lands, but it no longer moves the hero:
-the projection decides Reading state from the stored Device facts. Read next,
-End and Read again are retired.
+The projection decides Reading state from the stored Device facts. Read next,
+End, Finish and Read again are retired.
 
 The current product and architecture decisions are [ADR
 0153](../adr/0153-book-reading-state-is-a-projection.md), which amends
@@ -251,8 +250,8 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   "statistics" before the age for one the Page visits of a Reading day gave.
 - **A signal only.** A Position report never finishes, starts or ends a
   reading and never changes a disposition or the Current reading, and 100% does
-  not finish a Book. Finish and Remove leave the reports unchanged; reports
-  belong to the Book, so they return if it is added back.
+  not finish a Book. Remove leaves the reports unchanged; reports belong to the
+  Book, so they return if it is added back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept. A statistics report is replaced only by a later batch
   of its Reading day. A push supersedes the Book's latest report only when that
@@ -407,7 +406,7 @@ later features ask whether a sentence is highlighted.
 ## Acceptance coverage
 
 Playwright browser smoke covers the catalog-to-My-Books path, disposition
-controls, Finish and Read history, the Book detail
+controls, Read history, the Book detail
 page, language-change recovery, recovery states, keyboard/focus semantics, and
 compact/desktop layouts. PostgreSQL integration tests cover disposition and
 completion/history provenance. See

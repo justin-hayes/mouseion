@@ -631,8 +631,8 @@ first. A report for a Book outside Reading is kept and changes nothing.
 
 Unlinking a Document, removing a Book from Reading and revoking a Device never
 withdraw a completion. Finishing this way changes no vocabulary, Study, Boost or
-coverage, as **Mark reading finished** does. Reading history shows the completion
-as `<date> · Finished on <Device>`.
+coverage. Reading history shows the completion as
+`<date> · Finished on <Device>`.
 
 ### Taking Finished back
 
