@@ -306,7 +306,6 @@ type Querier interface {
 	// from the current_analysis_identity view so the identity chain is not
 	// duplicated in application SQL.
 	GetCurrentReadingBookID(ctx context.Context, arg GetCurrentReadingBookIDParams) (string, error)
-	GetCurrentReadingForUpdate(ctx context.Context, arg GetCurrentReadingForUpdateParams) (GetCurrentReadingForUpdateRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
 	// Any Device with the username, revoked ones included; the auth service decides.
@@ -496,9 +495,6 @@ type Querier interface {
 	// xpointer is a duplicate and stores nothing, so zero rows affected means a
 	// duplicate.
 	InsertReadSpan(ctx context.Context, arg InsertReadSpanParams) (int64, error)
-	// Finish appends one completion with no snapshot and no vocabulary counts
-	// (ADR 0136 §4). Every Finish is a new row, so a Book can be completed again.
-	InsertReadingCompletion(ctx context.Context, arg InsertReadingCompletionParams) error
 	InsertSelectedSentence(ctx context.Context, arg InsertSelectedSentenceParams) error
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
 	InsertSourceContentRevision(ctx context.Context, arg InsertSourceContentRevisionParams) (string, error)

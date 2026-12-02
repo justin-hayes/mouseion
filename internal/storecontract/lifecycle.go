@@ -23,8 +23,8 @@ func seedToRead(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) s
 }
 
 // seedReadingRole seeds an eligible To Read Book with vocabulary and records the
-// retired Current reading role for it, so the transitions that outlive this
-// ticket have a reading to act on. The projection works the Current reading out
+// retired Current reading role for it, so a transition that still consults the
+// role has a reading to act on. The projection works the Current reading out
 // from Device facts, not this role.
 func seedReadingRole(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) (string, domain.CurrentReading) {
 	t.Helper()

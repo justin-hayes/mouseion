@@ -73,7 +73,11 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	finished, finishedSource := createReadingFixtureInLanguage(t, ctx, store, owner.ID, "it", "cutover-finished")
 	makeAnalyzedToReadBook(t, ctx, store, finished, finishedSource)
 	seedCurrentReadingRole(t, ctx, store, owner.ID, "it", finished.ID)
-	_, err = store.FinishCurrentReading(ctx, owner.ID, "it")
+	// Seed the completion and Read disposition Finish used to leave, in the
+	// columns this pre-cutover schema has.
+	_, err = pool.Exec(ctx, `INSERT INTO reading_history(owner_id, language, book_id, completed_at) VALUES($1, 'it', $2, now())`, owner.ID, finished.ID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO book_dispositions(owner_id, book_id, disposition) VALUES($1, $2, 'inbox') ON CONFLICT (owner_id, book_id) DO UPDATE SET disposition='inbox'`, owner.ID, finished.ID)
 	require.NoError(t, err)
 
 	_, err = pool.Exec(ctx, `INSERT INTO reading_journeys(owner_id, language) VALUES ($1, 'de'), ($1, 'it') ON CONFLICT DO NOTHING`, owner.ID)

@@ -46,28 +46,3 @@ func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (do
 	}
 	return domain.CurrentReading{}, nil
 }
-
-// FinishCurrentReading appends a Reading completion for the language's current
-// reading, returns its Book to the Inbox, and clears the role. It has no
-// vocabulary effect; domain.ErrNotFound reports that none was current.
-func (s *Store) FinishCurrentReading(_ context.Context, owner, language string) (domain.CurrentReadingFinishResult, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	language = normalizeFixtureLanguage(language)
-	key := fixtureGoalKey(owner, language)
-	goal, ok := s.currentReadings[key]
-	if !ok {
-		return domain.CurrentReadingFinishResult{}, domain.ErrNotFound
-	}
-	now := time.Now()
-	completion := domain.ReadingCompletion{
-		OwnerID: owner, Language: language, BookID: goal.BookID, CompletedAt: now,
-		Source: domain.ReadingCompletionCurrentReading,
-	}
-	s.readingHistory[s.nextReadingHistoryKeyLocked(owner, language)] = completion
-	s.dispositions[fixtureDispositionKey(owner, goal.BookID)] = domain.BookDispositionInbox
-	delete(s.currentReadings, key)
-	return domain.CurrentReadingFinishResult{Completion: domain.CurrentReadingCompletion{
-		OwnerID: owner, Language: language, BookID: goal.BookID, CompletedAt: now,
-	}}, nil
-}

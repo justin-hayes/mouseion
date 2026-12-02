@@ -275,13 +275,12 @@ Retired by ADR 0136 with the Prepared deck.
 _Avoid_: version, regeneration.
 
 **Reading completion**:
-An append-only, Book-anchored fact recorded when the learner finishes a Book: by
-Finish, or by a Device's Finished Book status. It ends the current-reading role
-when it is the Current reading, clears To Read, and has no vocabulary effect:
-finishing records history only (ADR 0136). A Device completion records the
-Device that reported it, and only that Device can withdraw it by taking the
-status back while the new status date is within one day of the Finished report's
-(ADR 0153).
+An append-only, Book-anchored fact recorded when a Device reports a Finished
+Book status. It ends the current-reading role when it is the Current reading,
+clears To Read, and has no vocabulary effect: finishing records history only
+(ADR 0136). A Device completion records the Device that reported it, and only
+that Device can withdraw it by taking the status back while the new status date
+is within one day of the Finished report's (ADR 0153).
 _Avoid_: Journey completion, deck completion, mastery.
 
 **Book status**:

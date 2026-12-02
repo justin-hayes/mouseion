@@ -59,8 +59,8 @@ test.describe('the Current reading hero', () => {
         mature: hero.locator('[data-current-reading-mature]'),
         inStudy: hero.locator('[data-current-reading-in-study]'),
         open: hero.getByRole('link', { name: 'Open Book' }),
-        finish: hero.getByText('Mark reading finished', { exact: true }).first(),
       };
+      await expect(hero.getByText('Mark reading finished', { exact: true })).toHaveCount(0);
       await expect(hero.getByText('End current reading', { exact: true })).toHaveCount(0);
       for (const [name, locator] of Object.entries(parts)) {
         await expect(locator, `${name} (${colorScheme})`).toBeVisible();

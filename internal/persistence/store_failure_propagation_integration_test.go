@@ -10,47 +10,8 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// TestFinishCurrentReadingPropagatesPersistenceFailures drops the table behind
-// one step so a database failure reaches the caller instead of being read as an
-// unknown reading.
-func TestFinishCurrentReadingPropagatesPersistenceFailures(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-
-	t.Run("the current reading lookup fails", func(t *testing.T) {
-		url, _ := testutil.Postgres(t, ctx, Migrate)
-		store := openIntegrationStore(t, ctx, url)
-		owner, err := store.CreateUser(ctx, "finish-lookup-failure", false)
-		require.NoError(t, err)
-		_, err = store.Pool().Exec(ctx, `DROP TABLE primary_goals CASCADE`)
-		require.NoError(t, err)
-
-		_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
-		require.Error(t, err)
-		require.NotErrorIs(t, err, ErrNotFound)
-	})
-
-	t.Run("the completion write fails", func(t *testing.T) {
-		url, _ := testutil.Postgres(t, ctx, Migrate)
-		store := openIntegrationStore(t, ctx, url)
-		owner, err := store.CreateUser(ctx, "finish-completion-failure", false)
-		require.NoError(t, err)
-		book, source := createReadingFixture(t, ctx, store, owner.ID, "finish-completion")
-		makeAnalyzedToReadBook(t, ctx, store, book, source)
-		seedCurrentReadingRole(t, ctx, store, owner.ID, "de", book.ID)
-		_, err = store.Pool().Exec(ctx, `DROP TABLE reading_history CASCADE`)
-		require.NoError(t, err)
-
-		_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
-		require.Error(t, err)
-		require.NotErrorIs(t, err, ErrNotFound)
-		assert.Equal(t, book.ID, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "a failed Finish leaves the role current")
-	})
-}
 
 // TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures drops the
 // identity tables one at a time so a lookup failure reaches the caller instead

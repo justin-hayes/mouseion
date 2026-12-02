@@ -6,8 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,12 +18,11 @@ import (
 )
 
 // TestAncientGreekReadingKeepsDeviceStatePerLanguage pins that a Classical Book
-// stays outside the projection's Started buckets: Finish still exists but never
-// makes it the Current reading, and Greek never shares state with a
-// modern-language reading.
+// stays outside the projection's Started buckets: it never becomes the Current
+// reading, and Greek never shares state with a modern-language reading.
 func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	t.Parallel()
-	ctx, store, _, h := ancientGreekHarness(t)
+	ctx, store, _, _ := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-reading-learner", "learner-password")
 	first, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())
 	require.NoError(t, err)
@@ -43,8 +40,6 @@ func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	require.NoError(t, store.SetBookDisposition(ctx, learner.ID, second.BookID, domain.BookDispositionToRead))
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "grc"))
 
-	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
-	form := url.Values{"csrf_token": {csrf}}
 	firstDetail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketToRead, firstDetail.WorkflowBucket(), "a Classical Book has no Reading event")
@@ -55,19 +50,6 @@ func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	modern, err := store.GetCurrentReading(ctx, learner.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, modern.BookID)
-
-	// Finish still acts on the retired role until its own ticket.
-	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'grc',$2)`, learner.ID, first.BookID)
-	require.NoError(t, err)
-	finished := perform(t, h, http.MethodPost, "/reading/finish", form, cookies)
-	require.Equal(t, http.StatusOK, finished.Code, "finish body=%s", finished.Body.String())
-	detail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, 1, detail.CompletionCount)
-	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a completion is a Reading event")
-	afterFinish, err := store.GetCurrentReading(ctx, learner.ID, "grc")
-	require.NoError(t, err)
-	assert.Empty(t, afterFinish.BookID)
 }
 
 // importGreekFixtureWithDefinition imports one synthetic oga_src fixture under

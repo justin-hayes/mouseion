@@ -221,7 +221,7 @@ test.describe('native WebKit smoke journey', () => {
     }
   });
 
-  test('Reading confirmations remain native, visible, and reachable without JavaScript', async ({ browser, baseURL }) => {
+  test('Reading offers no retired lifecycle confirmations without JavaScript', async ({ browser, baseURL }) => {
     const page = await browser.newPage({
       baseURL,
       javaScriptEnabled: false,
@@ -233,14 +233,8 @@ test.describe('native WebKit smoke journey', () => {
       await page.goto('/de/reading');
       const current = page.locator('#primary-goal-section');
       await expect(current.locator('a[href="/de/reading/switch"]')).toHaveCount(0);
-      const finish = current.locator('details.confirmation').filter({ hasText: 'Mark reading finished' });
-      const summary = finish.locator('summary');
-      await summary.focus();
-      await page.keyboard.press('Enter');
-      await expect(finish).toHaveAttribute('open', '');
-      await expect(finish.getByRole('button', { name: 'Mark reading finished' })).toBeVisible();
-      await page.keyboard.press('Space');
-      await expect(finish).not.toHaveAttribute('open', '');
+      await expect(current.getByText('Mark reading finished')).toHaveCount(0);
+      await expect(current.locator('form[action="/reading/finish"]')).toHaveCount(0);
 
       await expectNoHorizontalOverflow(page);
     } finally {

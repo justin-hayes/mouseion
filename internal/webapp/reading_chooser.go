@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
@@ -33,8 +32,6 @@ func redirectMyBooksFeedback(w http.ResponseWriter, r *http.Request, query url.V
 func (h *Handler) switchReadingPage(w http.ResponseWriter, r *http.Request) {
 	redirectMyBooksFeedback(w, r, r.URL.Query())
 }
-
-const noCurrentReadingMessage = "There is no current reading. Choose a book from Reading."
 
 func (h *Handler) reanalyzeToReadBook(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
@@ -108,21 +105,4 @@ func retryMessage(outcome readingintent.Outcome) (message string, isError bool) 
 		// Retry returns only the kinds above; a new kind must be mapped here.
 		return analysisCouldNotStartMessage, true
 	}
-}
-
-// pageLanguage is the study language the Reading page that posted the form was
-// about, falling back to the active study language. It names a language, not a
-// commitment, so Finish acts on the language the learner saw even when another
-// tab has moved the Last study language.
-func pageLanguage(r *http.Request) string {
-	if language := strings.TrimSpace(r.FormValue("language")); language != "" {
-		// The action also returns to that language, whatever the Last study
-		// language is (ADR 0131).
-		if view := shellViewFromContext(r.Context()); view.hasLanguage(language) {
-			view.PageLanguage = language
-		}
-		return language
-	}
-	language, _ := activeStudyLanguageForContext(r.Context())
-	return language
 }

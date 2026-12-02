@@ -54,7 +54,7 @@ func TestReanalyzeReportsAnUnclassifiedFailureAsAnError(t *testing.T) {
 	assert.Contains(t, response.Header().Get("Location"), "/de/reading?error="+url.QueryEscape(analysisCouldNotStartMessage))
 }
 
-func TestCurrentReadingPageRetiresEndAndSwitch(t *testing.T) {
+func TestCurrentReadingPageRetiresLifecycleRoutes(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
@@ -70,16 +70,16 @@ func TestCurrentReadingPageRetiresEndAndSwitch(t *testing.T) {
 	assert.NotContains(t, readingPage.Body.String(), "End current reading", "End is retired")
 	assert.NotContains(t, readingPage.Body.String(), "Set aside this Book")
 	assert.NotContains(t, readingPage.Body.String(), "Stop reading for now")
-	assert.NotContains(t, readingPage.Body.String(), `expected_current_snapshot_id`, "Finish takes no commitment token")
+	assert.NotContains(t, readingPage.Body.String(), `expected_current_snapshot_id`, "no lifecycle action carries a commitment token")
 	assert.NotContains(t, readingPage.Body.String(), `expected_current_book_id`)
-	assert.Contains(t, readingPage.Body.String(), `action="/reading/finish"`)
+	assert.NotContains(t, readingPage.Body.String(), `action="/reading/finish"`, "Finish is retired")
 	assert.NotContains(t, readingPage.Body.String(), `action="/goal/finish"`)
 
 	switchPage := getAs(t, h, "/de/reading/switch", cookies)
 	require.Equal(t, http.StatusSeeOther, switchPage.Code, "Switch is no longer a page")
 	assert.Equal(t, "/de/reading", switchPage.Header().Get("Location"))
 
-	for _, path := range []string{"/reading/end", "/reading/set-aside", "/reading/stop"} {
+	for _, path := range []string{"/reading/finish", "/reading/end", "/reading/set-aside", "/reading/stop"} {
 		retired := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}}, cookies)
 		assert.Equal(t, http.StatusNotFound, retired.Code, path)
 	}

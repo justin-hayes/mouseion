@@ -143,7 +143,7 @@ test.describe('authenticated learner smoke', () => {
     expect(route?.status()).toBe(404);
   });
 
-  test('Reading confirmations and chooser actions retain native semantics without JavaScript', async ({ browser, baseURL }) => {
+  test('Reading offers no retired lifecycle confirmations without JavaScript', async ({ browser, baseURL }) => {
     const noScript = await browser.newPage({
       baseURL,
       javaScriptEnabled: false,
@@ -156,16 +156,8 @@ test.describe('authenticated learner smoke', () => {
       await noScript.goto('/de/reading');
       const current = noScript.locator('#primary-goal-section');
       await expect(current.locator('a[href="/de/reading/switch"]')).toHaveCount(0);
-
-      const finish = current.locator('details.confirmation').filter({ hasText: 'Mark reading finished' });
-      const finishSummary = finish.locator('summary');
-      await finishSummary.focus();
-      await noScript.keyboard.press('Enter');
-      await expect(finish).toHaveAttribute('open', '');
-      await expect(finish.getByRole('button', { name: 'Mark reading finished' })).toBeVisible();
-      await expect(finishSummary).toBeFocused();
-      await noScript.keyboard.press('Space');
-      await expect(finish).not.toHaveAttribute('open', '');
+      await expect(current.getByText('Mark reading finished')).toHaveCount(0);
+      await expect(current.locator('form[action="/reading/finish"]')).toHaveCount(0);
 
       const compactOverflow = await noScript.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       expect(compactOverflow).toBe(false);

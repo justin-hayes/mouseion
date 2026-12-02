@@ -6,7 +6,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,8 +19,6 @@ func TestCurrentReadingPersistence(t *testing.T) {
 
 	alice, err := store.CreateUser(ctx, "goal-alice", false)
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "goal-bob", false)
-	require.NoError(t, err)
 	carol, err := store.CreateUser(ctx, "goal-carol", false)
 	require.NoError(t, err)
 
@@ -34,41 +31,4 @@ func TestCurrentReadingPersistence(t *testing.T) {
 	projected, err := store.GetCurrentReading(ctx, alice.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, projected.BookID, "the projection ignores a stored role")
-
-	t.Run("another owner's reading is not found", func(t *testing.T) {
-		_, err := store.FinishCurrentReading(ctx, bob.ID, "de")
-		require.ErrorIs(t, err, ErrNotFound)
-		assert.Equal(t, aliceBook.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"), "another owner's Finish never touches the reading")
-	})
-}
-
-func TestFinishCurrentReadingAppendsACompletionEachTime(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
-	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "finish-appends", false)
-	require.NoError(t, err)
-	book, source := createReadingFixture(t, ctx, store, owner.ID, "finish-book")
-	makeAnalyzedToReadBook(t, ctx, store, book, source)
-
-	_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
-	require.ErrorIs(t, err, ErrNotFound, "nothing to finish")
-	for round := 1; round <= 2; round++ {
-		require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
-		_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, owner.ID, book.ID)
-		require.NoError(t, err)
-		result, err := store.FinishCurrentReading(ctx, owner.ID, "de")
-		require.NoError(t, err)
-		assert.Equal(t, book.ID, result.Completion.BookID)
-		assert.Equal(t, "de", result.Completion.Language)
-		assert.Empty(t, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "Finish clears the role")
-		assert.Equal(t, domain.BookDispositionInbox, mustBookDisposition(t, store, owner.ID, book.ID), "Finish clears To Read")
-		var completions, withSnapshot int
-		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*), count(goal_snapshot_id) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&completions, &withSnapshot))
-		assert.Equal(t, round, completions, "every Finish appends one completion")
-		assert.Zero(t, withSnapshot, "a completion names no snapshot")
-	}
-	_, err = store.FinishCurrentReading(ctx, "not-a-uuid", "de")
-	require.ErrorIs(t, err, ErrNotFound, "malformed owner")
 }

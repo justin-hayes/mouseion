@@ -41,7 +41,7 @@ func newReadingLifecycleHarness(t *testing.T) *readingLifecycleHarness {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	owner := createAccount(t, ctx, store, "reading-read-next", "learner-password")
+	owner := createAccount(t, ctx, store, "reading-lifecycle", "learner-password")
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
@@ -59,8 +59,8 @@ func (s *readingLifecycleHarness) toReadBook(suffix string) domain.Book {
 	return book
 }
 
-// post submits the form with no commitment fields: Finish takes only the CSRF
-// token.
+// post submits the form with no commitment fields: the retired lifecycle
+// actions took only the CSRF token.
 func (s *readingLifecycleHarness) post(path string) *httptest.ResponseRecorder {
 	s.t.Helper()
 	return perform(s.t, s.h, http.MethodPost, path, url.Values{"csrf_token": {s.csrf}}, s.cookies)
@@ -75,8 +75,8 @@ func (s *readingLifecycleHarness) current() domain.CurrentReading {
 	return domain.CurrentReading{OwnerID: s.owner.ID, Language: "de", BookID: book}
 }
 
-// seedRole records the retired Current reading role for the Book, so Finish has
-// a reading to act on until its own ticket.
+// seedRole records the retired Current reading role for the Book, so a removed
+// lifecycle route has a reading it must leave alone.
 func (s *readingLifecycleHarness) seedRole(bookID string) {
 	s.t.Helper()
 	seedCurrentReadingRole(s.t, s.ctx, s.store, s.owner.ID, "de", bookID)
@@ -104,31 +104,20 @@ func TestReadNextRoutesAreNotFoundAndRecordNoRole(t *testing.T) {
 	assert.Equal(t, before, s.current(), "a removed Read next route records no Current reading role")
 }
 
-func TestFinishAppendsACompletionAndClearsTheRoleWithNoVocabularyEffect(t *testing.T) {
+func TestFinishRouteIsNotFoundAndRecordsNothing(t *testing.T) {
 	t.Parallel()
 	s := newReadingLifecycleHarness(t)
 	book := s.toReadBook("finish")
-
-	noReading := s.post("/reading/finish")
-	require.Equal(t, http.StatusSeeOther, noReading.Code)
-	assert.Contains(t, noReading.Header().Get("Location"), "error=", "Finish with nothing to finish says so")
-	assert.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID))
-
 	s.seedRole(book.ID)
-	finished := s.post("/reading/finish")
-	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
-	assert.Contains(t, finished.Body.String(), "Reading finished for")
-	assert.NotContains(t, finished.Body.String(), "Known", "Finish reports no vocabulary effect")
-	assert.False(t, s.current().IsActive())
+	before := s.current()
+
+	response := s.post("/reading/finish")
+	assert.Equal(t, http.StatusNotFound, response.Code, "a removed Finish route is an ordinary not-found")
+	assert.Equal(t, before, s.current(), "a removed Finish route records no Current reading role")
+	assert.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a removed Finish route records no completion")
 	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "Finish clears To Read")
-	assert.Equal(t, 1, detail.CompletionCount)
-	assert.Zero(t, s.count(`SELECT count(*) FROM study_progress WHERE owner_id=$1`, s.owner.ID), "Finish changes no Study progress")
-
-	again := s.post("/reading/finish")
-	assert.Contains(t, again.Header().Get("Location"), "error=")
-	assert.Equal(t, 1, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a second Finish appends nothing")
+	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "a removed Finish route keeps the Book To Read")
 }
 
 func TestEndRouteIsNotFoundAndRecordsNothing(t *testing.T) {

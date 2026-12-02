@@ -71,18 +71,12 @@ test.describe('migration and epistemic regression coverage', () => {
     expect(retiredJourneyRoute?.status()).toBe(404);
   });
 
-  test('states the completion consequence and preserves provenance labels', async ({ page }) => {
+  test('retires the Finish control and preserves provenance labels', async ({ page }) => {
     await page.goto('/de/reading');
     const goal = page.locator('#primary-goal-section');
-    const disclosure = goal.locator('details').filter({ hasText: 'Mark reading finished' }).first();
-    await expect(disclosure).toBeVisible();
-    await disclosure.locator('summary').focus();
-    await expect(disclosure.locator('summary')).toBeFocused();
-    await disclosure.locator('summary').press('Enter');
-    await expect(goal).toContainText('This changes no vocabulary');
-    await expect(goal.locator('form[action="/reading/finish"] input[name="csrf_token"]')).toHaveCount(1);
-    await expect(goal.locator('form[action="/reading/finish"] input[name="expected_current_book_id"]')).toHaveCount(0);
-    await expect(goal.locator('form[action="/reading/finish"] input[name="expected_current_snapshot_id"]')).toHaveCount(0);
+    await expect(goal.getByText('Mark reading finished')).toHaveCount(0);
+    await expect(goal.locator('form[action="/reading/finish"]')).toHaveCount(0);
+    await expect(goal.locator('input[name="expected_current_book_id"], input[name="expected_current_snapshot_id"]')).toHaveCount(0);
 
     await page.goto('/de/corpus');
     await expect(page.getByRole('heading', { name: 'Corpus', exact: true })).toBeVisible();

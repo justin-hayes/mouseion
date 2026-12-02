@@ -1,23 +1,5 @@
 package webapp
 
-import (
-	"github.com/justin-hayes/mouseion/internal/domain"
-)
-
-templ CurrentReadingFinishPage(user domain.User, csrf string, outcome currentReadingFinishView) {
-	@ShellLayout("Reading finished", &user, csrf, NavigationReading, shellStyleReading) {
-		@CurrentReadingFinish(outcome)
-	}
-}
-
-templ CurrentReadingFinish(outcome currentReadingFinishView) {
-	<section id="primary-goal-section" tabindex="-1" aria-labelledby="primary-goal-finish-heading" class="journey-goal journey-finish-outcome" data-focus-id="primary-goal-finish-heading">
-		<h1 id="primary-goal-finish-heading" tabindex="-1">Reading finished</h1>
-		<p role="status" aria-live="polite" aria-atomic="true">Reading finished for <strong>{ outcome.BookTitle }</strong>.</p>
-		<p><a class="button button--outline" href={ templ.SafeURL(readingPagePath(ctx)) }>Choose a To Read book in Reading</a></p>
-	</section>
-}
-
 templ CurrentReadingSection(currentReading *readingBookView, csrf string, message, sectionError, focusBookID string) {
 	<section id="primary-goal-section" tabindex="-1" class="journey-goal" data-focus-id={ currentReadingSectionFocusID(focusBookID) } { currentReadingSectionLabel(currentReading)... }>
 		if message != "" {
@@ -68,14 +50,6 @@ templ CoverageBar(label string, maturePct, extraPct float64) {
 	<div class="coverage-bar" role="img" aria-label={ label }>
 		<span class="coverage-bar__mature" aria-hidden="true" style={ coverageBarWidth(maturePct) }></span>
 		<span class="coverage-bar__study" aria-hidden="true" style={ coverageBarWidth(extraPct) }></span>
-	</div>
-}
-
-templ CurrentReadingLifecycleActions(item readingBookView, csrf string) {
-	<div class="journey-book__lifecycle" role="group" aria-label="Reading actions">
-		@Confirmation("Mark reading finished", currentReadingCompletionConfirmationText, StatusNeutral) {
-			<form method="post" action="/reading/finish"><input type="hidden" name="csrf_token" value={ csrf }/><input type="hidden" name="language" value={ item.Book.Source.Language }/><button class="button" type="submit">Mark reading finished</button></form>
-		}
 	</div>
 }
 

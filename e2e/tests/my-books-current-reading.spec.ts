@@ -39,7 +39,7 @@ test.describe('Reading pins the Current reading', () => {
     await expect(pinned).not.toContainText('Target coverage');
 
     expect(await pinned.evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-    await expect(pinned.locator('form[action="/reading/finish"] input[name="language"]')).toHaveValue('de');
+    await expect(pinned.locator('form[action="/reading/finish"]')).toHaveCount(0);
     await expect(pinned.locator('form[action="/reading/end"]')).toHaveCount(0);
     await expect(pinned.getByRole('link', { name: 'Switch current reading' })).toHaveCount(0);
     await expect(pinned.getByRole('link', { name: 'Open Book' })).toHaveAttribute('href', '/books/fixture-book');
@@ -81,19 +81,6 @@ test.describe('Reading pins the Current reading', () => {
       await expect(page, path).toHaveURL(expected);
     }
     await page.goto('/de/reading');
-  });
-
-  test('Finish records the reading and the Book leaves Started', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/de/reading');
-    const finish = page.locator('#primary-goal-section details.confirmation').filter({ hasText: 'Mark reading finished' });
-    await finish.locator('summary').click();
-    await finish.getByRole('button', { name: 'Mark reading finished' }).click();
-    await expect(page.getByRole('heading', { name: /Reading finished/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Choose a To Read book in Reading' })).toHaveAttribute('href', '/de/reading');
-    await page.getByRole('link', { name: 'Choose a To Read book in Reading' }).click();
-    await expect(page).toHaveURL(/\/de\/reading$/);
-    await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'the finished Book is no longer Started');
   });
 
 });

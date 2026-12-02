@@ -171,14 +171,6 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	currentOccurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Drachen")
 	require.NoError(t, err)
 	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: currentOccurrences[0], CanonicalLemma: "drachen", NormalizationProfile: "german-post-1996", NormalizationVersion: "6"}}), "an identity change is allowed while the Book is the Current reading")
-	seedCurrentReadingRole(t, ctx, store, owner.ID, "de", book.ID)
-	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
-	finished, err := store.FinishCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, book.ID, finished.Completion.BookID)
-	completedBook, err := store.GetBookDetail(ctx, owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, 1, completedBook.CompletionCount)
 }
 
 func TestLemmaReviewCanSelectContextSpecificDrachenOccurrences(t *testing.T) {

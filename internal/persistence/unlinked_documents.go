@@ -67,7 +67,7 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
 	// Linking applies the digest's stored Book statuses to learner state, so
-	// take the same first lock Finish takes before the Document row.
+	// take the same first learner-state lock before the Document row.
 	if err := lockLemmaReviewLearnerState(ctx, tx, owner); err != nil {
 		return err
 	}
