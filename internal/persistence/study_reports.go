@@ -383,6 +383,10 @@ func (s *PostgresStore) DismissStudyReport(ctx context.Context, owner, id string
 // batch taken or declined, a Fluency response or another report. A report that
 // is missing, foreign, ended or of another kind is ErrNotFound.
 func (s *PostgresStore) UndoStudyReport(ctx context.Context, owner, id string, now time.Time) error {
+	return retryCurrentStudyMaterialConflict(func() error { return s.undoStudyReport(ctx, owner, id, now) })
+}
+
+func (s *PostgresStore) undoStudyReport(ctx context.Context, owner, id string, now time.Time) error {
 	return s.changeStudyReport(ctx, owner, id, func(ctx context.Context, q *sqlcgen.Queries, report domain.StudyReport, progress domain.StudyProgress) error {
 		if report.Kind != domain.StudyReportUnsuitableContext {
 			return ErrNotFound
@@ -437,14 +441,8 @@ func restoreReportedMaterial(ctx context.Context, q *sqlcgen.Queries, owner stri
 	if report.PreviousMaterialID == "" || progress.ID == "" {
 		return nil
 	}
-	if _, err := q.SupersedeOtherCurrentStudyMaterialOfWord(ctx, sqlcgen.SupersedeOtherCurrentStudyMaterialOfWordParams{
-		Owner: owner, ItemKind: progress.ItemKind.String(), Language: progress.Language, CanonicalLemma: progress.CanonicalLemma, Upos: progress.UPOS,
-		LexicalDiscriminator: progress.LexicalDiscriminator, Keep: report.PreviousMaterialID,
-	}); err != nil {
-		return fmt.Errorf("supersede replacement material: %w", err)
-	}
-	if _, err := q.UnsupersedeStudyMaterial(ctx, sqlcgen.UnsupersedeStudyMaterialParams{Owner: owner, ID: report.PreviousMaterialID}); err != nil {
-		return fmt.Errorf("restore study material: %w", err)
+	if err := makeStudyMaterialCurrent(ctx, q, owner, progress.StudyItem, report.PreviousMaterialID); err != nil {
+		return err
 	}
 	if err := q.RestoreStudyProgressMaterial(ctx, sqlcgen.RestoreStudyProgressMaterialParams{
 		Owner: owner, ID: progress.ID, Material: report.PreviousMaterialID, LearnedMeaning: report.PreviousLearnedMeaning,

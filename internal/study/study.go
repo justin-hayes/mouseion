@@ -315,11 +315,16 @@ const firstMaterialLeadTime = 48 * time.Hour
 // that belongs to the word. A word withdrawn by a correction waits. A word
 // migrated from Known vocabulary gets its first material only when it is about
 // to come due (firstMaterialLeadTime), so a migration of thousands of words
-// queues no thousands of provider jobs at once.
+// queues no thousands of provider jobs at once. An Idiom gets no new material
+// while its language's idiom switch is off: KeepIdiomReviewable returns it to
+// its last material instead (#3143).
 func (s *Service) enqueueReintroductions(ctx context.Context, owner string, progress []domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, now time.Time) error {
 	for _, item := range progress {
 		existing, ok := current[item.StudyItem]
 		if item.Withdrawn || (ok && existing.State != domain.StudyMaterialPending) {
+			continue
+		}
+		if item.IsIdiom() && !s.idioms.active(item.Language) {
 			continue
 		}
 		if item.AwaitingFirstMaterial && item.Memory.Due.After(now.Add(firstMaterialLeadTime)) {

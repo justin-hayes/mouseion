@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 
@@ -226,24 +227,77 @@ func (s *PostgresStore) SupersedeStudyMaterial(ctx context.Context, owner, mater
 // material, ending any replacement it has: the word is reviewed in the record
 // it was introduced in again. Its progress and learned meaning were never
 // touched, so nothing else changes. A material that is current already is
-// left as it is; a missing or foreign one is ErrNotFound.
+// left as it is; a missing or foreign word is ErrNotFound.
+//
+// The word is locked first, as an Undo of a report locks it, and restored only
+// while its progress still names word.MaterialID: a word an Undo or a
+// completed re-introduction moved on since it was read is left as it is.
 func (s *PostgresStore) RestoreStudyMaterial(ctx context.Context, owner string, word domain.StudyProgress) error {
-	if !validUUID(word.MaterialID) {
+	if !validUUID(word.ID) || !validUUID(word.MaterialID) {
 		return ErrNotFound
 	}
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		if _, err := q.SupersedeOtherCurrentStudyMaterialOfWord(ctx, sqlcgen.SupersedeOtherCurrentStudyMaterialOfWordParams{
-			Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: word.UPOS,
-			LexicalDiscriminator: word.LexicalDiscriminator, Keep: word.MaterialID,
-		}); err != nil {
-			return fmt.Errorf("supersede replacement material: %w", err)
-		}
-		if _, err := q.UnsupersedeStudyMaterial(ctx, sqlcgen.UnsupersedeStudyMaterialParams{Owner: owner, ID: word.MaterialID}); err != nil {
-			return fmt.Errorf("restore study material: %w", err)
-		}
-		return nil
+	return retryCurrentStudyMaterialConflict(func() error {
+		return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+			q := sqlcgen.New(tx)
+			locked, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: word.ID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("lock study progress: %w", err)
+			}
+			if locked.MaterialID != word.MaterialID {
+				return nil
+			}
+			return makeStudyMaterialCurrent(ctx, q, owner, word.StudyItem, word.MaterialID)
+		})
 	})
+}
+
+// makeStudyMaterialCurrent makes the Study item's material materialID its
+// current material again, superseding any other current material of the item.
+//
+// Preparation may reserve a replacement between the two statements: the
+// reservation is not visible to the first, and the second then collides with
+// it on study_material_current_word_idx. The caller's transaction fails, and
+// retryCurrentStudyMaterialConflict runs it again, when the replacement is
+// visible and superseded (#3143).
+func makeStudyMaterialCurrent(ctx context.Context, q *sqlcgen.Queries, owner string, item domain.StudyItem, materialID string) error {
+	if _, err := q.SupersedeOtherCurrentStudyMaterialOfWord(ctx, sqlcgen.SupersedeOtherCurrentStudyMaterialOfWordParams{
+		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+		LexicalDiscriminator: item.LexicalDiscriminator, Keep: materialID,
+	}); err != nil {
+		return fmt.Errorf("supersede replacement material: %w", err)
+	}
+	if _, err := q.UnsupersedeStudyMaterial(ctx, sqlcgen.UnsupersedeStudyMaterialParams{Owner: owner, ID: materialID}); err != nil {
+		return fmt.Errorf("restore study material: %w", err)
+	}
+	return nil
+}
+
+// currentStudyMaterialAttempts bounds how often a restore runs again after a
+// replacement was reserved meanwhile. Each attempt sees every reservation
+// committed before it, so a second one fails only if yet another replacement
+// is reserved in its own window.
+const currentStudyMaterialAttempts = 3
+
+// retryCurrentStudyMaterialConflict runs a transaction that makes a Study
+// material current again, and runs it again while it fails because a
+// replacement was reserved meanwhile.
+func retryCurrentStudyMaterialConflict(run func() error) error {
+	for attempt := 1; ; attempt++ {
+		err := run()
+		if attempt == currentStudyMaterialAttempts || !isCurrentStudyMaterialConflict(err) {
+			return err
+		}
+	}
+}
+
+// isCurrentStudyMaterialConflict reports whether err is a second current
+// material of one Study item.
+func isCurrentStudyMaterialConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "study_material_current_word_idx"
 }
 
 // SetStudyWordWithdrawn withdraws a word by a correction at now, or returns it

@@ -62,6 +62,29 @@ func TestStudyAnIdiomWaitingForNewMaterialStaysReviewableWhenTheSwitchIsTurnedOf
 	})
 }
 
+// TestStudyPlanningPreparesNoReplacementForAnIdiomWhileTheSwitchIsOff holds
+// that an Idiom waiting for new material gets none while its switch is off: no
+// Idiom material is prepared then, and a reserved replacement would race the
+// restore that keeps the Idiom reviewable (#3143).
+func TestStudyPlanningPreparesNoReplacementForAnIdiomWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
+	s, on := idiomTodayHarness(t)
+	s.idiomsDueNextDay()
+	card := s.showIdiomCard()
+	testutil.Eventually(t, 60*time.Second, "planning to settle", s.settled)
+	on.Store(false)
+	require.NoError(t, s.store.SupersedeStudyMaterial(s.ctx, s.owner.ID, card.MaterialID), "a correction replaces its material")
+	require.True(t, s.progressByID(card.ID).Reintroducing)
+
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+
+	current, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	for _, material := range current {
+		assert.False(t, material.IsIdiom(), "no replacement is reserved for the Idiom")
+	}
+}
+
 func TestStudyTodayCountsAnIdiomInStudyLikeAWordWhileTheSwitchIsOff(t *testing.T) {
 	t.Parallel()
 	s, on := idiomTodayHarness(t)

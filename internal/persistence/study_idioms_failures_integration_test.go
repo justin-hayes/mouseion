@@ -95,11 +95,17 @@ func TestStudyIdiomReadsReportAStorageFailure(t *testing.T) {
 		err := store.RestoreStudyMaterial(ctx, owner, domain.StudyProgress{MaterialID: "not-a-uuid"})
 		require.ErrorIs(t, err, ErrNotFound)
 	})
-	t.Run("restoring material that cannot be written fails", func(t *testing.T) {
+	t.Run("restoring material of a word that is not the learner's is not found", func(t *testing.T) {
 		ctx, store, owner := newBrokenIdiomStore(t)
-		_, err := store.pool.Exec(ctx, `DROP TABLE study_material CASCADE`)
+		err := store.RestoreStudyMaterial(ctx, owner, domain.StudyProgress{ID: uuid.NewString(), MaterialID: uuid.NewString(), StudyItem: domain.IdiomItem("de", "mit dem haus")})
+		require.ErrorIs(t, err, ErrNotFound)
+	})
+	t.Run("restoring material of a word that cannot be locked fails", func(t *testing.T) {
+		ctx, store, owner := newBrokenIdiomStore(t)
+		_, err := store.pool.Exec(ctx, `DROP TABLE study_progress CASCADE`)
 		require.NoError(t, err)
-		err = store.RestoreStudyMaterial(ctx, owner, domain.StudyProgress{MaterialID: uuid.NewString(), StudyItem: domain.IdiomItem("de", "mit dem haus")})
+		err = store.RestoreStudyMaterial(ctx, owner, domain.StudyProgress{ID: uuid.NewString(), MaterialID: uuid.NewString(), StudyItem: domain.IdiomItem("de", "mit dem haus")})
 		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrNotFound)
 	})
 }
