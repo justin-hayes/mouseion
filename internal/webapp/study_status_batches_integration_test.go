@@ -13,6 +13,7 @@ import (
 )
 
 func TestStudyTodayOffersNoBatchUnderMaintainingOrPaused(t *testing.T) {
+	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -34,6 +35,7 @@ func TestStudyTodayOffersNoBatchUnderMaintainingOrPaused(t *testing.T) {
 }
 
 func TestStudyTakeBatchIsRefusedWithAMessageUnderMaintainingAndPaused(t *testing.T) {
+	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -53,6 +55,7 @@ func TestStudyTakeBatchIsRefusedWithAMessageUnderMaintainingAndPaused(t *testing
 }
 
 func TestStudyTakeBatchIsRefusedFromFluencyUnderMaintainingOrPaused(t *testing.T) {
+	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -76,6 +79,7 @@ func TestStudyTakeBatchIsRefusedFromFluencyUnderMaintainingOrPaused(t *testing.T
 }
 
 func TestStudyTakeRefusedMessageShowsWhileAReviewIsDue(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -89,6 +93,7 @@ func TestStudyTakeRefusedMessageShowsWhileAReviewIsDue(t *testing.T) {
 }
 
 func TestStudyABatchTakenBeforeMaintainingStillIntroducesItsWords(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -105,6 +110,7 @@ func TestStudyABatchTakenBeforeMaintainingStillIntroducesItsWords(t *testing.T) 
 }
 
 func TestStudyWordsCarriedOverWaitUnderMaintainingAndLeadTheBatchOnReturningToAcquiring(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -124,6 +130,7 @@ func TestStudyWordsCarriedOverWaitUnderMaintainingAndLeadTheBatchOnReturningToAc
 }
 
 func TestStudySwitchingBackToAcquiringTheSameDayKeepsTheEarlierLedgerAgainstTheCap(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))

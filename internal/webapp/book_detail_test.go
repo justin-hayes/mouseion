@@ -13,6 +13,7 @@ import (
 )
 
 func TestBookWordStateNamesTheStoreStudyState(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, bookWordMature, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMature}))
 	assert.Equal(t, bookWordInStudy, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyInStudy}))
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyNotIntroduced}))
@@ -21,6 +22,7 @@ func TestBookWordStateNamesTheStoreStudyState(t *testing.T) {
 }
 
 func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
@@ -42,6 +44,7 @@ func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *
 }
 
 func TestBookDetailRefusesAStaleRevisionAndAPageOutOfRange(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	stale := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?rev=old", nil, cookies)
 	assert.Equal(t, http.StatusConflict, stale.Code)
@@ -53,6 +56,7 @@ func TestBookDetailRefusesAStaleRevisionAndAPageOutOfRange(t *testing.T) {
 }
 
 func TestRetiredWorkingDeskAddressesMoveToTheBookDetailPageOrServeReading(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	moved := map[string]string{
 		"/de/reading?reading=" + fixtures.BookID: "/books/" + fixtures.BookID,
@@ -70,6 +74,7 @@ func TestRetiredWorkingDeskAddressesMoveToTheBookDetailPageOrServeReading(t *tes
 }
 
 func TestBookDetailOpensForNoBookThatIsNotInMyBooks(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	for _, address := range []string{"/books/" + url.PathEscape("../x"), "/books/missing"} {
 		assert.Equal(t, http.StatusNotFound, performReadingRequest(t, h, http.MethodGet, address, nil, cookies).Code, address)
@@ -77,6 +82,7 @@ func TestBookDetailOpensForNoBookThatIsNotInMyBooks(t *testing.T) {
 }
 
 func TestBookDetailHostsTheBookRetryAction(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL("fixture-failed"), nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)

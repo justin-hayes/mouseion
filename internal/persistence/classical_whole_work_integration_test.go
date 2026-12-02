@@ -46,6 +46,7 @@ func wholeWorkDefinition() classical.Definition {
 // definitions are withdrawn, learner Books on them stay readable and linked,
 // and a second start changes nothing.
 func TestReconcileManifestReplacesPerBookDefinitionsWithAWholeWorkUnit(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)

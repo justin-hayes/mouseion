@@ -17,6 +17,7 @@ import (
 // A Fluency job queued before a discard still runs; it prepares nothing for the
 // Discarded word, and Study offers it no Fluency card (ADR 0146 §5).
 func TestStudyDiscardedMatureWordGetsNoFluency(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.matureHaus()
 	// Its review falls due, so its card offers Discard; it stays mature.

@@ -241,6 +241,22 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # golangci-lint's analysis cache is content-addressed, so a stale one is
+      # safe and only saves work. Each run saves its own key, so a re-push to the
+      # same pull request restores it. A new pull request can read only main's
+      # caches; CI does not run on main, but the SonarQube workflow's
+      # golangci-lint-action saves the same directory there under the
+      # golangci-lint.cache-Linux- prefix, which is the best-effort fallback.
+      - name: Restore golangci-lint cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-ci-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
+          restore-keys: |
+            golangci-lint-ci-${{ hashFiles('go.sum', '.golangci.yml') }}-
+            golangci-lint-ci-
+            golangci-lint.cache-Linux-
+
       # GitHub's release-download redirect has intermittently returned 504 on
       # shared runners. Resolve the pinned upstream archive through the API
       # instead; the Makefile still enforces the exact version.
@@ -255,7 +271,7 @@ jobs:
           make lint-go
 
   # The KOReader plugin is plain Lua, so its linter and tests need only a
-  # LuaJIT 2.1 and the pinned rocks: no uv, Go, or database.
+  # LuaJIT 2.1 and the pinned rocks, which uv builds: no Go or database.
   koreader-plugin:
     name: KOReader plugin lint and test
     needs: changes
@@ -264,10 +280,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    env:
-      # A commit on LuaJIT's v2.1 branch; keep it equal to the Makefile's.
-      KOREADER_LUAJIT_COMMIT: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
-
     steps:
       - name: Fail when change detection failed
         if: needs.changes.result != 'success'
@@ -276,22 +288,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # hererocks builds LuaJIT 2.1 and LuaRocks into one directory, the same
-      # runtime KOReader ships. LuaJIT has no 2.1 release tags (it rolls on
-      # branch v2.1), so both are pinned to Git refs: a fixed v2.1 commit and
-      # the LuaRocks v3.12.2 tag. The rocks are pinned to the versions the
-      # Makefile's koreader-plugin-check target asks for.
-      - name: Install LuaJIT, busted, and luacheck
-        run: |
-          pipx run --spec hererocks==0.25.1 hererocks "$RUNNER_TEMP/lua" -j @$KOREADER_LUAJIT_COMMIT -r @v3.12.2
-          export PATH="$RUNNER_TEMP/lua/bin:$PATH"
-          luarocks install busted 2.3.0-1
-          luarocks install luacheck 1.2.0-1
-          luarocks install dkjson 2.8-1
-          echo "$RUNNER_TEMP/lua/bin" >> "$GITHUB_PATH"
+      # koreader-plugin-check builds LuaJIT 2.1, LuaRocks, and the pinned rocks
+      # with hererocks run by uv, so the pins live only in the Makefile. uv is
+      # pinned to the version the Makefile and the NLP image use (ADR 0089).
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.0'
 
       - name: KOReader plugin lint and test
-        run: make koreader-plugin-check
+        run: make koreader-plugin-check KOREADER_PLUGIN_LUA_DIR="$RUNNER_TEMP/lua"
 
   integration:
     name: Integration tests

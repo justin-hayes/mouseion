@@ -66,6 +66,7 @@ func readingGet(t *testing.T, h http.Handler, path string, cookies []*http.Cooki
 }
 
 func TestReadingChooserOffersAConfirmedAnalysisUpdate(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
@@ -90,6 +91,7 @@ func TestReadingChooserOffersAConfirmedAnalysisUpdate(t *testing.T) {
 }
 
 func TestReadingChooserTreatsUnavailableOffersAsCurrent(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
@@ -103,6 +105,7 @@ func TestReadingChooserTreatsUnavailableOffersAsCurrent(t *testing.T) {
 }
 
 func TestMyBooksTellsTheCurrentReadingToEndFirst(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
@@ -116,6 +119,7 @@ func TestMyBooksTellsTheCurrentReadingToEndFirst(t *testing.T) {
 }
 
 func TestMyBooksOffersTheUpdateOnTheToReadLifecycleCard(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
@@ -131,6 +135,7 @@ func TestMyBooksOffersTheUpdateOnTheToReadLifecycleCard(t *testing.T) {
 }
 
 func TestAnalysisUpdateConfirmationSubmitsTheConfirmedOffer(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
@@ -150,6 +155,7 @@ func TestAnalysisUpdateConfirmationSubmitsTheConfirmedOffer(t *testing.T) {
 }
 
 func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name    string
 		err     error
@@ -182,6 +188,7 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 
 //nolint:dupl // the Source structure refusal contract mirrors this one with its own route and copy
 func TestAnalysisUpdateConfirmationWithoutAnUpdateSeamSubmitsNothing(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	endGermanFixtureReading(t, store)
 
@@ -201,6 +208,7 @@ func TestAnalysisUpdateConfirmationWithoutAnUpdateSeamSubmitsNothing(t *testing.
 }
 
 func TestAnalysisUpdateDecisionsText(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name                    string
 		corrections, exclusions int
@@ -219,6 +227,7 @@ func TestAnalysisUpdateDecisionsText(t *testing.T) {
 }
 
 func TestAnalysisUpdateConfirmationLinesLeadWithAChangeNoteOnlyWhenThereIsOne(t *testing.T) {
+	t.Parallel()
 	without := analysisUpdateConfirmationLines("", 1, 0)
 	assert.Equal(t, "The published analysis stays in effect until the update publishes. "+
 		"Your 1 confirmed lemma correction carries over wherever the word is unchanged in the new analysis.", without)
@@ -232,6 +241,7 @@ func TestAnalysisUpdateConfirmationLinesLeadWithAChangeNoteOnlyWhenThereIsOne(t 
 }
 
 func TestAnalysisUpdateChangeNoteIsOnlyLookedUpForAClassicalTarget(t *testing.T) {
+	t.Parallel()
 	note, ok := analysisUpdateChangeNote(testUpdateTarget)
 	assert.False(t, ok, "an NLP target never has a change note")
 	assert.Empty(t, note)
@@ -242,6 +252,7 @@ func TestAnalysisUpdateChangeNoteIsOnlyLookedUpForAClassicalTarget(t *testing.T)
 }
 
 func TestMyBookAnalysisUpdateNeedsAnOfferedCandidate(t *testing.T) {
+	t.Parallel()
 	offer, candidate := myBookAnalysisUpdate(domain.MyBook{})
 	assert.Equal(t, domain.AnalysisUpdateNone, offer)
 	assert.Nil(t, candidate)

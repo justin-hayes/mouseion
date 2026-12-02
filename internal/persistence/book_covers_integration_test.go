@@ -74,6 +74,7 @@ func (f *coverStoreFixture) bytes(bookID string) string {
 }
 
 func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
+	t.Parallel()
 	f := newCoverStoreFixture(t, "membership-owner")
 	bookID := f.bookWithSelectedCover("Catalog", "image")
 
@@ -94,6 +95,7 @@ func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
 // cover: not its state, not its image. Its own pushed cover is the only one it
 // shows (ADR 0144).
 func TestAPushedBookShowsNoCatalogCoverItSelectedBeforeThePush(t *testing.T) {
+	t.Parallel()
 	f := newCoverStoreFixture(t, "pushed-after-cover-owner")
 	book := f.bookWithSelectedCover("Catalog first", "catalog-image")
 	require.Equal(t, "available", f.state(book))

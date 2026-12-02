@@ -27,6 +27,7 @@ const (
 // what it keeps, that a push still reaches the converted Book, and that a rerun
 // changes nothing.
 func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, opdsDataMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)

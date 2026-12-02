@@ -35,6 +35,7 @@ func (s *studyHarness) materialRows() int {
 }
 
 func TestPlanningPreparesNoNewWordsUnderMaintainingOrPaused(t *testing.T) {
+	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -54,6 +55,7 @@ func TestPlanningPreparesNoNewWordsUnderMaintainingOrPaused(t *testing.T) {
 }
 
 func TestWaitingBoostWordsAreNotPreparedUntilAcquiring(t *testing.T) {
+	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -75,6 +77,7 @@ func TestWaitingBoostWordsAreNotPreparedUntilAcquiring(t *testing.T) {
 }
 
 func TestPlanningStillPreparesReintroductionsUnderMaintainingAndPaused(t *testing.T) {
+	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -91,6 +94,7 @@ func TestPlanningStillPreparesReintroductionsUnderMaintainingAndPaused(t *testin
 }
 
 func TestFluencyPreparationIsEnqueuedUnderMaintainingOrPaused(t *testing.T) {
+	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -104,6 +108,7 @@ func TestFluencyPreparationIsEnqueuedUnderMaintainingOrPaused(t *testing.T) {
 }
 
 func TestChoosingAcquiringQueuesPlanningAtOnce(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.setStatus(domain.StudyStatusPaused)

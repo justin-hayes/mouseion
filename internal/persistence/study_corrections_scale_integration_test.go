@@ -25,6 +25,7 @@ const studyCorrectionCheckBudget = 100 * time.Millisecond
 // the same for it as for a rare word, and that the search for another valid
 // occurrence stops at the first it finds.
 func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
+	// Not parallel: it holds queries to wall-clock budgets, which concurrent tests would distort.
 	if testing.Short() {
 		t.Skip("seeds a large corpus")
 	}
@@ -104,6 +105,7 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 // decisions towards and away from the word, an exclusion, another part of
 // speech and another word.
 func TestStudyCorrectionCheckDecidesAsTheFullListingDoes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "study-correction-equivalence", false)

@@ -86,7 +86,6 @@ type preparationSource struct {
 // testdata file, so a test can prepare the file that carries the syntax cases.
 func preparationHarnessForSource(t *testing.T, source preparationSource, translationData []byte) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *analysis.Service, *river.Client[pgx.Tx], preparationRequests, classicalPreparationFixture) {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "classical-preparation-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -226,6 +225,7 @@ func waitForPreparedBooks(t *testing.T, pool *pgxpool.Pool, owner string, want i
 // -> ordinary analyses publish -> the Book is readable, with no NLP service and
 // no whole-work file stored per Book.
 func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h, service, client, layerRequests, fixture := preparationHarness(t)
 	learner := createAccount(t, ctx, store, "classical-prep-one", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -421,6 +421,7 @@ func bookWithUnit(t *testing.T, pool *pgxpool.Pool, owner, bookID string) prepar
 // TestClassicalPreparationPrunesSourcesAtStartup proves reconciliation deletes
 // a stored work file that no current, non-withdrawn definition pins.
 func TestClassicalPreparationPrunesSourcesAtStartup(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h, _, client, _, fixture := preparationHarness(t)
 	learner := createAccount(t, ctx, store, "classical-prep-prune", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -458,6 +459,7 @@ func TestClassicalPreparationPrunesSourcesAtStartup(t *testing.T) {
 // reused by a second learner without another download. The file itself is never
 // stored and the Book's analysis publishes before the import even starts.
 func TestClassicalTranslationFetchedOnceAndSharedByTwoLearners(t *testing.T) {
+	t.Parallel()
 	translationData, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "perseus-eng2-section.xml"))
 	require.NoError(t, err)
 	ctx, store, pool, h, _, client, requests, fixture := preparationHarnessWithTranslation(t, translationData)
@@ -530,6 +532,7 @@ func waitForReferenceTranslations(t *testing.T, pool *pgxpool.Pool, pin string, 
 // import is non-blocking: its pin mismatch fails the separate job and leaves no
 // rows, while the Book's own analysis stays published and readable.
 func TestClassicalTranslationFailureLeavesBookAnalyzed(t *testing.T) {
+	t.Parallel()
 	translationData, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "perseus-eng2-section.xml"))
 	require.NoError(t, err)
 	ctx, store, pool, h, _, client, _, fixture := preparationHarnessWithTranslation(t, translationData)

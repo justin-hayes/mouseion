@@ -89,6 +89,7 @@ func (s *readSpansSetup) detail(t *testing.T) string {
 }
 
 func TestBookDetailReadSpansLineIsAbsentWhenEverySpanIsPlaced(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.place(t, s.span(t), "")
 
@@ -103,6 +104,7 @@ func TestBookDetailReadSpansLineIsAbsentWhenEverySpanIsPlaced(t *testing.T) {
 }
 
 func TestBookDetailReadSpansLineCountsCurrentRunReasonsAndIgnoresPendingSpans(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	for range 8 {
 		s.place(t, s.span(t), domain.ReadSpanAnotherFile)
@@ -143,6 +145,7 @@ func locateReadSpanEndForTest(data []byte, spineIndex uint64, xpointer string, c
 }
 
 func TestBookDetailReadSpansLineCountsTheCurrentRunAfterAReanalysis(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.place(t, s.spanIn(t, 1), domain.ReadSpanTooCoarse)
 	require.Contains(t, s.detail(t), "position too coarse (1)")
@@ -187,6 +190,7 @@ SELECT owner_id,source_material_id,artifact_hash,'complete',$2::uuid
 }
 
 func TestBookDetailReadSpansLineDoesNotCountAPartlyPlacedSpan(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	// A screen that crosses into a unit the analysis leaves out: one piece is
 	// placed and the span names the unit it could not place, as the placement
@@ -209,6 +213,7 @@ VALUES ($1, $2, $3, $4, $5)`, span, s.runID, s.corpusID, s.unitID, domain.ReadSp
 }
 
 func TestBookDetailReadSpansLineCountsASpanWhollyOutsideTheAnalysedText(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.place(t, s.span(t), domain.ReadSpanOutsideAnalysedText)
 
@@ -224,6 +229,7 @@ func TestBookDetailReadSpansLineCountsASpanWhollyOutsideTheAnalysedText(t *testi
 }
 
 func TestBookDetailReadSpansLineShowsNoAnalysisYetWhenTheBookHasNone(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	span := s.span(t)
 	_, err := s.store.Pool().Exec(t.Context(), `
@@ -244,6 +250,7 @@ INSERT INTO read_span_placements (read_span_id, reason) VALUES ($1, $2)`, span, 
 }
 
 func TestBookDetailReadSpansLineUsesTheSingularForOneSpan(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.place(t, s.span(t), domain.ReadSpanAnotherFile)
 

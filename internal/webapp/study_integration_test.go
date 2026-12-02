@@ -175,7 +175,6 @@ type studyHarnessOptions struct {
 
 func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarness {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "study-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -291,6 +290,7 @@ func (s *studyHarness) counts() domain.StudyMaterialCounts {
 }
 
 func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.seedBook("library",
@@ -353,6 +353,7 @@ func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
 // A language whose Study switch is off gets the plain page and no preparation.
 // Every language is on in production, so Latin's switch is forced off here.
 func TestStudyIsNotAvailableForALanguageWithItsSwitchOff(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
 	s := newStudyHarness(t)
 	s.seedBook("german", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
@@ -406,6 +407,7 @@ func (s *studyHarness) reviewLog(progressID string) []domain.StudyReviewLog {
 }
 
 func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 
@@ -432,6 +434,7 @@ func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
 }
 
 func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	taken := s.clock.Now()
@@ -525,6 +528,7 @@ func (s *studyHarness) currentCard() domain.StudyProgress {
 }
 
 func TestStudyActionsAreProtected(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
 	s := newStudyHarness(t)
 	s.prepared()
@@ -543,6 +547,7 @@ func TestStudyActionsAreProtected(t *testing.T) {
 // A Browse-count rebuild (publication is covered in internal/analysis) prepares Study material with no Study
 // page ever opened, so the first open finds the first words ready.
 func TestStudyMaterialIsReadyAfterBrowseCountRebuildWithoutOpeningStudy(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("published", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Zero(t, s.planJobs(), "seeding the counts directly queues nothing")
@@ -562,6 +567,7 @@ func TestStudyMaterialIsReadyAfterBrowseCountRebuildWithoutOpeningStudy(t *testi
 }
 
 func TestStudyPlanningIsNotQueuedForUnavailableLanguages(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
 	s := newStudyHarness(t)
 	for _, language := range []string{"la", ""} {
@@ -588,6 +594,7 @@ func (s *studyHarness) currentRun(bookID string) string {
 // A word omitted for having no dictionary entry is prepared again only after the
 // dictionary's pin changes; every other omission stays skipped (#2775).
 func TestStudyRetriesANoDictionaryEntryWordOnlyWhenTheDictionaryPinChanges(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	pin := "pin-1"
 	setPin := func(next string) { mu.Lock(); pin = next; mu.Unlock() }

@@ -18,6 +18,7 @@ import (
 )
 
 func TestMyBooksOffersPreviouslyReadOnlyOnUnstartedToReadBooks(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	ctx := t.Context()
 	current, err := store.GetCurrentReading(ctx, fixtures.OwnerID, "de")
@@ -55,6 +56,7 @@ func (f failingPreviouslyReadStore) MarkBookPreviouslyRead(context.Context, stri
 }
 
 func TestMyBooksPreviouslyReadWriteFailureIsAServerError(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.MyBooks = failingPreviouslyReadStore{Store: fixtures.NewStore()}
 	})
@@ -73,6 +75,7 @@ func myBookRowHTML(t *testing.T, body, bookID string) string {
 }
 
 func TestMyBooksMetadataOnlyGridItemExposesOnlySupportedActions(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, Disposition: domain.BookDispositionToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
@@ -100,6 +103,7 @@ func TestMyBooksMetadataOnlyGridItemExposesOnlySupportedActions(t *testing.T) {
 }
 
 func TestMyBookMarginEvidenceUsesOnlyPresentCurrentEvidence(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		book domain.MyBook
@@ -131,6 +135,7 @@ func TestMyBookMarginEvidenceUsesOnlyPresentCurrentEvidence(t *testing.T) {
 }
 
 func TestMyBookMarginEvidenceShowsLatestCompletionForReadBucket(t *testing.T) {
+	t.Parallel()
 	completedAt := time.Date(2026, time.August, 2, 0, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
 		Disposition:        domain.BookDispositionInbox,
@@ -141,6 +146,7 @@ func TestMyBookMarginEvidenceShowsLatestCompletionForReadBucket(t *testing.T) {
 }
 
 func TestReanalysisMarginNoteNamesTheFailureReason(t *testing.T) {
+	t.Parallel()
 	shadowed := func(code domain.BookPreparationCode) domain.BookEvidenceClassification {
 		return domain.BookEvidenceClassification{Phase: domain.PhaseAnalyzed, Run: domain.RunFailed, FailureCode: code}
 	}
@@ -150,6 +156,7 @@ func TestReanalysisMarginNoteNamesTheFailureReason(t *testing.T) {
 }
 
 func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{
 		Disposition: domain.BookDispositionToRead,
 		Acquired: &domain.SourceMaterialSummary{
@@ -174,6 +181,7 @@ func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T)
 }
 
 func TestMyBooksReadFailureOffersReadAgainRecovery(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{
 		Book:            domain.Book{ID: "read-failed", OwnerID: "owner", Title: "Read failure"},
 		Disposition:     domain.BookDispositionInbox,
@@ -193,6 +201,7 @@ func TestMyBooksReadFailureOffersReadAgainRecovery(t *testing.T) {
 }
 
 func TestMyBooksRemoveActionIsRefusedOnTheCurrentReading(t *testing.T) {
+	t.Parallel()
 	current := domain.MyBook{Book: domain.Book{ID: "current-book", OwnerID: "owner", Title: "Current book"}, IsCurrentReading: true}
 	other := domain.MyBook{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}, Disposition: domain.BookDispositionToRead}
 	var output bytes.Buffer
@@ -205,6 +214,7 @@ func TestMyBooksRemoveActionIsRefusedOnTheCurrentReading(t *testing.T) {
 }
 
 func TestMyBooksReadingActionHidesAddForExistingMember(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{
 		Book:     domain.Book{ID: "journey-book", OwnerID: "owner", Title: "Journey book"},
 		IsToRead: true,
@@ -222,6 +232,7 @@ func TestMyBooksReadingActionHidesAddForExistingMember(t *testing.T) {
 }
 
 func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{
 		Book:             domain.Book{ID: "goal-book", OwnerID: "owner", Title: "Goal book"},
 		IsCurrentReading: true,
@@ -238,6 +249,7 @@ func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
 }
 
 func TestAnalyzedMyBookShowsCurrentResultWithoutDuplicateStartAction(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{
 		Book:     domain.Book{ID: "analyzed-book", OwnerID: "owner", Title: "Analyzed book"},
 		IsToRead: true,
@@ -256,6 +268,7 @@ func TestAnalyzedMyBookShowsCurrentResultWithoutDuplicateStartAction(t *testing.
 }
 
 func TestAnalyzedNonReadingMyBookKeepsEvidenceWithoutLink(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{
 		Book: domain.Book{ID: "analyzed-outside-journey", OwnerID: "owner", Title: "Analyzed outside Journey"},
 		Acquired: &domain.SourceMaterialSummary{
@@ -272,6 +285,7 @@ func TestAnalyzedNonReadingMyBookKeepsEvidenceWithoutLink(t *testing.T) {
 }
 
 func TestMyBooksRowRendersCanonicalBookTitle(t *testing.T) {
+	t.Parallel()
 	book := domain.MyBook{
 		Book: domain.Book{ID: "canonical-book", OwnerID: "owner", Title: "Refreshed catalogue title", Author: "Catalogue author"},
 		Acquired: &domain.SourceMaterialSummary{
@@ -287,6 +301,7 @@ func TestMyBooksRowRendersCanonicalBookTitle(t *testing.T) {
 }
 
 func TestMyBooksOmitsEvidenceAndAcquisitionState(t *testing.T) {
+	t.Parallel()
 	states := []domain.BookEvidenceState{
 		domain.BookUnavailable,
 		domain.BookNotAcquired,
@@ -324,6 +339,7 @@ func TestMyBooksOmitsEvidenceAndAcquisitionState(t *testing.T) {
 }
 
 func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
+	t.Parallel()
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "available", OwnerID: "owner", Title: "A very long title that remains fully visible", Author: "An author with a name long enough to wrap in a narrow grid item"}, Cover: domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, IsToRead: true},
 		{Book: domain.Book{ID: "pending", OwnerID: "owner", Title: "Pending cover"}, Cover: domain.BookCover{State: domain.BookCoverPending}},
@@ -365,6 +381,7 @@ func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 }
 
 func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T) {
+	t.Parallel()
 	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2}
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "book-one", OwnerID: "owner", Title: "One", LanguageTag: "de", LanguageState: domain.LanguageChosen}},
@@ -389,6 +406,7 @@ func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T
 }
 
 func TestMyBooksRowsShowCanonicalBucketStatusInSharedBadgeFormat(t *testing.T) {
+	t.Parallel()
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "current", OwnerID: "owner", Title: "Current"}, IsCurrentReading: true},
 		{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To Read"}, Disposition: domain.BookDispositionToRead},
@@ -408,6 +426,7 @@ func TestMyBooksRowsShowCanonicalBucketStatusInSharedBadgeFormat(t *testing.T) {
 }
 
 func TestMyBooksEmptyOnboardingGuidesConnectionLanguageAndSync(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
@@ -418,6 +437,7 @@ func TestMyBooksEmptyOnboardingGuidesConnectionLanguageAndSync(t *testing.T) {
 }
 
 func TestMyBooksEmptyAncientGreekStateLinksToTheCatalog(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	browse := MyBooksBrowseState{Enabled: true, Language: "grc", LanguageLabel: "Ancient Greek", AllCount: 0}
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", browse).Render(context.Background(), &output))
@@ -428,6 +448,7 @@ func TestMyBooksEmptyAncientGreekStateLinksToTheCatalog(t *testing.T) {
 }
 
 func TestUpstreamBrowserRoutesAreRetired(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	for _, route := range []string{"/catalog", "/opds/browse", "/opds/language", "/opds/search", "/library/books/book-id"} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, route, nil)
@@ -448,6 +469,7 @@ func TestUpstreamBrowserRoutesAreRetired(t *testing.T) {
 }
 
 func TestBookDetailServesAnyBookInMyBooksAndStandaloneAnalysisRoutesAreRetired(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	for _, path := range []string{"/books/fixture-empty", "/books/fixture-book", "/books/fixture-failed"} {
 		response := performReadingRequest(t, h, http.MethodGet, path, nil, cookies)
@@ -461,6 +483,7 @@ func TestBookDetailServesAnyBookInMyBooksAndStandaloneAnalysisRoutesAreRetired(t
 }
 
 func TestCompletedAnalysisCompatibilityRouteRedirectsToReadingEntry(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-book/analyses/fixture-run", nil)
 	for _, cookie := range cookies {
@@ -480,6 +503,7 @@ func TestCompletedAnalysisCompatibilityRouteRedirectsToReadingEntry(t *testing.T
 }
 
 func TestRetiredMetadataRefreshRouteIsUnsupported(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		request := httptest.NewRequestWithContext(t.Context(), method, "/library/books/fixture-metadata-only/refresh", strings.NewReader(url.Values{"csrf_token": {csrf}}.Encode()))
@@ -520,6 +544,7 @@ func TestMyBookRowRendersRegisteredEditionAndPreparation(t *testing.T) {
 }
 
 func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
+	t.Parallel()
 	edition := func(id, label string) domain.MyBook {
 		return domain.MyBook{
 			Book: domain.Book{ID: id, OwnerID: "owner", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
@@ -553,6 +578,7 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 }
 
 func TestMyBooksNeedsActionFilterListsOnlyBooksWithAStatusLine(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 
 	all := catalogPage(t, h, cookies, "/de/reading")

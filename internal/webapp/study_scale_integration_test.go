@@ -73,6 +73,7 @@ func (s *studyHarness) timedPost(what, path string, form url.Values) {
 }
 
 func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
+	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities)
@@ -89,6 +90,7 @@ func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t 
 }
 
 func TestStudyFluencyPageAndResponseAvoidTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
+	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.matureHaus()
 	s.openFluency()
@@ -107,6 +109,7 @@ func TestStudyFluencyPageAndResponseAvoidTheFullCandidateScanOnTheScaleLibrary(t
 // reconciliation of them, and the one a Lemma decision triggers, cost a bounded
 // number of token lookups per report, never a scan of the candidates.
 func TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary(t *testing.T) {
+	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities / 5)

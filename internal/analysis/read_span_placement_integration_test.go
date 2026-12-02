@@ -171,6 +171,7 @@ func (f *readSpanFixture) publishReanalysis(t *testing.T) string {
 }
 
 func TestPublishingAReanalysisQueuesThePlacementOfStaleReadSpans(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	f.work(t)
 	run, reason := f.placement(t, readSpanProbeStart)
@@ -201,6 +202,7 @@ func TestPublishingAReanalysisQueuesThePlacementOfStaleReadSpans(t *testing.T) {
 }
 
 func TestStartupCatchUpQueuesAReadSpanPlacedInAnEarlierAnalysis(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	f.work(t)
 	f.forgetJobs(t)
@@ -220,6 +222,7 @@ func TestStartupCatchUpQueuesAReadSpanPlacedInAnEarlierAnalysis(t *testing.T) {
 }
 
 func TestPublishingAReanalysisQueuesNoPlacementForABookWithoutReadSpans(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM read_spans WHERE owner_id=$1 AND document_digest IN ($2,$3)`, f.owner, readSpanProbeDigest, readSpanOtherDigest)
 	require.NoError(t, err)

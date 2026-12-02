@@ -86,6 +86,7 @@ func preparationRow(t *testing.T, html, marker string) string {
 // page contract: one Book preparations table covers all three kinds with the
 // same columns.
 func TestJobsPageShowsEveryPreparationKindInOneTable(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	rows := bookPreparationFixtureRows()
 	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", rows, "", "").Render(context.Background(), &output))
@@ -168,6 +169,7 @@ func TestJobsPageShowsEveryPreparationKindInOneTable(t *testing.T) {
 // list's newest-first contract: the page renders the rows exactly as the list
 // returns them.
 func TestJobsPageRendersRowsInListOrder(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	rows := []domain.BookPreparationJob{
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 1, DisplayNumber: 1, BookID: "b1", BookTitle: "Newest book", Lifecycle: domain.JobLifecycleQueued, Stage: domain.BookPreparationStageAnalysis},
@@ -182,6 +184,7 @@ func TestJobsPageRendersRowsInListOrder(t *testing.T) {
 // whose Book left Reading keeps its history and its Book title but renders
 // no owner-scoped link, because the link's route only resolves for members.
 func TestJobsPageRendersRowsWithoutCurrentMembershipWithoutLinks(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	rows := []domain.BookPreparationJob{
 		{Kind: domain.BookPreparationKindClassical, JobID: 21, BookID: "book-removed", BookTitle: "Removed Book", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)},
@@ -198,6 +201,7 @@ func TestJobsPageRendersRowsWithoutCurrentMembershipWithoutLinks(t *testing.T) {
 
 // TestJobsPageShowsTheSharedEmptyState keeps one empty state for both tables.
 func TestJobsPageShowsTheSharedEmptyState(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", nil, "", "").Render(context.Background(), &output))
 	html := output.String()
@@ -208,6 +212,7 @@ func TestJobsPageShowsTheSharedEmptyState(t *testing.T) {
 }
 
 func TestJobsViewsRenderFinalizationLifecycleAtFinalize(t *testing.T) {
+	t.Parallel()
 	progress := 60
 	var output bytes.Buffer
 	jobs := []domain.BookPreparationJob{
@@ -224,6 +229,7 @@ func TestJobsViewsRenderFinalizationLifecycleAtFinalize(t *testing.T) {
 }
 
 func TestJobsViewsUseOneLifecycleBadgeForEveryKind(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	preparations := []domain.BookPreparationJob{
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 1, DisplayNumber: 1, BookID: "book-1", BookTitle: "Analysis book", Lifecycle: domain.JobLifecycleRunning, Stage: domain.BookPreparationStageAnalysis},
@@ -237,6 +243,7 @@ func TestJobsViewsUseOneLifecycleBadgeForEveryKind(t *testing.T) {
 }
 
 func TestJobsViewsKeepTheAnalysisDetailPageContract(t *testing.T) {
+	t.Parallel()
 	var detail bytes.Buffer
 	status := analysis.Status{ID: 2, DisplayNumber: 2, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis, State: "failed", SourceMaterialID: "book-1", FailureCode: domain.BookPreparationCodeDependencyParsingUnavailable}
 	require.NoError(t, JobPage(domain.User{Username: "learner"}, "csrf", status, "", "Der lange Weg nach Hause").Render(context.Background(), &detail))
@@ -262,6 +269,7 @@ func TestJobsViewsKeepTheAnalysisDetailPageContract(t *testing.T) {
 }
 
 func TestAnalysisFinalizationDetailOffersRetryAndRendersLifecycle(t *testing.T) {
+	t.Parallel()
 	t.Run("failed finalization", func(t *testing.T) {
 		var output bytes.Buffer
 		status := analysis.Status{ID: 7, DisplayNumber: 7, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageFinalize, State: "discarded"}
@@ -293,6 +301,7 @@ func TestAnalysisFinalizationDetailOffersRetryAndRendersLifecycle(t *testing.T) 
 }
 
 func TestOperationalShellStylesExcludePico(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, ShellLayout("Jobs", &domain.User{}, "csrf", NavigationReading, shellStyleJobs).Render(context.Background(), &output))
 	assert.Contains(t, output.String(), `<body class="jobs-shell">`)

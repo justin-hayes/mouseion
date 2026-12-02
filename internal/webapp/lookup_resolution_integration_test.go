@@ -158,6 +158,7 @@ func lookupItem(detail, word string) string {
 }
 
 func TestPluginLookupsResolveToTheirOccurrencesAfterTheJob(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t,
 		// Resolves: the first "Das Haus", told apart by its context.
@@ -194,6 +195,7 @@ func TestPluginLookupsResolveToTheirOccurrencesAfterTheJob(t *testing.T) {
 }
 
 func TestLookupResolutionIsIdempotent(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Berlin", ContextBefore: "alt.", ContextAfter: "liegt weit", LookedUpAt: 1790000001}))
 	require.Equal(t, http.StatusOK, status, body)
@@ -212,6 +214,7 @@ func TestLookupResolutionIsIdempotent(t *testing.T) {
 }
 
 func TestAConfirmedCorrectionChangesTheWordALookupShows(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Haus", Selection: "Haus", ContextBefore: "ging er nicht darauf ein. Das", ContextAfter: "am See ist alt.", LookedUpAt: 1790000001}))
 	require.Equal(t, http.StatusOK, status, body)
@@ -238,6 +241,7 @@ func TestAConfirmedCorrectionChangesTheWordALookupShows(t *testing.T) {
 }
 
 func TestAnExcludedOccurrenceShowsNoWord(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Haus", Selection: "Haus", ContextBefore: "ging er nicht darauf ein. Das", ContextAfter: "am See ist alt.", LookedUpAt: 1790000001}))
 	require.Equal(t, http.StatusOK, status, body)
@@ -256,6 +260,7 @@ func TestAnExcludedOccurrenceShowsNoWord(t *testing.T) {
 }
 
 func TestALookupOfABookWithNoTextOrAnalysisSaysWhy(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	ctx := t.Context()
 	// A Previously read Book that was never acquired has no text.
@@ -275,6 +280,7 @@ func TestALookupOfABookWithNoTextOrAnalysisSaysWhy(t *testing.T) {
 }
 
 func TestOnlyTheOwnersLookupsAreResolved(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Berlin", ContextBefore: "alt.", ContextAfter: "liegt weit", LookedUpAt: 1790000001}))
 	require.Equal(t, http.StatusOK, status, body)
@@ -292,6 +298,7 @@ func TestOnlyTheOwnersLookupsAreResolved(t *testing.T) {
 }
 
 func TestAResolutionAgainstAnotherAnalysisIsStale(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Berlin", ContextBefore: "alt.", ContextAfter: "liegt weit", LookedUpAt: 1790000001}))
 	require.Equal(t, http.StatusOK, status, body)

@@ -17,7 +17,7 @@ import (
 )
 
 func TestBookDetailNamesTheCalibreLibraryThatPushedTheBook(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "pushed-provenance-integration-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

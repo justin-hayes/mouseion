@@ -55,6 +55,7 @@ func newPostgresHarness(t *testing.T) storecontract.Harness {
 }
 
 func TestStoreContracts(t *testing.T) {
+	t.Parallel()
 	storecontract.Run(t, newPostgresHarness)
 }
 

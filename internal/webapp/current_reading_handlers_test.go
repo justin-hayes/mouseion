@@ -27,6 +27,7 @@ func renderCurrentReadingSection(t *testing.T, currentReading *readingBookView, 
 }
 
 func TestCurrentReadingSectionRendersEmptyStateAndLiveFeedback(t *testing.T) {
+	t.Parallel()
 	html := renderCurrentReadingSection(t, nil, "current reading cleared.", "", "")
 	for _, want := range []string{
 		`id="primary-goal-section"`,
@@ -44,6 +45,7 @@ func TestCurrentReadingSectionRendersEmptyStateAndLiveFeedback(t *testing.T) {
 }
 
 func TestCurrentReadingSectionRendersWithoutReadingOnlyOrReservedCopy(t *testing.T) {
+	t.Parallel()
 	currentReading := testReadingBook("goal", "Goal book", testAnalyzed)
 	currentReadingHTML := renderCurrentReadingSection(t, &currentReading, "", "", "goal")
 	assert.NotContains(t, currentReadingHTML, "Clear Current reading", "retired Goal clear action remained visible: %s", currentReadingHTML)
@@ -53,6 +55,7 @@ func TestCurrentReadingSectionRendersWithoutReadingOnlyOrReservedCopy(t *testing
 }
 
 func TestIsCurrentReadingControlsCarryNoCommitmentAndStaySeparated(t *testing.T) {
+	t.Parallel()
 	currentReading := testReadingBook("goal", "Goal book", testAnalyzed)
 	html := renderReading(t, readingPageView{CurrentReading: &currentReading})
 	assert.NotContains(t, html, `action="/goal/books/`)
@@ -67,6 +70,7 @@ func TestIsCurrentReadingControlsCarryNoCommitmentAndStaySeparated(t *testing.T)
 }
 
 func TestMyBooksCurrentReadingControlsAndReadingLink(t *testing.T) {
+	t.Parallel()
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "goal-book", OwnerID: "owner", Title: "Current goal"}, IsCurrentReading: true},
 		{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}},
@@ -87,6 +91,7 @@ func TestMyBooksCurrentReadingControlsAndReadingLink(t *testing.T) {
 }
 
 func TestMyBooksPinsTheCurrentReadingAboveItsBooks(t *testing.T) {
+	t.Parallel()
 	current := testReadingBook("goal", "Goal book", testAnalyzed)
 	current.Book.Source.Language = "de"
 	current.Coverage = &domain.AnalysisCoverage{
@@ -118,7 +123,6 @@ func readingFixtureSession(t *testing.T) (http.Handler, []*http.Cookie, string, 
 // one service before the handler is constructed, such as a small catalog.
 func readingFixtureSessionWith(t *testing.T, configure func(*Services)) (http.Handler, []*http.Cookie, string, *fixtures.Store) {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "goal-unit-test-secret-0123456789")
 	store := fixtures.NewStore()
 	authService := auth.New(fixtures.NewAuthStore(), time.Hour)
 	services := Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{Store: store}, SessionLifetime: time.Hour}
@@ -164,6 +168,7 @@ func readingTestRequest(t *testing.T, h http.Handler, path string, form url.Valu
 }
 
 func TestCanonicalCurrentReadingReadNextAndEndNeedNoCommitment(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	idempotent := readingTestRequest(t, h, "/reading/books/"+fixtures.BookID+"/start", url.Values{
 		"csrf_token": {csrf},
@@ -189,6 +194,7 @@ func TestCanonicalCurrentReadingReadNextAndEndNeedNoCommitment(t *testing.T) {
 // End and Finish return to the study language of the form that posted them
 // (ADR 0131), not the Last study language another tab may have moved.
 func TestEndAndFinishReturnToThePostedStudyLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
 
@@ -202,6 +208,7 @@ func TestEndAndFinishReturnToThePostedStudyLanguage(t *testing.T) {
 }
 
 func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
 
@@ -236,6 +243,7 @@ func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
 }
 
 func TestReadingPageReservesNothingAndOffersNoDeck(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 
 	page := performReadingRequest(t, h, http.MethodGet, "/de/reading", nil, cookies)
@@ -249,6 +257,7 @@ func TestReadingPageReservesNothingAndOffersNoDeck(t *testing.T) {
 }
 
 func TestReadingPageShowsEmptyActiveLanguageReading(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	ctx := context.Background()
 	books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
@@ -296,6 +305,7 @@ func performReadingRequest(t *testing.T, h http.Handler, method, path string, fo
 }
 
 func TestCurrentReadingFinishRendersTruthfulOutcomeWithNoVocabularyEffect(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	finished := readingTestRequest(t, h, "/reading/finish", url.Values{"csrf_token": {csrf}}, cookies)
 	assert.Equal(t, http.StatusOK, finished.Code)
@@ -321,6 +331,7 @@ func TestCurrentReadingFinishRendersTruthfulOutcomeWithNoVocabularyEffect(t *tes
 }
 
 func TestCurrentReadingFinishRejectsMissingCSRF(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	missingCSRF := readingTestRequest(t, h, "/reading/finish", url.Values{}, cookies)
 	assert.Equal(t, http.StatusForbidden, missingCSRF.Code)
@@ -330,6 +341,7 @@ func TestCurrentReadingFinishRejectsMissingCSRF(t *testing.T) {
 }
 
 func TestCurrentReadingFinishOutcomeShowsTheBookAndNoVocabulary(t *testing.T) {
+	t.Parallel()
 	residual := currentReadingFinishView{BookTitle: "Reading-only book"}
 	var output bytes.Buffer
 	require.NoError(t, CurrentReadingFinish(residual).Render(context.Background(), &output))
@@ -341,6 +353,7 @@ func TestCurrentReadingFinishOutcomeShowsTheBookAndNoVocabulary(t *testing.T) {
 }
 
 func TestCurrentReadingFinishThroughAuthenticatedHandlerAfterRestart(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	cleared := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, cleared.Code)
@@ -362,6 +375,7 @@ func TestCurrentReadingFinishThroughAuthenticatedHandlerAfterRestart(t *testing.
 }
 
 func TestEndCurrentReadingNeedsOnlyCSRFThenEndsTheCurrentReading(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 
 	missingCSRF := readingTestRequest(t, h, "/reading/end", url.Values{}, cookies)

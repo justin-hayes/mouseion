@@ -44,6 +44,7 @@ func (s *resolutionSetup) waitForLookupResolutionJobs(t *testing.T, completed in
 }
 
 func TestLookupsSentThroughThePluginAreResolvedByTheQueuedJobAndMarkTheWordList(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.runLookupResolutionJobs(t)
 	s.link(t)
@@ -63,6 +64,7 @@ func TestLookupsSentThroughThePluginAreResolvedByTheQueuedJobAndMarkTheWordList(
 }
 
 func TestUnlinkingADocumentClearsTheLookedUpMarks(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.runLookupResolutionJobs(t)
 	s.buildWordList(t)

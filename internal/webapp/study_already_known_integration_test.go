@@ -16,6 +16,7 @@ import (
 )
 
 func TestStudyAlreadyKnownOnAnIntroductionEntersTheWordMatureWithoutAGrade(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})

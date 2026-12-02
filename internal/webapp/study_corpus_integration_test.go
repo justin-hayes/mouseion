@@ -19,6 +19,7 @@ import (
 // the learner Study progress (ADR 0136 §2): its words keep their progress and
 // Study material, reviews continue, and Concordance no longer searches it.
 func TestRemovingABookKeepsStudyProgressAndMaterial(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	other := s.seedBook("other", testutil.CorpusWord{Lemma: "katze", UPOS: "NOUN", Occurrences: 2})

@@ -12,6 +12,7 @@ import (
 )
 
 func TestBookDetailOffersBoostAndListsItsProgress(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	before := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies).Body.String()
 	assert.Contains(t, before, `id="book-detail-boost"`)
@@ -33,6 +34,7 @@ func TestBookDetailOffersBoostAndListsItsProgress(t *testing.T) {
 }
 
 func TestBoostBookRefusesAForgedRequestAndAnUnknownBook(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	forged := performReadingRequest(t, h, http.MethodPost, bookBoostURL(fixtures.BookID), url.Values{}, cookies)
 	assert.Equal(t, http.StatusForbidden, forged.Code)
@@ -41,6 +43,7 @@ func TestBoostBookRefusesAForgedRequestAndAnUnknownBook(t *testing.T) {
 }
 
 func TestBoostMessages(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "Boosted 1 word.", boostedMessage(1))
 	assert.Equal(t, "Boosted 14 words.", boostedMessage(14))
 	assert.Equal(t, "Boosted 1 word. Waiting: German is Maintaining.", boostedWaitingMessage(1, boostWaitingText("German", domain.StudyStatusMaintaining)))
@@ -48,10 +51,12 @@ func TestBoostMessages(t *testing.T) {
 }
 
 func TestBoostProgressTextIsDoneOfTotal(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "14 of 50", boostProgressText(domain.BoostProgress{Done: 14, Total: 50}))
 }
 
 func TestBoostRemoveLabelTellsTwoBoostsOfOneBookApart(t *testing.T) {
+	t.Parallel()
 	boosts := []domain.BoostProgress{ // newest first
 		{ID: "c", BookID: "b1", BookTitle: "Faust"},
 		{ID: "b", BookID: "b2", BookTitle: "Effi Briest"},

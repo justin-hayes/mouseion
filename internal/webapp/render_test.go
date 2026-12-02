@@ -55,6 +55,7 @@ func (w *countingResponseWriter) Write(body []byte) (int, error) {
 }
 
 func TestRenderStopsAfterCSRFEstablishmentFailure(t *testing.T) {
+	t.Parallel()
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	r = r.WithContext(context.WithValue(r.Context(), csrfFailureContextKey{}, errors.New("random source failed")))
 	w := httptest.NewRecorder()
@@ -74,6 +75,7 @@ func TestRenderStopsAfterCSRFEstablishmentFailure(t *testing.T) {
 }
 
 func TestRenderStatusStopsAfterCSRFEstablishmentFailure(t *testing.T) {
+	t.Parallel()
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	r = r.WithContext(context.WithValue(r.Context(), csrfFailureContextKey{}, errors.New("random source failed")))
 	w := &countingResponseWriter{header: make(http.Header)}
@@ -94,6 +96,7 @@ func TestRenderStatusStopsAfterCSRFEstablishmentFailure(t *testing.T) {
 }
 
 func TestRenderAndRenderStatusPreserveSuccessfulResponses(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		render func(http.ResponseWriter, *http.Request, *recordingComponent)
@@ -129,6 +132,7 @@ func TestRenderAndRenderStatusPreserveSuccessfulResponses(t *testing.T) {
 }
 
 func TestRenderAndRenderStatusDiscardPartialContentOnFailure(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		render func(http.ResponseWriter, *http.Request, *failingComponent)

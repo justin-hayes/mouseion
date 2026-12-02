@@ -65,7 +65,7 @@ a justified `# noqa` rather than a raised limit.
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
-| `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
+| `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
 | `make vuln` | govulncheck over the whole module: fails on call-reachable vulnerabilities in dependencies or in the Go standard library and toolchain. CI runs it on Go changes |
 | `make browser-smoke` | Playwright suite against the in-memory fixture server |
@@ -154,6 +154,16 @@ build tag is not analysed.
   "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1`, the same switch a developer uses to reproduce
   a race failure locally.
+- **Parallel tests** — every top-level test in an integration file
+  (`internal/webapp`, `internal/persistence`, `internal/analysis`, and
+  `internal/calibrepush`) and in any `internal/webapp` test file calls
+  `t.Parallel()`; its subtests may still walk one shared harness in order. A
+  test that changes process-wide state stays sequential and says why in a
+  `// Not parallel:` comment as its first line. That covers `t.Setenv`,
+  `http.DefaultTransport`, `log.SetOutput`, `cardpolicy.OverrideStudyForTest`,
+  and wall-clock budget assertions that concurrent tests would distort. The web
+  handler takes `MOUSEION_SECRET` in `Services.Secret` rather than reading the
+  environment, so tests need no `t.Setenv` for it.
 - **Targeted runs** — `make test-go PACKAGES='./internal/webapp ./internal/foo'`
   or `make test-go-integration PACKAGES='./internal/persistence'`. Both put Go
   build temporary files in a per-run directory under `.tmp/go-test`. If a

@@ -18,6 +18,7 @@ import (
 // the owner's words that share it, and otherwise the key with its word-final
 // sigma unfolded.
 func TestSentenceStudyShowsACorrectedGreekLemmaAsACitationForm(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-corrected-study", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())

@@ -16,6 +16,7 @@ import (
 // lowercase one, within a Book and across Books, while Greek keeps its
 // byte-order minimum.
 func TestVocabularyBrowseShowsTheLowercaseSpellingWhenLatinLowercasingMergesTwins(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-latin-headword-owner", false)

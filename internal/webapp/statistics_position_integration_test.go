@@ -34,6 +34,7 @@ func (s *lookupsSetup) statisticsReportCount(t *testing.T, owner string) int {
 }
 
 func TestVisitsGiveALinkedBookAStatisticsPositionOnBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
 
@@ -58,6 +59,7 @@ func TestVisitsGiveALinkedBookAStatisticsPositionOnBookDetail(t *testing.T) {
 }
 
 func TestALaterBatchOfTheSameDayReplacesTheStatisticsPosition(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))
@@ -75,6 +77,7 @@ func TestALaterBatchOfTheSameDayReplacesTheStatisticsPosition(t *testing.T) {
 }
 
 func TestANewerPushOutranksAStatisticsPosition(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))
@@ -89,6 +92,7 @@ func TestANewerPushOutranksAStatisticsPosition(t *testing.T) {
 }
 
 func TestStatisticsPositionsAreOwnerIsolated(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
 
@@ -105,6 +109,7 @@ func TestStatisticsPositionsAreOwnerIsolated(t *testing.T) {
 }
 
 func TestALateUploadDoesNotDisplaceANewerPush(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
 	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.7, Device: "Palma", DeviceID: "palma-1"}
@@ -125,6 +130,7 @@ func TestALateUploadDoesNotDisplaceANewerPush(t *testing.T) {
 }
 
 func TestLinkingADigestTurnsItsStoredVisitsIntoAPositionPerReadingDay(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest,
@@ -139,6 +145,7 @@ func TestLinkingADigestTurnsItsStoredVisitsIntoAPositionPerReadingDay(t *testing
 }
 
 func TestUnlinkingAConfirmedLinkRemovesItsStatisticsPositionsAndRelinkingRestoresThem(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 30, statisticsStart, 60), visit(lookupsDigest, 150, statisticsStart+600, 60)))
@@ -159,6 +166,7 @@ func TestUnlinkingAConfirmedLinkRemovesItsStatisticsPositionsAndRelinkingRestore
 }
 
 func TestAPushThatLinksADigestAutomaticallyGivesItsStoredVisitsAStatisticsPosition(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))
 	require.Equal(t, http.StatusOK, status, body)
@@ -176,6 +184,7 @@ func TestAPushThatLinksADigestAutomaticallyGivesItsStoredVisitsAStatisticsPositi
 }
 
 func TestPluginRegistrationThatLinksADigestAutomaticallyGivesItsBatchAStatisticsPosition(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))

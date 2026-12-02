@@ -20,6 +20,7 @@ import (
 )
 
 func TestImportedMainTextFixtureAnalysisExcludesAncillaryText(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -118,6 +119,7 @@ func paragraphAnalyzer(analyzed *[]string) *analyzertest.Fake {
 }
 
 func TestImportedGutenbergFixtureAnalysisExcludesDistributorText(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)

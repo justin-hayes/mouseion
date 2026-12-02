@@ -8,7 +8,7 @@ import (
 )
 
 func TestHandlerUsesInjectedClockAndDefaultsToRealClock(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "clock-test-secret-0123456789-abcdefghij")
+	t.Parallel()
 	current := time.Date(2026, 3, 1, 4, 0, 0, 0, time.UTC)
 	injected := New(Services{Clock: func() time.Time { return current }})
 	assert.Equal(t, current, injected.now())

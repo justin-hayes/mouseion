@@ -68,6 +68,7 @@ func (s *studyHarness) fluencyJobs() int {
 }
 
 func TestStudyFluencyPreparesUpToFiveContextsForAMatureIdiomAndKeepsDisagreeingOnesAsEvidence(t *testing.T) {
+	t.Parallel()
 	s, idiomWord, _ := matureIdiomHarness(t)
 	// One sentence uses the words literally; another cites the entry's other sense.
 	s.provider.answerIdiomSentence("Mara ist nicht mit dem hauses.", idiomLiteralUse)
@@ -118,6 +119,7 @@ func TestStudyFluencyPreparesUpToFiveContextsForAMatureIdiomAndKeepsDisagreeingO
 }
 
 func TestStudyFluencyShowsAnIdiomContextInTheIdiomLayoutAndNeverChangesProgress(t *testing.T) {
+	t.Parallel()
 	s, idiomWord, _ := matureIdiomHarness(t)
 	s.openFluency()
 
@@ -156,6 +158,7 @@ func TestStudyFluencyShowsAnIdiomContextInTheIdiomLayoutAndNeverChangesProgress(
 }
 
 func TestStudyFluencyPreparesNoIdiomContextsWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
 	s, _, on := matureIdiomHarness(t)
 	on.Store(false)
 	before := len(s.provider.idiomRequests())

@@ -14,6 +14,7 @@ import (
 )
 
 func TestBookDetailOffersNoPositionForm(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 
@@ -30,6 +31,7 @@ func TestBookDetailOffersNoPositionForm(t *testing.T) {
 }
 
 func TestThePositionRecordRouteIsGone(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 
@@ -40,6 +42,7 @@ func TestThePositionRecordRouteIsGone(t *testing.T) {
 }
 
 func TestThePositionWithdrawRouteIsGone(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
 
@@ -50,6 +53,7 @@ func TestThePositionWithdrawRouteIsGone(t *testing.T) {
 }
 
 func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 
 	before := s.readingPage(t, s.aliceCookies)
@@ -80,6 +84,7 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *test
 }
 
 func TestTheCurrentReadingShowsItsDevicePositionWithoutAForm(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	s.startReading(t, s.alice, s.aliceBook)
 

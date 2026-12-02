@@ -21,6 +21,7 @@ func (s *studyHarness) undo(id string) *httptest.ResponseRecorder {
 }
 
 func TestStudyUndoRestoresTheReportedWordAndItsCard(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -59,6 +60,7 @@ func TestStudyUndoRestoresTheReportedWordAndItsCard(t *testing.T) {
 }
 
 func TestStudyUndoIsRefusedOnceAnotherStudyActionFollowed(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -80,6 +82,7 @@ func TestStudyUndoIsRefusedOnceAnotherStudyActionFollowed(t *testing.T) {
 }
 
 func TestStudyUndoOfAnEarlierReportIsRefusedAfterALaterOne(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -100,6 +103,7 @@ func TestStudyUndoOfAnEarlierReportIsRefusedAfterALaterOne(t *testing.T) {
 }
 
 func TestStudyUndoOfAnotherLearnersReportIsNotFound(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -135,6 +139,7 @@ func (s *studyHarness) next(id string) *httptest.ResponseRecorder {
 }
 
 func TestStudyNextEndsTheUndoOfAnUnsuitableReportAndRetiresIt(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -168,6 +173,7 @@ func TestStudyNextEndsTheUndoOfAnUnsuitableReportAndRetiresIt(t *testing.T) {
 }
 
 func TestStudyAnotherStudyActionRetiresTheReportWhenTodayIsShown(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -180,6 +186,7 @@ func TestStudyAnotherStudyActionRetiresTheReportWhenTodayIsShown(t *testing.T) {
 }
 
 func TestStudyAnUndoScreenOffersNoNewBatchBehindIt(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	last := s.lastReviewWithABatchWaiting()
 	location := s.report(last, "unsuitable_context", "").Header().Get("Location")
@@ -193,6 +200,7 @@ func TestStudyAnUndoScreenOffersNoNewBatchBehindIt(t *testing.T) {
 }
 
 func TestStudyUndoIsRefusedAfterABatchIsTakenOrDeclined(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"take", "decline"} {
 		t.Run(action, func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -220,6 +228,7 @@ func (s *studyHarness) settledReportEnd(id string) domain.StudyReportEnd {
 }
 
 func TestStudyUndoIsRefusedAfterAFluencyResponse(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	word := s.matureHaus()
 	s.openFluency()

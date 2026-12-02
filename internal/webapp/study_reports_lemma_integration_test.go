@@ -65,6 +65,7 @@ func (s *studyHarness) requireReleased(id string, before domain.StudyProgress, r
 }
 
 func TestStudyLemmaCorrectionOfTheReportedOccurrenceEndsTheReportAndReintroducesTheWord(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID, word, sentence := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -106,6 +107,7 @@ func TestStudyLemmaCorrectionOfTheReportedOccurrenceEndsTheReportAndReintroduces
 }
 
 func TestStudyRemediationRepairsAnOccurrenceInTheCurrentReadingBook(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID, word, _ := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -121,6 +123,7 @@ func TestStudyRemediationRepairsAnOccurrenceInTheCurrentReadingBook(t *testing.T
 }
 
 func TestStudyOccurrenceExclusionEndsTheReportAndWithdrawsAWordWithNoOtherOccurrence(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	_, word, _ := s.reportedHaus(1)
 	id := s.openReports()[0].ID
@@ -132,6 +135,7 @@ func TestStudyOccurrenceExclusionEndsTheReportAndWithdrawsAWordWithNoOtherOccurr
 }
 
 func TestStudyAnalysisUpdateEndsAReportOnlyWhenTheOccurrenceChangesIdentity(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID, word, sentence := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -150,6 +154,7 @@ func TestStudyAnalysisUpdateEndsAReportOnlyWhenTheOccurrenceChangesIdentity(t *t
 }
 
 func TestStudyOccurrenceThatDisappearsEndsTheReport(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	_, word, _ := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -164,6 +169,7 @@ func TestStudyOccurrenceThatDisappearsEndsTheReport(t *testing.T) {
 // request does: the word it releases is due at the start of the Study day after
 // the app's clock, not the wall clock's (#2786).
 func TestStudyReportEndedFirstByPlanningReleasesTheWordForTheNextStudyDay(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	_, word, _ := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -180,6 +186,7 @@ func TestStudyReportEndedFirstByPlanningReleasesTheWordForTheNextStudyDay(t *tes
 }
 
 func TestStudyRemovingTheBookEndsTheReportAsOccurrenceGone(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID, word, _ := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -194,6 +201,7 @@ func TestStudyRemovingTheBookEndsTheReportAsOccurrenceGone(t *testing.T) {
 }
 
 func TestStudyOccurrenceRemovedInANewRunEndsTheReportAsGoneNotAsAnUpdate(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID, word, _ := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -208,6 +216,7 @@ func TestStudyOccurrenceRemovedInANewRunEndsTheReportAsGoneNotAsAnUpdate(t *test
 }
 
 func TestStudyDecisionEndsOnlyTheReportsItCoversForTheirOwnReason(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 3})
 	s.introduceAllGotIt()
@@ -249,6 +258,7 @@ func (s *studyHarness) reportedNewHaus() (bookID string, report domain.StudyRepo
 }
 
 func TestStudyLemmaCorrectionEndsTheReportOfANewWordWithNoStudyProgress(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID, report, source := s.reportedNewHaus()
 
@@ -262,6 +272,7 @@ func TestStudyLemmaCorrectionEndsTheReportOfANewWordWithNoStudyProgress(t *testi
 }
 
 func TestStudyOccurrenceThatDisappearsEndsTheReportOfANewWordWithNoStudyProgress(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	_, report, source := s.reportedNewHaus()
 
@@ -293,6 +304,7 @@ func (s *studyHarness) remediate(reportID, decision, lemma string) {
 }
 
 func TestStudyRemediationRepairsOnlyTheReportedOccurrence(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	bookID, _, sentence := s.reportedHaus(3)
 	id := s.openReports()[0].ID
@@ -376,6 +388,7 @@ func (s *studyHarness) hausOccurrences(bookID string) []domain.LemmaReviewOccurr
 }
 
 func TestStudyRemediationDecidesOnlyTheTickedMatchesEachInItsOwnBook(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	firstBook, _, sentence := s.reportedHaus(3)
 	secondBook := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2}).ID
@@ -429,6 +442,7 @@ func TestStudyRemediationDecidesOnlyTheTickedMatchesEachInItsOwnBook(t *testing.
 }
 
 func TestStudyRemediationWithoutTicksDecidesNothingElse(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	firstBook, _, sentence := s.reportedHaus(3)
 	secondBook := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2}).ID
@@ -445,6 +459,7 @@ func TestStudyRemediationWithoutTicksDecidesNothingElse(t *testing.T) {
 }
 
 func TestStudyRemediationRejectsATickThatIsNotAMatch(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	firstBook, _, sentence := s.reportedHaus(3)
 	buch := s.hausOccurrences(firstBook)[0]
@@ -464,6 +479,7 @@ func TestStudyRemediationRejectsATickThatIsNotAMatch(t *testing.T) {
 }
 
 func TestStudyRemediationSavesNothingWhenATickedBookChangedAfterThePreview(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	firstBook, _, sentence := s.reportedHaus(3)
 	secondBook := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2}).ID

@@ -69,6 +69,7 @@ func (f shutdownFixture) analysisFailures(t *testing.T) int {
 // with its attempt refunded, not discarded, and that a fresh client resumes its
 // run and completes it.
 func TestAnalysisJobStoppedByShutdownRunsAgainAndCompletes(t *testing.T) {
+	t.Parallel()
 	f := newShutdownFixture(t, "shutdown")
 	ctx := f.ctx
 	started := make(chan struct{}, 1)
@@ -158,6 +159,7 @@ func (w *interruptedDownloadWorker) Work(ctx context.Context, _ *river.Job[singl
 // client's middleware, not only the analysis worker, keeps a single-attempt
 // job that StopAndCancel interrupted available with its attempt refunded.
 func TestSharedClientRefundsAnyJobKindStoppedByShutdown(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
 	_, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -203,6 +205,7 @@ func (w *causeWorker) Work(ctx context.Context, _ *river.Job[causeArgs]) error {
 // context at StopAndCancel against jobstop's River stop cause, and that a
 // user's JobCancel is not mistaken for it.
 func TestJobContextCauseOnStopAndCancel(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
 	// cancelledJobContext starts one job, applies cancelJob to it, and returns
@@ -254,6 +257,7 @@ func TestJobContextCauseOnStopAndCancel(t *testing.T) {
 // it was: cancelling a running analysis is not a server stop, so the worker
 // still records the run's failure history.
 func TestAnalysisCancelledByUserStillRecordsFailure(t *testing.T) {
+	t.Parallel()
 	f := newShutdownFixture(t, "cancel")
 	ctx, pool, owner, source := f.ctx, f.pool, f.owner, f.source
 	started := make(chan struct{}, 1)

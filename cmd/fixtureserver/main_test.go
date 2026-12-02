@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
@@ -27,6 +28,13 @@ func TestSeedReadingPositionBook(t *testing.T) {
 		require.Len(t, detail.DocumentLinks, 1)
 		require.Equal(t, readingPositionDocument, detail.DocumentLinks[0].Digest)
 	})
+}
+
+func TestFixtureSecretPrefersTheEnvironmentAndOtherwisePassesValidation(t *testing.T) {
+	t.Setenv("MOUSEION_SECRET", "")
+	require.NoError(t, deploysecret.ValidateSecret(fixtureSecret()))
+	t.Setenv("MOUSEION_SECRET", "deployment-secret-0123456789abcdefgh")
+	assert.Equal(t, "deployment-secret-0123456789abcdefgh", fixtureSecret())
 }
 
 func TestSeedDueReviewsIfRequested(t *testing.T) {

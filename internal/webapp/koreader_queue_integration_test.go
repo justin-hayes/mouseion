@@ -15,6 +15,7 @@ import (
 // The plugin's offline queue sends in batches and resends a batch when it never
 // saw the answer; every Lookup must still be stored once.
 func TestKoreaderQueueResendsStoreEachLookupOnce(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "lookups_multibatch.json"))
 	require.NoError(t, err)
 	var fixture lookupContractCase

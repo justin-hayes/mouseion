@@ -16,6 +16,7 @@ import (
 )
 
 func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -126,6 +127,7 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 }
 
 func TestMyBooksBrowseUsesKeysetBatchesAcrossLargeCollection(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -155,6 +157,7 @@ func TestMyBooksBrowseUsesKeysetBatchesAcrossLargeCollection(t *testing.T) {
 }
 
 func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -296,6 +299,7 @@ func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
 }
 
 func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -380,6 +384,7 @@ func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 }
 
 func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

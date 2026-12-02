@@ -11,6 +11,7 @@ import (
 )
 
 func TestAnalysisExportWritesAGermanBooksSTTSTags(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := analyzeNativeTagBook(t, s, "export-native-stts", "stts")
 	exports := newAnalysisExportRequester(t, s)
@@ -59,6 +60,7 @@ func frenchExportBook(t *testing.T, s *lookupsSetup, suffix string) analyzedBook
 }
 
 func TestAnalysisExportOfAFrenchBookWritesNoNativeTag(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := frenchExportBook(t, s, "export-native-fr")
 	exports := newAnalysisExportRequester(t, s)

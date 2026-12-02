@@ -39,6 +39,7 @@ func (s *resolutionSetup) resolvedHighlights(t *testing.T, highlights ...string)
 }
 
 func TestAResolvedHighlightOpensItsFirstSentenceInSentenceStudyAndReturnsToBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.resolvedHighlights(t,
 		highlightJSON("long", "Berlin liegt weit entfernt. Das Haus", "", 1), // sentences 2 and 3
@@ -78,6 +79,7 @@ func TestAResolvedHighlightOpensItsFirstSentenceInSentenceStudyAndReturnsToBookD
 }
 
 func TestSentenceStudyEmphasisFallsBackToTheTargetForAMalformedRange(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.resolvedHighlights(t, highlightJSON("k", "Berlin liegt weit", "", 1))
 	href := studyHref(s.detail(t), "Berlin liegt weit")
@@ -99,6 +101,7 @@ func TestSentenceStudyEmphasisFallsBackToTheTargetForAMalformedRange(t *testing.
 }
 
 func TestAHighlightOffersNoStudyForAnUnchosenLanguage(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.resolvedHighlights(t, highlightJSON("k", "Berlin liegt", "", 1))
 	require.NotEmpty(t, studyHref(s.detail(t), "Berlin liegt"))
@@ -112,6 +115,7 @@ func TestAHighlightOffersNoStudyForAnUnchosenLanguage(t *testing.T) {
 }
 
 func TestAHighlightOffersNoStudyOnASpeakerLabelSentence(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.resolvedHighlights(t,
 		highlightJSON("label", "Brücke ging", "", 1),  // sentence 0, a speaker label

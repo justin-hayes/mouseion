@@ -39,6 +39,7 @@ func currentReadingBook(t *testing.T, pool *pgxpool.Pool, owner, bookID string) 
 }
 
 func TestMyBooksRemoveBookEndsMembershipAndRefusesTheCurrentBook(t *testing.T) {
+	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "remove-book", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")

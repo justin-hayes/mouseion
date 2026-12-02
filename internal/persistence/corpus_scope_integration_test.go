@@ -18,6 +18,7 @@ import (
 // Fluency worker draws its candidate contexts from this lookup, so it never
 // draws a new context from a Book outside the Corpus.
 func TestConcordanceSearchesTheCorpus(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "concordance-corpus", false)

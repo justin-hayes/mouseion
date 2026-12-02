@@ -67,9 +67,8 @@ func browseScaleViews(current, other, prefix string) []browseScaleView {
 // CTE at library scale. It inspects actual loop and row counts, never time, so
 // it is deterministic; the CTEs' own row estimates are what misled the
 // planner, so estimates alone cannot show the problem.
-//
-//nolint:tparallel // testutil.Postgres may call t.Setenv, which a parallel test cannot.
 func TestVocabularyBrowseViewsAvoidLibraryScaleRescans(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	for _, library := range browseScaleLibraries {

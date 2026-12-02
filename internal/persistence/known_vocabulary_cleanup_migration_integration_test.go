@@ -18,6 +18,7 @@ import (
 // leaving Reading-completion rows, active snapshots, queue history, and
 // processing history untouched.
 func TestKnownVocabularyCleanupDeletesOnlyImportsAndDiscardsPendingJobs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

@@ -19,6 +19,7 @@ func renderPositionSummary(t *testing.T, position *domain.ReadingPosition) strin
 }
 
 func TestReadingPositionSummaryQuotesTheAnchoredSentence(t *testing.T) {
+	t.Parallel()
 	position := &domain.ReadingPosition{
 		Fraction: 0.43, Source: domain.PositionSourceProgressSync, DeviceName: "Palma", RecordedAt: time.Date(2026, time.March, 2, 9, 0, 0, 0, time.UTC),
 		Chapter: &domain.ChapterAnchor{UnitID: "u", Title: "Zweites Kapitel", Ordinal: 2, UnitCount: 3},
@@ -57,6 +58,7 @@ func (sentenceBooks) GetBookDetailWithChapter(context.Context, string, string) (
 }
 
 func TestTheCurrentReadingHeroShowsTheChapterButNotTheSentence(t *testing.T) {
+	t.Parallel()
 	h := &Handler{services: Services{Store: StoreDependencies{MyBooks: sentenceBooks{}}, Clock: time.Now}}
 	book := readingBookView{BookID: "book-1"}
 

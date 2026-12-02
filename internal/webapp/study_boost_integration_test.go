@@ -34,6 +34,7 @@ func (s *studyHarness) bookPage(book domain.Book) string {
 // Boosting a Book takes no confirmation: the Book's words are recorded at once,
 // the page returns with how many, and its detail lists the Boost with progress.
 func TestBoostBookRecordsItsWordsAndListsThemOnBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
@@ -54,6 +55,7 @@ func TestBoostBookRecordsItsWordsAndListsThemOnBookDetail(t *testing.T) {
 }
 
 func TestBoostBookNeverListsADiscardedWord(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.take()
@@ -71,6 +73,7 @@ func TestBoostBookNeverListsADiscardedWord(t *testing.T) {
 }
 
 func TestBoostBookIsRefusedWhenNothingIsLeftAndRecordsNothing(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	_, status := s.boostBook(book)
@@ -84,6 +87,7 @@ func TestBoostBookIsRefusedWhenNothingIsLeftAndRecordsNothing(t *testing.T) {
 }
 
 func TestBoostBookIsRefusedWhenTheBookIsNotInReading(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, book.ID))
@@ -96,6 +100,7 @@ func TestBoostBookIsRefusedWhenTheBookIsNotInReading(t *testing.T) {
 }
 
 func TestBoostBookNeedsACSRFTokenAndAKnownBook(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	response := perform(t, s.h, http.MethodPost, "/books/"+book.ID+"/boost", url.Values{}, s.cookies)
@@ -108,6 +113,7 @@ func TestBoostBookNeedsACSRFTokenAndAKnownBook(t *testing.T) {
 // A Boost follows the language's idiom switch: with it on the Book's ready Idiom
 // is listed with its words; with it off the Boost lists words only.
 func TestBoostBookListsIdiomsOnlyWhileTheIdiomSwitchIsOn(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	var book domain.Book
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text, owner_id::text, title FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&book.ID, &book.OwnerID, &book.Title))
@@ -132,6 +138,7 @@ func TestBoostBookListsIdiomsOnlyWhileTheIdiomSwitchIsOn(t *testing.T) {
 // same message and refusal as Book detail; the hero then lists the Boost's
 // progress.
 func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("hero",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
@@ -162,36 +169,41 @@ func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
 // A Book in Reading offers Boost whatever its state, so the refusal for a Book
 // with no Book language or no current analysis is shown with its reason.
 func TestBoostBookShowsTheReasonForABookWithoutALanguage(t *testing.T) {
-	s := newStudyHarness(t)
-	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	_, err := s.store.Pool().Exec(s.ctx, `UPDATE books SET language_state='unknown', language_tag=NULL WHERE owner_id=$1 AND id=$2`, s.owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Contains(t, s.bookPage(book), "data-boost-book", "the action is offered for every Book in Reading")
-
-	location, status := s.boostBook(book)
-	assert.Equal(t, http.StatusSeeOther, status)
-	assert.Equal(t, "/books/"+book.ID+"?error=This+Book+has+no+language+yet.", location)
-	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "This Book has no language yet.")
-	assert.Empty(t, s.boosts(book))
+	t.Parallel()
+	assertBoostBookRefusedWithReason(t,
+		`UPDATE books SET language_state='unknown', language_tag=NULL WHERE owner_id=$1 AND id=$2`,
+		"This Book has no language yet.")
 }
 
 func TestBoostBookShowsTheReasonForABookWithoutACurrentAnalysis(t *testing.T) {
+	t.Parallel()
+	assertBoostBookRefusedWithReason(t,
+		`DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`,
+		"This Book has no completed analysis yet.")
+}
+
+// assertBoostBookRefusedWithReason seeds a Book in Reading, applies breakBook
+// (bound to the owner and Book IDs), and checks that Boost is still offered but
+// refused with reason and records nothing.
+func assertBoostBookRefusedWithReason(t *testing.T, breakBook, reason string) {
+	t.Helper()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	_, err := s.store.Pool().Exec(s.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, book.ID)
+	_, err := s.store.Pool().Exec(s.ctx, breakBook, s.owner.ID, book.ID)
 	require.NoError(t, err)
 	assert.Contains(t, s.bookPage(book), "data-boost-book", "the action is offered for every Book in Reading")
 
 	location, status := s.boostBook(book)
 	assert.Equal(t, http.StatusSeeOther, status)
-	assert.Equal(t, "/books/"+book.ID+"?error=This+Book+has+no+completed+analysis+yet.", location)
-	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "This Book has no completed analysis yet.")
+	assert.Equal(t, "/books/"+book.ID+"?error="+url.QueryEscape(reason), location)
+	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), reason)
 	assert.Empty(t, s.boosts(book))
 }
 
 // Boosting is allowed in a language that is not Acquiring; the message says the
 // Boost is waiting.
 func TestBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("waiting", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.nameGerman()
@@ -214,6 +226,7 @@ func (s *studyHarness) nameGerman() {
 // The Current reading hero's Boost returns to Reading with the same waiting
 // message.
 func TestReadingHeroBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("hero", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+book.ID+"/start", url.Values{}).Code)

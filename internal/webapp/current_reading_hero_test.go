@@ -42,6 +42,7 @@ func requireInOrder(t *testing.T, html string, parts ...string) {
 }
 
 func TestCurrentReadingHeroShowsEveryElementInOrder(t *testing.T) {
+	t.Parallel()
 	html := renderCurrentReadingSection(t, func() *readingBookView { item := heroTestBook(); return &item }(), "", "", "")
 
 	requireInOrder(t, html,
@@ -63,6 +64,7 @@ func TestCurrentReadingHeroShowsEveryElementInOrder(t *testing.T) {
 }
 
 func TestCurrentReadingHeroIsAbsentWithoutACurrentReading(t *testing.T) {
+	t.Parallel()
 	html := renderCurrentReadingSection(t, nil, "", "", "")
 	assert.NotContains(t, html, "current-hero")
 	assert.NotContains(t, html, "Open Book")
@@ -70,6 +72,7 @@ func TestCurrentReadingHeroIsAbsentWithoutACurrentReading(t *testing.T) {
 }
 
 func TestCurrentReadingHeroKeepsItsShapeWithoutACover(t *testing.T) {
+	t.Parallel()
 	item := heroTestBook()
 	item.Cover = domain.BookCover{State: domain.BookCoverUnavailable}
 	html := renderHero(t, item)
@@ -80,6 +83,7 @@ func TestCurrentReadingHeroKeepsItsShapeWithoutACover(t *testing.T) {
 }
 
 func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testing.T) {
+	t.Parallel()
 	ready := heroTestBook()
 	assert.NotContains(t, renderHero(t, ready), "data-needs-action")
 
@@ -123,6 +127,7 @@ func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testin
 }
 
 func TestCurrentReadingHeroNeverOffersAnActionTheServerRejects(t *testing.T) {
+	t.Parallel()
 	// The server refuses to retry the Current reading's analysis (ADR 0107), so
 	// the hero names the failure and where recovery works, with no form.
 	failed := testReadingBook("failed", "Failed", testFailed)
@@ -161,12 +166,14 @@ func TestCurrentReadingHeroNeverOffersAnActionTheServerRejects(t *testing.T) {
 }
 
 func TestCurrentReadingHeroLinksTheTitleToBookDetailEvenWithoutReadyAnalysis(t *testing.T) {
+	t.Parallel()
 	html := renderHero(t, testReadingBook("goal", "Not yet", testNoContent))
 	assert.Contains(t, html, `<h2 id="current-reading-title" class="current-hero__title"><a href="/books/goal">Not yet</a></h2>`)
 	assert.Contains(t, html, `>Open Book</a>`)
 }
 
 func TestCurrentReadingHeroShowsAClassicalWorkOnce(t *testing.T) {
+	t.Parallel()
 	item := heroTestBook()
 	item.Book.BookTitle = "Iliad (registered copy)"
 	item.Book.BookAuthor = "Homer"
@@ -181,6 +188,7 @@ func TestCurrentReadingHeroShowsAClassicalWorkOnce(t *testing.T) {
 }
 
 func TestCurrentReadingHeroStatusLineForClassicalPreparation(t *testing.T) {
+	t.Parallel()
 	prepared := func(status domain.ClassicalPreparationStatus) readingBookView {
 		book := classicalStatusBook(status)
 		item := testReadingBook("greek", "Anabasis", testNoContent)
@@ -198,6 +206,7 @@ func TestCurrentReadingHeroStatusLineForClassicalPreparation(t *testing.T) {
 }
 
 func TestCurrentReadingHeroShowsReadyCoverageAsFiguresAndABar(t *testing.T) {
+	t.Parallel()
 	html := renderHero(t, heroTestBook())
 	requireInOrder(t, html,
 		`<span class="current-hero__figure numeric" data-current-reading-mature>92.5%</span>`,
@@ -218,6 +227,7 @@ func TestCurrentReadingHeroShowsReadyCoverageAsFiguresAndABar(t *testing.T) {
 }
 
 func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		edit func(*readingBookView)
@@ -243,6 +253,7 @@ func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing
 }
 
 func TestCurrentReadingHeroOffersBoostAndListsActiveBoostProgress(t *testing.T) {
+	t.Parallel()
 	item := heroTestBook()
 	item.CanBoost = true
 	html := renderHero(t, item)
@@ -261,6 +272,7 @@ func TestCurrentReadingHeroOffersBoostAndListsActiveBoostProgress(t *testing.T) 
 }
 
 func TestCurrentReadingBoostIsOfferedOnlyWhereTheServerWouldAcceptIt(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		change func(*readingBookView)
@@ -284,6 +296,7 @@ func TestCurrentReadingBoostIsOfferedOnlyWhereTheServerWouldAcceptIt(t *testing.
 }
 
 func TestCurrentReadingHeroShowsNoPositionYetAndNoEntryForm(t *testing.T) {
+	t.Parallel()
 	item := heroTestBook()
 	html := renderHero(t, item)
 
@@ -303,6 +316,7 @@ func TestCurrentReadingHeroShowsNoPositionYetAndNoEntryForm(t *testing.T) {
 }
 
 func TestCurrentReadingHeroShowsTheFullPosition(t *testing.T) {
+	t.Parallel()
 	recordedAt := time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC)
 	item := heroTestBook()
 	item.Now = recordedAt.Add(2 * time.Hour)
@@ -324,6 +338,7 @@ func TestCurrentReadingHeroShowsTheFullPosition(t *testing.T) {
 }
 
 func TestCurrentReadingHeroShowsTheChapterOfADevicePositionOnlyWithAnAnchor(t *testing.T) {
+	t.Parallel()
 	recordedAt := time.Date(2026, time.March, 2, 9, 0, 0, 0, time.UTC)
 	item := heroTestBook()
 	item.Now = recordedAt.Add(2 * time.Hour)

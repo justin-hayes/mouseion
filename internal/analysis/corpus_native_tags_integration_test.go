@@ -21,6 +21,7 @@ import (
 // language-specific tag is stored beside each word and that the run records the
 // tagset the capability provider names, while adding no vocabulary.
 func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)

@@ -30,6 +30,7 @@ func (s *studyHarness) hausMaterialBook() string {
 // A boosted word is introduced in a sentence of its Boost's Book, whichever of
 // two Books the Corpus would otherwise favour (their sentences tie).
 func TestBoostedWordIsIntroducedInItsBoostsBook(t *testing.T) {
+	t.Parallel()
 	for _, boosted := range []string{"first", "second"} {
 		t.Run(boosted, func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -49,6 +50,7 @@ func TestBoostedWordIsIntroducedInItsBoostsBook(t *testing.T) {
 
 // An item on two Boosts is introduced in the most recently boosted Book.
 func TestWordOnTwoBoostsUsesTheMostRecentBoostsBook(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
 	second := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
@@ -65,6 +67,7 @@ func TestWordOnTwoBoostsUsesTheMostRecentBoostsBook(t *testing.T) {
 
 // Material prepared before a Boost is taken keeps its sentence.
 func TestBoostingDoesNotPrepareReadyMaterialAgain(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
 	second := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
@@ -85,6 +88,7 @@ func TestBoostingDoesNotPrepareReadyMaterialAgain(t *testing.T) {
 
 // A boosted Idiom is introduced in a sentence of its Boost's Book.
 func TestBoostedIdiomIsIntroducedInItsBoostsBook(t *testing.T) {
+	t.Parallel()
 	for _, boosted := range []string{"first", "second"} {
 		t.Run(boosted, func(t *testing.T) {
 			lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
@@ -110,6 +114,7 @@ func TestBoostedIdiomIsIntroducedInItsBoostsBook(t *testing.T) {
 
 // An Idiom on two Boosts is introduced in the most recently boosted Book.
 func TestIdiomOnTwoBoostsUsesTheMostRecentBoostsBook(t *testing.T) {
+	t.Parallel()
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
 	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
@@ -131,6 +136,7 @@ func TestIdiomOnTwoBoostsUsesTheMostRecentBoostsBook(t *testing.T) {
 
 // Idiom material prepared before a Boost is taken keeps its sentence.
 func TestBoostingDoesNotPrepareReadyIdiomMaterialAgain(t *testing.T) {
+	t.Parallel()
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
 	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})

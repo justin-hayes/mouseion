@@ -22,6 +22,7 @@ const (
 // migration recreates their post-000028 shape empty. The expected shape is
 // rebuilt by walking the migrations themselves rather than duplicating it here.
 func TestCustomDeckPreparationTablesDropReversesCleanly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 

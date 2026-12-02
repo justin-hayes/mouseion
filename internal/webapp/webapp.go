@@ -11,7 +11,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
@@ -263,7 +262,12 @@ type Services struct {
 	LemmaReview *lemmareview.Service
 	// Classical is the built-in, read-only Classical catalog from the release's
 	// embedded manifest. NewWithError loads the embedded one when nil.
-	Classical       *classical.Catalog
+	Classical *classical.Catalog
+	// Secret is the deployment's MOUSEION_SECRET. NewWithError rejects a
+	// missing or weak one. It is passed in rather than read from the
+	// environment so handlers built side by side (parallel tests) need no
+	// process-wide state.
+	Secret          string
 	SecureCookies   bool
 	SessionLifetime time.Duration
 	// InteractiveReadTimeout bounds Browse and Concordance reads; zero uses
@@ -298,7 +302,7 @@ type Handler struct {
 }
 
 func NewWithError(s Services) (*Handler, error) {
-	if err := deploysecret.ValidateSecret(os.Getenv("MOUSEION_SECRET")); err != nil {
+	if err := deploysecret.ValidateSecret(s.Secret); err != nil {
 		return nil, fmt.Errorf("webapp: validate MOUSEION_SECRET: %w", err)
 	}
 	if s.Clock == nil {

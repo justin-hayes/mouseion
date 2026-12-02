@@ -21,7 +21,7 @@ import (
 )
 
 func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "lemma-review-integration-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -184,6 +184,7 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 }
 
 func TestLemmaReviewCanSelectContextSpecificDrachenOccurrences(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

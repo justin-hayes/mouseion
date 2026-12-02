@@ -54,7 +54,7 @@ VALUES($1,$2,$3,$4,'speaker',0,$5),($1,$2,$3,$4,'stage_direction',$6,$7)`,
 // a direct request is refused by the same rule, and a standalone direction
 // sentence remains available.
 func TestPoetrySpeakerLabelRefusesStudyAndLabelsConcordance(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "poetry-structure-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

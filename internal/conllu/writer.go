@@ -85,6 +85,7 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 	}
 	graph := newEnhancedGraph(s)
 	textStart := sentenceTextStart(s)
+	entityTags := namedEntityTags(s.NamedEntities)
 	nextRange := 0
 	rangeEnd := int64(-1)
 	emitted := 0
@@ -102,7 +103,7 @@ func (w *Writer) Sentence(s domain.AnalysisExportSentence) error {
 			rangeEnd = multiwordToken.LastWord
 			w.line(w.rangeLine(text, textStart, multiwordToken))
 		}
-		w.line(strings.Join(w.tokenColumns(text, textStart, index, token, graph, int64(index) <= rangeEnd), "\t"))
+		w.line(strings.Join(w.tokenColumns(text, textStart, index, token, graph, int64(index) <= rangeEnd, entityTags[int64(index)]), "\t"))
 	}
 	for ; emitted < len(graph.nodes); emitted++ {
 		w.line(graph.nodeLine(emitted))
@@ -135,7 +136,7 @@ func (w *Writer) rangeLine(text []rune, textStart int64, multiwordToken domain.A
 	}, "\t")
 }
 
-func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token domain.AnalysisExportToken, graph *enhancedGraph, coveredByMultiword bool) []string {
+func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token domain.AnalysisExportToken, graph *enhancedGraph, coveredByMultiword bool, namedEntityTag string) []string {
 	// A root is its own head in the stored analysis and 0 in CoNLL-U.
 	head := token.Head + 1
 	if token.Head == int64(index) {
@@ -174,6 +175,11 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 	if token.Excluded {
 		misc = append(misc, "Excluded=Yes")
 	}
+	// NE is the MISC convention for a Named entity's type: B- on the first
+	// word of the span and I- on the rest.
+	if namedEntityTag != "" {
+		misc = append(misc, "NE="+namedEntityTag)
+	}
 	// XPOS is the Native tag of a run that names its tagset; a run without one
 	// never presents a bare tag.
 	xpos := "_"
@@ -184,6 +190,31 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), spaceFree(token.UPOS), xpos,
 		feats(token.Morphology), headColumn, deprel, graph.wordDeps(token, index), strings.Join(misc, "|"),
 	}
+}
+
+// namedEntityTags maps a sentence's word ordinals to their NE value: B-<type>
+// on the first word of a Named entity and I-<type> on the rest. The entities
+// arrive in first-word order; a span that overlaps an earlier one is left out
+// entirely, so no I- lacks its B-. An entity with an unusable type leaves no
+// tag.
+func namedEntityTags(entities []domain.AnalysisExportNamedEntity) map[int64]string {
+	tags := map[int64]string{}
+	lastEnd := int64(-1)
+	for _, entity := range entities {
+		entityType := spaceFree(string(entity.Type))
+		if entityType == "_" || entity.FirstWord > entity.LastWord || entity.FirstWord <= lastEnd {
+			continue
+		}
+		for index := entity.FirstWord; index <= entity.LastWord; index++ {
+			prefix := "I-"
+			if index == entity.FirstWord {
+				prefix = "B-"
+			}
+			tags[index] = prefix + entityType
+		}
+		lastEnd = entity.LastWord
+	}
+	return tags
 }
 
 // sentenceTextStart is the source offset of the first rune of the sentence

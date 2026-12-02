@@ -14,6 +14,7 @@ import (
 // TestADocumentDigestIsRecordedOnlyWithItsOrigin proves the set never takes a
 // digest whose origin is unnamed, on a new revision and on an existing one.
 func TestADocumentDigestIsRecordedOnlyWithItsOrigin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)

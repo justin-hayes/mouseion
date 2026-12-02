@@ -38,7 +38,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
+.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -178,18 +178,34 @@ calibre-plugin-check:
 	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
 
 # The KOReader plugin is plain Lua run by KOReader's LuaJIT, so it has its own
-# pinned luacheck and busted (luarocks, on any LuaJIT 2.1 and Lua 5.1 rocks).
-# They are not installed by make setup. CI builds the runtime with hererocks
-# 0.25.1 from Git refs (LuaJIT has no 2.1 release tags; LuaRocks 3.8.0 fails on
-# LuaJIT), at the LuaJIT v2.1 commit below:
-#   hererocks <dir> -j @$(KOREADER_PLUGIN_LUAJIT) -r @v3.12.2
-#   luarocks install busted 2.3.0-1 && luarocks install luacheck 1.2.0-1 && luarocks install dkjson 2.8-1
-# CI runs the same target when plugin files change.
+# pinned luacheck and busted (luarocks, on LuaJIT 2.1). koreader-plugin-setup
+# builds that runtime with hererocks 0.25.1 (run by uv) from Git refs, since
+# LuaJIT has no 2.1 release tags and LuaRocks 3.8.0 fails on LuaJIT. It goes in
+# a per-user cache keyed by the pins, so worktrees share one build (about 20s)
+# and a pin change builds a fresh one; it needs a C compiler and network access
+# on first use. koreader-plugin-check runs it first, so make lint needs no
+# separate install step. CI runs the same check when plugin files change.
 KOREADER_PLUGIN_LUAJIT := b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+KOREADER_PLUGIN_LUAROCKS := v3.12.2
+KOREADER_PLUGIN_HEREROCKS := 0.25.1
 KOREADER_PLUGIN_BUSTED := 2.3.0-1
 KOREADER_PLUGIN_LUACHECK := 1.2.0-1
+KOREADER_PLUGIN_DKJSON := 2.8-1
+KOREADER_PLUGIN_LUA_DIR ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/mouseion/koreader-lua-$(KOREADER_PLUGIN_LUAJIT)-$(KOREADER_PLUGIN_LUAROCKS)-$(KOREADER_PLUGIN_BUSTED)-$(KOREADER_PLUGIN_LUACHECK)-$(KOREADER_PLUGIN_DKJSON)
 
-koreader-plugin-check:
+koreader-plugin-setup:
+	@test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
+		set -e; \
+		rm -rf "$(KOREADER_PLUGIN_LUA_DIR)"; \
+		$(UV) tool run hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
+		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install busted $(KOREADER_PLUGIN_BUSTED); \
+		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install luacheck $(KOREADER_PLUGIN_LUACHECK); \
+		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install dkjson $(KOREADER_PLUGIN_DKJSON); \
+		touch "$(KOREADER_PLUGIN_LUA_DIR)/.complete"; \
+	}
+
+koreader-plugin-check: export PATH := $(KOREADER_PLUGIN_LUA_DIR)/bin:$(PATH)
+koreader-plugin-check: koreader-plugin-setup
 	@for tool in busted luacheck; do \
 		command -v $$tool >/dev/null || { echo "$$tool is required: see the koreader-plugin-check comment in the Makefile" >&2; exit 1; }; \
 	done

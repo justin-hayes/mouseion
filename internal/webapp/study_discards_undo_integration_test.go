@@ -21,6 +21,7 @@ func (s *studyHarness) undoDiscard(id string) string {
 }
 
 func TestStudyUndoOfADiscardPutsTheNewWordBackIntoItsBatch(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -64,6 +65,7 @@ func TestStudyUndoOfADiscardPutsTheNewWordBackIntoItsBatch(t *testing.T) {
 }
 
 func TestStudyUndoOfADiscardIsRefusedAfterAnotherStudyAction(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -83,6 +85,7 @@ func TestStudyUndoOfADiscardIsRefusedAfterAnotherStudyAction(t *testing.T) {
 }
 
 func TestStudyUndoOfADiscardIsTheLearnersOwn(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.post("/study/batches/take", url.Values{"language": {"de"}})

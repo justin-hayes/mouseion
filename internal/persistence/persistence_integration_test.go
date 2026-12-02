@@ -14,6 +14,7 @@ import (
 )
 
 func TestCreateFirstUserAndSessionIsAtomicAndOwnerReady(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	exists, err := store.HasUsers(ctx)
@@ -39,6 +40,7 @@ func integrationDatabase(t *testing.T, ctx context.Context) string {
 }
 
 func TestPostgresOwnershipAndSharedArtifactBoundaries(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url := integrationDatabase(t, ctx)
 	store := openIntegrationStore(t, ctx, url)

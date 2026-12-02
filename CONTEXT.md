@@ -662,7 +662,9 @@ _Avoid_: XPOS (fine in code), postag, fine tag.
 **Named entity**:
 A span of one or more words that the analysis identifies as naming a particular
 person, place, organisation or other thing, with that type. Words inside a
-person entity are not vocabulary evidence; words inside other entities are.
+person entity are not vocabulary evidence; words inside other entities are. The
+Book's CoNLL-U download marks the words of a span `NE=B-<type>` on its first
+word and `NE=I-<type>` on the rest; a run without entities marks none.
 _Avoid_: proper name, proper noun (a part of speech, not a span), NE.
 
 **Book**:

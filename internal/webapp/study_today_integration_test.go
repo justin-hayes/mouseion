@@ -48,6 +48,7 @@ func (s *studyHarness) introduceAllGotIt() {
 }
 
 func TestStudyRepeatBeforeTheBoundaryIsNotLostAndTheDayCountsReviewsAfterMidnight(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	// Day one: introduce both words and answer them Got it. Both are due when
@@ -102,6 +103,7 @@ func TestStudyRepeatBeforeTheBoundaryIsNotLostAndTheDayCountsReviewsAfterMidnigh
 }
 
 func TestStudyTodayStaysFinishedWhenMoreMaterialBecomesReady(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -139,6 +141,7 @@ func TestStudyTodayStaysFinishedWhenMoreMaterialBecomesReady(t *testing.T) {
 }
 
 func TestStudyAfterThreeMissedDaysEveryOverdueReviewIsDue(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -154,6 +157,7 @@ func TestStudyAfterThreeMissedDaysEveryOverdueReviewIsDue(t *testing.T) {
 }
 
 func TestStudyAcrossDaylightSavingChangesTheBoundaryStaysAtFiveBerlin(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name         string
 		answered     time.Time
@@ -192,6 +196,7 @@ func TestStudyAcrossDaylightSavingChangesTheBoundaryStaysAtFiveBerlin(t *testing
 }
 
 func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	other := s.seedBook("other", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
@@ -243,6 +248,7 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 // A review belongs to the Study day that contains its due time, so one due in
 // the evening is due from the start of that day.
 func TestStudyReviewDueInTheEveningIsDueFromTheStartOfThatStudyDay(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 25, 9, 0))

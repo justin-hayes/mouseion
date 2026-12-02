@@ -40,7 +40,6 @@ func honourRange(w http.ResponseWriter, r *http.Request, archive []byte) {
 // disagree with the served bytes.
 func newLatinFailureHarness(t *testing.T, behaviour *atomic.Pointer[latinServerBehaviour], requests *atomic.Int64, tamper func(*classical.SourcePin)) *classicalFailureHarness {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "classical-latin-failure-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -112,6 +111,7 @@ func newLatinFailureHarness(t *testing.T, behaviour *atomic.Pointer[latinServerB
 //	member SHA-256 mismatch source  PIN_MISMATCH
 //	network error           fetch   SOURCE_DOWNLOAD_FAILED (retryable)
 func TestClassicalLatinPreparationFailureMatrix(t *testing.T) {
+	t.Parallel()
 	keep := func(*classical.SourcePin) {}
 	cases := []struct {
 		name      string

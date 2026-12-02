@@ -45,6 +45,7 @@ func outerNestedAndDiscontinuous() []domain.SentenceStudyConstruction {
 }
 
 func TestSentenceStudyConstructionEntriesOrderAndNest(t *testing.T) {
+	t.Parallel()
 	entries := sentenceStudyConstructionEntries(constructionStudy(outerNestedAndDiscontinuous()...))
 	require.Len(t, entries, 3)
 
@@ -79,6 +80,7 @@ func TestSentenceStudyConstructionEntriesOrderAndNest(t *testing.T) {
 }
 
 func TestSentenceStudyConstructionEntriesNameSignalAndTarget(t *testing.T) {
+	t.Parallel()
 	entries := sentenceStudyConstructionEntries(constructionStudy(outerNestedAndDiscontinuous()...))
 	require.Len(t, entries, 3)
 
@@ -108,6 +110,7 @@ func TestSentenceStudyConstructionEntriesNameSignalAndTarget(t *testing.T) {
 }
 
 func TestSentenceStudyConstructionEntriesFailClosed(t *testing.T) {
+	t.Parallel()
 	t.Run("an unknown construction id is skipped", func(t *testing.T) {
 		entries := sentenceStudyConstructionEntries(constructionStudy(
 			domain.SentenceStudyConstruction{ConstructionID: "nonexistent", Anchor: 1, Extent: []int{1}},
@@ -150,6 +153,7 @@ func extractMarks(entry sentenceStudyConstructionEntry) string {
 }
 
 func TestSentenceStudyConstructionExtract(t *testing.T) {
+	t.Parallel()
 	entries := sentenceStudyConstructionEntries(constructionStudy(outerNestedAndDiscontinuous()...))
 	require.Len(t, entries, 3)
 
@@ -170,6 +174,7 @@ func TestSentenceStudyConstructionExtract(t *testing.T) {
 }
 
 func TestSentenceStudyConstructionWordsLine(t *testing.T) {
+	t.Parallel()
 	entries := sentenceStudyConstructionEntries(constructionStudy(outerNestedAndDiscontinuous()...))
 	require.Len(t, entries, 3)
 	assert.Equal(t, "Words: λέγει ὅτι ἄνδρας καλούς", entries[0].Words, "punctuation is not a word")
@@ -178,6 +183,7 @@ func TestSentenceStudyConstructionWordsLine(t *testing.T) {
 }
 
 func TestSentenceStudyConstructionExtractFallsBackToWordsWhenTheSourceCannotBeAligned(t *testing.T) {
+	t.Parallel()
 	study := constructionStudy(outerNestedAndDiscontinuous()...)
 	study.UnitText = "Ganz anderer gespeicherter Text."
 	entries := sentenceStudyConstructionEntries(study)
@@ -186,6 +192,7 @@ func TestSentenceStudyConstructionExtractFallsBackToWordsWhenTheSourceCannotBeAl
 }
 
 func TestSentenceStudyConstructionWordAnnotations(t *testing.T) {
+	t.Parallel()
 	annotations := sentenceStudyConstructionWords(constructionStudy(outerNestedAndDiscontinuous()...))
 	assert.Equal(t, "Constructions: 1 (Indirect statement), 2 (Genitive absolute). Signals: 1 (Indirect statement).", annotations[0])
 	assert.Equal(t, "Constructions: 1 (Indirect statement), 3 (Purpose clause). Signals: 3 (Purpose clause).", annotations[1])
@@ -195,6 +202,7 @@ func TestSentenceStudyConstructionWordAnnotations(t *testing.T) {
 }
 
 func TestSentenceStudyPageRendersConstructions(t *testing.T) {
+	t.Parallel()
 	body := renderSentenceStudy(t, constructionStudy(outerNestedAndDiscontinuous()...))
 
 	t.Run("the region has an h3 and an ordered list of entries", func(t *testing.T) {
@@ -246,6 +254,7 @@ func TestSentenceStudyPageRendersConstructions(t *testing.T) {
 }
 
 func TestSentenceStudyPageIsSilentWithoutConstructions(t *testing.T) {
+	t.Parallel()
 	for name, study := range map[string]domain.SentenceStudy{
 		"no occurrences": constructionStudy(),
 		"absent run": func() domain.SentenceStudy {
@@ -269,6 +278,7 @@ func TestSentenceStudyPageIsSilentWithoutConstructions(t *testing.T) {
 }
 
 func TestSentenceStudyConstructionExtractReadsAMultiwordTokenAsWritten(t *testing.T) {
+	t.Parallel()
 	study := zumSentence(domain.SentenceStudyMultiwordToken{FirstWord: 2, LastWord: 3, WrittenForm: "zum", StartOffset: 8, EndOffset: 11})
 	study.SyntaxState = "native_agdt"
 	study.Constructions = []domain.SentenceStudyConstruction{

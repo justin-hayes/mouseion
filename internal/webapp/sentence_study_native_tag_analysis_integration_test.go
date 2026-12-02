@@ -98,6 +98,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 // declares a tagset shows the tag and its name beside UPOS, and a corpus with
 // no scheme shows neither even though the capability provider reports one.
 func TestAnalyzedNativeTagShowsInSentenceStudy(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 
 	schemed := analyzeNativeTagBook(t, s, "native-stts", "stts")

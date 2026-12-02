@@ -24,7 +24,7 @@ import (
 // Lemma correction moves an occurrence to its effective identity and an
 // excluded occurrence stays in the analyzable-token total.
 func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "reading-coverage-projection-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	store := openWebappIntegrationStore(t, ctx)

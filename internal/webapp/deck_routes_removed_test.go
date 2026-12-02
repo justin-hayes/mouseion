@@ -12,6 +12,7 @@ import (
 // The Prepared deck is gone (ADR 0136): every deck page and action is an
 // unknown route, whether or not the learner is signed in.
 func TestDeckRoutesAreNotFound(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	form := url.Values{"csrf_token": {csrf}}
 	book := fixtures.BookID

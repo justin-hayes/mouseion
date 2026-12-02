@@ -41,10 +41,12 @@ func visit(digest string, page, start, duration int) string {
 func itoa(n int) string { return strconv.Itoa(n) }
 
 func TestKoreaderPageVisitContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
+	t.Parallel()
 	replayContractFixtures(t, "page_visits", (*lookupsSetup).visitsAsAlice)
 }
 
 func TestKoreaderBackfillFixtureReplayedTwiceCountsEachVisitOnce(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "koreader", "contract", "page_visits", "backfill.json"))
 	require.NoError(t, err)
 	var fixture lookupContractCase
@@ -66,6 +68,7 @@ func TestKoreaderBackfillFixtureReplayedTwiceCountsEachVisitOnce(t *testing.T) {
 }
 
 func TestKoreaderPageVisitsNeedADeviceCredential(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	body := visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30))
 
@@ -86,6 +89,7 @@ func TestKoreaderPageVisitsNeedADeviceCredential(t *testing.T) {
 }
 
 func TestKoreaderPageVisitsRefuseABatchWithABadVisitAndStoreNothing(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30), visit(lookupsDigest, 1, 1790000100, 0)))
@@ -99,6 +103,7 @@ func TestKoreaderPageVisitsRefuseABatchWithABadVisitAndStoreNothing(t *testing.T
 }
 
 func TestKoreaderPageVisitsAreIdempotent(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	batch := visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30), visit(lookupsDigest, 2, 1790000030, 30))
 
@@ -116,6 +121,7 @@ func TestKoreaderPageVisitsAreIdempotent(t *testing.T) {
 }
 
 func TestPageVisitsRegisterTheDocumentAsUnlinkedWithoutStoringItsTitle(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30)))
@@ -128,6 +134,7 @@ func TestPageVisitsRegisterTheDocumentAsUnlinkedWithoutStoringItsTitle(t *testin
 }
 
 func TestReadingTimeAppearsOnBookDetailThroughAnAutomaticLink(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	assert.NotContains(t, s.aliceDetail(t, ""), "Reading time", "a Book with none shows no section")
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 3600), visit(lookupsDigest, 2, 1790004000, 1500)))
@@ -143,6 +150,7 @@ func TestReadingTimeAppearsOnBookDetailThroughAnAutomaticLink(t *testing.T) {
 }
 
 func TestReadingTimeAppearsThroughAConfirmedLinkAndLeavesWithIt(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	s.pushUnlinked(t)
@@ -159,6 +167,7 @@ func TestReadingTimeAppearsThroughAConfirmedLinkAndLeavesWithIt(t *testing.T) {
 }
 
 func TestReadingTimeSumsABooksTwoLinkedDigests(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	other := "fedcba9876543210fedcba9876543210"
@@ -174,6 +183,7 @@ func TestReadingTimeSumsABooksTwoLinkedDigests(t *testing.T) {
 }
 
 func TestPageVisitsOfADismissedDocumentAreDroppedAndAccepted(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.pushUnlinked(t)
 	require.NoError(t, s.store.DismissUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, time.Now()))
@@ -188,6 +198,7 @@ func TestPageVisitsOfADismissedDocumentAreDroppedAndAccepted(t *testing.T) {
 }
 
 func TestPageVisitsAreTheOwnersOwn(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	batch := visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600))
@@ -203,6 +214,7 @@ func TestPageVisitsAreTheOwnersOwn(t *testing.T) {
 }
 
 func TestPageVisitsOfARevokedDeviceAreKept(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
@@ -217,6 +229,7 @@ func TestPageVisitsOfARevokedDeviceAreKept(t *testing.T) {
 }
 
 func TestPageVisitsLinkTheDocumentAutomatically(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
@@ -230,6 +243,7 @@ func TestPageVisitsLinkTheDocumentAutomatically(t *testing.T) {
 }
 
 func TestAStatisticsOnlyDocumentIsListedAsUnlinked(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30)))
 	require.Equal(t, http.StatusOK, status, body)
@@ -242,6 +256,7 @@ func TestAStatisticsOnlyDocumentIsListedAsUnlinked(t *testing.T) {
 }
 
 func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
@@ -252,6 +267,7 @@ func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
 }
 
 func TestReadingDaysAreListedAndPagedOnBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	visits := make([]string, 0, 12)
@@ -273,6 +289,7 @@ func TestReadingDaysAreListedAndPagedOnBookDetail(t *testing.T) {
 }
 
 func TestAStatisticsTitleFeedsTheBookSuggestionAndLinkingBringsItsReadingTime(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
 	batch := `{"documents":[{"digest":"` + lookupsDigest + `","title":"Alices Buch (German Edition)","authors":"A. Author","language":"de","pages":300}],"visits":[` +
@@ -300,6 +317,7 @@ func (s *lookupsSetup) storedVisits(t *testing.T) int {
 }
 
 func TestUnlinkingAConfirmedLinkKeepsItsVisitsUnderTheDigest(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	s.pushUnlinked(t)
@@ -320,6 +338,7 @@ func TestUnlinkingAConfirmedLinkKeepsItsVisitsUnderTheDigest(t *testing.T) {
 }
 
 func TestDismissingADigestKeepsTheVisitsStoredBeforeIt(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.pushUnlinked(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
@@ -331,6 +350,7 @@ func TestDismissingADigestKeepsTheVisitsStoredBeforeIt(t *testing.T) {
 }
 
 func TestReadingTimeSurvivesRemovingTheBookFromReading(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
@@ -345,6 +365,7 @@ func TestReadingTimeSurvivesRemovingTheBookFromReading(t *testing.T) {
 }
 
 func TestPageVisitsOfADismissedDocumentKeepNoNewStatisticsDocument(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.pushUnlinked(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 30)))
