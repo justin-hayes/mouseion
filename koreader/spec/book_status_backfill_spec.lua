@@ -173,6 +173,24 @@ describe("backfilling the Book statuses already on the device", function()
             assert.equals(2, #queued())
         end)
 
+        it("reports a digest listed twice once, with the first file's status", function()
+            history({ ["/books/faust-copy.epub"] = "faust_duplicate.lua" })
+
+            connect()
+
+            local events = plugin.queue:peek(10)
+            assert.equals(2, #events, "one per EPUB digest")
+            local faust = 0
+            for _, event in ipairs(events) do
+                if event.digest == FAUST then
+                    faust = faust + 1
+                    assert.same("complete", event.status, "the first file's status wins")
+                end
+            end
+            assert.equals(1, faust)
+            assert.equals(0, #stubs.warnings)
+        end)
+
         it("skips a book whose sidecar is missing and reports the rest", function()
             history({ ["/books/missing.epub"] = "missing.lua" })
 

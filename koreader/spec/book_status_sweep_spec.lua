@@ -31,8 +31,10 @@ describe("finding Book statuses set from the file browser", function()
         remember(files, sidecars)
     end
 
-    --- A plugin in the file browser: no document is open unless given one.
-    local function install(ui)
+    --- A plugin in the file browser: no document is open unless given one. The
+    --- first-run backfill is done unless first_run is set, since the sweep only
+    --- runs after it.
+    local function install(ui, first_run)
         stubs = Support.install()
         local Mouseion = require("main")
         plugin = setmetatable(
@@ -40,8 +42,27 @@ describe("finding Book statuses set from the file browser", function()
             { __index = Mouseion })
         plugin:init()
         plugin.settings:save("http://mouseion", "palma-a1b2", "password")
+        if not first_run then
+            plugin.settings:saveNumber(plugin:bookStatusBackfillKey(), 1)
+        end
         clock = 1790000000
         plugin.now = function() return clock end
+    end
+
+    --- Runs the backfill's zero-delay ticks until none is left.
+    local function drainBackfill()
+        local ran = true
+        while ran do
+            ran = false
+            for i, entry in ipairs(stubs.scheduled) do
+                if entry.seconds == 0 then
+                    table.remove(stubs.scheduled, i)
+                    entry.fn()
+                    ran = true
+                    break
+                end
+            end
+        end
     end
 
     --- Holds the given status states as the last ones queued for their digests.
@@ -71,6 +92,28 @@ describe("finding Book statuses set from the file browser", function()
     before_each(function()
         history()
         install()
+    end)
+
+    describe("before the first run", function()
+        for _, trigger in ipairs({ "onResume", "onNetworkConnected" }) do
+            it("sends the history's statuses as a backfill on " .. trigger, function()
+                -- The reading history has not been sent yet, so a sweep would
+                -- report its statuses as live changes; the trigger runs the
+                -- first-run backfill instead.
+                install(nil, true)
+
+                plugin[trigger](plugin)
+                drainBackfill()
+
+                local queued = plugin.queue:peek(10)
+                assert.equals(2, #queued, "the two EPUBs in the history, not the PDF")
+                for _, event in ipairs(queued) do
+                    assert.is_true(event.backfill)
+                end
+                assert.equals(1, plugin.settings:readNumber(plugin:bookStatusBackfillKey()))
+                assert.equals(0, #stubs.warnings)
+            end)
+        end
     end)
 
     describe("the sweep", function()

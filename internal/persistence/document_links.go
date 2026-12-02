@@ -123,12 +123,13 @@ func lockDocumentAndBook(ctx context.Context, q *sqlcgen.Queries, owner, digest,
 // linkDocument links the owner's Document digest to the Book and records the
 // digest's stored push, if any, as the Book's report at the push's own time,
 // each Reading day of its stored Page visits as a statistics report, and the
-// digest's stored Book status reports as they would have applied live: a live
-// Finished report records a completion, a live Reading or On hold report takes
-// one back, and a backfill Finished report finishes the Book under the backfill
-// rule. A digest that is already linked keeps its link and gets no report.
-// Callers run it in a transaction; every way of linking (automatic, manual) uses
-// it.
+// digest's stored Book status reports that were never applied as they would
+// have applied live: a live Finished report records a completion, a live
+// Reading or On hold report takes one back within the withdrawal window, and a
+// backfill Finished report finishes the Book under the backfill rule. A report
+// already applied is never replayed. A digest that is already linked keeps its
+// link and gets no report. Callers run it in a transaction holding the
+// learner-state lock, and every way of linking (automatic, manual) uses it.
 func linkDocument(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string, how domain.LinkHow) error {
 	linked, err := q.InsertDocumentLink(ctx, sqlcgen.InsertDocumentLinkParams{Owner: owner, Document: digest, Book: bookID, How: string(how)})
 	if err != nil || linked == 0 {

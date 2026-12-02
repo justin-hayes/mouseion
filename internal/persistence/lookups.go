@@ -113,6 +113,12 @@ func registerPluginDocuments(ctx context.Context, q *sqlcgen.Queries, owner, dev
 // in the caller's transaction, the anchoring of the Book each one is linked to
 // and the placement of its Read spans.
 func (s *PostgresStore) registerAndAnchorPluginDocuments(ctx context.Context, tx pgx.Tx, owner, deviceID string, documents []domain.PluginDocument) error {
+	// Registering may link a digest, and linking applies its stored Book
+	// statuses to learner state. Take the same first lock Finish takes, before
+	// any Document row.
+	if err := lockLemmaReviewLearnerState(ctx, tx, owner); err != nil {
+		return err
+	}
 	if err := registerPluginDocuments(ctx, sqlcgen.New(tx), owner, deviceID, documents); err != nil {
 		return err
 	}

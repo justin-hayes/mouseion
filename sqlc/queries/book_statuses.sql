@@ -38,6 +38,24 @@ SELECT COALESCE((
      LIMIT 1
 ), false)::boolean;
 
+-- name: DeviceReportedBookReadingAfter :one
+-- Whether the Device reported the digest as Reading or On hold after this
+-- Finished report was observed and within one day of its status date: the
+-- learner had already taken Finished back, so the late Finished report records
+-- nothing. The day bound keeps a later reread from suppressing an earlier
+-- completion. Comparing observed times rather than arrival order makes the
+-- result independent of the order reports reach the server.
+SELECT EXISTS (
+    SELECT 1
+      FROM book_status_reports r
+     WHERE r.owner_id = sqlc.arg('owner')::uuid
+       AND r.device_id = sqlc.arg('device')::uuid
+       AND r.document_digest = sqlc.arg('document')
+       AND r.status IN ('reading', 'abandoned')
+       AND r.observed_at > sqlc.arg('observed_at')::timestamptz
+       AND abs(r.status_date - sqlc.arg('status_date')::date) <= 1
+)::boolean;
+
 -- name: BookHasCompletionOnOrAfterDate :one
 -- Whether the Book has a Reading completion on or after a status date, the
 -- condition a backfill Finished report defers to. completed_at is a timestamptz
@@ -53,8 +71,9 @@ SELECT EXISTS (
 )::boolean;
 
 -- name: ListUnappliedBackfillBookStatusReportsForDigest :many
--- The stored backfill Finished reports for one owner's digest that no Reading
--- completion names yet, for applying when the digest links. Ordering is the
+-- The stored backfill Finished reports for one owner's digest that the server
+-- has not applied yet, for applying when the digest links. A report applied at
+-- receipt is already marked, so it is never applied twice. Ordering is the
 -- order they are applied: oldest status date first, then the time the plugin
 -- saw the change, then the report ID. Oldest first lets a later backfill record
 -- a reread while an earlier completion blocks only a report of its own date or
@@ -70,22 +89,32 @@ SELECT r.id::text AS id,
    AND r.document_digest = sqlc.arg('document')
    AND r.backfill
    AND r.status = 'complete'
-   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
+   AND r.applied_at IS NULL
  ORDER BY r.status_date, r.observed_at, r.id;
 
 -- name: ListDigestLiveBookStatusReports :many
--- The owner's stored live Book status reports of the digest, oldest first, for
--- the reports a new Document link applies to its Book. Time order is the
--- observed time the plugin reported, then the time the server received the
--- report, then the stored row: the order the statuses changed, not the order
--- they arrived. Backfill reports are applied separately, oldest status date
--- first.
-SELECT device_id::text AS device_id, status, status_date, observed_at
+-- The owner's stored live Book status reports of the digest that the server has
+-- not applied yet, oldest first, for the reports a new Document link applies to
+-- its Book. A report applied while its digest was linked is marked, so
+-- relinking never replays it. Time order is the observed time the plugin
+-- reported, then the time the server received the report, then the stored row:
+-- the order the statuses changed, not the order they arrived. Backfill reports
+-- are applied separately, oldest status date first.
+SELECT id::text AS id, device_id::text AS device_id, status, status_date, observed_at
   FROM book_status_reports
  WHERE owner_id = sqlc.arg('owner')::uuid
    AND document_digest = sqlc.arg('document')
    AND NOT backfill
+   AND applied_at IS NULL
  ORDER BY observed_at, received_at, id;
+
+-- name: MarkBookStatusReportApplied :exec
+-- Records that the server applied the report to the Book its digest was linked
+-- to, so a later link applies it no more. A report is applied at most once.
+UPDATE book_status_reports
+   SET applied_at = now()
+ WHERE id = sqlc.arg('report')::uuid
+   AND applied_at IS NULL;
 
 -- name: GetBookInReadingForDocument :one
 -- The Book the owner's linked Document digest belongs to, with the Book's
@@ -100,15 +129,20 @@ SELECT b.id::text AS book_id, COALESCE(b.language_tag, '')::text AS language
    AND l.document_digest = sqlc.arg('document');
 
 -- name: GetLatestDeviceCompletion :one
--- The most recent completion the Device recorded for the owner's Book, ordered
--- as Reading history reads the latest completion. A later Reading or On hold
--- report withdraws it.
-SELECT h.completion_id::text
+-- The most recent completion the Device recorded for the owner's Book, among
+-- those whose Finished report was observed before this Reading or On hold
+-- report: a report takes back only a completion it was observed after, so
+-- arrival order does not matter. The producing report's status date comes with
+-- it, so the caller can leave a reread alone. Ordering is the order Reading
+-- history reads the latest completion.
+SELECT h.completion_id::text AS completion_id, r.status_date
   FROM reading_history h
+  JOIN book_status_reports r ON r.id = h.status_report_id
  WHERE h.owner_id = sqlc.arg('owner')::uuid
    AND h.book_id = sqlc.arg('book')::uuid
    AND h.device_id = sqlc.arg('device')::uuid
    AND h.completion_source = 'device'
+   AND r.observed_at < sqlc.arg('observed_at')::timestamptz
  ORDER BY h.completed_at DESC, h.completion_id DESC
  LIMIT 1;
 

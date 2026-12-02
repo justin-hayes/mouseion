@@ -118,10 +118,12 @@ func TestKoreaderBookStatusesStoreTheReportAsSent(t *testing.T) {
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(),
 		`SELECT status, status_date, observed_at, backfill FROM book_status_reports WHERE owner_id = $1`,
 		s.owner).Scan(&status, &statusDate, &observedAt, &backfill))
-	assert.Equal(t, "complete", status)
-	assert.Equal(t, "2026-09-20", statusDate.Format(time.DateOnly))
-	assert.True(t, observedAt.Equal(time.Unix(1790000000, 0)))
-	assert.False(t, backfill)
+	t.Run("stores the report as sent", func(t *testing.T) {
+		require.Equal(t, "complete", status)
+		require.Equal(t, "2026-09-20", statusDate.Format(time.DateOnly))
+		require.True(t, observedAt.Equal(time.Unix(1790000000, 0)))
+		require.False(t, backfill)
+	})
 }
 
 func TestKoreaderBookStatusesOfARevokedDeviceAreKept(t *testing.T) {
@@ -171,8 +173,10 @@ func TestKoreaderBookStatusesRegisterTheirDocumentsAsUnlinked(t *testing.T) {
 		}
 	}
 	require.NotEqual(t, -1, index, "the batch's document is not registered")
-	assert.Equal(t, "Faust", documents[index].Title)
-	assert.Equal(t, "Johann Wolfgang von Goethe", documents[index].Authors)
-	assert.Equal(t, "Palma", documents[index].DeviceName)
-	assert.False(t, documents[index].HasPosition)
+	t.Run("keeps the batch's document details and Device", func(t *testing.T) {
+		require.Equal(t, "Faust", documents[index].Title)
+		require.Equal(t, "Johann Wolfgang von Goethe", documents[index].Authors)
+		require.Equal(t, "Palma", documents[index].DeviceName)
+		require.False(t, documents[index].HasPosition)
+	})
 }

@@ -197,6 +197,13 @@ type Querier interface {
 	// even with a new observed time or an edited sidecar date, is not a second
 	// completion.
 	DeviceReportedBookCompleteBefore(ctx context.Context, arg DeviceReportedBookCompleteBeforeParams) (bool, error)
+	// Whether the Device reported the digest as Reading or On hold after this
+	// Finished report was observed and within one day of its status date: the
+	// learner had already taken Finished back, so the late Finished report records
+	// nothing. The day bound keeps a later reread from suppressing an earlier
+	// completion. Comparing observed times rather than arrival order makes the
+	// result independent of the order reports reach the server.
+	DeviceReportedBookReadingAfter(ctx context.Context, arg DeviceReportedBookReadingAfterParams) (bool, error)
 	// The owner's Devices that sent Page visits in the window but no Read span in
 	// it: a plugin older than the one that records spans, so the Devices page asks
 	// for an update (ADR 0152). Measured by when the server received each send, so
@@ -338,10 +345,13 @@ type Querier interface {
 	// registered has no push and matches no row.
 	GetKosyncDocument(ctx context.Context, arg GetKosyncDocumentParams) (GetKosyncDocumentRow, error)
 	GetLatestAnalysisFailureCode(ctx context.Context, arg GetLatestAnalysisFailureCodeParams) (string, error)
-	// The most recent completion the Device recorded for the owner's Book, ordered
-	// as Reading history reads the latest completion. A later Reading or On hold
-	// report withdraws it.
-	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (string, error)
+	// The most recent completion the Device recorded for the owner's Book, among
+	// those whose Finished report was observed before this Reading or On hold
+	// report: a report takes back only a completion it was observed after, so
+	// arrival order does not matter. The producing report's status date comes with
+	// it, so the caller can leave a reread alone. Ordering is the order Reading
+	// history reads the latest completion.
+	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
 	// The Book's Reading position: its latest report by recorded time, the later
 	// insertion winning a tie.
 	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
@@ -717,12 +727,13 @@ type Querier interface {
 	// The owner's stored Page visits of the digest that started on the Reading day
 	// (the day as BookReadingDaySummary names it), with the Device that sent each.
 	ListDigestDayPageVisits(ctx context.Context, arg ListDigestDayPageVisitsParams) ([]ListDigestDayPageVisitsRow, error)
-	// The owner's stored live Book status reports of the digest, oldest first, for
-	// the reports a new Document link applies to its Book. Time order is the
-	// observed time the plugin reported, then the time the server received the
-	// report, then the stored row: the order the statuses changed, not the order
-	// they arrived. Backfill reports are applied separately, oldest status date
-	// first.
+	// The owner's stored live Book status reports of the digest that the server has
+	// not applied yet, oldest first, for the reports a new Document link applies to
+	// its Book. A report applied while its digest was linked is marked, so
+	// relinking never replays it. Time order is the observed time the plugin
+	// reported, then the time the server received the report, then the stored row:
+	// the order the statuses changed, not the order they arrived. Backfill reports
+	// are applied separately, oldest status date first.
 	ListDigestLiveBookStatusReports(ctx context.Context, arg ListDigestLiveBookStatusReportsParams) ([]ListDigestLiveBookStatusReportsRow, error)
 	// All the owner's stored Page visits of the digest, with the Device that sent
 	// each, for the statistics reports a new Document link starts with.
@@ -929,8 +940,9 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
-	// The stored backfill Finished reports for one owner's digest that no Reading
-	// completion names yet, for applying when the digest links. Ordering is the
+	// The stored backfill Finished reports for one owner's digest that the server
+	// has not applied yet, for applying when the digest links. A report applied at
+	// receipt is already marked, so it is never applied twice. Ordering is the
 	// order they are applied: oldest status date first, then the time the plugin
 	// saw the change, then the report ID. Oldest first lets a later backfill record
 	// a reread while an earlier completion blocks only a report of its own date or
@@ -1010,6 +1022,9 @@ type Querier interface {
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
 	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
+	// Records that the server applied the report to the Book its digest was linked
+	// to, so a later link applies it no more. A report is applied at most once.
+	MarkBookStatusReportApplied(ctx context.Context, report string) error
 	// A source-evidence word the dictionary has no entry for, with the pin of the
 	// dictionary that was asked (ADR 0138 §2).
 	MarkStudyMaterialNoDictionaryEntry(ctx context.Context, arg MarkStudyMaterialNoDictionaryEntryParams) (int64, error)

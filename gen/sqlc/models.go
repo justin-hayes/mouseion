@@ -183,6 +183,7 @@ type BookStatusReport struct {
 	ObservedAt     time.Time
 	Backfill       bool
 	ReceivedAt     time.Time
+	AppliedAt      pgtype.Timestamptz
 }
 
 type BookVisibility struct {
