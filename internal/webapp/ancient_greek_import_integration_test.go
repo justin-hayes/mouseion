@@ -7,10 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -31,7 +29,6 @@ func TestAncientGreekImportPreparesBook(t *testing.T) {
 	learner := createAccount(t, ctx, store, "greek-import-learner", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())
 	require.NoError(t, err)
-	require.NoError(t, store.SetBookDisposition(ctx, learner.ID, registration.BookID, domain.BookDispositionToRead))
 
 	definition, sourcePath := fixtureImport(t)
 	report, err := importGreekSource(ctx, greekImportRequest{
@@ -88,26 +85,11 @@ func TestAncientGreekImportPreparesBook(t *testing.T) {
 	assert.NotContains(t, identities, "PROPN")
 
 	// Reading shows the Book as prepared with a coverage figure.
-	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
+	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	library := perform(t, h, "GET", "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code, "library body=%s", library.Body.String())
 	assert.NotContains(t, library.Body.String(), notPreparedYetNote)
 	assert.Contains(t, library.Body.String(), "0.0% of running words Mature")
-
-	// To Read changes the disposition and never submits EPUB analysis.
-	detail, err := store.GetBookDetail(ctx, learner.ID, registration.BookID)
-	require.NoError(t, err)
-	moved := perform(t, h, "POST", "/library/books/"+registration.BookID+"/to-read", url.Values{
-		"csrf_token":        {csrf},
-		"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, moved.Code)
-	after, err := store.GetBookDetail(ctx, learner.ID, registration.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, after.Disposition)
-	var jobs int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, learner.ID).Scan(&jobs))
-	assert.Zero(t, jobs, "To Read on a prepared imported Book submits no analysis job")
 
 	// Re-import with the same pin and version changes nothing.
 	again, err := importGreekSource(ctx, greekImportRequest{

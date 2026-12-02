@@ -47,7 +47,6 @@ func structureUpdateCandidate() domain.SourceStructureUpdateCandidate {
 func TestReadingChooserOffersAConfirmedSourceStructureUpdate(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	sourceID := fixtureSourceID(t, store, "fixture-route-match")
@@ -70,7 +69,6 @@ func TestReadingChooserOffersAConfirmedSourceStructureUpdate(t *testing.T) {
 	assert.Contains(t, body, `name="expected_convention_set" value="epub-structure/1"`)
 	assert.Contains(t, body, `name="expected_result_identity" value="sha256:checked"`)
 	assert.Contains(t, body, "Confirm source structure update")
-	assert.Contains(t, body, "Read next", "the offer does not change readiness")
 }
 
 func TestCurrentReadingCanAdoptSourceStructureWithoutLosingEvidence(t *testing.T) {
@@ -89,8 +87,7 @@ func TestCurrentReadingCanAdoptSourceStructureWithoutLosingEvidence(t *testing.T
 
 func TestSourceStructureUpdateConfirmationSubmitsTheCheckedOffer(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	updates := &fakeSourceStructures{}
@@ -128,8 +125,7 @@ func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h, cookies, csrf, store := readingFixtureSession(t)
-			endGermanFixtureReading(t, store)
+			h, cookies, csrf, _ := readingFixtureSession(t)
 			handler, ok := h.(*Handler)
 			require.True(t, ok)
 			handler.services.SourceStructures = &fakeSourceStructures{submitErr: tt.err}
@@ -148,8 +144,7 @@ func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
 //nolint:dupl // mirrors the Analysis update refusal contract with its own route and copy
 func TestSourceStructureUpdateConfirmationWithoutASeamSubmitsNothing(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 
 	t.Run("no structure seam", func(t *testing.T) {
 		response := readingTestRequest(t, h, "/reading/books/fixture-route-match/source-structure-update", url.Values{"csrf_token": {csrf}}, cookies)
@@ -198,16 +193,15 @@ func TestSourceStructureUpdateDecisionsText(t *testing.T) {
 func TestMyBookSourceStructureUpdateNeedsAToReadCheckedOffer(t *testing.T) {
 	t.Parallel()
 	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{}))
-	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{Disposition: domain.BookDispositionInbox, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{}}}))
-	book := domain.MyBook{Disposition: domain.BookDispositionToRead, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{SnapshotID: "snapshot"}}}
+	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{ReadingBucket: domain.ReadingBucketRead, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{}}}))
+	book := domain.MyBook{ReadingBucket: domain.ReadingBucketToRead, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{SnapshotID: "snapshot"}}}
 	require.NotNil(t, myBookSourceStructureUpdate(book))
 	assert.Equal(t, "snapshot", myBookSourceStructureUpdate(book).SnapshotID)
 }
 
 func TestSourceStructureUpdateCandidateLookupFailureOffersNothing(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, _, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	handler.services.SourceStructures = &fakeSourceStructures{offersErr: errors.New("check store unavailable")}
@@ -215,5 +209,4 @@ func TestSourceStructureUpdateCandidateLookupFailureOffersNothing(t *testing.T) 
 
 	body := readingGet(t, h, "/de/reading", cookies)
 	assert.NotContains(t, body, "A source structure update is available.")
-	assert.Contains(t, body, "Read next")
 }

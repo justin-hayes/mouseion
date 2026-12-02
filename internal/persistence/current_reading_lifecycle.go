@@ -4,23 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
-
-func currentReadingFromValues(ownerID, language, bookID string, createdAt, updatedAt time.Time) domain.CurrentReading {
-	return domain.CurrentReading{OwnerID: ownerID, Language: language, BookID: bookID, CreatedAt: createdAt, UpdatedAt: updatedAt}
-}
-
-func currentReadingFromRow(row sqlcgen.GetCurrentReadingRow) domain.CurrentReading {
-	return currentReadingFromValues(row.GOwnerID, row.Language, row.GBookID, row.CreatedAt, row.UpdatedAt)
-}
 
 type currentReadingVocabularyIdentity struct {
 	lemma         string
@@ -149,172 +139,33 @@ func importedReadingCompletion(owner, language, book string, completedAt time.Ti
 	}
 }
 
-// GetCurrentReading returns the owner's current reading in one study language.
-// No row is the ordinary absent current-reading state.
+// GetCurrentReading returns the owner's current reading in one study language,
+// derived from the reading state projection. No row is the ordinary absent
+// current-reading state. Reading since is the projection's earliest qualifying
+// Reading day, carried in CreatedAt for the surfaces that still read it.
 func (s *PostgresStore) GetCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if language == "" {
 		return domain.CurrentReading{}, nil
 	}
-	row, err := s.queries().GetCurrentReading(ctx, sqlcgen.GetCurrentReadingParams{Owner: owner, Language: language})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.CurrentReading{}, nil
-	}
+	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {
 		return domain.CurrentReading{}, err
 	}
-	return currentReadingFromRow(row), nil
-}
-
-// StartResult is domain.StartResult.
-type StartResult = domain.StartResult
-
-// StartCurrentReading is Read next: the Book becomes the owner's current reading
-// in language, replacing any other current reading there.
-func (s *PostgresStore) StartCurrentReading(ctx context.Context, owner, language, bookID string) (domain.CurrentReading, error) {
-	start, err := s.StartCurrentReadingResult(ctx, owner, language, bookID)
-	return start.Reading, err
-}
-
-// StartCurrentReadingResult is StartCurrentReading that also reports whether
-// the Book was already the current reading, so nothing was written. It needs no
-// confirmation: it is refused only when the Book is not To Read, not analysed,
-// or has no Book language for the study language (ADR 0136 §4).
-func (s *PostgresStore) StartCurrentReadingResult(ctx context.Context, owner, language, bookID string) (start StartResult, err error) {
-	language = canonicalization.NormalizeLanguage(language)
-	if err := validateCurrentReadingStart(owner, language, bookID); err != nil {
-		return StartResult{}, err
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return StartResult{}, err
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
-	if err := lockLemmaReviewLearnerState(ctx, tx, owner); err != nil {
-		return StartResult{}, err
-	}
-	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
-		return StartResult{}, err
-	}
-	facts, current, err := loadStartFacts(ctx, q, owner, language, bookID)
-	if err != nil {
-		return StartResult{}, err
-	}
-	decision := domain.DecideStart(facts)
-	if err := domain.StartDecisionError(decision); err != nil {
-		return StartResult{}, err
-	}
-	if decision.Outcome == domain.StartReplayed {
-		reading, readErr := readCurrentReadingLocked(ctx, q, owner, language)
-		if readErr != nil {
-			return StartResult{}, readErr
+	for _, current := range projection.Current {
+		if current.Language != language {
+			continue
 		}
-		if err := tx.Commit(ctx); err != nil {
-			return StartResult{}, err
-		}
-		return StartResult{Reading: reading, Replayed: true}, nil
-	}
-	reading, err := applyReadNext(ctx, q, owner, language, bookID, current)
-	if err != nil {
-		return StartResult{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return StartResult{}, err
-	}
-	return StartResult{Reading: reading}, nil
-}
-
-// applyReadNext writes the Book as the language's current reading: a change
-// when another Book is current, an insert otherwise.
-func applyReadNext(ctx context.Context, q *sqlcgen.Queries, owner, language, bookID string, current *sqlcgen.GetCurrentReadingForUpdateRow) (domain.CurrentReading, error) {
-	if current == nil {
-		row, err := q.InsertCurrentReading(ctx, sqlcgen.InsertCurrentReadingParams{Owner: owner, Language: language, Book: bookID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.CurrentReading{}, ErrCurrentReadingExists
-		}
+		since, err := time.Parse(time.DateOnly, current.ReadingSince)
 		if err != nil {
-			return domain.CurrentReading{}, err
+			since = time.Time{}
 		}
-		return currentReadingFromValues(row.OwnerID, row.Language, row.BookID, row.CreatedAt, row.UpdatedAt), nil
+		return domain.CurrentReading{
+			OwnerID: owner, Language: language, BookID: current.BookID,
+			CreatedAt: since, UpdatedAt: since,
+		}, nil
 	}
-	row, err := q.ChangeCurrentReadingBook(ctx, sqlcgen.ChangeCurrentReadingBookParams{Owner: owner, Language: language, Book: bookID})
-	if err != nil {
-		return domain.CurrentReading{}, err
-	}
-	return currentReadingFromValues(row.OwnerID, row.Language, row.BookID, row.CreatedAt, row.UpdatedAt), nil
-}
-
-// validateCurrentReadingStart rejects a Start whose reading identity is
-// incomplete and treats a Book identity Postgres cannot read as a uuid as the
-// same not-found a well-formed unknown Book gets.
-func validateCurrentReadingStart(owner, language, bookID string) error {
-	if err := (domain.CurrentReading{OwnerID: owner, Language: language, BookID: bookID}).Validate(); err != nil {
-		return err
-	}
-	if !validUUID(owner) || !validUUID(bookID) {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// readCurrentReadingLocked reads the owner's current reading in language inside
-// a transaction whose learner-state lock is already held.
-func readCurrentReadingLocked(ctx context.Context, q *sqlcgen.Queries, owner, language string) (domain.CurrentReading, error) {
-	row, err := q.GetCurrentReading(ctx, sqlcgen.GetCurrentReadingParams{Owner: owner, Language: language})
-	if err != nil {
-		return domain.CurrentReading{}, err
-	}
-	return currentReadingFromRow(row), nil
-}
-
-// CurrentReadingIneligibleError is domain.CurrentReadingIneligibleError.
-type CurrentReadingIneligibleError = domain.CurrentReadingIneligibleError
-
-// loadStartFacts reads the facts domain.DecideStart decides over. The caller
-// holds the learner-state and Book locks, so the facts cannot change before the
-// transition commits. current is nil when no reading is current in language.
-func loadStartFacts(ctx context.Context, q *sqlcgen.Queries, owner, language, bookID string) (domain.StartFacts, *sqlcgen.GetCurrentReadingForUpdateRow, error) {
-	facts := domain.StartFacts{Language: language}
-	var current *sqlcgen.GetCurrentReadingForUpdateRow
-	row, err := q.GetCurrentReadingForUpdate(ctx, sqlcgen.GetCurrentReadingForUpdateParams{Owner: owner, Language: language})
-	switch {
-	case err == nil:
-		current = &row
-		facts.CurrentIsBook = strings.EqualFold(row.GBookID, bookID)
-	case !errors.Is(err, pgx.ErrNoRows):
-		return facts, nil, err
-	}
-	if err := loadStartEvidence(ctx, q, owner, bookID, &facts); err != nil {
-		return facts, nil, err
-	}
-	_, err = q.GetCurrentReadingCandidateIdentity(ctx, sqlcgen.GetCurrentReadingCandidateIdentityParams{Owner: owner, Book: bookID})
-	switch {
-	case err == nil:
-		facts.IdentityPublished = true
-	case !errors.Is(err, pgx.ErrNoRows):
-		return facts, nil, err
-	}
-	return facts, current, nil
-}
-
-// loadStartEvidence fills the classifier's inputs from the Book's evidence row.
-func loadStartEvidence(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, facts *domain.StartFacts) error {
-	evidence, err := q.GetCurrentReadingEvidence(ctx, sqlcgen.GetCurrentReadingEvidenceParams{Owner: owner, Book: bookID})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	// A Book without an evidence row has no acquired content, no analysis, and
-	// no disposition, so the zero row reads as exactly that.
-	// Eligibility does not read a failure code: the classifier treats every
-	// failed run the same way, and the query selects no display-only column.
-	facts.Signals = analysisSignalsFromView(evidence.SourceID, evidence.SourceMediaType, evidence.SourceContentRevisionID, evidence.SourceContentSnapshotID, evidence.AnalysisStatus, evidence.AnalysisState, evidence.AnalysisRunID, "")
-	facts.Disposition = domain.BookDisposition(evidence.Disposition)
-	facts.BookLanguage = ""
-	if evidence.BookLanguageState == domain.LanguageChosen {
-		facts.BookLanguage = evidence.BookLanguageTag
-	}
-	return nil
+	return domain.CurrentReading{}, nil
 }
 
 // lockBookForUpdate locks the owner's Book row for update and reports a missing

@@ -77,14 +77,6 @@ func (h *postgresHarness) PositionAnchorCount(owner, bookID string) (int, error)
 	return count, err
 }
 
-func (h *postgresHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
-	return h.store.TransitionBookDisposition(h.ctx, owner, bookID, expectedRevision, disposition)
-}
-
-func (h *postgresHarness) SetBookDisposition(owner, bookID string, disposition domain.BookDisposition) error {
-	return h.store.SetBookDisposition(h.ctx, owner, bookID, disposition)
-}
-
 func (h *postgresHarness) RemoveBookFromMyBooks(owner, bookID string) error {
 	return h.store.RemoveBookFromMyBooks(h.ctx, owner, bookID)
 }
@@ -212,7 +204,6 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	if seed.MetadataOnly {
 		book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
 		require.NoError(t, err)
-		h.seedDisposition(t, owner, book.ID, !seed.Inbox)
 		if seed.SourceIdentifier != "" {
 			require.NoError(t, h.store.AddBookAlias(h.ctx, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, seed.SourceIdentifier))
 		}
@@ -248,7 +239,6 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		h.leaveUnitsOutOfStudy(t, owner, source.ID, seed.Text.Units)
 	}
 	if seed.Unanalysed {
-		h.seedDisposition(t, owner, book.ID, !seed.Inbox)
 		return book.ID
 	}
 	runID, corpusID := h.completeAnalysis(t, owner, book.ID, source.ID, identifier, language, seed.Imported)
@@ -259,7 +249,6 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	if len(seed.Occurrences) > 0 {
 		h.seedLemmaOccurrences(t, owner, book.ID, source.ID, runID, corpusID, language, seed.Occurrences)
 	}
-	h.seedDisposition(t, owner, book.ID, !seed.Inbox)
 	var imported []domain.SnapshotIdentity
 	for _, identity := range seed.Vocabulary {
 		if seed.Imported {
@@ -303,20 +292,6 @@ func (h *postgresHarness) leaveUnitsOutOfStudy(t *testing.T, owner, sourceID str
 	_, err = tx.Exec(h.ctx, `ALTER TABLE source_material_units ENABLE TRIGGER source_material_units_immutable`)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(h.ctx))
-}
-
-// seedDisposition sets the Book's disposition. A Book that is not To Read is the
-// legacy shape, which no store operation creates, so the seed writes it
-// directly.
-func (h *postgresHarness) seedDisposition(t *testing.T, owner, bookID string, toRead bool) {
-	t.Helper()
-	if toRead {
-		require.NoError(t, h.store.SetBookDisposition(h.ctx, owner, bookID, domain.BookDispositionToRead))
-		return
-	}
-	// The store refuses the retired Inbox state, so only a direct write can
-	// seed the legacy row.
-	h.exec(t, `UPDATE book_dispositions SET disposition = 'inbox' WHERE owner_id = $1 AND book_id = $2`, owner, bookID)
 }
 
 // completeAnalysis runs the Book's analysis to completion as analysis does,
@@ -394,23 +369,6 @@ func (h *postgresHarness) seedLemmaOccurrences(t *testing.T, owner, bookID, sour
 
 func (h *postgresHarness) GetCurrentReading(owner, language string) (domain.CurrentReading, error) {
 	return h.store.GetCurrentReading(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) SeedCurrentReading(t *testing.T, owner, language, bookID string) {
-	t.Helper()
-	h.exec(t, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3)`, owner, language, bookID)
-}
-
-func (h *postgresHarness) StartCurrentReading(owner, language, bookID string) (domain.CurrentReading, error) {
-	return h.store.StartCurrentReading(h.ctx, owner, language, bookID)
-}
-
-func (h *postgresHarness) EndCurrentReading(owner, language string) error {
-	return h.store.EndCurrentReading(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) FinishCurrentReading(owner, language string) (domain.CurrentReadingFinishResult, error) {
-	return h.store.FinishCurrentReading(h.ctx, owner, language)
 }
 
 func (h *postgresHarness) ListLemmaReviewOccurrences(owner, bookID, surface string) ([]domain.LemmaReviewOccurrence, error) {

@@ -70,12 +70,10 @@ never matched.
 - A push from a plugin older than 0.2.0 may carry `as_read`; the server ignores
   it, so such a push places the Book as above. Test connection tells the
   learner a newer plugin is available.
-- A Book in Reading **keeps its place**, whatever its disposition, including
-  being the Current reading: only its metadata and file change.
-- **A language change on the Current reading is refused.** A push whose
-  language differs from the Book's while that Book is the Current reading is
-  refused as `language_changed_current` and changes nothing: no metadata, file
-  or cover. A Book that is not the Current reading takes the new language.
+- A Book in Reading **keeps its place**, whatever its bucket, including being
+  the Current reading: only its metadata and file change. A language
+  correction gives the Book its new language, and the old language promotes
+  another qualifying Started Book when it has one.
 
 ## Results and refusals
 
@@ -96,8 +94,8 @@ prepared; a repeat push of an already-prepared Book starts no job.
 
 A push answers `422` with `{"reason"}` when it is refused; `reason` is
 `language_missing`, `language_multiple`, `language_english`,
-`language_not_ready`, `language_unknown`, `language_changed_current`,
-`file_too_large`, `not_epub` or `ambiguous_book`. A refused push creates and
+`language_not_ready`, `language_unknown`, `file_too_large`, `not_epub` or
+`ambiguous_book`. A refused push creates and
 changes nothing: no Book, file, metadata or cover. When the EPUB is over the
 limit (512 MiB) the server discards the rest of the upload, up to a fixed
 bound, before answering, so the plugin reads the reason.
@@ -133,9 +131,11 @@ pushed cover it shows its Title plate, and a later sync's cover does not appear.
 ## Preparation and Retry
 
 A push is accepted once the file is kept and the Book exists. EPUB preparation
-then runs in the background from the Library file; its failures are Book
-preparation failures in Reading, and **Retry** works from the kept file. A
-missing file on the volume is recorded as `library_file_missing`.
+then runs in the background from the Library file and prepares the Book whatever
+its bucket, so restoring a Read or Previously read Book gives it its text too.
+Its failures are Book preparation failures in Reading, and **Retry** works from
+the kept file. A missing file on the volume is recorded as
+`library_file_missing`.
 
 ## In Mouseion
 
@@ -150,8 +150,9 @@ missing file on the volume is recorded as `library_file_missing`.
   (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
   catalog with a Device's username and password and syncing it (Sync catalog,
   a sync folder, "max files" raised or Force sync once). The feed is one list, newest
-  join first, of the To Read, Currently reading and Read Books that have a
-  current Library file, and serves that file unchanged.
+  join first, of every Book in Reading with a current Library file, each labelled
+  **Currently reading**, **Started**, **On hold**, **To Read** or **Read** from
+  the worked-out reading state, and serves that file unchanged.
 - The **Book detail** page shows "Pushed from <Calibre library>, <date>" for a
   pushed Book.
 

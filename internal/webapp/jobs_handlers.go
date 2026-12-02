@@ -240,7 +240,7 @@ func bookPreparationFailureReason(job domain.BookPreparationJob) string {
 	default:
 		return ""
 	}
-	classification := domain.ClassifyBookEvidence(signals, "", "")
+	classification := domain.ClassifyBookEvidence(signals, false, "")
 	if view, ok := classicalPreparationForClassification(classification); ok {
 		return view.Label
 	}

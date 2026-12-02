@@ -99,7 +99,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	chooser := perform(t, h.handler, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, chooser.Code, chooser.Body.String())
 	assert.Equal(t, 1, strings.Count(chooser.Body.String(), `id="book-row-`+book+`"`))
-	assert.Contains(t, chooser.Body.String(), `action="/reading/books/`+book+`/start"`)
+	assert.NotContains(t, chooser.Body.String(), "/start", "Read next is retired from every row")
 	assert.NotContains(t, chooser.Body.String(), "Book 1 of")
 
 	// Concordance shows one group, one count and a Citation on every occurrence.
@@ -140,7 +140,6 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	chooserPage := perform(t, h.handler, http.MethodGet, "/grc/reading?disposition=to_read", nil, legacyCookies)
 	require.Equal(t, http.StatusOK, chooserPage.Code, chooserPage.Body.String())
 	for _, id := range legacyBooks {
-		assert.Contains(t, chooserPage.Body.String(), `action="/reading/books/`+id+`/start"`, "a legacy Book stays readable from the chooser")
 		analysisPage := perform(t, h.handler, http.MethodGet, "/books/"+id+"/analyses/"+legacyRuns[id], nil, legacyCookies)
 		assert.Equal(t, http.StatusSeeOther, analysisPage.Code, "a legacy Book's analysis stays reachable")
 		assert.Equal(t, readingBookURL("grc", id), analysisPage.Header().Get("Location"))
@@ -174,7 +173,6 @@ func (h *classicalLoopHarness) seedLegacyAnalysis(t *testing.T, owner, bookID st
 	require.NoError(t, err)
 	_, err = h.pool.Exec(h.ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) VALUES($1,$2,$3,$4)`, owner, bookID, source.ID, handle.RunID)
 	require.NoError(t, err)
-	require.NoError(t, h.store.SetBookDisposition(h.ctx, owner, bookID, domain.BookDispositionToRead))
 	testutil.SeedCorpusWords(t, h.ctx, h.pool, owner, corpusID, classical.Language, testutil.CorpusWord{Lemma: "λόγοσ", UPOS: "NOUN", Occurrences: 1})
 	// The chooser withholds coverage until the Book's count projection is
 	// ready. The submitted analysis job would build it only whenever the

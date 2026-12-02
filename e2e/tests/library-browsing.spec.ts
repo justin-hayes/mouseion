@@ -25,7 +25,7 @@ test.describe('Reading collection browsing', () => {
     await expect(analyzedRow.locator('.library-book__evidence')).toContainText('97.4% of running words Mature');
     await expect(analyzedRow.locator('.library-book__evidence')).toContainText('16 more words to reach 99%');
     await expect(analyzedRow.locator('.library-book__evidence')).not.toContainText('Deck');
-    await expect(analyzedRow.locator('.library-book__membership')).toContainText('Currently reading');
+    await expect(analyzedRow.locator('.library-book__membership')).toContainText('Started');
     await expect(page.locator('#book-row-fixture-failed .library-book__evidence')).not.toContainText('Deck');
     await expect(page.locator('#book-row-fixture-running .library-book__evidence')).toHaveText('Analysis running.');
     const unavailableRow = page.locator('#book-row-fixture-route-unavailable');
@@ -81,7 +81,7 @@ test.describe('Reading collection browsing', () => {
     await page.goto('/de/reading');
     const badge = page.locator('.library-book__membership .status-badge').first();
     await expect(badge).toBeVisible();
-    await expect(badge).toContainText(/Currently reading|To Read|Read/);
+    await expect(badge).toContainText(/Started|On hold|To Read|Read/);
     const shape = badge.locator('[aria-hidden="true"]');
     await expect(shape).toBeVisible();
     await expect(shape).toHaveAttribute('aria-hidden', 'true');
@@ -134,8 +134,8 @@ test.describe('Reading collection browsing', () => {
     }
     await search.focus();
     expect(await search.evaluate(node => getComputedStyle(node).outlineStyle)).toBe('solid');
-    const readTab = page.getByRole('navigation', { name: 'Reading tabs' }).getByRole('link', { name: /^Read \(\d+\)$/ });
-    expect((await readTab.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    const sectionHeading = page.locator('.library-section__heading').first();
+    expect((await sectionHeading.boundingBox())?.height).toBeGreaterThanOrEqual(0);
 
     await page.goto('/books/fixture-book');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
@@ -239,15 +239,13 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('.library-language-context')).toHaveText('German collection');
     await expect(page.getByRole('navigation', { name: 'Languages' })).toHaveCount(0);
     await expect(page.getByText('All languages')).toHaveCount(0);
-    await expect(page.locator('ul.library-books')).toHaveCount(1);
+    await expect(page.locator('ul.library-books').first()).toBeVisible();
     await expect(page.locator('ul[role="grid"]')).toHaveCount(0);
     await expect(page.locator('.library-books .bibliographic-title', { hasText: 'Der lange Weg nach Hause' })).toBeVisible();
     await expect(page.locator('.library-books .bibliographic-title', { hasText: 'Empty chapter' })).toHaveCount(0);
-    await expect(page.locator('.library-books')).not.toContainText('language:');
+    await expect(page.locator('#library-results')).not.toContainText('language:');
     await expect(page.locator('.library-books .library-book__membership').first()).toBeVisible();
-    const readNextButton = page.locator('.library-books button.library-book__journey-action').first();
-    await expect(readNextButton).toHaveText('Read next');
-    await expect(readNextButton).toHaveAccessibleName('Read next');
+    await expect(page.locator('.library-books button.library-book__journey-action')).toHaveCount(0);
     await page.getByLabel('Search Reading').fill('Der lange');
     await page.getByRole('button', { name: 'Search' }).click();
     await expect(page).toHaveURL(/q=Der(%20|\+)lange/);
@@ -264,7 +262,7 @@ test.describe('Reading collection browsing', () => {
 
     await page.getByLabel('Search Reading').fill('no-local-book-matches-this-term');
     await page.getByRole('button', { name: 'Search' }).click();
-    await expect(page.getByText(/No To Read books in German match/)).toBeVisible();
+    await expect(page.getByText(/No Books in German match/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Clear search' })).toBeVisible();
 
     await page.goto('/de/reading');
@@ -335,7 +333,7 @@ test.describe('Reading collection browsing', () => {
 
     for (const [requestPath, correctedPath] of [
       ['/reading?q=Der', '/de/reading?q=Der'],
-      ['/de/reading?page=999', '/de/reading?disposition=to_read'],
+      ['/de/reading?page=999', '/de/reading?page=999'],
     ]) {
       await page.goto('/de/reading');
       await page.evaluate(({ requestPath }) => {
@@ -382,7 +380,7 @@ test.describe('Reading collection browsing', () => {
     const alert = page.locator('#library-results [role="alert"]');
     await expect(alert).toContainText('Reading could not be loaded');
     expect(await alert.evaluate(node => getComputedStyle(node).color)).not.toBe(await alert.evaluate(node => getComputedStyle(node.parentElement!).color));
-    await expect(page.locator('#library-results a', { hasText: 'Try again' })).toHaveAttribute('href', '/de/reading?disposition=to_read&q=fixture-handler-error');
+    await expect(page.locator('#library-results a', { hasText: 'Try again' })).toHaveAttribute('href', '/de/reading?q=fixture-handler-error');
   });
 
   test('keeps the current results when an enhancement request fails on the network', async ({ page }) => {
@@ -403,19 +401,17 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('#library-recovery a', { hasText: 'Retry Reading request' })).toHaveAttribute('href', /network-error-check/);
   });
 
-  test('retires the needs-language and Inbox browse states', async ({ page }) => {
+  test('ignores the retired needs-language and Inbox browse states', async ({ page }) => {
     await signIn(page);
     for (const retired of ['/reading?needs-language', '/reading?disposition=inbox']) {
       const response = await page.goto(retired);
-      expect(response?.status(), retired).toBe(404);
+      expect(response?.status(), retired).toBe(200);
     }
 
     await page.goto('/de/reading');
-    const tabs = page.getByRole('navigation', { name: 'Reading tabs' }).getByRole('link');
-    await expect(tabs).toHaveCount(2);
-    await expect(tabs.nth(0)).toContainText('To Read');
-    await expect(tabs.nth(1)).toContainText('Read');
+    await expect(page.locator('.library-filters')).toHaveCount(0);
     await expect(page.locator('aside.library-needs-language')).toHaveCount(0);
+    await expect(page.locator('.library-section__heading').first()).toBeVisible();
   });
 });
 

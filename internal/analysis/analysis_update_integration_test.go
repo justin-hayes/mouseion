@@ -139,8 +139,7 @@ func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Cont
 	source, err := putAnalysisSource(ctx, h.store, h.owner, "update-"+slug, book.Title, "Tag Guten Wort Ende", "sha256:update-"+slug)
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner, book.ID, source.ID))
-	require.NoError(t, h.store.SetBookDisposition(ctx, h.owner, book.ID, domain.BookDispositionToRead))
-	handle, err := h.service.SubmitToReadBookAnalysis(ctx, h.owner, book.ID, source.ID)
+	handle, err := h.service.SubmitReadingBookAnalysis(ctx, h.owner, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner, handle.ID)
 	require.NoError(t, err)
@@ -190,7 +189,7 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 	noop, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, original.RunID, currentKey)
 	require.NoError(t, err)
 	assert.Equal(t, original.RunID, noop.RunID, "submitting under the current identity returns the existing run")
-	again, err := h.service.SubmitToReadBookAnalysis(ctx, h.owner, book.ID, source.ID)
+	again, err := h.service.SubmitReadingBookAnalysis(ctx, h.owner, book.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, original.RunID, again.RunID)
 	assert.Equal(t, 1, h.runCount(t, ctx, source.ID))
@@ -391,8 +390,7 @@ func TestAnalysisUpdateCandidatesDeriveTheSnapshotSelection(t *testing.T) {
 	source, err := putAnalysisSourceWithUnits(ctx, h.store, h.owner, "gutenberg-selection", book.Title, fullText, "sha256:gutenberg-selection", units)
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner, book.ID, source.ID))
-	require.NoError(t, h.store.SetBookDisposition(ctx, h.owner, book.ID, domain.BookDispositionToRead))
-	handle, err := h.service.SubmitToReadBookAnalysis(ctx, h.owner, book.ID, source.ID)
+	handle, err := h.service.SubmitReadingBookAnalysis(ctx, h.owner, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner, handle.ID)
 	require.NoError(t, err)
@@ -417,7 +415,7 @@ func (h analysisUpdateHarness) runConfigIdentity(t *testing.T, ctx context.Conte
 	return identity
 }
 
-func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
+func TestAnalysisUpdateIsOfferedToEveryBookInReading(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
@@ -427,21 +425,21 @@ func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
 	h.pipeline.set("2", "2")
 	target := domain.AnalysisUpdateTarget{AnalyzerName: snapshotAnalyzerName, AnalyzerVersion: snapshotAnalyzerVersion, NormalizationProfile: "casefold", NormalizationVersion: "2"}.Key()
 
-	_, err := h.store.StartCurrentReading(ctx, h.owner, "de", current.ID)
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{currentSource.ID, inboxSource.ID})
 	require.NoError(t, err)
-	_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, current.ID, currentSource.ID, currentRun.RunID, target)
-	require.ErrorIs(t, err, ErrCurrentBook)
-	require.NoError(t, h.store.MarkBookPreviouslyRead(ctx, h.owner, inbox.ID))
+	assert.Len(t, offers, 2, "offers are raw identity differences; the classification decides eligibility")
+
+	handle, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, current.ID, currentSource.ID, currentRun.RunID, target)
+	require.NoError(t, err, "the Current reading may update its analysis")
+	assert.NotEqual(t, currentRun.RunID, handle.RunID)
+	assert.Equal(t, 2, h.runCount(t, ctx, currentSource.ID))
+	require.NoError(t, h.store.RemoveBookFromMyBooks(ctx, h.owner, inbox.ID))
 	_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, inbox.ID, inboxSource.ID, inboxRun.RunID, target)
 	require.ErrorIs(t, err, ErrNotFound)
 	_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, current.ID, inboxSource.ID, inboxRun.RunID, target)
 	require.Error(t, err, "a source of another Book is refused")
-	assert.Equal(t, 1, h.runCount(t, ctx, currentSource.ID))
+	assert.Equal(t, 2, h.runCount(t, ctx, currentSource.ID))
 	assert.Equal(t, 1, h.runCount(t, ctx, inboxSource.ID))
-
-	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{currentSource.ID, inboxSource.ID})
-	require.NoError(t, err)
-	assert.Len(t, offers, 2, "offers are raw identity differences; the classification decides eligibility")
 }
 
 // TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections

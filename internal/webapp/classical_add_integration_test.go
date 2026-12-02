@@ -145,7 +145,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	assert.Equal(t, "Hellenica", first.Book.Title)
 	assert.Equal(t, "Xenophon", first.Book.Author)
 	assert.Equal(t, classical.Language, first.Book.LanguageTag)
-	assert.Equal(t, domain.BookDispositionToRead, first.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, first.WorkflowBucket())
 	require.NotNil(t, first.ReadingUnit, "the Book is linked permanently to its Reading unit")
 
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM analysis_jobs WHERE owner_id = $1`, learner.ID), "Add never uses the shared analysis path")
@@ -192,14 +192,14 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	// added work's row.
 	workInMyBooks := perform(t, h, "GET", addedBooksLink, nil, cookies)
 	require.Equal(t, http.StatusSeeOther, workInMyBooks.Code)
-	assert.Contains(t, workInMyBooks.Header().Get("Location"), "/reading?")
+	assert.Contains(t, workInMyBooks.Header().Get("Location"), "/grc/reading")
 	assert.Contains(t, workInMyBooks.Header().Get("Location"), "#"+myBookRowID(ids[0]))
 
 	// Following "In Reading" makes Ancient Greek active and lands on the row.
 	inMyBooks := perform(t, h, "GET", "/catalogs/classical/books/"+ids[0]+"/in-my-books", nil, cookies)
 	require.Equal(t, http.StatusSeeOther, inMyBooks.Code)
 	location := inMyBooks.Header().Get("Location")
-	assert.Contains(t, location, "/reading?")
+	assert.Contains(t, location, "/grc/reading")
 	assert.Contains(t, location, "#"+myBookRowID(ids[0]))
 	// The redirect alone changes nothing; the prefixed page records the language.
 	landing, _, _ := strings.Cut(location, "#")
@@ -290,7 +290,7 @@ func TestClassicalCatalogAddNamesAncientGreekForOneBook(t *testing.T) {
 	t.Run("following the link opens the added Book in Ancient Greek", func(t *testing.T) {
 		follow := perform(t, h, "GET", classicalBookInMyBooksURL(ids[0]), nil, cookies)
 		require.Equal(t, http.StatusSeeOther, follow.Code)
-		require.Contains(t, follow.Header().Get("Location"), "/reading?")
+		require.Contains(t, follow.Header().Get("Location"), "/grc/reading")
 		require.Contains(t, follow.Header().Get("Location"), "#"+myBookRowID(ids[0]))
 		landing, _, _ := strings.Cut(follow.Header().Get("Location"), "#")
 		require.Equal(t, http.StatusOK, perform(t, h, "GET", landing, nil, cookies).Code)
@@ -376,7 +376,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	read := perform(t, h, "POST", "/catalogs/classical/units/"+first.Key+"/previously-read", form, cookies)
 	require.Equal(t, http.StatusSeeOther, read.Code)
 	require.Len(t, ownerBooks(t, pool, learner.ID), 1)
-	require.Zero(t, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "I've read this prepares the Book")
 
 	page = perform(t, h, "GET", workURL, nil, cookies)
 	require.Contains(t, page.Body.String(), "In Reading")
@@ -389,7 +389,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	added := perform(t, h, "POST", "/catalogs/classical/units/"+second.Key+"/add", form, cookies)
 	require.Equal(t, http.StatusSeeOther, added.Code)
 	require.Len(t, ownerBooks(t, pool, learner.ID), 2)
-	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	require.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "each Book has its own preparation")
 	bookID := booksByUnitKey(t, ctx, store, learner.ID, second.Key)
 	feedback := perform(t, h, "GET", added.Header().Get("Location"), nil, cookies)
 	require.Contains(t, feedback.Body.String(), `href="/catalogs/classical/books/`+bookID+`/in-my-books">Open Ancient Greek in Reading</a>`)

@@ -50,9 +50,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 	require.Contains(t, byPosition, 2)
 
 	// Book 1 is the current reading and To Read; Book 2 is Read.
-	require.NoError(t, store.SetBookDisposition(ctx, learner.ID, byPosition[1].Book.ID, domain.BookDispositionToRead))
-	_, err := pool.Exec(ctx, `INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, learner.ID, byPosition[1].Book.ID, classical.Language)
-	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, store, learner.ID, byPosition[1].Book.ID)
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byPosition[2].Book.ID))
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
 
@@ -69,9 +67,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		require.Contains(t, toReadBody, "Book 1 of 24")
 		require.Contains(t, toReadBody, "By Homer")
 		require.Contains(t, toReadBody, "Classical catalog")
-		require.NotContains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove", "the current Reading's Book cannot be removed")
-		require.Contains(t, toReadBody, "Your current reading cannot be removed.")
-		require.NotContains(t, toReadBody, "Iliad, Book 2", "the To Read tab keeps only its own Books")
+		require.Contains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove")
 		require.Contains(t, readBody, `id="book-row-`+byPosition[2].Book.ID+`"`)
 		require.Contains(t, readBody, "Iliad, Book 2")
 		require.Contains(t, readBody, "/library/books/"+byPosition[2].Book.ID+"/remove")
@@ -83,15 +79,15 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 			}
 		}
 	})
-	t.Run("tabs count Books", func(t *testing.T) {
+	t.Run("sections count Books", func(t *testing.T) {
 		for _, want := range []string{"To Read (1)", "Read (1)"} {
-			require.Contains(t, toReadBody, want, "tab count missing %q", want)
+			require.Contains(t, toReadBody, want, "section count missing %q", want)
 		}
 		require.NotContains(t, toReadBody, "All (")
 	})
-	t.Run("the retired Inbox filter is unsupported", func(t *testing.T) {
+	t.Run("the retired Inbox filter is ignored", func(t *testing.T) {
 		inbox := perform(t, h, http.MethodGet, "/reading?disposition=inbox", nil, cookies)
-		require.Equal(t, http.StatusNotFound, inbox.Code)
+		require.Equal(t, http.StatusOK, inbox.Code)
 	})
 }
 
@@ -139,7 +135,6 @@ func addOrRegisterUnits(t *testing.T, ctx context.Context, store *persistence.Po
 		require.NoError(t, err)
 		_, err = store.Pool().Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now()) ON CONFLICT DO NOTHING`, owner, registration.BookID)
 		require.NoError(t, err)
-		require.NoError(t, store.SetBookDisposition(ctx, owner, registration.BookID, domain.BookDispositionToRead))
 		byKey[key] = registration.BookID
 	}
 	return byKey
@@ -152,9 +147,6 @@ func TestChooserRendersTheSelectedToReadBookInline(t *testing.T) {
 	books := addClassicalUnitsByKey(t, ctx, store, learner.ID, "homer-iliad-1", "homer-iliad-2")
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, books["homer-iliad-1"], "homer-iliad-1", 99)
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, books["homer-iliad-2"], "homer-iliad-2", 92)
-	for _, book := range books {
-		require.NoError(t, store.SetBookDisposition(ctx, learner.ID, book.ID, domain.BookDispositionToRead))
-	}
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 
 	chooser := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
@@ -162,7 +154,7 @@ func TestChooserRendersTheSelectedToReadBookInline(t *testing.T) {
 	body := chooser.Body.String()
 	entry := books["homer-iliad-1"]
 	require.Contains(t, body, `id="book-row-`+entry.ID+`"`)
-	require.Contains(t, body, `action="/reading/books/`+entry.ID+`/start"`)
+	assert.NotContains(t, body, "/start", "Read next is retired from every row")
 }
 
 func TestMyBooksSingleBookWorkStaysOrdinaryWithPosition(t *testing.T) {
@@ -228,7 +220,7 @@ func TestMyBooksSearchMatchesAuthorEnglishAndOriginalTitlesButNotATrailingBookNu
 	t.Run("a trailing number is not a Book number", func(t *testing.T) {
 		missing := perform(t, h, http.MethodGet, "/reading?q="+url.QueryEscape("iliad 2"), nil, cookies)
 		require.Equal(t, http.StatusOK, missing.Code)
-		assert.Contains(t, missing.Body.String(), "No To Read books in Ancient Greek match “iliad 2”.")
+		assert.Contains(t, missing.Body.String(), "No Books in Ancient Greek match “iliad 2”.")
 	})
 }
 
@@ -238,12 +230,11 @@ func TestMyBooksNonClassicalRowsKeepTheirSearchFiltersAndPaging(t *testing.T) {
 	learner := createAccount(t, ctx, store, "my-books-ordinary-unchanged", "learner-password")
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	for _, title := range []string{"Zweites Buch", "Erstes Buch"} {
-		book, err := store.CreateBook(ctx, domain.Book{
+		_, err := store.CreateBook(ctx, domain.Book{
 			OwnerID: learner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
 			LanguageState: domain.LanguageChosen, LanguageTag: "de",
 		})
 		require.NoError(t, err)
-		require.NoError(t, store.SetBookDisposition(ctx, learner.ID, book.ID, domain.BookDispositionToRead))
 	}
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "de"))
 

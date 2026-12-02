@@ -70,10 +70,6 @@ type AnalysisSignals struct {
 	// run or its attempt. It is empty for a run that failed before codes were
 	// recorded, and presentation falls back to a generic sentence.
 	FailureCode BookPreparationCode
-	// CurrentReading reports that the Book is the Current reading. Its frozen
-	// evidence cannot be refreshed, so a newer run that failed or was cancelled
-	// offers no retry while the published analysis stays in effect.
-	CurrentReading bool
 	// PipelineOutdated reports that the published analysis was produced under
 	// an Analysis pipeline identity other than the current one. It never changes
 	// the evidence state; it only feeds the Analysis update offer (ADR 0107).
@@ -149,7 +145,7 @@ const (
 )
 
 // BookEvidenceClassification is the domain's reading of a Book's signals,
-// disposition, and language. Presentation reads these results rather than
+// Reading bucket, and language. Presentation reads these results rather than
 // re-deriving them from signals.
 type BookEvidenceClassification struct {
 	Content  ContentSignal
@@ -223,10 +219,10 @@ func newerRun(run LatestRunSignal) bool {
 }
 
 // ClassifyBookEvidence is the single domain entry point for Analysis evidence,
-// Current reading eligibility, and recovery. Disposition and language affect
-// only eligibility; a zero disposition or an empty language is not To Read or
-// chosen.
-func ClassifyBookEvidence(signals AnalysisSignals, disposition BookDisposition, language string) BookEvidenceClassification {
+// Current reading eligibility, and recovery. The To Read bucket and language
+// affect only eligibility; a false toRead or an empty language is not To Read
+// or chosen.
+func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string) BookEvidenceClassification {
 	content := signals.Content
 	if content == "" {
 		content = ContentNotAcquired
@@ -257,11 +253,11 @@ func ClassifyBookEvidence(signals AnalysisSignals, disposition BookDisposition, 
 		Phase:       phase,
 		Run:         runOrNone(signals.LatestRun),
 		FailureCode: failureCodeForRun(signals.LatestRun, signals.FailureCode),
-		Eligibility: eligibilityReason(content, signals, evidencePhase, disposition, language),
+		Eligibility: eligibilityReason(content, signals, evidencePhase, toRead, language),
 		Recovery:    recovery,
 		Preparation: preparation.classification,
 		Acquisition: acquisition.classification,
-		Update:      analysisUpdateOffer(content, signals, disposition),
+		Update:      analysisUpdateOffer(content, signals, toRead),
 	}
 }
 
@@ -360,9 +356,9 @@ func evidenceState(content ContentSignal, phase AnalysisPhase) BookEvidenceState
 	return BookAcquiredUnassessed
 }
 
-func eligibilityReason(content ContentSignal, signals AnalysisSignals, phase AnalysisPhase, disposition BookDisposition, language string) CurrentReadingEligibilityReason {
+func eligibilityReason(content ContentSignal, signals AnalysisSignals, phase AnalysisPhase, toRead bool, language string) CurrentReadingEligibilityReason {
 	switch {
-	case disposition != BookDispositionToRead:
+	case !toRead:
 		return CurrentReadingNotToRead
 	case language == "":
 		return CurrentReadingNoChosenLanguage
@@ -388,9 +384,6 @@ func recoveryAction(content ContentSignal, signals AnalysisSignals, phase Analys
 		return RecoveryNone
 	}
 	if signals.Published == PublishedCurrent && retryableRun(signals.LatestRun) {
-		if signals.CurrentReading {
-			return RecoveryNone
-		}
 		return RecoveryRetryAnalysis
 	}
 	switch phase {

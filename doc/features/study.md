@@ -206,7 +206,7 @@ finish line and are never part of it.
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words and Discarded items stay excluded.
 - Words of any active Boost come first (ADR 0141). The rest are ordered by
-  Personal analyzed-Book occurrences summed over the To Read Books, most
+  Personal analyzed-Book occurrences summed over the Books in Reading, most
   frequent first, with a deterministic tie-break. The Current reading orders
   nothing. Frequency comes only from the learner's own Books (ADR 0018).
 - The order is computed from current evidence, not a frozen snapshot. Study

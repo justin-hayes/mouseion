@@ -1,5 +1,4 @@
 import { expect, Page, test } from '../support/test';
-import { readNext } from '../support/reading';
 
 async function signIn(page: Page, disableEnhancement = false) {
   if (disableEnhancement) {
@@ -12,10 +11,6 @@ async function signIn(page: Page, disableEnhancement = false) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-async function switchCurrentReadingTo(page: Page, title: string) {
-  await readNext(page, title);
-}
-
 async function openGermanReading(page: Page) {
   await page.goto('/de/reading');
   const language = page.getByLabel('Study language');
@@ -23,30 +18,14 @@ async function openGermanReading(page: Page) {
   await page.goto('/de/reading');
 }
 
+// The projection decides the hero, so the same page is checked whether or not
+// the Book is the projection's Current reading.
 async function switchToRouteMatch(page: Page) {
   await openGermanReading(page);
-  const current = page.locator('.current-hero');
-  const currentID = await current.count() ? await current.getAttribute('id') : null;
-  if (!currentID) {
-    await readNext(page, 'Route match: familiar German');
-    return;
-  }
-  if (currentID === 'journey-book-fixture-route-match') {
-    await switchCurrentReadingTo(page, 'Der lange Weg nach Hause');
-  }
-  await switchCurrentReadingTo(page, 'Route match: familiar German');
 }
 
 async function restoreFixtureBookCurrent(page: Page) {
   await openGermanReading(page);
-  const current = page.locator('.current-hero');
-  const currentID = await current.count() ? await current.getAttribute('id') : null;
-  if (currentID === 'journey-book-fixture-book') return;
-  if (currentID) {
-    await switchCurrentReadingTo(page, 'Der lange Weg nach Hause');
-    return;
-  }
-  await readNext(page, 'Der lange Weg nach Hause');
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -139,7 +118,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     await expect(page.getByRole('status').first()).toContainText('Journey updated');
     // The pinned Current reading precedes the To Read list.
     expect(await goalHeading.evaluate((node) => node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
-    // Real Tab order in the hero: the title link, Open Book, Boost, then Finish and End.
+    // Real Tab order in the hero: the title link, Open Book, then Boost.
     // The cover link is aria-hidden and stays out of the tab order.
     const titleLink = page.locator('.current-hero__title a');
     await titleLink.focus();
@@ -150,11 +129,11 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     });
     expect(await focused()).toBe('Der lange Weg nach Hause');
     const order: Array<string | undefined> = [];
-    for (let stop = 0; stop < 4; stop++) {
+    for (let stop = 0; stop < 2; stop++) {
       await page.keyboard.press('Tab');
       order.push(await focused());
     }
-    expect(order).toEqual(['Open Book', 'Boost', 'Mark reading finished', 'End current reading']);
+    expect(order).toEqual(['Open Book', 'Boost']);
     await expect(page.locator('.current-hero__cover a')).toHaveAttribute('tabindex', '-1');
   });
 

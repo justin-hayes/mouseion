@@ -38,11 +38,13 @@ remain between Books, or return to My Books. Mouseion supports a reading life; i
 
 ## Commitment and continuation
 
-Reading opens with one Current reading hero above the unordered To Read Books. Reading
-next, ending, and finishing are distinct and reversible where appropriate, and
-none needs a confirmation because none changes vocabulary. Completion is a durable history fact, not a workflow bucket
-or claim of vocabulary mastery. **Read again** preserves earlier completion
-history while returning the Book to To Read.
+Reading opens with one Current reading hero above the four bucket sections
+(Started, On hold, To Read and Read). Reading state follows Device facts:
+starting, setting aside and finishing are distinct, reversible where
+appropriate, and none needs a confirmation because none changes vocabulary.
+Completion is a durable history fact, not a workflow bucket or claim of
+vocabulary mastery. A Device's Reading status starts a Read Book again while
+earlier completions keep their history.
 
 ## Epistemic honesty
 

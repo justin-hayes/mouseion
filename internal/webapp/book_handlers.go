@@ -78,11 +78,8 @@ func (h *Handler) analysisResult(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := h.annotateBookToReadLanguage(r.Context(), u.ID, bookStudyLanguage(detail), &detail); err != nil {
-		fail(w, err)
-		return
-	}
-	if !detail.IsToRead {
+	h.annotateBookToReadLanguage(r.Context(), u.ID, bookStudyLanguage(detail), &detail)
+	if detail.WorkflowBucket() != domain.MyBookBucketToRead {
 		http.NotFound(w, r)
 		return
 	}

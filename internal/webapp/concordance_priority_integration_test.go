@@ -69,7 +69,7 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 	seedLookupSentences(t, ctx, store, gleichTwo, "de", hits(1))
 	seedLookupSentences(t, ctx, store, leer, "de", [][]lookupToken{{{"Haus", "haus", "NOUN"}}})
 	seedLookupSentences(t, ctx, store, pending, "de", hits(4))
-	seedLookupSentences(t, ctx, store, bobBook, "de", hits(1))
+	seedLookupSentences(t, ctx, store, bobBook, "de", hits(30))
 	_, err = store.Pool().Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, alice.ID, pending.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
@@ -107,11 +107,13 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 		return ""
 	}
 
-	for _, book := range []domain.Book{zeta, alpha, leer} {
-		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
-	}
-	_, err = store.StartCurrentReading(ctx, alice.ID, "de", zeta.ID)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, bob.ID, "de"))
+	// Device reading alone makes Zeta the Current reading: no role row records
+	// it, since the reading state projection works it out from these facts.
+	seedProjectionCurrent(t, ctx, store, alice.ID, zeta.ID)
+	current, err := store.GetCurrentReading(ctx, alice.ID, "de")
 	require.NoError(t, err)
+	require.Equal(t, zeta.ID, current.BookID)
 
 	var firstPage, secondPage, thirdPage string
 	t.Run("a fresh lookup captures the current Book and pages 60 priority hits as 25, 25, then 10 before other Books", func(t *testing.T) {
@@ -156,73 +158,6 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 		assert.Equal(t, gleich, tail, "equal titles fall back to Book identity")
 		assert.Equal(t, alpha.ID, third[10], "Alpha precedes lower-case beta regardless of byte order")
 		assert.Equal(t, beta.ID, third[13])
-	})
-
-	t.Run("Start, End, and Switch never reorder an existing result set and offer a refresh", func(t *testing.T) {
-		_, err = store.StartCurrentReading(ctx, alice.ID, "de", alpha.ID)
-		require.NoError(t, err)
-		again := get(strings.TrimPrefix(pageLink(firstPage, "Next"), "/de/corpus/concordance?"))
-		require.Equal(t, http.StatusOK, again.Code)
-		assert.Equal(t, []string{"Zeta|25 occurrences on this page"}, groups(again.Body.String()), "the captured order survives a Switch")
-		assert.Contains(t, again.Body.String(), "Results begin with Zeta, the Book you were reading when you looked this up.")
-		assert.Contains(t, again.Body.String(), `id="concordance-reading-changed"`)
-		assert.Contains(t, again.Body.String(), "Your reading changed after this lookup")
-		refreshMatch := regexp.MustCompile(`id="concordance-reading-changed".*?href="([^"]+)">Refresh results`).FindStringSubmatch(strings.ReplaceAll(again.Body.String(), "\n", " "))
-		require.Len(t, refreshMatch, 2)
-		refresh := html.UnescapeString(refreshMatch[1])
-		assert.NotContains(t, refresh, "priority=")
-		assert.NotContains(t, refresh, "rev=")
-		assert.Contains(t, refresh, "page=1")
-		assert.NotContains(t, refresh, "as=", "an independent lookup recognizes its term again")
-
-		refreshed := get(strings.TrimPrefix(refresh, "/de/corpus/concordance?"))
-		require.Equal(t, http.StatusOK, refreshed.Code)
-		assert.Equal(t, []string{"Alpha|3 occurrences on this page", "beta|2 occurrences on this page", "Gleich|1 occurrence on this page", "Gleich|1 occurrence on this page", "Zeta|18 occurrences on this page"}, groups(refreshed.Body.String()), "refresh captures the new current Book")
-		assert.Contains(t, refreshed.Body.String(), "Results begin with Alpha")
-		assert.NotContains(t, refreshed.Body.String(), `id="concordance-reading-changed"`)
-
-		require.NoError(t, store.EndCurrentReading(ctx, alice.ID, "de"))
-		ended := get(strings.TrimPrefix(pageLink(firstPage, "Next"), "/de/corpus/concordance?"))
-		assert.Equal(t, []string{"Zeta|25 occurrences on this page"}, groups(ended.Body.String()))
-		assert.Contains(t, ended.Body.String(), `id="concordance-reading-changed"`)
-	})
-
-	t.Run("absence of current reading is captured explicitly and persists until refresh", func(t *testing.T) {
-		none := fresh()
-		require.Equal(t, http.StatusOK, none.Code)
-		body := none.Body.String()
-		assert.Equal(t, []string{"Alpha|3 occurrences on this page", "beta|2 occurrences on this page", "Gleich|1 occurrence on this page", "Gleich|1 occurrence on this page", "Zeta|18 occurrences on this page"}, groups(body))
-		assert.Contains(t, body, "No Book was being read when you looked this up")
-		next := pageLink(body, "Next")
-		assert.Contains(t, next, "priority=none")
-		// Leer's only word is below the in-Book floor, so its freeze reads
-		// current across-Books counts.
-		for _, book := range []domain.Book{zeta, alpha, beta, gleichOne, gleichTwo, leer} {
-			buildBrowseProjection(t, ctx, store, book.ID)
-		}
-		_, err = store.StartCurrentReading(ctx, alice.ID, "de", leer.ID)
-		require.NoError(t, err)
-		second := get(strings.TrimPrefix(next, "/de/corpus/concordance?"))
-		require.Equal(t, http.StatusOK, second.Code)
-		assert.Equal(t, []string{"Zeta|25 occurrences on this page"}, groups(second.Body.String()), "a later Start does not reorder")
-		assert.Contains(t, second.Body.String(), "continues Zeta from the previous page")
-		assert.Contains(t, second.Body.String(), `id="concordance-reading-changed"`)
-
-		// A copied supported URL restores the same order for another request.
-		copied := get(strings.TrimPrefix(next, "/de/corpus/concordance?"))
-		assert.Equal(t, rowBooks(second.Body.String()), rowBooks(copied.Body.String()))
-
-		t.Run("no priority-Book matches is distinct from other Books' results", func(t *testing.T) {
-			noMatches := fresh()
-			require.Equal(t, http.StatusOK, noMatches.Code)
-			text := noMatches.Body.String()
-			assert.Contains(t, text, "No matches in Leer, the Book you were reading when you looked this up. Results from your other Books follow.")
-			assert.Equal(t, "Alpha|3 occurrences on this page", groups(text)[0], "no empty priority group")
-			assert.NotContains(t, strings.Join(groups(text), ","), "Leer")
-			assert.NotContains(t, text, `id="concordance-reading-changed"`)
-		})
-
-		require.NoError(t, store.EndCurrentReading(ctx, alice.ID, "de"))
 	})
 
 	t.Run("an unavailable priority analysis is not reported as zero matches", func(t *testing.T) {
@@ -273,7 +208,6 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 		}
 		require.Equal(t, http.StatusOK, page().Code)
 
-		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, beta.ID, domain.BookDispositionToRead))
 		_, err := store.Pool().Exec(ctx, `INSERT INTO book_visibility(owner_id,book_id,hidden) VALUES($1,$2,true)`, alice.ID, beta.ID)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, page().Code, "visibility and disposition are not Concordance evidence")
@@ -295,9 +229,59 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 		parsed, err := url.Parse(html.UnescapeString(study[1]))
 		require.NoError(t, err)
 		back := parsed.Query().Get("return")
-		assert.Contains(t, back, "priority=none")
+		assert.Contains(t, back, "priority="+zeta.ID)
 		page := perform(t, h, http.MethodGet, html.UnescapeString(study[1]), nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.Contains(t, html.UnescapeString(page.Body.String()), `href="`+html.UnescapeString(back)+`"`)
+	})
+
+	t.Run("a captured priority survives Device reading moving the Current reading", func(t *testing.T) {
+		captured := fresh()
+		require.Equal(t, http.StatusOK, captured.Code)
+		next := pageLink(captured.Body.String(), "Next")
+		require.NotEmpty(t, next)
+		assert.Contains(t, next, "priority="+zeta.ID)
+
+		// Device reading, not a role row, moves the Current reading to Alpha.
+		seedProjectionCurrent(t, ctx, store, alice.ID, alpha.ID)
+		moved, err := store.GetCurrentReading(ctx, alice.ID, "de")
+		require.NoError(t, err)
+		require.Equal(t, alpha.ID, moved.BookID)
+
+		again := get(strings.TrimPrefix(next, "/de/corpus/concordance?"))
+		require.Equal(t, http.StatusOK, again.Code)
+		assert.Equal(t, []string{"Zeta Retitled|25 occurrences on this page"}, groups(again.Body.String()), "the captured order survives the Current reading moving")
+		assert.Contains(t, again.Body.String(), "Results begin with Zeta Retitled, the Book you were reading when you looked this up.")
+		assert.Contains(t, again.Body.String(), `id="concordance-reading-changed"`)
+		assert.Contains(t, again.Body.String(), "Your reading changed after this lookup")
+		refreshMatch := regexp.MustCompile(`id="concordance-reading-changed".*?href="([^"]+)">Refresh results`).FindStringSubmatch(strings.ReplaceAll(again.Body.String(), "\n", " "))
+		require.Len(t, refreshMatch, 2)
+		refresh := html.UnescapeString(refreshMatch[1])
+		assert.NotContains(t, refresh, "priority=")
+		assert.NotContains(t, refresh, "rev=")
+
+		refreshed := get(strings.TrimPrefix(refresh, "/de/corpus/concordance?"))
+		require.Equal(t, http.StatusOK, refreshed.Code)
+		assert.Equal(t, []string{
+			"Alpha|3 occurrences on this page", "beta|2 occurrences on this page",
+			"Gleich|1 occurrence on this page", "Gleich|1 occurrence on this page",
+			"Zeta Retitled|18 occurrences on this page",
+		}, groups(refreshed.Body.String()), "a refresh captures the new Current reading")
+		assert.Contains(t, refreshed.Body.String(), "Results begin with Alpha, the Book you were reading when you looked this up.")
+		assert.NotContains(t, refreshed.Body.String(), `id="concordance-reading-changed"`)
+	})
+
+	t.Run("with no Current reading a fresh lookup captures its explicit absence", func(t *testing.T) {
+		none, err := store.GetCurrentReading(ctx, bob.ID, "de")
+		require.NoError(t, err)
+		require.False(t, none.IsActive(), "Bob has no Device reading, so he has no Current reading")
+		bobCookies, _ := loginCookies(t, h, "priority-bob", "bob-password")
+		response := perform(t, h, http.MethodGet, "/de/corpus/concordance?"+url.Values{"term": {"gehen"}}.Encode(), nil, bobCookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "No Book was being read when you looked this up, so Books are ordered by title.")
+		next := pageLink(body, "Next")
+		require.NotEmpty(t, next)
+		assert.Contains(t, next, "priority="+domain.ConcordancePriorityNone)
 	})
 }

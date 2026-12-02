@@ -282,13 +282,7 @@ const listStudyCandidates = `-- name: ListStudyCandidates :many
 WITH eligible AS MATERIALIZED (
   -- The few Books that contribute: resolved once, so the count rows are not
   -- checked against each of them one by one.
-  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
-         -- Only To Read Books set the priority of new words (ADR 0136 §2). A
-         -- Read Book adds none.
-         EXISTS (
-           SELECT 1 FROM book_dispositions d
-            WHERE d.owner_id = cai.owner_id AND d.book_id = cai.book_id AND d.disposition = 'to_read'
-         ) AS to_read
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = $2::text
@@ -302,7 +296,7 @@ SELECT c.canonical_lemma::text AS canonical_lemma,
        c.upos::text AS upos,
        c.lexical_discriminator::text AS lexical_discriminator,
        sum(c.occurrence_count)::bigint AS personal_occurrences,
-       COALESCE(sum(c.occurrence_count) FILTER (WHERE e.to_read), 0)::bigint AS to_read_occurrences
+       sum(c.occurrence_count)::bigint AS reading_occurrences
   FROM eligible e
   JOIN vocabulary_browse_counts c ON c.owner_id = e.owner_id AND c.book_id = e.book_id
    AND c.analysis_run_id = e.analysis_run_id AND c.corpus_id = e.corpus_id
@@ -323,14 +317,14 @@ type ListStudyCandidatesRow struct {
 	Upos                 string
 	LexicalDiscriminator string
 	PersonalOccurrences  int64
-	ToReadOccurrences    int64
+	ReadingOccurrences   int64
 }
 
 // Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 // Study material prepared for them.
 // Effective vocabulary identities of the owner's currently analyzed Books in
-// My Books (the Corpus, Read Books included, ADR 0136 §2) in the study language, with their Personal analyzed-Book occurrences and their
-// To Read occurrences. The counts are the Browse count
+// Reading (Read Books included, ADR 0136 §2) in the study language, with their
+// Personal analyzed-Book occurrences. The counts are the Browse count
 // projection, which already applies confirmed Lemma corrections and Occurrence
 // exclusions. A Book whose projection is not ready contributes nothing yet.
 // Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
@@ -358,7 +352,7 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 			&i.Upos,
 			&i.LexicalDiscriminator,
 			&i.PersonalOccurrences,
-			&i.ToReadOccurrences,
+			&i.ReadingOccurrences,
 		); err != nil {
 			return nil, err
 		}

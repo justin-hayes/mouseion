@@ -11,11 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const (
-	needsTextDigest  = "aaaa1111aaaa1111aaaa1111aaaa1111"
-	noAnalysisDigest = "bbbb2222bbbb2222bbbb2222bbbb2222"
-	needsTextHint    = "Needs the Book's text: add it to To Read"
-)
+const needsTextDigest = "aaaa1111aaaa1111aaaa1111aaaa1111"
 
 // previouslyReadBook is the owner's Book read outside Mouseion. With a digest
 // it is also acquired, with its content revision but no analysis; without one
@@ -32,7 +28,6 @@ func (s *chapterSetup) previouslyReadBook(t *testing.T, owner, key, digest strin
 		require.NoError(t, putErr)
 		require.NoError(t, s.store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
 	}
-	require.NoError(t, s.store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.MarkBookPreviouslyRead(ctx, owner, book.ID))
 	return book
 }
@@ -50,7 +45,11 @@ func (s *chapterSetup) pageOf(t *testing.T, book domain.Book, cookies []*http.Co
 	return response.Body.String()
 }
 
-func TestAPreviouslyReadBookWithADevicePositionAndNoTextNeedsItsText(t *testing.T) {
+// TestAPreviouslyReadBookWithADevicePositionAndNoTextShowsNoNeedsTextHint pins
+// the retirement of the special hint: Book detail reports a Book without text
+// through its ordinary analysis status, not by asking the learner to move it to
+// To Read (ADR 0153).
+func TestAPreviouslyReadBookWithADevicePositionAndNoTextShowsNoNeedsTextHint(t *testing.T) {
 	t.Parallel()
 	s := newChapterSetup(t)
 	book := s.previouslyReadBook(t, s.alice.ID, "alice", "")
@@ -64,49 +63,39 @@ func TestAPreviouslyReadBookWithADevicePositionAndNoTextNeedsItsText(t *testing.
 	t.Run("the position shows", func(t *testing.T) {
 		require.Contains(t, page, "<strong>43%</strong>")
 	})
-	t.Run("the hint says the Book needs its text", func(t *testing.T) {
-		require.Contains(t, page, needsTextHint)
+	t.Run("the retired hint is gone", func(t *testing.T) {
+		require.NotContains(t, page, "data-needs-book-text")
+		require.NotContains(t, page, "add it to To Read.")
 	})
 	t.Run("there is no chapter", func(t *testing.T) {
 		require.NotContains(t, page, "data-reading-chapter")
 	})
 
-	// These run while Alice's hint-bearing report is still her Book's latest.
+	// These run while Alice's position-bearing report is still her Book's latest.
 	t.Run("another learner's Book says nothing with the same digest pushed", func(t *testing.T) {
-		require.NotContains(t, s.pageOf(t, bobBook, s.bobCookies), needsTextHint)
+		require.NotContains(t, s.pageOf(t, bobBook, s.bobCookies), "data-needs-book-text")
 	})
 	t.Run("another learner cannot read Alice's Book", func(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, getAs(t, s.h, bookDetailURL(book.ID), s.bobCookies).Code)
 	})
 }
 
-func TestTheNeedsTextHintIsOnlyForABookWithNoText(t *testing.T) {
+// TestAPreviouslyReadBookWithoutTextShowsItsOrdinaryAnalysisStatus replaces the
+// retired hint with the Book's ordinary status line, which already reports a
+// Book that needs action.
+func TestAPreviouslyReadBookWithoutTextShowsItsOrdinaryAnalysisStatus(t *testing.T) {
 	t.Parallel()
 	s := newChapterSetup(t)
+	book := s.previouslyReadBook(t, s.alice.ID, "needs-action", "")
+	require.NoError(t, s.store.RecordEPUBAcquisitionFailure(t.Context(), domain.EPUBAcquisitionFailureRecord{
+		OwnerID: s.alice.ID,
+		BookID:  book.ID,
+		Stage:   domain.BookPreparationStageEntry,
+		Code:    domain.BookPreparationCodeCatalogEntryMissing,
+	}))
 
-	t.Run("a Previously read Book with text but no analysis has a different reason", func(t *testing.T) {
-		book := s.previouslyReadBook(t, s.alice.ID, "unanalysed", noAnalysisDigest)
-		s.pushAs(t, s.aliceDevice, noAnalysisDigest, "/body/DocFragment[1]/body/p[1]")
-		page := s.pageOf(t, book, s.aliceCookies)
-		t.Run("the position shows", func(t *testing.T) {
-			require.Contains(t, page, "<strong>43%</strong>")
-		})
-		t.Run("there is no hint", func(t *testing.T) {
-			require.NotContains(t, page, needsTextHint)
-		})
-		t.Run("there is no chapter", func(t *testing.T) {
-			require.NotContains(t, page, "data-reading-chapter")
-		})
-	})
+	page := s.pageOf(t, book, s.aliceCookies)
 
-	t.Run("an analysed Book that is not Previously read has no hint", func(t *testing.T) {
-		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")
-		page := s.alicePage(t)
-		t.Run("the position shows", func(t *testing.T) {
-			require.Contains(t, page, "<strong>43%</strong>")
-		})
-		t.Run("there is no hint", func(t *testing.T) {
-			require.NotContains(t, page, needsTextHint)
-		})
-	})
+	require.Contains(t, page, `data-needs-action><strong>Acquisition failed.</strong>`, "the ordinary status replaces the hint")
+	require.NotContains(t, page, "data-needs-book-text")
 }

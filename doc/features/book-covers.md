@@ -31,7 +31,7 @@ persistence and source boundary were governed by
   learner-selectable grid/list preference.
 - Keep title and author visible for every Book; a cover is never the sole
   learner-facing identifier.
-- Communicate workflow disposition without duplicating Reading evidence or
+- Communicate the workflow bucket without duplicating Reading evidence or
   current-reading state.
 - Add modest cover thumbnails to Reading while preserving semantic list order,
   evidence, recovery, and current-reading actions.
@@ -119,8 +119,8 @@ Each Book item presents, in order:
 2. The full title in the bibliographic reading face and the author when supplied,
    always visible beneath the cover. Long identity text wraps rather than being
    truncated into ambiguity.
-3. One status badge for the Book's visible bucket: **Currently reading**, **To
-   Read**, or **Read**. Beneath it, a concise margin note states current
+3. One status badge for the Book's visible bucket: **Started**, **On hold**,
+   **To Read**, or **Read**. Beneath it, a concise margin note states current
    evidence when there is any: the latest completion on a Read Book, preparation
    or acquisition in progress or failed (with its recovery action), or the
    current analysis and deck state. A Book with reading history also shows its
@@ -129,9 +129,8 @@ Each Book item presents, in order:
 4. One visible, labeled Reading action, **View in Reading**, on the current
    Book and on every To Read Book. A Read Book has no visible Reading action.
 5. A labeled native **More actions** disclosure containing **Mark as previously
-   read** for an unstarted To Read Book, **Read again** for a Book with reading
-   history, and **Remove from Reading**, which is disabled with a reason for
-   the current Book. Remove ends membership without
+   read** for an unstarted To Read Book and **Remove from Reading** on every
+   Book, the Current reading included. Remove ends membership without
    changing the Book's evidence, history, or artifacts. There is no per-Book
    metadata refresh: a catalog-linked Book follows its entry's title, author,
    and cover at the next sync.
@@ -179,7 +178,7 @@ called a cover. The Catalog card shows the retained entry cover, or the Title pl
 is retained.
 
 These are quiet visual metadata states, not Book status badges. Cover failures do
-not displace title, author, disposition, or the learner's current task.
+not displace title, author, bucket, or the learner's current task.
 
 ## Accessibility and progressive enhancement
 
@@ -229,7 +228,7 @@ not displace title, author, disposition, or the learner's current task.
   900 pixels; rejected input leaves Book and sync state usable.
 - Reading renders an active-language, searchable, paged native list as a
   responsive cover grid while retaining complete title and author identity.
-- Reading communicates workflow disposition, not analysis evidence or current
+- Reading communicates the workflow bucket, not analysis evidence or current
   reading, and offers labeled Reading, refresh, and removal paths.
 - Reading shows aligned modest thumbnails without changing its semantic list,
   evidence, recovery, or current-reading behavior.

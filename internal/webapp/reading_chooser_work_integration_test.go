@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -132,35 +131,26 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, book(t, "xenophon-anabasis-1"), "xenophon-anabasis-1", 96)
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, book(t, "xenophon-hellenica"), "xenophon-hellenica", 99)
 
-	for _, unit := range []string{"homer-iliad-1", "homer-iliad-2", "homer-iliad-3", "homer-iliad-4", "homer-iliad-5", "xenophon-anabasis-1", "xenophon-hellenica"} {
-		require.NoError(t, store.SetBookDisposition(ctx, learner.ID, byUnit[unit], domain.BookDispositionToRead))
-	}
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byUnit["homer-iliad-6"]))
 
-	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
+	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	page := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 	body := page.Body.String()
 	for _, want := range []string{
 		`id="book-row-` + byUnit["homer-iliad-1"] + `"`,
 		`id="book-row-` + byUnit["xenophon-anabasis-1"] + `"`,
-		`action="/reading/books/` + byUnit["homer-iliad-1"] + `/start"`,
 	} {
 		assert.Contains(t, body, want, "chooser missing %q", want)
 	}
-	assert.NotContains(t, body, `id="book-row-`+byUnit["homer-iliad-6"]+`"`, "a Book that is not To Read has no entry on the To Read tab")
+	toReadStart := strings.Index(body, `id="reading-to-read"`)
+	require.Positive(t, toReadStart, "the To Read section is absent")
+	toReadEnd := strings.Index(body[toReadStart:], `</section>`)
+	require.Positive(t, toReadEnd, "the To Read section is unclosed")
+	assert.NotContains(t, body[toReadStart:toReadStart+toReadEnd], `id="book-row-`+byUnit["homer-iliad-6"]+`"`, "a Book that is not To Read has no entry on the To Read section")
 	for _, gone := range []string{`class="reading-chooser`, "To Read Books, "} {
 		assert.NotContains(t, body, gone, "the chooser has no grouped Work entry %q", gone)
 	}
 
-	started := perform(t, h, http.MethodPost, "/reading/books/"+byUnit["homer-iliad-1"]+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code, started.Body.String())
-	assert.NotContains(t, started.Header().Get("Location"), "error=")
-	reading := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
-	require.Equal(t, http.StatusOK, reading.Code)
-	assert.Contains(t, reading.Body.String(), `action="/reading/finish"`, "the Current reading is pinned with Finish and End")
-
-	switchBody := reading.Body.String()
-	assert.Contains(t, switchBody, `action="/reading/books/`+byUnit["homer-iliad-2"]+`/start"`, "Read next replaces the current reading")
-	assert.NotContains(t, switchBody, `action="/reading/books/`+byUnit["homer-iliad-1"]+`/start"`, "the pinned Book has no Read next")
+	assert.NotContains(t, body, `/start"`, "Read next is retired from every row")
 }

@@ -26,7 +26,7 @@ func TestConcordanceAndSentenceStudyApplySpeakerLabelRestriction(t *testing.T) {
 
 	const text = "Valentin fällt, das Buch liegt hier. Das Buch liegt hier."
 	unit := concordanceUnit(0, "chapter", text, 0, uint64(len([]rune(text))))
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Poetry", "speaker-label", false, []domain.ExtractedUnit{unit})
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Poetry", "speaker-label", []domain.ExtractedUnit{unit})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
 		{UnitID: unit.ID, Ordinal: 0, Text: "Valentin fällt, das Buch liegt hier.", Start: 0, End: 36, Tokens: []concordanceToken{
 			{Surface: "Valentin", Lemma: "Valentin", Upos: "PROPN", Start: 0, End: 8},
@@ -111,7 +111,7 @@ func TestSentenceStudyAttributionShowsOnlyTheSpeakerName(t *testing.T) {
 
 	const text = "Mephistopheles für sich. Das Buch liegt hier."
 	unit := concordanceUnit(0, "chapter", text, 0, uint64(len([]rune(text))))
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Poetry", "sentence-attribution", false, []domain.ExtractedUnit{unit})
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Poetry", "sentence-attribution", []domain.ExtractedUnit{unit})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 		UnitID: unit.ID, Ordinal: 0, Text: "Das Buch liegt hier.", Start: 25, End: 45,
 		Tokens: []concordanceToken{
@@ -161,7 +161,7 @@ func TestReadByYouKeepsOnlyOccurrencesWithAnEffectiveIdentity(t *testing.T) {
 		unitID = "epub-unit-v1:0:chapter"
 	)
 	unit := concordanceUnit(0, "chapter", text, 0, uint64(len([]rune(text))))
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Speaker", "read-by-you-identity", false, []domain.ExtractedUnit{unit})
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Speaker", "read-by-you-identity", []domain.ExtractedUnit{unit})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
 		{UnitID: unitID, Ordinal: 0, Text: "Haus spricht.", Start: 0, End: 13, Tokens: []concordanceToken{
 			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4},

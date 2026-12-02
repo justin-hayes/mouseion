@@ -12,8 +12,8 @@ may remain in compatibility artifacts.
 
 ## Goal
 
-Help a learner move a Book to trustworthy current evidence by expressing reading
-intent through the To Read disposition.
+Help a learner move a Book to trustworthy current evidence by adding it to
+Reading as To Read.
 
 The product behavior is defined primarily by:
 
@@ -67,8 +67,8 @@ while retaining its content, analysis, provenance, and history.
 
 ### 3. Express reading intent
 
-Moving a Book to To Read (or **Read again**) prepares it: the pushed Library file
-is imported and whole-book analysis is ensured once. Re-adding a removed Book
+A Calibre push or Catalog **Add** prepares a Book: the pushed Library file is
+imported and whole-book analysis is ensured once. Re-adding a removed Book
 reuses current completed or in-flight work; reordering has no analysis side
 effect. Changed EPUB content creates a new current revision, but there is no
 background watcher: the learner pushes again, or expresses intent again, to

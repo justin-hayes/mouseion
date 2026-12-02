@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	analysisUpdateNotice          = "A newer analysis is available."
-	analysisUpdateEndReadingFirst = "End the Reading first to update this Book's analysis."
-	analysisUpdateChangedMessage  = "The available analysis changed before you confirmed. Nothing was queued; review the refreshed offer and try again."
+	analysisUpdateNotice         = "A newer analysis is available."
+	analysisUpdateChangedMessage = "The available analysis changed before you confirmed. Nothing was queued; review the refreshed offer and try again."
 )
 
 func readingAnalysisUpdateURL(bookID string) string {
@@ -179,8 +178,6 @@ func (h *Handler) updateToReadBookAnalysis(w http.ResponseWriter, r *http.Reques
 	expectedTarget := strings.TrimSpace(r.FormValue("expected_target"))
 	handle, err := h.services.AnalysisUpdates.SubmitAnalysisUpdate(r.Context(), owner, detail.Book.ID, detail.Acquired.Source.ID, expectedRunID, expectedTarget)
 	switch {
-	case errors.Is(err, analysis.ErrCurrentBook):
-		bookActionRedirect(w, r, bookID, "error", "End the Reading first. No analysis was queued.")
 	case errors.Is(err, analysis.ErrNotFound):
 		http.NotFound(w, r)
 	case analysisUpdateOfferChanged(err):

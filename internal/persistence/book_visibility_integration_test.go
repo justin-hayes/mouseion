@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMyBooksCountsSkipLegacyUnchosenMembers seeds an active member that has no
-// chosen workflow role, as legacy data does before the backfill runs. The list
-// skips it, so no count may include it.
-func TestMyBooksCountsSkipLegacyUnchosenMembers(t *testing.T) {
+// TestMyBooksCountsIncludeALegacyMemberWithoutADisposition proves the bucket
+// comes from membership and the projection: a row the retired disposition never
+// named is still a To Read Book in Reading.
+func TestMyBooksCountsIncludeALegacyMemberWithoutADisposition(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
@@ -23,19 +23,23 @@ func TestMyBooksCountsSkipLegacyUnchosenMembers(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "unchosen-counts", false)
 	require.NoError(t, err)
-	created, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unchosen member", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
-	require.NoError(t, err)
-	_, err = store.Pool().Exec(ctx, `DELETE FROM book_dispositions WHERE owner_id=$1 AND book_id=$2`, owner.ID, created.ID)
+	_, err = store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unchosen member", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
 
-	for _, language := range []string{"", "de", "it"} {
+	for _, language := range []string{"", "de"} {
 		browse, err := store.ListMyBooksBrowse(ctx, owner.ID, "", language, "", false, 0, 25)
 		require.NoError(t, err)
-		assert.Empty(t, browse.Items, "language %q", language)
-		assert.Zero(t, browse.AllCount, "language %q", language)
-		assert.Zero(t, browse.ScopeTotal, "language %q", language)
-		assert.Zero(t, browse.Total, "language %q", language)
+		require.Len(t, browse.Items, 1, "language %q", language)
+		assert.Equal(t, domain.MyBookBucketToRead, browse.Items[0].WorkflowBucket(), "language %q", language)
+		assert.Equal(t, 1, browse.AllCount, "language %q", language)
+		assert.Equal(t, 1, browse.ScopeTotal, "language %q", language)
+		assert.Equal(t, 1, browse.Total, "language %q", language)
 	}
+	italian, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "it", "", false, 0, 25)
+	require.NoError(t, err)
+	assert.Empty(t, italian.Items, "another language's Book does not leak")
+	assert.Zero(t, italian.ScopeTotal)
+	assert.Zero(t, italian.Total)
 }
 
 // TestRetiredBookVisibilityRowsDoNotAffectMyBooks proves the retired Hidden
@@ -61,7 +65,7 @@ func TestRetiredBookVisibilityRowsDoNotAffectMyBooks(t *testing.T) {
 	assert.Equal(t, bookID, browse.Items[0].Book.ID)
 	assert.Equal(t, 1, browse.ScopeTotal)
 	assert.Equal(t, 1, browse.AllCount)
-	assert.Equal(t, domain.BookDispositionToRead, browse.Items[0].Disposition, "the hidden row never changed the To Read choice")
+	assert.Equal(t, domain.MyBookBucketToRead, browse.Items[0].WorkflowBucket(), "the hidden row never changed the To Read choice")
 
 	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, bookID))
 	_, err = store.ResolveOrCreateBookForAcquisition(ctx, owner.ID, "retired-hidden", "de", "Previously hidden")

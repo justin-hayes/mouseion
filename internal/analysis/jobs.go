@@ -34,14 +34,16 @@ import (
 )
 
 const (
-	Queue             = "analysis"
-	jobTimeoutEnv     = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
-	defaultJobTimeout = 30 * time.Minute
+	Queue = "analysis"
+	// PreparationCatchUpQueue is the one durable switchover job that prepares
+	// every Book in Reading without a current analysis.
+	PreparationCatchUpQueue = "prepare_books_in_reading"
+	jobTimeoutEnv           = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
+	defaultJobTimeout       = 30 * time.Minute
 )
 
 var ErrNotFound = errors.New("analysis job: not found")
 var ErrEPUBRequired = errors.New("analysis requires an EPUB source")
-var ErrCurrentBook = errors.New("current reading cannot be refreshed")
 var ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
 
 type JobArgs struct {
@@ -237,11 +239,11 @@ func (s *Service) SubmitAnalysis(ctx context.Context, owner, sourceID string) (r
 	return s.submitAnalysis(ctx, owner, "", sourceID)
 }
 
-// SubmitToReadBookAnalysis submits a recovery attempt only while the Book is
-// still To Read and is not the current Book. The Book row lock is shared with
-// current-reading transitions, so the check and job insertion linearize with
-// a concurrent start.
-func (s *Service) SubmitToReadBookAnalysis(ctx context.Context, owner, bookID, sourceID string) (result Handle, err error) {
+// SubmitReadingBookAnalysis submits an analysis attempt only while the Book is
+// in Reading. Preparation follows membership, not the To Read bucket (ADR
+// 0153). The Book row lock is shared with current-reading transitions, so the
+// check and job insertion linearize with a concurrent start.
+func (s *Service) SubmitReadingBookAnalysis(ctx context.Context, owner, bookID, sourceID string) (result Handle, err error) {
 	if strings.TrimSpace(bookID) == "" {
 		return Handle{}, errors.New("analysis Book is required")
 	}
@@ -283,10 +285,10 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 	return result, nil
 }
 
-// admitToReadBookAnalysis locks the optional To Read Book and rejects the
-// submission when the Book is the current Book or is no longer To Read. The
-// Book row lock is shared with current-reading transitions, so the checks and
-// job insertion linearize with a concurrent start.
+// admitToReadBookAnalysis locks the optional Book and rejects the submission
+// when the Book is no longer in Reading. The Book row lock is shared with
+// current-reading transitions, so the check and job insertion linearize with a
+// concurrent start.
 func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
 	if bookID == "" {
 		return nil
@@ -297,23 +299,18 @@ func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID strin
 		return ErrNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("lock To Read Book for analysis: %w", err)
+		return fmt.Errorf("lock Book in Reading for analysis: %w", err)
 	}
-	var disposition string
-	var current bool
-	err = tx.QueryRow(ctx, `SELECT d.disposition, EXISTS(SELECT 1 FROM primary_goals g WHERE g.owner_id=b.owner_id AND g.book_id=b.id)
-		FROM books b JOIN book_dispositions d ON d.owner_id=b.owner_id AND d.book_id=b.id
-		WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&disposition, &current)
+	var inReading bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM book_membership m WHERE m.owner_id=b.owner_id AND m.book_id=b.id AND m.state='active')
+		FROM books b WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&inReading)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("check To Read Book for analysis: %w", err)
+		return fmt.Errorf("check Book in Reading for analysis: %w", err)
 	}
-	if current {
-		return ErrCurrentBook
-	}
-	if disposition != "to_read" {
+	if !inReading {
 		return ErrNotFound
 	}
 	return nil
@@ -2249,7 +2246,7 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	river.AddWorker(workers, &PositionAnchorWorker{Pool: pool})
 	river.AddWorker(workers, &ReadSpanPlacementWorker{Pool: pool})
 	river.AddWorker(workers, &ConstructionRebuildWorker{Pool: pool})
-	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a
 		// shutdown instead of spending an attempt.
 		Middleware: []rivertype.Middleware{jobstop.Middleware()}})

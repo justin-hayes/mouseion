@@ -42,10 +42,6 @@ func catalogReturnTarget(r *http.Request) string {
 	return "/catalogs?" + url.Values{"language": {canonicalization.NormalizeLanguage(language)}}.Encode()
 }
 
-// catalogueReadCurrentReadingRefusal is the recovery sentence for a direct
-// assertion on the Book the learner is currently reading.
-const catalogueReadCurrentReadingRefusal = "End this Book's current reading before marking it previously read."
-
 // catalogueReadMessage states the history change and names the Book.
 func catalogueReadMessage(read domain.CatalogueReadResult) string {
 	title := strings.TrimSpace(read.Book.Title)
@@ -224,7 +220,8 @@ func (h *Handler) addClassicalEdition(w http.ResponseWriter, r *http.Request, wo
 
 // markClassicalUnitPreviouslyRead records one current Reading unit as read
 // outside Mouseion. It creates or restores the Book as Read with a Previously
-// read record and queues no preparation.
+// read record, then prepares its text like any other Book in Reading (ADR
+// 0153).
 func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return
@@ -240,10 +237,6 @@ func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http
 		target = catalogReturnTarget(r)
 	}
 	read, err := h.services.Store.CatalogueRead.MarkClassicalReadingUnitPreviouslyRead(r.Context(), user(r).ID, key)
-	if errors.Is(err, domain.ErrBookIsCurrentReading) {
-		redirect(w, r, withQuery(target, url.Values{"error": {catalogueReadCurrentReadingRefusal}}))
-		return
-	}
 	if errors.Is(err, classical.ErrLegacyRows) {
 		log.Printf("mouseion: classical catalog previously read refused code=%s", classical.LegacyRowsCode)
 		redirect(w, r, withQuery(target, url.Values{"error": {classical.LegacyRowsReason}}))
@@ -254,11 +247,30 @@ func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http
 		redirect(w, r, withQuery(target, url.Values{"error": {"This text could not be recorded as read. Refresh the catalog and try again."}}))
 		return
 	}
+	preparation := h.prepareClassicalBookForReading(r.Context(), user(r).ID, read.Book.ID)
 	query := url.Values{
-		"message":   {catalogueReadMessage(read)},
+		"message":   {catalogueReadMessage(read) + classicalAddPreparationMessage(preparation)},
 		"read_book": {read.Book.ID},
 	}
 	redirect(w, r, withQuery(target, query))
+}
+
+// prepareClassicalBookForReading sends the Book a classical assertion created
+// or restored through the reading-intent route. Preparation is ensure-once, so
+// an already prepared Book queues nothing. A submission failure never undoes
+// the assertion; it is reported in the confirmation.
+func (h *Handler) prepareClassicalBookForReading(ctx context.Context, owner, bookID string) classicalAddPreparation {
+	intent, err := h.readingIntentModule()
+	if err != nil {
+		log.Printf("classical catalog previously read: reading intent unavailable: %v", err)
+		return classicalAddPreparation{CouldNotStart: 1}
+	}
+	outcome, err := intent.Retry(ctx, owner, bookID)
+	if err != nil {
+		log.Printf("classical catalog previously read: prepare book %q: %v", bookID, err)
+		return classicalAddPreparation{CouldNotStart: 1}
+	}
+	return classicalAddPreparationFor(outcome)
 }
 
 // classicalAddPreparation is the preparation outcome of one Add, aggregated
@@ -311,7 +323,7 @@ func classicalAddPreparationFor(outcome readingintent.Outcome) classicalAddPrepa
 	switch outcome.Kind {
 	case readingintent.OutcomeJobQueued:
 		return classicalAddPreparation{Queued: 1}
-	case readingintent.OutcomeAlreadyCurrent, readingintent.OutcomeCurrentBookRefused:
+	case readingintent.OutcomeAlreadyCurrent:
 		return classicalAddPreparation{AlreadyPrepared: 1}
 	case readingintent.OutcomeWithdrawnDefinition:
 		return classicalAddPreparation{CouldNotStart: 1, Refusal: classicalWithdrawnRefusal}
@@ -513,12 +525,7 @@ func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, book
 		http.NotFound(w, r)
 		return
 	}
-	page, err := myBooksPageForBook(r.Context(), h.services.Store.MyBooks, owner, language, book)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	redirect(w, r, myBookBucketURL(book, page)+"#"+myBookRowID(book.Book.ID))
+	redirect(w, r, readingPath(language)+"#"+myBookRowID(book.Book.ID))
 }
 
 // redirectToCalibreSettings sends a retired connection-management address to

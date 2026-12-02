@@ -68,7 +68,6 @@ func TestUnlinkingADocumentClearsTheLookedUpMarks(t *testing.T) {
 	s := newResolutionSetup(t)
 	s.runLookupResolutionJobs(t)
 	s.buildWordList(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.book.ID, domain.BookDispositionToRead))
 	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.5, Device: "Palma", DeviceID: "palma-1"}
 	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Now()))
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Haus", Selection: "Haus", ContextBefore: "ging er nicht darauf ein. Das", ContextAfter: "am See ist alt. Berlin liegt", LookedUpAt: 1790000001}))

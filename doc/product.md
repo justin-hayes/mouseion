@@ -24,11 +24,11 @@ and a learner's own books arrive by Calibre push (ADR 0144, ADR 0147).
 The upstream catalog browser is retired. `/` redirects to Reading.
 
 Reading (formerly My Books) is one page per study language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)):
-the Current reading pinned at the top with its coverage,
-then To Read, then Read. **Read next**, **Finish** and **End** are single actions
-with no confirmation, and finishing records an independent Read-history record
-and changes no vocabulary. A status line and a needs-action filter show
-Book-level problems, and To Read can optionally be sorted by Mature coverage.
+the Current reading at the top with its coverage, then the Started, On hold,
+To Read and Read sections. A Book's bucket follows its latest reading event, and
+a completion records independent Read history and changes no vocabulary. A
+status line and a needs-action filter show Book-level problems, and To Read can
+optionally be sorted by Mature coverage.
 Every Book has a detail page at `/books/{id}` that hosts its analysis actions
 and a read-only list of its words by Study state. The retired Reading page's
 addresses (`?reading={bookID}`, `reading/switch`) redirect to Reading or to the
@@ -68,9 +68,9 @@ general comprehension of a language. At one cutover it made
   Already-known Study progress at the cutover.
 - A Book's coverage counts Mature words, with in-study coverage as a second
   figure.
-- The Corpus is the analysed Books in Reading. Its To Read Books set the
-  priority of new words, after the words of any active Boost; the Current reading
-  orders nothing (ADR 0141).
+- The Corpus is the analysed Books in Reading. All of its Books set the
+  priority of new words, after the words of any active Boost; a Book's reading
+  state orders nothing (ADR 0141, ADR 0153).
 - The separate Reading page merged into My Books (since renamed Reading), and finishing a Book records history only.
 - Fixes to analysis start only from a Wrong-word Study report, on its
   remediation screen. Lemma review flags, suggestions and the Book-scoped queue
@@ -87,7 +87,7 @@ general comprehension of a language. At one cutover it made
 - [Book Covers](features/book-covers.md) — implemented cover-led Reading grid, retained catalog-supplied images, and supporting thumbnails.
 - [Study](features/study.md) — the only vocabulary workflow: Today's graded reviews, New-word batches with an Already known answer, Fluency, Study reports and their remediation screen, and the Boosts and Corpus that order new words.
 - [Language Mode](features/language-mode.md) — the active study language scopes the shell, Reading, Study, and Corpus.
-- [Reading workflow](features/reading-workflow.md) — Reading with the pinned Current reading, Read next, Finish and End, To Read selection, completion history, rereading, status lines and the Book detail page.
+- [Reading workflow](features/reading-workflow.md) — Reading with the pinned Current reading, the Started, On hold, To Read and Read buckets, completion history, status lines and the Book detail page.
 - [Recognition-card sentence presentation](archive/features/recognition-card-sentence-presentation.md) — **retired at the Study cutover (ADR 0136)**: the Anki card presentation of a complete bolded source sentence.
 - [Durable prepared-deck translation](archive/features/durable-prepared-deck-translation.md) — **retired at the Study cutover (ADR 0136)**: resumable manifests and atomic finalization for prepared decks.
 - [Prepared-deck rendering and presentation versioning](archive/features/prepared-deck-rendering.md) — **retired at the Study cutover (ADR 0136)**: the frozen deck specification and presentation versions.
@@ -110,11 +110,11 @@ Retired feature records are preserved under [`doc/archive/features/`](archive/fe
 ## Current pipeline
 
 1. **Catalog discovery and Reading** — sync metadata from an owner-scoped OPDS catalog whose credentials are encrypted at rest, keeping a local Catalog index instead of creating Books, and browse the Books the learner adds. Add creates a To Read Book; sync never downloads content, starts analysis, or invalidates existing evidence. The resulting chosen-language Books derive the learner's study-language set.
-2. **Reading intent** — add a Book as To Read when it is a candidate to read. This is the learner-initiated action that records the disposition, acquires the current EPUB when needed, and ensures one analysis for the current content revision, selecting declared main text when safe and otherwise using the complete snapshot.
-3. **Analysis and evidence** — observe asynchronous analysis producing an immutable completed corpus, then inspect current evidence from Reading and the Book's detail page. Read next, End and Finish change current-reading state explicitly and freeze nothing. Prior runs remain operational history.
+2. **Reading intent** — add a Book as To Read when it is a candidate to read. This is the learner-initiated action that records the choice, acquires the current EPUB when needed, and ensures one analysis for the current content revision, selecting declared main text when safe and otherwise using the complete snapshot.
+3. **Analysis and evidence** — observe asynchronous analysis producing an immutable completed corpus, then inspect current evidence from Reading and the Book's detail page. Reading state follows Device facts: a Reading Book status starts a Book, On hold moves it aside, and a Finished status records a completion. Prior runs remain operational history.
 4. **Candidate persistence** — aggregate every eligible content-word lemma in the analyzed EPUB, including lemmas occurring once, while excluding proper names, punctuation, and function words.
 5. **Coverage** — a Book's coverage is the share of its analyzable tokens whose effective vocabulary identity is Mature in Study, with in-study coverage as a lighter second figure. Confirmed Lemma corrections apply and excluded occurrences stay in the total. The Vocabulary coverage band, Analysis Insights and Reading all read it.
-6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the words of any active Boost first, then frequency across the To Read Books. Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews, New-word batches (each word can be answered **Already known**) and ungraded Fluency. A wrong word is reported there and fixed on the report's remediation screen.
+6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the words of any active Boost first, then frequency across all of them. Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews, New-word batches (each word can be answered **Already known**) and ungraded Fluency. A wrong word is reported there and fixed on the report's remediation screen.
 
 There is no frozen snapshot, no Reserved vocabulary, no Prepared deck and no Anki export. Retired Known, snapshot, reservation and deck data is to be dropped by a separate, later migration, after the Known-to-Study backfill has run and been checked.
 
@@ -273,7 +273,7 @@ amendments.
 150. [ADR 0150: A target inside a Multiword token anchors to its written form](adr/0150-a-target-inside-a-multiword-token-anchors-to-its-written-form.md) — **proposed; needs human review (#3039)**: a target word that sits inside a Multiword token (*dire* in *dirglielo*) anchors a sentence to the token's whole written form, accepted only when the sentence text there is that form; the word stays the target and the card bolds the written form, amending the token-anchor check of ADR 0102.
 151. [ADR 0151: A Reading position comes only from Devices](adr/0151-a-reading-position-comes-only-from-devices.md) — **proposed; needs human review (#3090)**: a Book's Reading position comes only from its Devices, KOReader's progress sync and reading statistics, and Mouseion models no reading of a paper copy; this reverses the manual entry introduced with Position reports (#2860), because KOReader is the premier way to read, a typed-in position hides the chapter and sentence a Device gives, and fewer sources are simpler; Previously read, Mark reading finished and Read again stay because they record reading history, not position; the manual source and the page place leave the domain, the database refuses a manual report, and the stored manual reports are deleted, with only a database backup to recover them. Leaves ADR 0143 decision 9 unchanged.
 152. [ADR 0152: Read spans come only from what a screen showed](adr/0152-read-spans-come-only-from-what-a-screen-showed.md) — **proposed; needs human review (#3092)**: the KOReader plugin records a Read span from what the screen shows, separately from KOReader statistics, which keep no positions; a text range is never estimated from a Page visit's page fraction, and there is no backfill; Encounters are derived from placed spans each time they are read, never stored, and the "newly shows" rule decides which words a span counts; Read spans and Encounters are signal only, never evidence a word is known and never a change to Study. Extends ADR 0143.
-153. [ADR 0153: Book reading state is a projection of learner assertions and Device signals](adr/0153-book-reading-state-is-a-projection.md) — **proposed; needs human review (#3109)**: a Book's reading state is worked out from stored facts — Reading membership, Previously read, append-only Reading completions that only the Device that recorded one can withdraw, and Device signals — rather than written by hand: To Read is no completion and no qualifying Device reading, Started is at least 5 minutes of Device reading in a Reading day after the latest completion, Read is a completion or Previously read assertion later than all Device reading, and the Current reading is the most recently read Started Book per language and needs no analysis; Read next, End, Finish, Read again, the To Read disposition and the analysis freeze retire, finishing happens only through KOReader's Book status with Mark as reading or On hold withdrawing that Device's completion when it is a same-day mistaken tap and leaving it standing on a later reread, Device reading never adds a Book to Reading, Classical Books stay To Read or Read until Classical EPUBs are served, and ADR 0141 stands so reading state never affects Study. #3109 delivers the finishing half; a follow-up spec delivers the switchover. Amends ADRs 0078, 0086 §9, 0107 and 0143 §9.
+153. [ADR 0153: Book reading state is a projection of learner assertions and Device signals](adr/0153-book-reading-state-is-a-projection.md) — **proposed; needs human review (#3109)**: a Book's reading state is worked out from stored facts — Reading membership, Previously read, append-only Reading completions that only the Device that recorded one can withdraw, and Device signals — rather than written by hand: a Book's bucket follows its latest reading event, so no event is To Read, a Reading status is Started, an On hold status is On hold, and a Finished status or a completion is Read; a Device's first Reading report is an opening and is skipped when an earlier Finished or On hold report from another Device exists. The Current reading is, per language, the Started Book with the latest qualifying Reading day (at least 5 minutes) in its current run and needs no analysis; Read next, End, Finish, Read again, the To Read disposition and the analysis freeze retire, finishing happens only through KOReader's Book status with Mark as reading or On hold withdrawing that Device's completion when it is a same-day mistaken tap and leaving it standing on a later reread, Device reading never adds a Book to Reading, Classical Books stay To Read or Read until Classical EPUBs are served, and ADR 0141 stands so reading state never affects Study. Amends ADRs 0078, 0086 §9, 0107 and 0143 §9.
 
 ### Superseded or historical decisions
 

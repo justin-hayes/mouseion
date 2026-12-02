@@ -370,7 +370,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		assert.Equal(t, domain.BookPreparationStageSource, record.Stage)
 		assert.Equal(t, ancientgreek.CodePinMismatch, string(record.Code))
 		detail := h.detail(learner.ID, bookID)
-		assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "a terminal failure leaves the Book To Read")
+		assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket(), "a terminal failure leaves the Book To Read")
 		require.NotNil(t, detail.ClassicalPreparation)
 		assert.Equal(t, classicalSourceMismatchLabel, classicalPreparationViewFor(detail.Classification()).Label)
 
@@ -550,15 +550,9 @@ func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
 	assert.True(t, detail.Classification().AnalysisInEffect())
 
 	require.NoError(t, h.store.SetActiveStudyLanguage(h.ctx, learner.ID, classical.Language))
-	started := perform(t, h.h, http.MethodPost, "/reading/books/"+bookID+"/start",
-		url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code, started.Body.String())
-	reading, err := h.store.GetCurrentReading(h.ctx, learner.ID, classical.Language)
-	require.NoError(t, err)
-	assert.Equal(t, bookID, reading.BookID, "the prepared withdrawn Book stays readable")
 
-	_, err = h.submit(learner.ID, bookID)
-	require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
+	_, submitErr := h.submit(learner.ID, bookID)
+	require.ErrorIs(t, submitErr, analysis.ErrWithdrawnClassicalDefinition)
 }
 
 // TestClassicalPreparationRetryRoutesToPreparation proves Reading's retry sends

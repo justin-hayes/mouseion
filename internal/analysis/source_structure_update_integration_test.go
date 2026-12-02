@@ -318,8 +318,6 @@ VALUES($1,$2,$3,'complete',$4) RETURNING id::text`, h.owner.ID, source.ID, artif
 	require.NoError(t, err)
 	_, err = h.pool.Exec(ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) VALUES($1,$2,$3,$4)`, h.owner.ID, book.ID, source.ID, runID)
 	require.NoError(t, err)
-	_, err = h.pool.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, h.owner.ID, book.ID)
-	require.NoError(t, err)
 	_, err = h.pool.Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version)
 VALUES($1,$2,$3,$4,'unit',0,4,'wort','identity','1')`, h.owner.ID, book.ID, corpusID, runID)
 	require.NoError(t, err)
@@ -345,8 +343,7 @@ func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T
 	h := structureAdoptionHarness{store: update.store, pool: update.store.Pool(), service: update.service, owner: domain.User{ID: update.owner}}
 	data := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
 	source, book := h.putV1BookSource(t, ctx, "no-carry-faust", data, data)
-	require.NoError(t, h.store.SetBookDisposition(ctx, h.owner.ID, book.ID, domain.BookDispositionToRead))
-	first, err := h.service.SubmitToReadBookAnalysis(ctx, h.owner.ID, book.ID, source.ID)
+	first, err := h.service.SubmitReadingBookAnalysis(ctx, h.owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner.ID, first.ID)
 	require.NoError(t, err)

@@ -3,7 +3,6 @@ package webapp
 import (
 	"fmt"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -140,28 +139,15 @@ func reanalysisMarginNote(classification domain.BookEvidenceClassification) stri
 
 func myBookEvidenceRecovery(book domain.MyBook) string {
 	if pendingLibraryFileRetry(book) {
-		// The kept file is retried in place: the Book keeps its disposition
+		// The kept file is retried in place: the Book keeps its Reading state
 		// and stays the Current reading.
 		return epubAcquisitionRetryLabel
 	}
-	if book.IsCurrentReading {
-		return ""
-	}
-	action := myBookActionableRecovery(book)
-	if action == "" {
-		return ""
-	}
-	if book.Disposition == domain.BookDispositionToRead {
-		return action
-	}
-	if book.CompletionCount > 0 {
-		return action + " by reading again"
-	}
-	return action + " by moving to To Read"
+	return myBookActionableRecovery(book)
 }
 
 // myBookActionableRecovery names the recovery the Book's applicable evidence
-// offers. The caller adds the disposition-specific suffix.
+// offers. The caller adds the bucket-specific suffix.
 func myBookActionableRecovery(book domain.MyBook) string {
 	if preparation, ok := classicalPreparationFor(book); ok {
 		if !preparation.Actionable {
@@ -182,13 +168,9 @@ func myBookActionableRecovery(book domain.MyBook) string {
 }
 
 func myBookEvidenceRecoveryURL(book domain.MyBook) string {
-	if book.Disposition == domain.BookDispositionToRead || pendingLibraryFileRetry(book) {
-		return readingReanalyzeURL(book.Book.ID)
-	}
-	if book.CompletionCount > 0 {
-		return "/library/books/" + url.PathEscape(book.Book.ID) + "/read-again"
-	}
-	return "/library/books/" + url.PathEscape(book.Book.ID) + "/to-read"
+	// Every Book in Reading is prepared through the one retry route; no bucket
+	// or completion changes which form the recovery uses.
+	return readingReanalyzeURL(book.Book.ID)
 }
 
 // MyBooksBrowseState carries the server-rendered collection controls and
@@ -197,8 +179,6 @@ func myBookEvidenceRecoveryURL(book domain.MyBook) string {
 type MyBooksBrowseState struct {
 	Enabled       bool
 	Query         string
-	Disposition   domain.BookDisposition
-	History       bool
 	NeedsAction   bool
 	MostReadable  bool
 	Language      string
@@ -206,25 +186,16 @@ type MyBooksBrowseState struct {
 	AllCount      int
 	ScopeTotal    int
 	Total         int
-	Page          int
-	PageCount     int
 	TextNoMatch   bool
-	ToReadCount   int
-	ReadCount     int
 	// CurrentReading is the language's Current reading, pinned above the
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView
 }
 
-// myBooksScopedURL is the one place the Reading page location is spelled.
-func myBooksScopedURL(language, query string, page int, disposition domain.BookDisposition, history bool) string {
-	return myBooksFilteredURL(language, query, page, disposition, history, false, false)
-}
-
-// myBooksFilteredURL is myBooksScopedURL plus the needs-action filter and the
-// most-readable sort, both kept in the address so a reload or a shared link
-// shows the same Books in the same order.
-func myBooksFilteredURL(language, query string, page int, disposition domain.BookDisposition, history, needsAction, mostReadable bool) string {
+// myBooksFilteredURL is the one place the Reading page's search and filter
+// controls are spelled. The page shows every bucket as its own section, so a
+// section is addressed by its anchor, never by a filter parameter.
+func myBooksFilteredURL(language, query string, needsAction, mostReadable bool) string {
 	values := url.Values{}
 	if needsAction {
 		values.Set("needs", myBooksNeedsActionValue)
@@ -234,15 +205,6 @@ func myBooksFilteredURL(language, query string, page int, disposition domain.Boo
 	}
 	if query != "" {
 		values.Set("q", query)
-	}
-	if page > 1 {
-		values.Set("page", strconv.Itoa(page))
-	}
-	if disposition != "" {
-		values.Set("disposition", string(disposition))
-	}
-	if history {
-		values.Set("history", "read")
 	}
 	encoded := values.Encode()
 	if encoded == "" {
@@ -279,21 +241,12 @@ func readingPathLanguage(path string) (language string, ok bool) {
 	return canonicalization.NormalizeLanguage(prefix), true
 }
 
-// parseMyBooksBrowseRequest reads the two-tab Reading request. The retired
-// needs-language scope, the Inbox filter and the most-readable sort beside the
-// Read history are unsupported rather than translated, as is an unknown sort.
+// parseMyBooksBrowseRequest reads the Reading request. The retired disposition
+// and read-history parameters are accepted and ignored, so an old bookmark
+// still opens the page instead of a not-found response.
 func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 	values := rURL.Query()
-	if values.Has("needs-language") {
-		return myBooksLibraryRequest{}, false
-	}
 	request := myBooksLibraryRequest{query: strings.TrimSpace(values.Get("q"))}
-	request.disposition = domain.BookDisposition(strings.TrimSpace(values.Get("disposition")))
-	switch request.disposition {
-	case "", domain.BookDispositionToRead:
-	default:
-		return myBooksLibraryRequest{}, false
-	}
 	switch values.Get("needs") {
 	case "":
 	case myBooksNeedsActionValue:
@@ -307,21 +260,6 @@ func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 		request.mostReadable = true
 	default:
 		return myBooksLibraryRequest{}, false
-	}
-	request.history = values.Get("history") == "read"
-	if request.history {
-		// The most-readable sort is a To Read control; the Read tab keeps
-		// its own order, so the combination is unsupported rather than
-		// translated, like a disposition beside the history.
-		if request.disposition != "" || request.mostReadable {
-			return myBooksLibraryRequest{}, false
-		}
-	} else if request.disposition == "" {
-		request.disposition = domain.BookDispositionToRead
-	}
-	request.page = 1
-	if parsed, err := strconv.Atoi(values.Get("page")); err == nil && parsed >= 1 {
-		request.page = parsed
 	}
 	return request, true
 }
@@ -353,65 +291,51 @@ func myBooksReturnURL(raw, language string) string {
 	if !ok {
 		return readingPath(language)
 	}
-	return myBooksFilteredURL(language, request.query, request.page, request.disposition, request.history, request.needsAction, request.mostReadable)
+	return myBooksFilteredURL(language, request.query, request.needsAction, request.mostReadable)
 }
 
-// myBookSearchURL searches the tab that lists the Book for its title, so a
-// Read Book is found on the Read tab and every other Book on To Read.
+// myBookSearchURL searches the page for the Book's title.
 func myBookSearchURL(book domain.MyBook) string {
-	history := book.WorkflowBucket() == domain.MyBookBucketRead
-	disposition := domain.BookDispositionToRead
-	if history {
-		disposition = ""
-	}
-	return myBooksScopedURL(myBookStudyLanguage(book), book.Book.Title, 1, disposition, history)
+	return myBooksFilteredURL(myBookStudyLanguage(book), book.Book.Title, false, false)
 }
 
-func myBooksResultsURL(browse MyBooksBrowseState, page int) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, page, browse.Disposition, browse.History, browse.NeedsAction, browse.MostReadable)
+// myBooksResultsURL is the page's current search and filter state.
+func myBooksResultsURL(browse MyBooksBrowseState) string {
+	return myBooksFilteredURL(browse.Language, browse.Query, browse.NeedsAction, browse.MostReadable)
 }
 
 // myBooksClearSearchURL keeps every control except the search text.
 func myBooksClearSearchURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, "", 1, browse.Disposition, browse.History, browse.NeedsAction, browse.MostReadable)
-}
-
-func myBooksToReadTabURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, 1, domain.BookDispositionToRead, false, browse.NeedsAction, browse.MostReadable)
-}
-
-// myBooksReadTabURL is the Read tab's own address. It keeps the search and
-// the needs-action filter but never the most-readable sort, which is a To
-// Read control the Read tab has no way back from.
-func myBooksReadTabURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, 1, "", true, browse.NeedsAction, false)
+	return myBooksFilteredURL(browse.Language, "", browse.NeedsAction, browse.MostReadable)
 }
 
 // myBooksNeedsActionToggleURL turns the needs-action filter on or off and keeps
-// every other control, starting again at the first page.
+// every other control.
 func myBooksNeedsActionToggleURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, 1, browse.Disposition, browse.History, !browse.NeedsAction, browse.MostReadable)
+	return myBooksFilteredURL(browse.Language, browse.Query, !browse.NeedsAction, browse.MostReadable)
 }
 
 // myBooksSortToggleURL switches between the neutral title order and the
-// most-readable order and keeps every other control, starting again at the
-// first page.
+// most-readable order and keeps every other control.
 func myBooksSortToggleURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, 1, browse.Disposition, browse.History, browse.NeedsAction, !browse.MostReadable)
+	return myBooksFilteredURL(browse.Language, browse.Query, browse.NeedsAction, !browse.MostReadable)
 }
 
-// myBookBucketURL names where a Book is listed.
-func myBookBucketURL(book domain.MyBook, page int) string {
+// myBookBucketURL names the section where a Book is listed.
+func myBookBucketURL(book domain.MyBook) string {
 	language := myBookStudyLanguage(book)
 	switch book.WorkflowBucket() {
-	case domain.MyBookBucketToRead, domain.MyBookBucketCurrentReading:
-		return myBooksScopedURL(language, "", page, domain.BookDispositionToRead, false)
+	case domain.MyBookBucketStarted:
+		return readingPath(language) + "#reading-started"
+	case domain.MyBookBucketOnHold:
+		return readingPath(language) + "#reading-on-hold"
+	case domain.MyBookBucketToRead:
+		return readingPath(language) + "#reading-to-read"
 	case domain.MyBookBucketRead:
-		return myBooksScopedURL(language, "", page, "", true)
-	case domain.MyBookBucketNone:
+		return readingPath(language) + "#reading-read"
+	default:
 		return readingPath(language)
 	}
-	return readingPath(language)
 }
 
 func myBooksReadCountLabel(count int) string {
@@ -442,25 +366,12 @@ func myBooksCompletionDateLabel(completedAt *time.Time) string {
 	return completedAt.Local().Format("2 Jan 2006")
 }
 
-func myBookBucketLabel(bucket domain.MyBookBucket) string {
-	switch bucket {
-	case domain.MyBookBucketCurrentReading:
-		return "Currently reading"
-	case domain.MyBookBucketToRead:
-		return "To Read"
-	case domain.MyBookBucketRead:
-		return "Read"
-	default:
-		return ""
-	}
-}
-
 func myBookWorkflowLabel(book domain.MyBook) string {
-	return myBookBucketLabel(book.WorkflowBucket())
+	return book.ReadingBucket.Label()
 }
 
 func myBookWorkflowTone(book domain.MyBook) StatusTone {
-	if book.WorkflowBucket() == domain.MyBookBucketCurrentReading {
+	if book.WorkflowBucket() == domain.MyBookBucketStarted {
 		return StatusInfo
 	}
 	return StatusNeutral
@@ -500,11 +411,35 @@ func myBookOriginalTitle(book domain.MyBook) string {
 	return readingUnitOriginalTitle(book.ReadingUnit)
 }
 
-func myBooksPageCount(total int) int {
-	if total <= 0 {
-		return 0
+// myBooksSection is one bucket group on the Reading page.
+type myBooksSection struct {
+	Bucket domain.MyBookBucket
+	ID     string
+	Label  string
+	Books  []domain.MyBook
+}
+
+// myBooksSections groups the visible Books into the Reading page's order:
+// Started, On hold, To Read, Read. To Read keeps the optional most-readable
+// sort; every other section keeps the store's title order.
+func myBooksSections(books []domain.MyBook, mostReadable bool) []myBooksSection {
+	sections := []myBooksSection{
+		{Bucket: domain.MyBookBucketStarted, ID: "reading-started", Label: domain.ReadingBucketStarted.Label()},
+		{Bucket: domain.MyBookBucketOnHold, ID: "reading-on-hold", Label: domain.ReadingBucketOnHold.Label()},
+		{Bucket: domain.MyBookBucketToRead, ID: "reading-to-read", Label: domain.ReadingBucketToRead.Label()},
+		{Bucket: domain.MyBookBucketRead, ID: "reading-read", Label: domain.ReadingBucketRead.Label()},
 	}
-	return (total + myBooksPageSize - 1) / myBooksPageSize
+	for i := range sections {
+		for _, book := range books {
+			if book.WorkflowBucket() == sections[i].Bucket {
+				sections[i].Books = append(sections[i].Books, book)
+			}
+		}
+	}
+	if mostReadable {
+		domain.SortMyBooksMostReadableFirst(sections[2].Books)
+	}
+	return sections
 }
 
 func myBooksSelectedAttributes(selected bool) templ.Attributes {
@@ -522,18 +457,11 @@ func myBooksResultCount(total int) string {
 }
 
 func myBooksHasActiveResultFilter(browse MyBooksBrowseState) bool {
-	return browse.Query != "" || browse.History || browse.NeedsAction
+	return browse.Query != "" || browse.NeedsAction
 }
 
 func myBooksResultAnnouncementAttributes() templ.Attributes {
 	return templ.Attributes{"role": "status", "aria-live": "polite", "aria-atomic": "true"}
-}
-
-func myBooksTabLabel(browse MyBooksBrowseState) string {
-	if browse.History {
-		return "Read"
-	}
-	return "To Read"
 }
 
 func myBooksLanguageName(browse MyBooksBrowseState) string {
@@ -548,17 +476,6 @@ func myBooksBookInLanguage(browse MyBooksBrowseState, book domain.MyBook) bool {
 		return true
 	}
 	return book.Book.LanguageState == domain.LanguageChosen && strings.EqualFold(strings.TrimSpace(book.Book.LanguageTag), browse.Language)
-}
-
-func myBooksPageOffset(page int) int {
-	if page <= 1 {
-		return 0
-	}
-	maxInt := int(^uint(0) >> 1)
-	if page-1 > maxInt/myBooksPageSize {
-		return maxInt
-	}
-	return (page - 1) * myBooksPageSize
 }
 
 // myBooksBrowseBooks is the page's Books in the active language. Store-backed
@@ -623,13 +540,4 @@ func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// myBookCanReadNext reports whether a row offers Read next: a To Read Book with
-// current analysis and a chosen Book language that is not already the Current
-// reading. The server still refuses a stale request (ADR 0136 §4).
-func myBookCanReadNext(book domain.MyBook) bool {
-	return book.Disposition == domain.BookDispositionToRead && !book.IsCurrentReading &&
-		book.Book.LanguageState == domain.LanguageChosen &&
-		book.Acquired != nil && analysisReadyForReading(*book.Acquired)
 }

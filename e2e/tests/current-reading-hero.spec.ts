@@ -1,4 +1,4 @@
-import { expectNoPositionForm, readNext } from '../support/reading';
+import { expectNoPositionForm } from '../support/reading';
 import { expect, Page, test } from '../support/test';
 
 async function signIn(page: Page) {
@@ -14,8 +14,7 @@ async function expectNoOverflow(page: Page) {
   expect(sizes.document).toBeLessThanOrEqual(sizes.viewport + 1);
 }
 
-// The fixture store is file-scoped, so the states run in order: each Read next
-// replaces the Current reading the previous test left, and the last one ends it.
+// The fixture store is file-scoped, so the states run in order.
 test.describe.configure({ mode: 'serial' });
 
 test.describe('the Current reading hero', () => {
@@ -35,7 +34,6 @@ test.describe('the Current reading hero', () => {
         await expect(inStudy).toHaveText('42.1%');
         await expect(hero.getByText('45,678 of 123,456 word occurrences are Mature.')).toBeVisible();
         await expect(bar).toBeVisible();
-        // The bar stacks Mature, then only the share beyond it.
         const widths = await bar.locator('span').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
         const total = await bar.evaluate((node) => node.getBoundingClientRect().width);
         expect(widths[0] / total).toBeCloseTo(0.37, 2);
@@ -61,16 +59,15 @@ test.describe('the Current reading hero', () => {
         mature: hero.locator('[data-current-reading-mature]'),
         inStudy: hero.locator('[data-current-reading-in-study]'),
         open: hero.getByRole('link', { name: 'Open Book' }),
-        finish: hero.getByText('Mark reading finished', { exact: true }).first(),
-        end: hero.getByText('End current reading', { exact: true }).first(),
       };
+      await expect(hero.getByText('Mark reading finished', { exact: true })).toHaveCount(0);
+      await expect(hero.getByText('End current reading', { exact: true })).toHaveCount(0);
       for (const [name, locator] of Object.entries(parts)) {
         await expect(locator, `${name} (${colorScheme})`).toBeVisible();
         const box = (await locator.boundingBox())!;
         expect(box.y, `${name} starts on the first screen (${colorScheme})`).toBeGreaterThanOrEqual(0);
         expect(box.y + box.height, `${name} ends on the first screen (${colorScheme})`).toBeLessThanOrEqual(844);
       }
-      // The compact cover is 6.5rem wide and the title sits beside it.
       const cover = (await hero.locator('.book-cover-media').boundingBox())!;
       const title = (await parts.title.boundingBox())!;
       expect(cover.width, `compact cover width (${colorScheme})`).toBeCloseTo(6.5 * 16, 0);
@@ -85,7 +82,6 @@ test.describe('the Current reading hero', () => {
     const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
     await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(0);
 
-    // Boosting takes no confirmation and returns to Reading with how many words.
     await hero.getByRole('button', { name: 'Boost', exact: true }).click();
     await expect(page).toHaveURL(/\/de\/reading\?message=/);
     await expect(page.getByText(/Boosted \d+ words?\./)).toBeVisible();
@@ -99,7 +95,6 @@ test.describe('the Current reading hero', () => {
       await expectNoOverflow(page);
     }
 
-    // Everything is already on that Boost, so boosting again is refused, back on Reading.
     await hero.getByRole('button', { name: 'Boost', exact: true }).click();
     await expect(page).toHaveURL(/\/de\/reading\?error=/);
     await expect(page.getByText('Every word of this Book is already in study.')).toBeVisible();
@@ -120,74 +115,37 @@ test.describe('the Current reading hero', () => {
     await expect(page.locator('.current-hero')).toHaveCount(1);
   });
 
-  test('follows the new Book after Read next', async ({ page }) => {
+  test('keeps its shape with the title plate when a section row has no cover', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
-    await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' })).toBeVisible();
-    await readNext(page, 'Route match: familiar German');
-    await expect(page.getByRole('region', { name: 'Route match: familiar German' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' })).toHaveCount(0);
-    await expect(page.locator('.current-hero')).toHaveCount(1);
+    const row = page.locator('.library-books .library-book').filter({ hasText: 'Route tie A' });
+    await expect(row.locator('.book-cover-media__placeholder')).toBeVisible();
+    await expect(row.locator('.book-cover-media__image')).toHaveCount(0);
+    await expect(row.getByRole('link', { name: 'Route tie A' })).toBeVisible();
   });
 
-  test('keeps its shape with the title plate when the cover is unavailable', async ({ page }) => {
+  test('reads Unavailable, not zero, when a Book has no statistics', async ({ page }) => {
     await signIn(page);
-    await readNext(page, 'Route tie A');
     await page.goto('/de/reading');
-
-    const hero = page.getByRole('region', { name: 'Route tie A' });
-    await expect(hero).toBeVisible();
-    await expect(hero.locator('.book-cover-media__placeholder')).toBeVisible();
-    await expect(hero.locator('.book-cover-media__image')).toHaveCount(0);
-    await expect(hero.getByText('Currently reading', { exact: true })).toBeVisible();
-    await expect(hero.getByRole('link', { name: 'Open Book' })).toBeVisible();
-    await expect(hero.locator('.current-hero__status')).toHaveCount(0);
+    const row = page.locator('.library-books .library-book').filter({ hasText: 'Route differs: new German' });
+    await expect(row).toContainText('Coverage updating.');
+    await expect(row).not.toContainText('0.0%');
   });
 
-  test('reads Updating, not zero, while the counts are updating', async ({ page }) => {
+  test('shows a Classical Work once, as To Read, with its Work title and original title', async ({ page }) => {
     await signIn(page);
-    await readNext(page, 'Route tie B');
-    await page.goto('/de/reading');
-    const hero = page.getByRole('region', { name: 'Route tie B' });
-    await expect(hero.locator('.current-hero__figure')).toHaveText(['Updating', 'Updating']);
-    await expect(hero.getByText('Coverage returns when the counts are ready.')).toBeVisible();
-    await expect(hero.locator('.coverage-bar')).toHaveCount(0);
-    await expect(hero).not.toContainText('0.0%');
-    await expect(hero.locator('.current-hero__status')).toHaveCount(0);
-  });
-
-  test('reads Unavailable, not zero, when the Book has no statistics', async ({ page }) => {
-    await signIn(page);
-    await readNext(page, 'Route differs: new German');
-    await page.goto('/de/reading');
-    const hero = page.getByRole('region', { name: 'Route differs: new German' });
-    await expect(hero.locator('.current-hero__figure')).toHaveText(['Unavailable', 'Unavailable']);
-    await expect(hero.getByText('Coverage returns when the counts are ready.')).toBeVisible();
-    await expect(hero.locator('.coverage-bar')).toHaveCount(0);
-    await expect(hero).not.toContainText('0.0%');
-  });
-
-  test('shows a Classical Work once, with its Work title and original title', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/grc/reading?disposition=to_read');
+    await page.goto('/grc/reading');
     const row = page.locator('.library-books .library-book').filter({ hasText: 'Iliad' }).first();
-    await row.getByRole('button', { name: 'Read next' }).click();
-    await expect(page).toHaveURL(/\/grc\/reading\?message=/);
-
-    const hero = page.getByRole('region', { name: 'Iliad' });
-    await expect(page.locator('.current-hero')).toHaveCount(1);
-    await expect(hero.getByRole('heading', { level: 2, name: 'Iliad' })).toBeVisible();
-    await expect(hero.locator('.current-hero__original')).toHaveText('Ἰλιάς');
-    await expect(hero.locator('.current-hero__author')).toHaveText('Homer');
+    await expect(row).toBeVisible();
+    await expect(page.locator('.current-hero')).toHaveCount(0);
+    await expect(row.getByText('To Read', { exact: true })).toBeVisible();
+    await expect(row).toContainText('Ἰλιάς');
+    await expect(row).toContainText('Homer');
   });
 
-  test('has no hero without a Current reading', async ({ page }) => {
+  test('has no hero in a language with no Current reading', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
-    const end = page.locator('#primary-goal-section details.confirmation').filter({ hasText: 'End current reading' });
-    await end.locator('summary').click();
-    await end.getByRole('button', { name: 'Confirm end current reading' }).click();
-    await expect(page.getByRole('status').first()).toContainText('Reading ended');
+    await page.goto('/fr/reading');
     await expect(page.locator('.current-hero')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Current reading' })).toHaveCount(0);
   });

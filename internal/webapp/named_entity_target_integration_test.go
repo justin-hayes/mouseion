@@ -55,7 +55,6 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 	}}})
 	require.NoError(t, err)
 	require.NoError(t, s.store.LinkSourceToBook(ctx, s.owner.ID, book.ID, source.ID))
-	require.NoError(t, s.store.SetBookDisposition(ctx, s.owner.ID, book.ID, domain.BookDispositionToRead))
 
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{
@@ -77,7 +76,7 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	service := analysis.NewService(pool, client)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, s.owner.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, s.owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, s.owner.ID, handle.ID)
 	require.NoError(t, err)

@@ -12,27 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const bookIsCurrentReadingInOtherLanguage = `-- name: BookIsCurrentReadingInOtherLanguage :one
-SELECT EXISTS (
-    SELECT 1 FROM primary_goals
-     WHERE owner_id = $1 AND book_id = $2 AND language <> $3
-)
-`
-
-type BookIsCurrentReadingInOtherLanguageParams struct {
-	Owner    string
-	Book     string
-	Language string
-}
-
-// Whether the Book is the learner's Current reading in a language other than the given one.
-func (q *Queries) BookIsCurrentReadingInOtherLanguage(ctx context.Context, arg BookIsCurrentReadingInOtherLanguageParams) (bool, error) {
-	row := q.db.QueryRow(ctx, bookIsCurrentReadingInOtherLanguage, arg.Owner, arg.Book, arg.Language)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const deleteCurrentLibraryFile = `-- name: DeleteCurrentLibraryFile :one
 DELETE FROM library_files
  WHERE owner_id = $1 AND book_id = $2 AND state = 'current'

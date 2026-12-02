@@ -118,15 +118,6 @@ type BookCurrentAnalysis struct {
 	PromotedAt       time.Time
 }
 
-type BookDisposition struct {
-	OwnerID     string
-	BookID      string
-	Disposition string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Revision    int64
-}
-
 type BookMembership struct {
 	OwnerID     string
 	BookID      string
@@ -761,14 +752,6 @@ type PageVisit struct {
 	StartedAt       time.Time
 	DurationSeconds int
 	ReceivedAt      time.Time
-}
-
-type PrimaryGoal struct {
-	OwnerID   string
-	BookID    string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Language  string
 }
 
 type ProcessingHistory struct {

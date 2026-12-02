@@ -6,6 +6,7 @@ package fixtures
 // acceptance harness; each feature file states its own status.
 
 import (
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -52,19 +53,17 @@ func fixtureReadingHistoryKey(owner, language string, sequence int) string {
 }
 
 type Store struct {
-	mu                   sync.Mutex
-	books                []domain.SourceMaterialSummary
-	jobs                 []domain.AnalysisJob
-	supported            []domain.SupportedLanguage
-	aliases              []domain.BookAlias
-	myBooks              []domain.MyBook
-	dispositions         map[string]domain.BookDisposition
-	dispositionRevisions map[string]int64
+	mu        sync.Mutex
+	books     []domain.SourceMaterialSummary
+	jobs      []domain.AnalysisJob
+	supported []domain.SupportedLanguage
+	aliases   []domain.BookAlias
+	myBooks   []domain.MyBook
 	// unchosen holds legacy active members with no chosen workflow role, keyed
-	// like dispositions. My Books neither lists nor counts them.
+	// by fixtureBookKey. My Books neither lists nor counts them.
 	unchosen map[string]bool
 	// epubAcquisitionFailures is the latest failed EPUB acquisition per Book,
-	// keyed by fixtureDispositionKey. A successful acquisition deletes the row.
+	// keyed by fixtureBookKey. A successful acquisition deletes the row.
 	epubAcquisitionFailures map[string]domain.EPUBAcquisitionFailureRecord
 	// removedBooks holds the Books whose My Books membership is inactive. The
 	// Book and its evidence stay so a later Add can restore them.
@@ -115,7 +114,6 @@ type Store struct {
 	// points into.
 	bookTexts            []fixtureBookText
 	deviceNames          map[string]string
-	currentReadings      map[string]domain.CurrentReading
 	readingHistory       map[string]domain.ReadingCompletion
 	importedHistory      map[string]domain.ReadingCompletion
 	storedActiveLanguage *string
@@ -271,45 +269,16 @@ func NewStore() *Store {
 		}, {
 			Book: domain.Book{ID: "fixture-acquisition-failed", OwnerID: OwnerID, Title: "Nicht herunterladbar", Author: "Hanna Voss", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de", CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 		}},
-		dispositions: map[string]domain.BookDisposition{
-			fixtureDispositionKey(OwnerID, "fixture-metadata-only"):      domain.BookDispositionInbox,
-			fixtureDispositionKey(OwnerID, BrowserSyncBookID):            domain.BookDispositionInbox,
-			fixtureDispositionKey(OwnerID, BookID):                       domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, "fixture-failed"):             domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, "fixture-running"):            domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, "fixture-not-analyzed"):       domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, routeMatchBookID):             domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, LemmaFlagBookID):              domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, routeDiffersBookID):           domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, routeTieABookID):              domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, routeTieBBookID):              domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, routeUnavailableBookID):       domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, "fixture-empty"):              domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, edgeBookID):                   domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, italianRouteBookID):           domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, ItalianGoalBookID):            domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, staleBookID):                  domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, cancelledBookID):              domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, publicationPendingBookID):     domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, reAnalysisRunningBookID):      domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, reAnalysisFailedBookID):       domain.BookDispositionToRead,
-			fixtureDispositionKey(OwnerID, "fixture-acquisition-failed"): domain.BookDispositionToRead,
-		},
 		epubAcquisitionFailures: map[string]domain.EPUBAcquisitionFailureRecord{
-			fixtureDispositionKey(OwnerID, "fixture-acquisition-failed"): {
+			fixtureBookKey(OwnerID, "fixture-acquisition-failed"): {
 				OwnerID: OwnerID, BookID: "fixture-acquisition-failed",
 				ConnectionID: "fixture-connection", EntryIdentifier: "fixture-entry",
 				Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 			},
 		},
-		dispositionRevisions: make(map[string]int64),
-		unchosen:             make(map[string]bool),
-		removedBooks:         make(map[string]struct{}),
-		importedHistory:      make(map[string]domain.ReadingCompletion),
-		currentReadings: map[string]domain.CurrentReading{
-			fixtureGoalKey(OwnerID, "de"): {OwnerID: OwnerID, Language: "de", BookID: BookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
-			fixtureGoalKey(OwnerID, "it"): {OwnerID: OwnerID, Language: "it", BookID: ItalianGoalBookID, CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
-		},
+		unchosen:                 make(map[string]bool),
+		removedBooks:             make(map[string]struct{}),
+		importedHistory:          make(map[string]domain.ReadingCompletion),
 		readingHistory:           make(map[string]domain.ReadingCompletion),
 		appliedBookStatusReports: make(map[string]bool),
 		completionReports:        make(map[string]string),
@@ -321,7 +290,33 @@ func NewStore() *Store {
 		classicalDefinitions:     fixtureClassicalDefinitionsByKey(),
 	}
 	// Their entries stay browsable and offer Add.
-	store.removedBooks[fixtureDispositionKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
-	store.removedBooks[fixtureDispositionKey(OwnerID, catalogueRestoreSecond)] = struct{}{}
+	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
+	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreSecond)] = struct{}{}
+	// The reading state projection needs stored facts, so the fixture seeds one
+	// Book in each bucket and a Current reading in each study language:
+	// Der lange Weg nach Hause is Started and current, Route match is Started,
+	// Route differs is On hold, and a Previously read completion makes the Read
+	// Book Read.
+	store.importedHistory[fixtureBookKey(OwnerID, "fixture-read-history")] = domain.ReadingCompletion{
+		OwnerID: OwnerID, Language: "de", BookID: "fixture-read-history",
+		CompletedAt: fixtureJourneyTime.AddDate(0, 0, -12), Source: domain.ReadingCompletionPreviouslyRead,
+	}
+	currentStart := time.Date(2026, time.January, 1, 10, 0, 0, 0, time.UTC)
+	store.SeedBookStatus(OwnerID, BookID, "fixture-current-de", "fixture-current-device-de", "2026-01-01", domain.BookStatusReading, currentStart)
+	store.SeedBookPageVisits(OwnerID, BookID, "fixture-current-de", "Fixture Boox", []domain.PageVisit{
+		{Page: 1, TotalPages: 300, Start: currentStart.Add(10 * time.Minute), Duration: 360},
+	})
+	store.SeedBookStatus(OwnerID, ItalianGoalBookID, "fixture-current-it", "fixture-current-device-it", "2026-01-01", domain.BookStatusReading, currentStart)
+	store.SeedBookPageVisits(OwnerID, ItalianGoalBookID, "fixture-current-it", "Fixture Boox", []domain.PageVisit{
+		{Page: 1, TotalPages: 300, Start: currentStart.Add(10 * time.Minute), Duration: 360},
+	})
+	store.SeedBookStatus(OwnerID, routeMatchBookID, "fixture-started-de", "fixture-current-device-de", "2026-01-02", domain.BookStatusReading, currentStart.Add(24*time.Hour))
+	store.SeedBookStatus(OwnerID, routeDiffersBookID, "fixture-on-hold-de", "fixture-current-device-de", "2026-01-03", domain.BookStatusAbandoned, currentStart.Add(48*time.Hour))
+	// The seeded Reading days give the hero its Current reading, but the fixture
+	// Books have no Device position: drop the statistics positions the visits
+	// would otherwise derive, so "no position yet" stays the deterministic state.
+	store.positionReports = slices.DeleteFunc(store.positionReports, func(report fixturePositionReport) bool {
+		return report.owner == OwnerID && (report.bookID == BookID || report.bookID == ItalianGoalBookID)
+	})
 	return store
 }

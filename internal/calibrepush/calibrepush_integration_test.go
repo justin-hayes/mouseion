@@ -62,7 +62,7 @@ func (unusedPreparation) SubmitClassicalPreparation(context.Context, string, str
 	panic("a pushed EPUB is not classical")
 }
 
-func (unusedPreparation) SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
+func (unusedPreparation) SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
 	panic("a pushed Book has no source to analyse yet")
 }
 
@@ -199,7 +199,7 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 	assert.Equal(t, "Faust", book.Book.Title)
 	assert.Equal(t, "Johann Wolfgang von Goethe & A. Translator", book.Book.Author)
 	assert.Equal(t, "de", book.Book.LanguageTag)
-	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket())
 	assert.Equal(t, domain.MetadataProvenanceCalibrePush, book.Book.MetadataProvenance)
 	assert.Nil(t, book.Acquired, "preparation is submitted, not run")
 
@@ -641,7 +641,7 @@ func TestARestoredBookPushedWithNewBytesIsRestoredWithItsNewFilePending(t *testi
 	assert.Equal(t, first.BookID, answer.BookID)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket(), "restoring leaves no reading event")
 	assert.True(t, book.HasPendingLibraryFile)
 	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub), "pending": sha256Hex(other)}, f.libraryFiles(t, first.BookID))
 	assert.True(t, f.onDisk(t, f.epub))
@@ -798,7 +798,7 @@ func TestARepeatPushUpdatesMetadataFromCalibreWithoutARevisionOrAJob(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, "Faust: Der Tragödie erster Teil", book.Book.Title)
 	assert.Equal(t, "J. W. Goethe", book.Book.Author)
-	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket())
 	assert.Len(t, f.jobs.submitted, 1, "no new preparation job")
 	gotRevisions, gotFiles := f.counts(t)
 	assert.Equal(t, revisions, gotRevisions, "no content revision")
@@ -840,7 +840,7 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 			if markRead {
 				require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, first.BookID))
 			}
-			before, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+			before, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 			require.NoError(t, err)
 			changed := goodMetadata(uuidOne)
 			changed["title"] = "Faust, corrected"
@@ -848,9 +848,9 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 			second := f.pushOK(t, f.aliceShelf, changed)
 
 			assert.Equal(t, "updated", second.Result)
-			after, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
+			after, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 			require.NoError(t, err)
-			assert.Equal(t, before, after)
+			assert.Equal(t, before.WorkflowBucket(), after.WorkflowBucket())
 			var completions int
 			require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE book_id = $1`, first.BookID).Scan(&completions))
 			assert.Equal(t, map[bool]int{false: 0, true: 1}[markRead], completions)
@@ -861,8 +861,7 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 		f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 		ctx := context.Background()
 		first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-		_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, first.BookID)
-		require.NoError(t, err)
+		seedProjectionCurrent(t, ctx, f.store, f.alice.ID, first.BookID)
 		changed := goodMetadata(uuidOne)
 		changed["title"] = "Faust, corrected"
 
@@ -875,7 +874,7 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 	})
 }
 
-func TestARepeatPushRestoresARemovedBookAsToReadWithItsHistory(t *testing.T) {
+func TestARepeatPushRestoresARemovedBookWithItsHistory(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
@@ -891,7 +890,7 @@ func TestARepeatPushRestoresARemovedBookAsToReadWithItsHistory(t *testing.T) {
 	assert.Equal(t, first.BookID, second.BookID)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, book.Disposition)
+	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket(), "its completion keeps it Read")
 	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
 	require.NoError(t, err)
 	require.Len(t, books, 1)
@@ -975,7 +974,7 @@ func TestARemovedBookSentAsReadByAnOldPluginIsRestoredAsToRead(t *testing.T) {
 	assert.Equal(t, first.BookID, second.BookID)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket())
+	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket(), "the old plugin's Read flag records no completion")
 	assert.Zero(t, f.previouslyRead(t, first.BookID))
 }
 
@@ -999,7 +998,6 @@ func (f *pushFixture) addCatalogueBook(t *testing.T, owner, name, entryID string
 		`INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value) VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', $4)`,
 		owner, book.ID, connectionID, entryID)
 	require.NoError(t, err)
-	require.NoError(t, f.store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	return book.ID
 }
 
@@ -1032,7 +1030,7 @@ func TestAPushReachesTheBookAddedFromACalibreWebCatalogEntryByUUID(t *testing.T)
 	assert.NotEmpty(t, pending.ID)
 	after, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, before.Disposition, after.Disposition)
+	assert.Equal(t, before.WorkflowBucket(), after.WorkflowBucket())
 	assert.Equal(t, "Faust", after.Book.Title, "Calibre's metadata is the Book's")
 
 	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -1118,8 +1116,7 @@ func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
-	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, bookID)
-	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 
@@ -1145,7 +1142,7 @@ func TestRestoringAPreparedBookWithItsOwnFileIsUpdatedAndStartsNoJob(t *testing.
 	assert.Len(t, f.jobs.submitted, jobs, "an already-prepared Book gets no job")
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, book.Disposition, "the Book is restored")
+	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket(), "the Book is restored")
 
 	retry := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	assert.Equal(t, "unchanged", retry.Result, "a retry with nothing changed")
@@ -1165,47 +1162,36 @@ func TestARemovedNeverPreparedBookPushedWithItsOwnFileIsStillPrepared(t *testing
 	assert.Len(t, f.jobs.submitted, jobs+1, "a never-prepared Book is not stranded")
 }
 
-func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsRefusedAndChangesNothing(t *testing.T) {
+func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsAcceptedAndTheProjectionFollows(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 300, 300)})
-	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
-	bookID := decode(t, first).BookID
+	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
+	bookID := first.BookID
 	f.prepare(t, bookID)
-	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, bookID)
+	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
+	current, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
 	require.NoError(t, err)
-	coverBefore, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
-	require.NoError(t, err)
+	require.Equal(t, bookID, current.BookID)
 	changed := goodMetadata(uuidOne)
 	changed["languages"] = []string{"ita"}
 	changed["title"] = "Faust, tradotto"
 	other := f.otherEPUB(t, "epub3-main-text")
-	filesBefore := libraryFilesOnDisk(t, f.libraryDir)
 
-	response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: other, cover: pushCoverImage(t, 100, 100)})
-
-	require.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
-	assert.Equal(t, "language_changed_current", decode(t, response).Reason)
-	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, bookID, goal.BookID, "the Current reading stays")
+	response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: other})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.Equal(t, "new_file", decode(t, response).Result)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, "Faust", book.Book.Title)
-	assert.Equal(t, "de", book.Book.LanguageTag)
-	assert.False(t, book.HasPendingLibraryFile, "the new file is not kept as pending")
-	assert.Equal(t, filesBefore, libraryFilesOnDisk(t, f.libraryDir), "the refused file is not kept")
-	coverAfter, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+	assert.Equal(t, "Faust, tradotto", book.Book.Title)
+	assert.Equal(t, "it", book.Book.LanguageTag)
+	assert.True(t, book.HasPendingLibraryFile, "the changed file is kept as pending")
+	old, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
 	require.NoError(t, err)
-	assert.Equal(t, coverBefore.ContentHash, coverAfter.ContentHash, "a refused push changes no cover")
-
-	// The same language still applies, and a Book that is not the Current
-	// reading takes the language change.
-	_, err = f.store.Pool().Exec(ctx, `DELETE FROM primary_goals WHERE owner_id = $1`, f.alice.ID)
+	assert.Empty(t, old.BookID, "the Book has left the German Current reading")
+	moved, err := f.store.GetCurrentReading(ctx, f.alice.ID, "it")
 	require.NoError(t, err)
-	applied := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: f.epub})
-	require.Equal(t, http.StatusOK, applied.Code, applied.Body.String())
+	assert.Equal(t, bookID, moved.BookID, "the Current reading follows the Book's new language")
 }
 
 func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {

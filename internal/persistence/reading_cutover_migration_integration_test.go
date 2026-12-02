@@ -67,14 +67,16 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, err)
 	active, activeSource := createReadingFixture(t, ctx, store, owner.ID, "cutover-active")
 	makeAnalyzedToReadBook(t, ctx, store, active, activeSource)
-	current, err := store.StartCurrentReading(ctx, owner.ID, "de", active.ID)
-	require.NoError(t, err)
+	insertLegacyCurrentReadingRole(t, ctx, store, owner.ID, "de", active.ID)
 
 	finished, finishedSource := createReadingFixtureInLanguage(t, ctx, store, owner.ID, "it", "cutover-finished")
 	makeAnalyzedToReadBook(t, ctx, store, finished, finishedSource)
-	_, err = store.StartCurrentReading(ctx, owner.ID, "it", finished.ID)
+	insertLegacyCurrentReadingRole(t, ctx, store, owner.ID, "it", finished.ID)
+	// Seed the completion and Read disposition Finish used to leave, in the
+	// columns this pre-cutover schema has.
+	_, err = pool.Exec(ctx, `INSERT INTO reading_history(owner_id, language, book_id, completed_at) VALUES($1, 'it', $2, now())`, owner.ID, finished.ID)
 	require.NoError(t, err)
-	_, err = store.FinishCurrentReading(ctx, owner.ID, "it")
+	_, err = pool.Exec(ctx, `INSERT INTO book_dispositions(owner_id, book_id, disposition) VALUES($1, $2, 'inbox') ON CONFLICT (owner_id, book_id) DO UPDATE SET disposition='inbox'`, owner.ID, finished.ID)
 	require.NoError(t, err)
 
 	_, err = pool.Exec(ctx, `INSERT INTO reading_journeys(owner_id, language) VALUES ($1, 'de'), ($1, 'it') ON CONFLICT DO NOTHING`, owner.ID)
@@ -113,16 +115,14 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.reading_journeys') IS NOT NULL`).Scan(&tablePresent))
 	assert.False(t, tablePresent, "Journey revision table survived cutover")
 
-	disposition, err := store.GetBookDisposition(ctx, owner.ID, active.ID)
+	activeDetail, err := store.GetBookDetail(ctx, owner.ID, active.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, disposition, "legacy membership was not contracted to To Read")
-	disposition, err = store.GetBookDisposition(ctx, owner.ID, finished.ID)
+	assert.Equal(t, domain.MyBookBucketToRead, activeDetail.WorkflowBucket(), "legacy membership was not contracted to To Read")
+	finishedDetail, err := store.GetBookDetail(ctx, owner.ID, finished.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, disposition, "cutover overwrote the finished Book's existing disposition")
+	assert.Equal(t, domain.MyBookBucketRead, finishedDetail.WorkflowBucket(), "the completion makes the Book Read")
 
-	loaded, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, current, loaded, "current reading changed during cutover")
+	assert.Empty(t, projectionCurrentBook(t, ctx, store, owner.ID, "de"), "the retired role seeds no projected reading")
 	var historyRows int
 	var historyBookID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*), max(book_id::text) FROM reading_history WHERE owner_id=$1 AND language='it'`, owner.ID).Scan(&historyRows, &historyBookID))

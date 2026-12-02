@@ -18,11 +18,11 @@ import (
 // words, builds its count projection, and returns it. The sentence carries the
 // German finite-verb template the sentence-quality gate accepts (ADR 0106), so
 // the freeze and the lemma-review impact preview agree.
-func reviewImpactBook(t *testing.T, ctx context.Context, store *PostgresStore, ownerID, suffix string, toRead bool, words []string) domain.Book {
+func reviewImpactBook(t *testing.T, ctx context.Context, store *PostgresStore, ownerID, suffix string, words []string) domain.Book {
 	t.Helper()
 	text := "Anna ist nicht mit dem " + strings.Join(words, " ") + " ."
 	end := int64(len([]rune(text)))
-	book, source := createConcordanceBook(t, ctx, store, ownerID, "Review impact "+suffix, suffix, toRead,
+	book, source := createConcordanceBook(t, ctx, store, ownerID, "Review impact "+suffix, suffix,
 		[]domain.ExtractedUnit{concordanceUnit(0, suffix, text, 0, uint64(end))})
 	tokens := make([]concordanceToken, 0, len(words)+5)
 	offset := int64(0)
@@ -116,9 +116,9 @@ func TestLemmaReviewImpactPreviewsEligibility(t *testing.T) {
 			owner, err := store.CreateUser(ctx, fmt.Sprintf("review-impact-%d", index), false)
 			require.NoError(t, err)
 			for i, words := range tt.otherBooks {
-				reviewImpactBook(t, ctx, store, owner.ID, fmt.Sprintf("other%d", i), false, words)
+				reviewImpactBook(t, ctx, store, owner.ID, fmt.Sprintf("other%d", i), words)
 			}
-			book := reviewImpactBook(t, ctx, store, owner.ID, "target", true, tt.target)
+			book := reviewImpactBook(t, ctx, store, owner.ID, "target", tt.target)
 
 			occurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, tt.form)
 			require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestReadLemmaReviewProposalWithholdsUntilProjectionsAreReady(t *testing.T) 
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "review-impact-pending", false)
 	require.NoError(t, err)
-	book := reviewImpactBook(t, ctx, store, owner.ID, "pending", false, []string{"Haus", "Heim"})
+	book := reviewImpactBook(t, ctx, store, owner.ID, "pending", []string{"Haus", "Heim"})
 	occurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Heim")
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
@@ -214,9 +214,9 @@ func TestLemmaReviewFingerprintRejectsEveryChangeThePreviewDependedOn(t *testing
 			require.NoError(t, err)
 			var other domain.Book
 			if tt.other != nil {
-				other = reviewImpactBook(t, ctx, store, owner.ID, "other", false, tt.other)
+				other = reviewImpactBook(t, ctx, store, owner.ID, "other", tt.other)
 			}
-			target := reviewImpactBook(t, ctx, store, owner.ID, "target", true, tt.target)
+			target := reviewImpactBook(t, ctx, store, owner.ID, "target", tt.target)
 			occurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, target.ID, "Heim")
 			require.NoError(t, err)
 			proposal := reviewProposal(owner.ID, target.ID, "Heim", "correct", "haus", occurrences[0])

@@ -36,7 +36,6 @@ func seedRetiredVisibilityToReadBook(t *testing.T, ctx context.Context, store *p
 	book, _, corpus := seedMigrationAnalyzedBook(t, ctx, store, owner, suffix, title, counts)
 	publishProjectedCounts(t, ctx, store, owner, book.ID, counts)
 	testutil.SeedCorpusWords(t, ctx, store.Pool(), owner, corpus.ID, "de", testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 3})
-	require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	return book
 }
 
@@ -54,11 +53,10 @@ func TestRetiredHiddenBookAppearsAsAnOrdinaryToReadBook(t *testing.T) {
 	require.NoError(t, err)
 	h := retiredVisibilityHandler(store)
 	cookies, csrf := loginCookies(t, h, owner.Username, "learner-password")
-	startPath := "/reading/books/" + book.ID + "/start"
 
 	chooser := perform(t, h, http.MethodGet, "/de/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, chooser.Code)
-	assert.Contains(t, chooser.Body.String(), startPath, "a previously hidden To Read Book is an ordinary candidate")
+	assert.NotContains(t, chooser.Body.String(), "/start", "Read next is retired from every row")
 	assert.Contains(t, chooser.Body.String(), book.Title)
 
 	library := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)

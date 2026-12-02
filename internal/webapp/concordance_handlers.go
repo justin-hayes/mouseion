@@ -62,8 +62,8 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	// A fresh lookup captures the then-current Book, or its explicit absence.
-	// Supported applied state keeps what it captured, even after the learner
-	// starts, ends, or switches reading.
+	// Supported applied state keeps what it captured, even after Device reading
+	// moves the Current reading.
 	currentPriority, err := h.concordanceCurrentPriority(queryCtx, u.ID, language)
 	if err != nil {
 		loadError(language, err)
@@ -200,8 +200,9 @@ func constructionTermValid(term, subtype string) bool {
 	return labelled
 }
 
-// concordanceCurrentPriority names the Book a fresh lookup should prefer, or the
-// explicit absence of a Current reading.
+// concordanceCurrentPriority names the Book a fresh lookup should prefer: the
+// language's Current reading from the reading state projection, or the explicit
+// absence when Device reading has not made one.
 func (h *Handler) concordanceCurrentPriority(ctx context.Context, owner, language string) (string, error) {
 	current, err := h.services.Store.Vocabulary.GetCurrentReading(ctx, owner, language)
 	if err != nil {

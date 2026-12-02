@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMyBooksOffersPreviouslyReadOnlyOnUnstartedToReadBooks(t *testing.T) {
+func TestMyBooksOffersPreviouslyReadOnlyOnToReadBooks(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	ctx := t.Context()
@@ -26,17 +26,14 @@ func TestMyBooksOffersPreviouslyReadOnlyOnUnstartedToReadBooks(t *testing.T) {
 	currentRefusal := readingTestRequest(t, h, "/library/books/"+current.BookID+"/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	assert.Equal(t, http.StatusSeeOther, currentRefusal.Code)
 	assert.Contains(t, currentRefusal.Header().Get("Location"), "/de/reading?error=")
-	assert.Contains(t, currentRefusal.Header().Get("Location"), url.QueryEscape(catalogueReadCurrentReadingRefusal))
-	require.NoError(t, store.EndCurrentReading(ctx, fixtures.OwnerID, "de"))
-	_, err = store.StartCurrentReading(ctx, fixtures.OwnerID, "de", "fixture-route-match")
-	require.NoError(t, err)
+	assert.Contains(t, currentRefusal.Header().Get("Location"), url.QueryEscape(previouslyReadIneligibleRefusal))
 
 	page := catalogPage(t, h, cookies, "/de/reading")
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	started := myBookRowHTML(t, body, "fixture-route-match")
-	assert.NotContains(t, started, "Mark as previously read", "the current reading is not unstarted")
-	unstarted := myBookRowHTML(t, body, "fixture-route-differs")
+	assert.NotContains(t, started, "Mark as previously read", "a Started Book is not To Read")
+	unstarted := myBookRowHTML(t, body, "fixture-route-tie-a")
 	assert.Contains(t, unstarted, "Mark as previously read")
 
 	for _, bookID := range []string{"fixture-route-match", "fixture-read-history"} {
@@ -76,7 +73,7 @@ func myBookRowHTML(t *testing.T, body, bookID string) string {
 
 func TestMyBooksMetadataOnlyGridItemExposesOnlySupportedActions(t *testing.T) {
 	t.Parallel()
-	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, Disposition: domain.BookDispositionToRead}
+	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
@@ -138,7 +135,7 @@ func TestMyBookMarginEvidenceShowsLatestCompletionForReadBucket(t *testing.T) {
 	t.Parallel()
 	completedAt := time.Date(2026, time.August, 2, 0, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
-		Disposition:        domain.BookDispositionInbox,
+		ReadingBucket:      domain.ReadingBucketRead,
 		CompletionCount:    1,
 		LatestCompletionAt: &completedAt,
 	}
@@ -158,20 +155,20 @@ func TestReanalysisMarginNoteNamesTheFailureReason(t *testing.T) {
 func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Disposition: domain.BookDispositionToRead,
+		ReadingBucket: domain.ReadingBucketToRead,
 		Acquired: &domain.SourceMaterialSummary{
 			Signals: testFailed,
 			Source:  domain.SourceMaterial{ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},
 		},
 	}
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))
-	book.Disposition = domain.BookDispositionInbox
+	book.ReadingBucket = domain.ReadingBucketRead
 	book.CompletionCount = 1
-	assert.Equal(t, "Retry analysis by reading again", myBookEvidenceRecovery(book), "failed evidence on a Read Book retains a valid recovery action")
-	assert.Equal(t, "/library/books/book/read-again", myBookEvidenceRecoveryURL(domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox, CompletionCount: 1}))
-	book.Disposition = domain.BookDispositionToRead
+	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "failed evidence on a Read Book offers the ordinary retry")
+	assert.Equal(t, "/reading/books/book/reanalyze", myBookEvidenceRecoveryURL(domain.MyBook{Book: domain.Book{ID: "book"}, ReadingBucket: domain.ReadingBucketRead, CompletionCount: 1}))
+	book.ReadingBucket = domain.ReadingBucketToRead
 	book.IsCurrentReading = true
-	assert.Empty(t, myBookEvidenceRecovery(book), "current reading rejects its own reanalysis POST")
+	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "the Current reading may retry its own analysis")
 	book.IsCurrentReading = false
 	book.Acquired.Signals = testCancelled
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))
@@ -180,11 +177,11 @@ func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T)
 	assert.Equal(t, "Retry acquisition", myBookEvidenceRecovery(book), "either missing content identity makes content unavailable")
 }
 
-func TestMyBooksReadFailureOffersReadAgainRecovery(t *testing.T) {
+func TestMyBooksReadFailureOffersRetryRecovery(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
 		Book:            domain.Book{ID: "read-failed", OwnerID: "owner", Title: "Read failure"},
-		Disposition:     domain.BookDispositionInbox,
+		ReadingBucket:   domain.ReadingBucketRead,
 		CompletionCount: 1,
 		Acquired: &domain.SourceMaterialSummary{
 			Source:  domain.SourceMaterial{ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},
@@ -195,29 +192,29 @@ func TestMyBooksReadFailureOffersReadAgainRecovery(t *testing.T) {
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "Analysis failed.")
-	assert.Contains(t, html, "Retry analysis by reading again")
-	assert.Contains(t, html, `action="/library/books/read-failed/read-again"`)
-	assert.Contains(t, html, `name="expected_revision" value="0"`)
+	assert.Contains(t, html, "Retry analysis")
+	assert.Contains(t, html, `action="/reading/books/read-failed/reanalyze"`)
+	assert.NotContains(t, html, `name="expected_revision"`)
 }
 
-func TestMyBooksRemoveActionIsRefusedOnTheCurrentReading(t *testing.T) {
+func TestMyBooksRemoveActionIsOfferedOnTheCurrentReading(t *testing.T) {
 	t.Parallel()
 	current := domain.MyBook{Book: domain.Book{ID: "current-book", OwnerID: "owner", Title: "Current book"}, IsCurrentReading: true}
-	other := domain.MyBook{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}, Disposition: domain.BookDispositionToRead}
+	other := domain.MyBook{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{current, other}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "Remove from Reading")
-	assert.Contains(t, html, "Your current reading cannot be removed. Finish or end the reading first.")
+	assert.NotContains(t, html, "Your current reading cannot be removed. Finish or end the reading first.")
+	assert.Contains(t, html, `action="/library/books/current-book/remove"`, "the current Book offers the ordinary Remove form")
 	assert.Contains(t, html, `action="/library/books/other-book/remove"`)
-	assert.NotContains(t, html, `action="/library/books/current-book/remove"`, "the current Book exposes no Remove form")
 }
 
 func TestMyBooksReadingActionHidesAddForExistingMember(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:     domain.Book{ID: "journey-book", OwnerID: "owner", Title: "Journey book"},
-		IsToRead: true,
+		Book:          domain.Book{ID: "journey-book", OwnerID: "owner", Title: "Journey book"},
+		ReadingBucket: domain.ReadingBucketToRead,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
@@ -235,14 +232,15 @@ func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
 		Book:             domain.Book{ID: "goal-book", OwnerID: "owner", Title: "Goal book"},
+		ReadingBucket:    domain.ReadingBucketStarted,
 		IsCurrentReading: true,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
 	assert.False(t, strings.Contains(html, `action="/reading/books/goal-book/to-read"`) || strings.Contains(html, "Move to To Read"), "current reading still exposed add action: %s", html)
-	assert.Contains(t, html, "Currently reading")
-	assert.Contains(t, html, `<span class="status-badge status-badge--info"><span class="status-badge__shape status-badge__shape--dot" aria-hidden="true"></span>Currently reading</span>`)
+	assert.Contains(t, html, "Started")
+	assert.Contains(t, html, `<span class="status-badge status-badge--info"><span class="status-badge__shape status-badge__shape--ring" aria-hidden="true"></span>Started</span>`)
 	assert.NotContains(t, html, `href="/reading?`)
 	assert.NotContains(t, html, `href="/reading/`)
 	assert.NotContains(t, html, "To Read")
@@ -251,8 +249,8 @@ func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
 func TestAnalyzedMyBookShowsCurrentResultWithoutDuplicateStartAction(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:     domain.Book{ID: "analyzed-book", OwnerID: "owner", Title: "Analyzed book"},
-		IsToRead: true,
+		Book:          domain.Book{ID: "analyzed-book", OwnerID: "owner", Title: "Analyzed book"},
+		ReadingBucket: domain.ReadingBucketToRead,
 		Acquired: &domain.SourceMaterialSummary{
 			Source:        domain.SourceMaterial{ID: "source-analyzed-book", MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},
 			Signals:       testAnalyzed,
@@ -341,7 +339,7 @@ func TestMyBooksOmitsEvidenceAndAcquisitionState(t *testing.T) {
 func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{
-		{Book: domain.Book{ID: "available", OwnerID: "owner", Title: "A very long title that remains fully visible", Author: "An author with a name long enough to wrap in a narrow grid item"}, Cover: domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, IsToRead: true},
+		{Book: domain.Book{ID: "available", OwnerID: "owner", Title: "A very long title that remains fully visible", Author: "An author with a name long enough to wrap in a narrow grid item"}, Cover: domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, ReadingBucket: domain.ReadingBucketToRead},
 		{Book: domain.Book{ID: "pending", OwnerID: "owner", Title: "Pending cover"}, Cover: domain.BookCover{State: domain.BookCoverPending}},
 		{Book: domain.Book{ID: "unavailable", OwnerID: "owner", Title: "Unavailable cover"}, Cover: domain.BookCover{State: domain.BookCoverUnavailable}},
 		{Book: domain.Book{ID: "none", OwnerID: "owner", Title: "No advertised cover"}},
@@ -402,24 +400,23 @@ func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T
 	state.TextNoMatch = true
 	output.Reset()
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
-	assert.Contains(t, output.String(), "No To Read books in German match")
+	assert.Contains(t, output.String(), "No Books in German match")
 }
 
 func TestMyBooksRowsShowCanonicalBucketStatusInSharedBadgeFormat(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{
-		{Book: domain.Book{ID: "current", OwnerID: "owner", Title: "Current"}, IsCurrentReading: true},
-		{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To Read"}, Disposition: domain.BookDispositionToRead},
-		{Book: domain.Book{ID: "read", OwnerID: "owner", Title: "Read"}, Disposition: domain.BookDispositionInbox, CompletionCount: 1},
+		{Book: domain.Book{ID: "current", OwnerID: "owner", Title: "Current"}, ReadingBucket: domain.ReadingBucketStarted, IsCurrentReading: true},
+		{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To Read"}, ReadingBucket: domain.ReadingBucketToRead},
+		{Book: domain.Book{ID: "read", OwnerID: "owner", Title: "Read"}, ReadingBucket: domain.ReadingBucketRead, CompletionCount: 1},
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
-	for _, label := range []string{"Currently reading", "To Read", "Read"} {
+	for _, label := range []string{"Started", "To Read", "Read"} {
 		assert.Contains(t, html, ">"+label+"</span>")
 	}
 	assert.NotContains(t, html, "Set Aside")
-	assert.Contains(t, html, `status-badge__shape--dot`)
 	assert.Contains(t, html, `status-badge__shape--ring`)
 	assert.NotContains(t, html, "Disposition:")
 	assert.NotContains(t, html, `<span aria-hidden="true">●</span>`)
@@ -485,15 +482,15 @@ func TestBookDetailServesAnyBookInMyBooksAndStandaloneAnalysisRoutesAreRetired(t
 func TestCompletedAnalysisCompatibilityRouteRedirectsToReadingEntry(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-book/analyses/fixture-run", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/reading#book-row-fixture-book", response.Header().Get("Location"))
-	request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-book/analyses/old-run", nil)
+	assert.Equal(t, "/de/reading#book-row-fixture-route-tie-a", response.Header().Get("Location"))
+	request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-route-tie-a/analyses/old-run", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}
@@ -551,11 +548,11 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 			ReadingUnit: &domain.BookReadingUnit{
 				WorkKey: "xenophon-anabasis", WorkTitle: "Anabasis", WorkAuthor: "Xenophon", EditionLabel: label,
 			},
-			Disposition: domain.BookDispositionToRead,
+			ReadingBucket: domain.ReadingBucketToRead,
 		}
 	}
 	books := []domain.MyBook{edition("edition-a", "Perseus edition"), edition("edition-b", "Oxford edition")}
-	state := MyBooksBrowseState{Enabled: true, Language: "grc", AllCount: 2, ScopeTotal: 2, Total: 2, Disposition: domain.BookDispositionToRead, Page: 1}
+	state := MyBooksBrowseState{Enabled: true, Language: "grc", AllCount: 2, ScopeTotal: 2, Total: 2}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
 	body := output.String()
@@ -588,7 +585,7 @@ func TestMyBooksNeedsActionFilterListsOnlyBooksWithAStatusLine(t *testing.T) {
 	assert.Contains(t, failed, "Analysis failed.")
 	assert.Contains(t, failed, "data-needs-action")
 	assert.NotContains(t, myBookRowHTML(t, allBody, "fixture-book"), "data-needs-action", "a healthy Book has no status line")
-	assert.Contains(t, allBody, "/de/reading?disposition=to_read&amp;needs=action", "the filter link is an address")
+	assert.Contains(t, allBody, "/de/reading?needs=action", "the filter link is an address")
 
 	filtered := catalogPage(t, h, cookies, "/de/reading?needs=action")
 	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())

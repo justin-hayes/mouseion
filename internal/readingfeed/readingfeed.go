@@ -38,6 +38,9 @@ const (
 // Store is what the feed reads.
 type Store interface {
 	ListReadingFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error)
+	// ReadingProjection is the reading state projection the feed labels each
+	// Book from (ADR 0153).
+	ReadingProjection(ctx context.Context, owner string) (domain.ReadingProjection, error)
 	GetCurrentLibraryFile(ctx context.Context, owner, bookID string) (domain.ReadingFeedFile, error)
 	GetActiveBookCoverResource(ctx context.Context, owner, bookID string) (domain.BookCoverResource, error)
 }
@@ -114,6 +117,13 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	projection, err := h.store.ReadingProjection(r.Context(), owner)
+	if err != nil {
+		log.Printf("opds: load reading state projection: %v", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	labels := readingFeedLabels(projection)
 	feed := newFeed("urn:mouseion:reading-feed", "Mouseion", newest(books, h.now()), pageHref(rootPath, page))
 	feed.Links = append(feed.Links, link{Rel: "up", Href: rootPath, Type: acquisitionType})
 	if page > 1 {
@@ -122,10 +132,40 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 	if hasNext {
 		feed.Links = append(feed.Links, link{Rel: "next", Href: pageHref(rootPath, page+1), Type: acquisitionType})
 	}
-	for _, b := range books {
+	for _, b := range labelledFeedBooks(books, labels) {
 		feed.Entries = append(feed.Entries, bookEntry(b))
 	}
 	writeFeed(w, acquisitionType, feed)
+}
+
+// readingFeedLabels names each Book in Reading by its bucket, except that the
+// Current reading in a language keeps the name learners know it by. A Book the
+// projection does not know gets no label.
+func readingFeedLabels(projection domain.ReadingProjection) map[string]string {
+	labels := make(map[string]string, len(projection.Books))
+	for _, book := range projection.Books {
+		labels[book.BookID] = book.Bucket.Label()
+	}
+	for _, current := range projection.Current {
+		labels[current.BookID] = "Currently reading"
+	}
+	return labels
+}
+
+// labelledFeedBooks keeps the Books the projection knows and labels each with
+// its bucket. A Book removed between the feed read and the projection read is
+// absent from the projection, so it adds no unlabelled entry.
+func labelledFeedBooks(books []domain.ReadingFeedBook, labels map[string]string) []domain.ReadingFeedBook {
+	labelled := make([]domain.ReadingFeedBook, 0, len(books))
+	for _, b := range books {
+		label, ok := labels[b.ID]
+		if !ok {
+			continue
+		}
+		b.Status = label
+		labelled = append(labelled, b)
+	}
+	return labelled
 }
 
 // pageNumber reads ?page=, which defaults to 1; anything else that is not a

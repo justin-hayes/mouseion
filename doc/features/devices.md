@@ -99,8 +99,9 @@ at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
 0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights,
-only 0.4.0 or later records Read spans and only 0.5.0 or later reports Book
-status.
+only 0.4.0 or later records Read spans, only 0.5.0 or later reports Book
+status and only 0.6.0 or later reports a Book KOReader has no status for as
+Reading.
 
 The Devices page also tells the learner when a Device reads without recording it.
 A Device that sent Page visits in the last seven days and no Read span in the
@@ -383,7 +384,7 @@ Reading. Book detail shows the Book's **Reading time**: the
 sum of its Page visits' durations over all its linked digests, as hours and
 minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
-Statistics are a signal only: they never change Study, disposition, the Current
+Statistics are a signal only: they never change Study, a Book's bucket, the Current
 reading or Reading history. They do place the learner in a linked Book: each
 Reading day a batch touches replaces that digest's statistics Position report
 for the day with the position of the day's last visit, from the Device that sent
@@ -560,11 +561,21 @@ registered as for Lookups, so a document seen only through its Book status
 appears in Unlinked documents with its title and authors and links automatically
 when its digest matches a Book.
 
-The Mouseion KOReader plugin (version 0.5.0 or later) reports the status
+Every status is a **Reading event** that places the Book in Reading: Reading is
+Started, On hold is On hold, and Finished is Read. A Device's first Reading report
+for a Book is an **Opening**; it never overrides a Finished or On hold report
+from another Device. A Reading completion, including Previously read, is also a
+Reading event and makes the Book Read. Device reading decides the **Current
+reading** too: the Started Book in each language with the most recent Reading day
+of 5 minutes or more in its current run is the hero, and a Started Book with no
+such day never takes it. The Mouseion KOReader plugin (version 0.6.0 or later) reports the status
 KOReader keeps in a book's sidecar summary. When the learner marks a Book
 finished (from the end-of-Book dialog or the Book status screen), reading or
 **On hold**, the plugin reads the summary and queues the status, the
-`YYYY-MM-DD` date it last changed and when it saw it. It checks on opening a
+`YYYY-MM-DD` date it last changed and when it saw it. A Book that KOReader has
+never been given a status for has none in its summary, though KOReader's own
+Book list shows it as Reading: the plugin reports it as `reading` too, dated by
+its last open in KOReader's reading history. It checks on opening a
 book, when the document closes, when the device sleeps or wakes, when the
 network connects and on **Send now**: marking a status is not broadcast, so
 those triggers are when the summary is read. Only EPUB documents with a
@@ -582,9 +593,11 @@ marking a status is not broadcast, so the plugin also sweeps KOReader's reading
 history: it reads the summary of every EPUB in it and queues each status whose
 value or date the cache does not hold. The sweep runs when the network
 connects, when the device wakes and on **Send now**, so a status set from the
-file browser reaches Mouseion at the next of those. A book whose sidecar is
-missing or unreadable is skipped, as is a book listed twice, which is reported
-once. A reading history that cannot be read is skipped without an error.
+file browser reaches Mouseion at the next of those. A Book whose sidecar holds
+no status is reported as Reading, dated by its last open in the reading
+history, as KOReader's own Book list shows it. A book whose sidecar is missing
+or unreadable is skipped, as is a book listed twice, which is reported once. A
+reading history that cannot be read is skipped without an error.
 
 ### Finishing a Book
 
@@ -618,8 +631,8 @@ first. A report for a Book outside Reading is kept and changes nothing.
 
 Unlinking a Document, removing a Book from Reading and revoking a Device never
 withdraw a completion. Finishing this way changes no vocabulary, Study, Boost or
-coverage, as **Mark reading finished** does. Reading history shows the completion
-as `<date> · Finished on <Device>`.
+coverage. Reading history shows the completion as
+`<date> · Finished on <Device>`.
 
 ### Taking Finished back
 
@@ -633,7 +646,8 @@ completion whose Finished report the plugin observed before the report itself,
 so the order reports reach Mouseion does not matter. Only the Device that
 recorded a completion can withdraw it, so a manual completion, a Previously
 read record and another Device's completion stay. If the Book has no completion
-left it returns to To Read; the Current reading role is not restored. A Reading
+left, the Reading report is still the latest Reading event, so the Book is
+Started; it is not returned to To Read. A Reading
 or **On hold** report with no Device completion to withdraw changes nothing, and
 a Book not in Reading records nothing, so its completion stays.
 
@@ -643,8 +657,9 @@ completion.
 ### The first run
 
 On the first successful connection for a server and username, the plugin queues
-the status of every EPUB in KOReader's reading history, whatever it is, and
-marks each report as a backfill. It reads one book's settings per scheduled
+a report for every EPUB in KOReader's reading history, whatever status it holds
+(a Book with no status is Reading, dated by its last open), and marks each
+report as a backfill. It reads one book's settings per scheduled
 tick, so a long reading history does not hold the reader, and records that the
 sweep is done, per server and username, only after the last book. The cache is
 filled as it goes, so a restarted plugin does not send the statuses again and
@@ -693,7 +708,7 @@ KOReader computes from the file.
   title, authors and filename already stored.
 - The push records which Device sent it. That reference stays when the Device is
   revoked, and a revoked Device's last push still answers a pull.
-- A push is a signal only (ADR 0143): it changes no Book's workflow disposition,
+- A push is a signal only (ADR 0143): it changes no Book's workflow bucket,
   Current reading or reading history.
 
 ### Chapters and the DOM version
@@ -737,7 +752,7 @@ newest push first, after the Devices. The section is absent when there are none.
   `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
   and records the stored push as the Book's Reading position, at the time of the
   push, and one statistics position per Reading day of the digest's stored Page
-  visits. It changes no disposition, Current reading or reading history, so a
+  visits. It changes no bucket, Current reading or reading history, so a
   Previously read Book stays Previously read.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
@@ -813,7 +828,7 @@ link with its Book and last push (a CSRF-protected POST to
 came from).
 
 - Unlinking deletes the link and the Book's device and statistics reports for
-  that digest, and nothing else: the Book's other digests, dispositions and
+  that digest, and nothing else: the Book's other digests, bucket and
   reading history stay. The Book's Reading position falls back to its latest
   remaining report.
 - The digest is listed under **Unlinked documents** again, with its stored push.

@@ -18,7 +18,7 @@ const representativePages: Array<[string, RegExp]> = [
   ['/de/reading', /Reading/],
   ['/books/fixture-book', /Der lange Weg nach Hause/],
   ['/jobs/42', /Analysis job #1/],
-  ['/books/fixture-book/analyses/fixture-run', /Der lange Weg nach Hause/],
+  ['/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run', /Route tie A/],
   ['/jobs', /Jobs/],
   ['/catalogs', /Catalog/],
   ['/de/reading', /Reading/],
@@ -781,9 +781,8 @@ test.describe('responsive and theme regression coverage', () => {
     const current = page.locator('#primary-goal-section');
     if (await current.locator('.current-hero').count()) {
       await expect(current.getByRole('link', { name: 'Switch current reading' })).toHaveCount(0);
-      const finishSummary = current.locator('details').filter({ hasText: 'Mark reading finished' }).locator('summary');
-      await expect(finishSummary).toBeVisible();
-      const primaryActions = await current.locator('.current-hero__actions > a.button, .journey-book__lifecycle > .confirmation > summary').evaluateAll((nodes) => nodes.map((node) => {
+      await expect(current.getByText('Mark reading finished')).toHaveCount(0);
+      const primaryActions = await current.locator('.current-hero__actions > a.button, .current-hero__actions button').evaluateAll((nodes) => nodes.map((node) => {
         const box = node.getBoundingClientRect();
         return { width: box.width, height: box.height, left: box.left, right: box.right, text: node.textContent?.trim() };
       }));
@@ -794,17 +793,6 @@ test.describe('responsive and theme regression coverage', () => {
         expect(action.left, action.text).toBeGreaterThanOrEqual(-1);
         expect(action.right, action.text).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth) + 1);
       }
-    } else {
-      const eligibleCandidate = page.locator('.library-books .library-book').filter({ has: page.getByRole('button', { name: 'Read next' }) }).first();
-      await expect(eligibleCandidate).toBeVisible();
-      const startAction = eligibleCandidate.getByRole('button', { name: 'Read next' });
-      await expect(startAction).toBeVisible();
-      const box = await startAction.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.width).toBeGreaterThanOrEqual(44);
-      expect(box!.height).toBeGreaterThanOrEqual(44);
-      expect(box!.x).toBeGreaterThanOrEqual(-1);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth) + 1);
     }
     const order = await page.locator('.action-group').evaluateAll((groups) => groups.map((group) => {
       const controls = Array.from(group.querySelectorAll('button, a.button'));

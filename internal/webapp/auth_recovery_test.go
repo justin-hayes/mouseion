@@ -18,7 +18,7 @@ func TestUnauthenticatedEnhancedMutationStaysUnauthorized(t *testing.T) {
 			name = "enhanced request"
 		}
 		t.Run(name, func(t *testing.T) {
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/reading/finish", nil)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/library/books/fixture-book/previously-read", nil)
 			r.Header.Set("Accept", "text/html")
 			if enhanced {
 				r.Header.Set("Hx-Request-Type", "partial")

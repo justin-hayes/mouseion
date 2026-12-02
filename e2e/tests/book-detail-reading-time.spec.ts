@@ -41,7 +41,7 @@ test('Book detail lists the Book Reading days, newest first', async ({ page }) =
 
 test('a Book without Page visits shows no Reading time section', async ({ page }) => {
   await signIn(page);
-  await page.goto('/books/fixture-book');
+  await page.goto('/books/fixture-failed');
 
   await expect(page.locator('#book-detail-summary')).toBeVisible();
   await expect(page.locator('#book-detail-reading-time')).toHaveCount(0);

@@ -138,8 +138,6 @@ func TestStudyIdiomsFollowFrequencyWhateverTheCurrentReading(t *testing.T) {
 	library := s.seedBook("library", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 5}, testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 4})
 	s.buildIdiomCounts(reading, lookup)
 	s.buildIdiomCounts(library, lookup)
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, reading.ID)
-	require.NoError(t, err)
 
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })

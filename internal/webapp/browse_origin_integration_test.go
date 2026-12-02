@@ -57,14 +57,12 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	bobBook, _, _ := seed(bob.ID, "origin-bob", "Bobs Buch")
 	for _, book := range []domain.Book{first, second} {
 		buildBrowseProjection(t, ctx, store, book.ID)
-		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 	}
 	buildBrowseProjection(t, ctx, store, bobBook.ID)
 	// A second study language makes a deliberate switch possible.
 	seedWebappToReadBook(t, ctx, store, alice.ID, "Un libro", "Autrice", "it")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
-	_, err = store.StartCurrentReading(ctx, alice.ID, "de", first.ID)
-	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, store, alice.ID, first.ID)
 
 	authService := auth.New(store, time.Hour)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
@@ -199,13 +197,11 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	})
 
 	t.Run("the Current reading never gates a Book's words", func(t *testing.T) {
-		require.NoError(t, store.EndCurrentReading(ctx, alice.ID, "de"))
-		ended := get(back)
-		assert.Equal(t, http.StatusOK, ended.Code)
-		assert.Contains(t, ended.Body.String(), "Page 2 of 2")
+		withReading := get(back)
+		assert.Equal(t, http.StatusOK, withReading.Code)
+		assert.Contains(t, withReading.Body.String(), "Page 2 of 2")
 
-		_, err = store.StartCurrentReading(ctx, alice.ID, "de", second.ID)
-		require.NoError(t, err)
+		seedProjectionCurrent(t, ctx, store, alice.ID, second.ID)
 		switched := get(back)
 		assert.Equal(t, http.StatusOK, switched.Code)
 		assert.Contains(t, switched.Body.String(), "Erstes Buch")

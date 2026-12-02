@@ -16,59 +16,41 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// MarkBookPreviouslyRead records an unstarted To Read Book as read outside
-// Mouseion and clears its To Read disposition in one transition. A Book already
-// read is unchanged, so a replay is idempotent.
+// MarkBookPreviouslyRead records a To Read Book as read outside Mouseion. Any
+// other bucket is refused, because marking it would rewrite a reading the
+// learner already recorded.
 func (s *Store) MarkBookPreviouslyRead(_ context.Context, owner, bookID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.fixtureBookExists(owner, bookID) {
 		return errNotFound
 	}
-	if s.fixtureBookIsCurrentReading(owner, bookID) {
-		return domain.ErrBookIsCurrentReading
-	}
-	disposition := s.bookDispositionLocked(owner, bookID)
-	if s.fixtureBookHasHistoryLocked(owner, bookID) {
-		if disposition == domain.BookDispositionToRead {
-			return domain.ErrPreviouslyReadIneligible
-		}
-		return nil
-	}
-	if disposition != domain.BookDispositionToRead || s.fixtureBookEverCurrentReading(owner, bookID) {
+	bookID = s.fixtureBookID(owner, bookID)
+	if readingBucketForBook(s.fixtureReadingProjectionLocked(owner), bookID) != domain.ReadingBucketToRead {
 		return domain.ErrPreviouslyReadIneligible
 	}
 	if !s.markFixturePreviouslyReadLocked(owner, bookID) {
 		return errNotFound
 	}
-	s.setFixtureDispositionLocked(owner, bookID, domain.BookDispositionInbox)
 	return nil
 }
 
-// fixtureBookHasHistoryLocked reports whether the Book already has any reading
-// completion, from either a finished reading or a Previously read assertion.
-// Callers hold s.mu.
-func (s *Store) fixtureBookHasHistoryLocked(owner, bookID string) bool {
-	if _, ok := s.importedHistory[fixtureDispositionKey(owner, bookID)]; ok {
-		return true
-	}
-	for _, completion := range s.readingHistory {
-		if completion.OwnerID == owner && completion.BookID == bookID {
-			return true
+// readingBucketForBook is the projection's bucket for one Book, empty when the
+// Book is not in the projection.
+func readingBucketForBook(projection domain.ReadingProjection, bookID string) domain.ReadingBucket {
+	for _, book := range projection.Books {
+		if book.BookID == bookID {
+			return book.Bucket
 		}
 	}
-	return false
+	return ""
 }
 
-// fixtureRestoreReadBookLocked refuses the Current reading, reactivates the
-// Book as visible and not-To-Read, and records its Previously read assertion.
-// Callers hold s.mu.
-func (s *Store) fixtureRestoreReadBookLocked(owner, bookID string) (bool, error) {
-	if s.fixtureBookIsCurrentReading(owner, bookID) {
-		return false, domain.ErrBookIsCurrentReading
-	}
-	changed := s.restoreFixtureBookMembershipLocked(owner, bookID, domain.BookDispositionInbox)
-	return s.markFixturePreviouslyReadLocked(owner, bookID) || changed, nil
+// fixtureRestoreReadBookLocked reactivates the Book and records its Previously
+// read assertion. Callers hold s.mu.
+func (s *Store) fixtureRestoreReadBookLocked(owner, bookID string) bool {
+	changed := s.restoreFixtureBookMembershipLocked(owner, bookID)
+	return s.markFixturePreviouslyReadLocked(owner, bookID) || changed
 }
 
 // MarkClassicalReadingUnitPreviouslyRead creates or restores the learner's Book
@@ -88,27 +70,23 @@ func (s *Store) MarkClassicalReadingUnitPreviouslyRead(_ context.Context, owner,
 	s.ensureFixtureSupportedLanguageLocked(classical.Language, classical.LanguageDisplayName)
 	if index := s.fixtureClassicalBookIndexLocked(owner, readingUnitKey); index >= 0 {
 		bookID := s.myBooks[index].Book.ID
-		changed, err := s.fixtureRestoreReadBookLocked(owner, bookID)
-		if err != nil {
-			return domain.CatalogueReadResult{}, err
-		}
+		changed := s.fixtureRestoreReadBookLocked(owner, bookID)
 		return domain.CatalogueReadResult{Book: s.myBooks[index].Book, Changed: changed}, nil
 	}
 	book := s.newFixtureClassicalBookLocked(owner, definition)
-	s.setFixtureDispositionLocked(owner, book.ID, domain.BookDispositionInbox)
 	s.markFixturePreviouslyReadLocked(owner, book.ID)
 	return domain.CatalogueReadResult{Book: book, Created: true, Changed: true}, nil
 }
 
 // markFixturePreviouslyReadLocked records one Previously read assertion for an
 // active, chosen-language Book without any reading history. A Book already read
-// or currently being read keeps its existing state. Callers hold s.mu.
+// keeps its existing state. Callers hold s.mu.
 func (s *Store) markFixturePreviouslyReadLocked(owner, bookID string) bool {
-	key := fixtureDispositionKey(owner, bookID)
+	key := fixtureBookKey(owner, bookID)
 	if _, ok := s.importedHistory[key]; ok {
 		return false
 	}
-	if !s.fixtureBookActiveLocked(owner, bookID) || s.fixtureBookIsCurrentReading(owner, bookID) {
+	if !s.fixtureBookActiveLocked(owner, bookID) {
 		return false
 	}
 	var book domain.MyBook
@@ -134,29 +112,14 @@ func (s *Store) markFixturePreviouslyReadLocked(owner, bookID string) bool {
 	return true
 }
 
-// setFixtureDispositionLocked writes one disposition and advances its revision
-// only when the value really changes. Callers hold s.mu.
-func (s *Store) setFixtureDispositionLocked(owner, bookID string, disposition domain.BookDisposition) bool {
-	key := fixtureDispositionKey(owner, bookID)
-	if s.bookDispositionLocked(owner, bookID) == disposition {
-		return false
-	}
-	s.dispositionRevisions[key] = s.bookDispositionRevisionLocked(owner, bookID) + 1
-	s.dispositions[key] = disposition
-	return true
-}
-
-// restoreFixtureBookMembershipLocked makes an existing Book active, visible and
-// carry the requested disposition again. It reports whether any of those facts
-// changed, so a replayed Add starts no preparation. Reading history and
-// analysis stay untouched.
-func (s *Store) restoreFixtureBookMembershipLocked(owner, bookID string, disposition domain.BookDisposition) bool {
-	changed := false
-	key := fixtureDispositionKey(owner, bookID)
+// restoreFixtureBookMembershipLocked makes an existing Book active and visible
+// again. It reports whether membership changed, so a replayed Add starts no
+// preparation. Reading history and analysis stay untouched.
+func (s *Store) restoreFixtureBookMembershipLocked(owner, bookID string) bool {
+	key := fixtureBookKey(owner, bookID)
 	if _, removed := s.removedBooks[key]; removed {
 		delete(s.removedBooks, key)
-		changed = true
+		return true
 	}
-	changed = s.setFixtureDispositionLocked(owner, bookID, disposition) || changed
-	return changed
+	return false
 }

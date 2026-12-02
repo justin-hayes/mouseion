@@ -84,7 +84,7 @@ func classicalScenarios() []Scenario {
 			assert.Equal(t, domain.MetadataProvenanceOperatorRegistration, first.Book.MetadataProvenance)
 			assert.Equal(t, domain.LanguageChosen, first.Book.LanguageState)
 			assert.Equal(t, classical.Language, first.Book.LanguageTag)
-			assert.Equal(t, domain.BookDispositionToRead, first.Disposition)
+			assert.Equal(t, domain.MyBookBucketToRead, first.WorkflowBucket())
 			require.NotNil(t, first.ReadingUnit)
 			assert.Equal(t, ClassicalUnitBook1Key, first.ReadingUnit.ReadingUnitKey)
 			assert.Equal(t, ClassicalWorkKey, first.ReadingUnit.WorkKey)
@@ -135,7 +135,7 @@ func classicalScenarios() []Scenario {
 			assert.Equal(t, ClassicalUnitBook1Key, again.Books[0].ReadingUnitKey)
 
 			restored := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionToRead, restored.Disposition)
+			assert.Equal(t, domain.MyBookBucketRead, restored.WorkflowBucket(), "its completion keeps it Read")
 			require.NotNil(t, restored.ReadingUnit)
 			assert.Equal(t, ClassicalUnitBook1Key, restored.ReadingUnit.ReadingUnitKey)
 			assert.Equal(t, 1, restored.CompletionCount, "the removed Book keeps its reading history")
@@ -156,15 +156,14 @@ func classicalScenarios() []Scenario {
 			assert.True(t, read.Changed, "recording the Book changes the learner's history")
 
 			detail := requireDetail(t, h, owner, read.Book.ID)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Read Book is not To Read")
-			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a Read Book is not To Read")
 			assert.Equal(t, 1, detail.CompletionCount)
 			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
-			assert.False(t, detail.EverCurrentReading, "the assertion never starts a reading")
 			require.NotNil(t, detail.ReadingUnit)
 			assert.Equal(t, ClassicalUnitBook1Key, detail.ReadingUnit.ReadingUnitKey)
 			assert.Contains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook1Key)
-
+			require.NoError(t, detail.ValidateMembership(), "the Read Book stays in Reading for preparation")
+			assert.True(t, detail.AwaitingPreparation(), "the assertion leaves the Book a preparation candidate")
 		},
 	}, {
 		Name: "classical I've read this restores a removed Book as Read",
@@ -183,10 +182,11 @@ func classicalScenarios() []Scenario {
 			assert.Equal(t, bookID, read.Book.ID, "I've read this restores the same Book ID")
 
 			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 			assert.Equal(t, 1, detail.CompletionCount)
 			assert.Contains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook2Key)
+			require.NoError(t, detail.ValidateMembership(), "the restored Read Book stays in Reading for preparation")
+			assert.True(t, detail.AwaitingPreparation(), "the restored Book is a preparation candidate")
 		},
 	}, {
 		Name: "classical add is owner-scoped",

@@ -60,7 +60,6 @@ func analyzeBookWithCapabilities(t *testing.T, s *lookupsSetup, suffix, language
 	}}})
 	require.NoError(t, err)
 	require.NoError(t, s.store.LinkSourceToBook(ctx, s.alice.ID, book.ID, source.ID))
-	require.NoError(t, s.store.SetBookDisposition(ctx, s.alice.ID, book.ID, domain.BookDispositionToRead))
 
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyze(unitID, req), nil
@@ -71,7 +70,7 @@ func analyzeBookWithCapabilities(t *testing.T, s *lookupsSetup, suffix, language
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
 	service := analysis.NewService(pool, client)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, s.alice.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, s.alice.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, s.alice.ID, handle.ID)
 	require.NoError(t, err)

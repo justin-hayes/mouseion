@@ -102,26 +102,24 @@ func (s *Service) submitClassicalAnalysisUpdate(ctx context.Context, owner, book
 	}
 	candidate, ok := candidates[sourceID]
 	if !ok {
-		// A current classical Book has no offer; an EPUB source is handled by
-		// the existing pipeline path below.
+		// A Book without an offer may be an EPUB source, handled by the existing
+		// pipeline path below.
 		return Handle{}, false, nil
 	}
 	if candidate.PublishedRunID != expectedRunID || candidate.Target.Key() != expectedTarget {
 		return Handle{}, true, ErrAnalysisUpdateChanged
 	}
-	var disposition string
-	var current bool
+	// The offer exists only for a Book in Reading; revalidate its membership.
+	var inReading bool
 	err = s.pool.QueryRow(ctx, `
-		SELECT d.disposition, EXISTS(SELECT 1 FROM primary_goals g WHERE g.owner_id=b.owner_id AND g.book_id=b.id)
-		FROM books b JOIN book_dispositions d ON d.owner_id=b.owner_id AND d.book_id=b.id
-		WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&disposition, &current)
+		SELECT EXISTS(
+			SELECT 1 FROM book_membership m
+			WHERE m.owner_id=$1 AND m.book_id=$2 AND m.state='active'
+		)`, owner, bookID).Scan(&inReading)
 	if err != nil {
 		return Handle{}, true, ErrAnalysisUpdateChanged
 	}
-	if current {
-		return Handle{}, true, ErrCurrentBook
-	}
-	if disposition != "to_read" {
+	if !inReading {
 		return Handle{}, true, ErrNotFound
 	}
 	handle, err := s.SubmitClassicalPreparation(ctx, owner, bookID)

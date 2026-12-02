@@ -80,10 +80,10 @@ func bookPreparationJobBefore(a, b domain.BookPreparationJob) bool {
 }
 
 // markMyBooksMembership populates BookInMyBooks on every row kind. The
-// predicate is the one GetBookDetail resolves a Book through — an active
-// membership row plus a disposition row — which is the same evidence
-// /catalogs/books/{id}/in-my-books trusts before it opens a Book, so a row's
-// flag is true exactly when that route would not report the Book missing.
+// predicate is the one GetBookDetail resolves a Book through — active My Books
+// membership — which is the same evidence /catalogs/books/{id}/in-my-books
+// trusts before it opens a Book, so a row's flag is true exactly when that
+// route would not report the Book missing.
 func (s *PostgresStore) markMyBooksMembership(ctx context.Context, owner string, jobs []domain.BookPreparationJob) error {
 	ids := make([]string, 0, len(jobs))
 	seen := make(map[string]bool, len(jobs))
@@ -101,7 +101,6 @@ func (s *PostgresStore) markMyBooksMembership(ctx context.Context, owner string,
 		SELECT b.id::text
 		FROM books b
 		JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
-		JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
 		WHERE b.owner_id = $1::uuid AND b.id::text = ANY($2::text[])`, owner, ids)
 	if err != nil {
 		return fmt.Errorf("read My Books membership: %w", err)

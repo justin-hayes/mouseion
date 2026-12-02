@@ -58,7 +58,7 @@ test.describe('native WebKit smoke journey', () => {
   test('markerless Book collections retain native list semantics after Preflight', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
-    const books = page.locator('.library-books');
+    const books = page.locator('.library-books').first();
     await expect(books).toHaveAttribute('role', 'list');
     await expect(books.getByRole('listitem').first()).toBeVisible();
     expect(await books.evaluate((list) => getComputedStyle(list).listStyleType)).toBe('none');
@@ -221,7 +221,7 @@ test.describe('native WebKit smoke journey', () => {
     }
   });
 
-  test('Reading confirmations remain native, visible, and reachable without JavaScript', async ({ browser, baseURL }) => {
+  test('Reading offers no retired lifecycle confirmations without JavaScript', async ({ browser, baseURL }) => {
     const page = await browser.newPage({
       baseURL,
       javaScriptEnabled: false,
@@ -233,20 +233,9 @@ test.describe('native WebKit smoke journey', () => {
       await page.goto('/de/reading');
       const current = page.locator('#primary-goal-section');
       await expect(current.locator('a[href="/de/reading/switch"]')).toHaveCount(0);
-      const finish = current.locator('details.confirmation').filter({ hasText: 'Mark reading finished' });
-      const summary = finish.locator('summary');
-      await summary.focus();
-      await page.keyboard.press('Enter');
-      await expect(finish).toHaveAttribute('open', '');
-      await expect(finish.getByRole('button', { name: 'Mark reading finished' })).toBeVisible();
-      await page.keyboard.press('Space');
-      await expect(finish).not.toHaveAttribute('open', '');
+      await expect(current.getByText('Mark reading finished')).toHaveCount(0);
+      await expect(current.locator('form[action="/reading/finish"]')).toHaveCount(0);
 
-      await page.goto('/de/reading?disposition=to_read');
-      const readNext = page.getByRole('button', { name: 'Read next' }).first();
-      await readNext.focus();
-      await expect(readNext).toBeFocused();
-      await expect(readNext).toBeVisible();
       await expectNoHorizontalOverflow(page);
     } finally {
       await page.close();

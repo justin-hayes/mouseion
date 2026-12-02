@@ -37,7 +37,6 @@ func createReadingSourceInLanguage(t *testing.T, ctx context.Context, store *Pos
 
 func makeAnalyzedToReadBook(t *testing.T, ctx context.Context, store *PostgresStore, book domain.Book, source domain.SourceMaterial) {
 	t.Helper()
-	require.NoError(t, store.SetBookDisposition(ctx, book.OwnerID, book.ID, domain.BookDispositionToRead))
 	err := store.PutArtifact(ctx, domain.NormalizedArtifact{
 		ContentHash: source.ContentHash, Language: source.Language, SchemaVersion: "1",
 		NormalizationProfile: source.Language, NormalizationVersion: "1", AnalyzerName: "test", AnalyzerVersion: "1",

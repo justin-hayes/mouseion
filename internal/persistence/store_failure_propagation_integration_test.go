@@ -4,56 +4,12 @@ package persistence
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// TestFinishCurrentReadingPropagatesPersistenceFailures drops the table behind
-// one step so a database failure reaches the caller instead of being read as an
-// unknown reading.
-func TestFinishCurrentReadingPropagatesPersistenceFailures(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-
-	t.Run("the current reading lookup fails", func(t *testing.T) {
-		url, _ := testutil.Postgres(t, ctx, Migrate)
-		store := openIntegrationStore(t, ctx, url)
-		owner, err := store.CreateUser(ctx, "finish-lookup-failure", false)
-		require.NoError(t, err)
-		_, err = store.Pool().Exec(ctx, `DROP TABLE primary_goals CASCADE`)
-		require.NoError(t, err)
-
-		_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
-		require.Error(t, err)
-		require.NotErrorIs(t, err, ErrNotFound)
-	})
-
-	t.Run("the completion write fails", func(t *testing.T) {
-		url, _ := testutil.Postgres(t, ctx, Migrate)
-		store := openIntegrationStore(t, ctx, url)
-		owner, err := store.CreateUser(ctx, "finish-completion-failure", false)
-		require.NoError(t, err)
-		book, source := createReadingFixture(t, ctx, store, owner.ID, "finish-completion")
-		makeAnalyzedToReadBook(t, ctx, store, book, source)
-		_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-		require.NoError(t, err)
-		_, err = store.Pool().Exec(ctx, `DROP TABLE reading_history CASCADE`)
-		require.NoError(t, err)
-
-		_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
-		require.Error(t, err)
-		require.NotErrorIs(t, err, ErrNotFound)
-		current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-		require.NoError(t, err)
-		assert.Equal(t, book.ID, current.BookID, "a failed Finish leaves the reading current")
-	})
-}
 
 // TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures drops the
 // identity tables one at a time so a lookup failure reaches the caller instead
@@ -92,18 +48,6 @@ func TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures(t *testi
 		require.NotErrorIs(t, err, ErrSourceBookConflict)
 		require.NotErrorIs(t, err, ErrAliasConflict)
 	})
-}
-
-// raiseOnWrite installs a trigger that raises for one write statement, so a
-// failure reaches the caller instead of being read as a successful write.
-func raiseOnWrite(t *testing.T, ctx context.Context, store *PostgresStore, table, event, when string) {
-	t.Helper()
-	name := "test_raise_" + table + "_" + strings.ReplaceAll(event, " ", "")
-	statement := fmt.Sprintf(`
-CREATE FUNCTION %[1]s() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced %[1]s'; END; $$;
-CREATE TRIGGER %[1]s BEFORE %[2]s ON %[3]s FOR EACH ROW %[4]s EXECUTE FUNCTION %[1]s()`, name, event, table, when)
-	_, err := store.Pool().Exec(ctx, statement)
-	require.NoError(t, err)
 }
 
 // addFailureConnection adds one named OPDS connection to an owner.

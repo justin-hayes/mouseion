@@ -13,9 +13,10 @@ type ReadingFeedBook struct {
 	// activation (its creation when never activated) and when its current
 	// Library file became current (its receipt time when that is unknown).
 	UpdatedAt time.Time
-	// Status is the label the feed shows: Currently reading when the Book is a
-	// Current reading in any language, else To Read when its disposition is To
-	// Read, else Read.
+	// Status is the label the feed shows, worked out from the reading state
+	// projection: Currently reading when the Book is its language's Current
+	// reading, else its bucket's name (Started, On hold, To Read or Read). The
+	// feed sets it; the store leaves it empty.
 	Status string
 	// Size is the current Library file's length in bytes.
 	Size int64

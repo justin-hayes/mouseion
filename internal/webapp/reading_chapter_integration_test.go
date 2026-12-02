@@ -47,7 +47,6 @@ func seedChapterBook(t *testing.T, ctx context.Context, store *persistence.Postg
 	source, err := store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{OwnerID: owner, Language: "de", SourceIdentifier: "chapter-" + key, Title: book.Title, MediaType: "application/epub+zip", Content: []byte(key), FullText: fullText, DocumentDigest: text.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile}, units)
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
-	require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	require.NoError(t, store.PutArtifact(ctx, domain.NormalizedArtifact{ContentHash: source.ContentHash, Language: "de", SchemaVersion: "1", NormalizationProfile: "chapter", NormalizationVersion: "1", AnalyzerName: "chapter-fixture", AnalyzerVersion: "1"}, toSharedLemmas([]domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}})))
 	corpus, err := store.PutCorpus(ctx, owner, source.ID, source.ContentHash)
 	require.NoError(t, err)

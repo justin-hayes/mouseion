@@ -53,7 +53,7 @@ func createAccount(t *testing.T, ctx context.Context, store *persistence.Postgre
 	return u
 }
 
-func (r *recordingAnalysis) SubmitToReadBookAnalysis(_ context.Context, owner, bookID, source string) (analysis.Handle, error) {
+func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, bookID, source string) (analysis.Handle, error) {
 	r.owner, r.source, r.scope = owner, source, ""
 	r.calls++
 	return analysis.Handle{ID: 42, DisplayNumber: 1}, nil
@@ -124,21 +124,21 @@ func TestAuthenticatedNeedsLanguageBookIsRetiredFromMyBooks(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	owner := createAccount(t, ctx, store, "needs-language-owner", "owner-password")
-	unchosen, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Awaiting a language", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})
+	_, err = store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Awaiting a language", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})
 	require.NoError(t, err)
-	testutil.SeedLegacyInboxDisposition(t, ctx, store.Pool(), owner.ID, unchosen.ID)
 	authService := auth.New(store, time.Hour)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, Capabilities: readyGerman(), SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, owner.Username, "owner-password")
 	page := perform(t, h, http.MethodGet, "/reading?needs-language", nil, cookies)
-	assert.Equal(t, http.StatusNotFound, page.Code, "the needs-language browse state is retired")
+	assert.Equal(t, http.StatusOK, page.Code, "the needs-language browse state is ignored")
 
 	browse, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "", "", false, 0, 20)
 	require.NoError(t, err)
-	assert.Empty(t, browse.Items, "an unchosen language-less Book is not in Reading")
+	require.Len(t, browse.Items, 1, "membership alone keeps the Book in Reading")
+	assert.Equal(t, domain.MyBookBucketToRead, browse.Items[0].WorkflowBucket())
 	studyLanguages, err := store.ListStudyLanguages(ctx, owner.ID)
 	require.NoError(t, err)
-	assert.Empty(t, studyLanguages, "a retired Inbox Book produces no study-language scope")
+	assert.Empty(t, studyLanguages, "a Book with no chosen language produces no study-language scope")
 }
 
 func loginCookies(t *testing.T, h http.Handler, username, password string) ([]*http.Cookie, string) {

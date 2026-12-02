@@ -52,9 +52,8 @@ type MyBooksStore interface {
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	ListMyBooksBrowse(context.Context, string, string, string, string, bool, int, int) (domain.MyBooksBrowseResult, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
-	// read and clears its To Read disposition in one transition.
+	// read in one transition.
 	MarkBookPreviouslyRead(context.Context, string, string) error
-	TransitionBookDisposition(context.Context, string, string, int64, domain.BookDisposition) (bool, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	RemoveBookFromMyBooks(context.Context, string, string) error
 }
@@ -62,17 +61,13 @@ type MyBooksStore interface {
 // ReadingStore provides the Reading (/reading/**) surface: the owner-scoped
 // book reads, the current reading lifecycle, the lemma review seam, and the
 // vocabulary browse shown beside the current reading.
-type ReadingStore interface { //nolint:interfacebloat // the Reading surface owns the current reading lifecycle and the lemma review seam; splitting either is a separate design change
+type ReadingStore interface {
 	GetBook(context.Context, string, string) (domain.Book, error)
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	ListSourceMaterials(context.Context, string) ([]domain.SourceMaterialSummary, error)
 	ResolveBookID(context.Context, string, string) (string, bool, error)
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
-	StartCurrentReading(context.Context, string, string, string) (domain.CurrentReading, error)
-	StartCurrentReadingResult(context.Context, string, string, string) (domain.StartResult, error)
-	EndCurrentReading(context.Context, string, string) error
-	FinishCurrentReading(context.Context, string, string) (domain.CurrentReadingFinishResult, error)
 	ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error)
 	lemmareview.Store
 }
@@ -191,7 +186,7 @@ type BookAnalysisExportStore interface {
 
 type csrfFailureContextKey struct{}
 type Analysis interface {
-	SubmitToReadBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
+	SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
 	Get(context.Context, string, int64) (analysis.Status, error)
 	Reconcile(context.Context, string, int64) (analysis.Status, error)
 	Retry(context.Context, string, int64) (analysis.Handle, error)
@@ -201,7 +196,7 @@ type Analysis interface {
 }
 
 // ClassicalPreparation is the To Read preparation seam for a classical Book.
-// A nil seam leaves disposition changes working without a preparation job.
+// A nil seam leaves Reading changes working without a preparation job.
 type ClassicalPreparation interface {
 	SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error)
 }
@@ -245,7 +240,7 @@ type Services struct {
 	// needs before analysis.
 	EPUBAcquisition EPUBAcquisition
 	// ReadingIntent carries out a Book's reading intent: the To Read
-	// disposition transition, the route to Classical preparation or EPUB
+	// Reading transition, the route to Classical preparation or EPUB
 	// analysis, and the operator log line. A nil module composes one from the
 	// handler's live services, so a test that replaces one service before a
 	// move is observed.
@@ -356,10 +351,6 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /study/discards/{id}/restore", h.user(http.HandlerFunc(h.restoreStudyDiscard)))
 	h.mux.Handle("POST /study/discards/{id}/undo", h.user(http.HandlerFunc(h.undoStudyDiscard)))
 	h.mux.Handle("POST /study/fluency/responses", h.user(http.HandlerFunc(h.recordFluencyResponse)))
-	h.mux.Handle("POST /reading/books/{id}/start", h.user(http.HandlerFunc(h.readNext)))
-	h.mux.Handle("POST /reading/books/{id}/switch", h.user(http.HandlerFunc(h.readNext)))
-	h.mux.Handle("POST /reading/finish", h.user(http.HandlerFunc(h.finishCurrentReading)))
-	h.mux.Handle("POST /reading/end", h.user(http.HandlerFunc(h.endCurrentReading)))
 	h.mux.Handle("POST /reading/books/{id}/reanalyze", h.user(http.HandlerFunc(h.reanalyzeToReadBook)))
 	h.mux.Handle("POST /reading/books/{id}/analysis-update", h.user(http.HandlerFunc(h.updateToReadBookAnalysis)))
 	h.mux.Handle("POST /reading/books/{id}/source-structure-update", h.user(http.HandlerFunc(h.updateBookSourceStructure)))
@@ -367,10 +358,8 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /books/{id}/boost", h.user(http.HandlerFunc(h.boostBook)))
 	h.mux.Handle("GET /books/{id}/cover", h.user(http.HandlerFunc(h.bookCover)))
 	h.mux.Handle("GET /books/{id}/analysis.conllu", h.user(http.HandlerFunc(h.bookAnalysisExport)))
-	h.mux.Handle("POST /library/books/{id}/to-read", h.user(http.HandlerFunc(h.moveBookToRead)))
 	h.mux.Handle("POST /library/books/{id}/remove", h.user(http.HandlerFunc(h.removeBookFromMyBooks)))
 	h.mux.Handle("POST /library/books/{id}/previously-read", h.user(http.HandlerFunc(h.markBookPreviouslyRead)))
-	h.mux.Handle("POST /library/books/{id}/read-again", h.user(http.HandlerFunc(h.moveBookToRead)))
 	h.mux.Handle("GET /books/{id}/analyses/{runID}", h.user(http.HandlerFunc(h.analysisResult)))
 	h.mux.Handle("POST /logout", h.user(http.HandlerFunc(h.logout)))
 	h.mux.Handle("GET /settings", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -11,9 +11,9 @@ import (
 )
 
 // ListReadingFeedBooks returns one page of the owner's Reading feed: every Book
-// in Reading with a current Library file that is To Read, a Current reading or
-// Read, across study languages, newest join first. Classical Books are not
-// listed.
+// in Reading with a current Library file, across study languages, newest join
+// first. Classical Books are not listed. The feed labels each Book from the
+// reading state projection.
 func (s *PostgresStore) ListReadingFeedBooks(ctx context.Context, owner string, offset, limit int) ([]domain.ReadingFeedBook, error) {
 	rows, err := s.queries().ListReadingFeedBooks(ctx, sqlcgen.ListReadingFeedBooksParams{
 		Owner: owner, Offset: int32(offset), Limit: int32(limit), //nolint:gosec // bounded page window
@@ -25,15 +25,15 @@ func (s *PostgresStore) ListReadingFeedBooks(ctx context.Context, owner string, 
 	for _, row := range rows {
 		books = append(books, domain.ReadingFeedBook{
 			ID: row.BookID, Title: row.Title, Author: row.Author, Language: row.LanguageTag,
-			UpdatedAt: row.JoinedAt, Status: row.Status, Size: row.SizeBytes, HasCover: row.HasCover,
+			UpdatedAt: row.JoinedAt, Size: row.SizeBytes, HasCover: row.HasCover,
 		})
 	}
 	return books, nil
 }
 
-// GetCurrentLibraryFile returns the current Library file of the owner's
-// To Read or Read, non-Classical Book, or ErrNotFound when the Book has none, is not in
-// Reading, belongs to another learner, or the id is not a UUID.
+// GetCurrentLibraryFile returns the current Library file of the owner's Book in
+// Reading that is not Classical, or ErrNotFound when the Book has none, is not
+// in Reading, belongs to another learner, or the id is not a UUID.
 func (s *PostgresStore) GetCurrentLibraryFile(ctx context.Context, owner, bookID string) (domain.ReadingFeedFile, error) {
 	row, err := s.queries().GetCurrentLibraryFile(ctx, sqlcgen.GetCurrentLibraryFileParams{Owner: owner, Book: bookID})
 	var pgErr *pgconn.PgError

@@ -58,7 +58,7 @@ func TestFixtureClassicalAddCreatesMetadataOnlyToReadBooks(t *testing.T) {
 		assert.Equal(t, "Iliad", detail.Book.Title)
 		assert.Equal(t, "Homer", detail.Book.Author)
 		assert.Equal(t, classical.Language, detail.Book.LanguageTag)
-		assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+		assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket())
 		require.NotNil(t, detail.ReadingUnit)
 		assert.Equal(t, unit.ReadingUnitKey, detail.ReadingUnit.ReadingUnitKey)
 		assert.Equal(t, "fixture-iliad", detail.ReadingUnit.WorkKey)
@@ -84,7 +84,7 @@ func TestFixtureClassicalReAddReopensTheSameBooks(t *testing.T) {
 	assert.Equal(t, []string{bookID, first.Books[1].BookID}, []string{again.Books[0].BookID, again.Books[1].BookID})
 	restored, err := store.GetBookDetail(context.Background(), OwnerID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, restored.Disposition, "re-adding restores the same Book")
+	assert.Equal(t, domain.MyBookBucketToRead, restored.WorkflowBucket(), "re-adding restores the same Book")
 }
 
 func TestFixtureClassicalRemoveEndsMembershipAndAddRestores(t *testing.T) {
@@ -110,17 +110,19 @@ func TestFixtureClassicalRemoveEndsMembershipAndAddRestores(t *testing.T) {
 	assert.Equal(t, bookID, again.Books[0].BookID)
 	detail, err := store.GetBookDetail(ctx, OwnerID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket())
 }
 
-func TestFixtureRemoveRefusesCurrentAndUnknownBooks(t *testing.T) {
+func TestFixtureRemoveCurrentReadingAndUnknownBook(t *testing.T) {
 	store := NewStore()
 	ctx := context.Background()
 
-	err := store.RemoveBookFromMyBooks(ctx, OwnerID, BookID)
-	require.ErrorIs(t, err, domain.ErrBookIsCurrentReading)
-	_, err = store.GetBookDetail(ctx, OwnerID, BookID)
-	require.NoError(t, err, "the current Book stays in My Books")
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, OwnerID, BookID))
+	_, err := store.GetBookDetail(ctx, OwnerID, BookID)
+	require.ErrorIs(t, err, domain.ErrNotFound, "the Current reading leaves My Books")
+	current, err := store.GetCurrentReading(ctx, OwnerID, "de")
+	require.NoError(t, err)
+	require.Empty(t, current.BookID, "no other Started Book is current")
 
 	err = store.RemoveBookFromMyBooks(ctx, OwnerID, "not-a-book")
 	require.ErrorIs(t, err, domain.ErrNotFound)

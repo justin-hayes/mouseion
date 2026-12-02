@@ -63,9 +63,6 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		h.store.myBooks = append(h.store.myBooks, domain.MyBook{
 			Book: domain.Book{ID: bookID, OwnerID: owner, Title: "Contract Book", LanguageState: languageState, LanguageTag: languageTag},
 		})
-		if !seed.Inbox {
-			h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
-		}
 		if seed.SourceIdentifier != "" {
 			h.store.aliases = append(h.store.aliases, domain.BookAlias{
 				ID: "contract-source-alias-" + bookID, OwnerID: owner, BookID: bookID,
@@ -87,9 +84,6 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 			ID: "contract-source-alias-" + bookID, OwnerID: owner, BookID: bookID,
 			AliasType: domain.AliasStrongBibliographic, Namespace: domain.NamespaceSourceIdentifier, Value: seed.SourceIdentifier,
 		})
-	}
-	if !seed.Inbox {
-		h.store.dispositions[fixtureDispositionKey(owner, bookID)] = domain.BookDispositionToRead
 	}
 	h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] = contractReviewOccurrences(owner, bookID, seed.Occurrences)
 	if seed.Text != nil {
@@ -153,24 +147,6 @@ func (h *contractHarness) GetCurrentReading(owner, language string) (domain.Curr
 	return h.store.GetCurrentReading(context.Background(), owner, language)
 }
 
-func (h *contractHarness) SeedCurrentReading(_ *testing.T, owner, language, bookID string) {
-	h.store.mu.Lock()
-	defer h.store.mu.Unlock()
-	h.store.currentReadings[fixtureGoalKey(owner, language)] = domain.CurrentReading{OwnerID: owner, Language: language, BookID: bookID}
-}
-
-func (h *contractHarness) StartCurrentReading(owner, language, bookID string) (domain.CurrentReading, error) {
-	return h.store.StartCurrentReading(context.Background(), owner, language, bookID)
-}
-
-func (h *contractHarness) EndCurrentReading(owner, language string) error {
-	return h.store.EndCurrentReading(context.Background(), owner, language)
-}
-
-func (h *contractHarness) FinishCurrentReading(owner, language string) (domain.CurrentReadingFinishResult, error) {
-	return h.store.FinishCurrentReading(context.Background(), owner, language)
-}
-
 func (h *contractHarness) ListLemmaReviewOccurrences(owner, bookID, surface string) ([]domain.LemmaReviewOccurrence, error) {
 	return h.store.ListLemmaReviewOccurrences(context.Background(), owner, bookID, surface)
 }
@@ -193,14 +169,6 @@ func (h *contractHarness) GetBookDetail(owner, bookID string) (domain.MyBook, er
 
 func (h *contractHarness) GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error) {
 	return h.store.GetBookDetailWithChapter(context.Background(), owner, bookID)
-}
-
-func (h *contractHarness) TransitionBookDisposition(owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
-	return h.store.TransitionBookDisposition(context.Background(), owner, bookID, expectedRevision, disposition)
-}
-
-func (h *contractHarness) SetBookDisposition(owner, bookID string, disposition domain.BookDisposition) error {
-	return h.store.SetBookDisposition(context.Background(), owner, bookID, disposition)
 }
 
 func (h *contractHarness) RemoveBookFromMyBooks(owner, bookID string) error {

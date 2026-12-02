@@ -54,9 +54,9 @@ func TestCurrentReadingHeroShowsEveryElementInOrder(t *testing.T) {
 		`Reading since <time datetime="2026-01-03">January 3, 2026</time>`,
 		`data-current-reading-mature`,
 		`>Open Book</a>`,
-		`Mark reading finished`,
-		`End current reading`,
 	)
+	assert.NotContains(t, html, "Mark reading finished", "Finish is retired")
+	assert.NotContains(t, html, "End current reading", "End is retired")
 	assert.NotContains(t, html, "data-needs-action", "a ready Book has no status line")
 	assert.NotContains(t, html, "Analysis details")
 	assert.Contains(t, html, `id="journey-book-goal"`, "the hero keeps the Book anchor for focus")
@@ -122,45 +122,6 @@ func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testin
 			assert.Contains(t, html, `data-needs-action`)
 			assert.Contains(t, html, "<strong>"+test.label+"</strong>")
 			requireInOrder(t, html, "current-hero__title", "data-needs-action", "current-hero__actions")
-		})
-	}
-}
-
-func TestCurrentReadingHeroNeverOffersAnActionTheServerRejects(t *testing.T) {
-	t.Parallel()
-	// The server refuses to retry the Current reading's analysis (ADR 0107), so
-	// the hero names the failure and where recovery works, with no form.
-	failed := testReadingBook("failed", "Failed", testFailed)
-	failed.Book.Source.MediaType = "application/epub+zip"
-	failed.Book.Source.ContentRevisionID = "revision"
-	failed.Book.Source.ContentSnapshotID = "snapshot"
-	noContent := testReadingBook("goal", "No content", testNoContent)
-	noContent.Book.Source.MediaType = "application/epub+zip"
-	noContent.Book.Source.ContentRevisionID = "revision"
-	missingStatistics := heroTestBook()
-	missingStatistics.StatisticsUnavailable = true
-
-	for _, test := range []struct {
-		name   string
-		item   readingBookView
-		status string
-	}{
-		{"failed analysis", failed, "<strong>Analysis failed.</strong>"},
-		{"stale analysis", testReadingBook("stale", "Stale", testStale), "<strong>Analysis out of date.</strong>"},
-		{"unavailable content", noContent, ""},
-		{"missing statistics", missingStatistics, ""},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			html := renderHero(t, test.item)
-			assert.NotContains(t, html, "Analysis details")
-			assert.NotContains(t, html, "reanalyze")
-			assert.NotContains(t, html, "Retry")
-			if test.status == "" {
-				assert.NotContains(t, html, "data-needs-action", "only a failed or stale analysis is a status line")
-				return
-			}
-			assert.Contains(t, html, test.status)
-			assert.Contains(t, html, "End this reading to retry it from To Read.")
 		})
 	}
 }

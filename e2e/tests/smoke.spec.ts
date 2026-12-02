@@ -46,13 +46,13 @@ test.describe('authenticated learner smoke', () => {
 
     await expect(page).toHaveURL(/\/login\?/);
     await expect.poll(() => new URL(page.url()).searchParams.get('next'))
-      .toBe('/de/reading?disposition=to_read&q=retry+after+sign+in');
+      .toBe('/de/reading?q=retry+after+sign+in');
     await expect(page.getByRole('heading', { name: /sign in|log in/i })).toBeVisible();
     await page.getByLabel('Username').fill('fixture-learner');
     await page.getByLabel('Password').fill('fixture-password');
     await page.getByRole('button', { name: /sign in|log in/i }).click();
 
-    await expect(page).toHaveURL(/\/reading\?disposition=to_read&q=retry\+after\+sign\+in$/);
+    await expect(page).toHaveURL(/\/de\/reading\?q=retry\+after\+sign\+in$/);
     await expect(page.getByText('authentication required')).toHaveCount(0);
   });
 
@@ -143,7 +143,7 @@ test.describe('authenticated learner smoke', () => {
     expect(route?.status()).toBe(404);
   });
 
-  test('Reading confirmations and chooser actions retain native semantics without JavaScript', async ({ browser, baseURL }) => {
+  test('Reading offers no retired lifecycle confirmations without JavaScript', async ({ browser, baseURL }) => {
     const noScript = await browser.newPage({
       baseURL,
       javaScriptEnabled: false,
@@ -156,16 +156,8 @@ test.describe('authenticated learner smoke', () => {
       await noScript.goto('/de/reading');
       const current = noScript.locator('#primary-goal-section');
       await expect(current.locator('a[href="/de/reading/switch"]')).toHaveCount(0);
-
-      const finish = current.locator('details.confirmation').filter({ hasText: 'Mark reading finished' });
-      const finishSummary = finish.locator('summary');
-      await finishSummary.focus();
-      await noScript.keyboard.press('Enter');
-      await expect(finish).toHaveAttribute('open', '');
-      await expect(finish.getByRole('button', { name: 'Mark reading finished' })).toBeVisible();
-      await expect(finishSummary).toBeFocused();
-      await noScript.keyboard.press('Space');
-      await expect(finish).not.toHaveAttribute('open', '');
+      await expect(current.getByText('Mark reading finished')).toHaveCount(0);
+      await expect(current.locator('form[action="/reading/finish"]')).toHaveCount(0);
 
       const compactOverflow = await noScript.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       expect(compactOverflow).toBe(false);
@@ -173,11 +165,6 @@ test.describe('authenticated learner smoke', () => {
       const enlargedTextOverflow = await noScript.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       expect(enlargedTextOverflow).toBe(false);
 
-      await noScript.goto('/de/reading?disposition=to_read');
-      const readNext = noScript.getByRole('button', { name: 'Read next' }).first();
-      await readNext.focus();
-      await expect(readNext).toBeFocused();
-      await expect(readNext).toBeVisible();
     } finally {
       await noScript.close();
     }
@@ -812,9 +799,9 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
       await switcher.selectOption('de');
       await expect(page).toHaveURL(/\/de\/reading$/);
     }
-    await page.goto('/books/fixture-book/analyses/fixture-run');
-    await expect(page).toHaveURL('/de/reading#book-row-fixture-book');
-    await expect(page.locator('#book-row-fixture-book')).toBeVisible();
+    await page.goto('/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run');
+    await expect(page).toHaveURL('/de/reading#book-row-fixture-route-tie-a');
+    await expect(page.locator('#book-row-fixture-route-tie-a')).toBeVisible();
   });
 
   test('the Prepared deck pages and downloads are gone', async ({ page }) => {

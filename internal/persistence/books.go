@@ -15,12 +15,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// The My Books browse result types are defined in domain so store contracts can
-// read them without importing an adapter; these names are the same types.
-type (
-	DispositionCount    = domain.DispositionCount
-	MyBooksBrowseResult = domain.MyBooksBrowseResult
-)
+// MyBooksBrowseResult is the domain browse result, named here so store
+// contracts can read it without importing an adapter.
+type MyBooksBrowseResult = domain.MyBooksBrowseResult
 
 func (s *PostgresStore) ListMyBooks(ctx context.Context, owner string) ([]domain.Book, error) {
 	rows, err := s.queries().ListActiveBooks(ctx, owner)
@@ -40,6 +37,21 @@ func (s *PostgresStore) ListMyBooks(ctx context.Context, owner string) ([]domain
 			CreatedAt:          row.CreatedAt,
 			UpdatedAt:          row.UpdatedAt,
 		})
+	}
+	return books, nil
+}
+
+// ListBooksInReading returns the owner and identity of every Book with active
+// membership, across owners, for the startup preparation catch-up. It reads no
+// detail; the catch-up loads each Book to classify its analysis.
+func (s *PostgresStore) ListBooksInReading(ctx context.Context) ([]domain.Book, error) {
+	rows, err := s.queries().ListBooksInReading(ctx)
+	if err != nil {
+		return nil, err
+	}
+	books := make([]domain.Book, 0, len(rows))
+	for _, row := range rows {
+		books = append(books, domain.Book{ID: row.BookID, OwnerID: row.BookOwnerID})
 	}
 	return books, nil
 }
@@ -65,14 +77,24 @@ func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([
 func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner string) ([]domain.MyBook, error) {
 	var books []domain.MyBook
 	err := s.forEachMyBooksBrowseRow(ctx, owner, "", func(row sqlcgen.BrowseMyBooksEvidenceRow) error {
-		book := myBookFromBrowseRow(row)
-		book.Disposition = domain.BookDisposition(row.Disposition)
-		book.DispositionRevision = row.DispositionRevision
-		books = append(books, book)
+		books = append(books, myBookFromBrowseRow(row))
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	projection, err := s.ReadingProjection(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	buckets := make(map[string]domain.ReadingBucket, len(projection.Books))
+	for _, book := range projection.Books {
+		buckets[book.BookID] = book.Bucket
+	}
+	current := readingCurrentBookIDs(projection)
+	for i := range books {
+		books[i].ReadingBucket = buckets[books[i].Book.ID]
+		books[i].IsCurrentReading = current[books[i].Book.ID]
 	}
 	// Reading-unit association is part of the MyBook read model: it carries the
 	// reviewed Work and constituent position the Reading chooser and Reading
@@ -93,57 +115,28 @@ func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner strin
 	return books, nil
 }
 
-// BackfillChosenBooks removes the retired Inbox state from My Books. It ends
-// the membership of every active Book that is not To Read, has no reading
-// history and is not the current reading. Membership is the only thing it
-// changes, so Add restores the same Book. A repeated run changes nothing.
-func (s *PostgresStore) BackfillChosenBooks(ctx context.Context) (report domain.MyBooksBackfillReport, err error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return domain.MyBooksBackfillReport{}, err
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
-	rows, err := q.ListLanguageLessReadBooks(ctx)
-	if err != nil {
-		return domain.MyBooksBackfillReport{}, err
-	}
-	for _, row := range rows {
-		report.LanguageLessWithHistory = append(report.LanguageLessWithHistory, domain.Book{
-			ID: row.ID, OwnerID: row.OwnerID, Title: row.Title, Author: row.Author,
-			MetadataProvenance: row.MetadataProvenance, LanguageState: row.LanguageState,
-			LanguageTag: row.LanguageTag, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-		})
-	}
-	removed, err := q.RemoveUnchosenBookMembership(ctx)
-	if err != nil {
-		return domain.MyBooksBackfillReport{}, err
-	}
-	report.Removed, err = checked.IntFromInt64(removed)
-	if err != nil {
-		return domain.MyBooksBackfillReport{}, fmt.Errorf("invalid removed book count: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return domain.MyBooksBackfillReport{}, err
-	}
-	return report, nil
-}
-
-// ListMyBooksBrowse returns one owner-scoped page of My Books. The domain's
-// WorkflowBucket derivation is the source of truth for both filters and counts;
-// SQL supplies the facts (disposition, current-reading role, and history) but
-// does not independently classify a visible bucket.
+// ListMyBooksBrowse returns one owner-scoped page of My Books. The reading
+// state projection supplies each Book's bucket and its language's Current
+// reading; SQL supplies the membership and Book facts only.
 func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, language, disposition string, history bool, offset, limit int) (MyBooksBrowseResult, error) {
 	query, language, disposition, err := normalizeMyBooksBrowseRequest(query, language, disposition)
 	if err != nil {
 		return MyBooksBrowseResult{}, err
 	}
+	projection, err := s.ReadingProjection(ctx, owner)
+	if err != nil {
+		return MyBooksBrowseResult{}, err
+	}
 	accumulator := &myBooksBrowseAccumulator{
-		query:             query,
-		disposition:       domain.BookDisposition(disposition),
-		history:           history,
-		window:            myBooksBrowsePageWindow(offset, limit),
-		dispositionCounts: make(map[domain.MyBookBucket]int),
+		query:       query,
+		disposition: disposition,
+		history:     history,
+		window:      myBooksBrowsePageWindow(offset, limit),
+		buckets:     make(map[string]domain.ReadingBucket, len(projection.Books)),
+		current:     readingCurrentBookIDs(projection),
+	}
+	for _, book := range projection.Books {
+		accumulator.buckets[book.BookID] = book.Bucket
 	}
 	if err := s.collectMyBooksBrowsePage(ctx, owner, language, accumulator); err != nil {
 		return MyBooksBrowseResult{}, err
@@ -153,24 +146,23 @@ func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, lan
 		return MyBooksBrowseResult{}, err
 	}
 	result := accumulator.result
-	result.DispositionCounts = myBooksDispositionCounts(accumulator.dispositionCounts)
 	result.ScopeTotal = counts.scopeTotal
 	result.AllCount = counts.allCount
 	return result, nil
 }
 
 // normalizeMyBooksBrowseRequest trims and lowercases the search, trims the
-// scope selectors, validates the disposition before any read, and always
+// scope selectors, accepts only the To Read bucket filter, and always
 // canonicalizes the language: a Book matches a non-empty language only when
 // its language is chosen and equal, and the retired unknown scope is gone.
 func normalizeMyBooksBrowseRequest(query, language, disposition string) (string, string, string, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	language = strings.TrimSpace(language)
 	disposition = strings.TrimSpace(disposition)
-	if disposition != "" {
-		if err := domain.BookDisposition(disposition).Validate(); err != nil {
-			return "", "", "", err
-		}
+	switch disposition {
+	case "", string(domain.MyBookBucketToRead):
+	default:
+		return "", "", "", domain.ErrInvalidBrowseFilter
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	return query, language, disposition, nil
@@ -204,35 +196,31 @@ func myBooksBrowsePageWindow(offset, limit int) myBooksBrowseWindow {
 // the domain; this only applies the search, filter and page steps. Every Book
 // is one row.
 type myBooksBrowseAccumulator struct {
-	query             string
-	disposition       domain.BookDisposition
-	history           bool
-	window            myBooksBrowseWindow
-	dispositionCounts map[domain.MyBookBucket]int
-	result            MyBooksBrowseResult
-	books             []domain.MyBook
+	query       string
+	disposition string
+	history     bool
+	window      myBooksBrowseWindow
+	buckets     map[string]domain.ReadingBucket
+	current     map[string]bool
+	result      MyBooksBrowseResult
+	books       []domain.MyBook
 }
 
 // visit applies every step to one row, in the same order the SQL projection and
-// the domain classifier expect: tally the workflow buckets, then keep the Book
-// for search, filter and paging once the whole projection is known.
+// the domain classifier expect: attach the projection's bucket, then tally the
+// workflow buckets and keep the Book for search, filter and paging once the
+// whole projection is known.
 func (a *myBooksBrowseAccumulator) visit(row sqlcgen.BrowseMyBooksEvidenceRow) error {
 	book := myBookFromBrowseRow(row)
-	book.Disposition = domain.BookDisposition(row.Disposition)
-	book.DispositionRevision = row.DispositionRevision
-	bucket := book.WorkflowBucket()
-	if bucket == domain.MyBookBucketNone {
-		// The backfill owns removing the retired Inbox members. Until it runs,
-		// they have no visible My Books role and are not listed.
+	bucket, projected := a.buckets[book.Book.ID]
+	if !projected {
+		// Every Book in Reading projects to one bucket. A row without one is
+		// not part of the collection the projection describes, so it is not
+		// listed and never falls back to the retired disposition derivation.
 		return nil
 	}
-	a.dispositionCounts[bucket]++
-	if bucket == domain.MyBookBucketCurrentReading {
-		a.dispositionCounts[domain.MyBookBucketToRead]++
-	}
-	if bucket == domain.MyBookBucketRead {
-		a.result.ReadCount++
-	}
+	book.ReadingBucket = bucket
+	book.IsCurrentReading = a.current[book.Book.ID]
 	a.books = append(a.books, book)
 	return nil
 }
@@ -313,17 +301,6 @@ func (s *PostgresStore) collectMyBooksBrowsePage(ctx context.Context, owner, lan
 	return nil
 }
 
-// myBooksDispositionCounts projects the workflow-bucket tallies onto the
-// persisted To Read disposition, omitting an empty bucket. The current reading
-// keeps its To Read disposition and is counted there.
-func myBooksDispositionCounts(counts map[domain.MyBookBucket]int) []DispositionCount {
-	count := counts[domain.MyBookBucketToRead]
-	if count == 0 {
-		return nil
-	}
-	return []DispositionCount{{Disposition: domain.BookDispositionToRead, Count: count}}
-}
-
 // myBooksBrowseCounts is the collection size evidence around the page.
 type myBooksBrowseCounts struct {
 	scopeTotal int
@@ -394,6 +371,14 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 	return book, err
 }
 
+// GetBookDetailInProjection is GetBookDetail with the owner's reading state
+// already loaded, so a caller that reads many Books of one owner pays for the
+// projection once.
+func (s *PostgresStore) GetBookDetailInProjection(ctx context.Context, owner, id string, projection domain.ReadingProjection) (domain.MyBook, error) {
+	book, _, err := s.bookDetailInProjection(ctx, owner, id, projection)
+	return book, err
+}
+
 // GetBookDetailWithChapter is GetBookDetail with the chapter, or the reason
 // there is none, on the Reading position. Only Book detail and the Current
 // reading read it; Study and the lists never pay for the text queries.
@@ -416,12 +401,27 @@ func (s *PostgresStore) bookDetail(ctx context.Context, owner, id string) (domai
 	if err != nil {
 		return domain.MyBook{}, row, missing(err)
 	}
-	book, err := s.bookDetailFromRow(ctx, owner, row)
+	projection, err := s.ReadingProjection(ctx, owner)
+	if err != nil {
+		return domain.MyBook{}, row, err
+	}
+	book, err := s.bookDetailFromRow(ctx, owner, row, projection)
+	return book, row, err
+}
+
+// bookDetailInProjection is bookDetail with the owner's projection already
+// loaded.
+func (s *PostgresStore) bookDetailInProjection(ctx context.Context, owner, id string, projection domain.ReadingProjection) (domain.MyBook, sqlcgen.GetMyBookDetailRow, error) {
+	row, err := s.queries().GetMyBookDetail(ctx, sqlcgen.GetMyBookDetailParams{Owner: owner, ID: id})
+	if err != nil {
+		return domain.MyBook{}, row, missing(err)
+	}
+	book, err := s.bookDetailFromRow(ctx, owner, row, projection)
 	return book, row, err
 }
 
 // bookDetailFromRow completes the detail read model around the row.
-func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row sqlcgen.GetMyBookDetailRow) (domain.MyBook, error) {
+func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row sqlcgen.GetMyBookDetailRow, projection domain.ReadingProjection) (domain.MyBook, error) {
 	var err error
 	book := myBookFromEvidence(row.MyBooksEvidence, "")
 	attachReadingPosition(&book, row)
@@ -431,28 +431,11 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 	if err := s.attachAnalysisFailureCode(ctx, owner, &book); err != nil {
 		return domain.MyBook{}, err
 	}
-	states, err := s.bookDispositionMap(ctx, owner)
-	if err != nil {
-		return domain.MyBook{}, err
-	}
-	state, ok := states[book.Book.ID]
-	if !ok {
+	book.ReadingBucket = readingBucket(projection, book.Book.ID)
+	if book.ReadingBucket == "" {
 		return domain.MyBook{}, ErrNotFound
 	}
-	book.Disposition = state.disposition
-	book.DispositionRevision = state.revision
-	// The current-reading role is part of the detail read model, so a started
-	// Book classifies as Currently reading exactly as the My Books browse row
-	// and the fixtures adapter do; the corpus-sized margin evidence stays in
-	// the browse projection.
-	book.IsCurrentReading, err = s.queries().BookHasActiveCurrentReading(ctx, sqlcgen.BookHasActiveCurrentReadingParams{Owner: owner, Book: book.Book.ID})
-	if err != nil {
-		return domain.MyBook{}, err
-	}
-	book.EverCurrentReading, err = s.queries().BookEverCurrentReading(ctx, sqlcgen.BookEverCurrentReadingParams{Owner: owner, Book: book.Book.ID})
-	if err != nil {
-		return domain.MyBook{}, err
-	}
+	book.IsCurrentReading = readingCurrentBookIDs(projection)[book.Book.ID]
 	completion, err := s.queries().GetMyBookCompletionSummary(ctx, sqlcgen.GetMyBookCompletionSummaryParams{Owner: owner, Book: book.Book.ID})
 	if err != nil {
 		return domain.MyBook{}, err
@@ -493,23 +476,6 @@ func (s *PostgresStore) attachAnalysisFailureCode(ctx context.Context, owner str
 	return nil
 }
 
-type bookDispositionState struct {
-	disposition domain.BookDisposition
-	revision    int64
-}
-
-func (s *PostgresStore) bookDispositionMap(ctx context.Context, owner string) (map[string]bookDispositionState, error) {
-	rows, err := s.queries().ListBookDispositions(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
-	dispositions := make(map[string]bookDispositionState, len(rows))
-	for _, row := range rows {
-		dispositions[row.BookID] = bookDispositionState{disposition: domain.BookDisposition(row.Disposition), revision: row.Revision}
-	}
-	return dispositions, nil
-}
-
 func (s *PostgresStore) GetBook(ctx context.Context, owner, bookID string) (domain.Book, error) {
 	row, err := s.queries().GetBook(ctx, sqlcgen.GetBookParams{OwnerID: owner, ID: bookID})
 	if err != nil {
@@ -535,10 +501,7 @@ func (s *PostgresStore) CreateBook(ctx context.Context, b domain.Book) (domain.B
 			return err
 		}
 		created = domain.Book(row)
-		if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: created.OwnerID, BookID: created.ID}); err != nil {
-			return err
-		}
-		return upsertBookDisposition(ctx, q, created.OwnerID, created.ID, domain.BookDispositionToRead)
+		return q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: created.OwnerID, BookID: created.ID})
 	})
 	return created, err
 }
@@ -571,11 +534,7 @@ func (s *PostgresStore) UpdateBookMetadata(ctx context.Context, owner, bookID, t
 			return err
 		}
 		updated = domain.Book(row)
-		if languageState == domain.LanguageChosen {
-			err = removeIncompatibleBookGoals(ctx, q, owner, bookID, languageTag)
-			return err
-		}
-		return q.DeleteBookGoals(ctx, sqlcgen.DeleteBookGoalsParams{OwnerID: owner, BookID: bookID})
+		return nil
 	})
 	return updated, err
 }
@@ -601,8 +560,8 @@ func (s *PostgresStore) LockBookForUpdateTx(ctx context.Context, tx pgx.Tx, owne
 
 // activateMembership makes the Book an active My Books member. A Book that was
 // not active (removed, or never a member) returns as To Read, so activation
-// never leaves a member that is not Currently reading, To Read or Read (ADR
-// 0117). An already active Book keeps its disposition.
+// never leaves a member without a projection bucket (ADR 0117). An already
+// active Book keeps its Reading state.
 func activateMembership(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
 	q := sqlcgen.New(tx)
 	state, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
@@ -611,9 +570,6 @@ func activateMembership(ctx context.Context, tx pgx.Tx, owner, bookID string) er
 	}
 	if err == nil && state == "active" {
 		return nil
-	}
-	if err := upsertBookDisposition(ctx, q, owner, bookID, domain.BookDispositionToRead); err != nil {
-		return err
 	}
 	return q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID})
 }
@@ -625,17 +581,10 @@ func (s *PostgresStore) RemoveBookFromMyBooks(ctx context.Context, owner, bookID
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
-	// The Book lock is the same first lock a Current reading Start takes, so a
-	// Start and this refusal cannot interleave.
+	// The Book lock is the first lock a Book deck writer takes, so a removal
+	// cannot interleave with a concurrent restore.
 	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
 		return err
-	}
-	current, err := q.BookIsCurrentReading(ctx, sqlcgen.BookIsCurrentReadingParams{Owner: owner, Book: bookID})
-	if err != nil {
-		return err
-	}
-	if current {
-		return domain.ErrBookIsCurrentReading
 	}
 	if err := q.RemoveBookMembership(ctx, sqlcgen.RemoveBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
 		return err
@@ -754,10 +703,6 @@ func (s *PostgresStore) LinkSourceToBook(ctx context.Context, owner, bookID, sou
 
 func (s *PostgresStore) ResolveOrCreateBookForAcquisition(ctx context.Context, owner, sourceIdentifier, language, title string) (string, error) {
 	return s.resolveOrCreateBookForAcquisition(ctx, owner, "", sourceIdentifier, language, title)
-}
-
-func removeIncompatibleBookGoals(ctx context.Context, q *sqlcgen.Queries, owner, bookID, language string) error {
-	return q.DeleteBookGoalsExceptLanguage(ctx, sqlcgen.DeleteBookGoalsExceptLanguageParams{OwnerID: owner, BookID: bookID, Language: language})
 }
 
 // ResolveOrCreateBookForAcquisitionForBook promotes an explicitly selected

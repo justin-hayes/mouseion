@@ -19,12 +19,12 @@ func TestOrderStudyStream(t *testing.T) {
 	}{
 		{name: "empty", input: nil, want: []string{}},
 		{
-			name: "To Read frequency decides, whatever the Current reading is",
+			name: "frequency across Books in Reading decides, whatever the Current reading is",
 			input: []StudyCandidate{
-				{StudyItem: studyID("alpha"), ToReadOccurrences: 90},
-				{StudyItem: studyID("beta"), ToReadOccurrences: 100},
-				{StudyItem: studyID("gamma"), ToReadOccurrences: 8},
-				{StudyItem: studyID("delta"), ToReadOccurrences: 120},
+				{StudyItem: studyID("alpha"), ReadingOccurrences: 90},
+				{StudyItem: studyID("beta"), ReadingOccurrences: 100},
+				{StudyItem: studyID("gamma"), ReadingOccurrences: 8},
+				{StudyItem: studyID("delta"), ReadingOccurrences: 120},
 			},
 			want: []string{"delta/NOUN/", "beta/NOUN/", "alpha/NOUN/", "gamma/NOUN/"},
 		},
@@ -32,17 +32,17 @@ func TestOrderStudyStream(t *testing.T) {
 			name: "a word only Read Books contain adds no priority",
 			input: []StudyCandidate{
 				{StudyItem: studyID("read-only"), PersonalOccurrences: 500},
-				{StudyItem: studyID("to-read"), PersonalOccurrences: 2, ToReadOccurrences: 2},
+				{StudyItem: studyID("to-read"), PersonalOccurrences: 2, ReadingOccurrences: 2},
 			},
 			want: []string{"to-read/NOUN/", "read-only/NOUN/"},
 		},
 		{
 			name: "ties break by lemma, part of speech then discriminator",
 			input: []StudyCandidate{
-				{Language: "de", CanonicalLemma: "b", UPOS: "NOUN", ToReadOccurrences: 5},
-				{Language: "de", CanonicalLemma: "a", UPOS: "VERB", ToReadOccurrences: 5},
-				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", ToReadOccurrences: 5},
-				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", LexicalDiscriminator: "x:2", ToReadOccurrences: 5},
+				{Language: "de", CanonicalLemma: "b", UPOS: "NOUN", ReadingOccurrences: 5},
+				{Language: "de", CanonicalLemma: "a", UPOS: "VERB", ReadingOccurrences: 5},
+				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", ReadingOccurrences: 5},
+				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", LexicalDiscriminator: "x:2", ReadingOccurrences: 5},
 			},
 			want: []string{"a/ADJ/", "a/ADJ/x:2", "a/VERB/", "b/NOUN/"},
 		},
@@ -146,7 +146,7 @@ func TestOrderStudyStreamRanksWordsAndIdiomsTogether(t *testing.T) {
 		return StudyCandidate{StudyItem: IdiomItem("de", headword), PersonalOccurrences: count}
 	}
 	word := func(lemma string, count int64) StudyCandidate {
-		return StudyCandidate{StudyItem: studyID(lemma), ToReadOccurrences: count}
+		return StudyCandidate{StudyItem: studyID(lemma), ReadingOccurrences: count}
 	}
 	candidates := []StudyCandidate{
 		idiom("zz tie", 5),

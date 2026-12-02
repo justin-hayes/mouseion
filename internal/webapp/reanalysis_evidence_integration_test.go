@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"testing"
 	"time"
 
@@ -44,13 +43,12 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 		Analysis: fixtures.Analysis{}, AnalysisInsights: analysisinsights.NewService(store), Capabilities: capabilities,
 		SessionLifetime: time.Hour,
 	})
-	cookies, csrf := loginCookies(t, h, "reanalysis-alice", "alice-password")
+	cookies, _ := loginCookies(t, h, "reanalysis-alice", "alice-password")
 
 	book, source, _ := seedMigrationAnalyzedBook(t, ctx, store, alice.ID, "reanalysis", "Reanalysis evidence book", []domain.LemmaOccurrence{
 		{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN", OccurrenceCount: 2},
 		{Language: "de", CanonicalLemma: "Baum", UPOS: "NOUN", OccurrenceCount: 1},
 	})
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 	published := migrationMyBook(t, ctx, store, alice.ID, book.ID)
 	require.Equal(t, domain.BookAnalyzed, published.EvidenceState())
 
@@ -84,9 +82,7 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 	assert.Contains(t, libraryFailed.Body.String(), "Re-analysis failed. Dependency parsing is unavailable.")
 	assert.NotContains(t, libraryFailed.Body.String(), "Analysis failed.")
 
-	started := perform(t, h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code)
-	assert.Contains(t, started.Header().Get("Location"), "/de/reading?message=")
+	seedProjectionCurrent(t, ctx, store, alice.ID, book.ID)
 	current, err := store.GetCurrentReading(ctx, alice.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, book.ID, current.BookID)

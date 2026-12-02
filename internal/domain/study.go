@@ -79,26 +79,26 @@ func (i StudyItem) Headword() (string, bool) {
 }
 
 // StudyCandidate is one effective vocabulary identity that Study could offer
-// as a new word. PersonalOccurrences is its total across the Corpus: the
-// learner's currently analyzed Books in the study language, Read Books included.
-// ToReadOccurrences is its sum over the To Read Books; Read Books add nothing to
-// it, so they set no priority, and the Current reading is only one To Read Book
-// among them (ADR 0141). Known and Reserved vocabulary are deliberately not part
-// of a candidate: Study never consults them (ADR 0134 §3).
+// as a new word. PersonalOccurrences and ReadingOccurrences are both its
+// occurrences across the learner's currently analyzed Books in Reading in the
+// study language; every Book in Reading counts, whatever its bucket, so Study
+// stays independent of reading state (ADR 0153 §7). Known and Reserved
+// vocabulary are deliberately not part of a candidate: Study never consults
+// them (ADR 0134 §3).
 type StudyCandidate struct {
 	StudyItem
 	PersonalOccurrences int64
-	ToReadOccurrences   int64
+	ReadingOccurrences  int64
 }
 
 // frequency is the count a candidate is ranked by outside the Boosts: a word's
-// occurrences summed over the To Read Books, and an Idiom's candidate count in
-// the Corpus.
+// occurrences summed over the Books in Reading, and an Idiom's candidate count
+// in the Corpus.
 func (c StudyCandidate) frequency() int64 {
 	if c.IsIdiom() {
 		return c.PersonalOccurrences
 	}
-	return c.ToReadOccurrences
+	return c.ReadingOccurrences
 }
 
 // StudyStream is what orders the Study stream: the candidates a store read and
@@ -136,7 +136,7 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 // they interleave round-robin, each taking its next remaining item in rank order
 // in turn. An item on several boosts appears once, at its earliest position, and
 // an item that is not a candidate is passed over. Every other candidate follows.
-// Every other candidate follows by frequency across the To Read Books (an
+// Every other candidate follows by frequency across the Books in Reading (an
 // Idiom's count is its candidate count in the Corpus), then by kind (words before Idioms) and key, so
 // the order is deterministic. Words and Idioms share the one stream, with no
 // tier for a part of speech (ADR 0137 §4). The input is not modified.

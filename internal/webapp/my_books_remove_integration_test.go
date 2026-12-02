@@ -10,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/analysis"
-	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,13 +31,7 @@ func workPreparationJobs(t *testing.T, pool *pgxpool.Pool) (queues, bookIDs []st
 	return queues, bookIDs
 }
 
-func currentReadingBook(t *testing.T, pool *pgxpool.Pool, owner, bookID string) {
-	t.Helper()
-	_, err := pool.Exec(context.Background(), `INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, owner, bookID, classical.Language)
-	require.NoError(t, err)
-}
-
-func TestMyBooksRemoveBookEndsMembershipAndRefusesTheCurrentBook(t *testing.T) {
+func TestMyBooksRemoveBookEndsMembershipAndRemovesTheCurrentReading(t *testing.T) {
 	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "remove-book", "learner-password")
@@ -47,11 +40,10 @@ func TestMyBooksRemoveBookEndsMembershipAndRefusesTheCurrentBook(t *testing.T) {
 
 	ids := ownerBooks(t, pool, learner.ID)
 	require.Len(t, ids, 2)
-	currentID, otherID := booksByUnitKey(t, ctx, store, learner.ID, "homer-iliad"), booksByUnitKey(t, ctx, store, learner.ID, "xenophon-hellenica")
-	currentReadingBook(t, pool, learner.ID, currentID)
+	unreadID, otherID := booksByUnitKey(t, ctx, store, learner.ID, "homer-iliad"), booksByUnitKey(t, ctx, store, learner.ID, "xenophon-hellenica")
 	other, err := store.GetBookDetail(ctx, learner.ID, otherID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, other.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, other.WorkflowBucket())
 	require.NotNil(t, other.ReadingUnit)
 
 	removed := perform(t, h, http.MethodPost, "/library/books/"+otherID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
@@ -65,16 +57,29 @@ func TestMyBooksRemoveBookEndsMembershipAndRefusesTheCurrentBook(t *testing.T) {
 	afterRestore, err := store.GetBookDetail(ctx, learner.ID, otherID)
 	require.NoError(t, err)
 	assert.Equal(t, otherID, afterRestore.Book.ID, "Add restores the same Book")
-	assert.Equal(t, domain.BookDispositionToRead, afterRestore.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, afterRestore.WorkflowBucket())
 
-	// The current Book cannot be removed by any route.
-	refused := perform(t, h, http.MethodPost, "/library/books/"+currentID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, refused.Code, refused.Body.String())
-	assert.Contains(t, refused.Header().Get("Location"), url.QueryEscape("This Book is your current reading."))
-	current, err := store.GetBookDetail(ctx, learner.ID, currentID)
+	// The Current reading removes like any Book, and the next Started Book
+	// takes over.
+	earlier, err := store.CreateBook(ctx, domain.Book{OwnerID: learner.ID, Title: "Earlier Reader", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
-	reading, err := store.GetCurrentReading(ctx, learner.ID, classical.Language)
+	seedProjectionCurrent(t, ctx, store, learner.ID, earlier.ID)
+	current, err := store.CreateBook(ctx, domain.Book{OwnerID: learner.ID, Title: "Current Reader", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
-	assert.Equal(t, currentID, reading.BookID, "the refused Remove never ends the reading")
-	assert.Equal(t, domain.BookDispositionToRead, current.Disposition)
+	seedProjectionCurrent(t, ctx, store, learner.ID, current.ID)
+	detail, err := store.GetBookDetail(ctx, learner.ID, current.ID)
+	require.NoError(t, err)
+	require.True(t, detail.IsCurrentReading)
+
+	removedCurrent := perform(t, h, http.MethodPost, "/library/books/"+current.ID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
+	require.Equal(t, http.StatusSeeOther, removedCurrent.Code, removedCurrent.Body.String())
+	assert.Contains(t, removedCurrent.Header().Get("Location"), url.QueryEscape("Removed from Reading."))
+	_, err = store.GetBookDetail(ctx, learner.ID, current.ID)
+	require.ErrorIs(t, err, domain.ErrNotFound, "the Current reading leaves My Books")
+	next, err := store.GetCurrentReading(ctx, learner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, earlier.ID, next.BookID, "the next Started Book becomes current")
+	stillInReading, err := store.GetBookDetail(ctx, learner.ID, unreadID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketToRead, stillInReading.WorkflowBucket(), "the Classical Book stays in Reading")
 }

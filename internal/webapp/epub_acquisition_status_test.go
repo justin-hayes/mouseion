@@ -10,7 +10,7 @@ import (
 func acquisitionFailureBook(status domain.EPUBAcquisitionStatus) domain.MyBook {
 	return domain.MyBook{
 		Book:            domain.Book{ID: "book-1", Title: "Der lange Weg", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
-		Disposition:     domain.BookDispositionToRead,
+		ReadingBucket:   domain.ReadingBucketToRead,
 		EPUBAcquisition: &status,
 	}
 }
@@ -138,7 +138,7 @@ func TestEPUBAcquisitionFailureDoesNotPresentOutsideToRead(t *testing.T) {
 	book := acquisitionFailureBook(domain.EPUBAcquisitionStatus{
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	})
-	book.Disposition = domain.BookDispositionInbox
+	book.ReadingBucket = domain.ReadingBucketRead
 	assert.Empty(t, myBookMarginEvidence(book))
 	assert.Empty(t, myBookEvidenceRecovery(book))
 

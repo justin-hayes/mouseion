@@ -12,7 +12,8 @@ import (
 
 // MarkClassicalReadingUnitPreviouslyRead creates or restores the learner's Book
 // for one current Reading unit as Read. It records one Previously read
-// assertion in the same transaction and starts no preparation.
+// assertion in the same transaction. Preparation follows Reading membership and
+// is submitted by the reading-intent route after the write (ADR 0153).
 func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Context, owner, readingUnitKey string) (result domain.CatalogueReadResult, err error) {
 	if owner == "" || readingUnitKey == "" {
 		return domain.CatalogueReadResult{}, errors.New("persistence: classical previously read identity is incomplete")
@@ -75,9 +76,6 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 		return domain.CatalogueReadResult{}, err
 	}
 	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: book.ID}); err != nil {
-		return domain.CatalogueReadResult{}, err
-	}
-	if err := upsertBookDisposition(ctx, q, owner, book.ID, domain.BookDispositionInbox); err != nil {
 		return domain.CatalogueReadResult{}, err
 	}
 	if err := q.InsertBookReadingUnit(ctx, sqlcgen.InsertBookReadingUnitParams{OwnerID: owner, BookID: book.ID, ReadingUnitID: unit.ID}); err != nil {

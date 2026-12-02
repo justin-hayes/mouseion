@@ -14,24 +14,18 @@ import (
 )
 
 type acquisitionStoreStub struct {
-	book       domain.MyBook
-	bookErr    error
-	current    domain.CurrentReading
-	currentErr error
-	records    []domain.EPUBAcquisitionFailureRecord
-	recordErr  error
-	clears     []string
-	clearErr   error
-	outputs    []domain.EPUBAcquisitionOutput
-	outputErr  error
+	book      domain.MyBook
+	bookErr   error
+	records   []domain.EPUBAcquisitionFailureRecord
+	recordErr error
+	clears    []string
+	clearErr  error
+	outputs   []domain.EPUBAcquisitionOutput
+	outputErr error
 }
 
 func (s *acquisitionStoreStub) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
 	return s.book, s.bookErr
-}
-
-func (s *acquisitionStoreStub) GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error) {
-	return s.current, s.currentErr
 }
 
 func (*acquisitionStoreStub) GetSourceContentRevisionContent(context.Context, string, string) ([]byte, error) {
@@ -196,7 +190,7 @@ func TestEPUBAcquisitionWorkerRefusesMissingCollaborators(t *testing.T) {
 
 func TestEPUBAcquisitionWorkerSkipBranches(t *testing.T) {
 	t.Parallel()
-	toRead := domain.MyBook{Book: domain.Book{ID: "book", LanguageTag: "de"}, Disposition: domain.BookDispositionToRead}
+	toRead := domain.MyBook{Book: domain.Book{ID: "book", LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 	tests := []struct {
 		name      string
 		store     *acquisitionStoreStub
@@ -205,11 +199,9 @@ func TestEPUBAcquisitionWorkerSkipBranches(t *testing.T) {
 	}{
 		{name: "missing Book", store: &acquisitionStoreStub{bookErr: domain.ErrNotFound}, wantSkip: true},
 		{name: "detail read failed", store: &acquisitionStoreStub{bookErr: errors.New("database down")}, wantError: true},
-		{name: "not To Read", store: &acquisitionStoreStub{book: domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox}}, wantSkip: true},
-		{name: "no language", store: &acquisitionStoreStub{book: domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionToRead}}},
-		{name: "current read failed", store: &acquisitionStoreStub{book: toRead, currentErr: errors.New("database down")}, wantError: true},
-		{name: "current Book", store: &acquisitionStoreStub{book: toRead, current: domain.CurrentReading{BookID: "book"}}, wantSkip: true},
-		{name: "another current Book", store: &acquisitionStoreStub{book: toRead, current: domain.CurrentReading{BookID: "other"}}},
+		{name: "Read Book in Reading", store: &acquisitionStoreStub{book: domain.MyBook{Book: domain.Book{ID: "book"}, ReadingBucket: domain.ReadingBucketRead}}},
+		{name: "no language", store: &acquisitionStoreStub{book: domain.MyBook{Book: domain.Book{ID: "book"}, ReadingBucket: domain.ReadingBucketToRead}}},
+		{name: "To Read Book, the Current reading included", store: &acquisitionStoreStub{book: toRead}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

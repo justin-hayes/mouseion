@@ -35,7 +35,6 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 		{Language: "de", CanonicalLemma: "drach", UPOS: "NOUN", OccurrenceCount: 1},
 		{Language: "de", CanonicalLemma: "drache", UPOS: "NOUN", OccurrenceCount: 2},
 	})
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	var analysisRun string
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text FROM corpora WHERE owner_id=$1 AND id=$2`, owner.ID, corpus.ID).Scan(&analysisRun))
 	unitID := domain.EPUBUnitID(0, "lemma-review")
@@ -139,8 +138,7 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	assert.Equal(t, int64(3), insights.Lemmas[0].OccurrenceCount)
 	assert.Equal(t, int64(3), insights.Statistics.AnalyzableTokenCount, "the source-derived coverage denominator is unchanged")
 
-	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	buildBrowseProjection(t, ctx, store, book.ID)
 	reservedCoverage, err := analysisinsights.NewService(store).Coverage(ctx, owner.ID, corpus.ID)
 	require.NoError(t, err)
@@ -168,18 +166,9 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	assert.NotContains(t, myBooksPage.Body.String(), ">0.0% of running words Mature.")
 	assert.Equal(t, coverage.InStudyTokenCount, coverage.MatureTokenCount)
 
-	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
 	currentOccurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Drachen")
 	require.NoError(t, err)
-	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: currentOccurrences[0], CanonicalLemma: "drachen", NormalizationProfile: "german-post-1996", NormalizationVersion: "6"}}), "ending the reading permits an identity change")
-	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-	require.NoError(t, err)
-	finished, err := store.FinishCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, book.ID, finished.Completion.BookID)
-	completedBook, err := store.GetBookDetail(ctx, owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, 1, completedBook.CompletionCount)
+	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: currentOccurrences[0], CanonicalLemma: "drachen", NormalizationProfile: "german-post-1996", NormalizationVersion: "6"}}), "an identity change is allowed while the Book is the Current reading")
 }
 
 func TestLemmaReviewCanSelectContextSpecificDrachenOccurrences(t *testing.T) {

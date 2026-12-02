@@ -20,11 +20,6 @@ type CalibreLibrary struct {
 // owner's Books carries as a Catalog entry identifier.
 var ErrCalibreBookAmbiguous = errors.New("domain: Calibre book matches more than one Book")
 
-// ErrCalibreLanguageChangedCurrent reports a push whose language differs from
-// the Book's while that Book is the learner's Current reading; the push changes
-// nothing.
-var ErrCalibreLanguageChangedCurrent = errors.New("domain: Calibre push changes the language of a Current reading")
-
 // LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
 type LibraryFile struct {
 	ID string

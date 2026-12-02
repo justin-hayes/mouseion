@@ -42,6 +42,5 @@ func seedCatalogueBook(t *testing.T, ctx context.Context, store *PostgresStore, 
 	_, err = store.Pool().Exec(ctx, `INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value)
 		VALUES($1, $2, $3, $4, $5, $6)`, owner, book.ID, connectionID, domain.AliasCatalogEntry, domain.NamespaceSourceIdentifier, identifier)
 	require.NoError(t, err)
-	require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	return book, nil
 }

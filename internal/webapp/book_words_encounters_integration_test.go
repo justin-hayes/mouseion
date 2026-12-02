@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -140,7 +139,6 @@ func TestMetCountFollowsLemmaCorrectionsAndOccurrenceExclusions(t *testing.T) {
 func TestUnlinkingADocumentRemovesItsMetCountsAndRelinkingRestoresThem(t *testing.T) {
 	t.Parallel()
 	s := newResolutionSetup(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.book.ID, domain.BookDispositionToRead))
 	s.buildWordList(t)
 	s.pushUnlinked(t)
 	placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, lookupsDigest, s.runID, s.book.ID)

@@ -115,9 +115,6 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: book.ID}); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	if err := upsertBookDisposition(ctx, q, owner, book.ID, domain.BookDispositionToRead); err != nil {
-		return domain.CalibrePushResult{}, err
-	}
 	if err := q.InsertCalibreBookAlias(ctx, sqlcgen.InsertCalibreBookAliasParams{
 		Owner: owner, Book: book.ID, Namespace: domain.NamespaceCalibreUUID, Uuid: uuid,
 	}); err != nil {
@@ -139,15 +136,9 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 }
 
 // repushCalibreBook applies a push of the Book's own file to the Book it
-// already names. Disposition and Current reading are written only for a
-// removed Book, which returns as To Read.
+// already names. A removed Book returns as To Read; an active Book keeps its
+// Reading state.
 func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
-	// A Current reading in another language is not changed under the learner.
-	if movesCurrentReading, err := q.BookIsCurrentReadingInOtherLanguage(ctx, sqlcgen.BookIsCurrentReadingInOtherLanguageParams{Owner: owner, Book: bookID, Language: push.Language}); err != nil {
-		return domain.CalibrePushResult{}, err
-	} else if movesCurrentReading {
-		return domain.CalibrePushResult{}, domain.ErrCalibreLanguageChangedCurrent
-	}
 	files, err := applyPushedLibraryFile(ctx, q, owner, bookID, push)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
@@ -261,15 +252,13 @@ func updateCalibreBookMetadata(ctx context.Context, q *sqlcgen.Queries, owner, b
 	if err := q.PutSupportedLanguageOrIgnore(ctx, push.Language); err != nil {
 		return err
 	}
-	// Update first, then drop goals in another language, as UpdateBookMetadata does.
-	// A language change necessarily ends a Current reading in the old language.
 	if _, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
 		OwnerID: owner, ID: bookID, Title: push.Title, Author: push.Author,
 		LanguageState: domain.LanguageChosen, LanguageTag: textArg(push.Language),
 	}); err != nil {
 		return missing(err)
 	}
-	return removeIncompatibleBookGoals(ctx, q, owner, bookID, push.Language)
+	return nil
 }
 
 // recordPushProvenance records the pushing library and time on a known Book
@@ -290,16 +279,13 @@ func recordPushProvenance(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 
 // restoreRemovedBook makes a Book without an active membership reachable
 // again, as To Read. It reports whether it did. A Book with an active
-// membership is in Reading, whatever its disposition, and is left alone.
+// membership is in Reading, whatever its bucket, and is left alone.
 func restoreRemovedBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
 	membership, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
 	switch {
 	case err == nil && membership == "active":
 		return false, nil
 	case err != nil && !errors.Is(err, pgx.ErrNoRows):
-		return false, err
-	}
-	if err := upsertBookDisposition(ctx, q, owner, bookID, domain.BookDispositionToRead); err != nil {
 		return false, err
 	}
 	if err := q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {

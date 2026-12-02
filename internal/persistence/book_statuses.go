@@ -24,12 +24,10 @@ import (
 // so unlinking moves no data, and they are kept indefinitely.
 //
 // A live Finished report for a digest linked to a Book in Reading records a
-// Reading completion with the effects Finish has today: the disposition becomes
-// Inbox and the Book's Current reading role ends. It records nothing when the
-// Device's latest report for the digest was already Finished, so a re-sent
-// status records nothing, or when the Device had already taken Finished back.
-// A Book whose status goes back to reading and is finished again records a
-// second completion.
+// Reading completion. It records nothing when the Device's latest report for
+// the digest was already Finished, so a re-sent status records nothing, or when
+// the Device had already taken Finished back. A Book whose status goes back to
+// reading and is finished again records a second completion.
 //
 // A Reading or On hold report withdraws that Device's most recent completion
 // for the Book only when it was observed after the Finished report that
@@ -54,7 +52,7 @@ func (s *PostgresStore) RecordBookStatuses(ctx context.Context, ownerID, deviceI
 		return domain.BookStatusReceipt{}, err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	// A completion changes the same learner state Finish and Read next do, so
+	// A completion changes the same learner state Finish does, so
 	// take the same first lock and serialize with them.
 	if err := lockLemmaReviewLearnerState(ctx, tx, ownerID); err != nil {
 		return domain.BookStatusReceipt{}, err
@@ -331,35 +329,16 @@ func applyBackfillBookStatusCompletion(ctx context.Context, q *sqlcgen.Queries, 
 	return applyDeviceCompletion(ctx, q, ownerID, book.BookID, book.Language, deviceID, digest, reportID, domain.BookStatusBackfillCompletionTime(statusDate))
 }
 
-// applyDeviceCompletion records a Reading completion a stored report produced
-// and applies Finish's effects: the disposition becomes Inbox and the Book's
-// Current reading role ends. A report a completion already names inserts
+// applyDeviceCompletion records a Reading completion a stored report produced.
+// The reading state projection turns the completion and its Finished report
+// into the Book's Read bucket. A report a completion already names inserts
 // nothing.
 func applyDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, bookID, language, deviceID, digest, reportID string, completedAt time.Time) error {
-	inserted, err := q.InsertDeviceReadingCompletion(ctx, sqlcgen.InsertDeviceReadingCompletionParams{
+	_, err := q.InsertDeviceReadingCompletion(ctx, sqlcgen.InsertDeviceReadingCompletionParams{
 		Owner: ownerID, Language: language, Book: bookID, CompletedAt: completedAt,
 		Device: deviceID, Document: digest, StatusReport: reportID,
 	})
-	if err != nil {
-		return err
-	}
-	if inserted == 0 {
-		return nil
-	}
-	if err := upsertBookDisposition(ctx, q, ownerID, bookID, domain.BookDispositionInbox); err != nil {
-		return err
-	}
-	current, err := q.GetCurrentReadingBookID(ctx, sqlcgen.GetCurrentReadingBookIDParams{Owner: ownerID, Language: language})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if current != bookID {
-		return nil
-	}
-	return q.DeleteCurrentReading(ctx, sqlcgen.DeleteCurrentReadingParams{Owner: ownerID, Language: language})
+	return err
 }
 
 // recordDeviceCompletion applies a live Finished report to the Book its digest
@@ -418,9 +397,8 @@ func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, de
 // status date is within one day of that report's. A later status change is a
 // reread and keeps the completion. Only the Device's own Device completions can
 // match, so a manual completion, a Previously read completion and another
-// Device's completion stay. A Book left with no completion returns to To Read,
-// since the store refuses a stored Inbox without history; the Current reading
-// role is not restored.
+// Device's completion stay. The reading state projection buckets the Book from
+// the remaining reports and completions.
 func withdrawDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate time.Time) error {
 	book, err := q.GetBookInReadingForDocument(ctx, sqlcgen.GetBookInReadingForDocumentParams{Owner: ownerID, Document: report.Digest})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -445,20 +423,10 @@ func withdrawDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, 
 		// the completion stays and finishing again adds a second one.
 		return nil
 	}
-	withdrawn, err := q.DeleteDeviceReadingCompletion(ctx, sqlcgen.DeleteDeviceReadingCompletionParams{
+	_, err = q.DeleteDeviceReadingCompletion(ctx, sqlcgen.DeleteDeviceReadingCompletionParams{
 		Completion: completion.CompletionID, Owner: ownerID, Book: book.BookID, Device: deviceID,
 	})
-	if err != nil || withdrawn == 0 {
-		return err
-	}
-	remaining, err := q.CountBookCompletions(ctx, sqlcgen.CountBookCompletionsParams{Owner: ownerID, Book: book.BookID})
-	if err != nil {
-		return err
-	}
-	if remaining > 0 {
-		return nil
-	}
-	return upsertBookDisposition(ctx, q, ownerID, book.BookID, domain.BookDispositionToRead)
+	return err
 }
 
 // withinOneDay reports whether two calendar dates are at most one day apart:

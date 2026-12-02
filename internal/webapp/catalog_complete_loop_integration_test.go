@@ -6,8 +6,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
@@ -54,7 +52,7 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, addedClassical.Code, addedClassical.Body.String())
 	classicalBook, err := store.GetBookDetail(ctx, learner.ID, booksByUnitKey(t, ctx, store, learner.ID, "homer-iliad"))
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, classicalBook.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, classicalBook.WorkflowBucket())
 	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`,
 		analysis.ClassicalPreparationQueue, classicalBook.Book.ID), "classical Add queues its preparation")
 
@@ -67,7 +65,7 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, readded.Code, readded.Body.String())
 	restored, err := store.GetBookDetail(ctx, learner.ID, classicalBook.Book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, restored.Disposition, "Add restores the same Book as To Read")
+	assert.Equal(t, domain.MyBookBucketToRead, restored.WorkflowBucket(), "Add restores the same Book as To Read")
 
 	// 4. "I've read this" records Read without acquiring anything.
 	previouslyRead := perform(t, h, http.MethodPost, "/catalogs/classical/units/homer-iliad/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
@@ -82,49 +80,19 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	assert.Contains(t, grcRead.Body.String(), "Iliad", "the classical Book is listed on the Read tab")
 	assert.Contains(t, grcRead.Body.String(), "Read before Mouseion", "the Read tab shows the Previously read completion")
 	assert.Contains(t, grcRead.Body.String(), "Read (1)")
-	grcToRead := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
-	require.Equal(t, http.StatusOK, grcToRead.Code, grcToRead.Body.String())
-	assert.NotContains(t, grcToRead.Body.String(), "Iliad", "the classical Book is absent from the To Read tab")
-
-	// 5. Reading exposes exactly the two tabs, and the retired scopes stay
-	// unreachable.
+	// 5. Reading shows the Read section, and the retired tabs are gone.
 	library := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code, library.Body.String())
 	body := library.Body.String()
-	tabs := catalogLoopTabLinks(t, body)
-	require.Len(t, tabs, 2, "Reading has exactly the To Read and Read tabs")
-	assert.Equal(t, "/grc/reading?disposition=to_read", tabs[0][0])
-	assert.True(t, strings.HasPrefix(tabs[0][1], "To Read ("), "first tab label is %q", tabs[0][1])
-	assert.Equal(t, "/grc/reading?history=read", tabs[1][0])
-	assert.True(t, strings.HasPrefix(tabs[1][1], "Read ("), "second tab label is %q", tabs[1][1])
+	assert.Contains(t, body, `id="reading-read"`)
+	assert.Contains(t, body, "Read (1)")
+	assert.NotContains(t, body, `class="library-filters"`, "the retired tabs are gone")
 	assert.NotContains(t, body, "disposition=inbox", "no Inbox filter survives")
 	assert.NotContains(t, body, "needs-language", "no needs-language strip survives")
 	retired := perform(t, h, http.MethodGet, "/reading?needs-language", nil, cookies)
-	assert.Equal(t, http.StatusNotFound, retired.Code)
+	assert.Equal(t, http.StatusOK, retired.Code, "the retired scope is ignored, not refused")
 	inbox := perform(t, h, http.MethodGet, "/reading?disposition=inbox", nil, cookies)
-	assert.Equal(t, http.StatusNotFound, inbox.Code)
-}
-
-// catalogLoopTabNavPattern isolates the Reading tabs nav, whose two <a> links
-// are the tab surface the two-tab model must keep exact.
-var (
-	catalogLoopTabNavPattern  = regexp.MustCompile(`(?s)<nav class="library-filters"[^>]*>(.*?)</nav>`)
-	catalogLoopTabLinkPattern = regexp.MustCompile(`<a[^>]*href="([^"]+)"[^>]*>([^<]+)</a>`)
-)
-
-// catalogLoopTabLinks returns each tab link's href and label from the page.
-func catalogLoopTabLinks(t *testing.T, body string) [][2]string {
-	t.Helper()
-	nav := catalogLoopTabNavPattern.FindStringSubmatch(body)
-	if nav == nil {
-		t.Fatalf("no Reading tabs nav in body:\n%s", body)
-	}
-	matches := catalogLoopTabLinkPattern.FindAllStringSubmatch(nav[1], -1)
-	tabs := make([][2]string, 0, len(matches))
-	for _, match := range matches {
-		tabs = append(tabs, [2]string{match[1], match[2]})
-	}
-	return tabs
+	assert.Equal(t, http.StatusOK, inbox.Code, "the retired filter is ignored, not refused")
 }
 
 func booksByUnitKey(t *testing.T, ctx context.Context, store myBooksBrowser, owner, unitKey string) string {

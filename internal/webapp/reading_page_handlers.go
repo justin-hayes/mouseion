@@ -103,39 +103,19 @@ type readingPageView struct {
 	CurrentReading *readingBookView
 }
 
-func (h *Handler) annotateMyBooksWithDisposition(ctx context.Context, owner string, books []domain.MyBook) error {
-	language, _ := activeStudyLanguageForContext(ctx)
-	currentReading, err := h.services.Store.Reading.GetCurrentReading(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	currentReadingBookID := ""
-	if currentReading.IsActive() {
-		currentReadingBookID = currentReading.BookID
-	}
+func (h *Handler) annotateMyBooksToRead(_ context.Context, _ string, books []domain.MyBook) error {
 	for i := range books {
-		books[i].IsToRead = books[i].Disposition == domain.BookDispositionToRead
-		books[i].IsCurrentReading = books[i].Book.ID == currentReadingBookID
 		if books[i].Acquired != nil {
-			books[i].Acquired.IsToRead = books[i].IsToRead
-			books[i].Acquired.IsCurrentReading = books[i].IsCurrentReading
+			books[i].Acquired.IsToRead = books[i].WorkflowBucket() == domain.MyBookBucketToRead
 		}
 	}
 	return nil
 }
 
-func (h *Handler) annotateBookToReadLanguage(ctx context.Context, owner, language string, book *domain.MyBook) error {
-	currentReading, err := h.services.Store.Reading.GetCurrentReading(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	book.IsToRead = book.Disposition == domain.BookDispositionToRead
-	book.IsCurrentReading = currentReading.IsActive() && currentReading.BookID == book.Book.ID
+func (h *Handler) annotateBookToReadLanguage(_ context.Context, _, _ string, book *domain.MyBook) {
 	if book.Acquired != nil {
-		book.Acquired.IsToRead = book.IsToRead
-		book.Acquired.IsCurrentReading = book.IsCurrentReading
+		book.Acquired.IsToRead = book.WorkflowBucket() == domain.MyBookBucketToRead
 	}
-	return nil
 }
 
 func (h *Handler) buildReadingView(ctx context.Context, owner, language string) (readingPageView, error) {
@@ -188,7 +168,6 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 			return readingPageView{}, bookErr
 		}
 		book.CurrentReading = true
-		book.Book.IsCurrentReading = true
 		book.ReadingUnit = readingUnitByID[currentReading.BookID]
 		book.ClassicalPreparation = classicalPreparationByID[currentReading.BookID]
 		book.Cover = coverByBookID[currentReading.BookID]

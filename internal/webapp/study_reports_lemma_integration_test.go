@@ -111,8 +111,7 @@ func TestStudyRemediationRepairsAnOccurrenceInTheCurrentReadingBook(t *testing.T
 	s := newStudyHarness(t)
 	bookID, word, _ := s.reportedHaus(3)
 	id := s.openReports()[0].ID
-	_, err := s.store.StartCurrentReading(s.ctx, s.owner.ID, "de", bookID)
-	require.NoError(t, err)
+	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, bookID)
 
 	opened := getAs(t, s.h, "/study/reports/"+id+"/remediation", s.cookies).Body.String()
 	assert.Contains(t, opened, "Preview correction", "the Current reading's Book can be corrected")

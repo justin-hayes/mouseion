@@ -77,17 +77,15 @@ func (s *Store) AddClassicalReadingUnits(_ context.Context, owner string, readin
 func (s *Store) addFixtureClassicalReadingUnitLocked(owner string, definition classical.Definition) classical.AddedBook {
 	if i := s.fixtureClassicalBookIndexLocked(owner, definition.Key); i >= 0 {
 		bookID := s.myBooks[i].Book.ID
-		delete(s.removedBooks, fixtureDispositionKey(owner, bookID))
-		s.restoreFixtureToReadLocked(owner, bookID)
+		delete(s.removedBooks, fixtureBookKey(owner, bookID))
 		return classical.AddedBook{ReadingUnitKey: definition.Key, BookID: bookID}
 	}
 	book := s.newFixtureClassicalBookLocked(owner, definition)
-	s.restoreFixtureToReadLocked(owner, book.ID)
 	return classical.AddedBook{ReadingUnitKey: definition.Key, BookID: book.ID, Created: true}
 }
 
 // newFixtureClassicalBookLocked creates the metadata-only Book linked to one
-// current Reading unit. Callers set the disposition and any preparation state.
+// current Reading unit. Callers add any preparation state.
 func (s *Store) newFixtureClassicalBookLocked(owner string, definition classical.Definition) domain.Book {
 	bookID := fixtureClassicalBookID(owner, definition.Key)
 	book := domain.Book{
@@ -126,16 +124,6 @@ func (s *Store) newFixtureClassicalBookLocked(owner string, definition classical
 		ReadingUnit: unit,
 	})
 	return book
-}
-
-// restoreFixtureToReadLocked sets the Add's reading intent, advancing the
-// disposition revision only when the disposition really changes.
-func (s *Store) restoreFixtureToReadLocked(owner, bookID string) {
-	key := fixtureDispositionKey(owner, bookID)
-	if s.bookDispositionLocked(owner, bookID) != domain.BookDispositionToRead {
-		s.dispositionRevisions[key] = s.bookDispositionRevisionLocked(owner, bookID) + 1
-	}
-	s.dispositions[key] = domain.BookDispositionToRead
 }
 
 func (s *Store) fixtureClassicalBookIndexLocked(owner, readingUnitKey string) int {

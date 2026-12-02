@@ -2836,16 +2836,6 @@
     align-items: center;
     cursor: pointer;
   }
-  body:is(.reading-shell, .reading-list-shell) .journey-finish-outcome {
-    max-width: var(--mouseion-width-reading);
-    border-block: 2px solid var(--mouseion-color-text);
-    padding-block: var(--mouseion-space-6);
-  }
-  body:is(.reading-shell, .reading-list-shell) .journey-finish-outcome h1 {
-    font-family: var(--mouseion-font-application);
-    font-size: 1.5625rem;
-    font-weight: 600;
-  }
   body.reading-shell .scope-unit label {
     display: flex;
     min-height: 44px;
@@ -3158,30 +3148,6 @@
     font-weight: 400;
     line-height: 1.4;
   }
-  .journey-book__lifecycle {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: start;
-    gap: var(--mouseion-space-2) var(--mouseion-space-4);
-    margin-top: var(--mouseion-space-5);
-  }
-  .journey-book__lifecycle .confirmation {
-    width: auto;
-    border-top: 0;
-    padding-top: 0;
-  }
-  .journey-book__lifecycle .confirmation summary {
-    text-align: left;
-  }
-  .journey-book__lifecycle .confirmation[open] {
-    flex-basis: 100%;
-  }
-  .journey-book__lifecycle .confirmation__body {
-    max-width: 34rem;
-  }
-  .journey-book__lifecycle .confirmation, .journey-book__lifecycle > a, .journey-book__lifecycle .more-actions {
-    flex: 0 1 auto;
-  }
   .journey-book--goal .journey-book__evidence {
     grid-column: 3;
     max-width: 18rem;
@@ -3323,12 +3289,6 @@
     .journey-book--goal .journey-book__evidence {
       width: 100%;
       max-width: none;
-    }
-    .journey-book__lifecycle {
-      align-items: flex-start;
-    }
-    .journey-book__lifecycle > *, .journey-book__lifecycle .confirmation, .journey-book__lifecycle > a {
-      width: auto;
     }
     .journey-book__controls {
       width: 100%;
@@ -3586,9 +3546,6 @@
   .current-hero__position-heading {
     margin: 0;
     font-size: var(--mouseion-font-size-metadata);
-  }
-  .current-hero .journey-book__lifecycle {
-    margin-top: 0;
   }
   @media (max-width: 40rem) {
     body:is(.reading-shell, .reading-list-shell) .current-hero {

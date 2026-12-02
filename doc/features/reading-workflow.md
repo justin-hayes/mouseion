@@ -1,15 +1,15 @@
 # Reading workflow
 
-Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-01. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
+Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-02. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
 
-The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
+The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/Read next/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
 
 ## Goal
 
 Support an explicit, reversible path from catalog discovery to reading without
-turning a set of intended books into an ordered plan. Reading records each
-Book's workflow disposition, pins the Current reading (at most one per study
-language) and shows the others in neutral title order.
+turning a set of intended books into an ordered plan. Reading derives each
+Book's bucket from its reading events and pins the Current reading (at most one
+per study language), showing the others in neutral title order.
 
 ## Shipped workflow
 
@@ -18,62 +18,81 @@ language) and shows the others in neutral title order.
    connections and catalog sync are retired, ADR 0147). A fresh learner's Reading
    stays empty until they push or choose an entry.
 2. A push from Calibre, or Add on the Classical catalog, creates or restores the
-   Book as **To Read** and starts the same preparation as moving a Book to To
-   Read. A Book that was added from a retired catalog entry and never pushed has
-   no file to prepare from: preparing it makes no network request and asks the
-   learner to push it from Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
+   Book as **To Read** and prepares it. Preparation follows Reading membership,
+   not the bucket: adding or restoring a Book prepares it, the Catalog's **I've
+   read this** prepares the Book it records as Read, and the switchover tries
+   every Book in Reading without a current analysis (running it again only
+   queues Books that still lack one). A Book that was added
+   from a retired catalog entry and never pushed has no file to prepare from:
+   preparing it makes no network request and asks the learner to push it from
+   Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
-   at the top with its coverage (Mature coverage and in-study coverage), then
-   **To Read**, then **Read**. The Current reading is also listed under To Read,
-   labelled Currently reading. To Read is in title order. The optional **most
-   readable** sort orders it by Mature coverage; the choice is kept in the
-   address (`?sort=readable`), and the Read tab never takes it.
-4. **Read next** is on every To Read Book that has a chosen Book language and a
-   current analysis. One action starts a reading or, when another Book is
-   current, switches to this one and leaves the former Book in To Read. It
-   takes no confirmation and freezes nothing. It is refused, with its reason,
-   when the Book is not To Read, not analysed or has no Book language, and a
-   Book that is already current says so. **End** ends the Current reading
-   without a completion and leaves the Book in To Read. **Finish** appends a
-   Reading completion, clears the current role and the To Read disposition, and
-   changes no vocabulary. A Book's status turning Finished on a KOReader Device
-   records the same completion for its linked Book, so finishing never has to be
-   recorded twice. None of the three takes a confirmation token. Reading never
-   ends from inactivity.
-5. Reading shows each Book in exactly one visible workflow bucket. In
-   precedence order, that is **Currently reading**, **To Read**, then **Read**
-   when completion history exists. A Book with reading history appears in Read
-   without changing its persisted disposition or completion provenance. A
-   finished Book is not To Read underneath and projects as Read through its
-   history. **Read again** moves a Read Book to To Read without starting it or
-   erasing history. A **Previously read** assertion is an idempotent
-   assertion-time fact. From the Catalog, **I've read this** creates or
-   restores the Book as Read; Reading offers **Mark as previously read** only
-   on an unstarted To Read Book and moves that Book to Read. Finishing claims
-   no mastery and has no vocabulary effect.
-6. A Book that needs action shows a **status line** on its entry: a failed
+   at the top with its coverage, then **Started**, **On hold**, **To Read**, then
+   **Read**. A Book appears in exactly one section. The hero shows the Book's
+   Reading since date, position, coverage (or "coverage unavailable"), and
+   Boosts. To Read is in title order; the optional **most readable** sort orders
+   it by Mature coverage, the choice is kept in the address (`?sort=readable`),
+   and no other section takes it.
+4. A Book's bucket follows its latest **Reading event**, ordered by the report's
+   status date or the completion's UTC date, then by time. Its Reading events are
+   the Book status reports of its linked Document digests, from every Device and
+   every digest, and its Reading completions (a Device's Finished status, the
+   retired Finish, and Previously read). No event is **To Read**, a Reading
+   status is **Started**, an On hold status is **On hold**, and a Finished status
+   or a completion is **Read**. A Device's first Reading report is an **Opening**
+   and is skipped when an earlier Finished or On hold report from another Device
+   exists, so opening a Book on a second Device never undoes the first. Reopening
+   a Read Book reports nothing; **Mark as reading** on the Device starts it
+   again. On hold moves a Book aside, and Reading takes it back to Started.
+5. The **Current reading** in each study language is the Started Book with the
+   most recent qualifying Reading day in its current run; a day qualifies at 5
+   minutes or more, and a tie goes to the larger Reading time that day. A run
+   begins on the date of the reading event that made the Book Started, and
+   "Reading since" is the first qualifying day of the run. A Started Book with
+   no qualifying day is never current, so opening a Book to look at it never
+   takes the hero. The Current reading needs no analysis: an unanalysed Book
+   shows coverage as unavailable. Device reading never adds a Book to Reading or
+   restores a removed one.
+6. **Mark as previously read** is offered and accepted only on a To Read Book;
+   it records one completion and moves the Book to Read. From the Catalog,
+   **I've read this** creates or restores a Classical Book as Read. A Read Book
+   is not moved back to To Read by hand: a Device's Reading status starts it
+   again. Finishing claims no mastery and has no vocabulary effect.
+7. A Book that needs action shows a **status line** on its entry: a failed
    acquisition or preparation, a failed or out-of-date analysis, an Analysis
    update or a main-text selection update available, or a missing Book
    language. A **needs action** filter (`?needs=…`) lists only those Books; a
    Book with nothing to do has no status line.
-7. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
+8. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
-   update), shows its Book language, holds its **Reading position** section
-   (below), shows its **Reading time** when the KOReader plugin has sent Page
-   visits for its linked documents (the sum of their durations as hours and
-   minutes, also for a Previously read Book, nothing when there are none; see
-   [Devices](devices.md)) with the Book's **Reading days** (below), and lists the Book's words in a read-only list of the Book's words by Study state
-   ([Vocabulary Browse and Concordance](vocabulary-browse-and-concordance.md)).
-   `/reading?reading={bookID}`, an address of the retired working desk, goes to
-   that Book's detail page, and the former `/library` address redirects to Reading.
-8. **Remove from Reading** is the opposite of Add: it ends membership without
-   erasing the Book, its evidence or history, and the Current reading is
-   refused with a reason. It never costs Study progress. Read history is
-   append-only.
+   update), shows its Book language and its bucket, holds its **Reading
+   position** section (below), shows its **Reading time** when the KOReader
+   plugin has sent Page visits for its linked documents (the sum of their
+   durations as hours and minutes, also for a Previously read Book, nothing when
+   there are none; see [Devices](devices.md)) with the Book's **Reading days**
+   (below), and lists the Book's words in a read-only list of the Book's words by
+   Study state ([Vocabulary Browse and
+   Concordance](vocabulary-browse-and-concordance.md)). `/reading?reading={bookID}`,
+   an address of the retired working desk, goes to that Book's detail page, and
+   the former `/library` address redirects to Reading.
+9. **Remove from Reading** is the opposite of Add: it ends membership without
+   erasing the Book, its evidence or history. It applies to the Current reading
+   too; once the Book leaves Reading, the next most recently read Started Book
+   becomes current. It never costs Study progress.
+   Read history is append-only.
+
+The projection decides Reading state from the stored Device facts. Read next,
+End, Finish and Read again are retired. Migration
+`000123_drop_book_dispositions_and_primary_goals` drops the two retired tables;
+their rows are intentionally discarded (spec #3119), because nothing reads or
+writes them and the projection no longer needs them. Recovery is only from a
+database backup taken before the migration; the down script recreates the
+tables empty.
 
 The current product and architecture decisions are [ADR
-0078](../adr/0078-book-dispositions-and-current-reading.md) as amended by
+0153](../adr/0153-book-reading-state-is-a-projection.md), which amends
+[ADR 0078](../adr/0078-book-dispositions-and-current-reading.md) as amended by
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md).
 ADR 0072 records the superseded Goal/ordered-Journey model as historical
 context.
@@ -132,7 +151,7 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   Book detail shows a device position as the percentage, "from <Device>, <age>"
   with the age in a `<time>` element. A device report's fraction is KOReader's
   percentage rounded to six decimals, and it keeps KOReader's progress string.
-  Nothing here changes disposition, the Current reading or Reading history.
+  Nothing here changes a Book's bucket, the Current reading or Reading history.
 - **Statistics position.** The Page visits the KOReader plugin sends (see
   [`devices.md`](devices.md)) also place the learner. For each Reading day a
   batch touches, a Document digest linked to the Book gets one Position report
@@ -206,16 +225,14 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   day's statistics report, which never has one. Anchoring twice changes
   nothing, and an existing anchor is not rewritten: its precision improves
   only when its report is anchored again (a new analysis, or a new report). The
-  quote changes no Study state, disposition, Current reading
+  quote changes no Study state, bucket, Current reading
   or Reading history, and the Current reading never shows it.
-- **Needs the Book's text.** A Book with no text at all, as a Previously read
-  Book added by its title alone, has nothing to find a chapter in. When such a
-  Previously read Book's latest report is a device report, Book detail says
-  "Needs the Book's text: add it to To Read" under the position, which tells
-  the learner how to get chapter positions. The hint shows for no other reason
-  a chapter is missing (another file, no analysis yet, a position outside the
-  text), is only a note with no link, and changes no disposition, Current
-  reading, Reading history or Study.
+- **Books without text.** A Book with no text at all, as a Previously read
+  Book added by its title alone, has nothing to find a chapter in. Book detail
+  shows the Book's ordinary analysis status instead of a special hint under the
+  position, so nothing tells the learner to move the Book to To Read. The
+  missing chapter changes no bucket, Current reading, Reading history or
+  Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision
@@ -238,10 +255,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   the age in a `<time>` element ("35% · from Palma, 2 hours ago"), and
   "statistics" before the age for one the Page visits of a Reading day gave.
 - **A signal only.** A Position report never finishes, starts or ends a
-  reading and never changes a disposition or the Current reading, and 100% does
-  not finish a Book. Finish, End, Read next, Read again and Remove leave the
-  reports unchanged; reports belong to the Book, so they return if it is added
-  back.
+  reading and never changes a bucket or the Current reading, and 100% does
+  not finish a Book. Remove leaves the reports unchanged; reports belong to the
+  Book, so they return if it is added back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept. A statistics report is replaced only by a later batch
   of its Reading day. A push supersedes the Book's latest report only when that
@@ -256,7 +272,7 @@ the word the dictionary was asked for, the selected text and 15 words of
 context either side. KOReader's word is not a lemma, so Mouseion ties each
 Lookup of a linked, analysed Book to the **Annotation occurrence** the learner
 selected, and shows that occurrence's effective vocabulary identity. This is
-display only: it never changes Study, Boost, an order or a disposition.
+display only: it never changes Study, Boost, an order or a bucket.
 
 - **The matching rule.** The surface is the selection, or the word when there
   is none. Mouseion looks for the context before, the surface and the context
@@ -326,7 +342,7 @@ A **Highlight** (see [`devices.md`](devices.md)) is a passage the learner marked
 in KOReader, kept with the xpointers that bound it and its text. Mouseion finds
 each Highlight of a linked, analysed Book in the Book's text and records the
 exact span and every sentence it touches (spec #2896). A Highlight is a signal
-only: it never changes Study, Boost, an order or a disposition. It only lets
+only: it never changes Study, Boost, an order or a bucket. It only lets
 later features ask whether a sentence is highlighted.
 
 - **The unit.** `DocFragment[N]` in `pos0` and `pos1` names the Nth spine item,
@@ -395,10 +411,10 @@ later features ask whether a sentence is highlighted.
 
 ## Acceptance coverage
 
-Playwright browser smoke covers the catalog-to-My-Books path, disposition
-controls, Read next, Finish and End, Read history and rereading, the Book detail
+Playwright browser smoke covers the catalog-to-My-Books path, bucket
+controls, Read history, the Book detail
 page, language-change recovery, recovery states, keyboard/focus semantics, and
-compact/desktop layouts. PostgreSQL integration tests cover disposition and
+compact/desktop layouts. PostgreSQL integration tests cover bucket and
 completion/history provenance. See
 [`../design/screen-inventory.md`](../design/screen-inventory.md) for current
 screen responsibilities and [`../../e2e/README.md`](../../e2e/README.md) for

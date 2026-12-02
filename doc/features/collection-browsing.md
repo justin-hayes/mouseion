@@ -29,7 +29,7 @@ Classical catalog. There is no live catalog browse or search surface.
 
 [Book Covers](book-covers.md) defines the shipped presentation for the repeated
 active-language results: one responsive cover grid with title and author always
-visible, workflow disposition as its relationship signal, and labeled To Read
+visible, its workflow bucket as the relationship signal, and labeled To Read
 plus secondary actions. It preserves this feature's search, deterministic
 ordering, paging, empty states, language scope, and progressive-enhancement
 contracts. Reading owns current evidence and current-reading presentation.
@@ -41,10 +41,10 @@ contracts. Reading owns current evidence and current-reading presentation.
 - Reading always presents the active study language's Books. Browse, paging,
   and search are scoped to it; the shell's active-language switcher changes the
   scope instead of a per-page control.
-- Reading holds only chosen Books: every Book is Currently reading, To Read or
+- Reading holds only chosen Books: every Book is Started, On hold, To Read or
   Read. Books without a chosen language belong to no language partition and are
-  not listed; one with reading history keeps its membership and is reported by
-  the backfill (see [Upgrading existing accounts](#upgrading-existing-accounts)).
+  not listed; one with reading history keeps its membership. See
+  [Upgrading existing accounts](#upgrading-existing-accounts).
 - The active language is context, not a finding aid: it is carried by the page
   heading and the switcher, not repeated per row.
 
@@ -68,14 +68,14 @@ contracts. Reading owns current evidence and current-reading presentation.
 - The collection has two tabs: **To Read** (including the current Book, with its
   label) and **Read**. The Inbox tab and filter, and the separate Read-history
   filter, are retired.
-- Workflow disposition is the relationship signal. Evidence and current-reading
+- The workflow bucket is the relationship signal. Evidence and current-reading
   state belong to Reading and never turn the collection into
   a metric-led dashboard.
 - Missing author or edition/year is stated or omitted without inventing
   metadata.
 - Choosing a Book opens its detail page at
   `/books/{bookID}`. Metadata-only and otherwise incomplete Books remain
-  operable from their rows through disposition and catalog actions.
+  operable from their rows through bucket and catalog actions.
 - The list does not expose batch-select-then-analyze behavior.
 
 ### Removing from Reading
@@ -84,9 +84,8 @@ contracts. Reading owns current evidence and current-reading presentation.
   Book's More actions. It ends Reading membership and changes nothing else:
   Book identity, analysis, corrections, exclusions, completions and Known
   vocabulary all remain.
-- The current reading is never removed. Its row states
-  why the action is unavailable, and a direct request is refused with the same
-  reason instead of ending the reading.
+- The Current reading can be removed too: it ends membership like any other
+  Book, and the next most recently read Started Book becomes current.
 - The Catalog offers **Add** for a Classical entry whose Book left Reading.
   Adding it again restores the same Book with its evidence. A pushed Book is
   restored by pushing it again from Calibre.
@@ -100,8 +99,8 @@ contracts. Reading owns current evidence and current-reading presentation.
 - Two Editions of one Work are two rows, told apart by their Edition labels.
 - A leftover Book on a withdrawn per-book definition stays an ordinary row. The
   learner removes it with **Remove from Reading**, one Book at a time.
-- Each Book carries the ordinary per-Book Analysis update notice; the current
-  Reading's Book asks to end the Reading first.
+- Each Book carries the ordinary per-Book Analysis update notice, the current
+  Reading's Book included.
 - Search matches title, author, English title, or Greek title ignoring accents.
   A trailing number is ordinary search text, not a Book number. Greek title
   matching uses the Go search key, never SQL `lower()`.
@@ -127,7 +126,7 @@ contracts. Reading owns current evidence and current-reading presentation.
 | State | Required presentation | Primary action |
 |---|---|---|
 | Empty collection | Explain Reading and lead to the Catalog. | Browse the Catalog |
-| Collection available | Show scoped search, a cover-led collection for the active language, and paging. | View in Reading on the current Book and To Read rows; More actions offer Mark as previously read (unstarted To Read), Read again (Read), or Remove |
+| Collection available | Show scoped search, a cover-led collection for the active language, and paging. | View in Reading on the current Book and To Read rows; More actions offer Mark as previously read (unstarted To Read) or Remove from Reading |
 | Cover unavailable or pending | Keep the title and author visible beside a truthful placeholder. | The same actions as with a cover |
 | Search empty | Retain the query within the active language and state that the local collection has no match. | Revise or clear search |
 | Later page becomes empty | Return to the nearest valid page without losing the query context. | Continue browsing |
@@ -135,26 +134,11 @@ contracts. Reading owns current evidence and current-reading presentation.
 
 ## Upgrading existing accounts
 
-Reading holds only chosen Books. A one-time data-only backfill removes the
-membership of every Book that is active in Reading, is not To Read, has no
-reading history and is not the current reading. That covers unread Inbox Books,
-never-prepared classical Inbox Books and unread Books without a chosen
-language. Other Books with reading history stay. A language-less Book with
-history also leaves Reading, because Reading is browsed within a study
-language and would list it nowhere: it behaves like any removed Book, keeps its
-completions, and can be added again with a language. The backfill reports each
-one.
-
-The backfill is operator-owned. Run it once, after the release deploys; it is
-idempotent and retry-safe, but re-running it is not a rollback and restores
-nothing, because membership is the only thing it changes. A removed Book is
-restored by pushing it again from Calibre, which restores the same Book with
-its evidence. A classical Book is restored by adding its Reading unit from the
-Classical catalog. The command no longer consults catalog connections (retired,
-ADR 0147). Run `MOUSEION_DATABASE_URL=... go run ./cmd/backfill`; the output
-states how many memberships ended and names each language-less Book with history whose membership it ended.
-The [operations guide](../operations.md#maintenance-commands) documents the
-command's prerequisites, output, and recovery.
+Reading holds only chosen Books. The one-time Inbox backfill and the stored
+dispositions it maintained are retired (ADR 0117, ADR 0153); no operator
+command remains. A Book's placement now comes from its Reading events, so an
+older account keeps its completions and its Books as ordinary Reading
+members.
 
 ## Non-goals
 
@@ -179,8 +163,9 @@ command's prerequisites, output, and recovery.
 - Analyzed To Read items link to their canonical Reading anchor;
   other rows do not link to a detail page.
 - Empty, no-match, and paging-boundary states are distinct.
-- Remove on a To Read or Read Book ends membership only, and the Catalog then
-  offers Add again; the current Book is refused with a reason.
+- Remove on any Book in Reading, the Current reading included, ends membership
+  only, and the Catalog then offers Add again; the next Started Book becomes
+  current.
 - Add restores the same Book after Remove.
 - The full workflow is keyboard-operable and usable without JavaScript; HTMX
   enhancement preserves focus, announcements, and URL meaning.

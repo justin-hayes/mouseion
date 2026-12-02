@@ -30,7 +30,7 @@ func (s *PostgresStore) ListStudyCandidates(ctx context.Context, owner, language
 	for _, row := range rows {
 		candidates = append(candidates, domain.StudyCandidate{
 			Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
-			PersonalOccurrences: row.PersonalOccurrences, ToReadOccurrences: row.ToReadOccurrences,
+			PersonalOccurrences: row.PersonalOccurrences, ReadingOccurrences: row.ReadingOccurrences,
 		})
 	}
 	return candidates, nil
@@ -65,7 +65,7 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 		identity := domain.StudyItem{Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator}
 		if wanted[identity] {
 			candidates = append(candidates, domain.StudyCandidate{
-				StudyItem: identity, PersonalOccurrences: row.PersonalOccurrences, ToReadOccurrences: row.ToReadOccurrences,
+				StudyItem: identity, PersonalOccurrences: row.PersonalOccurrences, ReadingOccurrences: row.ReadingOccurrences,
 			})
 		}
 	}

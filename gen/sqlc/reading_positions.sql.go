@@ -15,9 +15,8 @@ import (
 const bookInOwnersReading = `-- name: BookInOwnersReading :one
 SELECT EXISTS (
     SELECT 1
-    FROM book_dispositions d
-    JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
-    WHERE d.owner_id = $1::uuid AND d.book_id = $2::uuid
+    FROM book_membership m
+    WHERE m.owner_id = $1::uuid AND m.book_id = $2::uuid AND m.state = 'active'
 )
 `
 
@@ -26,6 +25,7 @@ type BookInOwnersReadingParams struct {
 	Book  string
 }
 
+// A Book is in Reading while its My Books membership is active.
 func (q *Queries) BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error) {
 	row := q.db.QueryRow(ctx, bookInOwnersReading, arg.Owner, arg.Book)
 	var exists bool

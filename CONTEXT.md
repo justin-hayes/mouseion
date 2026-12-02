@@ -43,7 +43,7 @@ are defined by [ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md),
 [ADR 0137](doc/adr/0137-idioms-are-study-items.md), as amended by ADR 0136.
 [ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
 made Study the only vocabulary workflow at one cutover. It defines **Corpus**,
-**Already known**, **Read next** and **Book detail** below.
+**Already known** and **Book detail** below. **Read next** is retired (ADR 0153).
 The cutover retired **Known vocabulary**, **Prepared deck** and every term that
 served them, marked retired below the way **Inbox** is: **Recurring
 vocabulary**, **Book vocabulary candidates**, **Reserved vocabulary**,
@@ -275,22 +275,21 @@ Retired by ADR 0136 with the Prepared deck.
 _Avoid_: version, regeneration.
 
 **Reading completion**:
-An append-only, Book-anchored fact recorded when the learner finishes a Book: by
-Finish, or by a Device's Finished Book status. It ends the current-reading role
-when it is the Current reading, clears To Read, and has no vocabulary effect:
-finishing records history only (ADR 0136). A Device completion records the
-Device that reported it, and only that Device can withdraw it by taking the
-status back while the new status date is within one day of the Finished report's
-(ADR 0153).
+An append-only, Book-anchored fact recorded when a Device reports a Finished
+Book status. It ends the current-reading role when it is the Current reading,
+clears To Read, and has no vocabulary effect: finishing records history only
+(ADR 0136). A Device completion records the Device that reported it, and only
+that Device can withdraw it by taking the status back while the new status date
+is within one day of the Finished report's (ADR 0153).
 _Avoid_: Journey completion, deck completion, mastery.
 
 **Book status**:
 The Reading, On hold or Finished status KOReader keeps for a Book on a Device,
-with the date it last changed. It is what the Device reports, not Mouseion's own
-reading state: only Finished, and taking Finished back, affect Mouseion, where
-Finished records a Reading completion and a Reading or On hold status withdraws
-that Device's completion when it is a same-day mistaken tap, while a later
-change is a reread (ADR 0153).
+with the date it last changed. It is what the Device reports, and every status
+is a Reading event that places the Book: Reading is Started, On hold is On hold,
+and Finished is Read. Finished also records a Reading completion, and a Reading
+or On hold status withdraws that Device's completion when it is a same-day
+mistaken tap, while a later change is a reread (ADR 0153).
 _Avoid_: Book disposition, Book workflow bucket.
 
 **Previously read**:
@@ -707,10 +706,12 @@ presentation, not Book metadata: it is never retained, never supplied by a
 catalog, and never called a cover.
 _Avoid_: generated cover, placeholder cover, cover (when no catalog supplied one).
 
-**Book disposition**:
-Whether a learner's Book is To Read. Adding a Book or reading it again makes it
-To Read; finishing it or marking it Previously read clears it. It follows the Book across language corrections and is independent of analysis
-and reading history; the current Book remains To Read underneath.
+**Book disposition** (retired):
+Retired by ADR 0153. A Book's Reading placement is its **Book workflow
+bucket**, worked out by the reading state projection from its Reading events;
+no stored disposition is read or written. A newly added Book starts To Read;
+restoring a removed Book keeps its events, so its bucket is worked out from
+them.
 _Avoid_: book status, reading state, workflow state.
 
 **Hidden (Book visibility)** (retired):
@@ -722,39 +723,69 @@ data cleanup, and a Book with a stored row is an ordinary Book.
 _Avoid_: archived, deleted, set aside.
 
 **Book workflow bucket**:
-The one visible Reading placement of a Book, derived in precedence order from
-Current reading, To Read, then Read. Every Book in Reading has one. The Current
-reading opens Reading as its hero, and is also listed under To Read,
-where it keeps its distinct Currently reading label.
+The one visible Reading placement of a Book in Reading, worked out by the
+reading state projection: Started, On hold, To Read or Read, from the Book's
+latest Reading event (ADR 0153). Every Book in Reading has exactly one. The
+Current reading also opens Reading as its hero; it is a Started Book, not a
+separate bucket.
 _Avoid_: Book disposition, shelf.
+
+**Started**:
+The bucket of a Book in Reading whose latest Reading event is a Reading Book
+status. It is a Book the learner has begun, not necessarily the Current
+reading: only a qualifying Reading day makes it current (ADR 0153).
+_Avoid_: in progress, reading (the page's name), current.
+
+**On hold**:
+The bucket of a Book in Reading whose latest Reading event is an On hold Book
+status. Putting a Book aside on a Device moves it here without removing it from
+Reading; setting it back to Reading makes it Started again (ADR 0153).
+_Avoid_: paused, abandoned (KOReader's stored value), set aside.
+
+**Reading event**:
+A fact the reading state projection orders: a Book status report, from any
+Device and any Document digest linked to the Book, or a Reading completion.
+Events are ordered by date (a report's status date, a completion's UTC date),
+then by time, so the order they reach Mouseion does not matter. The latest
+event that is not a skipped Opening decides the Book's bucket (ADR 0153).
+_Avoid_: disposition change, sync event.
+
+**Opening (Reading state)**:
+A Device's first Reading Book status report for a Book, which KOReader writes
+by itself when the Book is first opened. An Opening is skipped when an earlier
+Finished or On hold report from another Device exists, so opening a Book on a
+second Device never undoes finishing or pausing it on the first (ADR 0153).
+Different from a Reading unit's Opening, the text's first sentence.
+_Avoid_: start, first read, new reading, text opening.
 
 **Reading**:
 The learner's chosen Books, on one page per study language at
 `/{language}/reading`: the Current reading hero at the top with its coverage,
-then To Read, then Read. It owns Read next, Finish, End,
-To Read, Read again, Mark as previously read and Remove from Reading, but not
-finding texts (Catalog). A Book that needs action shows a status line, and a
-filter shows only those Books. To Read is in title order unless the learner
-chooses the optional **most readable** sort by Mature coverage, which the
-address keeps. It was called My Books until the rename. A separate, earlier
-Reading page that held the Current reading was retired by ADR 0136; its
-addresses still redirect, to Reading or to the Book detail page they name.
-A classical Book is a whole Work in one Edition, so it is read, finished and
-chosen as one unit; its Constituent books are locations within it, never
+then Started, On hold, To Read and Read. It owns Mark as previously read and
+Remove from Reading, but not finding texts (Catalog). A Book that needs action
+shows a status line, and a filter shows only those Books. To Read is in title
+order unless the learner chooses the optional **most readable** sort by Mature
+coverage, which the address keeps. It was called My Books until the rename. A
+separate, earlier Reading page that held the Current reading was retired by ADR
+0136; its addresses still redirect, to Reading or to the Book detail page they
+name. A classical Book is a whole Work in one Edition, so it is read, finished
+and chosen as one unit; its Constituent books are locations within it, never
 entries of their own. Reading keeps no learner-authored order.
 _Avoid_: My Books, library queue, reading plan.
 
 **Inbox** (retired):
 Retired by ADR 0117: a Book does not exist before the learner chooses it, so
 nothing is untriaged. Unread Inbox Books left Reading through the backfill and
-their entries stay in the Catalog. The stored `inbox` disposition value now
-means only "not To Read"; it has no visible bucket. A Book marked previously
-read, and a Book whose reading was finished, appears in Read.
+their entries stay in the Catalog. ADR 0153 retired the stored disposition
+itself: the `inbox` value no longer exists, and a Book with no Reading event is
+To Read. A Book marked previously read, and a Book whose reading was finished,
+appears in Read.
 _Avoid_: unprocessed queue, notification.
 
 **To Read**:
-The disposition expressing that a Book is a possible future reading, with
-acquisition and analysis intent but no current-reading commitment.
+The bucket of a Book in Reading with no Reading event. It is a possible future
+reading, with acquisition and analysis intent but nothing the learner or a
+Device has begun (ADR 0153).
 _Avoid_: Journey member, backlog, queue.
 
 **Set Aside** (retired):
@@ -764,29 +795,40 @@ Hidden or End. The one production legacy row was mapped to Inbox by hand.
 _Avoid_: current disposition, archived, rejected, abandoned.
 
 **Current reading**:
-The analyzed To Read Book the learner has committed to reading in a study
-language, at most one per language: the Book the learner is focused on, shown
-as the hero of Reading. It has no effect on Study; its words come first only
-if the learner boosts it. A Book is eligible to become the Current
-reading only when it is To Read, has a chosen Book language, and its Analysis
-evidence is analyzed; an ineligible Book has one reason: not To Read, no chosen
-language, missing current content, analysis in progress, failed or cancelled
-analysis, stale analysis, or no completed analysis.
+The Started Book in each study language with the latest qualifying Reading day
+in its current run, at most one per language: the Book shown as the hero of
+Reading. A Reading day qualifies at 5 minutes or more of Reading time, and a tie
+goes to the larger Reading time that day. "Reading since" is the first
+qualifying day of the run. A Started Book with no qualifying day is never
+current, and the Current reading needs no analysis: an unanalysed Book shows
+coverage as unavailable. It has no effect on Study; its words come first only if
+the learner boosts it (ADR 0153).
 _Avoid_: Primary Goal, reading status, current project.
 
-**End current reading**:
-Clears the Book's current-reading role without a completion. The Book stays To
-Read, keeping its history. It needs no confirmation. It is not a pause: nothing is paused, and inactivity
-never ends a reading.
+**End current reading** (retired):
+Retired by ADR 0153 §3: the reading state is a projection of Device facts, so a
+learner starts and stops a Book by reading it on a Device. The former action
+cleared the Current reading role without a completion and left the Book To Read.
+Its route is gone, and a request to it is an ordinary not-found; a Book leaves
+Reading only by Remove, and it is not a pause.
 _Avoid_: pause, stop, set aside.
 
-**Read next**:
-The one action that makes an analysed To Read Book with a Book language the
-Current reading. It starts a reading or, when another Book is current, switches
-to this one and leaves the former Book in To Read. It takes no confirmation and
-freezes nothing. It is refused, with its reason, when the Book is not To Read, not
-analysed or has no Book language.
+**Read next** (retired):
+Retired by ADR 0153 §3: the reading state is a projection of Device facts, so a
+learner starts a Book by reading it on a Device, not by choosing it in Mouseion.
+The former action made an analysed To Read Book the Current reading, switching
+from one that was already current and leaving that Book in To Read. Its start
+and switch routes and the To Read row's button are gone; a request to either
+route is an ordinary not-found.
 _Avoid_: Start, Switch (the retired two-step actions), commit.
+
+**Read again** (retired):
+Retired by ADR 0153 §3: the reading state is a projection of Device facts, and
+every Book in Reading is prepared without it. The former action moved a Read
+Book back to To Read and kept its completion history; a Device's Reading status
+starts the Book again instead. Its route is gone, and a request to it is an
+ordinary not-found.
+_Avoid_: reread (as an action), reset, clear history.
 
 **Book detail**:
 The page for one Book in Reading, in the Book's own study language, at
@@ -799,7 +841,8 @@ _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:
 Append-only, Book-anchored reading completions and previously-read assertions.
-History remains even when a Book returns to To Read for rereading.
+History remains when a Book is removed and added again, and when it is reread on
+a Device.
 _Avoid_: Read disposition, completed list, Journey history.
 
 **Reading position**:
@@ -914,8 +957,8 @@ The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's due reviews, then New-word batches, then Fluency. It is one
 continuous stream per study language, drawn from the Corpus, and it is the only
 way the learner studies vocabulary. New words come from Boosts first, then by
-frequency across the To Read Books; the Current reading has no effect, so
-starting, switching, ending or finishing a Book changes nothing in Study. It is separate from Sentence study, which
+frequency across the Books in Reading; a Book's reading state has no effect,
+so starting, putting aside or finishing a Book changes nothing in Study. It is separate from Sentence study, which
 studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
@@ -925,7 +968,7 @@ The analysed Books in Reading in one study language. Study draws Study
 material and Fluency contexts from all of it, Read Books included, and
 Concordance searches it. Adding a Book from the Catalog is how a learner
 includes it. New words come from Boosts first, then by frequency across
-its To Read Books; Read Books set no priority.
+all of its Books, Read Books included.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
 as a whole; it holds Concordance and the language's Discarded items, where the
 learner restores them.

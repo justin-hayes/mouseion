@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -63,16 +62,6 @@ func chooserCoverage(known, total int64) domain.AnalysisCoverage {
 	return domain.AnalysisCoverage{MatureTokenCount: known, AnalyzableTokenCount: total}
 }
 
-// endFixtureReading ends the fixture's current reading in one language.
-func endFixtureReading(t *testing.T, store *fixtures.Store, language string) {
-	t.Helper()
-	current, err := store.GetCurrentReading(t.Context(), fixtures.OwnerID, language)
-	require.NoError(t, err)
-	if current.IsActive() {
-		require.NoError(t, store.EndCurrentReading(t.Context(), fixtures.OwnerID, language))
-	}
-}
-
 // fixtureLanguageClassicalBooks makes the synthetic classical Books candidates
 // in the fixture's active Italian language. The reviewed Work facts still come
 // from the shared catalog definitions.
@@ -105,23 +94,11 @@ func chooserWorkBooks() ([]domain.MyBook, chooserWorkInsights) {
 	return books, insights
 }
 
-func TestMyBooksCompletionReceiptNeverPointsToTheNextBook(t *testing.T) {
-	t.Parallel()
-	var output bytes.Buffer
-	require.NoError(t, CurrentReadingFinish(currentReadingFinishView{BookTitle: "Finished Book"}).Render(context.Background(), &output))
-	html := output.String()
-	assert.Contains(t, html, `href="/reading">Choose a To Read book in Reading</a>`)
-	for _, unwanted := range []string{"next Book", "Book 2", "Continue", "Start reading"} {
-		assert.NotContains(t, html, unwanted)
-	}
-}
-
 func chooserWorkBody(t *testing.T, books []domain.MyBook, insights chooserWorkInsights, offers map[string]domain.AnalysisUpdateCandidate) string {
 	t.Helper()
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = workCatalog(t)
 	})
-	endFixtureReading(t, store, "it")
 	require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "it"))
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
@@ -149,14 +126,10 @@ func TestMyBooksRendersEachBookAsAnOrdinaryEntry(t *testing.T) {
 	for _, want := range []string{
 		`id="book-row-iliad-1"`,
 		`id="book-row-iliad-3"`,
-		`action="/reading/books/iliad-1/start"`,
 	} {
 		assert.Contains(t, body, want, "missing %s", want)
 	}
-	for _, notReady := range []string{"iliad-3", "iliad-4"} {
-		assert.NotContains(t, body, `action="/reading/books/`+notReady+`/start"`, "%s has no current analysis, so it offers no Read next", notReady)
-	}
-	for _, gone := range []string{"reading-chooser", "To Read Books, ", "Known coverage 9", "Book 1 of", "24 books"} {
+	for _, gone := range []string{"reading-chooser", "To Read Books, ", "Known coverage 9", "Book 1 of", "24 books", "/start"} {
 		assert.NotContains(t, body, gone, "Reading has no grouped Work entry")
 	}
 }

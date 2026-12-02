@@ -143,7 +143,7 @@ func TestLinkingAPreviouslyReadBookKeepsItPreviouslyRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, after.CompletionCount)
 	assert.Equal(t, before.CompletionCount, after.CompletionCount)
-	assert.Equal(t, before.Disposition, after.Disposition)
+	assert.Equal(t, before.WorkflowBucket(), after.WorkflowBucket())
 	assert.False(t, after.IsCurrentReading)
 	require.NotNil(t, after.ReadingPosition)
 }

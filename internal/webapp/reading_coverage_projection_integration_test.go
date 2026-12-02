@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"testing"
 	"time"
 
@@ -36,7 +35,6 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 		{Language: "de", CanonicalLemma: "tisch", UPOS: "NOUN", OccurrenceCount: 1},
 	})
 	seedBrowseEvidenceTokens(t, ctx, store, source, corpus, []string{"haus", "haus", "haus", "baum", "baum", "tisch"})
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	// haus is Mature and baum is in study but not Mature (ADR 0136 §3).
 	seedStudyWord(t, ctx, store, owner.ID, "haus", true)
 	seedStudyWord(t, ctx, store, owner.ID, "baum", false)
@@ -56,7 +54,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), SessionLifetime: time.Hour,
 	})
-	cookies, csrf := loginCookies(t, h, owner.Username, "learner-password")
+	cookies, _ := loginCookies(t, h, owner.Username, "learner-password")
 
 	// Without a ready projection the Reading view says Updating and never a
 	// figure computed from raw counts.
@@ -88,8 +86,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	assert.Contains(t, myBooksPage.Body.String(), "66.7% of running words Mature.")
 	assert.Contains(t, myBooksPage.Body.String(), "83.3% with words in study.")
 
-	started := perform(t, h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code)
+	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	page, err := h.buildReadingView(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	require.NotNil(t, page.CurrentReading)

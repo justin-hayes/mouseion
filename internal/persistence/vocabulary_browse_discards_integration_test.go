@@ -24,14 +24,13 @@ func TestVocabularyBrowseShowsDiscardedWordsOfTheOwnerOnly(t *testing.T) {
 	bob, err := store.CreateUser(ctx, "discard-browse-bob", false)
 	require.NoError(t, err)
 	for _, owner := range []string{alice.ID, bob.ID} {
-		book, source := createConcordanceBook(t, ctx, store, owner, "Discards "+owner, "discards-"+owner, false, []domain.ExtractedUnit{
+		_, source := createConcordanceBook(t, ctx, store, owner, "Discards "+owner, "discards-"+owner, []domain.ExtractedUnit{
 			concordanceUnit(0, "discards", "Haus Heim", 0, 9),
 		})
 		insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 			UnitID: "epub-unit-v1:0:discards", Ordinal: 0, Text: "Haus Heim", Start: 0, End: 9,
 			Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}, {Surface: "Heim", Lemma: "heim", Upos: "NOUN", Start: 5, End: 9}},
 		}})
-		require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	}
 	// Alice's "haus" is Mature and discarded; her "heim" is only discarded.
 	seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "haus", "NOUN", true)

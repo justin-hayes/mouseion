@@ -6,28 +6,11 @@ import "errors"
 // in domain so store contracts can assert on them without importing an adapter;
 // the persistence package re-exports them under its own names.
 var (
-	ErrNotFound                 = errors.New("persistence: not found")
-	ErrInvalidTransition        = errors.New("invalid state transition")
-	ErrCurrentReadingExists     = errors.New("persistence: current reading already exists")
-	ErrCurrentReadingIneligible = errors.New("persistence: current reading requires an analyzed To Read book")
+	ErrNotFound          = errors.New("persistence: not found")
+	ErrInvalidTransition = errors.New("invalid state transition")
 
 	// ErrVocabularyBrowseCountsPending and ErrVocabularyBrowseCountsUnavailable
 	// refuse a reading change while the across-book counts are not usable.
 	ErrVocabularyBrowseCountsPending     = errors.New("current vocabulary counts are being refreshed")
 	ErrVocabularyBrowseCountsUnavailable = errors.New("current vocabulary counts are unavailable after repeated failures")
 )
-
-// CurrentReadingIneligibleError rejects a Book that the classifier does not allow
-// to become the current reading. It matches ErrCurrentReadingIneligible and
-// carries the classifier's reason for callers that report it.
-type CurrentReadingIneligibleError struct {
-	Reason CurrentReadingEligibilityReason
-}
-
-func (e CurrentReadingIneligibleError) Error() string {
-	return ErrCurrentReadingIneligible.Error() + " (" + string(e.Reason) + ")"
-}
-
-func (e CurrentReadingIneligibleError) Is(target error) bool {
-	return target == ErrCurrentReadingIneligible
-}

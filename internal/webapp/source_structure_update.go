@@ -45,11 +45,10 @@ func (h *Handler) annotateSourceStructureUpdates(ctx context.Context, owner stri
 }
 
 // myBookSourceStructureUpdate returns the checked offer for a Book that may
-// adopt it. A Book outside the To Read workflow is not offered a new analysis;
-// the current reading keeps its persisted To Read disposition and is offered
-// the update because its own evidence stays pinned.
+// adopt it. A Book outside Reading, or one already Read, is not offered a new
+// analysis.
 func myBookSourceStructureUpdate(book domain.MyBook) *domain.SourceStructureUpdateCandidate {
-	if book.Disposition != domain.BookDispositionToRead || book.Acquired == nil {
+	if !book.AcceptsAnalysisChange() || book.Acquired == nil {
 		return nil
 	}
 	return book.Acquired.SourceStructureUpdate

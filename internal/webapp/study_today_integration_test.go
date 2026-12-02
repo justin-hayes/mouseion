@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -199,7 +200,7 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	other := s.seedBook("other", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
+	s.seedBook("other", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
@@ -214,35 +215,29 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 	today := s.today()
 	require.Equal(t, 3, today.Remaining)
 
-	current := func() domain.CurrentReading {
-		reading, err := s.store.GetCurrentReading(s.ctx, s.owner.ID, "de")
-		require.NoError(t, err)
-		return reading
-	}
-	start := perform(t, s.h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies)
-	require.Equal(t, http.StatusSeeOther, start.Code, start.Body.String())
-	reading := current()
-	require.Equal(t, book.ID, reading.BookID)
-	assert.Equal(t, before, s.progress(), "starting a reading changes no word")
-
-	token := url.Values{"csrf_token": {s.cookies[0].Value}}
-	switched := perform(t, s.h, http.MethodPost, "/reading/books/"+other.ID+"/switch", token, s.cookies)
-	require.Equal(t, http.StatusSeeOther, switched.Code, switched.Body.String())
-	reading = current()
-	require.Equal(t, other.ID, reading.BookID)
-	assert.Equal(t, before, s.progress(), "switching the reading changes no word")
-
-	ended := perform(t, s.h, http.MethodPost, "/reading/end", token, s.cookies)
-	require.Equal(t, http.StatusSeeOther, ended.Code, ended.Body.String())
-	assert.Empty(t, current().BookID)
-	assert.Equal(t, before, s.progress(), "ending a reading changes no word")
-
-	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies).Code)
-	finished := perform(t, s.h, http.MethodPost, "/reading/finish", token, s.cookies)
-	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
-	assert.Empty(t, current().BookID)
-	assert.Equal(t, before, s.progress(), "finishing a Book takes none of its words out of study and changes no due time")
+	s.completeOnDevice(book.ID)
+	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+	assert.Equal(t, before, s.progress(), "a Device completion takes none of the Book's words out of study and changes no due time")
 	assert.Equal(t, today, s.today())
+}
+
+// completeOnDevice records a Finished Book status from a new Device and links
+// its digest to the Book, so the Device completion path records the completion.
+func (s *studyHarness) completeOnDevice(bookID string) {
+	s.t.Helper()
+	digest := fmt.Sprintf("%032x", time.Now().UnixNano())
+	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Study Device", fmt.Sprintf("study-device-%d", time.Now().UnixNano()), "study-key-hash")
+	require.NoError(s.t, err)
+	observed := time.Now().UTC()
+	receipt, err := s.store.RecordBookStatuses(s.ctx, s.owner.ID, device.ID, domain.BookStatusBatch{
+		Documents: []domain.BookStatusDocument{{Digest: digest, Title: "Reading", Authors: "Fixture"}},
+		Statuses:  []domain.BookStatusReport{{Digest: digest, Status: domain.BookStatusComplete, StatusDate: observed.Format(time.DateOnly), ObservedAt: observed}},
+	}, observed)
+	require.NoError(s.t, err)
+	require.Equal(s.t, 1, receipt.Accepted)
+	require.NoError(s.t, s.store.LinkUnlinkedDocument(s.ctx, s.owner.ID, digest, bookID))
 }
 
 // A review belongs to the Study day that contains its due time, so one due in

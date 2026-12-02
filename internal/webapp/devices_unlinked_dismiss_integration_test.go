@@ -36,7 +36,6 @@ func TestDismissingAnUnlinkedDocumentHidesItAndKeepsKOReaderSyncing(t *testing.T
 	bob := createAccount(t, ctx, store, "dismiss-bob", "bob-password")
 	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
 	book, source, _ := seedAnalyzedBookIn(t, ctx, store, "de", alice.ID, "dismiss-alice-book", "Alices Buch", lemmas)
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 	deps := storeDependencies(store)
 	deps.Devices = devices
 	deps.CalibreLibraries = auth.NewCalibreService(store)

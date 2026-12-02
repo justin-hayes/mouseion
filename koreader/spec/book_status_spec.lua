@@ -61,6 +61,8 @@ describe("reporting Book status", function()
 
     local function install(ui)
         stubs = Support.install()
+        -- No Book is in KOReader's reading history until a spec says so.
+        package.loaded["readhistory"] = { hist = {} }
         local Mouseion = require("main")
         plugin = setmetatable({ ui = ui }, { __index = Mouseion })
         plugin:init()
@@ -276,6 +278,57 @@ describe("reporting Book status", function()
             plugin:onCloseDocument()
 
             assert.equals(0, plugin.queue:count())
+        end)
+    end)
+
+    describe("a Book KOReader has no status for", function()
+        --- Noon, so the local calendar date is the same in every time zone.
+        local OPENED = os.time({ year = 2026, month = 9, day = 16, hour = 12 })
+
+        local function history(files)
+            package.loaded["readhistory"] = { hist = files }
+        end
+
+        it("reports it as Reading dated by its last open", function()
+            local ui = reader()
+            install(ui)
+            history({ { file = "/books/faust.epub", time = OPENED } })
+
+            plugin:onCloseDocument()
+            accepted()
+            plugin:flush(true)
+
+            local status = sentStatuses()[1].statuses[1]
+            assert.same("reading", status.status)
+            assert.same("2026-09-16", status.status_date)
+        end)
+
+        it("skips it when the reading history does not list it", function()
+            local ui = reader()
+            install(ui)
+            history({ { file = "/books/woyzeck.epub", time = OPENED } })
+
+            plugin:onCloseDocument()
+
+            assert.equals(0, plugin.queue:count())
+        end)
+
+        it("reports the status KOReader writes later as a change", function()
+            local ui = reader()
+            install(ui)
+            history({ { file = "/books/faust.epub", time = OPENED } })
+            plugin:onCloseDocument()
+
+            clock = clock + 60
+            ui.mark("complete", "2026-09-17")
+            plugin:onCloseDocument()
+            accepted(2)
+            plugin:flush(true)
+
+            local statuses = sentStatuses()[1].statuses
+            assert.equals(2, #statuses)
+            assert.same("reading", statuses[1].status)
+            assert.same("complete", statuses[2].status)
         end)
     end)
 

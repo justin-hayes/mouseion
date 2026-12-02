@@ -97,7 +97,7 @@ sequenceDiagram
     participant R as Analysis worker
     participant N as NLP service
 
-    L->>W: Push from Calibre, Move to To Read, or Retry
+    L->>W: Push from Calibre or Retry
     W->>DB: Insert EPUB acquisition job
     W-->>L: "Preparing the text for reading."
 
@@ -256,7 +256,6 @@ erDiagram
     corpus_sentences ||--o{ corpus_tokens : contains
     books ||--o| book_current_analyses : "current analysis"
     book_current_analyses }o--|| analysis_runs : "points to"
-    books ||--o| book_dispositions : "To Read"
     books ||--o{ reading_history : completions
     books ||--o{ occurrence_lemma_corrections : "learner corrections"
     users ||--o{ study_progress : "studies"

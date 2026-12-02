@@ -1,14 +1,11 @@
 package webapp
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 )
 
@@ -30,43 +27,11 @@ func redirectMyBooksFeedback(w http.ResponseWriter, r *http.Request, query url.V
 	redirect(w, r, location)
 }
 
-// switchReadingPage retires the Switch page: Read next on Reading replaces
-// the current reading directly.
+// switchReadingPage retires the Switch page: Reading is the one Reading
+// surface.
 func (h *Handler) switchReadingPage(w http.ResponseWriter, r *http.Request) {
 	redirectMyBooksFeedback(w, r, r.URL.Query())
 }
-
-// endCurrentReading ends the language's current reading. It needs no live
-// analysis, so End stays available when the Book's analysis is missing or
-// stale, and it takes no confirmation token (ADR 0136 §4).
-func (h *Handler) endCurrentReading(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	owner := user(r).ID
-	language := pageLanguage(r)
-	if language == "" {
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("Choose a study language and refresh Reading before ending the current reading."))
-		return
-	}
-	current, err := h.services.Store.Reading.GetCurrentReading(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	err = h.services.Store.Reading.EndCurrentReading(r.Context(), owner, language)
-	if errors.Is(err, domain.ErrNotFound) {
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape(noCurrentReadingMessage))
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	redirect(w, r, readingPagePath(r.Context())+"?message="+url.QueryEscape("Reading ended. "+h.currentReadingBookTitle(r.Context(), owner, current.BookID)+" stays in To Read; its analysis and history are preserved. Choose a Book when you are ready."))
-}
-
-const noCurrentReadingMessage = "There is no current reading. Choose a book from Reading."
 
 func (h *Handler) reanalyzeToReadBook(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
@@ -88,7 +53,7 @@ func (h *Handler) reanalyzeToReadBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch outcome.Kind {
-	case readingintent.OutcomeNotFound, readingintent.OutcomeNotToRead:
+	case readingintent.OutcomeNotFound:
 		http.NotFound(w, r)
 		return
 	default:
@@ -110,8 +75,6 @@ const analysisCouldNotStartMessage = "Analysis could not be started. The To Read
 // acquisition was queued now or is already running.
 func retryMessage(outcome readingintent.Outcome) (message string, isError bool) {
 	switch outcome.Kind {
-	case readingintent.OutcomeCurrentBookRefused:
-		return "The current book cannot be refreshed while you are reading it.", true
 	case readingintent.OutcomePreparationUnavailable:
 		return "Classical preparation is unavailable.", true
 	case readingintent.OutcomeAlreadyCurrent:
@@ -142,59 +105,4 @@ func retryMessage(outcome readingintent.Outcome) (message string, isError bool) 
 		// Retry returns only the kinds above; a new kind must be mapped here.
 		return analysisCouldNotStartMessage, true
 	}
-}
-
-// readNext makes a To Read Book the current reading, replacing any other. It
-// needs no confirmation and no commitment from the page; it is refused only
-// when the Book is not To Read, not analysed, or has no Book language
-// (ADR 0136 §4). Starting and switching are the same transition.
-func (h *Handler) readNext(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	owner := user(r).ID
-	bookID := strings.TrimSpace(r.PathValue("id"))
-	if !h.adoptBookLanguageOrFail(w, r, owner, bookID) {
-		return
-	}
-	language, _ := activeStudyLanguageForContext(r.Context())
-	if language == "" {
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("Choose a study language before reading a book."))
-		return
-	}
-	start, err := h.services.Store.Reading.StartCurrentReadingResult(r.Context(), owner, language, bookID)
-	var ineligible domain.CurrentReadingIneligibleError
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		http.NotFound(w, r)
-	case err == nil && start.Replayed:
-		redirect(w, r, readingPagePath(r.Context())+"?message="+url.QueryEscape(h.currentReadingBookTitle(r.Context(), owner, bookID)+" is already your current reading."))
-	case errors.As(err, &ineligible) && ineligible.Reason == domain.CurrentReadingNoChosenLanguage:
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("This book has no language yet. Choose its language in Reading before reading it. No changes were made."))
-	case errors.As(err, &ineligible) && ineligible.Reason.IsBookChoiceRejection():
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("This book is no longer an eligible To Read candidate. Review Reading before trying again."))
-	case errors.Is(err, domain.ErrCurrentReadingIneligible):
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("This book no longer has trustworthy current analysis or is no longer To Read. No changes were made; refresh Reading and try again."))
-	case err != nil:
-		fail(w, err)
-	default:
-		redirect(w, r, readingPagePath(r.Context())+"?message="+url.QueryEscape(h.currentReadingBookTitle(r.Context(), owner, bookID)+" is now your current reading."))
-	}
-}
-
-// pageLanguage is the study language the Reading page that posted the form was
-// about, falling back to the active study language. It names a language, not a
-// commitment, so Finish and End act on the language the learner saw even when
-// another tab has moved the Last study language.
-func pageLanguage(r *http.Request) string {
-	if language := strings.TrimSpace(r.FormValue("language")); language != "" {
-		// The action also returns to that language, whatever the Last study
-		// language is (ADR 0131).
-		if view := shellViewFromContext(r.Context()); view.hasLanguage(language) {
-			view.PageLanguage = language
-		}
-		return language
-	}
-	language, _ := activeStudyLanguageForContext(r.Context())
-	return language
 }

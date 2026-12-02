@@ -68,7 +68,6 @@ func readingGet(t *testing.T, h http.Handler, path string, cookies []*http.Cooki
 func TestReadingChooserOffersAConfirmedAnalysisUpdate(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	sourceID := fixtureSourceID(t, store, "fixture-route-match")
@@ -87,13 +86,11 @@ func TestReadingChooserOffersAConfirmedAnalysisUpdate(t *testing.T) {
 	assert.Contains(t, body, `name="expected_run_id" value="published-run"`)
 	assert.Contains(t, body, `name="expected_target" value="`+testUpdateTarget.Key()+`"`)
 	assert.Contains(t, body, "Confirm analysis update")
-	assert.Contains(t, body, "Read next", "the offer does not change readiness")
 }
 
 func TestReadingChooserTreatsUnavailableOffersAsCurrent(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, _, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	handler.services.AnalysisUpdates = &fakeAnalysisUpdates{offersErr: errors.New("NLP unreachable")}
@@ -101,10 +98,9 @@ func TestReadingChooserTreatsUnavailableOffersAsCurrent(t *testing.T) {
 
 	body := readingGet(t, h, "/de/reading", cookies)
 	assert.NotContains(t, body, "A newer analysis is available.")
-	assert.Contains(t, body, "Read next")
 }
 
-func TestMyBooksTellsTheCurrentReadingToEndFirst(t *testing.T) {
+func TestMyBooksOffersTheCurrentReadingAnAnalysisUpdate(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
@@ -114,30 +110,28 @@ func TestMyBooksTellsTheCurrentReadingToEndFirst(t *testing.T) {
 
 	body := readingGet(t, h, "/de/reading", cookies)
 	assert.Contains(t, body, "A newer analysis is available.")
-	assert.Contains(t, body, "End the Reading first")
-	assert.NotContains(t, body, "Confirm analysis update", "the current Reading's Book is offered no submit")
+	assert.Contains(t, body, `action="/reading/books/`+fixtures.BookID+`/analysis-update"`)
+	assert.Contains(t, body, "Confirm analysis update", "the current Reading's Book is offered its own submit")
 }
 
 func TestMyBooksOffersTheUpdateOnTheToReadLifecycleCard(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
-	sourceID := fixtureSourceID(t, store, fixtures.BookID)
+	sourceID := fixtureSourceID(t, store, "fixture-route-tie-a")
 	handler.services.AnalysisUpdates = &fakeAnalysisUpdates{offers: map[string]domain.AnalysisUpdateCandidate{sourceID: {PublishedRunID: "published-run", Target: testUpdateTarget}}}
 
 	body := readingGet(t, h, "/de/reading", cookies)
 	assert.Contains(t, body, "A newer analysis is available.")
 	assert.Contains(t, body, "You have no confirmed lemma corrections or occurrence exclusions on it.")
-	assert.Contains(t, body, `action="/reading/books/`+fixtures.BookID+`/analysis-update"`)
+	assert.Contains(t, body, `action="/reading/books/fixture-route-tie-a/analysis-update"`)
 	assert.NotContains(t, body, "End the Reading first")
 }
 
 func TestAnalysisUpdateConfirmationSubmitsTheConfirmedOffer(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	updates := &fakeAnalysisUpdates{}
@@ -163,14 +157,12 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 		message string
 	}{
 		{"offer changed", analysis.ErrAnalysisUpdateChanged, http.StatusSeeOther, analysisUpdateChangedMessage},
-		{"current reading", analysis.ErrCurrentBook, http.StatusSeeOther, "End the Reading first."},
 		{"not To Read", analysis.ErrNotFound, http.StatusNotFound, ""},
 		{"no EPUB", analysis.ErrEPUBRequired, http.StatusSeeOther, analysisUpdateChangedMessage},
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h, cookies, csrf, store := readingFixtureSession(t)
-			endGermanFixtureReading(t, store)
+			h, cookies, csrf, _ := readingFixtureSession(t)
 			handler, ok := h.(*Handler)
 			require.True(t, ok)
 			handler.services.AnalysisUpdates = &fakeAnalysisUpdates{submitErr: tt.err}
@@ -189,8 +181,7 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 //nolint:dupl // the Source structure refusal contract mirrors this one with its own route and copy
 func TestAnalysisUpdateConfirmationWithoutAnUpdateSeamSubmitsNothing(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 
 	t.Run("no update seam", func(t *testing.T) {
 		response := readingTestRequest(t, h, "/reading/books/fixture-route-match/analysis-update", url.Values{"csrf_token": {csrf}}, cookies)

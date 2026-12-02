@@ -87,6 +87,24 @@ func (s *Store) bookDetailLocked(owner, id string) (domain.MyBook, error) {
 }
 
 func (s *Store) myBooksForOwner(owner string) []domain.MyBook {
+	out := s.fixtureAssembledBooksLocked(owner)
+	projection := s.fixtureReadingProjectionLocked(owner)
+	buckets := make(map[string]domain.ReadingBucket, len(projection.Books))
+	for _, book := range projection.Books {
+		buckets[book.BookID] = book.Bucket
+	}
+	current := readingCurrentBookIDs(projection)
+	s.applyFixtureBookEvidence(out, buckets, current)
+	for i := range out {
+		out[i].ReadingPosition = s.readingPositionLocked(out[i].Book.OwnerID, out[i].Book.ID)
+		out[i].DocumentLinks = s.documentLinksLocked(out[i].Book.OwnerID, out[i].Book.ID)
+	}
+	return out
+}
+
+// fixtureAssembledBooksLocked builds the owner's active Books without the
+// evidence the read model decorates them with. Callers hold s.mu.
+func (s *Store) fixtureAssembledBooksLocked(owner string) []domain.MyBook {
 	all := s.fixtureBooksFromSources(owner)
 	all = append(all, s.fixtureBooksFromMetadata(owner)...)
 	out := make([]domain.MyBook, 0, len(all))
@@ -94,15 +112,10 @@ func (s *Store) myBooksForOwner(owner string) []domain.MyBook {
 		if !s.fixtureBookActiveLocked(book.Book.OwnerID, book.Book.ID) {
 			continue
 		}
-		if s.unchosen[fixtureDispositionKey(book.Book.OwnerID, book.Book.ID)] {
+		if s.unchosen[fixtureBookKey(book.Book.OwnerID, book.Book.ID)] {
 			continue
 		}
 		out = append(out, book)
-	}
-	s.applyFixtureBookEvidence(out)
-	for i := range out {
-		out[i].ReadingPosition = s.readingPositionLocked(out[i].Book.OwnerID, out[i].Book.ID)
-		out[i].DocumentLinks = s.documentLinksLocked(out[i].Book.OwnerID, out[i].Book.ID)
 	}
 	return out
 }
@@ -141,44 +154,39 @@ func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) dom
 		source.BookTitle = source.Source.Title
 	}
 	return domain.MyBook{
-		Book:                domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageState: languageState, LanguageTag: languageTag},
-		Cover:               fixtureCover(bookID),
-		Acquired:            &source,
-		Disposition:         s.bookDispositionLocked(source.Source.OwnerID, bookID),
-		DispositionRevision: s.bookDispositionRevisionLocked(source.Source.OwnerID, bookID),
+		Book:     domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageState: languageState, LanguageTag: languageTag},
+		Cover:    fixtureCover(bookID),
+		Acquired: &source,
 	}
 }
 
 // fixtureBooksFromMetadata builds the metadata-only entries of an owner's
-// collection, applying the same disposition projection as the acquired-source
-// entries.
+// collection. The reading state projection supplies each Book's bucket.
 func (s *Store) fixtureBooksFromMetadata(owner string) []domain.MyBook {
 	out := make([]domain.MyBook, 0, len(s.myBooks))
 	for _, book := range s.myBooks {
 		if owner != "" && book.Book.OwnerID != owner {
 			continue
 		}
-		book.Disposition = s.bookDispositionLocked(book.Book.OwnerID, book.Book.ID)
-		book.DispositionRevision = s.bookDispositionRevisionLocked(book.Book.OwnerID, book.Book.ID)
 		out = append(out, book)
 	}
 	return out
 }
 
 // applyFixtureBookEvidence decorates the assembled collection with the evidence
-// the fixture models per Book: deck coverage and state, the current reading, and
-// reading completions from both the imported and current-reading histories. The
-// latest completion across both histories supplies LatestCompletionAt and
-// LatestCompletionSource.
-func (s *Store) applyFixtureBookEvidence(books []domain.MyBook) {
+// the fixture models per Book: deck coverage and state, the projection's bucket
+// and Current reading, and reading completions from both the imported and
+// current-reading histories. The latest completion across both histories
+// supplies LatestCompletionAt and LatestCompletionSource.
+func (s *Store) applyFixtureBookEvidence(books []domain.MyBook, buckets map[string]domain.ReadingBucket, current map[string]bool) {
 	for i := range books {
-		s.applyFixtureBookEvidenceLocked(&books[i])
+		s.applyFixtureBookEvidenceLocked(&books[i], buckets, current)
 	}
 }
 
 // applyFixtureBookEvidenceLocked decorates one assembled Book with the evidence
 // the fixture models. Callers hold s.mu.
-func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook) {
+func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[string]domain.ReadingBucket, current map[string]bool) {
 	s.applyEPUBAcquisitionFailure(book)
 	if book.Book.ID == BookID {
 		book.CoverageMatureTokens = 974
@@ -188,37 +196,109 @@ func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook) {
 	// The evidence is a read-model projection; Add still stores a metadata-only
 	// Book. Recorded preparation evidence takes precedence, so a seeded failure
 	// is presented rather than hidden behind a synthetic analysis.
-	if book.ReadingUnit != nil && book.Disposition == domain.BookDispositionToRead && book.Acquired == nil && book.ClassicalPreparation == nil {
+	if book.ReadingUnit != nil && buckets[book.Book.ID] == domain.ReadingBucketToRead && book.Acquired == nil && book.ClassicalPreparation == nil {
 		book.Acquired = fixtureClassicalSource(book.Book.OwnerID, book.Book.ID, *book.ReadingUnit)
 	}
-	book.IsCurrentReading = s.fixtureBookIsCurrentReading(book.Book.OwnerID, book.Book.ID)
-	book.EverCurrentReading = s.fixtureBookEverCurrentReading(book.Book.OwnerID, book.Book.ID)
+	book.ReadingBucket = buckets[book.Book.ID]
+	book.IsCurrentReading = current[book.Book.ID]
 	s.applyFixtureBookCompletions(book)
 }
 
-// fixtureBookIsCurrentReading reports whether the owner has an active reading of
-// the Book. Callers hold s.mu.
-func (s *Store) fixtureBookIsCurrentReading(owner, bookID string) bool {
-	for _, reading := range s.currentReadings {
-		if reading.OwnerID == owner && reading.BookID == bookID {
-			return true
+// fixtureReadingProjectionLocked gathers the fixture's stored reading facts and
+// projects them (ADR 0153), as the PostgreSQL loader does. Callers hold s.mu.
+func (s *Store) fixtureReadingProjectionLocked(owner string) domain.ReadingProjection {
+	books := s.fixtureAssembledBooksLocked(owner)
+	facts := domain.ReadingFacts{Books: make([]domain.BookReadingFacts, 0, len(books))}
+	index := make(map[string]int, len(books))
+	for _, book := range books {
+		language := ""
+		if book.Book.LanguageState == domain.LanguageChosen {
+			language = normalizeFixtureLanguage(book.Book.LanguageTag)
 		}
+		index[book.Book.ID] = len(facts.Books)
+		facts.Books = append(facts.Books, domain.BookReadingFacts{
+			BookID:    book.Book.ID,
+			Language:  language,
+			Classical: book.ReadingUnit != nil,
+		})
 	}
-	return false
+	s.appendFixtureReadingCompletions(index, facts.Books)
+	s.appendFixtureReadingStatusReports(index, facts.Books)
+	s.appendFixtureReadingSpans(index, facts.Books)
+	return domain.ProjectReadingState(facts)
 }
 
-// fixtureBookEverCurrentReading reports whether the Book holds the Current
-// reading role now. A reading no longer leaves a snapshot behind to prove the
-// role after it ends (ADR 0136 §4), so a finished reading is proved by its
-// history instead. Callers hold s.mu.
-func (s *Store) fixtureBookEverCurrentReading(owner, bookID string) bool {
-	return s.fixtureBookIsCurrentReading(owner, bookID)
+func (s *Store) appendFixtureReadingCompletions(index map[string]int, books []domain.BookReadingFacts) {
+	for key, completion := range s.importedHistory {
+		if i, ok := index[fixtureKeyBookID(key)]; ok {
+			books[i].Completions = append(books[i].Completions, completion)
+		}
+	}
+	for _, completion := range s.readingHistory {
+		if i, ok := index[completion.BookID]; ok {
+			books[i].Completions = append(books[i].Completions, completion)
+		}
+	}
+}
+
+func (s *Store) appendFixtureReadingStatusReports(index map[string]int, books []domain.BookReadingFacts) {
+	for _, report := range s.bookStatusReports {
+		bookID, linked := s.linkedBookLocked(report.owner, report.digest)
+		if !linked {
+			continue
+		}
+		i, ok := index[bookID]
+		if !ok {
+			continue
+		}
+		books[i].StatusReports = append(books[i].StatusReports, domain.BookStatusReport{
+			Digest: report.digest, DeviceID: report.deviceID, Status: report.status,
+			StatusDate: report.statusDate.Format(time.DateOnly), ObservedAt: report.observedAt,
+		})
+	}
+}
+
+func (s *Store) appendFixtureReadingSpans(index map[string]int, books []domain.BookReadingFacts) {
+	visits := make([][]domain.PageVisit, len(books))
+	for _, stored := range s.pageVisits {
+		bookID, linked := s.linkedBookLocked(stored.owner, stored.visit.Digest)
+		if !linked {
+			continue
+		}
+		i, ok := index[bookID]
+		if !ok {
+			continue
+		}
+		visits[i] = append(visits[i], domain.PageVisit{
+			Start: stored.visit.Start, Duration: stored.visit.Duration,
+		})
+	}
+	for i := range books {
+		books[i].Spans = domain.SummarizeReadingDays(visits[i])
+	}
+}
+
+// readingCurrentBookIDs is the projection's Current reading, keyed by Book ID.
+func readingCurrentBookIDs(projection domain.ReadingProjection) map[string]bool {
+	current := make(map[string]bool, len(projection.Current))
+	for _, candidate := range projection.Current {
+		current[candidate.BookID] = true
+	}
+	return current
+}
+
+// fixtureKeyBookID is the Book ID in a fixture key: owner, separator, Book ID.
+func fixtureKeyBookID(key string) string {
+	if _, bookID, ok := strings.CutLast(key, "\x00"); ok {
+		return bookID
+	}
+	return key
 }
 
 // applyFixtureBookCompletions counts the imported and current-reading history of
 // one Book and dates it from its latest completion. Callers hold s.mu.
 func (s *Store) applyFixtureBookCompletions(book *domain.MyBook) {
-	if imported, ok := s.importedHistory[fixtureDispositionKey(book.Book.OwnerID, book.Book.ID)]; ok {
+	if imported, ok := s.importedHistory[fixtureBookKey(book.Book.OwnerID, book.Book.ID)]; ok {
 		book.CompletionCount++
 		book.LatestCompletionAt = &imported.CompletedAt
 		book.LatestCompletionSource = domain.ReadingCompletionPreviouslyRead
@@ -237,36 +317,7 @@ func (s *Store) applyFixtureBookCompletions(book *domain.MyBook) {
 	}
 }
 
-func fixtureDispositionKey(owner, bookID string) string { return owner + "\x00" + bookID }
-
-// fixtureRevisionCheck is the expected-revision protocol disposition writes
-// use, mirroring the PostgreSQL adapter. A single-step replay of an accepted
-// request (accepted reports that the stored state already equals the request)
-// is done without writing; any other revision that is not the expected one is
-// stale. Otherwise the caller decides whether to write.
-func fixtureRevisionCheck(revision, expected int64, accepted bool, stale error) (done bool, err error) {
-	if revision == expected+1 && accepted {
-		return true, nil
-	}
-	if revision != expected {
-		return false, stale
-	}
-	return false, nil
-}
-
-func (s *Store) bookDispositionLocked(owner, bookID string) domain.BookDisposition {
-	if disposition, ok := s.dispositions[fixtureDispositionKey(owner, bookID)]; ok {
-		return disposition
-	}
-	return domain.BookDispositionInbox
-}
-
-func (s *Store) bookDispositionRevisionLocked(owner, bookID string) int64 {
-	if revision := s.dispositionRevisions[fixtureDispositionKey(owner, bookID)]; revision > 0 {
-		return revision
-	}
-	return 1
-}
+func fixtureBookKey(owner, bookID string) string { return owner + "\x00" + bookID }
 
 // ListMyBooksBrowse mirrors the production collection browser in memory for
 // the shared browser fixture store: literal case-insensitive title substring
@@ -281,7 +332,6 @@ func (s *Store) ListMyBooksBrowse(_ context.Context, owner, query, language, dis
 	query, language, disposition = normalizeFixtureBrowseInputs(query, language, disposition)
 	everything := s.myBooksForOwner(owner)
 	result := domain.MyBooksBrowseResult{AllCount: len(everything)}
-	result.ReadCount, result.DispositionCounts = fixtureWorkflowCounts(everything, language)
 	filtered, scopeTotal := filterFixtureBooks(everything, query, language, disposition, history)
 	result.ScopeTotal = scopeTotal
 	sortFixtureBrowseBooks(filtered)
@@ -302,38 +352,6 @@ func normalizeFixtureBrowseInputs(query, language, disposition string) (string, 
 	return query, language, disposition
 }
 
-// fixtureWorkflowCounts counts the visible workflow buckets in the language
-// scope: the Read projection and the persisted dispositions. A current reading
-// carries its persisted To Read disposition, so it also counts as To Read.
-func fixtureWorkflowCounts(books []domain.MyBook, language string) (readCount int, counts []domain.DispositionCount) {
-	dispositionCounts := map[domain.BookDisposition]int{}
-	for _, book := range books {
-		if !fixtureBookInLanguage(book, language) {
-			continue
-		}
-		bucket := book.WorkflowBucket()
-		if bucket == domain.MyBookBucketNone {
-			continue
-		}
-		if bucket == domain.MyBookBucketRead {
-			readCount++
-		}
-		if disposition, ok := bucket.PersistedDisposition(); ok {
-			dispositionCounts[disposition]++
-		}
-		if bucket == domain.MyBookBucketCurrentReading {
-			dispositionCounts[domain.BookDispositionToRead]++
-		}
-	}
-	for disposition, count := range dispositionCounts {
-		counts = append(counts, domain.DispositionCount{Disposition: disposition, Count: count})
-	}
-	sort.Slice(counts, func(i, j int) bool {
-		return counts[i].Disposition < counts[j].Disposition
-	})
-	return readCount, counts
-}
-
 // filterFixtureBooks applies the search, language, and workflow filters to the
 // visible Books and returns the selected scope size alongside the matches.
 func filterFixtureBooks(books []domain.MyBook, query, language, disposition string, history bool) ([]domain.MyBook, int) {
@@ -350,7 +368,7 @@ func filterFixtureBooks(books []domain.MyBook, query, language, disposition stri
 		if !inLanguage {
 			continue
 		}
-		if !book.WorkflowBucket().MatchesBrowseFilter(domain.BookDisposition(disposition), history) {
+		if !book.WorkflowBucket().MatchesBrowseFilter(disposition, history) {
 			continue
 		}
 		filtered = append(filtered, book)
@@ -491,73 +509,7 @@ func (s *Store) CreateBook(_ context.Context, book domain.Book) (domain.Book, er
 	defer s.mu.Unlock()
 	book.ID = fmt.Sprintf("fixture-metadata-%d", len(s.myBooks)+1)
 	s.myBooks = append(s.myBooks, domain.MyBook{Book: book})
-	s.dispositions[fixtureDispositionKey(book.OwnerID, book.ID)] = domain.BookDispositionToRead
 	return book, nil
-}
-
-func (s *Store) GetBookDisposition(_ context.Context, owner, bookID string) (domain.BookDisposition, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.fixtureBookExists(owner, bookID) {
-		return "", errNotFound
-	}
-	return s.bookDispositionLocked(owner, bookID), nil
-}
-
-func (s *Store) SetBookDisposition(_ context.Context, owner, bookID string, disposition domain.BookDisposition) error {
-	if err := disposition.Validate(); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.fixtureBookExists(owner, bookID) {
-		return errNotFound
-	}
-	if err := s.refuseUnchosenDispositionLocked(owner, bookID, disposition); err != nil {
-		return err
-	}
-	key := fixtureDispositionKey(owner, bookID)
-	if s.bookDispositionLocked(owner, bookID) != disposition {
-		s.dispositionRevisions[key] = s.bookDispositionRevisionLocked(owner, bookID) + 1
-	}
-	s.dispositions[key] = disposition
-	return nil
-}
-
-// refuseUnchosenDispositionLocked rejects the retired Inbox state for a Book
-// that is neither the current reading nor has reading history. Callers hold
-// s.mu.
-func (s *Store) refuseUnchosenDispositionLocked(owner, bookID string, disposition domain.BookDisposition) error {
-	if disposition != domain.BookDispositionInbox {
-		return nil
-	}
-	if s.fixtureBookHasHistoryLocked(owner, bookID) || s.fixtureBookIsCurrentReading(owner, bookID) {
-		return nil
-	}
-	return domain.ErrBookNotChosen
-}
-
-func (s *Store) TransitionBookDisposition(_ context.Context, owner, bookID string, expectedRevision int64, disposition domain.BookDisposition) (bool, error) {
-	if err := disposition.Validate(); err != nil {
-		return false, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.fixtureBookExists(owner, bookID) {
-		return false, errNotFound
-	}
-	key := fixtureDispositionKey(owner, bookID)
-	revision := s.bookDispositionRevisionLocked(owner, bookID)
-	current := s.bookDispositionLocked(owner, bookID)
-	if done, err := fixtureRevisionCheck(revision, expectedRevision, current == disposition, domain.ErrStaleBookDisposition); done || err != nil {
-		return false, err
-	}
-	if err := s.refuseUnchosenDispositionLocked(owner, bookID, disposition); err != nil {
-		return false, err
-	}
-	s.dispositions[key] = disposition
-	s.dispositionRevisions[key] = revision + 1
-	return true, nil
 }
 
 func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) error {
@@ -567,10 +519,7 @@ func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) e
 	if bookID == "" {
 		return domain.ErrNotFound
 	}
-	if s.fixtureBookIsCurrentReading(owner, bookID) {
-		return domain.ErrBookIsCurrentReading
-	}
-	s.removedBooks[fixtureDispositionKey(owner, bookID)] = struct{}{}
+	s.removedBooks[fixtureBookKey(owner, bookID)] = struct{}{}
 	// Leaving Reading ends the Book's Boosts, as it does in PostgreSQL.
 	s.endBookBoostsLocked(owner, bookID, time.Now().UTC())
 	return nil
@@ -579,7 +528,7 @@ func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) e
 // fixtureBookActiveLocked reports whether the Book still has active My Books
 // membership. Callers hold s.mu.
 func (s *Store) fixtureBookActiveLocked(owner, bookID string) bool {
-	_, removed := s.removedBooks[fixtureDispositionKey(owner, bookID)]
+	_, removed := s.removedBooks[fixtureBookKey(owner, bookID)]
 	return !removed
 }
 
@@ -618,7 +567,7 @@ func (s *Store) ResolveOrCreateBookForAcquisition(_ context.Context, owner, sour
 	for _, alias := range s.aliases {
 		if alias.OwnerID == owner && alias.ConnectionID == "" && alias.Namespace == domain.NamespaceSourceIdentifier && alias.Value == sourceIdentifier {
 			if !s.fixtureBookActiveLocked(owner, alias.BookID) {
-				s.restoreFixtureBookMembershipLocked(owner, alias.BookID, domain.BookDispositionToRead)
+				s.restoreFixtureBookMembershipLocked(owner, alias.BookID)
 			}
 			return alias.BookID, nil
 		}
@@ -632,7 +581,6 @@ func (s *Store) ResolveOrCreateBookForAcquisition(_ context.Context, owner, sour
 		LanguageTag:        language,
 	}
 	s.myBooks = append(s.myBooks, domain.MyBook{Book: book})
-	s.dispositions[fixtureDispositionKey(owner, book.ID)] = domain.BookDispositionToRead
 	return book.ID, nil
 }
 
