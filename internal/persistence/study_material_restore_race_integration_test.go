@@ -14,9 +14,9 @@ import (
 )
 
 // TestRestoringStudyMaterialWinsOverAReplacementReservedMeanwhile holds that a
-// restore still succeeds when preparation reserves a replacement for the word
+// restore still succeeds when preparation reserves a replacement for the Idiom
 // between the restore's two statements (#3143): the restore supersedes that
-// replacement too, and its material is the word's only current one.
+// replacement too, and its material is the Idiom's only current one.
 func TestRestoringStudyMaterialWinsOverAReplacementReservedMeanwhile(t *testing.T) {
 	t.Parallel()
 	ctx, store, owner := newBrokenIdiomStore(t)

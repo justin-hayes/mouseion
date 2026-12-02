@@ -73,8 +73,12 @@ func (s *studyHarness) within(what string, request func() int, want int) {
 	code := request()
 	elapsed := time.Since(started)
 	s.t.Logf("%s took %s", what, elapsed)
-	assert.Equal(s.t, want, code, what)
-	assert.Less(s.t, elapsed, studyScaleBudget(), "%s took %s on the scale library", what, elapsed)
+	s.t.Run(what+" answers", func(t *testing.T) {
+		require.Equal(t, want, code)
+	})
+	s.t.Run(what+" stays within the deadline", func(t *testing.T) {
+		require.Less(t, elapsed, studyScaleBudget(), "%s took %s on the scale library", what, elapsed)
+	})
 }
 
 func (s *studyHarness) timedPage(what string) {

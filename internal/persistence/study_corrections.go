@@ -239,22 +239,22 @@ func (s *PostgresStore) RestoreStudyMaterial(ctx context.Context, owner string, 
 	})
 }
 
-// makeStudyMaterialCurrent makes the word's material keep its current one
-// again, superseding any other current material of the word.
+// makeStudyMaterialCurrent makes the Study item's material materialID its
+// current material again, superseding any other current material of the item.
 //
 // Preparation may reserve a replacement between the two statements: the
 // reservation is not visible to the first, and the second then collides with
 // it on study_material_current_word_idx. The caller's transaction fails, and
 // retryCurrentStudyMaterialConflict runs it again, when the replacement is
 // visible and superseded (#3143).
-func makeStudyMaterialCurrent(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyItem, keep string) error {
+func makeStudyMaterialCurrent(ctx context.Context, q *sqlcgen.Queries, owner string, item domain.StudyItem, materialID string) error {
 	if _, err := q.SupersedeOtherCurrentStudyMaterialOfWord(ctx, sqlcgen.SupersedeOtherCurrentStudyMaterialOfWordParams{
-		Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: word.UPOS,
-		LexicalDiscriminator: word.LexicalDiscriminator, Keep: keep,
+		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+		LexicalDiscriminator: item.LexicalDiscriminator, Keep: materialID,
 	}); err != nil {
 		return fmt.Errorf("supersede replacement material: %w", err)
 	}
-	if _, err := q.UnsupersedeStudyMaterial(ctx, sqlcgen.UnsupersedeStudyMaterialParams{Owner: owner, ID: keep}); err != nil {
+	if _, err := q.UnsupersedeStudyMaterial(ctx, sqlcgen.UnsupersedeStudyMaterialParams{Owner: owner, ID: materialID}); err != nil {
 		return fmt.Errorf("restore study material: %w", err)
 	}
 	return nil
@@ -279,7 +279,7 @@ func retryCurrentStudyMaterialConflict(run func() error) error {
 }
 
 // isCurrentStudyMaterialConflict reports whether err is a second current
-// material of one word.
+// material of one Study item.
 func isCurrentStudyMaterialConflict(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "study_material_current_word_idx"
