@@ -608,7 +608,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 		return nil, nil, fmt.Errorf("prepare Books in Reading: %w", err)
 	}
 	readingIntent, err := readingintent.New(readingintent.Config{
-		Books: store, CurrentReadings: store, Dispositions: store,
+		Books: store, Dispositions: store,
 		Preparation: preparation,
 	})
 	if err != nil {

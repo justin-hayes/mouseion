@@ -331,7 +331,7 @@ func classicalAddPreparationFor(outcome readingintent.Outcome) classicalAddPrepa
 	switch outcome.Kind {
 	case readingintent.OutcomeJobQueued:
 		return classicalAddPreparation{Queued: 1}
-	case readingintent.OutcomeAlreadyCurrent, readingintent.OutcomeCurrentBookRefused:
+	case readingintent.OutcomeAlreadyCurrent:
 		return classicalAddPreparation{AlreadyPrepared: 1}
 	case readingintent.OutcomeWithdrawnDefinition:
 		return classicalAddPreparation{CouldNotStart: 1, Refusal: classicalWithdrawnRefusal}

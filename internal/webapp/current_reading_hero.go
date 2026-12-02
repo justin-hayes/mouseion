@@ -14,12 +14,6 @@ type currentReadingHeroStatus struct {
 	Description string
 }
 
-// currentReadingRecoveryHint says where recovery works. The Current reading's
-// analysis is frozen, so the server refuses a retry until the reading ends
-// (ADR 0107); the hero therefore names the way out instead of offering a form
-// the server would reject.
-const currentReadingRecoveryHint = "End this reading to retry it from To Read."
-
 // currentReadingHeroStatusFor reports what the Current reading needs, the most
 // basic first: a missing Book language, then a failed or stale analysis.
 func currentReadingHeroStatusFor(item readingBookView) (currentReadingHeroStatus, bool) {
@@ -32,7 +26,7 @@ func currentReadingHeroStatusFor(item readingBookView) (currentReadingHeroStatus
 		if !view.Actionable {
 			return currentReadingHeroStatus{}, false
 		}
-		return currentReadingHeroStatus{Label: view.Label + ".", Description: view.Description + " " + currentReadingRecoveryHint}, true
+		return currentReadingHeroStatus{Label: view.Label + ".", Description: view.Description}, true
 	}
 	attention, ok := analysisAttentionFor(classification)
 	if !ok {
@@ -40,11 +34,11 @@ func currentReadingHeroStatusFor(item readingBookView) (currentReadingHeroStatus
 	}
 	switch attention {
 	case analysisAttentionFailed:
-		return currentReadingHeroStatus{Label: "Analysis failed.", Description: "The last analysis failed. " + currentReadingRecoveryHint}, true
+		return currentReadingHeroStatus{Label: "Analysis failed.", Description: "The last analysis failed."}, true
 	case analysisAttentionStale:
-		return currentReadingHeroStatus{Label: "Analysis out of date.", Description: "The content no longer matches this analysis. " + currentReadingRecoveryHint}, true
+		return currentReadingHeroStatus{Label: "Analysis out of date.", Description: "The content no longer matches this analysis."}, true
 	default: // analysisAttentionReAnalysisFailed, the last state analysisAttentionFor reports.
-		return currentReadingHeroStatus{Label: "Re-analysis failed.", Description: "The current analysis stays in effect. " + currentReadingRecoveryHint}, true
+		return currentReadingHeroStatus{Label: "Re-analysis failed.", Description: "The current analysis stays in effect."}, true
 	}
 }
 

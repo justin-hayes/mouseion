@@ -32,9 +32,6 @@ const (
 	OutcomeCouldNotStart OutcomeKind = "could_not_start"
 	// OutcomeNoUsableEPUBUnits reports a source with no units analysis can use.
 	OutcomeNoUsableEPUBUnits OutcomeKind = "no_usable_epub_units"
-	// OutcomeCurrentBookRefused reports a retry of the current Book, whose
-	// frozen evidence must stay unchanged.
-	OutcomeCurrentBookRefused OutcomeKind = "current_book_refused"
 )
 
 // Route names the submission a moved Book took.

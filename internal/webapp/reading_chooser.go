@@ -110,8 +110,6 @@ const analysisCouldNotStartMessage = "Analysis could not be started. The To Read
 // acquisition was queued now or is already running.
 func retryMessage(outcome readingintent.Outcome) (message string, isError bool) {
 	switch outcome.Kind {
-	case readingintent.OutcomeCurrentBookRefused:
-		return "The current book cannot be refreshed while you are reading it.", true
 	case readingintent.OutcomePreparationUnavailable:
 		return "Classical preparation is unavailable.", true
 	case readingintent.OutcomeAlreadyCurrent:

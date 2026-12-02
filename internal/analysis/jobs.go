@@ -41,7 +41,6 @@ const (
 
 var ErrNotFound = errors.New("analysis job: not found")
 var ErrEPUBRequired = errors.New("analysis requires an EPUB source")
-var ErrCurrentBook = errors.New("current reading cannot be refreshed")
 var ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
 
 type JobArgs struct {
@@ -238,10 +237,9 @@ func (s *Service) SubmitAnalysis(ctx context.Context, owner, sourceID string) (r
 }
 
 // SubmitToReadBookAnalysis submits an analysis attempt only while the Book is
-// in Reading and is not the current Book. Preparation follows membership, not
-// the To Read disposition (ADR 0153). The Book row lock is shared with
-// current-reading transitions, so the check and job insertion linearize with
-// a concurrent start.
+// in Reading. Preparation follows membership, not the To Read disposition (ADR
+// 0153). The Book row lock is shared with current-reading transitions, so the
+// check and job insertion linearize with a concurrent start.
 func (s *Service) SubmitToReadBookAnalysis(ctx context.Context, owner, bookID, sourceID string) (result Handle, err error) {
 	if strings.TrimSpace(bookID) == "" {
 		return Handle{}, errors.New("analysis Book is required")
@@ -285,9 +283,9 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 }
 
 // admitToReadBookAnalysis locks the optional Book and rejects the submission
-// when the Book is the current Book or is no longer in Reading. The Book row
-// lock is shared with current-reading transitions, so the checks and job
-// insertion linearize with a concurrent start.
+// when the Book is no longer in Reading. The Book row lock is shared with
+// current-reading transitions, so the check and job insertion linearize with a
+// concurrent start.
 func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
 	if bookID == "" {
 		return nil
@@ -300,10 +298,9 @@ func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID strin
 	if err != nil {
 		return fmt.Errorf("lock Book in Reading for analysis: %w", err)
 	}
-	var inReading, current bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM book_membership m WHERE m.owner_id=b.owner_id AND m.book_id=b.id AND m.state='active'),
-		EXISTS(SELECT 1 FROM primary_goals g WHERE g.owner_id=b.owner_id AND g.book_id=b.id)
-		FROM books b WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&inReading, &current)
+	var inReading bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM book_membership m WHERE m.owner_id=b.owner_id AND m.book_id=b.id AND m.state='active')
+		FROM books b WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&inReading)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -312,9 +309,6 @@ func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID strin
 	}
 	if !inReading {
 		return ErrNotFound
-	}
-	if current {
-		return ErrCurrentBook
 	}
 	return nil
 }

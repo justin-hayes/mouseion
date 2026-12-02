@@ -13,8 +13,12 @@ describe("backfilling the Book statuses already on the device", function()
     local stubs, plugin, clock
     local SIDECARS = "contract/book_statuses/sidecars/"
     local FAUST, WOYZECK = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+    local EGMONT = "00112233445566778899aabbccddeeff"
+    --- Noon, so the local calendar date is the same in every time zone.
+    local OPENED = os.time({ year = 2026, month = 9, day = 16, hour = 12 })
 
-    --- KOReader remembers these books; sidecars maps a book to its settings file.
+    --- KOReader remembers these books, each last opened at OPENED unless its
+    --- extra entry says otherwise; sidecars maps a book to its settings file.
     local function remember(files, sidecars)
         package.loaded["readhistory"] = { hist = files }
         package.loaded["docsettings"] = { findSidecarFile = function(_, path)
@@ -25,15 +29,21 @@ describe("backfilling the Book statuses already on the device", function()
 
     local function history(extra)
         local files = {
-            { file = "/books/faust.epub" }, { file = "/books/woyzeck.epub" }, { file = "/books/notes.pdf" },
+            { file = "/books/faust.epub", time = OPENED },
+            { file = "/books/woyzeck.epub", time = OPENED },
+            { file = "/books/notes.pdf", time = OPENED },
         }
         local sidecars = {
             ["/books/faust.epub"] = "faust.lua",
             ["/books/woyzeck.epub"] = "woyzeck.lua",
             ["/books/notes.pdf"] = "faust.lua",
         }
-        for path, name in pairs(extra or {}) do
-            table.insert(files, { file = path })
+        for path, entry in pairs(extra or {}) do
+            local name, time = entry, OPENED
+            if type(entry) == "table" then
+                name, time = entry.name, entry.time
+            end
+            table.insert(files, { file = path, time = time })
             sidecars[path] = name
         end
         remember(files, sidecars)
@@ -77,7 +87,7 @@ describe("backfilling the Book statuses already on the device", function()
     end
 
     local function connect()
-        stubs.response = { code = 200, body = '{"expected_version":"0.5.0"}' }
+        stubs.response = { code = 200, body = '{"expected_version":"0.6.0"}' }
         plugin:testConnection()
         drainBackfill()
     end
@@ -128,7 +138,7 @@ describe("backfilling the Book statuses already on the device", function()
         end)
 
         it("runs from the once-a-day update check too", function()
-            stubs.response = { code = 200, body = '{"expected_version":"0.5.0"}' }
+            stubs.response = { code = 200, body = '{"expected_version":"0.6.0"}' }
 
             plugin:checkForUpdate()
             drainBackfill()
@@ -138,7 +148,7 @@ describe("backfilling the Book statuses already on the device", function()
 
         it("parses one book per scheduled tick and records the flag only after the last", function()
             plugin.settings:saveNumber(plugin:highlightsBackfillKey(), 1)
-            stubs.response = { code = 200, body = '{"expected_version":"0.5.0"}' }
+            stubs.response = { code = 200, body = '{"expected_version":"0.6.0"}' }
             plugin:testConnection()
 
             assert.equals(0, #queued(), "nothing is parsed on the connection itself")
@@ -164,7 +174,7 @@ describe("backfilling the Book statuses already on the device", function()
 
         it("is not run twice at once", function()
             plugin.settings:saveNumber(plugin:highlightsBackfillKey(), 1)
-            stubs.response = { code = 200, body = '{"expected_version":"0.5.0"}' }
+            stubs.response = { code = 200, body = '{"expected_version":"0.6.0"}' }
             plugin:testConnection()
             plugin:checkForUpdate()
             plugin:backfillBookStatuses()
@@ -188,6 +198,27 @@ describe("backfilling the Book statuses already on the device", function()
                 end
             end
             assert.equals(1, faust)
+            assert.equals(0, #stubs.warnings)
+        end)
+
+        it("queues a Book with no status as Reading dated by its last open", function()
+            history({ ["/books/egmont.epub"] = "egmont.lua" })
+
+            connect()
+
+            local events = byDigest()
+            assert.same("reading", events[EGMONT].status)
+            assert.same("2026-09-16", events[EGMONT].status_date)
+            assert.is_true(events[EGMONT].backfill)
+            assert.equals(clock, events[EGMONT].observed_at)
+        end)
+
+        it("skips a Book with no status that the history does not date", function()
+            history({ ["/books/egmont.epub"] = { name = "egmont.lua" } })
+
+            connect()
+
+            assert.equals(2, #queued(), "only the two Books the history dates")
             assert.equals(0, #stubs.warnings)
         end)
 
@@ -272,7 +303,7 @@ describe("backfilling the Book statuses already on the device", function()
 
         it("does not send again what a restart already cached", function()
             plugin.settings:saveNumber(plugin:highlightsBackfillKey(), 1)
-            stubs.response = { code = 200, body = '{"expected_version":"0.5.0"}' }
+            stubs.response = { code = 200, body = '{"expected_version":"0.6.0"}' }
             plugin:testConnection()
             -- Run one of the two ticks, as if the plugin stopped mid-sweep.
             for i, entry in ipairs(stubs.scheduled) do
