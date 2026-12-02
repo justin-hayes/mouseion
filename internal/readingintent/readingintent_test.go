@@ -421,7 +421,7 @@ func TestRetryRefusesCurrentBook(t *testing.T) {
 		book domain.MyBook
 	}{
 		{name: "To Read", book: toReadClassicalBook()},
-		{name: "not To Read", book: classicalBook()},
+		{name: "Read", book: classicalBook()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -461,25 +461,27 @@ func TestRetryPreparesABookWithAPendingLibraryFileWhateverItsDisposition(t *test
 			outcome := retry(t, h)
 
 			assert.NotEqual(t, OutcomeCurrentBookRefused, outcome.Kind)
-			assert.NotEqual(t, OutcomeNotToRead, outcome.Kind)
 			assert.Equal(t, 1, h.preparation.calls, "Retry resubmits from the kept file")
 			assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
 		})
 	}
 }
 
-func TestRetryRefusesBookNotToRead(t *testing.T) {
+func TestRetryPreparesAReadBookInReading(t *testing.T) {
 	t.Parallel()
 	book := classicalBook()
 	book.Book.LanguageTag = "grc"
+	book.CompletionCount = 1
 	h := newHarness(t, book)
+	h.preparation.submissions = []Submission{{Kind: SubmissionQueued, Route: RouteClassical, JobNumber: 9}}
 
 	outcome := retry(t, h)
 
-	assert.Equal(t, OutcomeNotToRead, outcome.Kind)
+	assert.Equal(t, OutcomeJobQueued, outcome.Kind, "preparation follows membership, not the To Read disposition")
+	assert.Equal(t, int64(9), outcome.JobNumber)
 	assert.Equal(t, "grc", h.current.language, "the current reading is read for the Book's language")
 	assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
-	assert.Zero(t, h.preparation.calls)
+	assert.Equal(t, 1, h.preparation.calls)
 }
 
 func TestRetryClassifiesSubmissions(t *testing.T) {

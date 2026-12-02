@@ -44,6 +44,21 @@ func (s *PostgresStore) ListMyBooks(ctx context.Context, owner string) ([]domain
 	return books, nil
 }
 
+// ListBooksInReading returns the owner and identity of every Book with active
+// membership, across owners, for the startup preparation catch-up. It reads no
+// detail; the catch-up loads each Book to classify its analysis.
+func (s *PostgresStore) ListBooksInReading(ctx context.Context) ([]domain.Book, error) {
+	rows, err := s.queries().ListBooksInReading(ctx)
+	if err != nil {
+		return nil, err
+	}
+	books := make([]domain.Book, 0, len(rows))
+	for _, row := range rows {
+		books = append(books, domain.Book{ID: row.BookID, OwnerID: row.BookOwnerID})
+	}
+	return books, nil
+}
+
 // ListStudyLanguages derives the learner's study languages from active Books
 // with a chosen canonical language. Reference names are optional so newly
 // discovered tags remain importable.

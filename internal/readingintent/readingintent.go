@@ -106,11 +106,11 @@ func (m *Module) Move(ctx context.Context, owner, bookID string, expectedRevisio
 	return m.route(ctx, owner, book), nil
 }
 
-// Retry re-runs the submission route for a Book that is already To Read, and
-// for any Book with a pushed Library file waiting to be imported. Otherwise it
-// refuses the current Book, whose evidence is frozen, and any Book that is not
-// To Read, because analysis only follows reading intent. It never transitions
-// the disposition.
+// Retry re-runs the submission route for any Book in Reading. A Book with a
+// pushed Library file waiting to be imported is prepared from the kept file
+// whatever the Book's disposition. Otherwise it refuses the current Book, whose
+// evidence is frozen, and a Book outside Reading, which GetBookDetail reports
+// as not found. It never transitions the disposition.
 func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, error) {
 	book, err := m.books.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -131,10 +131,10 @@ func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, erro
 	if current.IsActive() && current.BookID == book.Book.ID {
 		return Outcome{Kind: OutcomeCurrentBookRefused, Book: book}, nil
 	}
-	if book.Disposition != domain.BookDispositionToRead {
-		return Outcome{Kind: OutcomeNotToRead, Book: book}, nil
-	}
 
+	// GetBookDetail only loads a Book with active Reading membership, so a
+	// loaded Book is eligible whatever its bucket. Preparation follows
+	// membership, not the To Read disposition (ADR 0153).
 	outcome := m.route(ctx, owner, book)
 	if outcome.Kind == OutcomeCouldNotStart && errors.Is(outcome.Err, analysis.ErrCurrentBook) {
 		// The submission lost a race with Start. The current Book's evidence

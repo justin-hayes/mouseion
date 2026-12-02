@@ -601,6 +601,12 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize reading intent preparation: %w", err)
 	}
+	// The switchover catch-up prepares every Book in Reading whose analysis is
+	// not in effect. Submissions are ensure-once, so a restart queues nothing
+	// that is already queued.
+	if err := readingintent.NewCatchUp(store, preparation).Run(ctx); err != nil {
+		return nil, nil, fmt.Errorf("prepare Books in Reading: %w", err)
+	}
 	readingIntent, err := readingintent.New(readingintent.Config{
 		Books: store, CurrentReadings: store, Dispositions: store,
 		Preparation: preparation,

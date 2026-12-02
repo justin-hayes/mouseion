@@ -18,10 +18,13 @@ language) and shows the others in neutral title order.
    connections and catalog sync are retired, ADR 0147). A fresh learner's Reading
    stays empty until they push or choose an entry.
 2. A push from Calibre, or Add on the Classical catalog, creates or restores the
-   Book as **To Read** and starts the same preparation as moving a Book to To
-   Read. A Book that was added from a retired catalog entry and never pushed has
-   no file to prepare from: preparing it makes no network request and asks the
-   learner to push it from Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
+   Book as **To Read** and prepares it. Preparation follows Reading membership,
+   not the bucket: adding or restoring a Book prepares it, the Catalog's **I've
+   read this** prepares the Book it records as Read, and the switchover tries
+   every Book in Reading without a current analysis once. A Book that was added
+   from a retired catalog entry and never pushed has no file to prepare from:
+   preparing it makes no network request and asks the learner to push it from
+   Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
    at the top with its coverage (Mature coverage and in-study coverage), then

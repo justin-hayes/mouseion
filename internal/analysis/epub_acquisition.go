@@ -196,10 +196,10 @@ func (w *EPUBAcquisitionWorker) validate() error {
 }
 
 // skip re-checks the learner's intent at work time. A Book removed from My
-// Books, no longer To Read, or already current is not downloaded and records no
-// failure. A Book with a pushed Library file waiting is prepared whatever its
-// disposition, the Current reading and a Read Book included: the learner
-// already reads it, and the new file is what they now read.
+// Books or already current records no failure. Preparation follows membership,
+// not the To Read disposition (ADR 0153), so a Read Book is prepared too. A
+// Book with a pushed Library file waiting is prepared whatever its
+// disposition, the Current reading included.
 func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) (bool, error) {
 	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -211,10 +211,6 @@ func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) 
 	}
 	if book.HasPendingLibraryFile {
 		return false, nil
-	}
-	if book.Disposition != domain.BookDispositionToRead {
-		logEPUBAcquisitionSkip(owner, bookID, "not-to-read")
-		return true, nil
 	}
 	if book.Book.LanguageTag == "" {
 		return false, nil

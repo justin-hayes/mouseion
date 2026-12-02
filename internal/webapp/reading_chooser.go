@@ -88,7 +88,7 @@ func (h *Handler) reanalyzeToReadBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch outcome.Kind {
-	case readingintent.OutcomeNotFound, readingintent.OutcomeNotToRead:
+	case readingintent.OutcomeNotFound:
 		http.NotFound(w, r)
 		return
 	default:

@@ -35,8 +35,6 @@ const (
 	// OutcomeCurrentBookRefused reports a retry of the current Book, whose
 	// frozen evidence must stay unchanged.
 	OutcomeCurrentBookRefused OutcomeKind = "current_book_refused"
-	// OutcomeNotToRead reports a retry of a Book that is not To Read.
-	OutcomeNotToRead OutcomeKind = "not_to_read"
 )
 
 // Route names the submission a moved Book took.

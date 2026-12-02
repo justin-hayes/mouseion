@@ -577,6 +577,40 @@ func (q *Queries) ListActiveBooks(ctx context.Context, owner string) ([]ListActi
 	return items, nil
 }
 
+const listBooksInReading = `-- name: ListBooksInReading :many
+SELECT e.book_owner_id, e.book_id
+FROM my_books_evidence e
+ORDER BY e.book_owner_id, e.book_id
+`
+
+type ListBooksInReadingRow struct {
+	BookOwnerID string
+	BookID      string
+}
+
+// Every Book with active My Books membership, owner and Book only, in stable
+// owner then Book order. The startup preparation catch-up reads each Book's
+// detail and queues preparation for the ones whose analysis is not current.
+func (q *Queries) ListBooksInReading(ctx context.Context) ([]ListBooksInReadingRow, error) {
+	rows, err := q.db.Query(ctx, listBooksInReading)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBooksInReadingRow{}
+	for rows.Next() {
+		var i ListBooksInReadingRow
+		if err := rows.Scan(&i.BookOwnerID, &i.BookID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLanguageLessReadBooks = `-- name: ListLanguageLessReadBooks :many
 SELECT b.id, b.owner_id, b.title, b.author, b.metadata_provenance,
        b.language_state, COALESCE(b.language_tag, '')::text AS language_tag,

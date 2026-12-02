@@ -243,7 +243,7 @@ type ClassicalStore interface {
 	AddClassicalReadingUnits(owner string, readingUnitKeys []string) (classical.AddReport, error)
 	// MarkClassicalReadingUnitPreviouslyRead records one current Reading unit as
 	// read outside Mouseion. It creates or restores the Book as Read with a
-	// Previously read record and starts no preparation.
+	// Previously read record, leaving it in Reading for the preparation route.
 	MarkClassicalReadingUnitPreviouslyRead(owner, readingUnitKey string) (domain.CatalogueReadResult, error)
 	ListOwnedClassicalReadingUnits(owner string) ([]classical.OwnedReadingUnit, error)
 	// ListStudyLanguages includes the languages of Books with active My Books
