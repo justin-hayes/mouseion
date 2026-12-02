@@ -49,7 +49,6 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 		{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN", OccurrenceCount: 2},
 		{Language: "de", CanonicalLemma: "Baum", UPOS: "NOUN", OccurrenceCount: 1},
 	})
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 	published := migrationMyBook(t, ctx, store, alice.ID, book.ID)
 	require.Equal(t, domain.BookAnalyzed, published.EvidenceState())
 

@@ -22,10 +22,10 @@ func stubbedMyBooksBrowse(books []domain.MyBook, language, disposition string) d
 		if language != "" && book.Book.LanguageTag != language {
 			continue
 		}
-		if book.Disposition == domain.BookDispositionToRead {
+		if book.WorkflowBucket() == domain.MyBookBucketToRead {
 			toRead++
 		}
-		if disposition == "" || string(book.Disposition) == disposition {
+		if disposition == "" || string(book.WorkflowBucket()) == disposition {
 			items = append(items, book)
 		}
 	}
@@ -151,8 +151,8 @@ func (b chooserEvidenceBooks) ListMyBooksWithEvidence(context.Context, string) (
 // and whose corpus is known, so the chooser reads coverage for it.
 func chooserReadyCandidate() domain.MyBook {
 	return domain.MyBook{
-		Book:        domain.Book{ID: "book-1", OwnerID: fixtures.OwnerID, Title: "book-1", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
-		Disposition: domain.BookDispositionToRead,
+		Book:          domain.Book{ID: "book-1", OwnerID: fixtures.OwnerID, Title: "book-1", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		ReadingBucket: domain.ReadingBucketToRead,
 		Acquired: &domain.SourceMaterialSummary{
 			Source:        domain.SourceMaterial{MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},
 			AnalysisRunID: "run", CorpusID: "corpus-book-1", Signals: testAnalyzed,

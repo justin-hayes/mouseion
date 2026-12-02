@@ -25,7 +25,7 @@ func (s *Store) RecordEPUBAcquisitionFailure(_ context.Context, record domain.EP
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.epubAcquisitionFailures[fixtureDispositionKey(record.OwnerID, record.BookID)] = record
+	s.epubAcquisitionFailures[fixtureBookKey(record.OwnerID, record.BookID)] = record
 	return nil
 }
 
@@ -34,14 +34,14 @@ func (s *Store) RecordEPUBAcquisitionFailure(_ context.Context, record domain.EP
 func (s *Store) ClearEPUBAcquisitionFailure(_ context.Context, owner, bookID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.epubAcquisitionFailures, fixtureDispositionKey(owner, bookID))
+	delete(s.epubAcquisitionFailures, fixtureBookKey(owner, bookID))
 	return nil
 }
 
 // applyEPUBAcquisitionFailure attaches one Book's latest failed acquisition.
 // Callers hold s.mu.
 func (s *Store) applyEPUBAcquisitionFailure(book *domain.MyBook) {
-	failure, ok := s.epubAcquisitionFailures[fixtureDispositionKey(book.Book.OwnerID, book.Book.ID)]
+	failure, ok := s.epubAcquisitionFailures[fixtureBookKey(book.Book.OwnerID, book.Book.ID)]
 	if !ok {
 		book.EPUBAcquisition = nil
 		return

@@ -133,7 +133,7 @@ func TestSpeakerLabelsAreStructuralNonVocabularyAcrossCountConsumers(t *testing.
 		sentences[index].UnitID = unit.ID
 		sentences[index].Ordinal = int64(index)
 	}
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Speaker counts", "speaker-v2", true, []domain.ExtractedUnit{unit})
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Speaker counts", "speaker-v2", []domain.ExtractedUnit{unit})
 
 	// The writer still emits v1; this test installs the v2 snapshot and role
 	// spans a future writer will create, then points the source at it.
@@ -236,7 +236,7 @@ func TestV1CountsStayPinnedAcrossSpeakerAwareRebuild(t *testing.T) {
 		sentences[index].UnitID = unit.ID
 		sentences[index].Ordinal = int64(index)
 	}
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "V1 pinned", "speaker-v1-pinned", true,
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "V1 pinned", "speaker-v1-pinned",
 		[]domain.ExtractedUnit{unit})
 	insertConcordanceAnalysis(t, ctx, store, source, true, sentences)
 	var runID, corpusID string

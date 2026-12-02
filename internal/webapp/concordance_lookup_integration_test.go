@@ -135,7 +135,6 @@ func TestConcordanceFindsEvidencedLemmasOrLiteralWordFormsOverHTTP(t *testing.T)
 	require.NoError(t, err)
 	// History, disposition, and a retired visibility row never narrow
 	// Concordance.
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, beta.ID, domain.BookDispositionToRead))
 	_, err = store.Pool().Exec(ctx, `INSERT INTO book_visibility(owner_id,book_id,hidden) VALUES($1,$2,true)`, alice.ID, beta.ID)
 	require.NoError(t, err)
 	// Gamma's second "gingen" is excluded; its "Gang" is corrected to gehen.

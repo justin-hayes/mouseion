@@ -10,9 +10,9 @@ import (
 
 func needsActionBook(signals domain.AnalysisSignals) domain.MyBook {
 	return domain.MyBook{
-		Book:        domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"},
-		Disposition: domain.BookDispositionToRead,
-		Acquired:    &domain.SourceMaterialSummary{Signals: signals},
+		Book:          domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		ReadingBucket: domain.ReadingBucketToRead,
+		Acquired:      &domain.SourceMaterialSummary{Signals: signals},
 	}
 }
 

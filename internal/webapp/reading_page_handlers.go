@@ -103,20 +103,18 @@ type readingPageView struct {
 	CurrentReading *readingBookView
 }
 
-func (h *Handler) annotateMyBooksWithDisposition(_ context.Context, _ string, books []domain.MyBook) error {
+func (h *Handler) annotateMyBooksToRead(_ context.Context, _ string, books []domain.MyBook) error {
 	for i := range books {
-		books[i].IsToRead = books[i].WorkflowBucket() == domain.MyBookBucketToRead
 		if books[i].Acquired != nil {
-			books[i].Acquired.IsToRead = books[i].IsToRead
+			books[i].Acquired.IsToRead = books[i].WorkflowBucket() == domain.MyBookBucketToRead
 		}
 	}
 	return nil
 }
 
 func (h *Handler) annotateBookToReadLanguage(_ context.Context, _, _ string, book *domain.MyBook) {
-	book.IsToRead = book.WorkflowBucket() == domain.MyBookBucketToRead
 	if book.Acquired != nil {
-		book.Acquired.IsToRead = book.IsToRead
+		book.Acquired.IsToRead = book.WorkflowBucket() == domain.MyBookBucketToRead
 	}
 }
 

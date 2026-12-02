@@ -49,7 +49,6 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 	seed := func(owner, key string) domain.Book {
 		t.Helper()
 		book, source, _ := seedAnalyzedBookIn(t, ctx, store, "de", owner, key, "Link "+key, []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})
-		require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 		require.NoError(t, store.FillContentRevisionDocumentDigest(ctx, owner, source.ContentRevisionID, kosyncDocument, domain.DocumentDigestOriginCatalogFile))
 		return book
 	}

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +21,6 @@ func zumLookups(t *testing.T, s *lookupsSetup, fixture analyzedBook) *resolution
 	))
 	require.Equal(t, 200, status, body)
 	setup.link(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, fixture.book.ID, domain.BookDispositionToRead))
 	setup.resolve(t)
 	return setup
 }

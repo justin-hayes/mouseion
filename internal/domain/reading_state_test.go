@@ -139,7 +139,7 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 			"an opening after a retired Finish completion is Started",
 			withBook(func(b *BookReadingFacts) {
 				b.Completions = []ReadingCompletion{
-					completion(ReadingCompletionCurrentReading, observed("2026-01-01", 12)),
+					completion(ReadingCompletionSource("primary_goal"), observed("2026-01-01", 12)),
 				}
 				b.StatusReports = []BookStatusReport{
 					report("device-b", "digest-1", BookStatusReading, "2026-01-02", observed("2026-01-02", 12)),

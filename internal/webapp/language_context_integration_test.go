@@ -32,7 +32,6 @@ func languageContextHandler(t *testing.T) (*Handler, []*http.Cookie, string, *pe
 
 	owner := createAccount(t, ctx, store, "language-context", "learner-password")
 	book, _, _ := seedMigrationAnalyzedBook(t, ctx, store, owner.ID, "language-context", "Language context", []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	seedWebappToReadBook(t, ctx, store, owner.ID, "Un libro", "Autrice", "it")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
 

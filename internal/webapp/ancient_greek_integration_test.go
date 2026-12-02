@@ -38,7 +38,6 @@ func TestAncientGreekRegistrationAppearsInMyBooks(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT display_name FROM supported_languages WHERE language = 'grc'`).Scan(&displayName))
 	assert.Equal(t, ancientgreek.DisplayName, displayName)
 
-	require.NoError(t, store.SetBookDisposition(ctx, learner.ID, report.BookID, domain.BookDispositionToRead))
 	book, err := store.GetBook(ctx, learner.ID, report.BookID)
 	require.NoError(t, err)
 	assert.Equal(t, "Anabasis", book.Title)

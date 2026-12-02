@@ -131,9 +131,6 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, book(t, "xenophon-anabasis-1"), "xenophon-anabasis-1", 96)
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, book(t, "xenophon-hellenica"), "xenophon-hellenica", 99)
 
-	for _, unit := range []string{"homer-iliad-1", "homer-iliad-2", "homer-iliad-3", "homer-iliad-4", "homer-iliad-5", "xenophon-anabasis-1", "xenophon-hellenica"} {
-		require.NoError(t, store.SetBookDisposition(ctx, learner.ID, byUnit[unit], domain.BookDispositionToRead))
-	}
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byUnit["homer-iliad-6"]))
 
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")

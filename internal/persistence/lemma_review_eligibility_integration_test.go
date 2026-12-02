@@ -23,7 +23,7 @@ func TestLemmaReviewScopeFollowsSelectionEligibility(t *testing.T) {
 	words := []string{"Haus", "ab", "Heim", "Rot"}
 	text := "Haus ab Heim Rot"
 	end := int64(len([]rune(text)))
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Review eligibility", "eligibility", false,
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Review eligibility", "eligibility",
 		[]domain.ExtractedUnit{concordanceUnit(0, "eligibility", text, 0, uint64(end))})
 	specs := []concordanceToken{
 		{Upos: "NOUN"},

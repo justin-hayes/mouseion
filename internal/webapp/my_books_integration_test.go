@@ -50,9 +50,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 	require.Contains(t, byPosition, 2)
 
 	// Book 1 is the current reading and To Read; Book 2 is Read.
-	require.NoError(t, store.SetBookDisposition(ctx, learner.ID, byPosition[1].Book.ID, domain.BookDispositionToRead))
-	_, err := pool.Exec(ctx, `INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, learner.ID, byPosition[1].Book.ID, classical.Language)
-	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, store, learner.ID, byPosition[1].Book.ID)
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byPosition[2].Book.ID))
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
 
@@ -137,7 +135,6 @@ func addOrRegisterUnits(t *testing.T, ctx context.Context, store *persistence.Po
 		require.NoError(t, err)
 		_, err = store.Pool().Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now()) ON CONFLICT DO NOTHING`, owner, registration.BookID)
 		require.NoError(t, err)
-		require.NoError(t, store.SetBookDisposition(ctx, owner, registration.BookID, domain.BookDispositionToRead))
 		byKey[key] = registration.BookID
 	}
 	return byKey
@@ -150,9 +147,6 @@ func TestChooserRendersTheSelectedToReadBookInline(t *testing.T) {
 	books := addClassicalUnitsByKey(t, ctx, store, learner.ID, "homer-iliad-1", "homer-iliad-2")
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, books["homer-iliad-1"], "homer-iliad-1", 99)
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, books["homer-iliad-2"], "homer-iliad-2", 92)
-	for _, book := range books {
-		require.NoError(t, store.SetBookDisposition(ctx, learner.ID, book.ID, domain.BookDispositionToRead))
-	}
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 
 	chooser := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
@@ -236,12 +230,11 @@ func TestMyBooksNonClassicalRowsKeepTheirSearchFiltersAndPaging(t *testing.T) {
 	learner := createAccount(t, ctx, store, "my-books-ordinary-unchanged", "learner-password")
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	for _, title := range []string{"Zweites Buch", "Erstes Buch"} {
-		book, err := store.CreateBook(ctx, domain.Book{
+		_, err := store.CreateBook(ctx, domain.Book{
 			OwnerID: learner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
 			LanguageState: domain.LanguageChosen, LanguageTag: "de",
 		})
 		require.NoError(t, err)
-		require.NoError(t, store.SetBookDisposition(ctx, learner.ID, book.ID, domain.BookDispositionToRead))
 	}
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "de"))
 

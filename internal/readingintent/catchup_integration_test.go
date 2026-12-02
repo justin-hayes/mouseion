@@ -78,10 +78,10 @@ func TestCatchUpQueuesPreparationOnceForUnpreparedBooksInReading(t *testing.T) {
 	assert.Equal(t, 1, countCatchUpJobs(t, pool, (analysis.JobArgs{}).Kind()))
 
 	detail := mustDetail(t, ctx, store, owner.ID, classicalBook)
-	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "the classical Book is in Reading, prepared by the catch-up")
+	assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket(), "the classical Book is in Reading, prepared by the catch-up")
 	assert.NotNil(t, detail.ReadingUnit)
-	assert.Equal(t, domain.BookDispositionToRead, mustDetail(t, ctx, store, owner.ID, metadataBook.ID).Disposition)
-	assert.Equal(t, domain.BookDispositionToRead, mustDetail(t, ctx, store, owner.ID, epubBook.ID).Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, mustDetail(t, ctx, store, owner.ID, metadataBook.ID).WorkflowBucket())
+	assert.Equal(t, domain.MyBookBucketToRead, mustDetail(t, ctx, store, owner.ID, epubBook.ID).WorkflowBucket())
 }
 
 // TestEnqueueCatchUpIsDurableAndOneTime pins the switchover scheduling: the

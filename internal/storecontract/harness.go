@@ -1,5 +1,5 @@
 // Package storecontract holds the scenarios that pin Current reading lifecycle,
-// lemma review, Book visibility, disposition, previously read
+// lemma review, Book visibility, Reading buckets, previously read
 // import, and Classical catalog membership behavior. Each store adapter that
 // carries contractual transitions (ADR 0088) implements Harness and runs every
 // scenario, so the fixtures and PostgreSQL adapters are held to the same
@@ -49,13 +49,6 @@ type BookSeed struct {
 	// Occurrences are the observed tokens the Book's analysis contributes to
 	// lemma review, in sentence order. Each one becomes its own sentence.
 	Occurrences []OccurrenceSeed
-	// Inbox opts the Book out of the default disposition and seeds the retired
-	// state: an active member that is neither To Read nor has reading
-	// history. Only the seeding can build it, because both stores refuse the
-	// stored Inbox value for such a Book; it exists to prove the domain rejects
-	// it. The default is To Read, the only chosen state an unstarted Book can
-	// hold.
-	Inbox bool
 	// LanguageUnknown reports that the Book's language is not chosen, so it
 	// cannot be imported as previously read.
 	LanguageUnknown bool
@@ -182,25 +175,20 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Seeds() Seeder
 }
 
-// BookStateStore is the Book workflow disposition, My Books membership, and
-// previously read import surface under test.
+// BookStateStore is the Book bucket, My Books membership, and previously read
+// import surface under test.
 type BookStateStore interface {
-	// GetBookDetail returns the Book with its disposition.
+	// GetBookDetail returns the Book with its projection bucket.
 	GetBookDetail(owner, bookID string) (domain.MyBook, error)
-	// SetBookDisposition stores the Book's workflow disposition. The stored
-	// Inbox value is refused with domain.ErrBookNotChosen for a Book that is
-	// neither the current reading nor has reading history; every other state is
-	// allowed.
-	SetBookDisposition(owner, bookID string, disposition domain.BookDisposition) error
 	// RemoveBookFromMyBooks ends the Book's membership without deleting its
 	// evidence. A later Add restores the same Book. It applies to the Current
 	// reading; the next most recently read Started Book becomes current.
 	RemoveBookFromMyBooks(owner, bookID string) error
 	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
-	// read and clears its To Read disposition in one transition. It refuses the
-	// Current reading with domain.ErrBookIsCurrentReading, and a replay or an
-	// already read Book changes nothing.
+	// read in one transition. It refuses the Current reading with
+	// domain.ErrBookIsCurrentReading, and a replay or an already read Book
+	// changes nothing.
 	MarkBookPreviouslyRead(owner, bookID string) error
 	// ResolveOrCreateBookForAcquisition is EPUB ingest's Book resolution. It
 	// returns the Book the source identifier already names, restoring a removed
@@ -387,9 +375,6 @@ type Seeder interface {
 
 	// SeedBook creates an analyzed Book for owner and returns its ID.
 	SeedBook(t *testing.T, owner string, seed BookSeed) string
-	// SeedCurrentReading records an already-current Book without a Start
-	// transition, for scenarios that need a Work's current Book before Remove.
-	SeedCurrentReading(t *testing.T, owner, language, bookID string)
 	// SeedClassicalCatalog installs the Classical release the contract's Add
 	// scenarios resolve Reading units from.
 	SeedClassicalCatalog(t *testing.T)

@@ -26,9 +26,9 @@ func studyReadyContent() domain.StudyMaterialReadyContent {
 
 func studyScenarios() []Scenario {
 	return []Scenario{
-		{Name: "study candidates are the effective identities of analyzed Books, and the Current reading orders nothing", Run: func(t *testing.T, h Harness) {
+		{Name: "study candidates are the effective identities of analyzed Books, and the reading bucket orders nothing", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			current := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			}})
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
@@ -36,13 +36,11 @@ func studyScenarios() []Scenario {
 				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
 				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			}})
-			h.Seeds().SeedCurrentReading(t, owner, Language, current)
-
 			candidates, err := h.Study().ListStudyCandidates(owner, Language)
 			require.NoError(t, err)
 			ordered := domain.OrderStudyStream(candidates, nil)
 			require.Len(t, ordered, 2)
-			assert.Equal(t, studyNoun("hund"), ordered[0].StudyItem, "frequency across the To Read Books decides; the Current reading orders nothing")
+			assert.Equal(t, studyNoun("hund"), ordered[0].StudyItem, "frequency across the Books in Reading decides; the reading bucket orders nothing")
 			assert.EqualValues(t, 3, ordered[1].PersonalOccurrences, "occurrences count across analyzed Books")
 			assert.Equal(t, studyNoun("haus"), ordered[1].StudyItem)
 
@@ -448,14 +446,13 @@ func declinedBatchTakenOnce(t *testing.T, h Harness) {
 func studyCandidatesAmongScenario() Scenario {
 	return Scenario{Name: "study candidates among identities agree with the full candidate list for those identities", Run: func(t *testing.T, h Harness) {
 		owner := h.Seeds().Owner()
-		current := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 			{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 		}})
 		h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 			{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			{Surface: "Katze", Lemma: "katze", UPOS: "NOUN"},
 		}})
-		h.Seeds().SeedCurrentReading(t, owner, Language, current)
 
 		all, err := h.Study().ListStudyCandidates(owner, Language)
 		require.NoError(t, err)
@@ -486,14 +483,13 @@ func studyCandidatesAmongScenario() Scenario {
 func studyStreamScenario() Scenario {
 	return Scenario{Name: "the study stream carries the candidates every reader orders", Run: func(t *testing.T, h Harness) {
 		owner := h.Seeds().Owner()
-		current := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 			{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 		}})
 		h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 			{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			{Surface: "Katze", Lemma: "katze", UPOS: "NOUN"},
 		}})
-		h.Seeds().SeedCurrentReading(t, owner, Language, current)
 
 		all, err := h.Study().ListStudyCandidates(owner, Language)
 		require.NoError(t, err)
@@ -629,8 +625,8 @@ func studyCorpusScenario(t *testing.T, h Harness) {
 }
 
 // studyPriorityCountsScenario holds both adapters to the counts that order new
-// words (ADR 0136 §2): the Current reading's own count, and the sum over the To
-// Read Books, which the Current reading is one of and a Read Book is not.
+// words (ADR 0136 §2): the sum over every Book in Reading, whatever its
+// reading-state bucket.
 func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
@@ -648,11 +644,10 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 		}
 		return all
 	}
-	current := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: join(occurrences("haus", 2), occurrences("hund", 1))})
+	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: join(occurrences("haus", 2), occurrences("hund", 1))})
 	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: join(occurrences("hund", 3), occurrences("katze", 1))})
 	read := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: join(occurrences("katze", 10), occurrences("haus", 5))})
 	require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, read))
-	h.Seeds().SeedCurrentReading(t, owner, Language, current)
 
 	candidates, err := h.Study().ListStudyCandidates(owner, Language)
 	require.NoError(t, err)
@@ -662,10 +657,10 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 		got[candidate.CanonicalLemma] = counts{candidate.PersonalOccurrences, candidate.ToReadOccurrences}
 	}
 	assert.Equal(t, map[string]counts{
-		"haus":  {personal: 7, toRead: 2},
+		"haus":  {personal: 7, toRead: 7},
 		"hund":  {personal: 4, toRead: 4},
-		"katze": {personal: 11, toRead: 1},
-	}, got, "a Read Book supplies candidates but adds no priority")
+		"katze": {personal: 11, toRead: 11},
+	}, got, "every Book in Reading counts, whatever its bucket")
 
 	among, err := h.Study().ListStudyCandidatesAmong(owner, Language, []domain.StudyItem{studyNoun("haus"), studyNoun("katze")})
 	require.NoError(t, err)
@@ -676,6 +671,6 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 
 	ordered := domain.OrderStudyStream(candidates, nil)
 	require.Len(t, ordered, 3)
-	assert.Equal(t, []string{"hund", "haus", "katze"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
-		"the To Read frequency decides: the Current reading's words do not lead, and a Read Book's 11 adds nothing")
+	assert.Equal(t, []string{"katze", "haus", "hund"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
+		"the frequency over every Book in Reading decides, including a Read Book's occurrences")
 }

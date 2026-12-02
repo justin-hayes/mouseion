@@ -76,7 +76,6 @@ func newReadSpanFixture(t *testing.T) *readSpanFixture {
 	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	publishCurrentAnalysis(t, ctx, store, owner.ID, book.ID, source.ID)
 
 	f := &readSpanFixture{ctx: ctx, pool: pool, store: store, owner: owner.ID, book: book.ID, at: time.Now().UTC().Add(-time.Hour)}

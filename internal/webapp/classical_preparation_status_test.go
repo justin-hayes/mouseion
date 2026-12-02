@@ -11,7 +11,7 @@ import (
 func classicalStatusBook(status domain.ClassicalPreparationStatus) domain.MyBook {
 	return domain.MyBook{
 		Book:                 domain.Book{ID: "greek", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
-		Disposition:          domain.BookDispositionToRead,
+		ReadingBucket:        domain.ReadingBucketToRead,
 		ReadingUnit:          &domain.BookReadingUnit{ReadingUnitKey: "greek-1", Revision: status.CurrentRevision, Withdrawn: status.Withdrawn},
 		ClassicalPreparation: &status,
 	}
@@ -58,7 +58,7 @@ func TestClassicalPreparationLearnerStates(t *testing.T) {
 func TestClassicalPreparationRecoveryOutsideToReadOffersTheOrdinaryRetry(t *testing.T) {
 	t.Parallel()
 	book := classicalStatusBook(domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageFetch, CurrentRevision: 1})
-	book.Disposition = domain.BookDispositionInbox
+	book.ReadingBucket = domain.ReadingBucketRead
 	assert.Equal(t, classicalRetryAcquisitionLabel, myBookEvidenceRecovery(book))
 	assert.Equal(t, "/reading/books/greek/reanalyze", myBookEvidenceRecoveryURL(book))
 }
@@ -79,7 +79,7 @@ func TestClassicalPreparationIgnoresPublishedAnalysis(t *testing.T) {
 func TestClassicalPreparationRecoveryAfterCompletionOffersTheOrdinaryRetry(t *testing.T) {
 	t.Parallel()
 	book := classicalStatusBook(domain.ClassicalPreparationStatus{Cleared: true, FailureRevision: 1, CurrentRevision: 2})
-	book.Disposition = domain.BookDispositionInbox
+	book.ReadingBucket = domain.ReadingBucketRead
 	book.CompletionCount = 1
 	assert.Equal(t, classicalRetryPreparationLabel, myBookEvidenceRecovery(book))
 	assert.Equal(t, "/reading/books/greek/reanalyze", myBookEvidenceRecoveryURL(book))
@@ -88,9 +88,9 @@ func TestClassicalPreparationRecoveryAfterCompletionOffersTheOrdinaryRetry(t *te
 func TestClassicalPreparationForWithdrawnUnitWithoutStatus(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:        domain.Book{ID: "greek", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
-		Disposition: domain.BookDispositionToRead,
-		ReadingUnit: &domain.BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 2, Withdrawn: true},
+		Book:          domain.Book{ID: "greek", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+		ReadingBucket: domain.ReadingBucketToRead,
+		ReadingUnit:   &domain.BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 2, Withdrawn: true},
 	}
 	view, ok := classicalPreparationFor(book)
 	require.True(t, ok)

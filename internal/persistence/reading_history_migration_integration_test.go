@@ -81,12 +81,13 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1 AND language='de'`, owner.ID).Scan(&legacyKnownCount))
 	assert.Zero(t, legacyKnownCount, "migration 34 must delete the provenance-less legacy Known row")
 	migrateApplicationMigrationsToLatest(t, databaseURL)
-	assert.Empty(t, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "finished Goal survived backfill")
-	assert.Equal(t, activeBook.ID, currentReadingRoleBook(t, ctx, store, owner.ID, "it"), "language-isolated active Goal was changed")
-	assert.Equal(t, otherBook.ID, currentReadingRoleBook(t, ctx, store, otherOwner.ID, "de"), "owner-isolated active Goal was changed")
-	finishedDisposition, err := store.GetBookDisposition(ctx, owner.ID, finishedBook.ID)
+	// The retired Goal roles seed no projected reading.
+	assert.Empty(t, projectionCurrentBook(t, ctx, store, owner.ID, "de"))
+	assert.Empty(t, projectionCurrentBook(t, ctx, store, owner.ID, "it"))
+	assert.Empty(t, projectionCurrentBook(t, ctx, store, otherOwner.ID, "de"))
+	finishedDetail, err := store.GetBookDetail(ctx, owner.ID, finishedBook.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, finishedDisposition, "finished Book disposition changed during history backfill")
+	assert.Equal(t, domain.MyBookBucketRead, finishedDetail.WorkflowBucket(), "finished Book changed during history backfill")
 }
 
 // insertLegacyBook seeds the pre-author schema used by migration backfill

@@ -145,7 +145,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	assert.Equal(t, "Hellenica", first.Book.Title)
 	assert.Equal(t, "Xenophon", first.Book.Author)
 	assert.Equal(t, classical.Language, first.Book.LanguageTag)
-	assert.Equal(t, domain.BookDispositionToRead, first.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, first.WorkflowBucket())
 	require.NotNil(t, first.ReadingUnit, "the Book is linked permanently to its Reading unit")
 
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM analysis_jobs WHERE owner_id = $1`, learner.ID), "Add never uses the shared analysis path")

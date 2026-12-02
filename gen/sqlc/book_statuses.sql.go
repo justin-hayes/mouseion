@@ -174,8 +174,7 @@ const getBookInReadingForDocument = `-- name: GetBookInReadingForDocument :one
 SELECT b.id::text AS book_id, COALESCE(b.language_tag, '')::text AS language
   FROM document_links l
   JOIN books b ON b.owner_id = l.owner_id AND b.id = l.book_id
-  JOIN book_dispositions d ON d.owner_id = b.owner_id AND d.book_id = b.id
-  JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
+  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
  WHERE l.owner_id = $1::uuid
    AND l.document_digest = $2
 `
@@ -191,8 +190,8 @@ type GetBookInReadingForDocumentRow struct {
 }
 
 // The Book the owner's linked Document digest belongs to, with the Book's
-// language, only while it is in Reading: a persisted disposition and active My
-// Books membership. A digest linked to a Book outside Reading matches no row.
+// language, only while it is in Reading: active My Books membership. A digest
+// linked to a Book outside Reading matches no row.
 func (q *Queries) GetBookInReadingForDocument(ctx context.Context, arg GetBookInReadingForDocumentParams) (GetBookInReadingForDocumentRow, error) {
 	row := q.db.QueryRow(ctx, getBookInReadingForDocument, arg.Owner, arg.Document)
 	var i GetBookInReadingForDocumentRow

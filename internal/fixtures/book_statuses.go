@@ -191,8 +191,7 @@ func (s *Store) previousBookStatusLocked(owner, deviceID, digest string, observe
 }
 
 // applyBookStatusCompletionLocked records the completion a live Finished report
-// produces, in the same steps as the Postgres transaction: insert the
-// completion, set the Inbox disposition and clear the Current reading role.
+// produces, in the same steps as the Postgres transaction.
 func (s *Store) applyBookStatusCompletionLocked(report fixtureBookStatusReport) {
 	bookID, linked := s.linkedBookLocked(report.owner, report.digest)
 	if !linked {
@@ -310,11 +309,6 @@ func (s *Store) recordDeviceCompletionLocked(report fixtureBookStatusReport, boo
 		Source:      domain.ReadingCompletionDevice, DeviceID: report.deviceID,
 	}
 	s.completionReports[key] = report.id
-	s.dispositions[fixtureDispositionKey(report.owner, bookID)] = domain.BookDispositionInbox
-	goal := fixtureGoalKey(report.owner, language)
-	if current, ok := s.currentReadings[goal]; ok && current.BookID == bookID {
-		delete(s.currentReadings, goal)
-	}
 }
 
 // bookHasCompletionOnOrAfterDateLocked reports whether the Book has a
@@ -325,7 +319,7 @@ func (s *Store) bookHasCompletionOnOrAfterDateLocked(owner, bookID string, statu
 		completed := completedAt.UTC()
 		return !completed.Truncate(24 * time.Hour).Before(statusDate.UTC().Truncate(24 * time.Hour))
 	}
-	if imported, ok := s.importedHistory[fixtureDispositionKey(owner, bookID)]; ok && onOrAfter(imported.CompletedAt) {
+	if imported, ok := s.importedHistory[fixtureBookKey(owner, bookID)]; ok && onOrAfter(imported.CompletedAt) {
 		return true
 	}
 	for _, completion := range s.readingHistory {
@@ -340,9 +334,8 @@ func (s *Store) bookHasCompletionOnOrAfterDateLocked(owner, bookID string, statu
 // report from the same Device recorded for the Book the digest is linked to, as
 // the Postgres store does: only that Device's most recent completion whose
 // report was observed before this report goes, and only when the report's
-// status date is within one day of the Finished report's. A Book left with no
-// completion at all returns to To Read. The Current reading role is not
-// restored.
+// status date is within one day of the Finished report's. The reading state
+// projection buckets the Book from the remaining reports and completions.
 func (s *Store) withdrawBookStatusCompletionLocked(report fixtureBookStatusReport) {
 	bookID, linked := s.linkedBookLocked(report.owner, report.digest)
 	if !linked {
@@ -364,10 +357,6 @@ func (s *Store) withdrawBookStatusCompletionLocked(report fixtureBookStatusRepor
 	}
 	delete(s.readingHistory, key)
 	delete(s.completionReports, key)
-	if s.fixtureBookHasHistoryLocked(report.owner, bookID) {
-		return
-	}
-	s.dispositions[fixtureDispositionKey(report.owner, bookID)] = domain.BookDispositionToRead
 }
 
 // latestDeviceCompletionLocked is the key and producing report of the Device's

@@ -212,17 +212,11 @@ func TestConcordanceConstructionLemmaFilterAndUnsearchedBooksOverHTTP(t *testing
 		// Meno's marker is behind: the run is rebuilding, which is silent.
 		_, err = pool.Exec(ctx, `UPDATE construction_run_markers SET detector_version=detector_version-1 WHERE analysis_run_id=$1`, runOf(books["plato-meno"]))
 		require.NoError(t, err)
-		// An update is offered only for a To Read Book, so Phaedo gets none.
-		_, err = pool.Exec(ctx, `UPDATE book_dispositions SET disposition='to_read' WHERE book_id=$1`, books["plato-crito"].id)
-		require.NoError(t, err)
-		_, err = pool.Exec(ctx, `UPDATE book_dispositions SET disposition='inbox' WHERE book_id=$1`, books["plato-phaedo"].id)
-		require.NoError(t, err)
-
 		line := get(query(map[string]string{"lemma": anchorLemma}))
 		require.Equal(t, http.StatusOK, line.code, line.body)
 		match := unsearchedLinePattern.FindStringSubmatch(line.body)
 		require.Len(t, match, 2, line.body)
-		assert.Equal(t, "Not searched for constructions: Crito — Analysis update available, Phaedo", visibleText(match[1]), "by title, one line, the suffix only with an offer")
+		assert.Equal(t, "Not searched for constructions: Crito — Analysis update available, Phaedo — Analysis update available", visibleText(match[1]), "by title, one line, the suffix only with an offer")
 		assert.Equal(t, 1, strings.Count(line.body, `id="concordance-unsearched"`))
 		assert.Contains(t, line.body, "<em>Crito</em>")
 		assert.NotContains(t, match[1], "Meno", "a rebuilding run is silent")

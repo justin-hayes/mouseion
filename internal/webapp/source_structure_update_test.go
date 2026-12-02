@@ -193,8 +193,8 @@ func TestSourceStructureUpdateDecisionsText(t *testing.T) {
 func TestMyBookSourceStructureUpdateNeedsAToReadCheckedOffer(t *testing.T) {
 	t.Parallel()
 	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{}))
-	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{Disposition: domain.BookDispositionInbox, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{}}}))
-	book := domain.MyBook{Disposition: domain.BookDispositionToRead, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{SnapshotID: "snapshot"}}}
+	assert.Nil(t, myBookSourceStructureUpdate(domain.MyBook{ReadingBucket: domain.ReadingBucketRead, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{}}}))
+	book := domain.MyBook{ReadingBucket: domain.ReadingBucketToRead, Acquired: &domain.SourceMaterialSummary{SourceStructureUpdate: &domain.SourceStructureUpdateCandidate{SnapshotID: "snapshot"}}}
 	require.NotNil(t, myBookSourceStructureUpdate(book))
 	assert.Equal(t, "snapshot", myBookSourceStructureUpdate(book).SnapshotID)
 }

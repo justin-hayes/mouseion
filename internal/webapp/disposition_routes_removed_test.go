@@ -32,6 +32,6 @@ func TestReadAgainAndMoveToReadRoutesAreNotFound(t *testing.T) {
 
 	after, err := store.GetBookDetail(ctx, fixtures.OwnerID, fixtures.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, before.Disposition, after.Disposition, "a removed route records no disposition")
+	assert.Equal(t, before.WorkflowBucket(), after.WorkflowBucket(), "a removed route records no disposition")
 	assert.Equal(t, before.CompletionCount, after.CompletionCount, "a removed route records no completion")
 }

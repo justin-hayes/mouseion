@@ -379,7 +379,6 @@ func seedLoopPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persis
 		VALUES($1,$2,$3,now())`, owner.ID, classical.Language, registration.BookID)
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, classical.Language))
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, registration.BookID, domain.BookDispositionToRead))
 
 	return seed
 }

@@ -82,7 +82,6 @@ func (f acquisitionHandlerFixture) createToReadBook(t *testing.T, title string) 
 		LanguageState: domain.LanguageChosen, LanguageTag: "de",
 	})
 	require.NoError(t, err)
-	require.NoError(t, f.store.SetBookDisposition(context.Background(), f.owner.ID, book.ID, domain.BookDispositionToRead))
 	return book
 }
 

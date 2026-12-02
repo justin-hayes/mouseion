@@ -28,7 +28,6 @@ func (s *chapterSetup) previouslyReadBook(t *testing.T, owner, key, digest strin
 		require.NoError(t, putErr)
 		require.NoError(t, s.store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
 	}
-	require.NoError(t, s.store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.MarkBookPreviouslyRead(ctx, owner, book.ID))
 	return book
 }

@@ -58,8 +58,6 @@ func TestStudyDoesNotBoostTheCurrentReadingsIdiom(t *testing.T) {
 	s.seedBook("library", library...)
 	var reading string
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&reading))
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, reading)
-	require.NoError(t, err)
 
 	s.preparedIdiom()
 	s.take()

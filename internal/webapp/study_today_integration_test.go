@@ -215,17 +215,7 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 	today := s.today()
 	require.Equal(t, 3, today.Remaining)
 
-	// The retired role still exists until its own ticket; GetCurrentReading now
-	// returns the projection, so read the role directly here.
-	current := func() string {
-		var book string
-		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'),'')`, s.owner.ID).Scan(&book))
-		return book
-	}
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, book.ID)
-	require.NoError(t, err)
 	s.completeOnDevice(book.ID)
-	assert.Empty(t, current())
 	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())

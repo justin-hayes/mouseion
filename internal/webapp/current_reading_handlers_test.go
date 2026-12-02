@@ -72,7 +72,7 @@ func TestIsCurrentReadingControlsCarryNoCommitmentAndStaySeparated(t *testing.T)
 func TestMyBooksCurrentReadingControlsAndReadingLink(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{
-		{Book: domain.Book{ID: "goal-book", OwnerID: "owner", Title: "Current goal"}, IsCurrentReading: true},
+		{Book: domain.Book{ID: "goal-book", OwnerID: "owner", Title: "Current goal"}, ReadingBucket: domain.ReadingBucketStarted, IsCurrentReading: true},
 		{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}},
 	}
 	var output bytes.Buffer
@@ -223,7 +223,7 @@ func TestReadingPageShowsEmptyActiveLanguageReading(t *testing.T) {
 	books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
 	for _, book := range books {
-		if book.Book.LanguageTag == "it" && book.Book.ID != fixtures.ItalianGoalBookID && book.Disposition == domain.BookDispositionToRead {
+		if book.Book.LanguageTag == "it" && book.Book.ID != fixtures.ItalianGoalBookID && book.WorkflowBucket() == domain.MyBookBucketToRead {
 			require.NoError(t, store.MarkBookPreviouslyRead(ctx, fixtures.OwnerID, book.Book.ID))
 		}
 	}

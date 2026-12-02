@@ -152,7 +152,6 @@ func TestReadingTimeAppearsOnBookDetailThroughAnAutomaticLink(t *testing.T) {
 func TestReadingTimeAppearsThroughAConfirmedLinkAndLeavesWithIt(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	s.pushUnlinked(t)
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
 	require.Equal(t, http.StatusOK, status, body)
@@ -319,7 +318,6 @@ func (s *lookupsSetup) storedVisits(t *testing.T) int {
 func TestUnlinkingAConfirmedLinkKeepsItsVisitsUnderTheDigest(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	s.pushUnlinked(t)
 	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))

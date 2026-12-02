@@ -103,7 +103,7 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 
 // PendingLibraryFileAcquisition classifies the preparation of a pushed Book's
 // pending Library file, with its one recovery. A pushed file is prepared
-// whatever the Book's disposition and whatever analysis is in effect, so its
+// whatever the Book's bucket and whatever analysis is in effect, so its
 // failure presents on a Read Book, the Current reading and an analysed Book
 // alike. A Book with no pending Library file classifies as no failure, and its
 // acquisition evidence is read from Classification as before.

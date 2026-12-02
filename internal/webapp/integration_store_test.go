@@ -25,14 +25,6 @@ func openWebappIntegrationStore(t *testing.T, ctx context.Context) *persistence.
 	return store
 }
 
-// seedCurrentReadingRole records the retired Current reading role for the Book,
-// so the transitions that still act on it have a reading.
-func seedCurrentReadingRole(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, language, bookID string) {
-	t.Helper()
-	_, err := store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3) ON CONFLICT (owner_id,language) DO UPDATE SET book_id=EXCLUDED.book_id`, owner, language, bookID)
-	require.NoError(t, err)
-}
-
 // seedProjectionCurrent records the Device facts the reading state projection
 // needs to make bookID its language's Current reading: a Reading Book status and
 // a qualifying Reading day. The projection decides the hero.

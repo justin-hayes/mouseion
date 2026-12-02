@@ -60,7 +60,6 @@ func makeCurrentAnalyzedBook(t *testing.T, ctx context.Context, store *persisten
 	source, err := putAnalysisSource(ctx, store, owner, "current-retry-guard", book.Title, "Guten Tag.", "sha256:current-retry-guard")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
-	require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	publishCurrentAnalysis(t, ctx, store, owner, book.ID, source.ID)
 	return book, source
 }
@@ -112,12 +111,10 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	service := NewService(store.Pool(), client)
 	accepted, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
-	seedCurrentReadingRole(t, ctx, store, owner.ID, "de", book.ID)
 	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err, "the Current reading may refresh its analysis")
 	assert.Equal(t, accepted, handle, "the refresh reuses the already accepted queued job")
 
-	assert.Equal(t, book.ID, currentReadingRoleBook(t, ctx, store, owner.ID, "de"))
 	var runCount, historyCount, jobCount int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, owner.ID).Scan(&runCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM processing_history WHERE owner_id=$1 AND operation='analysis'`, owner.ID).Scan(&historyCount))
@@ -129,7 +126,6 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, accepted.RunID).Scan(&acceptedState))
 	assert.Equal(t, "queued", acceptedState, "the accepted job remains queued")
 
-	clearCurrentReadingRole(t, ctx, store, owner.ID, "de")
 	transition, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -152,12 +148,9 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 		queryErr := store.Pool().QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT id::text FROM books%'`).Scan(&waiting)
 		return queryErr == nil && waiting > 0
 	}, 5*time.Second, 10*time.Millisecond, "guarded submission should wait for the concurrent current-reading transition")
-	_, err = transition.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, owner.ID, book.ID)
-	require.NoError(t, err)
 	require.NoError(t, transition.Commit(ctx))
 	require.NoError(t, <-racedErr, "submission observes the Book is still To Read after acquiring the shared Book lock")
 	assert.Equal(t, accepted, <-racedSubmission, "the raced retry reuses the accepted queued job")
-	clearCurrentReadingRole(t, ctx, store, owner.ID, "de")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, owner.ID).Scan(&runCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM processing_history WHERE owner_id=$1 AND operation='analysis'`, owner.ID).Scan(&historyCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobCount))
@@ -843,7 +836,6 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 	source, err := putAnalysisSource(ctx, store, owner.ID, "no-selection", book.Title, "Guten Tag.", "sha256:no-selection")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 
 	calls := 0
 	fake := countingTagAnalyzer(&calls)
@@ -887,7 +879,6 @@ func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *tes
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-cancel", book.Title, "Guten Tag.", "sha256:finalization-cancel")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	client, err := NewClient(pool, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	service := NewService(pool, client)
@@ -1321,9 +1312,6 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 	source, err := putAnalysisSource(ctx, store, owner.ID, "journey-lifecycle", "Journey lifecycle", "Haus.", "sha256:journey-lifecycle")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3)`, owner.ID, "de", book.ID)
-	require.NoError(t, err)
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var startOnce, releaseOnce sync.Once
@@ -1349,11 +1337,9 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 	case <-ctx.Done():
 		require.Fail(t, "analysis did not reach running state")
 	}
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionInbox))
 	var state string
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID).Scan(&state))
 	assert.Equal(t, "running", state, "analysis state after disposition change")
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	reused, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, handle.ID, reused.ID)
@@ -1362,8 +1348,6 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
 	assert.Equal(t, rivertype.JobStateCompleted, status.State)
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionInbox))
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	reusedCompleted, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, handle.ID, reusedCompleted.ID)
@@ -1490,13 +1474,11 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 		return book
 	}
 	toReadBook := newBook("Guard to read")
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, toReadBook.ID, domain.BookDispositionToRead))
 	linkedSource, err := putAnalysisSource(ctx, store, owner.ID, "guard-linked", toReadBook.Title, "Guten Tag.", "sha256:guard-linked")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, toReadBook.ID, linkedSource.ID))
 
 	otherBook := newBook("Guard other to read")
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, otherBook.ID, domain.BookDispositionToRead))
 
 	removedBook := newBook("Guard removed")
 	removedSource, err := putAnalysisSource(ctx, store, owner.ID, "guard-removed", removedBook.Title, "Guten Tag.", "sha256:guard-removed")
@@ -1582,14 +1564,13 @@ func TestSubmitToReadBookAnalysisPreparesAReadBookInReading(t *testing.T) {
 
 	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Read Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	source, err := putAnalysisSource(ctx, store, owner.ID, "read-book", book.Title, "Guten Tag.", "sha256:read-book")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, book.ID))
 	detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Read Book is not To Read")
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a Read Book is not To Read")
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 	require.Positive(t, detail.CompletionCount)
 
@@ -2605,14 +2586,4 @@ func studyPlanJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner,
 	var n int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind='study_plan_preparation' AND state IN ('available','pending','retryable','scheduled','running') AND args->>'owner_id'=$1 AND args->>'language'=$2`, owner, language).Scan(&n))
 	return n
-}
-
-// currentReadingRoleBook reads the retired Current reading role directly. The
-// role still exists until its own ticket, but GetCurrentReading now returns the
-// reading state projection.
-func currentReadingRoleBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, language string) string {
-	t.Helper()
-	var book string
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, owner, language).Scan(&book))
-	return book
 }

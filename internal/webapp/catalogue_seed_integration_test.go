@@ -19,7 +19,6 @@ func seedWebappToReadBook(t *testing.T, ctx context.Context, store *persistence.
 		LanguageState: domain.LanguageChosen, LanguageTag: language,
 	})
 	require.NoError(t, err)
-	require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	return book
 }
 

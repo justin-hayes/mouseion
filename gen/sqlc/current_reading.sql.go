@@ -10,44 +10,8 @@ import (
 	"time"
 )
 
-const deleteCurrentReading = `-- name: DeleteCurrentReading :exec
-DELETE FROM primary_goals
-WHERE owner_id = $1 AND language = $2
-`
-
-type DeleteCurrentReadingParams struct {
-	Owner    string
-	Language string
-}
-
-func (q *Queries) DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error {
-	_, err := q.db.Exec(ctx, deleteCurrentReading, arg.Owner, arg.Language)
-	return err
-}
-
-const getCurrentReadingBookID = `-- name: GetCurrentReadingBookID :one
-
-SELECT book_id::text
-FROM primary_goals
-WHERE owner_id = $1 AND language = $2
-`
-
-type GetCurrentReadingBookIDParams struct {
-	Owner    string
-	Language string
-}
-
-// Reading Journey and Primary Goal queries. Current analysis eligibility comes
-// from the current_analysis_identity view so the identity chain is not
-// duplicated in application SQL.
-func (q *Queries) GetCurrentReadingBookID(ctx context.Context, arg GetCurrentReadingBookIDParams) (string, error) {
-	row := q.db.QueryRow(ctx, getCurrentReadingBookID, arg.Owner, arg.Language)
-	var book_id string
-	err := row.Scan(&book_id)
-	return book_id, err
-}
-
 const getPreviouslyReadImport = `-- name: GetPreviouslyReadImport :one
+
 SELECT owner_id::text, language, book_id::text, completed_at,
        COALESCE(goal_snapshot_id::text, '')::text AS goal_snapshot_id,
        snapshot_vocabulary_count, eligible_vocabulary_count,
@@ -77,6 +41,8 @@ type GetPreviouslyReadImportRow struct {
 	CompletionSource            string
 }
 
+// Previously read import queries. The Current reading itself comes from the
+// reading state projection (ADR 0153).
 func (q *Queries) GetPreviouslyReadImport(ctx context.Context, arg GetPreviouslyReadImportParams) (GetPreviouslyReadImportRow, error) {
 	row := q.db.QueryRow(ctx, getPreviouslyReadImport, arg.Owner, arg.Book)
 	var i GetPreviouslyReadImportRow

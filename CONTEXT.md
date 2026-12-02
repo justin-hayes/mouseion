@@ -706,10 +706,11 @@ presentation, not Book metadata: it is never retained, never supplied by a
 catalog, and never called a cover.
 _Avoid_: generated cover, placeholder cover, cover (when no catalog supplied one).
 
-**Book disposition**:
-Whether a learner's Book is To Read. Adding a Book or restoring it makes it
-To Read; finishing it or marking it Previously read clears it. It follows the Book across language corrections and is independent of analysis
-and reading history; the current Book remains To Read underneath.
+**Book disposition** (retired):
+Retired by ADR 0153. A Book's Reading placement is its **Book workflow
+bucket**, worked out by the reading state projection from its Reading events;
+no stored disposition is read or written. Adding a Book or restoring it still
+starts it with no Reading event, so it is To Read.
 _Avoid_: book status, reading state, workflow state.
 
 **Hidden (Book visibility)** (retired):
@@ -774,9 +775,10 @@ _Avoid_: My Books, library queue, reading plan.
 **Inbox** (retired):
 Retired by ADR 0117: a Book does not exist before the learner chooses it, so
 nothing is untriaged. Unread Inbox Books left Reading through the backfill and
-their entries stay in the Catalog. The stored `inbox` disposition value now
-means only "not To Read"; it has no visible bucket. A Book marked previously
-read, and a Book whose reading was finished, appears in Read.
+their entries stay in the Catalog. ADR 0153 retired the stored disposition
+itself: the `inbox` value no longer exists, and a Book with no Reading event is
+To Read. A Book marked previously read, and a Book whose reading was finished,
+appears in Read.
 _Avoid_: unprocessed queue, notification.
 
 **To Read**:

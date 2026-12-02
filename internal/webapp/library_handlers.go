@@ -115,10 +115,10 @@ type myBooksLibraryRequest struct {
 }
 
 // loadLibraryBrowsingExtras runs the Reading reads that decorate the result
-// rows: disposition annotations and Analysis update offers. It keeps their
+// rows: bucket status and Analysis update offers. It keeps their
 // order, which the validated rows depend on.
 func (h *Handler) loadLibraryBrowsingExtras(ctx context.Context, owner string, books []domain.MyBook) error {
-	if err := h.annotateMyBooksWithDisposition(ctx, owner, books); err != nil {
+	if err := h.annotateMyBooksToRead(ctx, owner, books); err != nil {
 		return err
 	}
 	h.annotateAnalysisUpdates(ctx, owner, books)
@@ -269,7 +269,7 @@ func (h *Handler) removeBookFromMyBooks(w http.ResponseWriter, r *http.Request) 
 var errReadingIntentAnalysisUnavailable = errors.New("reading intent: To Read analysis is not configured")
 
 // unavailableClassicalPreparation stands in for a deployment with no
-// preparation seam. The move still changes disposition and starts no job.
+// preparation seam. The move still starts no job.
 type unavailableClassicalPreparation struct{}
 
 func (unavailableClassicalPreparation) SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error) {

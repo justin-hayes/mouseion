@@ -513,7 +513,7 @@ func TestClassicalUnitPreviouslyReadRecordsAReadBookAndReportsPreparationUnavail
 
 	detail, err := store.GetBookDetail(t.Context(), fixtures.OwnerID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Read Book is not To Read")
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a Read Book is not To Read")
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 	assert.Equal(t, 1, detail.CompletionCount)
 	assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
@@ -771,9 +771,9 @@ type withdrawnAddBooks struct{}
 
 func (withdrawnAddBooks) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
 	return domain.MyBook{
-		Book:        domain.Book{ID: "book-1"},
-		ReadingUnit: &domain.BookReadingUnit{ReadingUnitKey: "unit-1"},
-		Disposition: domain.BookDispositionToRead,
+		Book:          domain.Book{ID: "book-1"},
+		ReadingUnit:   &domain.BookReadingUnit{ReadingUnitKey: "unit-1"},
+		ReadingBucket: domain.ReadingBucketToRead,
 	}, nil
 }
 

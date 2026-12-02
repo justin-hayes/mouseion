@@ -35,7 +35,7 @@ func TestClassicalPreviouslyReadRecordsAReadBookAndPreparesIt(t *testing.T) {
 
 	detail, err := store.GetBookDetail(ctx, learner.ID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Read Book is not To Read")
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a Read Book is not To Read")
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 	assert.Equal(t, 1, detail.CompletionCount)
 	assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)

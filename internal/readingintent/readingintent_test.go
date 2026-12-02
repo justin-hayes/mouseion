@@ -88,14 +88,12 @@ func classicalBook() domain.MyBook {
 	return domain.MyBook{
 		Book:        domain.Book{ID: "book-1", Title: "Anabasis"},
 		ReadingUnit: &domain.BookReadingUnit{ReadingUnitKey: "anabasis-1"},
-		Disposition: domain.BookDispositionInbox,
 	}
 }
 
 func epubBook(sourceID string) domain.MyBook {
 	return domain.MyBook{
-		Book:        domain.Book{ID: "book-1", Title: "Der lange Weg"},
-		Disposition: domain.BookDispositionInbox,
+		Book: domain.Book{ID: "book-1", Title: "Der lange Weg"},
 		Acquired: &domain.SourceMaterialSummary{
 			Source:  domain.SourceMaterial{ID: sourceID},
 			Signals: domain.AnalysisSignals{Content: domain.ContentCurrentEPUB},
@@ -120,7 +118,7 @@ func analyzedBook() domain.MyBook {
 }
 
 func toRead(book domain.MyBook) domain.MyBook {
-	book.Disposition = domain.BookDispositionToRead
+	book.ReadingBucket = domain.ReadingBucketToRead
 	return book
 }
 

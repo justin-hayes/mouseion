@@ -1,15 +1,5 @@
--- Reading Journey and Primary Goal queries. Current analysis eligibility comes
--- from the current_analysis_identity view so the identity chain is not
--- duplicated in application SQL.
-
--- name: GetCurrentReadingBookID :one
-SELECT book_id::text
-FROM primary_goals
-WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language');
-
--- name: DeleteCurrentReading :exec
-DELETE FROM primary_goals
-WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language');
+-- Previously read import queries. The Current reading itself comes from the
+-- reading state projection (ADR 0153).
 
 -- name: GetPreviouslyReadImport :one
 SELECT owner_id::text, language, book_id::text, completed_at,

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// bookStateScenarios cover Book workflow disposition and the previously read
+// bookStateScenarios cover the Book workflow bucket and the previously read
 // import.
 func bookStateScenarios() []Scenario {
 	scenarios := bucketScenarios()
@@ -41,7 +41,6 @@ func removalScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, bookID, restored, "ingest restores the same Book ID")
 			restoredDetail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionToRead, restoredDetail.Disposition)
 			assert.Equal(t, domain.MyBookBucketRead, restoredDetail.WorkflowBucket(), "the restored Book keeps its history's bucket")
 			require.NotNil(t, restoredDetail.Acquired, "the restored Book keeps its analysis evidence")
 			assert.True(t, restoredDetail.Classification().AnalysisInEffect())
@@ -245,7 +244,6 @@ func importScenarios() []Scenario {
 			bookID := seedBook(t, h, BookSeed{})
 			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID))
 			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "marking clears the To Read disposition")
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 			assert.Equal(t, 1, detail.CompletionCount)
 			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
@@ -275,7 +273,7 @@ func importScenarios() []Scenario {
 			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
 			require.NoError(t, err)
 			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, bookID), domain.ErrPreviouslyReadIneligible, "a Book with history was already read")
-			assert.Equal(t, domain.BookDispositionToRead, requireDetail(t, h, owner, bookID).Disposition, "the refusal leaves the re-read Book To Read")
+			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket(), "the refusal leaves the re-read Book Read")
 		},
 	}, {
 		Name: "previously-read import refuses a Book with existing history",

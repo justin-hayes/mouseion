@@ -107,9 +107,6 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 		return ""
 	}
 
-	for _, book := range []domain.Book{zeta, alpha, leer} {
-		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
-	}
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, bob.ID, "de"))
 	// Device reading alone makes Zeta the Current reading: no role row records
 	// it, since the reading state projection works it out from these facts.
@@ -211,7 +208,6 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 		}
 		require.Equal(t, http.StatusOK, page().Code)
 
-		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, beta.ID, domain.BookDispositionToRead))
 		_, err := store.Pool().Exec(ctx, `INSERT INTO book_visibility(owner_id,book_id,hidden) VALUES($1,$2,true)`, alice.ID, beta.ID)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, page().Code, "visibility and disposition are not Concordance evidence")

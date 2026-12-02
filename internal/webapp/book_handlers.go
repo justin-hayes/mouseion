@@ -79,7 +79,7 @@ func (h *Handler) analysisResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.annotateBookToReadLanguage(r.Context(), u.ID, bookStudyLanguage(detail), &detail)
-	if !detail.IsToRead {
+	if detail.WorkflowBucket() != domain.MyBookBucketToRead {
 		http.NotFound(w, r)
 		return
 	}

@@ -31,20 +31,6 @@ func (q *Queries) ActivateBookMembership(ctx context.Context, arg ActivateBookMe
 	return err
 }
 
-const deleteBookGoals = `-- name: DeleteBookGoals :exec
-DELETE FROM primary_goals WHERE owner_id = $1 AND book_id = $2
-`
-
-type DeleteBookGoalsParams struct {
-	OwnerID string
-	BookID  string
-}
-
-func (q *Queries) DeleteBookGoals(ctx context.Context, arg DeleteBookGoalsParams) error {
-	_, err := q.db.Exec(ctx, deleteBookGoals, arg.OwnerID, arg.BookID)
-	return err
-}
-
 const getBook = `-- name: GetBook :one
 SELECT id::text, owner_id::text, title, author, metadata_provenance, language_state,
        COALESCE(language_tag, '') AS language_tag, created_at, updated_at

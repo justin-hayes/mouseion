@@ -38,7 +38,7 @@ func TestVocabularyBrowseCountProjectionIsReadyForNonemptyAndEmptyBooks(t *testi
 			if fixture.wantCount > 0 {
 				units = append(units, concordanceUnit(1, "browse-count-ancillary-"+fixture.name, "Haus", 11, 15))
 			}
-			book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse count "+fixture.name, "browse-count-"+fixture.name, false, units)
+			book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse count "+fixture.name, "browse-count-"+fixture.name, units)
 			var sentences []concordanceSentence
 			if len(fixture.tokens) > 0 {
 				sentences = []concordanceSentence{{
@@ -82,7 +82,7 @@ func TestVocabularyBrowseCountProjectionIsReadyForNonemptyAndEmptyBooks(t *testi
 
 				otherOwner, userErr := store.CreateUser(ctx, "browse-count-other-owner", false)
 				require.NoError(t, userErr)
-				otherBook, otherSource := createConcordanceBook(t, ctx, store, otherOwner.ID, "Other owner", "browse-count-other-owner", false, []domain.ExtractedUnit{
+				otherBook, otherSource := createConcordanceBook(t, ctx, store, otherOwner.ID, "Other owner", "browse-count-other-owner", []domain.ExtractedUnit{
 					concordanceUnit(0, "browse-count-other-owner", "Haus", 0, 4),
 				})
 				insertConcordanceAnalysis(t, ctx, store, otherSource, true, []concordanceSentence{{
@@ -115,7 +115,7 @@ func TestVocabularyBrowseCountsTrackReadyOccurrenceDecisionsAtomically(t *testin
 	owner, err := store.CreateUser(ctx, "browse-decision-count-owner", false)
 	require.NoError(t, err)
 	units := []domain.ExtractedUnit{concordanceUnit(0, "browse-decision-count", "Haus Haus Haus Baum Baum", 0, 24)}
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse decision counts", "browse-decision-count", false, units)
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse decision counts", "browse-decision-count", units)
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 		UnitID: "epub-unit-v1:0:browse-decision-count", Ordinal: 0, Text: "Haus Haus Haus Baum Baum", Start: 0, End: 24,
 		Tokens: []concordanceToken{
@@ -214,7 +214,7 @@ func TestVocabularyBrowseCountDecisionDeltaMatchesTheFullRebuildAroundANamedEnti
 	owner, err := store.CreateUser(ctx, "browse-entity-delta-owner", false)
 	require.NoError(t, err)
 	const text = "Rosa sah das Haus."
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse entity delta", "browse-entity-delta", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse entity delta", "browse-entity-delta", []domain.ExtractedUnit{
 		concordanceUnit(0, "browse-entity-delta", text, 0, uint64(len(text))),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
@@ -327,7 +327,7 @@ func TestVocabularyBrowseCountsMatchSelectionProjection(t *testing.T) {
 	require.NoError(t, err)
 	text := "Haus Haus Haus Ärger Ärger fängt an 123 Baum Baum Baum"
 	const textLength = 54 // runes in text
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse parity", "browse-parity", false,
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse parity", "browse-parity",
 		[]domain.ExtractedUnit{concordanceUnit(0, "browse-parity", text, 0, textLength)})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 		UnitID: "epub-unit-v1:0:browse-parity", Ordinal: 0, Text: text, Start: 0, End: textLength,
@@ -422,7 +422,7 @@ func TestVocabularyBrowseBuilderVersionBumpMakesOldProjectionsUpdatingUntilRebui
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-version-owner", false)
 	require.NoError(t, err)
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse version", "browse-version", false,
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse version", "browse-version",
 		[]domain.ExtractedUnit{concordanceUnit(0, "browse-version", "Haus", 0, 4)})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 		UnitID: "epub-unit-v1:0:browse-version", Ordinal: 0, Text: "Haus", Start: 0, End: 4,

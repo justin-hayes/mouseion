@@ -93,7 +93,6 @@ func TestUnlinkRefusesAnAutomaticLink(t *testing.T) {
 	s := newUnlinkedSetup(t)
 	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
 	book, source, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "unlinked-auto", "Automatisches Buch", lemmas)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, book.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, source.ContentRevisionID, unlinkedTitledDigest, domain.DocumentDigestOriginCatalogFile))
 	s.push(t, unlinkedTitledDigest, 0.5, domain.KosyncMetadata{})
 	detail := getAs(t, s.h, bookDetailURL(book.ID), s.aliceCookies).Body.String()

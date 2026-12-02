@@ -39,7 +39,7 @@ func (h *Handler) jobBookContextForSource(ctx context.Context, owner, sourceID s
 	if detail.Acquired == nil || !analysisReadyForReading(*detail.Acquired) {
 		return book, nil
 	}
-	if detail.Disposition == domain.BookDispositionToRead {
+	if detail.AcceptsAnalysisChange() {
 		book.ReadingURL = readingBookURLForBook(detail)
 	}
 	return book, nil

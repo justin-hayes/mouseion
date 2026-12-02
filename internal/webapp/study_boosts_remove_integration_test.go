@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +36,5 @@ func TestRemovingABookFromReadingEndsItsBoosts(t *testing.T) {
 	assert.Len(t, s.boosts(other), 1, "another Book's Boost stays")
 	assert.Equal(t, before, s.progress(), "Study progress is unchanged")
 
-	require.NoError(t, s.store.SetBookDisposition(s.ctx, s.owner.ID, book.ID, domain.BookDispositionToRead))
 	assert.Empty(t, s.boosts(book), "adding the Book back does not revive its Boosts")
 }

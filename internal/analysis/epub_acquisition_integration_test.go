@@ -146,12 +146,9 @@ func TestEPUBAcquisitionWorkerPreparesTheCurrentBook(t *testing.T) {
 	h := newAcquisitionWorkerHarness(t)
 	// A directly seeded current reading is enough to prove the Book is
 	// prepared like any other To Read Book.
-	_, err := h.pool.Exec(context.Background(),
-		`INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, 'de')`, h.owner.ID, h.bookID)
-	require.NoError(t, err)
 	seedProjectionCurrent(t, context.Background(), h.store, h.owner.ID, h.bookID)
 
-	err = h.work(t, h.worker(h.store), h.bookID)
+	err := h.work(t, h.worker(h.store), h.bookID)
 
 	require.ErrorIs(t, err, ErrNoLibraryFile)
 	detail := h.detail(t, h.bookID)
@@ -184,8 +181,6 @@ func seedLegacyUnchosenBook(t *testing.T, pool *pgxpool.Pool, owner, title strin
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag)
 		VALUES ($1, $2, 'catalog_sync', 'chosen', 'de') RETURNING id::text`, owner, title).Scan(&bookID))
 	_, err := pool.Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, bookID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `INSERT INTO book_dispositions(owner_id, book_id, disposition) VALUES ($1, $2, 'inbox')`, owner, bookID)
 	require.NoError(t, err)
 	return bookID
 }

@@ -27,7 +27,7 @@ func TestPutLemmaDecisionsValidatesAgainstTheCurrentAnalysis(t *testing.T) {
 		unitID = "epub-unit-v1:0:decision-validation"
 	)
 	heimEnd := int64(len([]rune(text)))
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Review decision validation", "decision-validation", false,
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Review decision validation", "decision-validation",
 		[]domain.ExtractedUnit{concordanceUnit(0, "decision-validation", text, 0, uint64(heimEnd))})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 		UnitID: unitID, Ordinal: 0, Text: text, Start: 0, End: heimEnd,

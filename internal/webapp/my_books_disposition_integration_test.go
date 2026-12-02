@@ -33,7 +33,6 @@ func TestAuthenticatedMyBooksSectionsAndRetiredRoutes(t *testing.T) {
 	create := func(title string) domain.Book {
 		book, createErr := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 		require.NoError(t, createErr)
-		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 		return book
 	}
 	toReadBook := create("To Read book")
@@ -83,9 +82,6 @@ func TestRemoveEndsMembershipAndPreservesBookEvidence(t *testing.T) {
 	retained, err := store.GetBook(ctx, alice.ID, book.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "Retained book", retained.Title)
-	disposition, err := store.GetBookDisposition(ctx, alice.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, disposition, "Remove changes no reading intent")
 	sources, err := store.ListSourceMaterials(ctx, alice.ID)
 	require.NoError(t, err)
 	require.Len(t, sources, 1)
@@ -135,7 +131,7 @@ func TestAuthenticatedPreviouslyReadHistory(t *testing.T) {
 
 	detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "the completion decides the bucket")
 
 	// Marking a Read Book previously read is refused; the history stays one row.

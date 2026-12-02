@@ -36,7 +36,6 @@ func seedRetiredVisibilityToReadBook(t *testing.T, ctx context.Context, store *p
 	book, _, corpus := seedMigrationAnalyzedBook(t, ctx, store, owner, suffix, title, counts)
 	publishProjectedCounts(t, ctx, store, owner, book.ID, counts)
 	testutil.SeedCorpusWords(t, ctx, store.Pool(), owner, corpus.ID, "de", testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 3})
-	require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 	return book
 }
 

@@ -136,10 +136,9 @@ func lemmaDecisionScenarios() []Scenario {
 			assert.Empty(t, reviewOccurrence(t, h, bookID, 0).CorrectedLemma)
 		},
 	}, {
-		Name: "the current reading's Book accepts a confirmed decision",
+		Name: "a To Read Book accepts a confirmed decision",
 		Run: func(t *testing.T, h Harness) {
 			bookID := seedReviewBook(t, h)
-			h.Seeds().SeedCurrentReading(t, h.Seeds().Owner(), Language, bookID)
 			proposal := reviewProposal(h, bookID, "correct", "pfad", reviewOccurrence(t, h, bookID, 0))
 			require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(proposal, previewProposal(t, h, proposal)))
 			assert.Equal(t, "pfad", reviewOccurrence(t, h, bookID, 0).CorrectedLemma)

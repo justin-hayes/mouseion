@@ -28,7 +28,7 @@ func TestEncountersCountTheTextAfterAnUnplacedSpanAgain(t *testing.T) {
 		unit   = "epub-unit-v1:0:chapter"
 		digest = "unplacedresets"
 	)
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Re-read", "encounter-unplaced-reset", false,
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Re-read", "encounter-unplaced-reset",
 		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15)})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 		UnitID: unit, Ordinal: 0, Text: "Das Haus steht.", Start: 0, End: 15, Tokens: []concordanceToken{

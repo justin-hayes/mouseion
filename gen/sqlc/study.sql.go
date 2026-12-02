@@ -283,12 +283,9 @@ WITH eligible AS MATERIALIZED (
   -- The few Books that contribute: resolved once, so the count rows are not
   -- checked against each of them one by one.
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
-         -- Only To Read Books set the priority of new words (ADR 0136 §2). A
-         -- Read Book adds none.
-         EXISTS (
-           SELECT 1 FROM book_dispositions d
-            WHERE d.owner_id = cai.owner_id AND d.book_id = cai.book_id AND d.disposition = 'to_read'
-         ) AS to_read
+         -- Every Book in Reading sets the priority of new words: Study stays
+         -- independent of the Book's reading-state bucket (ADR 0153 §7).
+         TRUE AS to_read
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = $2::text

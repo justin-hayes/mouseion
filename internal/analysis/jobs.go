@@ -240,7 +240,7 @@ func (s *Service) SubmitAnalysis(ctx context.Context, owner, sourceID string) (r
 }
 
 // SubmitToReadBookAnalysis submits an analysis attempt only while the Book is
-// in Reading. Preparation follows membership, not the To Read disposition (ADR
+// in Reading. Preparation follows membership, not the To Read bucket (ADR
 // 0153). The Book row lock is shared with current-reading transitions, so the
 // check and job insertion linearize with a concurrent start.
 func (s *Service) SubmitToReadBookAnalysis(ctx context.Context, owner, bookID, sourceID string) (result Handle, err error) {
