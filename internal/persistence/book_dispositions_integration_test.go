@@ -154,11 +154,9 @@ func TestBookDispositionRevisionRejectsStaleDecisionsAndAllowsReplay(t *testing.
 	_, err = store.TransitionBookDisposition(ctx, other.ID, book.ID, current.DispositionRevision, domain.BookDispositionInbox)
 	require.ErrorIs(t, err, ErrNotFound)
 	assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, owner.ID, book.ID))
-	var historyRows, knownRows int
+	var historyRows int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&historyRows))
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1 AND language='de'`, owner.ID).Scan(&knownRows))
 	assert.Equal(t, 1, historyRows, "the seeded Read state keeps its completion")
-	assert.Zero(t, knownRows)
 }
 
 func mustBookDisposition(t *testing.T, store *PostgresStore, owner, bookID string) domain.BookDisposition {

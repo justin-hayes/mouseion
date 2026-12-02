@@ -175,7 +175,8 @@ WHERE owner_id = $1 AND source_material_id = $2 AND content_revision_id = $3
 // retained bytes and atomically queues its one snapshot-bound analysis. The
 // expected revision, snapshot, target and checked result are revalidated under
 // the owner and source locks, so a stale form or concurrent source change
-// adopts nothing. An active Reading is allowed: it keeps its frozen evidence.
+// adopts nothing. An active Reading is allowed: its published analysis and
+// confirmed decisions stay until the new run publishes.
 func (s *Service) SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (result Handle, err error) {
 	if s == nil || s.pool == nil || s.client == nil || strings.TrimSpace(owner) == "" || strings.TrimSpace(sourceID) == "" {
 		return Handle{}, errors.New("analysis owner and source are required")

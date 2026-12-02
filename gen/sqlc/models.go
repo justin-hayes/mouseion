@@ -205,18 +205,6 @@ type CalibreLibrary struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
-type Card struct {
-	ID             string
-	OwnerID        string
-	DeckID         string
-	DedupKey       string
-	CanonicalLemma string
-	Upos           string
-	Front          string
-	Back           string
-	CreatedAt      time.Time
-}
-
 type CatalogEntryCover struct {
 	OwnerID         string
 	ConnectionID    string
@@ -449,254 +437,6 @@ type CustomVocabularyDeckIdentity struct {
 	AddedAt        time.Time
 }
 
-type Deck struct {
-	ID        string
-	OwnerID   string
-	Language  string
-	Name      string
-	CreatedAt time.Time
-}
-
-type DeckPreparation struct {
-	ID                                      string
-	OwnerID                                 string
-	SourceMaterialID                        string
-	State                                   string
-	Artifact                                []byte
-	Filename                                string
-	DeckName                                string
-	ContentHash                             string
-	TotalCards                              int
-	CardsWithEnglish                        int
-	CardsWithContextualSentenceTranslations int
-	QualityOmissions                        int
-	Error                                   string
-	CreatedAt                               time.Time
-	UpdatedAt                               time.Time
-	StartedAt                               pgtype.Timestamptz
-	CompletedAt                             pgtype.Timestamptz
-	AnalysisRunID                           pgtype.UUID
-	CurrentRunID                            pgtype.UUID
-	StudyingAt                              pgtype.Timestamptz
-	ReviewedAt                              pgtype.Timestamptz
-	GraduatedAt                             pgtype.Timestamptz
-	ReleasedAt                              pgtype.Timestamptz
-	BookID                                  pgtype.UUID
-	RetiredAt                               pgtype.Timestamptz
-	CardsWithFallbackGloss                  int
-	RenderInputVersion                      int
-	PresentationVersion                     int
-	DeckRevision                            int
-	GoalSnapshotID                          pgtype.UUID
-	EvidenceAssistedProviderPass            bool
-}
-
-type DeckPreparationBatchChunk struct {
-	ID                           string
-	OwnerID                      string
-	PreparationID                string
-	RunID                        string
-	ChunkIndex                   int
-	Generation                   int
-	State                        string
-	ProviderStatus               pgtype.Text
-	Model                        string
-	Endpoint                     string
-	SplitReason                  string
-	FirstOrdinal                 int
-	LastOrdinal                  int
-	InputDigest                  string
-	RequestCount                 int
-	InputBytes                   int64
-	EstimatedPromptTokens        int64
-	CompletedCount               int
-	FailedCount                  int
-	ExpiredCount                 int
-	InputFileID                  pgtype.Text
-	BatchID                      pgtype.Text
-	OutputFileID                 pgtype.Text
-	ErrorFileID                  pgtype.Text
-	SubmissionJobID              pgtype.Int8
-	SubmissionGeneration         int
-	SubmissionClaimToken         pgtype.UUID
-	SubmissionClaimedAt          pgtype.Timestamptz
-	SubmissionLeaseExpiresAt     pgtype.Timestamptz
-	ReconciliationJobID          pgtype.Int8
-	ReconciliationGeneration     int
-	ReconciliationClaimToken     pgtype.UUID
-	ReconciliationClaimedAt      pgtype.Timestamptz
-	ReconciliationLeaseExpiresAt pgtype.Timestamptz
-	ErrorClass                   string
-	ErrorCode                    string
-	InputTokens                  int64
-	OutputTokens                 int64
-	TotalTokens                  int64
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-	SubmittedAt                  pgtype.Timestamptz
-	LastPolledAt                 pgtype.Timestamptz
-	ProviderCompletedAt          pgtype.Timestamptz
-	ReconciledAt                 pgtype.Timestamptz
-	InputFileCleanupState        string
-	OutputFileCleanupState       string
-	ErrorFileCleanupState        string
-	InputFileCleanupAttempts     int
-	OutputFileCleanupAttempts    int
-	ErrorFileCleanupAttempts     int
-	CleanupErrorClass            string
-	CleanupErrorCode             string
-	CleanupClaimToken            pgtype.UUID
-	CleanupClaimedAt             pgtype.Timestamptz
-	CleanupLeaseExpiresAt        pgtype.Timestamptz
-	CleanupCompletedAt           pgtype.Timestamptz
-}
-
-type DeckPreparationBatchChunkItem struct {
-	OwnerID         string
-	PreparationID   string
-	RunID           string
-	ChunkID         string
-	Generation      int
-	Position        int
-	Ordinal         int
-	CandidateDigest string
-}
-
-type DeckPreparationManifest struct {
-	OwnerID        string
-	PreparationID  string
-	RunID          string
-	SchemaVersion  int
-	ManifestDigest string
-	DeckName       string
-	Filename       string
-	SelectedCount  int
-	AcceptedCount  int
-	OmittedCount   int
-	CreatedAt      time.Time
-	// Candidate idioms left out by the per-deck idiom-card bound; not an omission
-	IdiomOverflow int
-}
-
-type DeckPreparationManifestItem struct {
-	OwnerID         string
-	PreparationID   string
-	RunID           string
-	Ordinal         int
-	Disposition     string
-	Language        string
-	CanonicalLemma  string
-	Upos            string
-	SourceSentence  string
-	TestedTarget    string
-	FirstEncounter  int64
-	QualityScore    int
-	QualityReasons  []string
-	RenderPayload   []byte
-	Provider        pgtype.Text
-	ProviderVersion pgtype.Text
-	SentenceHash    pgtype.Text
-	CandidateDigest string
-	CreatedAt       time.Time
-	// Frozen target language for this manifest item cache identity
-	TargetLanguage       string
-	QualityGdexScore     float64
-	CorpusID             pgtype.UUID
-	SentenceOrdinal      pgtype.Int8
-	MeaningEvidenceHash  pgtype.Text
-	LexicalDiscriminator string
-	Headword             string
-	PassageContext       string
-	PassageCitation      string
-	BrownsonPin          string
-	LsjEntryID           string
-	LsjPin               string
-	// Frozen card kind: lemma for every vocabulary item, idiom for a dictionary-anchored multi-word idiom item
-	ItemKind string
-}
-
-type DeckPreparationRun struct {
-	ID                             string
-	OwnerID                        string
-	PreparationID                  string
-	RunNumber                      int
-	State                          string
-	TranslationState               string
-	ExternalTranslationConsent     bool
-	ExternalTranslationConfigured  bool
-	ContextMode                    pgtype.Text
-	Provider                       pgtype.Text
-	ProviderVersion                pgtype.Text
-	Endpoint                       pgtype.Text
-	Model                          pgtype.Text
-	ManifestSchemaVersion          int
-	RetryPolicyVersion             int
-	MaxProviderAttempts            int
-	MaxBatchGenerations            int
-	BatchMaxRequests               int
-	BatchMaxBytes                  int64
-	CandidateCount                 int
-	CompletedCount                 int
-	FailedCount                    int
-	FinalizationDispatchGeneration int
-	FinalizationDispatchCount      int
-	FinalizationJobID              pgtype.Int8
-	FinalizationClaimToken         pgtype.UUID
-	FinalizationClaimedAt          pgtype.Timestamptz
-	FinalizationLeaseExpiresAt     pgtype.Timestamptz
-	ErrorClass                     string
-	ErrorCode                      string
-	CreatedAt                      time.Time
-	UpdatedAt                      time.Time
-	TranslationCompletedAt         pgtype.Timestamptz
-	CompletedAt                    pgtype.Timestamptz
-	// Frozen prepared-deck executor mode: standard or batch
-	ExecutionMode string
-	// Frozen prepared-deck translation target language
-	TargetLanguage      string
-	RenderInputVersion  int
-	PresentationVersion int
-}
-
-type DeckPreparationTranslationOutcome struct {
-	OwnerID              string
-	PreparationID        string
-	RunID                string
-	Ordinal              int
-	State                string
-	DispatchCount        int
-	ProviderAttemptCount int
-	MaxProviderAttempts  int
-	NextAttemptAt        time.Time
-	DispatchGeneration   int
-	RiverJobID           pgtype.Int8
-	ClaimToken           pgtype.UUID
-	ClaimedAt            pgtype.Timestamptz
-	LeaseExpiresAt       pgtype.Timestamptz
-	TerminalAt           pgtype.Timestamptz
-	ErrorClass           string
-	ErrorCode            string
-	CacheHitCount        int
-	ProviderCallCount    int
-	CacheLatencyMs       int64
-	ProviderLatencyMs    int64
-	UpdatedAt            time.Time
-	// Validated bounded explanation for a model-confirmed unresolved target meaning; empty for every retryable or failed provider outcome
-	OmissionReason string
-}
-
-type DeckPreparationVocabulary struct {
-	OwnerID              string
-	DeckPreparationID    string
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	GeneratedAt          time.Time
-	GraduatedAt          pgtype.Timestamptz
-	LexicalDiscriminator string
-	Headword             string
-}
-
 type Device struct {
 	ID         string
 	OwnerID    string
@@ -794,18 +534,6 @@ type FrequencyEntry struct {
 	FrequencyClass int
 }
 
-type GeneratedVocabulary struct {
-	OwnerID               string
-	Language              string
-	CanonicalLemma        string
-	Upos                  string
-	FirstDeckID           string
-	FirstSourceMaterialID pgtype.UUID
-	FirstGeneratedAt      time.Time
-	LexicalDiscriminator  string
-	Headword              string
-}
-
 type Highlight struct {
 	ID             string
 	OwnerID        string
@@ -872,29 +600,6 @@ type IdiomCandidateCountReadiness struct {
 	BuilderVersion int
 	IndexVersion   string
 	ReadyAt        time.Time
-}
-
-type KnownVocabulary struct {
-	ID                             string
-	OwnerID                        string
-	Language                       string
-	CanonicalLemma                 string
-	Upos                           string
-	CreatedAt                      time.Time
-	CompletionBookID               pgtype.UUID
-	CompletionAt                   pgtype.Timestamptz
-	CompletionGoalSnapshotID       pgtype.UUID
-	CompletionSourceMaterialID     pgtype.UUID
-	CompletionAnalysisRunID        pgtype.UUID
-	CompletionContentRevisionID    pgtype.UUID
-	CompletionContentSnapshotID    pgtype.UUID
-	CompletionCorpusID             pgtype.UUID
-	CompletionDeckPreparationID    pgtype.UUID
-	GeneratedFirstDeckID           pgtype.UUID
-	GeneratedFirstSourceMaterialID pgtype.UUID
-	GeneratedFirstAt               pgtype.Timestamptz
-	LexicalDiscriminator           string
-	Headword                       string
 }
 
 type KosyncDocument struct {
@@ -1033,21 +738,6 @@ type OccurrenceLemmaCorrection struct {
 	Excluded             bool
 }
 
-type OccurrenceLemmaReviewFlag struct {
-	OwnerID            string
-	BookID             string
-	CorpusID           string
-	AnalysisRunID      string
-	SourceDocumentID   string
-	StartOffset        int64
-	EndOffset          int64
-	Reason             string
-	EvidenceProvenance []byte
-	Resolution         pgtype.Text
-	FlaggedAt          time.Time
-	ResolvedAt         pgtype.Timestamptz
-}
-
 type OpdsConnection struct {
 	ID       string
 	Name     string
@@ -1074,43 +764,11 @@ type PageVisit struct {
 }
 
 type PrimaryGoal struct {
-	OwnerID    string
-	BookID     string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Language   string
-	SnapshotID pgtype.UUID
-}
-
-type PrimaryGoalSnapshot struct {
-	ID                string
-	OwnerID           string
-	Language          string
-	BookID            string
-	SourceMaterialID  string
-	AnalysisRunID     string
-	ContentRevisionID string
-	ContentSnapshotID string
-	CorpusID          string
-	CreatedAt         time.Time
-	ReleasedAt        pgtype.Timestamptz
-}
-
-type PrimaryGoalSnapshotVocabulary struct {
-	OwnerID              string
-	SnapshotID           string
-	CorpusID             string
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	OccurrenceCount      int
-	ObservedForms        []byte
-	EligibleSentenceRefs []byte
-	Provenance           []byte
-	FirstEncounter       int64
-	SelectedAt           time.Time
-	LexicalDiscriminator string
-	Headword             string
+	OwnerID   string
+	BookID    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Language  string
 }
 
 type ProcessingHistory struct {

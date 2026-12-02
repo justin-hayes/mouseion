@@ -61,9 +61,7 @@ func TestPreviouslyReadImportConvergesUnderConcurrentRetries(t *testing.T) {
 		}
 		assert.Equal(t, canonical.CompletedAt, completion.CompletedAt)
 	}
-	var importedCount, knownCount int
+	var importedCount int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2 AND completion_source='previously_read_import'`, owner.ID, book.ID).Scan(&importedCount))
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1 AND language='de'`, owner.ID).Scan(&knownCount))
 	assert.Equal(t, 1, importedCount)
-	assert.Zero(t, knownCount)
 }

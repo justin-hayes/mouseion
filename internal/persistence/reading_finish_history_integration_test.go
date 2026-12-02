@@ -67,19 +67,14 @@ func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
 	current, err = store.GetCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, current.BookID, "Read again must not start a reading")
-	var active int
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goal_snapshots WHERE owner_id=$1 AND released_at IS NULL`, owner.ID).Scan(&active))
-	assert.Zero(t, active, "Read again adopted a released snapshot")
 	var history int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&history))
 	assert.Equal(t, 1, history)
 
-	// A previously-read assertion changes neither disposition nor history and
-	// creates no Known vocabulary.
+	// A previously-read assertion changes neither disposition nor history.
 	asserted, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Asserted", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
 	testutil.SeedLegacyInboxDisposition(t, ctx, store.Pool(), owner.ID, asserted.ID)
-	knownBefore := testutil.LegacyKnownLemmas(t, ctx, store.Pool(), owner.ID, "de")
 	for range 2 {
 		_, err = store.ImportPreviouslyRead(ctx, owner.ID, asserted.ID)
 		require.NoError(t, err)
@@ -88,6 +83,4 @@ func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
 	assert.Equal(t, domain.BookDispositionInbox, assertedState.Disposition)
 	assert.Equal(t, domain.MyBookBucketRead, assertedState.WorkflowBucket())
 	assert.Equal(t, 1, assertedState.CompletionCount)
-	knownAfter := testutil.LegacyKnownLemmas(t, ctx, store.Pool(), owner.ID, "de")
-	assert.Len(t, knownAfter, len(knownBefore))
 }

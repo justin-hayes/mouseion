@@ -108,45 +108,6 @@ BEFORE UPDATE ON primary_goals FOR EACH ROW EXECUTE FUNCTION test_current_readin
 	require.NoError(t, err)
 	assert.Equal(t, second.ID, reading.BookID)
 	assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, alice.ID, first.ID), "the former Book stays To Read")
-
-	var snapshots, snapshotRefs int
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goal_snapshots WHERE owner_id=$1`, alice.ID).Scan(&snapshots))
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goals WHERE owner_id=$1 AND snapshot_id IS NOT NULL`, alice.ID).Scan(&snapshotRefs))
-	assert.Zero(t, snapshots, "Read next writes no vocabulary snapshot")
-	assert.Zero(t, snapshotRefs, "the reading names no snapshot")
-}
-
-// TestReadNextReplacesALegacyReadingThatNamesASnapshot holds that a reading
-// started before the snapshot was retired is replaced like any other; the store
-// no longer reads or releases the snapshot it names (ADR 0136 §4).
-func TestReadNextReplacesALegacyReadingThatNamesASnapshot(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
-	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "current-reading-legacy", false)
-	require.NoError(t, err)
-	legacy, legacySource := createReadingFixture(t, ctx, store, owner.ID, "legacy-first")
-	next, nextSource := createReadingFixture(t, ctx, store, owner.ID, "legacy-next")
-	makeAnalyzedToReadBook(t, ctx, store, legacy, legacySource)
-	makeAnalyzedToReadBook(t, ctx, store, next, nextSource)
-
-	// A reading started before the snapshot was retired still names one.
-	var snapshotID string
-	require.NoError(t, store.Pool().QueryRow(ctx, `
-INSERT INTO primary_goal_snapshots(owner_id, language, book_id, source_material_id, analysis_run_id, content_revision_id, content_snapshot_id, corpus_id)
-SELECT ca.owner_id, 'de', ca.book_id, ca.source_material_id, ca.analysis_run_id, ca.content_revision_id, ca.snapshot_id, ca.corpus_id
-FROM current_analysis_identity ca WHERE ca.owner_id=$1 AND ca.book_id=$2 RETURNING id::text`, owner.ID, legacy.ID).Scan(&snapshotID))
-	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id,snapshot_id) VALUES($1,'de',$2,$3)`, owner.ID, legacy.ID, snapshotID)
-	require.NoError(t, err)
-
-	reading, err := store.StartCurrentReading(ctx, owner.ID, "de", next.ID)
-	require.NoError(t, err)
-	assert.Equal(t, next.ID, reading.BookID)
-	current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, next.ID, current.BookID)
-	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"), "End clears a reading that still names a legacy snapshot")
 }
 
 func TestEndCurrentReadingNeedsNoCommitmentAndRecordsNothing(t *testing.T) {
@@ -198,12 +159,10 @@ func TestFinishCurrentReadingAppendsACompletionEachTime(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, current.IsActive(), "Finish clears the role")
 		assert.Equal(t, domain.BookDispositionInbox, mustBookDisposition(t, store, owner.ID, book.ID), "Finish clears To Read")
-		var completions, withSnapshot, known int
+		var completions, withSnapshot int
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*), count(goal_snapshot_id) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&completions, &withSnapshot))
-		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM known_vocabulary WHERE owner_id=$1`, owner.ID).Scan(&known))
 		assert.Equal(t, round, completions, "every Finish appends one completion")
 		assert.Zero(t, withSnapshot, "a completion names no snapshot")
-		assert.Zero(t, known, "Finish has no vocabulary effect")
 	}
 	_, err = store.FinishCurrentReading(ctx, "not-a-uuid", "de")
 	require.ErrorIs(t, err, ErrNotFound, "malformed owner")
