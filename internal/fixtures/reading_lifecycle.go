@@ -14,7 +14,7 @@ import (
 func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string) (domain.ReadingCompletion, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := fixtureDispositionKey(owner, bookID)
+	key := fixtureBookKey(owner, bookID)
 	if completion, ok := s.importedHistory[key]; ok {
 		return completion, nil
 	}

@@ -338,7 +338,11 @@ func boostStreamScenario(t *testing.T, h Harness) {
 func boostRemovedWithBookScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
-	book := boostBook(t, h, 3)
+	book := h.Seeds().SeedBook(t, owner, BookSeed{SourceIdentifier: "boost-removal-source", Occurrences: []OccurrenceSeed{
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+		{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+		{Surface: "w01", Lemma: "w01", UPOS: "NOUN"}, {Surface: "w02", Lemma: "w02", UPOS: "NOUN"}, {Surface: "w03", Lemma: "w03", UPOS: "NOUN"},
+	}})
 	other := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Zug", Lemma: "zug", UPOS: "NOUN"}}})
 	_, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
 	require.NoError(t, err)
@@ -357,7 +361,8 @@ func boostRemovedWithBookScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "Study progress is unchanged")
 
-	require.NoError(t, h.BookState().SetBookDisposition(owner, book, domain.BookDispositionToRead))
+	_, err = h.BookState().ResolveOrCreateBookForAcquisition(owner, "boost-removal-source", Language, "Contract Book")
+	require.NoError(t, err)
 	requireNoBoosts(t, h, book) // adding it back does not revive them
 }
 

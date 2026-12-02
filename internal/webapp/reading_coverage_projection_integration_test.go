@@ -35,7 +35,6 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 		{Language: "de", CanonicalLemma: "tisch", UPOS: "NOUN", OccurrenceCount: 1},
 	})
 	seedBrowseEvidenceTokens(t, ctx, store, source, corpus, []string{"haus", "haus", "haus", "baum", "baum", "tisch"})
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	// haus is Mature and baum is in study but not Mature (ADR 0136 §3).
 	seedStudyWord(t, ctx, store, owner.ID, "haus", true)
 	seedStudyWord(t, ctx, store, owner.ID, "baum", false)

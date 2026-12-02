@@ -4,8 +4,6 @@ package persistence
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -50,18 +48,6 @@ func TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures(t *testi
 		require.NotErrorIs(t, err, ErrSourceBookConflict)
 		require.NotErrorIs(t, err, ErrAliasConflict)
 	})
-}
-
-// raiseOnWrite installs a trigger that raises for one write statement, so a
-// failure reaches the caller instead of being read as a successful write.
-func raiseOnWrite(t *testing.T, ctx context.Context, store *PostgresStore, table, event, when string) {
-	t.Helper()
-	name := "test_raise_" + table + "_" + strings.ReplaceAll(event, " ", "")
-	statement := fmt.Sprintf(`
-CREATE FUNCTION %[1]s() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced %[1]s'; END; $$;
-CREATE TRIGGER %[1]s BEFORE %[2]s ON %[3]s FOR EACH ROW %[4]s EXECUTE FUNCTION %[1]s()`, name, event, table, when)
-	_, err := store.Pool().Exec(ctx, statement)
-	require.NoError(t, err)
 }
 
 // addFailureConnection adds one named OPDS connection to an owner.

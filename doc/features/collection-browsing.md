@@ -41,10 +41,10 @@ contracts. Reading owns current evidence and current-reading presentation.
 - Reading always presents the active study language's Books. Browse, paging,
   and search are scoped to it; the shell's active-language switcher changes the
   scope instead of a per-page control.
-- Reading holds only chosen Books: every Book is Currently reading, To Read or
+- Reading holds only chosen Books: every Book is Started, On hold, To Read or
   Read. Books without a chosen language belong to no language partition and are
-  not listed; one with reading history keeps its membership and is reported by
-  the backfill (see [Upgrading existing accounts](#upgrading-existing-accounts)).
+  not listed; one with reading history keeps its membership. See
+  [Upgrading existing accounts](#upgrading-existing-accounts).
 - The active language is context, not a finding aid: it is carried by the page
   heading and the switcher, not repeated per row.
 
@@ -134,26 +134,11 @@ contracts. Reading owns current evidence and current-reading presentation.
 
 ## Upgrading existing accounts
 
-Reading holds only chosen Books. A one-time data-only backfill removes the
-membership of every Book that is active in Reading, is not To Read, has no
-reading history and is not the current reading. That covers unread Inbox Books,
-never-prepared classical Inbox Books and unread Books without a chosen
-language. Other Books with reading history stay. A language-less Book with
-history also leaves Reading, because Reading is browsed within a study
-language and would list it nowhere: it behaves like any removed Book, keeps its
-completions, and can be added again with a language. The backfill reports each
-one.
-
-The backfill is operator-owned. Run it once, after the release deploys; it is
-idempotent and retry-safe, but re-running it is not a rollback and restores
-nothing, because membership is the only thing it changes. A removed Book is
-restored by pushing it again from Calibre, which restores the same Book with
-its evidence. A classical Book is restored by adding its Reading unit from the
-Classical catalog. The command no longer consults catalog connections (retired,
-ADR 0147). Run `MOUSEION_DATABASE_URL=... go run ./cmd/backfill`; the output
-states how many memberships ended and names each language-less Book with history whose membership it ended.
-The [operations guide](../operations.md#maintenance-commands) documents the
-command's prerequisites, output, and recovery.
+Reading holds only chosen Books. The one-time Inbox backfill and the stored
+dispositions it maintained are retired (ADR 0117, ADR 0153); no operator
+command remains. A Book's placement now comes from its Reading events, so an
+older account keeps its completions and its Books as ordinary Reading
+members.
 
 ## Non-goals
 

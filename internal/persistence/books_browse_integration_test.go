@@ -30,7 +30,6 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 		require.NoError(t, createErr)
 		book, createErr := store.CreateBook(ctx, input)
 		require.NoError(t, createErr)
-		require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
 		return book
 	}
 
@@ -46,7 +45,6 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	err = store.LinkSourceToBook(ctx, alice.ID, acquiredID, acquiredSource.ID)
 	require.NoError(t, err)
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, acquiredID, domain.BookDispositionToRead))
 	for i := range 26 {
 		create(alice.ID, fmt.Sprintf("Page %02d", i), domain.LanguageChosen, "it", domain.MetadataProvenanceCatalogueSync)
 	}
@@ -62,22 +60,22 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	for _, item := range result.Items {
 		assert.Equal(t, alice.ID, item.Book.OwnerID, "cross-owner item leaked: %+v", item)
 	}
-	filtered, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "it", string(domain.BookDispositionToRead), false, 0, 25)
+	filtered, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "it", string(domain.MyBookBucketToRead), false, 0, 25)
 	require.NoError(t, err)
 	assert.Equal(t, 27, filtered.Total, "every chosen Italian Book is To Read")
 	assert.Equal(t, 27, filtered.ScopeTotal, "language scope count should include all chosen Books")
 	assert.Equal(t, 27, filtered.Total, "every chosen Italian Book is To Read")
 	require.Len(t, filtered.Items, 25)
-	assert.Equal(t, domain.BookDispositionToRead, filtered.Items[0].Disposition)
-	search, err := store.ListMyBooksBrowse(ctx, alice.ID, "lost", "it", string(domain.BookDispositionToRead), false, 0, 25)
+	assert.Equal(t, domain.MyBookBucketToRead, filtered.Items[0].WorkflowBucket())
+	search, err := store.ListMyBooksBrowse(ctx, alice.ID, "lost", "it", string(domain.MyBookBucketToRead), false, 0, 25)
 	require.NoError(t, err)
 	require.Len(t, search.Items, 1, "search should compose with disposition filtering")
 	assert.Equal(t, authorBook.ID, search.Items[0].Book.ID)
-	toReadPage, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "it", string(domain.BookDispositionToRead), false, 25, 25)
+	toReadPage, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "it", string(domain.MyBookBucketToRead), false, 25, 25)
 	require.NoError(t, err)
 	assert.Equal(t, 27, toReadPage.Total)
 	assert.Len(t, toReadPage.Items, 2, "paging should compose with disposition filtering")
-	otherOwner, err := store.ListMyBooksBrowse(ctx, bob.ID, "", "it", string(domain.BookDispositionToRead), false, 0, 25)
+	otherOwner, err := store.ListMyBooksBrowse(ctx, bob.ID, "", "it", string(domain.MyBookBucketToRead), false, 0, 25)
 	require.NoError(t, err)
 	assert.Zero(t, otherOwner.Total, "another owner's disposition results leaked")
 
@@ -136,9 +134,8 @@ func TestMyBooksBrowseUsesKeysetBatchesAcrossLargeCollection(t *testing.T) {
 	for i := range 260 {
 		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: fmt.Sprintf("Batch Book %03d", i), MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})
 		require.NoError(t, createErr)
-		book, createErr := store.CreateBook(ctx, input)
+		_, createErr = store.CreateBook(ctx, input)
 		require.NoError(t, createErr)
-		require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	}
 
 	page, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "", "", false, 250, 20)
@@ -166,7 +163,7 @@ func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
 	book, source := createReadingFixture(t, ctx, store, owner.ID, "bucket-german")
 	makeAnalyzedToReadBook(t, ctx, store, book, source)
 
-	toRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
+	toRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string(domain.MyBookBucketToRead), false, 0, 25)
 	require.NoError(t, err)
 	assert.Equal(t, 1, toRead.Total)
 	require.Len(t, toRead.Items, 1)
@@ -175,7 +172,7 @@ func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all.Items, 1)
 	assert.False(t, all.Items[0].IsCurrentReading)
-	assert.Equal(t, domain.BookDispositionToRead, all.Items[0].Disposition, "the bucket never rewrites the stored disposition")
+	assert.Equal(t, domain.MyBookBucketToRead, all.Items[0].WorkflowBucket(), "the bucket never rewrites the stored disposition")
 
 	// A Reading completion makes the same Book Read.
 	_, err = store.ImportPreviouslyRead(ctx, owner.ID, book.ID)
@@ -289,14 +286,13 @@ func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T)
 	for _, title := range []string{"Alpha", "Beta", "Gamma"} {
 		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 		require.NoError(t, createErr)
-		book, createErr := store.CreateBook(ctx, input)
+		_, createErr = store.CreateBook(ctx, input)
 		require.NoError(t, createErr)
-		require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 	}
 
 	t.Run("an unknown disposition is rejected before any read", func(t *testing.T) {
 		_, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "", "bogus", false, 0, 25)
-		require.ErrorContains(t, err, "invalid book disposition")
+		require.ErrorContains(t, err, "invalid My Books bucket filter")
 	})
 
 	clamped, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "", "", false, -3, -1)

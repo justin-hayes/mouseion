@@ -49,7 +49,6 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 	}}})
 	require.NoError(t, err)
 	require.NoError(t, s.store.LinkSourceToBook(ctx, s.alice.ID, book.ID, source.ID))
-	require.NoError(t, s.store.SetBookDisposition(ctx, s.alice.ID, book.ID, domain.BookDispositionToRead))
 
 	at := func(start, end uint64) analyzer.SourceLocation {
 		return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}

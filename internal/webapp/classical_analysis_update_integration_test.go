@@ -397,7 +397,6 @@ func TestClassicalAnalysisUpdateIgnoresCuratorialAndTranslationRevisions(t *test
 	// With both Books outside To Read there is no offer.
 	_, err = h.store.ImportPreviouslyRead(context.Background(), h.learnerID, h.secondID)
 	require.NoError(t, err)
-	require.NoError(t, h.store.SetBookDisposition(context.Background(), h.learnerID, h.secondID, domain.BookDispositionInbox))
 	body = readingGet(t, h.h, "/reading", h.cookies)
 	assert.NotContains(t, body, "A newer analysis is available.")
 }

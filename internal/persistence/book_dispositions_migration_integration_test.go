@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,12 +46,12 @@ func TestBookDispositionBackfillUsesDeterministicLegacyPrecedence(t *testing.T) 
 
 	moveApplicationMigrationsTo(t, databaseURL, 16)
 
-	assertMigrationDisposition(t, pool, owner.ID, goalBook.ID, domain.BookDispositionToRead)
-	assertMigrationDisposition(t, pool, owner.ID, journeyBook.ID, domain.BookDispositionToRead)
-	assertMigrationDisposition(t, pool, owner.ID, historyBook.ID, domain.BookDisposition("set_aside"))
-	assertMigrationDisposition(t, pool, owner.ID, removedBook.ID, domain.BookDisposition("set_aside"))
-	assertMigrationDisposition(t, pool, owner.ID, inboxBook.ID, domain.BookDispositionInbox)
-	assertMigrationDisposition(t, pool, otherOwner.ID, otherBook.ID, domain.BookDispositionToRead)
+	assertMigrationDisposition(t, pool, owner.ID, goalBook.ID, "to_read")
+	assertMigrationDisposition(t, pool, owner.ID, journeyBook.ID, "to_read")
+	assertMigrationDisposition(t, pool, owner.ID, historyBook.ID, "set_aside")
+	assertMigrationDisposition(t, pool, owner.ID, removedBook.ID, "set_aside")
+	assertMigrationDisposition(t, pool, owner.ID, inboxBook.ID, "inbox")
+	assertMigrationDisposition(t, pool, otherOwner.ID, otherBook.ID, "to_read")
 
 	// Reapplying after the no-op down migration must not reinterpret or change
 	// an existing learner decision, proving retry safety independently of the
@@ -61,7 +60,7 @@ func TestBookDispositionBackfillUsesDeterministicLegacyPrecedence(t *testing.T) 
 	require.NoError(t, err)
 	moveApplicationMigrationsTo(t, databaseURL, 15)
 	moveApplicationMigrationsTo(t, databaseURL, 16)
-	assertMigrationDisposition(t, pool, owner.ID, inboxBook.ID, domain.BookDisposition("set_aside"))
+	assertMigrationDisposition(t, pool, owner.ID, inboxBook.ID, "set_aside")
 
 	// Set Aside is retired and migration 33 refuses legacy rows rather than
 	// converting them, so retire the ones this historical backfill created.
@@ -69,15 +68,15 @@ func TestBookDispositionBackfillUsesDeterministicLegacyPrecedence(t *testing.T) 
 	_, err = pool.Exec(ctx, `UPDATE book_dispositions SET disposition='inbox' WHERE disposition='set_aside'`)
 	require.NoError(t, err)
 	migrateApplicationMigrationsToLatest(t, databaseURL)
-	toRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
+	toRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string("to_read"), false, 0, 25)
 	require.NoError(t, err)
 	assert.NotEmpty(t, toRead.Items, "the migrated To Read Books remain visible")
 }
 
-func assertMigrationDisposition(t *testing.T, pool *pgxpool.Pool, owner, book string, want domain.BookDisposition) {
+func assertMigrationDisposition(t *testing.T, pool *pgxpool.Pool, owner, book string, want string) {
 	t.Helper()
 	var got string
 	err := pool.QueryRow(context.Background(), `SELECT disposition FROM book_dispositions WHERE owner_id=$1 AND book_id=$2`, owner, book).Scan(&got)
 	require.NoError(t, err)
-	assert.Equal(t, string(want), got)
+	assert.Equal(t, want, got)
 }

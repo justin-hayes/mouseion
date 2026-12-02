@@ -55,7 +55,6 @@ func newReadingLifecycleHarness(t *testing.T) *readingLifecycleHarness {
 func (s *readingLifecycleHarness) toReadBook(suffix string) domain.Book {
 	s.t.Helper()
 	book, _, _ := seedMigrationAnalyzedBook(s.t, s.ctx, s.store, s.owner.ID, suffix, "Projection "+suffix, []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})
-	require.NoError(s.t, s.store.SetBookDisposition(s.ctx, s.owner.ID, book.ID, domain.BookDispositionToRead))
 	return book
 }
 
@@ -66,20 +65,19 @@ func (s *readingLifecycleHarness) post(path string) *httptest.ResponseRecorder {
 	return perform(s.t, s.h, http.MethodPost, path, url.Values{"csrf_token": {s.csrf}}, s.cookies)
 }
 
-// current reads the retired Current reading role directly. The projection
-// returns the hero.
+// current reads the projection's Current reading, which the hero presents.
 func (s *readingLifecycleHarness) current() domain.CurrentReading {
 	s.t.Helper()
-	var book string
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'),'')`, s.owner.ID).Scan(&book))
-	return domain.CurrentReading{OwnerID: s.owner.ID, Language: "de", BookID: book}
+	current, err := s.store.GetCurrentReading(s.ctx, s.owner.ID, "de")
+	require.NoError(s.t, err)
+	return current
 }
 
-// seedRole records the retired Current reading role for the Book, so a removed
-// lifecycle route has a reading it must leave alone.
+// seedRole records the stored facts that make the Book the Current reading, so
+// a removed lifecycle route has a reading it must leave alone.
 func (s *readingLifecycleHarness) seedRole(bookID string) {
 	s.t.Helper()
-	seedCurrentReadingRole(s.t, s.ctx, s.store, s.owner.ID, "de", bookID)
+	seedProjectionCurrent(s.t, s.ctx, s.store, s.owner.ID, bookID)
 }
 
 func (s *readingLifecycleHarness) count(query string, args ...any) int {
@@ -117,7 +115,7 @@ func TestFinishRouteIsNotFoundAndRecordsNothing(t *testing.T) {
 	assert.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a removed Finish route records no completion")
 	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "a removed Finish route keeps the Book To Read")
+	assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "a removed Finish route keeps the seeded Reading state")
 }
 
 func TestEndRouteIsNotFoundAndRecordsNothing(t *testing.T) {
@@ -133,7 +131,7 @@ func TestEndRouteIsNotFoundAndRecordsNothing(t *testing.T) {
 	assert.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a removed End route records no completion")
 	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "a removed End route keeps the Book To Read")
+	assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "a removed End route keeps the seeded Reading state")
 }
 
 func TestReadingHeroFollowsTheProjection(t *testing.T) {

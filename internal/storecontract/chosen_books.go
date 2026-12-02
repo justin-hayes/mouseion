@@ -34,8 +34,7 @@ func chosenBookScenarios() []Scenario {
 		Name: "EPUB ingest that matches a removed Book restores it To Read",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			legacy := seedBook(t, h, BookSeed{MetadataOnly: true, Inbox: true, SourceIdentifier: "chosen-legacy-source"})
-			assert.Equal(t, domain.BookDispositionInbox, requireDetail(t, h, owner, legacy).Disposition, "the seeded Book is not To Read")
+			legacy := seedBook(t, h, BookSeed{MetadataOnly: true, SourceIdentifier: "chosen-legacy-source"})
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, legacy))
 			_, err := h.BookState().GetBookDetail(owner, legacy)
 			require.ErrorIs(t, err, domain.ErrNotFound, "the Book is out of My Books")
@@ -44,17 +43,16 @@ func chosenBookScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, legacy, resolved, "ingest matches the existing Book by its source")
 			requireChosen(t, h, owner, legacy, "EPUB ingest that re-activates a removed Book")
-			assert.Equal(t, domain.BookDispositionToRead, requireDetail(t, h, owner, legacy).Disposition)
+			assert.Equal(t, domain.MyBookBucketToRead, requireDetail(t, h, owner, legacy).WorkflowBucket())
 		},
 	}}
 }
 
-// requireChosen fails unless the Book is in My Books as To Read (which includes
-// the Currently reading Book) or Read through its completion history.
+// requireChosen fails unless the Book is in My Books with one projection
+// bucket.
 func requireChosen(t *testing.T, h Harness, owner, bookID, operation string) {
 	t.Helper()
 	detail, err := h.BookState().GetBookDetail(owner, bookID)
 	require.NoError(t, err, "%s leaves the Book in My Books", operation)
-	chosen := detail.Disposition == domain.BookDispositionToRead || detail.CompletionCount > 0
-	require.True(t, chosen, "%s leaves the Book To Read or Read, got %s with %d completions", operation, detail.Disposition, detail.CompletionCount)
+	require.NotEqual(t, domain.MyBookBucketNone, detail.WorkflowBucket(), "%s leaves the Book in a bucket", operation)
 }

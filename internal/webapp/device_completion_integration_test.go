@@ -40,7 +40,7 @@ func TestDeviceCompletionShowsFinishedOnItsDevice(t *testing.T) {
 	detail, err := s.store.GetBookDetail(t.Context(), s.alice.ID, s.book.ID)
 	require.NoError(t, err)
 	t.Run("records the Device completion and leaves the Book Read", func(t *testing.T) {
-		require.Equal(t, domain.BookDispositionInbox, detail.Disposition)
+		require.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 		require.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 	})
 }

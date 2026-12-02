@@ -52,7 +52,7 @@ type MyBooksStore interface {
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	ListMyBooksBrowse(context.Context, string, string, string, string, bool, int, int) (domain.MyBooksBrowseResult, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
-	// read and clears its To Read disposition in one transition.
+	// read in one transition.
 	MarkBookPreviouslyRead(context.Context, string, string) error
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	RemoveBookFromMyBooks(context.Context, string, string) error
@@ -196,7 +196,7 @@ type Analysis interface {
 }
 
 // ClassicalPreparation is the To Read preparation seam for a classical Book.
-// A nil seam leaves disposition changes working without a preparation job.
+// A nil seam leaves Reading changes working without a preparation job.
 type ClassicalPreparation interface {
 	SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error)
 }
@@ -240,7 +240,7 @@ type Services struct {
 	// needs before analysis.
 	EPUBAcquisition EPUBAcquisition
 	// ReadingIntent carries out a Book's reading intent: the To Read
-	// disposition transition, the route to Classical preparation or EPUB
+	// Reading transition, the route to Classical preparation or EPUB
 	// analysis, and the operator log line. A nil module composes one from the
 	// handler's live services, so a test that replaces one service before a
 	// move is observed.

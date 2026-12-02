@@ -11,10 +11,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// MarkBookPreviouslyRead records a To Read Book as read outside Mouseion and
-// clears its To Read disposition in one transaction. It refuses the Current
-// reading and any Book that is not To Read, because marking a started or
-// finished Book would rewrite a reading the learner already recorded.
+// MarkBookPreviouslyRead records a To Read Book as read outside Mouseion in
+// one transaction. It refuses the Current reading and any Book that is not To
+// Read, because marking a started or finished Book would rewrite a reading the
+// learner already recorded.
 func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookID string) (err error) {
 	if owner == "" || bookID == "" {
 		return errors.New("persistence: previously read identity is incomplete")
@@ -38,9 +38,6 @@ func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookI
 	if !recorded {
 		return ErrNotFound
 	}
-	if err := upsertBookDisposition(ctx, q, owner, bookID, domain.BookDispositionInbox); err != nil {
-		return err
-	}
 	return tx.Commit(ctx)
 }
 
@@ -62,24 +59,20 @@ func previouslyReadDecisionTx(ctx context.Context, q *sqlcgen.Queries, owner, bo
 }
 
 // restoreReadBookMembershipTx locks an existing Book, refuses the Current
-// reading, sets the not-To-Read disposition and reactivates membership. It
-// reports whether any of those facts changed.
+// reading and reactivates membership. It reports whether membership changed.
 func restoreReadBookMembershipTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
 	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
 		return false, err
 	}
-	current, err := q.BookHasActiveCurrentReading(ctx, sqlcgen.BookHasActiveCurrentReadingParams{Owner: owner, Book: bookID})
+	projection, err := loadReadingProjection(ctx, q, owner)
 	if err != nil {
 		return false, err
 	}
-	if current {
+	if readingCurrentBookIDs(projection)[bookID] {
 		return false, domain.ErrBookIsCurrentReading
 	}
-	changed, err := membershipOrDispositionChanged(ctx, q, owner, bookID)
+	changed, err := membershipChanged(ctx, q, owner, bookID)
 	if err != nil {
-		return false, err
-	}
-	if err := upsertBookDisposition(ctx, q, owner, bookID, domain.BookDispositionInbox); err != nil {
 		return false, err
 	}
 	if err := q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
@@ -88,9 +81,8 @@ func restoreReadBookMembershipTx(ctx context.Context, q *sqlcgen.Queries, owner,
 	return changed, nil
 }
 
-// membershipOrDispositionChanged reports whether reactivation or the not-To-Read
-// disposition would change an existing Book.
-func membershipOrDispositionChanged(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
+// membershipChanged reports whether reactivation would change an existing Book.
+func membershipChanged(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
 	membership, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -98,14 +90,7 @@ func membershipOrDispositionChanged(ctx context.Context, q *sqlcgen.Queries, own
 	case err != nil:
 		return false, err
 	}
-	disposition, err := q.GetBookDispositionStateForUpdate(ctx, sqlcgen.GetBookDispositionStateForUpdateParams{OwnerID: owner, BookID: bookID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return true, nil
-	case err != nil:
-		return false, err
-	}
-	return membership != "active" || domain.BookDisposition(disposition.Disposition) != domain.BookDispositionInbox, nil
+	return membership != "active", nil
 }
 
 // insertPreviouslyReadTx records one Previously read assertion for an active,

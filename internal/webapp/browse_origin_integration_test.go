@@ -57,13 +57,11 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	bobBook, _, _ := seed(bob.ID, "origin-bob", "Bobs Buch")
 	for _, book := range []domain.Book{first, second} {
 		buildBrowseProjection(t, ctx, store, book.ID)
-		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 	}
 	buildBrowseProjection(t, ctx, store, bobBook.ID)
 	// A second study language makes a deliberate switch possible.
 	seedWebappToReadBook(t, ctx, store, alice.ID, "Un libro", "Autrice", "it")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
-	seedCurrentReadingRole(t, ctx, store, alice.ID, "de", first.ID)
 	seedProjectionCurrent(t, ctx, store, alice.ID, first.ID)
 
 	authService := auth.New(store, time.Hour)
@@ -203,7 +201,6 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 		assert.Equal(t, http.StatusOK, withReading.Code)
 		assert.Contains(t, withReading.Body.String(), "Page 2 of 2")
 
-		seedCurrentReadingRole(t, ctx, store, alice.ID, "de", second.ID)
 		seedProjectionCurrent(t, ctx, store, alice.ID, second.ID)
 		switched := get(back)
 		assert.Equal(t, http.StatusOK, switched.Code)

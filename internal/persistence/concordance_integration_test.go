@@ -24,7 +24,7 @@ func TestConcordanceOccurrencesAreCurrentOwnerScopedAndDeterministic(t *testing.
 	bob, err := store.CreateUser(ctx, "concordance-bob", false)
 	require.NoError(t, err)
 
-	bookA, sourceA := createConcordanceBook(t, ctx, store, alice.ID, "Book A", "a", true, []domain.ExtractedUnit{
+	bookA, sourceA := createConcordanceBook(t, ctx, store, alice.ID, "Book A", "a", []domain.ExtractedUnit{
 		concordanceUnit(0, "intro", "Intro", 0, 5),
 		concordanceUnit(1, "chapter-a", "xxDas Haus", 7, 17),
 	})
@@ -36,7 +36,7 @@ func TestConcordanceOccurrencesAreCurrentOwnerScopedAndDeterministic(t *testing.
 		}},
 	})
 
-	bookB, sourceB := createConcordanceBook(t, ctx, store, alice.ID, "Book B", "b", true, []domain.ExtractedUnit{
+	bookB, sourceB := createConcordanceBook(t, ctx, store, alice.ID, "Book B", "b", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter-b", "Haus", 0, 4),
 	})
 	insertConcordanceAnalysis(t, ctx, store, sourceB, true, []concordanceSentence{
@@ -45,14 +45,14 @@ func TestConcordanceOccurrencesAreCurrentOwnerScopedAndDeterministic(t *testing.
 
 	// This is a complete analysis artifact, but it is not the Book's current
 	// analysis, so it must not contribute to study-language results.
-	_, sourceNotCurrent := createConcordanceBook(t, ctx, store, alice.ID, "Book Not Current", "not-current", false, []domain.ExtractedUnit{
+	_, sourceNotCurrent := createConcordanceBook(t, ctx, store, alice.ID, "Book Not Current", "not-current", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter-old", "Haus", 0, 4),
 	})
 	insertConcordanceAnalysis(t, ctx, store, sourceNotCurrent, false, []concordanceSentence{
 		{UnitID: "epub-unit-v1:0:chapter-old", Ordinal: 0, Text: "Haus", Start: 0, End: 4, Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}}},
 	})
 
-	bookBob, sourceBob := createConcordanceBook(t, ctx, store, bob.ID, "Bob's Book", "bob", false, []domain.ExtractedUnit{
+	bookBob, sourceBob := createConcordanceBook(t, ctx, store, bob.ID, "Bob's Book", "bob", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter-bob", "Haus", 0, 4),
 	})
 	insertConcordanceAnalysis(t, ctx, store, sourceBob, true, []concordanceSentence{
@@ -136,7 +136,7 @@ func TestGetVocabularySentenceStudyReadsStoredMorphology(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "sentence-study-morphology", false)
 	require.NoError(t, err)
 
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Morphology Book", "study-morphology", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Morphology Book", "study-morphology", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
@@ -198,7 +198,7 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "sentence-study-decisions", false)
 	require.NoError(t, err)
 
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Decisions Book", "study-decisions", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Decisions Book", "study-decisions", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "zum Haus steht", 0, 14),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
@@ -262,7 +262,7 @@ func TestGetVocabularySentenceStudyResolvesUniquenessBeforeSentenceFiltering(t *
 	owner, err := store.CreateUser(ctx, "sentence-study-filtered-sibling", false)
 	require.NoError(t, err)
 
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Filtered Sibling Book", "study-filtered-sibling", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Filtered Sibling Book", "study-filtered-sibling", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Haus Weg", 0, 8),
 	})
 	// Two persisted words share the decision's span, but only the first is part
@@ -297,7 +297,7 @@ func TestGetVocabularySentenceStudyIsolatesDecisionsBySourceAndAnalysis(t *testi
 	owner, err := store.CreateUser(ctx, "sentence-study-isolation", false)
 	require.NoError(t, err)
 
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Isolation Book", "study-isolation", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Isolation Book", "study-isolation", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Haus", 0, 4),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
@@ -317,7 +317,7 @@ func TestGetVocabularySentenceStudyIsolatesDecisionsBySourceAndAnalysis(t *testi
 
 	// A decision for the same source document in another analysis run does not
 	// attach to the current run either.
-	_, otherSource := createConcordanceBook(t, ctx, store, owner.ID, "Isolation Other", "study-isolation-other", false, []domain.ExtractedUnit{
+	_, otherSource := createConcordanceBook(t, ctx, store, owner.ID, "Isolation Other", "study-isolation-other", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Haus", 0, 4),
 	})
 	insertConcordanceAnalysis(t, ctx, store, otherSource, false, []concordanceSentence{
@@ -380,7 +380,7 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 	var aliceOtherBook string
 	for owner, text := range map[string]string{alice.ID: "alice", bob.ID: "bob"} {
 		textLen := int64(len(text))
-		book, source := createConcordanceBook(t, ctx, store, owner, "Browse "+text, text, false, []domain.ExtractedUnit{
+		book, source := createConcordanceBook(t, ctx, store, owner, "Browse "+text, text, []domain.ExtractedUnit{
 			concordanceUnit(0, "browse", text+" Haus", 0, uint64(textLen+5)),
 		})
 		insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
@@ -393,9 +393,8 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 			seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "ghost", "NOUN", true)
 		}
 	}
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, aliceBook, domain.BookDispositionToRead))
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, aliceBook))
-	aliceToReadBook, aliceToReadSource := createConcordanceBook(t, ctx, store, alice.ID, "Browse To Read", "browse-to-read", true, []domain.ExtractedUnit{
+	aliceToReadBook, aliceToReadSource := createConcordanceBook(t, ctx, store, alice.ID, "Browse To Read", "browse-to-read", []domain.ExtractedUnit{
 		concordanceUnit(0, "browse-to-read", "Haus", 0, 4),
 	})
 	aliceOtherBook = aliceToReadBook.ID
@@ -403,15 +402,14 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 		UnitID: "epub-unit-v1:0:browse-to-read", Ordinal: 0, Text: "Haus", Start: 0, End: 4,
 		Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}},
 	}})
-	seedCurrentReadingRole(t, ctx, store, alice.ID, "de", aliceToReadBook.ID)
-	staleBook, staleSource := createConcordanceBook(t, ctx, store, alice.ID, "Browse without current analysis", "browse-old", false, []domain.ExtractedUnit{
+	seedProjectionCurrent(t, ctx, store, alice.ID, aliceToReadBook.ID)
+	staleBook, staleSource := createConcordanceBook(t, ctx, store, alice.ID, "Browse without current analysis", "browse-old", []domain.ExtractedUnit{
 		concordanceUnit(0, "browse-old", "Haus", 0, 4),
 	})
 	insertConcordanceAnalysis(t, ctx, store, staleSource, false, []concordanceSentence{{
 		UnitID: "epub-unit-v1:0:browse-old", Ordinal: 0, Text: "Haus", Start: 0, End: 4,
 		Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}},
 	}})
-	require.NoError(t, store.SetBookDisposition(ctx, alice.ID, staleBook.ID, domain.BookDispositionToRead))
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, staleBook.ID))
 	_, err = store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Italian", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "it"})
 	require.NoError(t, err)
@@ -513,7 +511,7 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 
 	bookDetail, err := store.GetBookDetail(ctx, alice.ID, aliceBook)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, bookDetail.Disposition, "Browse and analysis promotion must preserve disposition")
+	assert.Equal(t, domain.MyBookBucketRead, bookDetail.WorkflowBucket(), "Browse and analysis promotion must preserve disposition")
 
 	italian, err := store.ListVocabularyBrowsePage(ctx, alice.ID, "it", domain.VocabularyBrowseQuery{Page: 1})
 	require.NoError(t, err)
@@ -536,7 +534,7 @@ func TestCurrentReadingBrowseRanksLocalFrequencyThenAcrossBookTotal(t *testing.T
 	owner, err := store.CreateUser(ctx, "browse-rank-owner", false)
 	require.NoError(t, err)
 	createAnalyzed := func(title, key, text string, tokens []concordanceToken) domain.Book {
-		book, source := createConcordanceBook(t, ctx, store, owner.ID, title, key, false, []domain.ExtractedUnit{
+		book, source := createConcordanceBook(t, ctx, store, owner.ID, title, key, []domain.ExtractedUnit{
 			concordanceUnit(0, key, text, 0, uint64(len(text))),
 		})
 		insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
@@ -587,7 +585,7 @@ func TestListCorpusSentencesReturnsBatchedTokenDependencyData(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "cardexport-sentence-owner", false)
 	require.NoError(t, err)
-	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-sentence", false, []domain.ExtractedUnit{
+	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-sentence", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, false, []concordanceSentence{
@@ -636,7 +634,7 @@ func TestListCorpusSentencesCarriesMultiwordTokens(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "cardexport-multiword-owner", false)
 	require.NoError(t, err)
-	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-multiword", false, []domain.ExtractedUnit{
+	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-multiword", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Er geht zum Haus. Das Haus steht.", 0, 33),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, false, []concordanceSentence{
@@ -670,7 +668,7 @@ func TestListCorpusSentencesCarriesNamedEntities(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "cardexport-entity-owner", false)
 	require.NoError(t, err)
-	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-entity", false, []domain.ExtractedUnit{
+	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-entity", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Rosa besucht den Palazzo. Das Haus steht.", 0, 41),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, false, []concordanceSentence{
@@ -742,7 +740,7 @@ func concordanceUnit(spine uint64, manifest, text string, start, end uint64) dom
 	}
 }
 
-func createConcordanceBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, title, suffix string, toRead bool, units []domain.ExtractedUnit) (domain.Book, domain.SourceMaterial) {
+func createConcordanceBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, title, suffix string, units []domain.ExtractedUnit) (domain.Book, domain.SourceMaterial) {
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
@@ -763,9 +761,6 @@ func createConcordanceBook(t *testing.T, ctx context.Context, store *PostgresSto
 	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: units})
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
-	if toRead {
-		require.NoError(t, store.SetBookDisposition(ctx, owner, book.ID, domain.BookDispositionToRead))
-	}
 	return book, source
 }
 
@@ -830,7 +825,7 @@ func TestGetVocabularySentenceStudyReadsUnprintedSyntax(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "sentence-study-unprinted", false)
 	require.NoError(t, err)
 
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Unprinted Book", "study-unprinted", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Unprinted Book", "study-unprinted", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
@@ -886,7 +881,7 @@ func TestConcordanceAndSentenceStudyCarryTheSentenceCitations(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "concordance-citations", false)
 	require.NoError(t, err)
 
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Cited Book", "cited", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Cited Book", "cited", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus. Ein Haus.", 0, 19),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{

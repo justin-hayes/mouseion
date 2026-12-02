@@ -43,7 +43,7 @@ func TestMyBooksRemoveBookEndsMembershipAndRemovesTheCurrentReading(t *testing.T
 	unreadID, otherID := booksByUnitKey(t, ctx, store, learner.ID, "homer-iliad"), booksByUnitKey(t, ctx, store, learner.ID, "xenophon-hellenica")
 	other, err := store.GetBookDetail(ctx, learner.ID, otherID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, other.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, other.WorkflowBucket())
 	require.NotNil(t, other.ReadingUnit)
 
 	removed := perform(t, h, http.MethodPost, "/library/books/"+otherID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
@@ -57,7 +57,7 @@ func TestMyBooksRemoveBookEndsMembershipAndRemovesTheCurrentReading(t *testing.T
 	afterRestore, err := store.GetBookDetail(ctx, learner.ID, otherID)
 	require.NoError(t, err)
 	assert.Equal(t, otherID, afterRestore.Book.ID, "Add restores the same Book")
-	assert.Equal(t, domain.BookDispositionToRead, afterRestore.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, afterRestore.WorkflowBucket())
 
 	// The Current reading removes like any Book, and the next Started Book
 	// takes over.

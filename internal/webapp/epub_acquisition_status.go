@@ -32,15 +32,15 @@ type epubAcquisitionView struct {
 
 // epubAcquisitionFor returns the Book's acquisition failure presentation, or
 // ok=false for a Book with no applicable failure. A pushed Book's pending
-// Library file is prepared whatever its disposition, so its failure presents
+// Library file is prepared whatever its bucket, so its failure presents
 // on every Book in Reading.
 func epubAcquisitionFor(book domain.MyBook) (epubAcquisitionView, bool) {
 	if view, ok := pendingLibraryFileAcquisitionFor(book); ok {
 		return view, true
 	}
-	if book.Disposition != domain.BookDispositionToRead {
+	if book.WorkflowBucket() != domain.MyBookBucketToRead {
 		// A failed acquisition only exists on a Book the learner chose to read;
-		// a stale row never presents on a Book with another disposition.
+		// a stale row never presents on a Book with another bucket.
 		return epubAcquisitionView{}, false
 	}
 	classification := book.Classification()
@@ -61,7 +61,7 @@ func pendingLibraryFileAcquisitionFor(book domain.MyBook) (epubAcquisitionView, 
 }
 
 // pendingLibraryFileRetry reports a Book whose pushed Library file failed to
-// prepare and can be retried from the kept file, whatever its disposition.
+// prepare and can be retried from the kept file, whatever its bucket.
 func pendingLibraryFileRetry(book domain.MyBook) bool {
 	view, ok := pendingLibraryFileAcquisitionFor(book)
 	return ok && view.Actionable

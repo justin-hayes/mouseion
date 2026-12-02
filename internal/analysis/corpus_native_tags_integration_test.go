@@ -36,7 +36,6 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Native", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
 
 	unitID := domain.EPUBUnitID(0, "native-source")
 	at := func(start, end uint64) analyzer.SourceLocation {

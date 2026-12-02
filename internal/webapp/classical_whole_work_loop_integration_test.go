@@ -173,7 +173,6 @@ func (h *classicalLoopHarness) seedLegacyAnalysis(t *testing.T, owner, bookID st
 	require.NoError(t, err)
 	_, err = h.pool.Exec(h.ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) VALUES($1,$2,$3,$4)`, owner, bookID, source.ID, handle.RunID)
 	require.NoError(t, err)
-	require.NoError(t, h.store.SetBookDisposition(h.ctx, owner, bookID, domain.BookDispositionToRead))
 	testutil.SeedCorpusWords(t, h.ctx, h.pool, owner, corpusID, classical.Language, testutil.CorpusWord{Lemma: "λόγοσ", UPOS: "NOUN", Occurrences: 1})
 	// The chooser withholds coverage until the Book's count projection is
 	// ready. The submitted analysis job would build it only whenever the

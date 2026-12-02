@@ -19,7 +19,7 @@ func TestPublicationPendingHasOnePresentationOnEverySurface(t *testing.T) {
 	for name, signals := range map[string]domain.AnalysisSignals{"pending": testPending, "publication failed": testPublicationFailed} {
 		t.Run(name, func(t *testing.T) {
 			source := domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "book", OwnerID: "owner", Language: "de", MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"}, AnalysisRunID: "run", Signals: signals}
-			book := domain.MyBook{Book: domain.Book{ID: "book", OwnerID: "owner", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, Disposition: domain.BookDispositionToRead, Acquired: &source}
+			book := domain.MyBook{Book: domain.Book{ID: "book", OwnerID: "owner", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead, Acquired: &source}
 
 			assert.Equal(t, "Analysis in progress.", myBookMarginEvidence(book))
 			assert.Empty(t, myBookEvidenceRecovery(book))

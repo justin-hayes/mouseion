@@ -10,27 +10,6 @@ import (
 	"time"
 )
 
-const bookEverCurrentReading = `-- name: BookEverCurrentReading :one
-SELECT EXISTS(
-  SELECT 1 FROM primary_goals g
-  WHERE g.owner_id = $1 AND g.book_id = $2
-)::boolean
-`
-
-type BookEverCurrentReadingParams struct {
-	Owner string
-	Book  string
-}
-
-// The Book holds the Current reading role now. An ended reading leaves no
-// trace (ADR 0136 section 4).
-func (q *Queries) BookEverCurrentReading(ctx context.Context, arg BookEverCurrentReadingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, bookEverCurrentReading, arg.Owner, arg.Book)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const bookExists = `-- name: BookExists :one
 
 SELECT EXISTS(
@@ -56,31 +35,10 @@ func (q *Queries) BookExists(ctx context.Context, arg BookExistsParams) (bool, e
 	return exists, err
 }
 
-const bookHasActiveCurrentReading = `-- name: BookHasActiveCurrentReading :one
-SELECT EXISTS(
-  SELECT 1 FROM primary_goals g
-  WHERE g.owner_id = $1 AND g.book_id = $2
-)
-`
-
-type BookHasActiveCurrentReadingParams struct {
-	Owner string
-	Book  string
-}
-
-func (q *Queries) BookHasActiveCurrentReading(ctx context.Context, arg BookHasActiveCurrentReadingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, bookHasActiveCurrentReading, arg.Owner, arg.Book)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const browseMyBooksEvidence = `-- name: BrowseMyBooksEvidence :many
 SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.book_language_state, e.book_language_tag, e.book_created_at, e.book_updated_at, e.source_id, e.source_owner_id, e.source_language, e.source_identifier, e.source_title, e.source_media_type, e.source_content_hash, e.source_content_digest, e.source_content_revision_id, e.source_content_snapshot_id, e.source_digest_version, e.source_created_at, e.acquired, e.analysis_status, e.analysis_state, e.analysis_run_id, e.corpus_id, e.analysis_job_id, e.book_author, e.book_cover_state, e.book_cover_width, e.book_cover_height
       , COALESCE(f.failure_code, '')::text AS analysis_failure_code
       , lower(e.book_title)::text AS sort_title
-      , COALESCE(d.disposition::text, '')::text AS disposition
-     , COALESCE(d.revision, 0)::bigint AS disposition_revision
      , COALESCE(history.completion_count, 0)::bigint AS completion_count
      , history.latest_completed_at
       , COALESCE(history.latest_completion_source, '')::text AS latest_completion_source
@@ -101,7 +59,6 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , COALESCE(ru.revision, 0)::integer AS revision
      , COALESCE(ru.withdrawn, false)::boolean AS withdrawn
 FROM my_books_evidence e
-LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN latest_analysis_failure f ON f.owner_id::text = e.book_owner_id AND f.source_material_id::text = e.source_id
 LEFT JOIN book_reading_units bru ON bru.owner_id::text = e.book_owner_id AND bru.book_id::text = e.book_id
 LEFT JOIN reading_units ru ON ru.id = bru.reading_unit_id
@@ -191,8 +148,6 @@ type BrowseMyBooksEvidenceRow struct {
 	BookCoverHeight            int
 	AnalysisFailureCode        string
 	SortTitle                  string
-	Disposition                string
-	DispositionRevision        int64
 	CompletionCount            int64
 	LatestCompletedAt          interface{}
 	LatestCompletionSource     string
@@ -264,8 +219,6 @@ func (q *Queries) BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEv
 			&i.BookCoverHeight,
 			&i.AnalysisFailureCode,
 			&i.SortTitle,
-			&i.Disposition,
-			&i.DispositionRevision,
 			&i.CompletionCount,
 			&i.LatestCompletedAt,
 			&i.LatestCompletionSource,
@@ -420,7 +373,6 @@ SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.b
      , COALESCE(pos.progress, '')::text AS position_progress
      , COALESCE(pos.document_digest, '')::text AS position_document_digest
 FROM my_books_evidence e
-LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
     SELECT r.id, r.fraction, r.source, r.recorded_at, dev.name AS device_name,
            r.progress, r.document_digest
@@ -597,63 +549,6 @@ func (q *Queries) ListBooksInReading(ctx context.Context) ([]ListBooksInReadingR
 	return items, nil
 }
 
-const listLanguageLessReadBooks = `-- name: ListLanguageLessReadBooks :many
-SELECT b.id, b.owner_id, b.title, b.author, b.metadata_provenance,
-       b.language_state, COALESCE(b.language_tag, '')::text AS language_tag,
-       b.created_at, b.updated_at
-FROM books b
-JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id
-WHERE m.state = 'active'
-  AND b.language_state <> 'chosen'
-  AND EXISTS (
-    SELECT 1 FROM reading_history h
-    WHERE h.owner_id = b.owner_id AND h.book_id = b.id
-  )
-ORDER BY b.owner_id, b.title, b.id
-`
-
-type ListLanguageLessReadBooksRow struct {
-	ID                 string
-	OwnerID            string
-	Title              string
-	Author             string
-	MetadataProvenance string
-	LanguageState      string
-	LanguageTag        string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
-}
-
-func (q *Queries) ListLanguageLessReadBooks(ctx context.Context) ([]ListLanguageLessReadBooksRow, error) {
-	rows, err := q.db.Query(ctx, listLanguageLessReadBooks)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListLanguageLessReadBooksRow{}
-	for rows.Next() {
-		var i ListLanguageLessReadBooksRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerID,
-			&i.Title,
-			&i.Author,
-			&i.MetadataProvenance,
-			&i.LanguageState,
-			&i.LanguageTag,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listMyBooksCoverage = `-- name: ListMyBooksCoverage :many
 WITH ready AS (
     SELECT r.owner_id, r.book_id, r.analysis_run_id, r.corpus_id,
@@ -745,44 +640,6 @@ func (q *Queries) ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCovera
 		return nil, err
 	}
 	return items, nil
-}
-
-const removeUnchosenBookMembership = `-- name: RemoveUnchosenBookMembership :execrows
-UPDATE book_membership m
-SET state = 'removed', removed_at = now()
-WHERE m.state = 'active'
-  AND NOT EXISTS (
-    SELECT 1 FROM primary_goals g
-    WHERE g.owner_id = m.owner_id AND g.book_id = m.book_id
-  )
-  AND (
-    -- A Book with no chosen language is listed nowhere, so it leaves My Books
-    -- even when it has reading history; the completion is kept.
-    EXISTS (
-      SELECT 1 FROM books b
-      WHERE b.owner_id = m.owner_id AND b.id = m.book_id
-        AND b.language_state <> 'chosen'
-    )
-    OR (
-      NOT EXISTS (
-        SELECT 1 FROM book_dispositions d
-        WHERE d.owner_id = m.owner_id AND d.book_id = m.book_id
-          AND d.disposition = 'to_read'
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM reading_history h
-        WHERE h.owner_id = m.owner_id AND h.book_id = m.book_id
-      )
-    )
-  )
-`
-
-func (q *Queries) RemoveUnchosenBookMembership(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, removeUnchosenBookMembership)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const resolveLinkedSourceBook = `-- name: ResolveLinkedSourceBook :one

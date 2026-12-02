@@ -96,7 +96,6 @@ func (s *lookupsSetup) postAsAlice(t *testing.T, body string) (int, string) {
 // is linked to the Book automatically.
 func (s *lookupsSetup) carryAndPush(t *testing.T) {
 	t.Helper()
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.5, Device: "Palma", DeviceID: "palma-1"}
 	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Now()))
@@ -284,7 +283,6 @@ func TestKoreaderLookupsOfADismissedDocumentAreDroppedAndAccepted(t *testing.T) 
 func TestUnlinkingAConfirmedLinkHidesTheLookupsAndRelinkingRestoresThem(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	s.pushUnlinked(t)
 	status, body := s.postAsAlice(t, `{"lookups":[{"digest":"`+lookupsDigest+`","word":"Gelehrte","selection":"Gelehrten","looked_up_at":1790000000}]}`)
 	require.Equal(t, http.StatusOK, status, body)

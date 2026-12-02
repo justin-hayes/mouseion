@@ -43,10 +43,10 @@ func TestMyBooksBrowseFinishPagesEveryBookAsOneRow(t *testing.T) {
 			ReadingUnit: &domain.BookReadingUnit{
 				WorkKey: "homer-iliad", WorkTitle: "Iliad", ConstituentBook: position, ConstituentBooks: 24,
 			},
-			Disposition: domain.BookDispositionToRead,
+			ReadingBucket: domain.ReadingBucketToRead,
 		}
 	}
-	ordinary := domain.MyBook{Book: domain.Book{ID: "ordinary", Title: "A German Book", LanguageTag: "de"}, Disposition: domain.BookDispositionToRead}
+	ordinary := domain.MyBook{Book: domain.Book{ID: "ordinary", Title: "A German Book", LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 
 	accumulator := &myBooksBrowseAccumulator{
 		window: myBooksBrowsePageWindow(1, 2),

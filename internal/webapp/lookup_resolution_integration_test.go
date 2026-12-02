@@ -129,7 +129,6 @@ func newResolutionSetup(t *testing.T) *resolutionSetup {
 // link makes the Book carry the digest and pushes it, which links it.
 func (s *resolutionSetup) link(t *testing.T) {
 	t.Helper()
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.book.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.source.ContentRevisionID, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.5, Device: "Palma", DeviceID: "palma-1"}
 	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Now()))
@@ -266,7 +265,6 @@ func TestALookupOfABookWithNoTextOrAnalysisSaysWhy(t *testing.T) {
 	// A Previously read Book that was never acquired has no text.
 	noText, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: "Gelesen", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
-	require.NoError(t, s.store.SetBookDisposition(ctx, s.alice.ID, noText.ID, domain.BookDispositionToRead))
 	s.pushUnlinked(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Haus", ContextBefore: "das", ContextAfter: "am See", LookedUpAt: 1790000001}))
 	require.Equal(t, http.StatusOK, status, body)

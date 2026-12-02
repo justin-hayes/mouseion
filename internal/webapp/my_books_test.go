@@ -73,7 +73,7 @@ func myBookRowHTML(t *testing.T, body, bookID string) string {
 
 func TestMyBooksMetadataOnlyGridItemExposesOnlySupportedActions(t *testing.T) {
 	t.Parallel()
-	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, Disposition: domain.BookDispositionToRead}
+	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
@@ -135,7 +135,7 @@ func TestMyBookMarginEvidenceShowsLatestCompletionForReadBucket(t *testing.T) {
 	t.Parallel()
 	completedAt := time.Date(2026, time.August, 2, 0, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
-		Disposition:        domain.BookDispositionInbox,
+		ReadingBucket:      domain.ReadingBucketRead,
 		CompletionCount:    1,
 		LatestCompletionAt: &completedAt,
 	}
@@ -155,18 +155,18 @@ func TestReanalysisMarginNoteNamesTheFailureReason(t *testing.T) {
 func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Disposition: domain.BookDispositionToRead,
+		ReadingBucket: domain.ReadingBucketToRead,
 		Acquired: &domain.SourceMaterialSummary{
 			Signals: testFailed,
 			Source:  domain.SourceMaterial{ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},
 		},
 	}
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))
-	book.Disposition = domain.BookDispositionInbox
+	book.ReadingBucket = domain.ReadingBucketRead
 	book.CompletionCount = 1
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "failed evidence on a Read Book offers the ordinary retry")
-	assert.Equal(t, "/reading/books/book/reanalyze", myBookEvidenceRecoveryURL(domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox, CompletionCount: 1}))
-	book.Disposition = domain.BookDispositionToRead
+	assert.Equal(t, "/reading/books/book/reanalyze", myBookEvidenceRecoveryURL(domain.MyBook{Book: domain.Book{ID: "book"}, ReadingBucket: domain.ReadingBucketRead, CompletionCount: 1}))
+	book.ReadingBucket = domain.ReadingBucketToRead
 	book.IsCurrentReading = true
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "the Current reading may retry its own analysis")
 	book.IsCurrentReading = false
@@ -181,7 +181,7 @@ func TestMyBooksReadFailureOffersRetryRecovery(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
 		Book:            domain.Book{ID: "read-failed", OwnerID: "owner", Title: "Read failure"},
-		Disposition:     domain.BookDispositionInbox,
+		ReadingBucket:   domain.ReadingBucketRead,
 		CompletionCount: 1,
 		Acquired: &domain.SourceMaterialSummary{
 			Source:  domain.SourceMaterial{ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},
@@ -200,7 +200,7 @@ func TestMyBooksReadFailureOffersRetryRecovery(t *testing.T) {
 func TestMyBooksRemoveActionIsOfferedOnTheCurrentReading(t *testing.T) {
 	t.Parallel()
 	current := domain.MyBook{Book: domain.Book{ID: "current-book", OwnerID: "owner", Title: "Current book"}, IsCurrentReading: true}
-	other := domain.MyBook{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}, Disposition: domain.BookDispositionToRead}
+	other := domain.MyBook{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{current, other}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
@@ -213,8 +213,8 @@ func TestMyBooksRemoveActionIsOfferedOnTheCurrentReading(t *testing.T) {
 func TestMyBooksReadingActionHidesAddForExistingMember(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:     domain.Book{ID: "journey-book", OwnerID: "owner", Title: "Journey book"},
-		IsToRead: true,
+		Book:          domain.Book{ID: "journey-book", OwnerID: "owner", Title: "Journey book"},
+		ReadingBucket: domain.ReadingBucketToRead,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
@@ -232,6 +232,7 @@ func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
 		Book:             domain.Book{ID: "goal-book", OwnerID: "owner", Title: "Goal book"},
+		ReadingBucket:    domain.ReadingBucketStarted,
 		IsCurrentReading: true,
 	}
 	var output bytes.Buffer
@@ -248,8 +249,8 @@ func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
 func TestAnalyzedMyBookShowsCurrentResultWithoutDuplicateStartAction(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:     domain.Book{ID: "analyzed-book", OwnerID: "owner", Title: "Analyzed book"},
-		IsToRead: true,
+		Book:          domain.Book{ID: "analyzed-book", OwnerID: "owner", Title: "Analyzed book"},
+		ReadingBucket: domain.ReadingBucketToRead,
 		Acquired: &domain.SourceMaterialSummary{
 			Source:        domain.SourceMaterial{ID: "source-analyzed-book", MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},
 			Signals:       testAnalyzed,
@@ -338,7 +339,7 @@ func TestMyBooksOmitsEvidenceAndAcquisitionState(t *testing.T) {
 func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{
-		{Book: domain.Book{ID: "available", OwnerID: "owner", Title: "A very long title that remains fully visible", Author: "An author with a name long enough to wrap in a narrow grid item"}, Cover: domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, IsToRead: true},
+		{Book: domain.Book{ID: "available", OwnerID: "owner", Title: "A very long title that remains fully visible", Author: "An author with a name long enough to wrap in a narrow grid item"}, Cover: domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}, ReadingBucket: domain.ReadingBucketToRead},
 		{Book: domain.Book{ID: "pending", OwnerID: "owner", Title: "Pending cover"}, Cover: domain.BookCover{State: domain.BookCoverPending}},
 		{Book: domain.Book{ID: "unavailable", OwnerID: "owner", Title: "Unavailable cover"}, Cover: domain.BookCover{State: domain.BookCoverUnavailable}},
 		{Book: domain.Book{ID: "none", OwnerID: "owner", Title: "No advertised cover"}},
@@ -405,9 +406,9 @@ func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T
 func TestMyBooksRowsShowCanonicalBucketStatusInSharedBadgeFormat(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{
-		{Book: domain.Book{ID: "current", OwnerID: "owner", Title: "Current"}, IsCurrentReading: true},
-		{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To Read"}, Disposition: domain.BookDispositionToRead},
-		{Book: domain.Book{ID: "read", OwnerID: "owner", Title: "Read"}, Disposition: domain.BookDispositionInbox, CompletionCount: 1},
+		{Book: domain.Book{ID: "current", OwnerID: "owner", Title: "Current"}, ReadingBucket: domain.ReadingBucketStarted, IsCurrentReading: true},
+		{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To Read"}, ReadingBucket: domain.ReadingBucketToRead},
+		{Book: domain.Book{ID: "read", OwnerID: "owner", Title: "Read"}, ReadingBucket: domain.ReadingBucketRead, CompletionCount: 1},
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
@@ -547,7 +548,7 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 			ReadingUnit: &domain.BookReadingUnit{
 				WorkKey: "xenophon-anabasis", WorkTitle: "Anabasis", WorkAuthor: "Xenophon", EditionLabel: label,
 			},
-			Disposition: domain.BookDispositionToRead,
+			ReadingBucket: domain.ReadingBucketToRead,
 		}
 	}
 	books := []domain.MyBook{edition("edition-a", "Perseus edition"), edition("edition-b", "Oxford edition")}

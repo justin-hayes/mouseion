@@ -324,7 +324,6 @@ func (f *idiomCountFixture) relink(t *testing.T, book string) {
 	t.Helper()
 	push := domain.KosyncPush{Document: "abc123", Progress: "10", Percentage: 0.1, Device: "Palma", DeviceID: "palma"}
 	require.NoError(t, f.store.RecordKosyncPush(f.ctx, f.owner, f.device, push, time.Unix(1790002000, 0)))
-	require.NoError(t, f.store.SetBookDisposition(f.ctx, f.owner, book, domain.BookDispositionToRead))
 	require.NoError(t, f.store.LinkUnlinkedDocument(f.ctx, f.owner, "abc123", book))
 }
 

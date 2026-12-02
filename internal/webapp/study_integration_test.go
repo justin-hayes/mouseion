@@ -247,7 +247,6 @@ func (s *studyHarness) seedBookIn(language, key string, words ...testutil.Corpus
 	testutil.Cleanup(s.t, "transaction", func() error { return txcleanup.Rollback(s.ctx, tx) })
 	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, book.ID, source.ID, runID, corpus.ID, language))
 	require.NoError(s.t, tx.Commit(s.ctx))
-	require.NoError(s.t, s.store.SetBookDisposition(s.ctx, s.owner.ID, book.ID, domain.BookDispositionToRead))
 	return book
 }
 
@@ -292,15 +291,13 @@ func (s *studyHarness) counts() domain.StudyMaterialCounts {
 func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.seedBook("reading", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.seedBook("library",
 		testutil.CorpusWord{Lemma: "hund", UPOS: "NOUN", Occurrences: 6},
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2},
 		testutil.CorpusWord{Lemma: "schule", UPOS: "NOUN", Occurrences: 4},
 		testutil.CorpusWord{Lemma: "kind", UPOS: "NOUN", Occurrences: 3, Fragment: true},
 		testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, reading.ID)
-	require.NoError(t, err)
 
 	// Opening the page queues one planning job and never calls a provider or
 	// plans: no River client is running yet, so any planning or provider call
@@ -355,9 +352,8 @@ func TestStudyIsNotAvailableForALanguageWithItsSwitchOff(t *testing.T) {
 	s := newStudyHarness(t)
 	s.seedBook("german", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	for _, language := range []string{"la"} {
-		book, err := s.store.CreateBook(s.ctx, domain.Book{OwnerID: s.owner.ID, Title: "Book in " + language, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
+		_, err := s.store.CreateBook(s.ctx, domain.Book{OwnerID: s.owner.ID, Title: "Book in " + language, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
 		require.NoError(t, err)
-		require.NoError(t, s.store.SetBookDisposition(s.ctx, s.owner.ID, book.ID, domain.BookDispositionToRead))
 	}
 
 	for _, language := range []string{"la"} {

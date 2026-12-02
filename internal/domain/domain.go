@@ -198,7 +198,7 @@ func (s SourceMaterialSummary) EvidenceClassificationWithPreparation(preparation
 	signals := s.Signals
 	signals.PipelineOutdated = s.AnalysisUpdate != nil
 	signals.ClassicalPreparation = preparation
-	return ClassifyBookEvidence(signals, BookDispositionToRead, s.Source.Language)
+	return ClassifyBookEvidence(signals, true, s.Source.Language)
 }
 
 // EvidenceState classifies the acquisition and analysis evidence of this source.

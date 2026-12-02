@@ -54,8 +54,8 @@ func New(cfg Config) (*Module, error) {
 
 // Retry re-runs the submission route for any Book in Reading. GetBookDetail
 // only loads a Book with active Reading membership, so preparation follows
-// membership, not the To Read disposition (ADR 0153). It never transitions the
-// disposition.
+// membership, not the To Read bucket (ADR 0153). It never changes the Book's
+// Reading state.
 func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, error) {
 	book, err := m.books.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -69,7 +69,7 @@ func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, erro
 
 // route prepares the Book through the one seam and classifies its submission.
 // Preparation decides how the Book's evidence reaches it; it changes no
-// disposition.
+// Reading state.
 func (m *Module) route(ctx context.Context, owner string, book domain.MyBook) Outcome {
 	return classifySubmission(m.preparation.Prepare(ctx, owner, book))
 }

@@ -137,7 +137,7 @@ type LibraryFileAcquisition struct {
 }
 
 // EPUBAcquisitionSubmission submits the existing analysis job after an EPUB is
-// acquired. A pushed Library file is analysed whatever the Book's disposition.
+// acquired. A pushed Library file is analysed whatever the Book's bucket.
 type EPUBAcquisitionSubmission interface {
 	SubmitAnalysis(context.Context, string, string) (Handle, error)
 }
@@ -196,8 +196,8 @@ func (w *EPUBAcquisitionWorker) validate() error {
 
 // skip re-checks the learner's intent at work time. A Book removed from My
 // Books records no failure. Preparation follows membership, not the To Read
-// disposition (ADR 0153), so a Read Book is prepared too. A Book with a pushed
-// Library file waiting is prepared whatever its disposition.
+// bucket (ADR 0153), so a Read Book is prepared too. A Book with a pushed
+// Library file waiting is prepared whatever its bucket.
 func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) (bool, error) {
 	_, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -232,7 +232,7 @@ func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, boo
 // belongs to. A newer file pushed during the preparation is prepared next in
 // the same job, so the learner never has to retry it. A file that was unchanged
 // joins the published analysis's revision instead, so nothing is analysed. The
-// newest revision is then analysed, whatever the Book's disposition: a Book sent
+// newest revision is then analysed, whatever the Book's bucket: a Book sent
 // as read joins the Corpus, and the Current reading stays in place.
 func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, jobID int64, file domain.LibraryFile) error {
 	imported, joined := false, false

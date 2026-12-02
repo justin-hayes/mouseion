@@ -78,7 +78,6 @@ func TestKoreaderKosyncGetAnswersEmptyForAPluginOnlyDocument(t *testing.T) {
 func TestKoreaderBatchLinksADocumentOneBookCarriesAutomatically(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, "to_read"))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
 	status, body := s.postAsAlice(t, pluginDocumentBatch)
@@ -96,7 +95,6 @@ func TestLinkingAPluginOnlyDocumentBringsItsLookupsOntoTheBook(t *testing.T) {
 	s := newLookupsSetup(t)
 	status, body := s.postAsAlice(t, pluginDocumentBatch)
 	require.Equal(t, http.StatusOK, status, body)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, "to_read"))
 	cookies, csrf := loginCookies(t, s.h, "lookups-alice", "alice-password")
 	assert.NotContains(t, s.aliceDetail(t, ""), "Gelehrten")
 

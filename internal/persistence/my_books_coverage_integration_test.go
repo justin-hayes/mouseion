@@ -68,7 +68,7 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 		text.WriteString(strings.Repeat("x", 10))
 	}
 	sentence.Text, sentence.Start, sentence.End = text.String(), 0, int64(text.Len())
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Coverage parity", "coverage-parity", true,
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Coverage parity", "coverage-parity",
 		[]domain.ExtractedUnit{concordanceUnit(0, unitManifest, sentence.Text, 0, offset(int64(text.Len())))})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{sentence})
 	var runID, corpusID string

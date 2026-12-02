@@ -17,18 +17,6 @@ func TestMarkClassicalReadingUnitPreviouslyReadRefusesIncompleteIdentityAndUnkno
 	require.ErrorContains(t, err, "not current")
 }
 
-func TestMarkClassicalReadingUnitPreviouslyReadRefusesTheCurrentReading(t *testing.T) {
-	ctx := context.Background()
-	store := NewStore()
-	report, err := store.AddClassicalReadingUnits(ctx, OwnerID, []string{"fixture-iliad"})
-	require.NoError(t, err)
-	bookID := report.Books[0].BookID
-	store.currentReadings[fixtureGoalKey(OwnerID, "de")] = domain.CurrentReading{OwnerID: OwnerID, Language: "de", BookID: bookID}
-
-	_, err = store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-iliad")
-	require.ErrorIs(t, err, domain.ErrBookIsCurrentReading)
-}
-
 func TestMarkBookPreviouslyReadRefusesIneligibleBooks(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()

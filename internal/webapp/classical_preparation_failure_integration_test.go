@@ -370,7 +370,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		assert.Equal(t, domain.BookPreparationStageSource, record.Stage)
 		assert.Equal(t, ancientgreek.CodePinMismatch, string(record.Code))
 		detail := h.detail(learner.ID, bookID)
-		assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "a terminal failure leaves the Book To Read")
+		assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket(), "a terminal failure leaves the Book To Read")
 		require.NotNil(t, detail.ClassicalPreparation)
 		assert.Equal(t, classicalSourceMismatchLabel, classicalPreparationViewFor(detail.Classification()).Label)
 
@@ -550,11 +550,6 @@ func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
 	assert.True(t, detail.Classification().AnalysisInEffect())
 
 	require.NoError(t, h.store.SetActiveStudyLanguage(h.ctx, learner.ID, classical.Language))
-	_, err := h.store.Pool().Exec(h.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3)`, learner.ID, classical.Language, bookID)
-	require.NoError(t, err)
-	var roleBook string
-	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, learner.ID, classical.Language).Scan(&roleBook))
-	assert.Equal(t, bookID, roleBook, "the prepared withdrawn Book stays readable")
 
 	_, submitErr := h.submit(learner.ID, bookID)
 	require.ErrorIs(t, submitErr, analysis.ErrWithdrawnClassicalDefinition)

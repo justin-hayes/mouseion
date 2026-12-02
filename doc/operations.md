@@ -485,22 +485,12 @@ These commands run against `MOUSEION_DATABASE_URL`.
   (overall and per part of speech) and never any Greek text, and fails with a
   clear message when the index is older than the Ancient Greek or LSJ format and
   must be rebuilt with `make dictionary-index`.
-- `MOUSEION_DATABASE_URL=... go run ./cmd/backfill` — the one-time, data-only
-  My Books backfill for the release that retired the Inbox state. Run it once,
-  after deploying that release. The release image builds only the server binary, so run it
-  from a source checkout with the Go toolchain. It removes the My Books
-  membership of every active Book that has no chosen language, and of every
-  active Book that is not To Read, has no reading history and is not the
-  current reading. Then it prints `removed N unchosen Books from My Books` and
-  one `removed <id> ("<title>") from My Books: no chosen language; its reading
-  history is kept, ...` line for each language-less Book with history. Its
-  completions are kept, and adding the Book again with a language restores it. The command no longer consults catalog connections
-  (retired, ADR 0147). It is
-  idempotent and retry-safe: a repeated run removes nothing new, and re-running
-  it restores nothing, because membership is the only thing it changes. Recover
-  a removed Book by pushing it again from Calibre, which restores the same Book
-  with its evidence; a classical Book is restored by adding its Reading unit
-  from the Classical catalog. See
+- The one-time `cmd/backfill` My Books command was removed with the retired
+  Inbox state and stored dispositions (ADR 0117, ADR 0153). No current
+  maintenance command replaces it. A removed Book is restored by pushing it
+  again from Calibre, which restores the same Book with its evidence; a
+  classical Book is restored by adding its Reading unit from the Classical
+  catalog. See
   [My Books Collection Browsing](features/collection-browsing.md#upgrading-existing-accounts).
 
 Dated one-time cutover records are kept in

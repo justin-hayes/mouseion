@@ -270,7 +270,7 @@ func seedScaleBook(t *testing.T, ctx context.Context, store *PostgresStore, owne
 		units[u] = concordanceUnit(uint64(u), fmt.Sprintf("scale-%d-%d", index, u), text, offset, offset+uint64(len(text)))
 		offset += uint64(len(text)) + 2
 	}
-	book, source := createConcordanceBook(t, ctx, store, owner, fmt.Sprintf("Scale Book %02d", index), fmt.Sprintf("scale-%s-%d", owner, index), false, units)
+	book, source := createConcordanceBook(t, ctx, store, owner, fmt.Sprintf("Scale Book %02d", index), fmt.Sprintf("scale-%s-%d", owner, index), units)
 	insertConcordanceAnalysis(t, ctx, store, source, true, nil)
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner, book.ID)
 	sentences := library.units * library.sentencesPerUnit

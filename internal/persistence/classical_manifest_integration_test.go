@@ -159,9 +159,9 @@ func TestReconcileManifestCorrectsLegacyKeysAndKeepsTheBook(t *testing.T) {
 	assert.Equal(t, 3, units)
 	assert.Equal(t, 1, books, "reconciliation never creates learner Books")
 
-	var disposition string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT disposition FROM book_dispositions WHERE owner_id = $1 AND book_id = $2`, owner.ID, legacy.BookID).Scan(&disposition))
-	assert.Equal(t, "to_read", disposition, "reconciliation never changes disposition")
+	legacyDetail, err := store.GetBookDetail(ctx, owner.ID, legacy.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketToRead, legacyDetail.WorkflowBucket(), "reconciliation never changes the Book's Reading state")
 
 	// A second start with the same manifest is idempotent.
 	require.NoError(t, reconcileManifest(t, store, first...))

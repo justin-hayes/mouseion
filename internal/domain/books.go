@@ -45,8 +45,6 @@ const (
 	BookStale              BookEvidenceState = "stale"
 )
 
-type BookDisposition string
-
 // MyBookBucket is the one visible bucket a Book in Reading occupies (ADR
 // 0153). It is the projection's answer, not a stored disposition.
 type MyBookBucket string
@@ -62,12 +60,6 @@ const (
 type ReadingCompletionSource string
 
 const (
-	BookDispositionInbox  BookDisposition = "inbox"
-	BookDispositionToRead BookDisposition = "to_read"
-)
-
-const (
-	ReadingCompletionCurrentReading ReadingCompletionSource = "primary_goal"
 	ReadingCompletionPreviouslyRead ReadingCompletionSource = "previously_read_import"
 	// ReadingCompletionDevice is a completion a Device's Finished Book status
 	// recorded. Only that Device may withdraw it, by taking the status back.
@@ -148,8 +140,6 @@ type MyBook struct {
 	// HasPendingLibraryFile reports a pushed Library file waiting to be
 	// imported. The Reading browse and the Book detail read carry it.
 	HasPendingLibraryFile bool
-	Disposition           BookDisposition
-	IsToRead              bool
 	IsCurrentReading      bool
 	// ReadingBucket is the bucket the reading state projection gives the Book.
 	// It is empty for a MyBook that was not read through a store projection.
@@ -172,9 +162,8 @@ type MyBook struct {
 }
 
 // WorkflowBucket is the Book's visible bucket: the reading state projection's
-// answer (ADR 0153). A MyBook a lightweight caller built without a projection
-// answer keeps the retired disposition and history derivation so zero-value
-// renders still show their rows.
+// answer (ADR 0153). A MyBook a caller built without a projection answer has
+// no bucket.
 func (m MyBook) WorkflowBucket() MyBookBucket {
 	switch m.ReadingBucket {
 	case ReadingBucketStarted:
@@ -185,35 +174,6 @@ func (m MyBook) WorkflowBucket() MyBookBucket {
 		return MyBookBucketRead
 	case ReadingBucketToRead:
 		return MyBookBucketToRead
-	case "":
-		return m.legacyWorkflowBucket()
-	default:
-		return MyBookBucketNone
-	}
-}
-
-// legacyWorkflowBucket is the pre-projection derivation for a MyBook that was
-// not read through a store projection.
-func (m MyBook) legacyWorkflowBucket() MyBookBucket {
-	if m.IsCurrentReading {
-		return MyBookBucketStarted
-	}
-	disposition := m.Disposition
-	if disposition == "" {
-		if m.IsToRead {
-			disposition = BookDispositionToRead
-		} else {
-			disposition = BookDispositionInbox
-		}
-	}
-	switch disposition {
-	case BookDispositionToRead:
-		return MyBookBucketToRead
-	case BookDispositionInbox:
-		if m.CompletionCount > 0 {
-			return MyBookBucketRead
-		}
-		return MyBookBucketNone
 	default:
 		return MyBookBucketNone
 	}
@@ -244,9 +204,9 @@ func (m MyBook) CanMarkPreviouslyRead() bool {
 }
 
 // MatchesBrowseFilter reports whether a visible bucket belongs in the legacy
-// disposition or read-history selection. An empty disposition matches every
-// visible bucket.
-func (b MyBookBucket) MatchesBrowseFilter(disposition BookDisposition, readHistory bool) bool {
+// bucket or read-history selection. An empty filter matches every visible
+// bucket.
+func (b MyBookBucket) MatchesBrowseFilter(disposition string, readHistory bool) bool {
 	if readHistory {
 		return b == MyBookBucketRead
 	}
@@ -254,25 +214,23 @@ func (b MyBookBucket) MatchesBrowseFilter(disposition BookDisposition, readHisto
 		return b != MyBookBucketNone
 	}
 	switch disposition {
-	case BookDispositionToRead:
+	case string(MyBookBucketToRead):
 		return b == MyBookBucketToRead
 	default:
 		return false
 	}
 }
 
-// PersistedDisposition reports the underlying disposition for disposition
-// buckets. Started, On hold and Read are derived buckets without such a value.
-func (b MyBookBucket) PersistedDisposition() (BookDisposition, bool) {
-	if b == MyBookBucketToRead {
-		return BookDispositionToRead, true
-	}
-	return "", false
+// AcceptsAnalysisChange reports whether an Analysis update or source structure
+// update may be offered: the Book is in Reading and is not Read.
+func (m MyBook) AcceptsAnalysisChange() bool {
+	bucket := m.WorkflowBucket()
+	return bucket != MyBookBucketNone && bucket != MyBookBucketRead
 }
 
-// Classification classifies this Book's Analysis evidence with its disposition
-// and chosen language, so eligibility reflects the learner's Book. A Book with
-// no acquired source has no signals.
+// Classification classifies this Book's Analysis evidence with its bucket and
+// chosen language, so eligibility reflects the learner's Book. A Book with no
+// acquired source has no signals.
 func (m MyBook) Classification() BookEvidenceClassification {
 	var signals AnalysisSignals
 	if m.Acquired != nil {
@@ -289,7 +247,7 @@ func (m MyBook) Classification() BookEvidenceClassification {
 	if m.Book.LanguageState == LanguageChosen {
 		language = m.Book.LanguageTag
 	}
-	return ClassifyBookEvidence(signals, m.Disposition, language)
+	return ClassifyBookEvidence(signals, m.AcceptsAnalysisChange(), language)
 }
 
 // EvidenceState classifies the acquired evidence shown in My Books.
@@ -303,15 +261,6 @@ func (m MyBook) EvidenceState() BookEvidenceState {
 // current analysis is published.
 func (m MyBook) AwaitingPreparation() bool {
 	return m.ReadingUnit != nil && !m.Classification().AnalysisInEffect()
-}
-
-func (d BookDisposition) Validate() error {
-	switch d {
-	case BookDispositionInbox, BookDispositionToRead:
-		return nil
-	default:
-		return errors.New("domain: invalid book disposition")
-	}
 }
 
 func (b Book) Validate() error {

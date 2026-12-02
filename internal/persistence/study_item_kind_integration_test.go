@@ -77,7 +77,7 @@ func TestStudyItemKindKeepsAWordAndAnIdiomApart(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT id::text FROM study_progress WHERE owner_id=$1 AND item_kind='word'`, owner.ID).Scan(&wordProgress))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT id::text FROM study_progress WHERE owner_id=$1 AND item_kind='idiom'`, owner.ID).Scan(&idiomProgress))
 
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Kinds", "study-item-kind", false, []domain.ExtractedUnit{
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Kinds", "study-item-kind", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{

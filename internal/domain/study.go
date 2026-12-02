@@ -80,11 +80,10 @@ func (i StudyItem) Headword() (string, bool) {
 
 // StudyCandidate is one effective vocabulary identity that Study could offer
 // as a new word. PersonalOccurrences is its total across the Corpus: the
-// learner's currently analyzed Books in the study language, Read Books included.
-// ToReadOccurrences is its sum over the To Read Books; Read Books add nothing to
-// it, so they set no priority, and the Current reading is only one To Read Book
-// among them (ADR 0141). Known and Reserved vocabulary are deliberately not part
-// of a candidate: Study never consults them (ADR 0134 §3).
+// learner's currently analyzed Books in the study language. ToReadOccurrences is
+// its sum over every Book in Reading, whatever its bucket, so Study stays
+// independent of reading state (ADR 0153 §7). Known and Reserved vocabulary are
+// deliberately not part of a candidate: Study never consults them (ADR 0134 §3).
 type StudyCandidate struct {
 	StudyItem
 	PersonalOccurrences int64
@@ -92,8 +91,8 @@ type StudyCandidate struct {
 }
 
 // frequency is the count a candidate is ranked by outside the Boosts: a word's
-// occurrences summed over the To Read Books, and an Idiom's candidate count in
-// the Corpus.
+// occurrences summed over the Books in Reading, and an Idiom's candidate count
+// in the Corpus.
 func (c StudyCandidate) frequency() int64 {
 	if c.IsIdiom() {
 		return c.PersonalOccurrences

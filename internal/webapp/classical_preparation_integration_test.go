@@ -328,11 +328,6 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 
 	// The Book is readable: its published analysis stays in effect.
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
-	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3)`, learner.ID, classical.Language, firstID)
-	require.NoError(t, err)
-	var roleBook string
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, learner.ID, classical.Language).Scan(&roleBook))
-	assert.Equal(t, firstID, roleBook)
 
 	// A second submission after publication queues nothing.
 	complete, err := service.SubmitClassicalPreparation(ctx, learner.ID, secondID)

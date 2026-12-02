@@ -1,8 +1,6 @@
 package storecontract
 
 import (
-	"cmp"
-	"slices"
 	"testing"
 	"time"
 
@@ -111,7 +109,6 @@ func bookStatusScenarios() []Scenario {
 			detail := requireDetail(t, h, owner, bookID)
 			t.Run("records the completion and the Device that reported it", func(t *testing.T) {
 				require.Equal(t, 1, detail.CompletionCount)
-				require.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Device completion clears To Read as Finish does")
 				require.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
 				require.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
 				require.NotNil(t, detail.LatestCompletionAt)
@@ -193,7 +190,6 @@ func bookStatusScenarios() []Scenario {
 			require.NotNil(t, detail.LatestCompletionAt)
 			want := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
 			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a backfill completion clears To Read as Finish does")
 			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
 			assert.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
@@ -245,7 +241,7 @@ func bookStatusScenarios() []Scenario {
 			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, receipt)
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount)
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+			assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "the backfill Reading report is the latest reading event")
 		},
 	}, {
 		Name: "a backfill Finished Book status for an unlinked digest applies when the digest is linked",
@@ -329,7 +325,6 @@ func bookStatusScenarios() []Scenario {
 
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount)
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
 			assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "the Reading report is the latest reading event")
 		},
 	}, {
@@ -356,7 +351,7 @@ func bookStatusScenarios() []Scenario {
 
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount, "a report applied before the unlink is not applied again")
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+			assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket())
 		},
 	}, {
 		Name: "a Book removed from Reading keeps its Device completion when a status is taken back",
@@ -388,7 +383,6 @@ func bookStatusScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := boostBook(t, h, 3)
-			h.Seeds().SeedCurrentReading(t, owner, Language, bookID)
 			_, err := h.StudyBoosts().StartStudyBoost(owner, bookID, "", studyBoostDay)
 			require.NoError(t, err)
 			before, err := h.Study().ListStudyCandidates(owner, Language)
@@ -401,10 +395,10 @@ func bookStatusScenarios() []Scenario {
 
 			after, err := h.Study().ListStudyCandidates(owner, Language)
 			require.NoError(t, err)
-			// The To Read occurrence counts follow the disposition, as Finish's
-			// do; the candidate identities and their Corpus occurrences do not
-			// change.
-			assert.Equal(t, withoutToReadOccurrences(before), withoutToReadOccurrences(after))
+			// Study is independent of the Book's reading-state bucket, so a
+			// completion changes neither the candidate identities nor their
+			// occurrences.
+			assert.ElementsMatch(t, before, after)
 			boosts, err := h.StudyBoosts().ListStudyBoostsForBook(owner, bookID)
 			require.NoError(t, err)
 			assert.Len(t, boosts, 1, "a Device completion leaves the Book's Boost running")
@@ -441,7 +435,6 @@ func bookStatusScenarios() []Scenario {
 			assert.Zero(t, detail.CompletionCount)
 			assert.Nil(t, detail.LatestCompletionAt)
 			assert.Empty(t, detail.LatestCompletionSource)
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "no completion left returns the stored disposition to To Read")
 			assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "the Reading report is the latest reading event")
 		},
 	}, {
@@ -506,7 +499,6 @@ func bookStatusScenarios() []Scenario {
 			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, receipt)
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount)
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
 			assert.Equal(t, domain.MyBookBucketOnHold, detail.WorkflowBucket())
 		},
 	}, {
@@ -546,7 +538,6 @@ func bookStatusScenarios() []Scenario {
 
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, 1, detail.CompletionCount, "the stored Finished report records the completion on linking")
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
 			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
 			assert.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
 			require.NotNil(t, detail.LatestCompletionAt)
@@ -568,7 +559,6 @@ func bookStatusScenarios() []Scenario {
 
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount, "the later Reading report withdraws the completion on linking")
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
 			assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket())
 		},
 	}, {
@@ -604,7 +594,6 @@ func bookStatusScenarios() []Scenario {
 
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, 1, detail.CompletionCount, "unlinking withdraws no completion")
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 		},
 	}, {
@@ -622,28 +611,4 @@ func bookStatusScenarios() []Scenario {
 			assert.Zero(t, requireDetail(t, h, owner, first).CompletionCount)
 		},
 	}}
-}
-
-// withoutToReadOccurrences drops the counts only a To Read disposition
-// contributes, so a comparison ignores the disposition change Finish also makes.
-// The store may return the rows in any order, so the result is sorted.
-func withoutToReadOccurrences(candidates []domain.StudyCandidate) []domain.StudyCandidate {
-	reduced := make([]domain.StudyCandidate, len(candidates))
-	for i, candidate := range candidates {
-		candidate.ToReadOccurrences = 0
-		reduced[i] = candidate
-	}
-	slices.SortFunc(reduced, func(left, right domain.StudyCandidate) int {
-		if order := cmp.Compare(left.Language, right.Language); order != 0 {
-			return order
-		}
-		if order := cmp.Compare(left.CanonicalLemma, right.CanonicalLemma); order != 0 {
-			return order
-		}
-		if order := cmp.Compare(left.UPOS, right.UPOS); order != 0 {
-			return order
-		}
-		return cmp.Compare(left.LexicalDiscriminator, right.LexicalDiscriminator)
-	})
-	return reduced
 }

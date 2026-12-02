@@ -23,7 +23,7 @@ func TestSpanDecisionOnAWordInsideAMultiwordToken(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "multiword-span-decision-owner", false)
 	require.NoError(t, err)
 	units := []domain.ExtractedUnit{concordanceUnit(0, "multiword-span", "dirglielo Haus", 0, 14)}
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Dirglielo", "multiword-span", false, units)
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Dirglielo", "multiword-span", units)
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
 		UnitID: "epub-unit-v1:0:multiword-span", Ordinal: 0, Text: "dirglielo Haus", Start: 0, End: 14,
 		Tokens: []concordanceToken{

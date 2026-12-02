@@ -20,7 +20,6 @@ func TestFixtureGetBookDetailResolvesBookAndSourceIDs(t *testing.T) {
 		BookID:  "fixture-detail-book",
 		Signals: notAnalyzedSignals,
 	})
-	store.dispositions[fixtureDispositionKey(OwnerID, "fixture-detail-book")] = domain.BookDispositionToRead
 
 	for _, id := range []string{BookID, SourceID, "fixture-metadata-only", "fixture-detail-book", "fixture-detail-source"} {
 		detail, err := store.GetBookDetail(ctx, OwnerID, id)
@@ -129,9 +128,8 @@ func TestStoreMyBooksBrowseUsesCanonicalLanguageIdentity(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "regional", OwnerID: OwnerID, Title: "Regional", LanguageState: domain.LanguageChosen, LanguageTag: "de-DE"}, Disposition: domain.BookDispositionToRead},
+		{Book: domain.Book{ID: "regional", OwnerID: OwnerID, Title: "Regional", LanguageState: domain.LanguageChosen, LanguageTag: "de-DE"}},
 	}
-	store.dispositions[fixtureDispositionKey(OwnerID, "regional")] = domain.BookDispositionToRead
 	result, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "DE_de", "", false, 0, 10)
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.Total, "canonical browse result=%+v", result)
@@ -141,7 +139,7 @@ func TestStoreMyBooksBrowseUsesCanonicalLanguageIdentity(t *testing.T) {
 
 func TestStoreMyBooksBrowseUsesCurrentReadingWorkflowBucket(t *testing.T) {
 	store := NewStore()
-	toRead, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
+	toRead, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "de", string(domain.MyBookBucketToRead), false, 0, 25)
 	require.NoError(t, err)
 	assert.NotContains(t, fixtureBookIDs(toRead.Items), BookID, "a Started Book is not To Read")
 	// The To Read filter selects exactly the To Read bucket.
@@ -169,10 +167,6 @@ func TestStoreMyBooksBrowseSearchesTitlesAndPages(t *testing.T) {
 		{Book: domain.Book{ID: "browse-beta", OwnerID: OwnerID, Title: "Beta", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 		{Book: domain.Book{ID: "browse-alphabet", OwnerID: OwnerID, Title: "alphabet", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 	}
-	for _, book := range store.myBooks {
-		store.dispositions[fixtureDispositionKey(OwnerID, book.Book.ID)] = domain.BookDispositionToRead
-	}
-
 	search, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "  ALPHA ", "de", "", false, 0, 25)
 	require.NoError(t, err)
 	t.Run("search is a trimmed case-insensitive title substring", func(t *testing.T) {
@@ -224,8 +218,8 @@ func TestStoreMyBooksBrowseCountsSkipUnchosenMembers(t *testing.T) {
 		{Book: domain.Book{ID: "unchosen-de", OwnerID: OwnerID, Title: "Unchosen", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 		{Book: domain.Book{ID: "unchosen-it", OwnerID: OwnerID, Title: "Unchosen Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
 	}
-	store.unchosen[fixtureDispositionKey(OwnerID, "unchosen-de")] = true
-	store.unchosen[fixtureDispositionKey(OwnerID, "unchosen-it")] = true
+	store.unchosen[fixtureBookKey(OwnerID, "unchosen-de")] = true
+	store.unchosen[fixtureBookKey(OwnerID, "unchosen-it")] = true
 
 	for _, language := range []string{"", "de"} {
 		result, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", language, "", false, 0, 25)
@@ -247,10 +241,7 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageState: domain.LanguageUnknown}},
 		{Book: domain.Book{ID: "browse-it-toread", OwnerID: OwnerID, Title: "Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
 	}
-	for _, id := range []string{"browse-de-toread", "browse-unknown", "browse-it-toread"} {
-		store.dispositions[fixtureDispositionKey(OwnerID, id)] = domain.BookDispositionToRead
-	}
-	store.importedHistory[fixtureDispositionKey(OwnerID, "browse-de-read")] = domain.ReadingCompletion{
+	store.importedHistory[fixtureBookKey(OwnerID, "browse-de-read")] = domain.ReadingCompletion{
 		OwnerID: OwnerID, BookID: "browse-de-read", CompletedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
 		Source: domain.ReadingCompletionPreviouslyRead,
 	}
@@ -270,7 +261,7 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 		assert.Equal(t, []string{"browse-de-read"}, fixtureBookIDs(history.Items))
 	})
 
-	toRead, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "", string(domain.BookDispositionToRead), false, 0, 25)
+	toRead, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "", string(domain.MyBookBucketToRead), false, 0, 25)
 	require.NoError(t, err)
 	t.Run("the To Read tab selects that bucket", func(t *testing.T) {
 		assert.Equal(t, 3, toRead.Total)
@@ -305,10 +296,6 @@ func TestStoreMyBooksBrowseOrdersDeterministically(t *testing.T) {
 		{Book: domain.Book{ID: "browse-tie-b", OwnerID: OwnerID, Title: "Tie", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 		{Book: domain.Book{ID: "browse-tie-a", OwnerID: OwnerID, Title: "Tie", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 	}
-	for _, book := range store.myBooks {
-		store.dispositions[fixtureDispositionKey(OwnerID, book.Book.ID)] = domain.BookDispositionToRead
-	}
-
 	result, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"browse-upper", "browse-lower", "browse-tie-a", "browse-tie-b"}, fixtureBookIDs(result.Items), "case-insensitive title, then exact title, then ID")
@@ -328,24 +315,24 @@ func TestStoreMyBooksProjectsReadingHistoryEvidence(t *testing.T) {
 		{Book: domain.Book{ID: "history-quiet", OwnerID: OwnerID, Title: "Quiet", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 	}
 	importedAt := time.Date(2026, time.March, 1, 9, 0, 0, 0, time.UTC)
-	store.importedHistory[fixtureDispositionKey(OwnerID, "history-imported")] = domain.ReadingCompletion{
+	store.importedHistory[fixtureBookKey(OwnerID, "history-imported")] = domain.ReadingCompletion{
 		OwnerID: OwnerID, BookID: "history-imported", CompletedAt: importedAt, Source: domain.ReadingCompletionPreviouslyRead,
 	}
 	earlier := time.Date(2026, time.April, 1, 9, 0, 0, 0, time.UTC)
 	later := time.Date(2026, time.May, 1, 9, 0, 0, 0, time.UTC)
 	store.readingHistory["finish-earlier"] = domain.ReadingCompletion{
-		OwnerID: OwnerID, BookID: "history-finished", CompletedAt: earlier, Source: domain.ReadingCompletionCurrentReading,
+		OwnerID: OwnerID, BookID: "history-finished", CompletedAt: earlier, Source: domain.ReadingCompletionSource("primary_goal"),
 	}
 	// Two completions share the latest timestamp so the projection always sees
 	// a completion that does not advance LatestCompletionAt.
 	store.readingHistory["finish-later-a"] = domain.ReadingCompletion{
-		OwnerID: OwnerID, BookID: "history-finished", CompletedAt: later, Source: domain.ReadingCompletionCurrentReading,
+		OwnerID: OwnerID, BookID: "history-finished", CompletedAt: later, Source: domain.ReadingCompletionSource("primary_goal"),
 	}
 	store.readingHistory["finish-later-b"] = domain.ReadingCompletion{
-		OwnerID: OwnerID, BookID: "history-finished", CompletedAt: later, Source: domain.ReadingCompletionCurrentReading,
+		OwnerID: OwnerID, BookID: "history-finished", CompletedAt: later, Source: domain.ReadingCompletionSource("primary_goal"),
 	}
 	store.readingHistory["finish-other-owner"] = domain.ReadingCompletion{
-		OwnerID: "another-owner", BookID: "history-finished", CompletedAt: later.Add(time.Hour), Source: domain.ReadingCompletionCurrentReading,
+		OwnerID: "another-owner", BookID: "history-finished", CompletedAt: later.Add(time.Hour), Source: domain.ReadingCompletionSource("primary_goal"),
 	}
 
 	books, err := store.ListMyBooksWithEvidence(t.Context(), OwnerID)
@@ -368,7 +355,7 @@ func TestStoreMyBooksProjectsReadingHistoryEvidence(t *testing.T) {
 		assert.Equal(t, 3, finished.CompletionCount, "every owned completion counts and another owner's is ignored")
 		require.NotNil(t, finished.LatestCompletionAt)
 		assert.Equal(t, later, *finished.LatestCompletionAt, "the later completion wins")
-		assert.Equal(t, domain.ReadingCompletionCurrentReading, finished.LatestCompletionSource)
+		assert.Equal(t, domain.ReadingCompletionSource("primary_goal"), finished.LatestCompletionSource)
 	})
 
 	t.Run("a Book with no history reports no completion", func(t *testing.T) {

@@ -78,9 +78,6 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: book.ID}); err != nil {
 		return domain.CatalogueReadResult{}, err
 	}
-	if err := upsertBookDisposition(ctx, q, owner, book.ID, domain.BookDispositionInbox); err != nil {
-		return domain.CatalogueReadResult{}, err
-	}
 	if err := q.InsertBookReadingUnit(ctx, sqlcgen.InsertBookReadingUnitParams{OwnerID: owner, BookID: book.ID, ReadingUnitID: unit.ID}); err != nil {
 		return domain.CatalogueReadResult{}, err
 	}

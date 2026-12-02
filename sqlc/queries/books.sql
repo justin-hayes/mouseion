@@ -10,20 +10,6 @@ SELECT EXISTS(
   WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('book')
 );
 
--- name: BookEverCurrentReading :one
--- The Book holds the Current reading role now. An ended reading leaves no
--- trace (ADR 0136 section 4).
-SELECT EXISTS(
-  SELECT 1 FROM primary_goals g
-  WHERE g.owner_id = sqlc.arg('owner') AND g.book_id = sqlc.arg('book')
-)::boolean;
-
--- name: BookHasActiveCurrentReading :one
-SELECT EXISTS(
-  SELECT 1 FROM primary_goals g
-  WHERE g.owner_id = sqlc.arg('owner') AND g.book_id = sqlc.arg('book')
-);
-
 -- name: ResolveLinkedSourceBook :one
 SELECT (COALESCE(sm.book_id::text, b.id::text, ''))::text AS linked_book_id
 FROM source_materials sm
@@ -67,8 +53,6 @@ FOR UPDATE;
 SELECT e.*
       , COALESCE(f.failure_code, '')::text AS analysis_failure_code
       , lower(e.book_title)::text AS sort_title
-      , COALESCE(d.disposition::text, '')::text AS disposition
-     , COALESCE(d.revision, 0)::bigint AS disposition_revision
      , COALESCE(history.completion_count, 0)::bigint AS completion_count
      , history.latest_completed_at
       , COALESCE(history.latest_completion_source, '')::text AS latest_completion_source
@@ -89,7 +73,6 @@ SELECT e.*
      , COALESCE(ru.revision, 0)::integer AS revision
      , COALESCE(ru.withdrawn, false)::boolean AS withdrawn
 FROM my_books_evidence e
-LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN latest_analysis_failure f ON f.owner_id::text = e.book_owner_id AND f.source_material_id::text = e.source_id
 LEFT JOIN book_reading_units bru ON bru.owner_id::text = e.book_owner_id AND bru.book_id::text = e.book_id
 LEFT JOIN reading_units ru ON ru.id = bru.reading_unit_id
@@ -161,7 +144,6 @@ SELECT sqlc.embed(e)
      , COALESCE(pos.progress, '')::text AS position_progress
      , COALESCE(pos.document_digest, '')::text AS position_document_digest
 FROM my_books_evidence e
-LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
     SELECT r.id, r.fraction, r.source, r.recorded_at, dev.name AS device_name,
            r.progress, r.document_digest
@@ -255,46 +237,3 @@ LEFT JOIN LATERAL (
 ) latest ON true
 LEFT JOIN devices dv ON dv.owner_id = latest.owner_id AND dv.id = latest.device_id
 WHERE h.owner_id = sqlc.arg('owner') AND h.book_id = sqlc.arg('book');
-
--- name: ListLanguageLessReadBooks :many
-SELECT b.id, b.owner_id, b.title, b.author, b.metadata_provenance,
-       b.language_state, COALESCE(b.language_tag, '')::text AS language_tag,
-       b.created_at, b.updated_at
-FROM books b
-JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id
-WHERE m.state = 'active'
-  AND b.language_state <> 'chosen'
-  AND EXISTS (
-    SELECT 1 FROM reading_history h
-    WHERE h.owner_id = b.owner_id AND h.book_id = b.id
-  )
-ORDER BY b.owner_id, b.title, b.id;
-
--- name: RemoveUnchosenBookMembership :execrows
-UPDATE book_membership m
-SET state = 'removed', removed_at = now()
-WHERE m.state = 'active'
-  AND NOT EXISTS (
-    SELECT 1 FROM primary_goals g
-    WHERE g.owner_id = m.owner_id AND g.book_id = m.book_id
-  )
-  AND (
-    -- A Book with no chosen language is listed nowhere, so it leaves My Books
-    -- even when it has reading history; the completion is kept.
-    EXISTS (
-      SELECT 1 FROM books b
-      WHERE b.owner_id = m.owner_id AND b.id = m.book_id
-        AND b.language_state <> 'chosen'
-    )
-    OR (
-      NOT EXISTS (
-        SELECT 1 FROM book_dispositions d
-        WHERE d.owner_id = m.owner_id AND d.book_id = m.book_id
-          AND d.disposition = 'to_read'
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM reading_history h
-        WHERE h.owner_id = m.owner_id AND h.book_id = m.book_id
-      )
-    )
-  );

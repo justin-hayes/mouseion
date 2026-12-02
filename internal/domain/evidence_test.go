@@ -68,7 +68,7 @@ func TestClassifyBookEvidenceEPUBAcquisitionStages(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			classification := ClassifyBookEvidence(AnalysisSignals{EPUBAcquisition: &tt.status}, BookDispositionToRead, "de")
+			classification := ClassifyBookEvidence(AnalysisSignals{EPUBAcquisition: &tt.status}, true, "de")
 			assert.Equal(t, tt.acquisition, classification.Acquisition.State)
 			assert.Equal(t, tt.evidence, classification.Evidence)
 			assert.Equal(t, tt.phase, classification.Phase)
@@ -82,7 +82,7 @@ func TestClassifyBookEvidenceDoesNotDeriveTheStageFromTheCode(t *testing.T) {
 	t.Parallel()
 	classification := ClassifyBookEvidence(AnalysisSignals{
 		EPUBAcquisition: &EPUBAcquisitionStatus{Code: BookPreparationCodeSourceFormatUnknown},
-	}, BookDispositionToRead, "de")
+	}, true, "de")
 	assert.Equal(t, AcquisitionNone, classification.Acquisition.State, "a row without a stage makes no acquisition claim")
 }
 
@@ -92,7 +92,7 @@ func TestClassifyBookEvidenceKeepsAnalysisFailureCodeOnlyForAFailedRun(t *testin
 		Content:     ContentCurrentEPUB,
 		LatestRun:   RunFailed,
 		FailureCode: BookPreparationCodeDependencyParsingUnavailable,
-	}, BookDispositionToRead, "de")
+	}, true, "de")
 	assert.Equal(t, PhaseFailed, failed.Phase)
 	assert.Equal(t, BookPreparationCodeDependencyParsingUnavailable, failed.FailureCode)
 
@@ -100,10 +100,10 @@ func TestClassifyBookEvidenceKeepsAnalysisFailureCodeOnlyForAFailedRun(t *testin
 		Content:     ContentCurrentEPUB,
 		LatestRun:   RunQueued,
 		FailureCode: BookPreparationCodeAnalysisFailed,
-	}, BookDispositionToRead, "de")
+	}, true, "de")
 	assert.Equal(t, BookPreparationCodeNone, queued.FailureCode, "a queued run carries no failure")
 
-	legacy := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunFailed}, BookDispositionToRead, "de")
+	legacy := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunFailed}, true, "de")
 	assert.Equal(t, BookPreparationCodeNone, legacy.FailureCode, "a run that failed before codes still classifies")
 }
 
@@ -115,7 +115,7 @@ func TestEPUBAcquisitionFailureNeverOverridesAnAnalysisInEffect(t *testing.T) {
 		Published:       PublishedCurrent,
 		LatestRun:       RunCompleted,
 		EPUBAcquisition: &status,
-	}, BookDispositionToRead, "de")
+	}, true, "de")
 	assert.Equal(t, AcquisitionNone, classification.Acquisition.State)
 	assert.Equal(t, BookAnalyzed, classification.Evidence)
 	assert.Equal(t, PhaseAnalyzed, classification.Phase)
@@ -125,8 +125,8 @@ func TestEPUBAcquisitionFailureNeverOverridesAnAnalysisInEffect(t *testing.T) {
 func TestMyBookClassificationCarriesEPUBAcquisition(t *testing.T) {
 	t.Parallel()
 	book := MyBook{
-		Book:        Book{LanguageState: LanguageChosen, LanguageTag: "de"},
-		Disposition: BookDispositionToRead,
+		Book:          Book{LanguageState: LanguageChosen, LanguageTag: "de"},
+		ReadingBucket: ReadingBucketToRead,
 		EPUBAcquisition: &EPUBAcquisitionStatus{
 			Stage: BookPreparationStageFetch, Code: BookPreparationCodeSourceDownloadFailed,
 		},
@@ -152,7 +152,7 @@ func TestEPUBAcquisitionIgnoresOtherKindsStages(t *testing.T) {
 	} {
 		classification := ClassifyBookEvidence(AnalysisSignals{
 			EPUBAcquisition: &EPUBAcquisitionStatus{Stage: stage, Code: BookPreparationCodeClassicalCatalogLegacyRows},
-		}, BookDispositionToRead, "de")
+		}, true, "de")
 		assert.Equal(t, AcquisitionNone, classification.Acquisition.State, stage)
 	}
 }
@@ -166,7 +166,7 @@ func TestClassicalPreparationIgnoresOtherKindsStages(t *testing.T) {
 	} {
 		classification := ClassifyBookEvidence(AnalysisSignals{
 			ClassicalPreparation: &ClassicalPreparationStatus{Stage: stage, CurrentRevision: 1},
-		}, BookDispositionToRead, "grc")
+		}, true, "grc")
 		assert.Equal(t, PreparationNone, classification.Preparation.State, stage)
 	}
 }
@@ -182,7 +182,7 @@ func TestClassifyBookEvidenceReproducesPresentationStates(t *testing.T) {
 	tests := []struct {
 		name        string
 		signals     AnalysisSignals
-		disposition BookDisposition
+		toRead      bool
 		language    string
 		evidence    BookEvidenceState
 		phase       AnalysisPhase
@@ -190,135 +190,135 @@ func TestClassifyBookEvidenceReproducesPresentationStates(t *testing.T) {
 		recovery    BookEvidenceRecovery
 	}{
 		{
-			name:        "not acquired",
-			disposition: BookDispositionToRead, language: "de",
+			name:   "not acquired",
+			toRead: true, language: "de",
 			evidence: BookNotAcquired, phase: PhaseNotAnalyzed, eligibility: CurrentReadingNeedsCurrentContent, recovery: RecoveryNone,
 		},
 		{
-			name:        "no current revision",
-			signals:     AnalysisSignals{Content: ContentNoCurrentRevision},
-			disposition: BookDispositionToRead, language: "de",
+			name:    "no current revision",
+			signals: AnalysisSignals{Content: ContentNoCurrentRevision},
+			toRead:  true, language: "de",
 			evidence: BookUnavailable, phase: PhaseNotAnalyzed, eligibility: CurrentReadingNeedsCurrentContent, recovery: RecoveryRetryAcquisition,
 		},
 		{
-			name:        "non-EPUB content is current for evidence but cannot be started",
-			signals:     AnalysisSignals{Content: ContentNonEPUB, Published: PublishedCurrent, LatestRun: RunCompleted},
-			disposition: BookDispositionToRead, language: "de",
+			name:    "non-EPUB content is current for evidence but cannot be started",
+			signals: AnalysisSignals{Content: ContentNonEPUB, Published: PublishedCurrent, LatestRun: RunCompleted},
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingNeedsCurrentContent, recovery: RecoveryNone,
 		},
 		{
-			name:        "imported current content admits a reading",
-			signals:     AnalysisSignals{Content: ContentCurrentImported, Published: PublishedCurrent, LatestRun: RunCompleted},
-			disposition: BookDispositionToRead, language: "grc",
+			name:    "imported current content admits a reading",
+			signals: AnalysisSignals{Content: ContentCurrentImported, Published: PublishedCurrent, LatestRun: RunCompleted},
+			toRead:  true, language: "grc",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryNone,
 		},
 		{
-			name:        "queued analysis",
-			signals:     with(PublishedNone, RunQueued),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "queued analysis",
+			signals: with(PublishedNone, RunQueued),
+			toRead:  true, language: "de",
 			evidence: BookAcquiredUnassessed, phase: PhaseAnalyzing, eligibility: CurrentReadingAnalysisInProgress, recovery: RecoveryNone,
 		},
 		{
-			name:        "running analysis",
-			signals:     with(PublishedNone, RunRunning),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "running analysis",
+			signals: with(PublishedNone, RunRunning),
+			toRead:  true, language: "de",
 			evidence: BookAcquiredUnassessed, phase: PhaseAnalyzing, eligibility: CurrentReadingAnalysisInProgress, recovery: RecoveryNone,
 		},
 		{
-			name:        "completed run awaiting publication",
-			signals:     with(PublishedNone, RunPublicationPending),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "completed run awaiting publication",
+			signals: with(PublishedNone, RunPublicationPending),
+			toRead:  true, language: "de",
 			evidence: BookAcquiredUnassessed, phase: PhaseAnalyzing, eligibility: CurrentReadingAnalysisInProgress, recovery: RecoveryNone,
 		},
 		{
-			name:        "completed run whose publication failed",
-			signals:     with(PublishedNone, RunPublicationFailed),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "completed run whose publication failed",
+			signals: with(PublishedNone, RunPublicationFailed),
+			toRead:  true, language: "de",
 			evidence: BookAcquiredUnassessed, phase: PhaseNotAnalyzed, eligibility: CurrentReadingNoCompletedAnalysis, recovery: RecoveryNone,
 		},
 		{
-			name:        "failed analysis run",
-			signals:     with(PublishedNone, RunFailed),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "failed analysis run",
+			signals: with(PublishedNone, RunFailed),
+			toRead:  true, language: "de",
 			evidence: BookAcquiredUnassessed, phase: PhaseFailed, eligibility: CurrentReadingFailed, recovery: RecoveryRetryAnalysis,
 		},
 		{
-			name:        "cancelled analysis",
-			signals:     with(PublishedNone, RunCancelled),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "cancelled analysis",
+			signals: with(PublishedNone, RunCancelled),
+			toRead:  true, language: "de",
 			evidence: BookAcquiredUnassessed, phase: PhaseCancelled, eligibility: CurrentReadingCancelled, recovery: RecoveryRetryAnalysis,
 		},
 		{
-			name:        "stale publication",
-			signals:     with(PublishedStale, RunNone),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "stale publication",
+			signals: with(PublishedStale, RunNone),
+			toRead:  true, language: "de",
 			evidence: BookStale, phase: PhaseStale, eligibility: CurrentReadingStale, recovery: RecoveryRetryAnalysis,
 		},
 		{
-			name:        "stale publication hides a pending run",
-			signals:     with(PublishedStale, RunPublicationPending),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "stale publication hides a pending run",
+			signals: with(PublishedStale, RunPublicationPending),
+			toRead:  true, language: "de",
 			evidence: BookStale, phase: PhaseStale, eligibility: CurrentReadingStale, recovery: RecoveryRetryAnalysis,
 		},
 		{
-			name:        "published analysis with no run record",
-			signals:     with(PublishedCurrent, RunNone),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "published analysis with no run record",
+			signals: with(PublishedCurrent, RunNone),
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingNoCompletedAnalysis, recovery: RecoveryNone,
 		},
 		{
-			name:        "published analysis under a failed newer run stays in effect",
-			signals:     with(PublishedCurrent, RunFailed),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "published analysis under a failed newer run stays in effect",
+			signals: with(PublishedCurrent, RunFailed),
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryRetryAnalysis,
 		},
 		{
-			name:        "published analysis under a cancelled newer run stays in effect",
-			signals:     with(PublishedCurrent, RunCancelled),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "published analysis under a cancelled newer run stays in effect",
+			signals: with(PublishedCurrent, RunCancelled),
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryRetryAnalysis,
 		},
 		{
-			name:        "published analysis under a queued newer run stays in effect",
-			signals:     with(PublishedCurrent, RunQueued),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "published analysis under a queued newer run stays in effect",
+			signals: with(PublishedCurrent, RunQueued),
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryNone,
 		},
 		{
-			name:        "published analysis under a running newer run stays in effect",
-			signals:     with(PublishedCurrent, RunRunning),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "published analysis under a running newer run stays in effect",
+			signals: with(PublishedCurrent, RunRunning),
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryNone,
 		},
 		{
-			name:        "published analysis under a newer run awaiting publication is not yet eligible",
-			signals:     with(PublishedCurrent, RunPublicationPending),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "published analysis under a newer run awaiting publication is not yet eligible",
+			signals: with(PublishedCurrent, RunPublicationPending),
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingNoCompletedAnalysis, recovery: RecoveryNone,
 		},
 		{
-			name:        "eligible",
-			signals:     with(PublishedCurrent, RunCompleted),
-			disposition: BookDispositionToRead, language: "de",
+			name:    "eligible",
+			signals: with(PublishedCurrent, RunCompleted),
+			toRead:  true, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryNone,
 		},
 		{
-			name:        "not To Read",
-			signals:     with(PublishedCurrent, RunCompleted),
-			disposition: BookDispositionInbox, language: "de",
+			name:    "not To Read",
+			signals: with(PublishedCurrent, RunCompleted),
+			toRead:  false, language: "de",
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingNotToRead, recovery: RecoveryNone,
 		},
 		{
-			name:        "no chosen language",
-			signals:     with(PublishedCurrent, RunCompleted),
-			disposition: BookDispositionToRead,
-			evidence:    BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingNoChosenLanguage, recovery: RecoveryNone,
+			name:     "no chosen language",
+			signals:  with(PublishedCurrent, RunCompleted),
+			toRead:   true,
+			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingNoChosenLanguage, recovery: RecoveryNone,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ClassifyBookEvidence(tt.signals, tt.disposition, tt.language)
+			got := ClassifyBookEvidence(tt.signals, tt.toRead, tt.language)
 			assert.Equal(t, tt.evidence, got.Evidence, "evidence")
 			assert.Equal(t, tt.phase, got.Phase, "phase")
 			assert.Equal(t, tt.eligibility, got.Eligibility, "eligibility")
@@ -331,24 +331,24 @@ func TestClassifyBookEvidenceHoldsForEverySignalCombination(t *testing.T) {
 	contents := []ContentSignal{ContentNotAcquired, ContentNoCurrentRevision, ContentNonEPUB, ContentCurrentEPUB, ContentCurrentImported}
 	publications := []PublishedAnalysisSignal{PublishedNone, PublishedCurrent, PublishedStale}
 	runs := []LatestRunSignal{RunNone, RunQueued, RunRunning, RunPublicationPending, RunPublicationFailed, RunFailed, RunCancelled, RunCompleted}
-	dispositions := []BookDisposition{BookDispositionInbox, BookDispositionToRead}
+	toReadFlags := []bool{false, true}
 	languages := []string{"", "de"}
 
 	for _, content := range contents {
 		for _, published := range publications {
 			for _, run := range runs {
-				for _, disposition := range dispositions {
+				for _, toRead := range toReadFlags {
 					for _, language := range languages {
 						signals := AnalysisSignals{Content: content, Published: published, LatestRun: run}
-						got := ClassifyBookEvidence(signals, disposition, language)
+						got := ClassifyBookEvidence(signals, toRead, language)
 
 						// A published analysis stays in effect under a newer run that is
 						// queued, running, failed, or cancelled; only a completed run or
 						// such a shadowed run makes the analysis usable for Reading.
 						newerShadowed := published == PublishedCurrent && (run == RunQueued || run == RunRunning || run == RunFailed || run == RunCancelled)
 						analyzed := got.Phase == PhaseAnalyzed && (run == RunCompleted || newerShadowed)
-						ready := content.IsCurrentContent() && analyzed && disposition == BookDispositionToRead && language != ""
-						assert.Equal(t, ready, got.Eligibility == CurrentReadingEligible, "eligibility for %+v %v %q", signals, disposition, language)
+						ready := content.IsCurrentContent() && analyzed && toRead && language != ""
+						assert.Equal(t, ready, got.Eligibility == CurrentReadingEligible, "eligibility for %+v %v %q", signals, toRead, language)
 
 						switch content {
 						case ContentNotAcquired:
@@ -375,34 +375,34 @@ func TestClassifyBookEvidenceHoldsForEverySignalCombination(t *testing.T) {
 }
 
 func TestBookEvidenceClassificationReAnalysisShadowedByPublishedAnalysis(t *testing.T) {
-	shadowed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunRunning}, BookDispositionToRead, "de")
+	shadowed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunRunning}, true, "de")
 	assert.True(t, shadowed.ReAnalysisShadowed())
 	assert.True(t, shadowed.AnalysisInEffect())
 	assert.False(t, shadowed.RunFinished(), "the newer run is still in progress")
 
-	failed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunFailed}, BookDispositionToRead, "de")
+	failed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunFailed}, true, "de")
 	assert.True(t, failed.ReAnalysisShadowed())
 	assert.True(t, failed.AnalysisInEffect())
 
-	completed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted}, BookDispositionToRead, "de")
+	completed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted}, true, "de")
 	assert.False(t, completed.ReAnalysisShadowed(), "a completed run is the analysis, not a shadowed run")
 	assert.True(t, completed.AnalysisInEffect())
 
-	unpublished := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunFailed}, BookDispositionToRead, "de")
+	unpublished := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunFailed}, true, "de")
 	assert.False(t, unpublished.ReAnalysisShadowed())
 	assert.False(t, unpublished.AnalysisInEffect())
 }
 
 func TestBookEvidenceClassificationCurrentReadingOffersRetryForShadowedRun(t *testing.T) {
 	for _, run := range []LatestRunSignal{RunFailed, RunCancelled} {
-		current := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: run}, BookDispositionToRead, "de")
+		current := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: run}, true, "de")
 		assert.Equal(t, RecoveryRetryAnalysis, current.Recovery, "current reading under %s offers retry", run)
 		assert.Equal(t, CurrentReadingEligible, current.Eligibility, "current reading under %s stays eligible", run)
 		assert.True(t, current.AnalysisInEffect(), "current reading under %s keeps its published analysis", run)
 		assert.True(t, current.ReAnalysisShadowed(), "current reading under %s keeps the newer run as secondary", run)
 	}
 
-	mybook := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, Disposition: BookDispositionToRead, IsCurrentReading: true, Acquired: &SourceMaterialSummary{Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunFailed}}}
+	mybook := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, IsCurrentReading: true, Acquired: &SourceMaterialSummary{Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunFailed}}}
 	assert.Equal(t, RecoveryRetryAnalysis, mybook.Classification().Recovery, "My Books offers the Current reading retry")
 	assert.Equal(t, CurrentReadingEligible, mybook.Classification().Eligibility)
 
@@ -411,15 +411,15 @@ func TestBookEvidenceClassificationCurrentReadingOffersRetryForShadowedRun(t *te
 }
 
 func TestBookEvidenceClassificationPublicationPending(t *testing.T) {
-	pending := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunPublicationPending}, BookDispositionToRead, "de")
+	pending := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunPublicationPending}, true, "de")
 	assert.True(t, pending.PublicationPending())
 	assert.True(t, pending.RunFinished())
 
-	stale := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedStale, LatestRun: RunPublicationPending}, BookDispositionToRead, "de")
+	stale := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedStale, LatestRun: RunPublicationPending}, true, "de")
 	assert.False(t, stale.PublicationPending(), "a stale publication is not presented as pending")
 	assert.True(t, stale.RunFinished())
 
-	queued := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunQueued}, BookDispositionToRead, "de")
+	queued := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunQueued}, true, "de")
 	assert.False(t, queued.PublicationPending())
 	assert.False(t, queued.RunFinished())
 }
@@ -436,13 +436,13 @@ func TestSourceMaterialSummaryEvidenceDelegatesToClassification(t *testing.T) {
 	assert.Equal(t, BookNotAcquired, (MyBook{}).EvidenceState())
 }
 
-func TestMyBookClassificationUsesDispositionAndChosenLanguage(t *testing.T) {
+func TestMyBookClassificationUsesBucketAndChosenLanguage(t *testing.T) {
 	acquired := &SourceMaterialSummary{Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted}}
-	book := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, Disposition: BookDispositionToRead, Acquired: acquired}
+	book := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, Acquired: acquired}
 
 	assert.Equal(t, CurrentReadingEligible, book.Classification().Eligibility)
-	assert.Equal(t, CurrentReadingNoChosenLanguage, MyBook{Book: Book{LanguageTag: "de"}, Disposition: BookDispositionToRead, Acquired: acquired}.Classification().Eligibility)
-	assert.Equal(t, CurrentReadingNotToRead, MyBook{Book: book.Book, Disposition: BookDispositionInbox, Acquired: acquired}.Classification().Eligibility)
+	assert.Equal(t, CurrentReadingNoChosenLanguage, MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, Acquired: acquired}.Classification().Eligibility)
+	assert.Equal(t, CurrentReadingNotToRead, MyBook{Book: book.Book, ReadingBucket: ReadingBucketRead, Acquired: acquired}.Classification().Eligibility)
 }
 
 func TestClassifyBookEvidenceClassicalPreparationStages(t *testing.T) {
@@ -504,7 +504,7 @@ func TestClassifyBookEvidenceClassicalPreparationStages(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := ClassifyBookEvidence(AnalysisSignals{ClassicalPreparation: &tt.status}, BookDispositionToRead, "grc")
+			got := ClassifyBookEvidence(AnalysisSignals{ClassicalPreparation: &tt.status}, true, "grc")
 			assert.Equal(t, tt.preparation, got.Preparation.State, "preparation")
 			assert.Equal(t, tt.evidence, got.Evidence, "evidence")
 			assert.Equal(t, tt.phase, got.Phase, "phase")
@@ -522,9 +522,9 @@ func TestClassicalPreparationDoesNotChangeAnalysisEligibility(t *testing.T) {
 		LatestRun:            RunNone,
 		ClassicalPreparation: &ClassicalPreparationStatus{State: ClassicalPreparationQueued, CurrentRevision: 1},
 	}
-	withPreparation := ClassifyBookEvidence(signals, BookDispositionToRead, "grc")
+	withPreparation := ClassifyBookEvidence(signals, true, "grc")
 	signals.ClassicalPreparation = nil
-	withoutPreparation := ClassifyBookEvidence(signals, BookDispositionToRead, "grc")
+	withoutPreparation := ClassifyBookEvidence(signals, true, "grc")
 	assert.Equal(t, CurrentReadingNoCompletedAnalysis, withPreparation.Eligibility)
 	assert.Equal(t, withoutPreparation.Eligibility, withPreparation.Eligibility)
 }
@@ -552,7 +552,7 @@ func TestClassicalPreparationNeverOverridesAnalysisInEffect(t *testing.T) {
 				LatestRun:            RunCompleted,
 				ClassicalPreparation: &tt.status,
 			}
-			got := ClassifyBookEvidence(signals, BookDispositionToRead, "grc")
+			got := ClassifyBookEvidence(signals, true, "grc")
 			assert.Equal(t, PreparationNone, got.Preparation.State, "a published analysis is ordinary evidence")
 			assert.Equal(t, BookAnalyzed, got.Evidence)
 			assert.Equal(t, PhaseAnalyzed, got.Phase)
@@ -569,7 +569,7 @@ func TestClassicalPreparationNeverOverridesAnalysisInEffect(t *testing.T) {
 		Published:            PublishedCurrent,
 		LatestRun:            RunFailed,
 		ClassicalPreparation: &status,
-	}, BookDispositionToRead, "grc")
+	}, true, "grc")
 	assert.Equal(t, PreparationNone, shadowed.Preparation.State)
 	assert.True(t, shadowed.AnalysisInEffect())
 	assert.Equal(t, BookAnalyzed, shadowed.Evidence)
@@ -579,7 +579,7 @@ func TestMyBookClassificationCarriesClassicalPreparation(t *testing.T) {
 	t.Parallel()
 	book := MyBook{
 		Book:                 Book{LanguageState: LanguageChosen, LanguageTag: "grc"},
-		Disposition:          BookDispositionToRead,
+		ReadingBucket:        ReadingBucketToRead,
 		ReadingUnit:          &BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 1},
 		ClassicalPreparation: &ClassicalPreparationStatus{Stage: BookPreparationStageFetch, CurrentRevision: 1},
 	}
@@ -588,9 +588,9 @@ func TestMyBookClassificationCarriesClassicalPreparation(t *testing.T) {
 	assert.Equal(t, RecoveryRetryAcquisition, classification.Recovery)
 
 	withdrawn := MyBook{
-		Book:        Book{LanguageState: LanguageChosen, LanguageTag: "grc"},
-		Disposition: BookDispositionToRead,
-		ReadingUnit: &BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 1, Withdrawn: true},
+		Book:          Book{LanguageState: LanguageChosen, LanguageTag: "grc"},
+		ReadingBucket: ReadingBucketToRead,
+		ReadingUnit:   &BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 1, Withdrawn: true},
 	}
 	assert.Equal(t, PreparationWithdrawn, withdrawn.Classification().Preparation.State)
 
@@ -603,14 +603,14 @@ func TestMyBookClassificationCarriesClassicalPreparation(t *testing.T) {
 }
 
 func TestClassificationCarriesContentAndCompletedAnalysis(t *testing.T) {
-	completed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted}, BookDispositionToRead, "de")
+	completed := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted}, true, "de")
 	assert.Equal(t, ContentCurrentEPUB, completed.Content)
 	assert.True(t, completed.CompletedAnalysis())
 
-	pending := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunPublicationPending}, BookDispositionToRead, "de")
+	pending := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunPublicationPending}, true, "de")
 	assert.False(t, pending.CompletedAnalysis(), "a run awaiting publication is not a completed analysis")
 
-	noContent := ClassifyBookEvidence(AnalysisSignals{Content: ContentNoCurrentRevision, Published: PublishedCurrent, LatestRun: RunCompleted}, BookDispositionToRead, "de")
+	noContent := ClassifyBookEvidence(AnalysisSignals{Content: ContentNoCurrentRevision, Published: PublishedCurrent, LatestRun: RunCompleted}, true, "de")
 	assert.False(t, noContent.CompletedAnalysis(), "analysis without current content is unavailable evidence")
 	assert.Equal(t, ContentNoCurrentRevision, noContent.Content)
 }
@@ -618,14 +618,14 @@ func TestClassificationCarriesContentAndCompletedAnalysis(t *testing.T) {
 func TestPendingLibraryFileAcquisitionPresentsForEveryDisposition(t *testing.T) {
 	t.Parallel()
 	failed := &EPUBAcquisitionStatus{Stage: BookPreparationStageImport, Code: BookPreparationCodeEPUBImportFailed}
-	for _, disposition := range []BookDisposition{BookDispositionToRead, BookDispositionInbox} {
-		book := MyBook{HasPendingLibraryFile: true, EPUBAcquisition: failed, Disposition: disposition, IsCurrentReading: disposition == BookDispositionToRead}
+	for _, toRead := range []bool{true, false} {
+		book := MyBook{HasPendingLibraryFile: true, EPUBAcquisition: failed, ReadingBucket: bucketForToRead(toRead), IsCurrentReading: toRead}
 		acquisition, recovery := book.PendingLibraryFileAcquisition()
-		assert.Equal(t, AcquisitionImportFailed, acquisition.State, disposition)
-		assert.Equal(t, RecoveryRetryAcquisition, recovery, disposition)
+		assert.Equal(t, AcquisitionImportFailed, acquisition.State, toRead)
+		assert.Equal(t, RecoveryRetryAcquisition, recovery, toRead)
 	}
 
-	acquisition, recovery := MyBook{EPUBAcquisition: failed, Disposition: BookDispositionInbox}.PendingLibraryFileAcquisition()
+	acquisition, recovery := MyBook{EPUBAcquisition: failed, ReadingBucket: ReadingBucketRead}.PendingLibraryFileAcquisition()
 	assert.False(t, acquisition.Applies(), "a Book with no pending Library file classifies as before")
 	assert.Equal(t, RecoveryNone, recovery)
 
@@ -636,8 +636,15 @@ func TestPendingLibraryFileAcquisitionPresentsForEveryDisposition(t *testing.T) 
 func TestPendingLibraryFileWithEntryFailureAsksForPushWithoutRetry(t *testing.T) {
 	t.Parallel()
 	failed := &EPUBAcquisitionStatus{Stage: BookPreparationStageEntry, Code: BookPreparationCodeCatalogEntryMissing}
-	book := MyBook{HasPendingLibraryFile: true, EPUBAcquisition: failed, Disposition: BookDispositionToRead}
+	book := MyBook{HasPendingLibraryFile: true, EPUBAcquisition: failed, ReadingBucket: ReadingBucketToRead}
 	acquisition, recovery := book.PendingLibraryFileAcquisition()
 	assert.Equal(t, AcquisitionEntryMissing, acquisition.State)
 	assert.Equal(t, RecoveryNone, recovery)
+}
+
+func bucketForToRead(toRead bool) ReadingBucket {
+	if toRead {
+		return ReadingBucketToRead
+	}
+	return ReadingBucketRead
 }

@@ -20,7 +20,6 @@ const statisticsStart = 1790000000
 // without any push: the plugin registers the digest and Alice links it.
 func (s *lookupsSetup) linkedByStatistics(t *testing.T) {
 	t.Helper()
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest))
 	require.Equal(t, http.StatusOK, status, body)
 	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.aliceBook.ID))
@@ -132,7 +131,6 @@ func TestALateUploadDoesNotDisplaceANewerPush(t *testing.T) {
 func TestLinkingADigestTurnsItsStoredVisitsIntoAPositionPerReadingDay(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest,
 		visit(lookupsDigest, 30, statisticsStart, 60), visit(lookupsDigest, 150, statisticsStart+600, 60), visit(lookupsDigest, 20, statisticsStart-2*86400, 60)))
 	require.Equal(t, http.StatusOK, status, body)
@@ -171,7 +169,6 @@ func TestAPushThatLinksADigestAutomaticallyGivesItsStoredVisitsAStatisticsPositi
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))
 	require.Equal(t, http.StatusOK, status, body)
 	require.Zero(t, s.statisticsReportCount(t, s.alice.ID), "no Book carries the digest yet")
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
 	push := domain.KosyncPush{Document: lookupsDigest, Progress: "p", Percentage: 0.1, Device: "Palma", DeviceID: "palma-1"}
@@ -186,7 +183,6 @@ func TestAPushThatLinksADigestAutomaticallyGivesItsStoredVisitsAStatisticsPositi
 func TestPluginRegistrationThatLinksADigestAutomaticallyGivesItsBatchAStatisticsPosition(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 150, statisticsStart, 60)))

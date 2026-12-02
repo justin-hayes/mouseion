@@ -256,7 +256,6 @@ erDiagram
     corpus_sentences ||--o{ corpus_tokens : contains
     books ||--o| book_current_analyses : "current analysis"
     book_current_analyses }o--|| analysis_runs : "points to"
-    books ||--o| book_dispositions : "To Read"
     books ||--o{ reading_history : completions
     books ||--o{ occurrence_lemma_corrections : "learner corrections"
     users ||--o{ study_progress : "studies"

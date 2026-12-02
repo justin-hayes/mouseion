@@ -37,6 +37,6 @@ func TestReadNextRoutesAreNotFound(t *testing.T) {
 	assert.Equal(t, before, after, "a removed Read next records no Current reading")
 	afterDetail, err := store.GetBookDetail(ctx, fixtures.OwnerID, fixtures.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, beforeDetail.Disposition, afterDetail.Disposition)
+	assert.Equal(t, beforeDetail.WorkflowBucket(), afterDetail.WorkflowBucket())
 	assert.Equal(t, beforeDetail.CompletionCount, afterDetail.CompletionCount)
 }

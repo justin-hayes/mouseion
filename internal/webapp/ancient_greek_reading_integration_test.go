@@ -36,8 +36,6 @@ func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 
 	importGreekFixtureWithDefinition(t, ctx, store, learner.ID, first.BookID, "oga-src-reading.conllu", greekTestDefinition())
 	importGreekFixtureWithDefinition(t, ctx, store, learner.ID, second.BookID, "oga-src-reading-b.conllu", secondDefinition)
-	require.NoError(t, store.SetBookDisposition(ctx, learner.ID, first.BookID, domain.BookDispositionToRead))
-	require.NoError(t, store.SetBookDisposition(ctx, learner.ID, second.BookID, domain.BookDispositionToRead))
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "grc"))
 
 	firstDetail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)

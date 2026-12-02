@@ -140,8 +140,6 @@ func seedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persistenc
 	require.NoError(t, err)
 
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, classical.Language))
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, registration.BookID, domain.BookDispositionToRead))
-	seedCurrentReadingRole(t, ctx, store, owner.ID, classical.Language, registration.BookID)
 
 	// One installation-wide translation row the conversion never touches.
 	seed.brownsonPin = "f4c88203196a4f2ed315d47642d10f9515c568374139ba1e25e7934312586ea7"
@@ -209,7 +207,7 @@ func TestConvertLegacyAnabasisBookPreservesEveryPieceOfState(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, seed.ownerID).Scan(&preparedCount))
 	assert.Equal(t, 1, preparedCount, "conversion adds no analysis run")
 
-	// Learner decisions, completion and the current reading survive.
+	// Learner decisions and completion survive.
 	var corrections, exclusions, completed int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT excluded), count(*) FILTER (WHERE excluded)
 		FROM occurrence_lemma_corrections WHERE owner_id=$1 AND book_id=$2`, seed.ownerID, seed.bookID).Scan(&corrections, &exclusions))
@@ -217,8 +215,6 @@ func TestConvertLegacyAnabasisBookPreservesEveryPieceOfState(t *testing.T) {
 	assert.Equal(t, 1, exclusions)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, seed.ownerID, seed.bookID).Scan(&completed))
 	assert.Equal(t, 1, completed)
-	assert.Equal(t, seed.bookID, currentReadingRoleBook(t, ctx, store, seed.ownerID, classical.Language))
-
 	// The installation-wide translation row is exactly what it was before conversion.
 	var translation string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT translation FROM reference_translations WHERE translation_pin_sha256=$1 AND citation='1.1.1'`, seed.brownsonPin).Scan(&translation))
@@ -380,7 +376,6 @@ func seedUnpublishedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store 
 	_, err = pool.Exec(ctx, `UPDATE source_materials SET source_identifier=$3 WHERE owner_id=$1 AND id=$2`,
 		owner.ID, stored.ID, definition.Source.FileName)
 	require.NoError(t, err)
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, registration.BookID, domain.BookDispositionToRead))
 	return seed
 }
 
@@ -432,7 +427,7 @@ func TestConvertLegacyUnpublishedBookLetsOrdinaryPreparationPublish(t *testing.T
 
 	detail, err := store.GetBookDetail(ctx, seed.ownerID, seed.bookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "the Book and its disposition survive")
+	assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket(), "the Book and its disposition survive")
 	legacy, err = store.ListLegacyLanguageRows(ctx, classical.Language)
 	require.NoError(t, err)
 	assert.Empty(t, legacy, "the catalog is no longer blocked")
@@ -683,11 +678,9 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, "stale-target")
 	require.ErrorIs(t, err, ErrAnalysisUpdateChanged)
 
-	require.NoError(t, store.SetBookDisposition(ctx, seed.ownerID, seed.bookID, domain.BookDispositionInbox))
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, candidate.Target.Key())
-	require.ErrorIs(t, err, ErrNotFound)
+	require.NoError(t, err, "a replay of the confirmed update is idempotent")
 
-	require.NoError(t, store.SetBookDisposition(ctx, seed.ownerID, seed.bookID, domain.BookDispositionToRead))
 	require.NoError(t, client.Start(ctx))
 
 	t.Run("the confirmed update publishes a fresh analysis", func(t *testing.T) {

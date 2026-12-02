@@ -109,15 +109,17 @@ func (s *Service) submitClassicalAnalysisUpdate(ctx context.Context, owner, book
 	if candidate.PublishedRunID != expectedRunID || candidate.Target.Key() != expectedTarget {
 		return Handle{}, true, ErrAnalysisUpdateChanged
 	}
-	var disposition string
+	// The offer exists only for a Book in Reading; revalidate its membership.
+	var inReading bool
 	err = s.pool.QueryRow(ctx, `
-		SELECT d.disposition
-		FROM books b JOIN book_dispositions d ON d.owner_id=b.owner_id AND d.book_id=b.id
-		WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&disposition)
+		SELECT EXISTS(
+			SELECT 1 FROM book_membership m
+			WHERE m.owner_id=$1 AND m.book_id=$2 AND m.state='active'
+		)`, owner, bookID).Scan(&inReading)
 	if err != nil {
 		return Handle{}, true, ErrAnalysisUpdateChanged
 	}
-	if disposition != "to_read" {
+	if !inReading {
 		return Handle{}, true, ErrNotFound
 	}
 	handle, err := s.SubmitClassicalPreparation(ctx, owner, bookID)

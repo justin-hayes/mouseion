@@ -23,7 +23,7 @@ func constructionRun(t *testing.T, ctx context.Context, store *PostgresStore, na
 	owner, err := store.CreateUser(ctx, name, false)
 	require.NoError(t, err)
 	var source domain.SourceMaterial
-	book, source = createConcordanceBook(t, ctx, store, owner.ID, "Constructions "+name, name, false, []domain.ExtractedUnit{
+	book, source = createConcordanceBook(t, ctx, store, owner.ID, "Constructions "+name, name, []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", greekConstructionSentence, 0, uint64(len([]rune(greekConstructionSentence)))),
 	})
 	unit = "epub-unit-v1:0:chapter"

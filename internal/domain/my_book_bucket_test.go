@@ -17,11 +17,11 @@ func TestMyBookWorkflowBucketIsTheProjectionBucket(t *testing.T) {
 		{name: "On hold", bucket: ReadingBucketOnHold, want: MyBookBucketOnHold},
 		{name: "To Read", bucket: ReadingBucketToRead, want: MyBookBucketToRead},
 		{name: "Read", bucket: ReadingBucketRead, want: MyBookBucketRead},
-		{name: "a legacy current reading renders Started", bucket: "", want: MyBookBucketStarted},
+		{name: "no projection bucket", bucket: "", want: MyBookBucketNone},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			book := MyBook{ReadingBucket: tc.bucket, Disposition: BookDispositionInbox, IsCurrentReading: true, CompletionCount: 1}
+			book := MyBook{ReadingBucket: tc.bucket}
 			assert.Equal(t, tc.want, book.WorkflowBucket())
 		})
 	}
@@ -51,20 +51,19 @@ func TestMyBookCanMarkPreviouslyReadOnlyForToRead(t *testing.T) {
 }
 
 func TestMyBookBucketBrowseFiltersMatchTheStoredSelection(t *testing.T) {
-	read := MyBook{ReadingBucket: ReadingBucketRead, Disposition: BookDispositionInbox}
+	read := MyBook{ReadingBucket: ReadingBucketRead}
 	bucket := read.WorkflowBucket()
 	assert.True(t, bucket.MatchesBrowseFilter("", false))
 	assert.True(t, bucket.MatchesBrowseFilter("", true))
-	assert.False(t, bucket.MatchesBrowseFilter(BookDispositionToRead, false))
-	assert.Equal(t, BookDispositionInbox, read.Disposition, "the bucket never rewrites the stored disposition")
+	assert.False(t, bucket.MatchesBrowseFilter(string(MyBookBucketToRead), false))
 
 	toRead := MyBook{ReadingBucket: ReadingBucketToRead}.WorkflowBucket()
-	assert.True(t, toRead.MatchesBrowseFilter(BookDispositionToRead, false))
+	assert.True(t, toRead.MatchesBrowseFilter(string(MyBookBucketToRead), false))
 	assert.False(t, toRead.MatchesBrowseFilter("", true))
 }
 
 func TestBookWithoutAProjectionBucketIsRejected(t *testing.T) {
-	unchosen := MyBook{Disposition: BookDispositionInbox}
+	unchosen := MyBook{}
 	_, ok := unchosen.ChosenBucket()
 	assert.False(t, ok)
 	require.ErrorIs(t, unchosen.ValidateMembership(), ErrBookNotChosen)
@@ -72,10 +71,4 @@ func TestBookWithoutAProjectionBucketIsRejected(t *testing.T) {
 	assert.NoError(t, (MyBook{ReadingBucket: ReadingBucketToRead}).ValidateMembership())
 	assert.NoError(t, (MyBook{ReadingBucket: ReadingBucketRead}).ValidateMembership())
 	assert.NoError(t, (MyBook{ReadingBucket: ReadingBucketStarted}).ValidateMembership())
-}
-
-func TestBookDispositionValidateAcceptsOnlyInboxAndToRead(t *testing.T) {
-	assert.NoError(t, BookDispositionInbox.Validate(), "the stored Inbox value still means not To Read")
-	assert.NoError(t, BookDispositionToRead.Validate())
-	assert.Error(t, BookDisposition("set_aside").Validate(), "retired Set Aside disposition is unknown")
 }

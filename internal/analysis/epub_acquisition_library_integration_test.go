@@ -416,14 +416,12 @@ func TestAReadBookWithAPendingLibraryFileIsPreparedFromIt(t *testing.T) {
 	assert.Equal(t, detail.Acquired.Source.ID, h.analysis.sourceID)
 }
 
-func TestACurrentReadingBookWithANewPendingFileIsPreparedAndStaysCurrentReading(t *testing.T) {
+func TestACurrentReadingBookWithANewPendingFileIsPreparedAndStaysInReading(t *testing.T) {
 	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
 	require.NoError(t, h.work(worker))
-	_, err := h.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, h.owner.ID, h.bookID)
-	require.NoError(t, err)
 	seedProjectionCurrent(t, ctx, h.store, h.owner.ID, h.bookID)
 	_, newSHA := h.pushNewFile(t)
 	calls := h.analysis.calls
@@ -431,7 +429,9 @@ func TestACurrentReadingBookWithANewPendingFileIsPreparedAndStaysCurrentReading(
 	require.NoError(t, h.work(worker))
 
 	assert.Equal(t, map[string]string{"current": newSHA}, h.libraryFileRows(t))
-	assert.Equal(t, h.bookID, currentReadingRoleBook(t, ctx, h.store, h.owner.ID, "de"), "the Book stays the Current reading")
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "the Reading report keeps the Book Started")
 	assert.Equal(t, calls+1, h.analysis.calls, "the new content revision is analysed")
 	assert.Equal(t, calls+1, h.analysis.unguarded)
 }
@@ -658,7 +658,6 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 	require.NoError(t, err)
 	offerBefore := h.structureOffer(t, before.Acquired.Source.ID)
 	require.NotEmpty(t, offerBefore.ResultIdentity)
-	seedCurrentReadingRole(t, ctx, h.store, h.owner.ID, "de", h.bookID)
 
 	variant := h.metadataOnlyVariant(t)
 	variantSHA := h.pushFile(t, variant)
@@ -743,9 +742,8 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 	t.Run("a pending structure update offer is unaffected", func(t *testing.T) {
 		require.Equal(t, offerBefore, h.structureOffer(t, before.Acquired.Source.ID))
 	})
-	t.Run("the Book stays the Current reading in its place in Reading", func(t *testing.T) {
-		require.Equal(t, h.bookID, currentReadingRoleBook(t, ctx, h.store, h.owner.ID, "de"), "the Book stays the Current reading")
-		require.Equal(t, domain.BookDispositionToRead, after.Disposition, "the Book's place in Reading is untouched")
+	t.Run("the Book stays in Reading", func(t *testing.T) {
+		require.Equal(t, domain.MyBookBucketToRead, after.WorkflowBucket(), "the Book's place in Reading is untouched")
 	})
 	t.Run("the preparation's result says its text was unchanged", func(t *testing.T) {
 		rows, err := h.store.ListBookPreparationJobs(ctx, h.owner.ID)
@@ -944,7 +942,6 @@ func TestAnUnchangedFileJoinsWhenTheSnapshotPredatesTheExtractionContract(t *tes
 	}}})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner.ID, h.bookID, source.ID))
-	require.NoError(t, h.store.SetBookDisposition(ctx, h.owner.ID, h.bookID, domain.BookDispositionToRead))
 	publishCurrentAnalysis(t, ctx, h.store, h.owner.ID, h.bookID, source.ID)
 	before, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
 	require.NoError(t, err)

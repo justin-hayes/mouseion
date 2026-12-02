@@ -309,14 +309,6 @@ FROM (
     WHERE ct.language = $1
       AND ct.owner_id NOT IN (SELECT owner_id FROM registered_owners)
     UNION ALL
-    SELECT pg.owner_id::text, 'primary_goals'::text
-    FROM primary_goals pg
-    WHERE pg.language = $1
-      AND NOT EXISTS (
-          SELECT 1 FROM book_reading_units bru
-          WHERE bru.owner_id = pg.owner_id AND bru.book_id = pg.book_id
-      )
-    UNION ALL
     SELECT vs.owner_id::text, 'vocabulary_states'::text
     FROM vocabulary_states vs
     WHERE vs.language = $1

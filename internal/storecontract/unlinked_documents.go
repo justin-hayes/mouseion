@@ -201,7 +201,7 @@ func unlinkedDocumentScenarios() []Scenario {
 			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID))
 			after := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, before.CompletionCount, after.CompletionCount)
-			assert.Equal(t, before.Disposition, after.Disposition)
+			assert.Equal(t, before.WorkflowBucket(), after.WorkflowBucket())
 			assert.Equal(t, before.IsCurrentReading, after.IsCurrentReading)
 			require.NotNil(t, after.ReadingPosition)
 		},

@@ -139,7 +139,7 @@ func reanalysisMarginNote(classification domain.BookEvidenceClassification) stri
 
 func myBookEvidenceRecovery(book domain.MyBook) string {
 	if pendingLibraryFileRetry(book) {
-		// The kept file is retried in place: the Book keeps its disposition
+		// The kept file is retried in place: the Book keeps its Reading state
 		// and stays the Current reading.
 		return epubAcquisitionRetryLabel
 	}
@@ -147,7 +147,7 @@ func myBookEvidenceRecovery(book domain.MyBook) string {
 }
 
 // myBookActionableRecovery names the recovery the Book's applicable evidence
-// offers. The caller adds the disposition-specific suffix.
+// offers. The caller adds the bucket-specific suffix.
 func myBookActionableRecovery(book domain.MyBook) string {
 	if preparation, ok := classicalPreparationFor(book); ok {
 		if !preparation.Actionable {

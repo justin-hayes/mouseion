@@ -52,7 +52,7 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, addedClassical.Code, addedClassical.Body.String())
 	classicalBook, err := store.GetBookDetail(ctx, learner.ID, booksByUnitKey(t, ctx, store, learner.ID, "homer-iliad"))
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, classicalBook.Disposition)
+	assert.Equal(t, domain.MyBookBucketToRead, classicalBook.WorkflowBucket())
 	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`,
 		analysis.ClassicalPreparationQueue, classicalBook.Book.ID), "classical Add queues its preparation")
 
@@ -65,7 +65,7 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, readded.Code, readded.Body.String())
 	restored, err := store.GetBookDetail(ctx, learner.ID, classicalBook.Book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, restored.Disposition, "Add restores the same Book as To Read")
+	assert.Equal(t, domain.MyBookBucketToRead, restored.WorkflowBucket(), "Add restores the same Book as To Read")
 
 	// 4. "I've read this" records Read without acquiring anything.
 	previouslyRead := perform(t, h, http.MethodPost, "/catalogs/classical/units/homer-iliad/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
