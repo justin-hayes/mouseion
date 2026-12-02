@@ -45,6 +45,7 @@ func (s *studyHarness) twoReviewsDue() {
 }
 
 func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -82,6 +83,7 @@ func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
 }
 
 func TestStudyReportedWordsListsOpenReportsOfTheLearnerAndLanguage(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -117,6 +119,7 @@ func (s *studyHarness) reportedSentenceMark(card domain.StudyProgress) string {
 }
 
 func TestStudyReportIsRefusedForAStaleOrUnknownRequest(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
 	s := newStudyHarness(t)
 	s.prepared()
@@ -159,6 +162,7 @@ func TestStudyReportIsRefusedForAStaleOrUnknownRequest(t *testing.T) {
 }
 
 func TestStudyCardOffersReportOnlyAfterShowAnswer(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -172,6 +176,7 @@ func TestStudyCardOffersReportOnlyAfterShowAnswer(t *testing.T) {
 }
 
 func TestStudyTodayWithOpenReportsStaysFastOnTheScaleLibrary(t *testing.T) {
+	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -190,6 +195,7 @@ func (s *studyHarness) dismiss(report domain.StudyReport) *httptest.ResponseReco
 }
 
 func TestStudyDismissingAReportReleasesTheWordLaterByTheTimeItWasHeld(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -232,6 +238,7 @@ func TestStudyDismissingAReportReleasesTheWordLaterByTheTimeItWasHeld(t *testing
 }
 
 func TestStudyDismissIsRefusedForAnotherLearnerLanguageOrForgedRequest(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -255,6 +262,7 @@ func TestStudyDismissIsRefusedForAnotherLearnerLanguageOrForgedRequest(t *testin
 }
 
 func TestStudyReportOfReplacedMaterialIsStaleUnderTheLock(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()

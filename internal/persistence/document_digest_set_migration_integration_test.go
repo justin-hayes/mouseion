@@ -26,6 +26,7 @@ const (
 // data-only backfill, and proves which set rows it writes and that it touches
 // nothing else (ADR 0149).
 func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
 		return migrateApplicationTo(url, documentDigestSetStructuralMigration)

@@ -29,6 +29,7 @@ func (s *studyHarness) introducedLemmas() []string {
 // batches follow frequency across the To Read Books, and switching it to
 // another Book changes nothing.
 func TestTheCurrentReadingOrdersNoNewWords(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	// The Current reading's words are rare and almost none are in study; the
 	// library's are frequent. Frequency decides, so the library leads.

@@ -16,6 +16,7 @@ import (
 // chosen workflow role, as legacy data does before the backfill runs. The list
 // skips it, so no count may include it.
 func TestMyBooksCountsSkipLegacyUnchosenMembers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -41,6 +42,7 @@ func TestMyBooksCountsSkipLegacyUnchosenMembers(t *testing.T) {
 // choice has no effect while its rows stay in place for a later cleanup. The
 // row is written directly because no application path can write one any more.
 func TestRetiredBookVisibilityRowsDoNotAffectMyBooks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

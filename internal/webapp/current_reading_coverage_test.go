@@ -9,10 +9,12 @@ import (
 )
 
 func TestReadingCoverageDisplayWithoutWords(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "No words to compare", readingCoverageMatureDisplay(domain.AnalysisCoverage{}))
 }
 
 func TestMyBookCanReadNext(t *testing.T) {
+	t.Parallel()
 	ready := domain.MyBook{
 		Book:        domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"},
 		Disposition: domain.BookDispositionToRead,
@@ -40,6 +42,7 @@ func TestMyBookCanReadNext(t *testing.T) {
 }
 
 func TestCurrentReadingCoverageFor(t *testing.T) {
+	t.Parallel()
 	ready := readingBookView{Coverage: &domain.AnalysisCoverage{AnalyzableTokenCount: 1000, MatureTokenCount: 370, InStudyTokenCount: 421}}
 
 	t.Run("ready counts become figures and a bar", func(t *testing.T) {

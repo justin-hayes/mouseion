@@ -51,6 +51,7 @@ func (s *studyHarness) overview() string {
 }
 
 func TestStudyRunGoesThroughTheLanguagesInPriorityOrder(t *testing.T) {
+	t.Parallel()
 	s := withItalianReview(t)
 	assert.Contains(t, s.overview(), `id="study-run-start"`)
 	assert.Equal(t, "/de/study?run=1", s.startAll(), "German is first in the order and has its batch on offer")
@@ -77,6 +78,7 @@ func TestStudyRunGoesThroughTheLanguagesInPriorityOrder(t *testing.T) {
 }
 
 func TestStudyRunEndsWhenNothingIsLeftAndStartAllIsHidden(t *testing.T) {
+	t.Parallel()
 	s := withItalianReview(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	s.exec(`UPDATE study_progress SET due=$2 WHERE owner_id=$1 AND language='it'`, s.owner.ID, berlinTime(t, 27, 9, 0))
@@ -95,6 +97,7 @@ func TestStudyRunEndsWhenNothingIsLeftAndStartAllIsHidden(t *testing.T) {
 }
 
 func TestStudyRunLeavesOutPausedLanguagesAndThoseDoneOutsideTheRun(t *testing.T) {
+	t.Parallel()
 	s := withItalianReview(t)
 	s.post("/study/status", url.Values{"language": {"de"}, "status": {"paused"}})
 	assert.Equal(t, "/it/study?run=1", s.startAll(), "a Paused language has no turn")
@@ -105,6 +108,7 @@ func TestStudyRunLeavesOutPausedLanguagesAndThoseDoneOutsideTheRun(t *testing.T)
 }
 
 func TestStudyRunMaintainingTurnEndsAfterItsReviews(t *testing.T) {
+	t.Parallel()
 	s := withItalianReview(t)
 	s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
 	assert.Equal(t, "/it/study?run=1", s.startAll(), "Maintaining offers no batch, so German has no work left")
@@ -114,6 +118,7 @@ func TestStudyRunMaintainingTurnEndsAfterItsReviews(t *testing.T) {
 }
 
 func TestStudyRunIsKeptByEveryTodayForm(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), runField, "the Take form carries the run")
@@ -135,6 +140,7 @@ func TestStudyRunIsKeptByEveryTodayForm(t *testing.T) {
 }
 
 func TestStudyRunIsKeptThroughReportsUndoAndNext(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -157,6 +163,7 @@ func TestStudyRunIsKeptThroughReportsUndoAndNext(t *testing.T) {
 }
 
 func TestStudyRunIsKeptByARefusedTakeAndBoostRemove(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("boosted", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	_, status := s.boostBook(book)
@@ -174,6 +181,7 @@ func TestStudyRunIsKeptByARefusedTakeAndBoostRemove(t *testing.T) {
 }
 
 func TestStudyRunDropsInvalidParameters(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	for _, query := range []string{"run=2", "run=", "run=true", "run=1x"} {
@@ -191,6 +199,7 @@ func TestStudyRunDropsInvalidParameters(t *testing.T) {
 }
 
 func TestStudyRunLeavesLanguagesStudyDoesNotServe(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
 	s := newStudyHarness(t)
 	s.seedWord("la", "domus", "review", berlinTime(t, 25, 8, 0), nil)
@@ -200,6 +209,7 @@ func TestStudyRunLeavesLanguagesStudyDoesNotServe(t *testing.T) {
 }
 
 func TestStudyRunHasWorkLeftWhileTakenWordsAreNotIntroduced(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.runPost("/study/batches/take", url.Values{"language": {"de"}})
@@ -208,6 +218,7 @@ func TestStudyRunHasWorkLeftWhileTakenWordsAreNotIntroduced(t *testing.T) {
 }
 
 func TestStudyRunStatusChangeAppliesAtTheNextStep(t *testing.T) {
+	t.Parallel()
 	s := withItalianReview(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "Next: Italiano")
@@ -216,6 +227,7 @@ func TestStudyRunStatusChangeAppliesAtTheNextStep(t *testing.T) {
 }
 
 func TestStudyRunTurnEndsAfterReviewsWhenMaintainingAndAfterTheBatchWhenAcquiring(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
@@ -259,6 +271,7 @@ func skipHandoff(t *testing.T, page string) string {
 }
 
 func TestStudyRunSkipPassesOverTheNextLanguageAndSkipsBuildUp(t *testing.T) {
+	t.Parallel()
 	s := withThreeLanguages(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 
@@ -286,6 +299,7 @@ func TestStudyRunSkipPassesOverTheNextLanguageAndSkipsBuildUp(t *testing.T) {
 }
 
 func TestStudyRunAllDoneListsSkippedLanguagesLinkedOutsideTheRun(t *testing.T) {
+	t.Parallel()
 	s := withThreeLanguages(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	done := getAs(t, s.h, "/de/study?run=1&skip=it&skip=el", s.cookies).Body.String()
@@ -304,6 +318,7 @@ func TestStudyRunAllDoneListsSkippedLanguagesLinkedOutsideTheRun(t *testing.T) {
 }
 
 func TestStudyRunSkipsAreKeptByEveryTodayFormAndLastOnlyForTheRun(t *testing.T) {
+	t.Parallel()
 	s := withThreeLanguages(t)
 	field := `name="skip" value="it"`
 	t.Run("a Today form carries the skips", func(t *testing.T) {
@@ -321,6 +336,7 @@ func TestStudyRunSkipsAreKeptByEveryTodayFormAndLastOnlyForTheRun(t *testing.T) 
 }
 
 func TestStudyRunDropsInvalidSkips(t *testing.T) {
+	t.Parallel()
 	s := withThreeLanguages(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	// Unknown, not studied (French) skips, and a repeat.
@@ -337,6 +353,7 @@ func TestStudyRunDropsInvalidSkips(t *testing.T) {
 }
 
 func TestStudyRunContinueReevaluatesFromTheCurrentState(t *testing.T) {
+	t.Parallel()
 	s := withThreeLanguages(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	handoff := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
@@ -359,6 +376,7 @@ func TestStudyRunContinueReevaluatesFromTheCurrentState(t *testing.T) {
 }
 
 func TestStudyRunDropsASkipNamingTheLanguageShown(t *testing.T) {
+	t.Parallel()
 	s := withThreeLanguages(t)
 	page := getAs(t, s.h, "/de/study?run=1&skip=de&skip=it", s.cookies).Body.String()
 	assert.NotContains(t, page, `name="skip" value="de"`)
@@ -367,6 +385,7 @@ func TestStudyRunDropsASkipNamingTheLanguageShown(t *testing.T) {
 }
 
 func TestStudyRunSkippingEverythingLeavesStartAllToRestartWithNoSkips(t *testing.T) {
+	t.Parallel()
 	s := withThreeLanguages(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	done := getAs(t, s.h, "/de/study?run=1&skip=it&skip=el", s.cookies).Body.String()

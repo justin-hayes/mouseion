@@ -88,8 +88,8 @@ DELETE FROM document_links
    AND how = 'confirmed';
 
 -- name: DeleteDevicePositionReportsForDocument :execrows
--- Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
--- no digest and other digests' reports differ, so neither matches.
+-- Deletes the Book's progress_sync and statistics reports of the digest. A
+-- report without a digest, and other digests' reports, match no row.
 DELETE FROM reading_position_reports
  WHERE owner_id = sqlc.arg('owner')::uuid
    AND book_id = sqlc.arg('book')::uuid

@@ -17,6 +17,7 @@ import (
 // carries none, and that the table refuses a ready Idiom without any (ADR 0137
 // "Idiom Study material", ticket #2753).
 func TestStudyIdiomMaterialKeepsItsMatchedTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "study-idiom-material", false)

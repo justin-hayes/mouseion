@@ -16,6 +16,7 @@ import (
 // Book's current analysis is rejected, and reapplying the analyzed identity is a
 // silent no-op.
 func TestPutLemmaDecisionsValidatesAgainstTheCurrentAnalysis(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "review-decision-validation", false)

@@ -19,6 +19,7 @@ import (
 )
 
 func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
+	t.Parallel()
 	sentence := `Vor 🐈 Haus.`
 	start := int64(strings.Index(sentence, "Haus"))
 	occurrence := domain.ConcordanceResultOccurrence{
@@ -110,6 +111,7 @@ func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 }
 
 func TestConcordanceSummaryAndContextKeepAuthorialSourceLines(t *testing.T) {
+	t.Parallel()
 	sentence := "Der Geist,\nist <script>leicht</script>."
 	start := int64(len([]rune("Der ")))
 	occurrence := domain.ConcordanceResultOccurrence{
@@ -139,6 +141,7 @@ func TestConcordanceSummaryAndContextKeepAuthorialSourceLines(t *testing.T) {
 }
 
 func TestConcordanceContextShowsStageDirectionAttribution(t *testing.T) {
+	t.Parallel()
 	occurrence := domain.ConcordanceResultOccurrence{
 		BookID: "book-1", BookTitle: "Faust", SentenceText: "Er schlägt das Buch auf.",
 		Surface: "schlägt", SentenceStartOffset: 3, SentenceEndOffset: 10,
@@ -154,6 +157,7 @@ func TestConcordanceContextShowsStageDirectionAttribution(t *testing.T) {
 }
 
 func TestConcordanceNoBreakProseKeepsTheShippedLayout(t *testing.T) {
+	t.Parallel()
 	occurrence := domain.ConcordanceResultOccurrence{
 		BookID: "book-1", BookTitle: "Buch", SentenceText: "Das Haus sieht gut aus.",
 		Surface: "Haus", SentenceStartOffset: 4, SentenceEndOffset: 8,
@@ -172,6 +176,7 @@ func TestConcordanceNoBreakProseKeepsTheShippedLayout(t *testing.T) {
 }
 
 func TestConcordanceContinuedBookKeepsItsPageLocalCount(t *testing.T) {
+	t.Parallel()
 	occurrence := domain.ConcordanceResultOccurrence{
 		BookID: "book-1", BookTitle: "Der lange Weg nach Hause", SentenceText: "Ein Haus.", Surface: "Haus"}
 	result := domain.ConcordanceResult{
@@ -193,6 +198,7 @@ func TestConcordanceContinuedBookKeepsItsPageLocalCount(t *testing.T) {
 }
 
 func TestConcordanceReturnFocusIsServerRendered(t *testing.T) {
+	t.Parallel()
 	occurrence := domain.ConcordanceResultOccurrence{
 		BookID: "book-1", SentenceOrdinal: 2, TokenOrdinal: 3, Surface: "Haus", SentenceText: "Ein Haus."}
 	lookup := domain.ConcordanceLookup{Term: "Haus", Page: 1}
@@ -218,6 +224,7 @@ func TestConcordanceReturnFocusIsServerRendered(t *testing.T) {
 }
 
 func TestSafeConcordanceReturnURLRejectsUnrelatedAndMalformedTargets(t *testing.T) {
+	t.Parallel()
 	valid := "/de/corpus/concordance?term=Haus&as=form&page=2&focus=occurrence-book-25-1#occurrence-book-25-1"
 	if got := safeConcordanceReturnURL(valid, "de"); got != valid {
 		t.Fatalf("safe return URL = %q, want %q", got, valid)
@@ -237,6 +244,7 @@ func TestSafeConcordanceReturnURLRejectsUnrelatedAndMalformedTargets(t *testing.
 }
 
 func TestSafeConcordanceReturnURLKeepsAValidBrowseOrigin(t *testing.T) {
+	t.Parallel()
 	origin := browseOrigin{BookID: "book-1", Prefix: "ha", Page: 2, Row: "NOUN:haus", Revision: "rev-1"}
 	valid := origin.Apply("/de/corpus/concordance?page=1&term=haus&focus=occurrence-book-1-0-0") + "#occurrence-book-1-0-0"
 	if got := safeConcordanceReturnURL(valid, "de"); got != valid {
@@ -245,6 +253,7 @@ func TestSafeConcordanceReturnURLKeepsAValidBrowseOrigin(t *testing.T) {
 }
 
 func TestBrowseOriginParsingDropsMalformedOrPartialState(t *testing.T) {
+	t.Parallel()
 	complete := url.Values{originKeyBook: {"b"}, originKeyPage: {"3"}, originKeyRow: {"NOUN:haus"}}
 	origin := parseBrowseOrigin(complete)
 	if !origin.Active() || origin.Page != 3 || origin.Row != "NOUN:haus" {
@@ -269,6 +278,7 @@ func TestBrowseOriginParsingDropsMalformedOrPartialState(t *testing.T) {
 }
 
 func TestConcordanceSentencePartsUseCodePointOffsets(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, sentence, surface, before, after string
 	}{
@@ -308,6 +318,7 @@ func TestConcordanceSentencePartsUseCodePointOffsets(t *testing.T) {
 }
 
 func TestConcordanceSentencePartsRejectOffsetsOutsideTheSentence(t *testing.T) {
+	t.Parallel()
 	occurrence := domain.ConcordanceResultOccurrence{
 		SentenceText: "Das Haus.", Surface: "Haus", SentenceStartOffset: 4, SentenceEndOffset: 40}
 	if before, target, after := concordanceSentenceParts(occurrence); before != "" || target != "" || after != "" {
@@ -316,6 +327,7 @@ func TestConcordanceSentencePartsRejectOffsetsOutsideTheSentence(t *testing.T) {
 }
 
 func TestConcordanceSummaryChunksMarkSourceLineBreaks(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -390,6 +402,7 @@ func (s concordanceFailStore) ListVocabularyConcordance(ctx context.Context, own
 // named native disclosure that is server-rendered, closed by default, and lists
 // every analyzed word with its stored evidence in source order.
 func TestSentenceStudyTextAlternativeIsClosedByDefaultAndComplete(t *testing.T) {
+	t.Parallel()
 	study := domain.SentenceStudy{
 		BookTitle: "Der lange Weg nach Hause", ChapterTitle: "Kapitel 1",
 		SentenceText: "Das Haus Haus steht.", UnitText: "Das Haus Haus steht.",
@@ -473,6 +486,7 @@ func TestSentenceStudyTextAlternativeIsClosedByDefaultAndComplete(t *testing.T) 
 // decision is shown separately and applied to no sibling, while an attributed
 // decision leaves the word's grammar evidence intact.
 func TestSentenceStudyTextAlternativeShowsUnresolvedDecisionsSeparately(t *testing.T) {
+	t.Parallel()
 	study := domain.SentenceStudy{
 		BookTitle: "Buch", SentenceText: "zum Haus steht", SentenceOrdinal: 0, TargetOrdinal: 2, TargetSurface: "Haus",
 		Tokens: []domain.SentenceStudyToken{
@@ -529,6 +543,7 @@ func TestSentenceStudyTextAlternativeShowsUnresolvedDecisionsSeparately(t *testi
 // and result reads: a plain failure is a server error, a deadline is a gateway
 // timeout, and neither renders a partial result page.
 func TestConcordanceHandlerReportsReadFailures(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		store    func(*fixtures.Store) allStoreCapabilities
@@ -577,6 +592,7 @@ func TestConcordanceHandlerReportsReadFailures(t *testing.T) {
 // a label occurrence is named as evidence, and a standalone direction sentence
 // keeps its Study link.
 func TestConcordanceWithholdsStudyForSpeakerLabelSentences(t *testing.T) {
+	t.Parallel()
 	base := domain.ConcordanceResultOccurrence{
 		BookID: "book-1", BookTitle: "Faust", SentenceText: "Valentin fällt, das Buch liegt hier.",
 		Surface: "fällt", SentenceStartOffset: 9, SentenceEndOffset: 14,
@@ -618,6 +634,7 @@ func TestConcordanceWithholdsStudyForSpeakerLabelSentences(t *testing.T) {
 }
 
 func TestSafeSentenceStudyReturnURLAcceptsOnlyTheRequestedBooksHighlights(t *testing.T) {
+	t.Parallel()
 	const book = "book-1"
 	landing := "/de/corpus/concordance"
 	for _, valid := range []string{bookHighlightsPageURL(book, 1), bookHighlightsPageURL(book, 3)} {
@@ -643,6 +660,7 @@ func TestSafeSentenceStudyReturnURLAcceptsOnlyTheRequestedBooksHighlights(t *tes
 }
 
 func TestSentenceStudyThroughFallsBackToTheTarget(t *testing.T) {
+	t.Parallel()
 	for value, want := range map[string]int64{"5": 5, "7": 7, "": 5, "x": 5, "4": 5, "-1": 5} {
 		t.Run("through "+value, func(t *testing.T) {
 			require.Equal(t, want, sentenceStudyThrough(value, 5))
@@ -655,6 +673,7 @@ func TestSentenceStudyThroughFallsBackToTheTarget(t *testing.T) {
 // follow the UPOS code in the complete text alternative, and a run without a
 // scheme shows neither.
 func TestSentenceStudyNativeTagSitsQuietlyBesideUPOS(t *testing.T) {
+	t.Parallel()
 	tagged := domain.SentenceStudy{
 		BookTitle: "Buch", SentenceText: "Der Hund schläft.", UnitText: "Der Hund schläft.",
 		SentenceStartOffset: 0, SentenceEndOffset: 17,

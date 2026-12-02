@@ -51,6 +51,7 @@ func backfillSnapshot(t *testing.T, ctx context.Context, store *PostgresStore) (
 // over 42 days, existing progress untouched, a word without a Corpus context
 // withdrawn, and a second run changing nothing.
 func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	alice, err := store.CreateUser(ctx, "backfill-alice", false)

@@ -33,10 +33,9 @@ func (s *unlinkedSetup) confirmTitled(t *testing.T) {
 }
 
 func TestUnlinkFromBookDetailRemovesItsPositionsAndListsTheDocumentAgain(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.confirmTitled(t)
-	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, readingPositionURL(s.aliceBook.ID),
-		url.Values{"csrf_token": {s.aliceCSRF}, "percent": {"10"}}, s.aliceCookies).Code)
 	detail := getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String()
 	assert.Contains(t, detail, "Document links")
 	assert.Contains(t, detail, "Unlink")
@@ -49,7 +48,7 @@ func TestUnlinkFromBookDetailRemovesItsPositionsAndListsTheDocumentAgain(t *test
 	after := getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
 	assert.Contains(t, after, documentUnlinkedNotice)
 	assert.NotContains(t, after, "Document links")
-	assert.Contains(t, after, "<strong>10%</strong>", "the remaining manual report is the position again")
+	assert.Contains(t, after, "No position yet", "the only report was the unlinked digest's")
 	assert.NotContains(t, after, "from Kobo")
 
 	devices := getAs(t, s.h, "/devices", s.aliceCookies).Body.String()
@@ -58,6 +57,7 @@ func TestUnlinkFromBookDetailRemovesItsPositionsAndListsTheDocumentAgain(t *test
 }
 
 func TestUnlinkFromDevicesRemovesTheLinkAndReturnsToDevices(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.confirmTitled(t)
 	page := getAs(t, s.h, "/devices", s.aliceCookies).Body.String()
@@ -79,6 +79,7 @@ func TestUnlinkFromDevicesRemovesTheLinkAndReturnsToDevices(t *testing.T) {
 }
 
 func TestUnlinkReturnToIsNotAnOpenRedirect(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.confirmTitled(t)
 	response := perform(t, s.h, http.MethodPost, unlinkDocumentURL(s.aliceBook.ID, unlinkedTitledDigest),
@@ -88,6 +89,7 @@ func TestUnlinkReturnToIsNotAnOpenRedirect(t *testing.T) {
 }
 
 func TestUnlinkRefusesAnAutomaticLink(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
 	book, source, _ := seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "unlinked-auto", "Automatisches Buch", lemmas)
@@ -106,6 +108,7 @@ func TestUnlinkRefusesAnAutomaticLink(t *testing.T) {
 }
 
 func TestUnlinkRefusesAnotherOwnersLinkAndMissingCSRF(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.confirmTitled(t)
 	assert.Equal(t, http.StatusNotFound, s.unlink(t, s.aliceBook.ID, unlinkedTitledDigest, s.bobCSRF, "", s.bobCookies))

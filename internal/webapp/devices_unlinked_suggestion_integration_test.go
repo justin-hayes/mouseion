@@ -21,6 +21,7 @@ func (s *unlinkedSetup) documentLinks(t *testing.T) int {
 }
 
 func TestUnlinkedDocumentSuggestsTheBookWithTheSameTitle(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.push(t, unlinkedTitledDigest, 0.42, domain.KosyncMetadata{Title: "ALICES BUCH (German Edition)"})
 	s.push(t, unlinkedUntitledDigest, 0.07, domain.KosyncMetadata{})
@@ -38,6 +39,7 @@ func TestUnlinkedDocumentSuggestsTheBookWithTheSameTitle(t *testing.T) {
 }
 
 func TestUnlinkedDocumentWithSeveralTitleMatchesGetsNoSuggestion(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	lemmas := []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}}
 	seedMigrationAnalyzedBook(t, t.Context(), s.store, s.alice.ID, "unlinked-alice-twin", "Alices Buch: Zweite Auflage", lemmas)
@@ -51,6 +53,7 @@ func TestUnlinkedDocumentWithSeveralTitleMatchesGetsNoSuggestion(t *testing.T) {
 }
 
 func TestUnlinkedDocumentWithoutTitleOrMatchGetsNoSuggestion(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.push(t, unlinkedTitledDigest, 0.42, domain.KosyncMetadata{Title: "Bobs Buch"})
 	s.push(t, unlinkedUntitledDigest, 0.07, domain.KosyncMetadata{})

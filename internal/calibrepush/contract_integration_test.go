@@ -58,6 +58,7 @@ func (f *pushFixture) contractRequest(t *testing.T, step contractStep) pushReque
 }
 
 func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
+	t.Parallel()
 	paths, err := filepath.Glob(filepath.Join("..", "..", "calibre-plugin", "contract", "*.json"))
 	require.NoError(t, err)
 	require.NotEmpty(t, paths)

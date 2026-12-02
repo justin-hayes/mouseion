@@ -93,6 +93,7 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 // sentence is chosen, so the card bolds a word that is not part of a name (ADR
 // 0148 decision 5).
 func TestStudyCardNeverBoldsATargetInsideANamedEntity(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	analyzedEntityTargetBook(t, s, "entity-target")
 	s.startStudy()

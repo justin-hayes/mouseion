@@ -162,7 +162,7 @@ func ParseDocFragment(progress string) (uint64, error) {
 		return 0, ErrChapterNotAnXPointer
 	}
 	digits, after, closed := strings.Cut(rest, "]")
-	if !closed || digits == "" || len(digits) > maxDocFragmentDigits || !digitsOnly(digits) {
+	if !closed || len(digits) > maxDocFragmentDigits || !digitsOnly(digits) {
 		return 0, ErrChapterNotAnXPointer
 	}
 	if after != "" && (!strings.HasPrefix(after, "/") || !bracketsBalanced(after)) {
@@ -173,6 +173,19 @@ func ParseDocFragment(progress string) (uint64, error) {
 		return 0, ErrChapterNotAnXPointer
 	}
 	return number - 1, nil
+}
+
+// digitsOnly reports whether text is a non-empty run of ASCII digits.
+func digitsOnly(text string) bool {
+	if text == "" {
+		return false
+	}
+	for _, r := range text {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // bracketsBalanced reports that every bracket in the path closes, without

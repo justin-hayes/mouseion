@@ -16,6 +16,7 @@ import (
 // is held in study or not. The row carries the id Restore addresses, and
 // another learner's discard never shows.
 func TestVocabularyBrowseShowsDiscardedWordsOfTheOwnerOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	alice, err := store.CreateUser(ctx, "discard-browse-alice", false)

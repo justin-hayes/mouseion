@@ -109,6 +109,7 @@ func (h *libraryHarness) workAs(worker *EPUBAcquisitionWorker, id int64) error {
 }
 
 func TestEPUBAcquisitionWorkerPreparesAPushedBookFromItsLibraryFile(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 
@@ -144,6 +145,7 @@ func TestEPUBAcquisitionWorkerPreparesAPushedBookFromItsLibraryFile(t *testing.T
 }
 
 func TestEPUBAcquisitionWorkerRecordsAMissingLibraryFileAsAFetchFailure(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, false)
 	ctx := context.Background()
 
@@ -198,6 +200,7 @@ func (r *racingJoin) JoinUnchangedLibraryFile(ctx context.Context, owner, bookID
 }
 
 func TestEPUBAcquisitionWorkerFailsWhenTheLibraryFileCannotBeCompleted(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	files := &failingCompletion{LibraryFiles: h.store, fail: true}
@@ -220,6 +223,7 @@ func TestEPUBAcquisitionWorkerFailsWhenTheLibraryFileCannotBeCompleted(t *testin
 }
 
 func TestRetryAfterARestoredLibraryFilePreparesTheBookAndPromotesTheFile(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, false)
 	ctx := context.Background()
 	worker := h.worker()
@@ -285,6 +289,7 @@ func (h *libraryHarness) libraryFileRows(t *testing.T) map[string]string {
 }
 
 func TestAnImportedNewFileBecomesCurrentAndTheSupersededFileIsDeleted(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -315,6 +320,7 @@ func TestAnImportedNewFileBecomesCurrentAndTheSupersededFileIsDeleted(t *testing
 }
 
 func TestASupersededFileAnotherLearnerStillReferencesStaysOnTheVolume(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -337,6 +343,7 @@ func TestASupersededFileAnotherLearnerStillReferencesStaysOnTheVolume(t *testing
 }
 
 func TestAFailedImportKeepsThePreviousFileCurrentAndThePendingFileForRetry(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -364,6 +371,7 @@ func TestAFailedImportKeepsThePreviousFileCurrentAndThePendingFileForRetry(t *te
 }
 
 func TestAMissingNewFileRecordsLibraryFileMissingAndRetrySucceedsOnceRestored(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	worker := h.worker()
 	require.NoError(t, h.work(worker))
@@ -386,6 +394,7 @@ func TestAMissingNewFileRecordsLibraryFileMissingAndRetrySucceedsOnceRestored(t 
 }
 
 func TestAReadBookWithAPendingLibraryFileIsPreparedFromIt(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -408,6 +417,7 @@ func TestAReadBookWithAPendingLibraryFileIsPreparedFromIt(t *testing.T) {
 }
 
 func TestACurrentReadingBookWithANewPendingFileIsPreparedAndStaysCurrentReading(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -428,6 +438,7 @@ func TestACurrentReadingBookWithANewPendingFileIsPreparedAndStaysCurrentReading(
 }
 
 func TestAPushedToReadBookIsAnalysedAfterItsFileIsImported(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 
 	require.NoError(t, h.work(h.worker()))
@@ -436,6 +447,7 @@ func TestAPushedToReadBookIsAnalysedAfterItsFileIsImported(t *testing.T) {
 }
 
 func TestASecondPushDuringAnImportIsImportedNextWithoutAFailure(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -468,6 +480,7 @@ func TestASecondPushDuringAnImportIsImportedNextWithoutAFailure(t *testing.T) {
 }
 
 func TestASecondPushDuringAnImportCompletesAgainstTheImportedFile(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -496,6 +509,7 @@ func TestASecondPushDuringAnImportCompletesAgainstTheImportedFile(t *testing.T) 
 }
 
 func TestABookRemovedFromReadingWithAPendingLibraryFileIsNotPrepared(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	require.NoError(t, h.store.RemoveBookFromMyBooks(ctx, h.owner.ID, h.bookID))
@@ -506,6 +520,7 @@ func TestABookRemovedFromReadingWithAPendingLibraryFileIsNotPrepared(t *testing.
 }
 
 func TestPushingABookWithAnEntryFailureClearsItAndPreparesIt(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	require.NoError(t, h.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
@@ -627,6 +642,7 @@ func (h *libraryHarness) metadataOnlyVariant(t *testing.T) []byte {
 }
 
 func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
@@ -750,6 +766,7 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 }
 
 func TestACoverOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarnessFrom(t, true, filepath.Join("..", "epub", "testfixtures", "illustrated"))
 	worker := h.worker()
 	before := h.prepareAndPublish(t)
@@ -784,6 +801,7 @@ func TestACoverOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 }
 
 func TestAChangedLibraryFileIsPreparedAsToday(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(t *testing.T, files map[string][]byte)
@@ -835,6 +853,7 @@ func TestAChangedLibraryFileIsPreparedAsToday(t *testing.T) {
 }
 
 func TestAPushedFileForAnUnpublishedBookIsPreparedAsToday(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	worker := h.worker()
 	require.NoError(t, h.work(worker))
@@ -860,6 +879,7 @@ func TestAPushedFileForAnUnpublishedBookIsPreparedAsToday(t *testing.T) {
 }
 
 func TestAFilePushedWhileANewerRunIsNotCompletedIsPreparedAsToday(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		state string
 		want  domain.LatestRunSignal
@@ -913,6 +933,7 @@ func TestAFilePushedWhileANewerRunIsNotCompletedIsPreparedAsToday(t *testing.T) 
 }
 
 func TestAnUnchangedFileJoinsWhenTheSnapshotPredatesTheExtractionContract(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	retained, err := epub.Retain(bytes.NewReader(h.epub), int64(len(h.epub)), epub.DefaultRetainedLimit)
@@ -952,6 +973,7 @@ func TestAnUnchangedFileJoinsWhenTheSnapshotPredatesTheExtractionContract(t *tes
 }
 
 func TestRetryAfterAFailedJoinCompletesTheJoin(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	before := h.prepareAndPublish(t)
@@ -990,6 +1012,7 @@ func TestRetryAfterAFailedJoinCompletesTheJoin(t *testing.T) {
 }
 
 func TestPushingTheSameJoinedFileAgainChangesNothing(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	before := h.prepareAndPublish(t)
@@ -1023,6 +1046,7 @@ func TestPushingTheSameJoinedFileAgainChangesNothing(t *testing.T) {
 }
 
 func TestARunQueuedBetweenTheComparisonAndTheJoinIsPreparedAsToday(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	before := h.prepareAndPublish(t)
@@ -1072,6 +1096,7 @@ func TestARunQueuedBetweenTheComparisonAndTheJoinIsPreparedAsToday(t *testing.T)
 }
 
 func TestAReplacedFilePushedAgainDoesNotRecordItsDigestOnTheReplacementRevision(t *testing.T) {
+	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()

@@ -19,6 +19,7 @@ func (s *studyHarness) answerPage() string {
 }
 
 func TestStudyAnIdiomCardOffersNoReportWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	card := s.showIdiomCard()
@@ -36,6 +37,7 @@ func TestStudyAnIdiomCardOffersNoReportWhileTheSwitchIsOff(t *testing.T) {
 }
 
 func TestStudyAnIdiomWaitingForNewMaterialStaysReviewableWhenTheSwitchIsTurnedOff(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	card := s.showIdiomCard()
@@ -61,6 +63,7 @@ func TestStudyAnIdiomWaitingForNewMaterialStaysReviewableWhenTheSwitchIsTurnedOf
 }
 
 func TestStudyTodayCountsAnIdiomInStudyLikeAWordWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.preparedIdiom()
 	testutil.Eventually(t, 30*time.Second, "the words and the Idiom to be ready", func() (bool, string) {

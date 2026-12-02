@@ -64,6 +64,7 @@ func reviewProposal(ownerID, bookID, form, action, lemma string, occurrence doma
 // Current reading no longer freezes a snapshot, so the preview is checked on its
 // own.
 func TestLemmaReviewImpactPreviewsEligibility(t *testing.T) {
+	t.Parallel()
 	repeat := func(word string, n int) []string { return strings.Fields(strings.Repeat(word+" ", n)) }
 	tests := []struct {
 		name          string
@@ -143,6 +144,7 @@ func TestLemmaReviewImpactPreviewsEligibility(t *testing.T) {
 }
 
 func TestReadLemmaReviewProposalWithholdsUntilProjectionsAreReady(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "review-impact-pending", false)
@@ -161,6 +163,7 @@ func TestReadLemmaReviewProposalWithholdsUntilProjectionsAreReady(t *testing.T) 
 // impact read. Each change must make confirming stale; a change to an identity
 // the proposal does not affect must not.
 func TestLemmaReviewFingerprintRejectsEveryChangeThePreviewDependedOn(t *testing.T) {
+	t.Parallel()
 	repeat := func(word string, n int) []string { return strings.Fields(strings.Repeat(word+" ", n)) }
 	tests := []struct {
 		name      string

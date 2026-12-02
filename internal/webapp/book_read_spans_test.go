@@ -21,6 +21,7 @@ func (s *bookReadSpansStub) BookReadSpans(context.Context, string, string) (doma
 }
 
 func TestLoadBookReadSpansWithoutAStoreShowsNothing(t *testing.T) {
+	t.Parallel()
 	h := &Handler{}
 
 	view := h.loadBookReadSpans(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "owner", "book")
@@ -29,6 +30,7 @@ func TestLoadBookReadSpansWithoutAStoreShowsNothing(t *testing.T) {
 }
 
 func TestLoadBookReadSpansFailureIsShownInPlace(t *testing.T) {
+	t.Parallel()
 	h := &Handler{services: Services{Store: StoreDependencies{
 		ReadSpans: &bookReadSpansStub{err: errors.New("database down")},
 	}}}
@@ -39,6 +41,7 @@ func TestLoadBookReadSpansFailureIsShownInPlace(t *testing.T) {
 }
 
 func TestLoadBookReadSpansSkipsEmptyCountsAndNamesUnknownReasons(t *testing.T) {
+	t.Parallel()
 	h := &Handler{services: Services{Store: StoreDependencies{
 		ReadSpans: &bookReadSpansStub{spans: domain.BookReadSpans{Unplaced: []domain.ReadSpanUnplacedCount{
 			{Reason: "mystery", Count: 1},

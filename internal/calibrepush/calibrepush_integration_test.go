@@ -82,7 +82,6 @@ type pushFixture struct {
 
 func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pushFixture {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "calibre-push-integration-secret-0123456789")
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -183,6 +182,7 @@ func decode(t *testing.T, w *httptest.ResponseRecorder) pushAnswer {
 }
 
 func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 
@@ -254,6 +254,7 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 }
 
 func TestPushIsPrivateToTheOwner(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 
@@ -279,6 +280,7 @@ func TestPushIsPrivateToTheOwner(t *testing.T) {
 }
 
 func TestPushAuthentication(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	devices := auth.NewDeviceService(f.store)
@@ -305,6 +307,7 @@ func TestPushAuthentication(t *testing.T) {
 }
 
 func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	with := func(languages ...string) map[string]any {
@@ -391,6 +394,7 @@ func (f *pushFixture) tempFiles(t *testing.T) []os.DirEntry {
 }
 
 func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	f.service.MaxEPUBBytes = int64(len(f.epub)) - 1
 
@@ -406,6 +410,7 @@ func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testi
 }
 
 func TestAnEPUBWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	late := zipOf(t, [][2]string{{"META-INF/container.xml", "<container/>"}, {"mimetype", "application/epub+zip\n"}})
 
@@ -416,6 +421,7 @@ func TestAnEPUBWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
 }
 
 func TestAnEPUBAtTheSizeLimitIsAccepted(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	f.service.MaxEPUBBytes = int64(len(f.epub))
 
@@ -425,6 +431,7 @@ func TestAnEPUBAtTheSizeLimitIsAccepted(t *testing.T) {
 }
 
 func TestAnUnavailableCapabilityProviderFailsThePushWithoutCreatingAnything(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.CapabilityProvider{Err: errors.New("nlp down")})
 
 	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
@@ -437,6 +444,7 @@ func TestAnUnavailableCapabilityProviderFailsThePushWithoutCreatingAnything(t *t
 }
 
 func TestALanguageTheNLPServiceListsAsNotReadyIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{
 		{Language: "de", Ready: false},
 	}}})
@@ -448,6 +456,7 @@ func TestALanguageTheNLPServiceListsAsNotReadyIsRefused(t *testing.T) {
 }
 
 func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	pushed := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
@@ -526,6 +535,7 @@ func (f *pushFixture) prepare(t *testing.T, bookID string) {
 }
 
 func TestAPushOfNewBytesForAKnownBookIsItsPendingFileAndPreparesIt(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	f.prepare(t, first.BookID)
@@ -545,6 +555,7 @@ func TestAPushOfNewBytesForAKnownBookIsItsPendingFileAndPreparesIt(t *testing.T)
 }
 
 func TestASecondNewFileReplacesThePendingOneAndDeletesItsBytes(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	f.prepare(t, first.BookID)
@@ -563,6 +574,7 @@ func TestASecondNewFileReplacesThePendingOneAndDeletesItsBytes(t *testing.T) {
 }
 
 func TestAReplacedPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	shared := f.otherEPUB(t, "epub3-main-text")
@@ -577,6 +589,7 @@ func TestAReplacedPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing
 }
 
 func TestPushingBackTheCurrentFileCancelsThePendingOneAndDeletesItsBytes(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	f.prepare(t, first.BookID)
@@ -595,6 +608,7 @@ func TestPushingBackTheCurrentFileCancelsThePendingOneAndDeletesItsBytes(t *test
 }
 
 func TestACancelledPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	f.prepare(t, first.BookID)
@@ -610,6 +624,7 @@ func TestACancelledPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testin
 }
 
 func TestARestoredBookPushedWithNewBytesIsRestoredWithItsNewFilePending(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -635,6 +650,7 @@ func TestARestoredBookPushedWithNewBytesIsRestoredWithItsNewFilePending(t *testi
 }
 
 func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub}).Code)
 	before := libraryFilesOnDisk(t, f.libraryDir)
@@ -649,6 +665,7 @@ func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testi
 }
 
 func TestARepeatPushOfTheSameFileKeepsTheLibraryFileDirectoryUnchanged(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub}).Code)
 	before := libraryFilesOnDisk(t, f.libraryDir)
@@ -685,6 +702,7 @@ func pushCoverImage(t *testing.T, width, height int) []byte {
 }
 
 func TestPushStoresTheCoverNormalizedAndKeepsItWhenALaterPushHasNone(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 
@@ -725,6 +743,7 @@ func TestPushStoresTheCoverNormalizedAndKeepsItWhenALaterPushHasNone(t *testing.
 }
 
 func TestAnUnusableCoverIsDroppedAndThePushStillSucceeds(t *testing.T) {
+	t.Parallel()
 	large := make([]byte, 8<<20+1)
 	for name, cover := range map[string][]byte{
 		"undecodable": []byte("definitely not an image"),
@@ -762,6 +781,7 @@ func (f *pushFixture) counts(t *testing.T) (revisions, files int) {
 }
 
 func TestARepeatPushUpdatesMetadataFromCalibreWithoutARevisionOrAJob(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -811,6 +831,7 @@ func TestARepeatPushUpdatesMetadataFromCalibreWithoutARevisionOrAJob(t *testing.
 }
 
 func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
+	t.Parallel()
 	for name, markRead := range map[string]bool{"To Read": false, "Read": true} {
 		t.Run(name, func(t *testing.T) {
 			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
@@ -855,6 +876,7 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 }
 
 func TestARepeatPushRestoresARemovedBookAsToReadWithItsHistory(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -884,6 +906,7 @@ func TestARepeatPushRestoresARemovedBookAsToReadWithItsHistory(t *testing.T) {
 }
 
 func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	laptop, err := f.libraryAuth.IssueCalibreLibrary(ctx, f.alice.ID, "Laptop")
@@ -924,6 +947,7 @@ func (f *pushFixture) previouslyRead(t *testing.T, bookID string) int {
 }
 
 func TestANewBookPushedAsReadIsReadWithOnePreviouslyReadRecordAndIsPrepared(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 
 	answer := f.pushOK(t, f.aliceShelf, asReadMetadata())
@@ -937,6 +961,7 @@ func TestANewBookPushedAsReadIsReadWithOnePreviouslyReadRecordAndIsPrepared(t *t
 }
 
 func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -954,6 +979,7 @@ func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
 }
 
 func TestABookInReadingPushedAsReadKeepsItsPlaceAndGainsNoRecord(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -976,6 +1002,7 @@ func TestABookInReadingPushedAsReadKeepsItsPlaceAndGainsNoRecord(t *testing.T) {
 }
 
 func TestARepeatPushAsReadOfAReadBookAddsNoSecondRecordAndNoPreparation(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, asReadMetadata())
 
@@ -1019,6 +1046,7 @@ func (f *pushFixture) aliasCount(t *testing.T) (calibre, books int) {
 }
 
 func TestAPushReachesTheBookAddedFromACalibreWebCatalogEntryByUUID(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
@@ -1047,6 +1075,7 @@ func TestAPushReachesTheBookAddedFromACalibreWebCatalogEntryByUUID(t *testing.T)
 }
 
 func TestTheCatalogEntryUUIDMatchIsCaseInsensitive(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+strings.ToUpper(uuidOne))
 
@@ -1054,6 +1083,7 @@ func TestTheCatalogEntryUUIDMatchIsCaseInsensitive(t *testing.T) {
 }
 
 func TestAUUIDOnTwoBooksThroughDifferentConnectionsIsAmbiguousAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	f.addCatalogueBook(t, f.alice.ID, "first", "urn:uuid:"+uuidOne)
 	f.addCatalogueBook(t, f.alice.ID, "second", "urn:uuid:"+uuidOne)
@@ -1073,6 +1103,7 @@ func TestAUUIDOnTwoBooksThroughDifferentConnectionsIsAmbiguousAndChangesNothing(
 }
 
 func TestAConnectionThatSeesTheSameBookTwiceIsNotAmbiguous(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addCatalogueBook(t, f.alice.ID, "first", "urn:uuid:"+uuidOne)
@@ -1088,6 +1119,7 @@ func TestAConnectionThatSeesTheSameBookTwiceIsNotAmbiguous(t *testing.T) {
 }
 
 func TestAnotherLearnersCatalogBookIsNeverFoundByUUID(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	bobBook := f.addCatalogueBook(t, f.bob.ID, "calibre-web", "urn:uuid:"+uuidOne)
 
@@ -1100,6 +1132,7 @@ func TestAnotherLearnersCatalogBookIsNeverFoundByUUID(t *testing.T) {
 }
 
 func TestAPushForARemovedCalibreWebBookRestoresItAndKeepsTheFile(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
@@ -1115,6 +1148,7 @@ func TestAPushForARemovedCalibreWebBookRestoresItAndKeepsTheFile(t *testing.T) {
 }
 
 func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
@@ -1131,6 +1165,7 @@ func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *
 }
 
 func TestRestoringAPreparedBookWithItsOwnFileIsUpdatedAndStartsNoJob(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -1151,6 +1186,7 @@ func TestRestoringAPreparedBookWithItsOwnFileIsUpdatedAndStartsNoJob(t *testing.
 }
 
 func TestARemovedNeverPreparedBookPushedWithItsOwnFileIsStillPrepared(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -1164,6 +1200,7 @@ func TestARemovedNeverPreparedBookPushedWithItsOwnFileIsStillPrepared(t *testing
 }
 
 func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsRefusedAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 300, 300)})
@@ -1206,6 +1243,7 @@ func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsRefusedAndChangesNothin
 }
 
 func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	f.service.MaxEPUBBytes = int64(len(f.epub)) - 1
 	server := httptest.NewServer(f.handler)
@@ -1242,6 +1280,7 @@ func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
 // existed is converted by migration 105; the next push reaches it, takes over
 // its metadata and records provenance, and creates no second Book.
 func TestAPushReachesABookConvertedByTheCalibreAliasMigration(t *testing.T) {
+	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)

@@ -18,6 +18,7 @@ import (
 // reading, reports a change when membership or disposition was missing, and
 // reports none once the Book is already active and not To Read.
 func TestRestoreReadBookMembership(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

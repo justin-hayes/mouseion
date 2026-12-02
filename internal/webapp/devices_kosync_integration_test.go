@@ -47,7 +47,7 @@ func kosyncRequest(t *testing.T, h http.Handler, method, path, user, key, body s
 }
 
 func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "kosync-integration-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

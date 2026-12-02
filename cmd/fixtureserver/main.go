@@ -23,11 +23,6 @@ import (
 )
 
 func main() {
-	if os.Getenv("MOUSEION_SECRET") == "" {
-		if err := os.Setenv("MOUSEION_SECRET", "fixture-server-secret-0123456789"); err != nil {
-			log.Fatalf("set fixture server secret: %v", err)
-		}
-	}
 	addr := os.Getenv("MOUSEION_FIXTURE_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8099"
@@ -62,6 +57,7 @@ func main() {
 	seedDeviceCompletion(store)
 	seedReadSpanDevices(store, deviceStore)
 	seedChapterPosition(store)
+	seedReadingPositionBook(store)
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
@@ -71,7 +67,7 @@ func main() {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Positions: store, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -93,7 +89,7 @@ func main() {
 		log.Fatalf("initialize fixture reading intent: %v", err)
 	}
 	h, err := webapp.NewWithError(webapp.Services{
-		Auth: authService, WebAuth: authHandler, Store: storeDeps,
+		Secret: fixtureSecret(), Auth: authService, WebAuth: authHandler, Store: storeDeps,
 		Analysis: fixtures.Analysis{Store: store}, AnalysisInsights: fixtures.ClassicalInsights{},
 		Study: fixtures.Study{Store: store}, StudyScheduler: study.NewScheduler(), Capabilities: fixtures.Capabilities{},
 		ClassicalPreparation: fixtures.ClassicalPreparation{}, ReadingIntent: readingIntent,
@@ -134,6 +130,16 @@ func main() {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}).ListenAndServe())
+}
+
+// fixtureSecret is MOUSEION_SECRET when set, and otherwise a fixed secret that
+// passes the web app's validation: the fixture server stores nothing it
+// protects.
+func fixtureSecret() string {
+	if secret := os.Getenv("MOUSEION_SECRET"); secret != "" {
+		return secret
+	}
+	return "fixture-server-secret-0123456789"
 }
 
 // readSpanFixtureDocument is the Document digest the Read span Device fixtures
@@ -371,6 +377,21 @@ func seedChapterPosition(store *fixtures.Store) {
 		Device: "Palma", DeviceID: "palma-1",
 	}, time.Now().UTC().Add(-3*time.Hour))
 	store.SeedPositionSentence(fixtures.OwnerID, fixtures.ItalianGoalBookID, domain.PositionSentence{Text: "Entrò nel capitolo «" + longChapterTitle + "» e non uscì più.", Ordinal: 0, Precision: domain.PositionPrecisionExact})
+}
+
+// readingPositionDocument is the Document digest of the fixture Book whose
+// Reading position a browser spec reads.
+const readingPositionDocument = "77777777777777777777777777777777"
+
+// seedReadingPositionBook gives one fixture Book, which no other browser spec
+// reads, a Device position, so Book detail and the Reading list show a stored
+// position without a form to enter one.
+func seedReadingPositionBook(store *fixtures.Store) {
+	store.SeedBookText(fixtures.OwnerID, "fixture-route-tie-a", readingPositionDocument, nil)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Palma", domain.KosyncPush{
+		Document: readingPositionDocument, Progress: "/body/DocFragment[1]/body/p[1]/text().0", Percentage: 0.35,
+		Device: "Palma", DeviceID: "palma-1",
+	}, time.Now().UTC().Add(-time.Hour))
 }
 
 // positionSentence is the analysed sentence the fixture Device position is

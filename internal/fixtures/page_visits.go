@@ -85,7 +85,7 @@ func (s *Store) replaceStatisticsPositionsLocked(owner string, touched []domain.
 		})
 		for _, p := range domain.StatisticsPositions(visits) {
 			s.positionReports = append(s.positionReports, fixturePositionReport{
-				owner: owner, bookID: bookID, entry: domain.PositionEntry{Fraction: p.Fraction}, recordedAt: p.RecordedAt,
+				owner: owner, bookID: bookID, fraction: p.Fraction, recordedAt: p.RecordedAt,
 				source: domain.PositionSourceStatistics, deviceRef: p.DeviceID, digest: key.Digest, readingDay: p.Day,
 			})
 		}

@@ -19,6 +19,7 @@ func (s *studyHarness) overviewDeRow() string {
 }
 
 func TestStudyOverviewShowsTheBatchesLeftUnderTheCap(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -30,6 +31,7 @@ func TestStudyOverviewShowsTheBatchesLeftUnderTheCap(t *testing.T) {
 }
 
 func TestStudyOverviewCountsTakenAndDeclinedBatchesAgainstWhatIsLeft(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -45,6 +47,7 @@ func TestStudyOverviewCountsTakenAndDeclinedBatchesAgainstWhatIsLeft(t *testing.
 }
 
 func TestStudyOverviewShowsNoneTodayWhenTheCapIsReached(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -55,6 +58,7 @@ func TestStudyOverviewShowsNoneTodayWhenTheCapIsReached(t *testing.T) {
 }
 
 func TestStudyOverviewShowsBatchesLeftUnderEachBrakeThreshold(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		reviews int
 		want    string
@@ -76,6 +80,7 @@ func TestStudyOverviewShowsBatchesLeftUnderEachBrakeThreshold(t *testing.T) {
 }
 
 func TestStudyOverviewShowsTheBatchesThatWillBeOnOfferBeforeTheReviewsAreFinished(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -86,6 +91,7 @@ func TestStudyOverviewShowsTheBatchesThatWillBeOnOfferBeforeTheReviewsAreFinishe
 }
 
 func TestStudyOverviewRecordsNoBatchOffer(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -95,6 +101,7 @@ func TestStudyOverviewRecordsNoBatchOffer(t *testing.T) {
 }
 
 func TestStudyOverviewShowsNoBatchFigureForAnUnservedLanguage(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	s := newStudyHarness(t)
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
@@ -106,6 +113,7 @@ func TestStudyOverviewShowsNoBatchFigureForAnUnservedLanguage(t *testing.T) {
 }
 
 func TestStudyOverviewIgnoresYesterdaysBatches(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))

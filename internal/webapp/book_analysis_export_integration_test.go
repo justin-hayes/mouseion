@@ -119,7 +119,6 @@ type analysisExportHarness struct {
 // client and a fake analyzer, then serves it through the web application.
 func newAnalysisExportHarness(t *testing.T) *analysisExportHarness {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "analysis-export-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -262,6 +261,7 @@ func exportedRows(t *testing.T, document testutil.CoNLLUDocument) []exportedRow 
 }
 
 func TestAnalysisDownloadIsOfferedAndServesTheStoredAnalysisAsCoNLLU(t *testing.T) {
+	t.Parallel()
 	a := newAnalysisExportHarness(t)
 	stored := a.storedRows()
 	require.NotEmpty(t, stored)
@@ -347,6 +347,7 @@ func TestAnalysisDownloadIsOfferedAndServesTheStoredAnalysisAsCoNLLU(t *testing.
 }
 
 func TestAnalysisDownloadIsOwnerScopedAndNeedsAPublishedAnalysis(t *testing.T) {
+	t.Parallel()
 	a := newAnalysisExportHarness(t)
 	bob := createAccount(t, a.ctx, a.store, "export-bob", "bob-password")
 	bobCookies, _ := loginCookies(t, a.h, bob.Username, "bob-password")
@@ -377,6 +378,7 @@ func (f failingExport) ExportBookAnalysis(context.Context, string, string, domai
 }
 
 func TestAnalysisDownloadFailingBeforeTheFirstByteIsAnErrorNotAFile(t *testing.T) {
+	t.Parallel()
 	a := newAnalysisExportHarness(t)
 	type result struct {
 		code        int
@@ -407,6 +409,7 @@ func TestAnalysisDownloadFailingBeforeTheFirstByteIsAnErrorNotAFile(t *testing.T
 }
 
 func TestAnalysisDownloadReflectsThePublishedAnalysisWhileANewerRunIsInProgress(t *testing.T) {
+	t.Parallel()
 	a := newAnalysisExportHarness(t)
 	before, code, _ := a.download(a.cookies)
 	require.Equal(t, http.StatusOK, code)
@@ -476,6 +479,7 @@ func decisionRows(t *testing.T, body, form string) []decisionRow {
 }
 
 func TestAnalysisDownloadCarriesLearnerDecisionsBesideTheRawLemma(t *testing.T) {
+	t.Parallel()
 	a := newAnalysisExportHarness(t)
 	a.decide(0, domain.LemmaReviewDecision{CanonicalLemma: "haupttexte", NormalizationProfile: "casefold", NormalizationVersion: "3"})
 	a.decide(1, domain.LemmaReviewDecision{Excluded: true})
@@ -505,6 +509,7 @@ func TestAnalysisDownloadCarriesLearnerDecisionsBesideTheRawLemma(t *testing.T) 
 }
 
 func TestAnalysisDownloadOmitsDecisionsThatDoNotBelongToThePublishedAnalysis(t *testing.T) {
+	t.Parallel()
 	t.Run("spans that no longer hold a token", func(t *testing.T) {
 		a := newAnalysisExportHarness(t)
 		a.decide(0, domain.LemmaReviewDecision{CanonicalLemma: "haupttexte", NormalizationProfile: "casefold", NormalizationVersion: "3"})

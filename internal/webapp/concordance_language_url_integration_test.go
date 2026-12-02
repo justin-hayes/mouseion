@@ -27,7 +27,7 @@ import (
 // an old address redirects to the prefixed form, and the picker lands a deep
 // page on the Concordance landing of the chosen language.
 func TestCorpusPagesAreAddressedByStudyLanguage(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "concordance-language-url-secret-0123456789")
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

@@ -32,6 +32,7 @@ func classicalDefinition() domain.ReadingUnitDefinition {
 // TestRegisterReadingUnitBookRejectsInvalidInput covers the guards that run
 // before any database work.
 func TestRegisterReadingUnitBookRejectsInvalidInput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -48,6 +49,7 @@ func TestRegisterReadingUnitBookRejectsInvalidInput(t *testing.T) {
 // TestRegisterReadingUnitBookReportsCancelledContext covers the pool-error
 // returns on the read and write paths.
 func TestRegisterReadingUnitBookReportsCancelledContext(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -71,6 +73,7 @@ func TestRegisterReadingUnitBookReportsCancelledContext(t *testing.T) {
 // TestRegisterReadingUnitBookPersistsDefinition covers the shared reference
 // rows and the immutable association without going through the web app.
 func TestRegisterReadingUnitBookPersistsDefinition(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)

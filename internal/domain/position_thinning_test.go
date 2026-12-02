@@ -22,8 +22,6 @@ func TestPushReplacesLatestReport(t *testing.T) {
 		{"same Device exactly at the window", latest, "kobo", pushedAt.Add(PushThinningWindow), false},
 		{"same Device outside the window", latest, "kobo", pushedAt.Add(time.Hour), false},
 		{"another Device inside the window", latest, "phone", pushedAt.Add(time.Minute), false},
-		{"manual latest inside the window", LatestPositionReport{Source: PositionSourceManual, RecordedAt: pushedAt}, "kobo", pushedAt.Add(time.Minute), false},
-		{"manual latest never matches a Device", LatestPositionReport{Source: PositionSourceManual, DeviceID: "kobo", RecordedAt: pushedAt}, "kobo", pushedAt.Add(time.Minute), false},
 		{"push older than the latest report", latest, "kobo", pushedAt.Add(-time.Minute), false},
 	}
 	for _, tt := range tests {

@@ -21,6 +21,7 @@ func (s *studyHarness) studiedLemmas() []string {
 }
 
 func TestStudyReportingANewWordLeavesItUnintroducedAndOutOfLaterBatches(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -51,6 +52,7 @@ func TestStudyReportingANewWordLeavesItUnintroducedAndOutOfLaterBatches(t *testi
 }
 
 func TestStudyAHeldNewWordFromATakenBatchDoesNotReturnToTheFrontOfTheStream(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -74,6 +76,7 @@ func TestStudyAHeldNewWordFromATakenBatchDoesNotReturnToTheFrontOfTheStream(t *t
 }
 
 func TestStudyRepeatedReportOfAnUnintroducedWordIsAHarmlessNoOp(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))

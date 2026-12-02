@@ -226,16 +226,6 @@ type PositionStore interface {
 	// chapter, or the stable reason there is none. GetBookDetail carries
 	// neither, so Study and the lists never pay for the text.
 	GetBookDetailWithChapter(owner, bookID string) (domain.MyBook, error)
-	// RecordManualPosition records the learner's own Position report at the
-	// given time. A Book outside the owner's Reading, or another owner's, is
-	// refused with the adapter's not-found error.
-	RecordManualPosition(owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error
-	// WithdrawManualPosition deletes the Book's latest Position report when it
-	// is manual, so the previous report becomes the Reading position again. No
-	// report is domain.ErrNothingToUndo; a latest report that is not manual is
-	// domain.ErrLatestPositionNotManual; a Book outside the owner's Reading, or
-	// another owner's, is the adapter's not-found error.
-	WithdrawManualPosition(owner, bookID string) error
 	// ResolvePositionAnchors is the River job's work for the Book: it anchors
 	// every device report that has a chapter and no anchor yet, against the
 	// Book's current analysis. Running it again changes nothing.

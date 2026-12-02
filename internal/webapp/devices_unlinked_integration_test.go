@@ -37,7 +37,6 @@ type unlinkedSetup struct {
 
 func newUnlinkedSetup(t *testing.T) *unlinkedSetup {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "unlinked-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -82,6 +81,7 @@ func (s *unlinkedSetup) linkTitled(t *testing.T, bookID, csrf string, cookies []
 }
 
 func TestUnlinkedDocumentsListLinkAndRefuse(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.push(t, unlinkedTitledDigest, 0.42, domain.KosyncMetadata{Title: "Eine Geschichte", Authors: "Anna Autorin", Filename: "geschichte.epub"})
 	s.push(t, unlinkedUntitledDigest, 0.07, domain.KosyncMetadata{})
@@ -127,6 +127,7 @@ func TestUnlinkedDocumentsListLinkAndRefuse(t *testing.T) {
 }
 
 func TestLinkingAPreviouslyReadBookKeepsItPreviouslyRead(t *testing.T) {
+	t.Parallel()
 	s := newUnlinkedSetup(t)
 	_, err := s.store.ImportPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID)
 	require.NoError(t, err)

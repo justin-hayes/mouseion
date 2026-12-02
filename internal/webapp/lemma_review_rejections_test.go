@@ -16,6 +16,7 @@ import (
 // lemmaReviewRejections. A new sentinel without one fails here instead of
 // falling through to the generic infrastructure-failure response.
 func TestEveryLemmaReviewRejectionHasLearnerMapping(t *testing.T) {
+	t.Parallel()
 	sentinels := []error{
 		domain.ErrLemmaReviewStale,
 		domain.ErrLemmaReviewCountsRefreshing,
@@ -37,6 +38,7 @@ func TestEveryLemmaReviewRejectionHasLearnerMapping(t *testing.T) {
 }
 
 func TestWriteLemmaReviewErrorAnswersRejectionsWithLearnerCopy(t *testing.T) {
+	t.Parallel()
 	response := httptest.NewRecorder()
 	writeLemmaReviewError(response, fmt.Errorf("wrapped: %w", domain.ErrLemmaReviewStale))
 	assert.Equal(t, http.StatusConflict, response.Code)
@@ -44,6 +46,7 @@ func TestWriteLemmaReviewErrorAnswersRejectionsWithLearnerCopy(t *testing.T) {
 }
 
 func TestWriteLemmaReviewErrorTreatsOtherFailuresAsInfrastructure(t *testing.T) {
+	t.Parallel()
 	response := httptest.NewRecorder()
 	writeLemmaReviewError(response, errors.New("database unavailable"))
 	assert.Equal(t, http.StatusInternalServerError, response.Code, "unmapped errors take the generic failure path")

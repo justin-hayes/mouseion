@@ -9,6 +9,7 @@ import (
 )
 
 func TestClassicalAddConfirmationNamesTheAddedLanguage(t *testing.T) {
+	t.Parallel()
 	report := classical.AddReport{Books: []classical.AddedBook{{ReadingUnitKey: "caesar-gallic-war", BookID: "book-1", Created: true}}}
 
 	t.Run("another study language names Latin", func(t *testing.T) {
@@ -30,6 +31,7 @@ func TestClassicalAddConfirmationNamesTheAddedLanguage(t *testing.T) {
 }
 
 func TestClassicalCatalogLinksBackToTheWorksLanguage(t *testing.T) {
+	t.Parallel()
 	t.Run("Latin", func(t *testing.T) {
 		require.Equal(t, "/catalogs?language=la", classicalCatalogURLIn(classical.LanguageLatin))
 	})

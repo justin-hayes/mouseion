@@ -9,6 +9,7 @@ import (
 )
 
 func TestJobLifecycleViewLabelsAndTones(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		state domain.JobLifecycleState
 		label string
@@ -31,12 +32,14 @@ func TestJobLifecycleViewLabelsAndTones(t *testing.T) {
 }
 
 func TestJobLifecycleViewUnknownStateDefaultsToQueued(t *testing.T) {
+	t.Parallel()
 	view := jobLifecycleViewFor(domain.JobLifecycleState("unrecognised"))
 	assert.Equal(t, "Queued", view.Label)
 	assert.Equal(t, StatusInfo, view.Tone)
 }
 
 func TestBookPreparationKindLabelNamesEveryKind(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "Classical preparation", bookPreparationKindLabel(domain.BookPreparationKindClassical))
 	assert.Equal(t, "EPUB acquisition", bookPreparationKindLabel(domain.BookPreparationKindEPUBAcquisition))
 	assert.Equal(t, "Analysis", bookPreparationKindLabel(domain.BookPreparationKindAnalysis))
@@ -44,6 +47,7 @@ func TestBookPreparationKindLabelNamesEveryKind(t *testing.T) {
 }
 
 func TestAnalysisStatusSummaryCoversEveryLifecycle(t *testing.T) {
+	t.Parallel()
 	tests := map[string]struct {
 		status analysis.Status
 		want   string
@@ -86,6 +90,7 @@ func TestAnalysisStatusSummaryCoversEveryLifecycle(t *testing.T) {
 }
 
 func TestBookPreparationFailureReasonReusesMyBooksReasons(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		job  domain.BookPreparationJob
@@ -180,6 +185,7 @@ func TestBookPreparationFailureReasonReusesMyBooksReasons(t *testing.T) {
 }
 
 func TestAnalysisFinalizationFailureCanBeRetried(t *testing.T) {
+	t.Parallel()
 	status := analysis.Status{Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageFinalize}
 	if !jobRetryable(status) {
 		t.Fatal("completed corpus with failed publication should be retryable")
@@ -190,6 +196,7 @@ func TestAnalysisFinalizationFailureCanBeRetried(t *testing.T) {
 }
 
 func TestCancelledAnalysisFinalizationCanBeRetried(t *testing.T) {
+	t.Parallel()
 	status := analysis.Status{Lifecycle: domain.JobLifecycleCancelled, Stage: domain.BookPreparationStageFinalize}
 	if !jobRetryable(status) {
 		t.Fatal("cancelled finalization should be retryable")

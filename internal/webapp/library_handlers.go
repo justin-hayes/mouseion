@@ -68,9 +68,6 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		browse.CurrentReading = readingView.CurrentReading
-		if browse.CurrentReading != nil {
-			browse.CurrentReading.PositionInput = readingPositionInputFrom(r.URL.Query(), browse.CurrentReading.RememberedPageCount)
-		}
 	}
 	render(w, r, MyBooksPage(u, h.csrf(w, r), books, r.URL.Query().Get("message"), r.URL.Query().Get("error"), browse))
 }

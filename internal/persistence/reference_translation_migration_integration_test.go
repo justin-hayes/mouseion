@@ -17,6 +17,7 @@ import (
 // newest copy, different pins coexist, and the frozen deck columns are not
 // touched.
 func TestReferenceTranslationMigrationCopiesAndDeduplicates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

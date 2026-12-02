@@ -33,6 +33,7 @@ type scaleLibrary struct{ books, units, sentencesPerUnit int }
 // whole corpus before applying the lemma or form filter, or that rescans the
 // candidates once per small-table row, takes many seconds here.
 func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
+	// Not parallel: it holds queries to wall-clock budgets, which concurrent tests would distort.
 	if testing.Short() {
 		t.Skip("seeds a large corpus")
 	}
@@ -88,6 +89,7 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 // corrections towards and away from the lemma, an exclusion, a Book with no
 // current analysis, a Book in another study language, and a priority Book.
 func TestConcordanceLookupMatchesTheOccurrenceView(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "concordance-equivalence", false)

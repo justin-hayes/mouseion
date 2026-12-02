@@ -20,6 +20,7 @@ func highlightsWithDocument(title, authors string, upserts ...string) string {
 }
 
 func TestKoreaderHighlightsRegisterTheirDocumentAsUnlinkedWithNoPosition(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 
 	status, body := s.highlightsAsAlice(t, highlightsWithDocument("Faust", "J. W. Goethe", highlightJSON("k", "Erster Absatz", "", 1)))
@@ -35,6 +36,7 @@ func TestKoreaderHighlightsRegisterTheirDocumentAsUnlinkedWithNoPosition(t *test
 }
 
 func TestKoreaderHighlightsRegisterADocumentWithoutAnyHighlight(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 
 	status, body := s.highlightsAsAlice(t, highlightsWithDocument("Nur Titel", ""))
@@ -44,6 +46,7 @@ func TestKoreaderHighlightsRegisterADocumentWithoutAnyHighlight(t *testing.T) {
 }
 
 func TestKoreaderHighlightsLinkTheirDocumentAutomaticallyOnRegistration(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryDigest(t)
 
@@ -55,6 +58,7 @@ func TestKoreaderHighlightsLinkTheirDocumentAutomaticallyOnRegistration(t *testi
 }
 
 func TestAConfirmedLinkBringsTheHighlightsOntoBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	status, body := s.highlightsAsAlice(t, highlightsWithDocument("Faust", "", highlightJSON("k", "Erster Absatz", "", 1)))
 	require.Equal(t, http.StatusOK, status, body)
@@ -72,6 +76,7 @@ func TestAConfirmedLinkBringsTheHighlightsOntoBookDetail(t *testing.T) {
 }
 
 func TestHighlightDocumentsAreTheOwnersOwn(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	status, body := s.highlightsAsAlice(t, highlightsWithDocument("Faust", "", highlightJSON("k", "Erster Absatz", "", 1)))
 	require.Equal(t, http.StatusOK, status, body)

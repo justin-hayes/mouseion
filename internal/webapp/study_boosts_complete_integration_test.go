@@ -17,6 +17,7 @@ import (
 // A Boost completes on its own: once every item is in study it leaves Today and
 // its Book's detail, with no stored completion and no learner action.
 func TestStudyBoostCompletesThroughStudyAndLeavesToday(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
@@ -47,6 +48,7 @@ func TestStudyBoostCompletesThroughStudyAndLeavesToday(t *testing.T) {
 // went off counts as done, so the Boost can complete. It is derived: turning the
 // switch on again makes the Idiom remaining and the Boost returns.
 func TestStudyBoostCompletesWhileItsIdiomIsSwitchedOffAndReturnsWhenSwitchedOn(t *testing.T) {
+	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	var book domain.Book
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text, owner_id::text, title FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&book.ID, &book.OwnerID, &book.Title))
@@ -72,6 +74,7 @@ func TestStudyBoostCompletesWhileItsIdiomIsSwitchedOffAndReturnsWhenSwitchedOn(t
 // as a word is, once the Book's Idiom counts are rebuilt. Until then the counts
 // are not ready and the Idiom is not counted dropped.
 func TestStudyBoostDropsAnIdiomTheBooksDecisionsLeaveNoCandidateOf(t *testing.T) {
+	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	var book domain.Book
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text, owner_id::text, title FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&book.ID, &book.OwnerID, &book.Title))
@@ -94,6 +97,7 @@ func TestStudyBoostDropsAnIdiomTheBooksDecisionsLeaveNoCandidateOf(t *testing.T)
 // completes it; restoring the word, while the Book is still on Reading, brings
 // the Boost back with that word remaining.
 func TestStudyBoostCountsADiscardedWordAsDoneUntilItIsRestored(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)

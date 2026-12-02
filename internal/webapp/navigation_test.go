@@ -32,6 +32,7 @@ func renderedPrimaryNavigation(t *testing.T, html string) string {
 }
 
 func TestAuthenticatedShellMarksEachPeerDestination(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name        string
 		context     NavigationContext
@@ -54,6 +55,7 @@ func TestAuthenticatedShellMarksEachPeerDestination(t *testing.T) {
 }
 
 func TestAuthenticatedShellPreservesKeyboardOrderAndNativeControls(t *testing.T) {
+	t.Parallel()
 	html := renderShell(t, NavigationReading)
 	navigation := renderedPrimaryNavigation(t, html)
 	ordered := []string{
@@ -79,6 +81,7 @@ func TestAuthenticatedShellPreservesKeyboardOrderAndNativeControls(t *testing.T)
 }
 
 func TestAuthenticatedShellAccountDisclosureNamesLearnerAndKeepsLogoutNative(t *testing.T) {
+	t.Parallel()
 	navigation := renderedPrimaryNavigation(t, renderShell(t, NavigationReading))
 	assert.Equal(t, 1, strings.Count(navigation, `<details class="site-header__account">`))
 	assert.Contains(t, navigation, `<span class="site-header__account-name">learner</span>`)
@@ -91,6 +94,7 @@ func TestAuthenticatedShellAccountDisclosureNamesLearnerAndKeepsLogoutNative(t *
 }
 
 func TestAuthenticatedNavigationUsesLinksNotButtonControls(t *testing.T) {
+	t.Parallel()
 	for _, context := range []NavigationContext{NavigationReading, NavigationStudy, NavigationCorpus, NavigationCatalogs} {
 		t.Run(string(context), func(t *testing.T) {
 			navigation := renderedPrimaryNavigation(t, renderShell(t, context))
@@ -103,6 +107,7 @@ func TestAuthenticatedNavigationUsesLinksNotButtonControls(t *testing.T) {
 }
 
 func TestAuthenticatedShellCompactClassContract(t *testing.T) {
+	t.Parallel()
 	html := renderShell(t, NavigationReading)
 	assert.True(t, strings.Contains(html, `class="site-header__nav"`) && strings.Contains(html, `class="site-header__navigation"`), "shell compact layout hooks missing: %s", html)
 
@@ -132,6 +137,7 @@ func TestAuthenticatedShellCompactClassContract(t *testing.T) {
 }
 
 func TestRootRedirectsToReading(t *testing.T) {
+	t.Parallel()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	response := httptest.NewRecorder()
 	(&Handler{}).dashboard(response, request)
@@ -141,6 +147,7 @@ func TestRootRedirectsToReading(t *testing.T) {
 }
 
 func TestStudyTabDueChip(t *testing.T) {
+	t.Parallel()
 	render := func(t *testing.T, view *shellView) string {
 		t.Helper()
 		ctx := context.WithValue(context.Background(), shellViewContextKey{}, view)
@@ -177,6 +184,7 @@ func TestStudyTabDueChip(t *testing.T) {
 }
 
 func TestStudyTabAlwaysOpensTheStudyOverview(t *testing.T) {
+	t.Parallel()
 	render := func(t *testing.T, navContext NavigationContext, view *shellView) string {
 		t.Helper()
 		ctx := context.WithValue(context.Background(), shellViewContextKey{}, view)

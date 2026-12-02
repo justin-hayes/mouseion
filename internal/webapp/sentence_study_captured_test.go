@@ -80,6 +80,7 @@ func capturedGreekUppercaseStudy() domain.SentenceStudy {
 // configured-model shapes through the reader and pins which words align, which
 // degrade locally, and how the original source text is preserved.
 func TestSentenceStudyCapturedConfiguredModelAlignment(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		study        domain.SentenceStudy
@@ -320,6 +321,7 @@ func TestSentenceStudyCapturedConfiguredModelAlignment(t *testing.T) {
 // the configured models' real morphology: Italian imperfect tense, Greek aspect,
 // participles, infinitives and empty morphology.
 func TestSentenceStudyCapturedConfiguredModelLabels(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		morphology map[string]string
@@ -357,6 +359,7 @@ func TestSentenceStudyCapturedConfiguredModelLabels(t *testing.T) {
 // page keeps the split contraction as two adjacent, source-preserving units and
 // names the notation key for the labels the real model supplied.
 func TestSentenceStudyCapturedGreekSplitContractionRendersAdjacentUnits(t *testing.T) {
+	t.Parallel()
 	study := capturedGreekStoStudy()
 	study.TargetOrdinal = 2
 	line := alignSentenceStudy(study)
@@ -380,6 +383,7 @@ func TestSentenceStudyCapturedGreekSplitContractionRendersAdjacentUnits(t *testi
 // the noun is a word unit over its trimmed sub-span and the period it spanned is
 // plain source text, so nothing degrades and the source text is preserved.
 func TestSentenceStudyCapturedGreekUppercaseAlignsThePeriodAsSourceText(t *testing.T) {
+	t.Parallel()
 	study := capturedGreekUppercaseStudy()
 	line := alignSentenceStudy(study)
 	require.False(t, line.Degraded)

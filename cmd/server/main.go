@@ -80,6 +80,8 @@ func main() {
 // dependency: a usable secret, a database URL, and the listen address. Loading
 // these first stops those misconfigurations with no partial startup.
 type serverConfig struct {
+	// secret is the validated MOUSEION_SECRET.
+	secret          string
 	databaseURL     string
 	addr            string
 	secureCookies   bool
@@ -267,7 +269,8 @@ func stopWorkers(workers workerStopper) error {
 // loadServerConfig validates the environment every start depends on: a usable
 // secret, a database URL, and the listen address. It never opens a dependency.
 func loadServerConfig() (serverConfig, error) {
-	if err := deploysecret.ValidateSecret(os.Getenv("MOUSEION_SECRET")); err != nil {
+	secret := os.Getenv("MOUSEION_SECRET")
+	if err := deploysecret.ValidateSecret(secret); err != nil {
 		return serverConfig{}, fmt.Errorf("invalid MOUSEION_SECRET: %w", err)
 	}
 	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
@@ -287,6 +290,7 @@ func loadServerConfig() (serverConfig, error) {
 		return serverConfig{}, err
 	}
 	return serverConfig{
+		secret:             secret,
 		databaseURL:        databaseURL,
 		addr:               addr,
 		secureCookies:      strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
@@ -587,7 +591,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)
 	}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Positions: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(store), PushProvenance: store, AnalysisExport: store, Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: store, Reading: store, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(store), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(store), PushProvenance: store, AnalysisExport: store, Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{Store: store, BrowseCounts: analysisService})
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{
 		Classical:       analysisService,
@@ -608,7 +612,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, Secret: cfg.secret, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}

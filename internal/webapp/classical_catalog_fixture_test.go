@@ -14,6 +14,7 @@ import (
 // TestClassicalCatalogFixtureJourney walks the fixture server's built-in
 // Classical catalog from Catalogs through Reading to Reading's chooser.
 func TestClassicalCatalogFixtureJourney(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := fixtures.NewClassicalCatalog()
 		require.NoError(t, err)

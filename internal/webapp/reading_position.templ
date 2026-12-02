@@ -8,40 +8,32 @@ import (
 )
 
 // ReadingPositionSection is the Reading position on Book detail: the Book's
-// latest known place in it, and a form to record a new one. A Book with no
-// position shows none, which is not the same as 0%.
-templ ReadingPositionSection(book domain.MyBook, csrf string, input readingPositionInput, now time.Time) {
+// latest known place in it. A Book with no position shows none, which is not
+// the same as 0%.
+templ ReadingPositionSection(book domain.MyBook, csrf string, now time.Time) {
 	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
 		<h2 id="reading-position-heading">Reading position</h2>
 		@ReadingPositionSummary(book.ReadingPosition, now)
 		if needsBookText(book) {
 			<p class="reading-position__hint" data-needs-book-text>Needs the Book's text: add it to To Read.</p>
 		}
-		@ReadingPositionForm(book.Book.ID, csrf, input, "reading-position", bookDetailURL(book.Book.ID))
-		if book.ReadingPosition != nil && book.ReadingPosition.Source == domain.PositionSourceManual {
-			@ReadingPositionUndoForm(book.Book.ID, csrf)
-		}
 		@DocumentLinksList(book.Book.ID, book.DocumentLinks, csrf, now)
 	</section>
 }
 
-// ReadingPositionSummary shows the position as a whole percentage floored,
-// the page and page count when the learner entered them, the chapter a Device
-// report points into when it can be told ("in Zweites Kapitel"), the sentence
-// it is anchored to under it as a quote, shortened at a word boundary, when the
-// anchor names one (any precision but unit), and where it
-// came from: the date and "entered by you" for a manual entry, the Device and
-// how long ago it pushed for a device report, and the Device and how long ago
-// its statistics ended the day's last visit for a statistics report.
+// ReadingPositionSummary shows the position as a whole percentage floored, the
+// chapter a Device report points into when it can be told ("in Zweites
+// Kapitel"), the sentence it is anchored to under it as a quote, shortened at a
+// word boundary, when the anchor names one (any precision but unit), and where
+// it came from: the Device and how long ago it pushed for a device report, and
+// the Device and how long ago its statistics ended the day's last visit for a
+// statistics report.
 templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 	if position == nil {
 		<p class="reading-position__summary" data-reading-position="none">No position yet</p>
 	} else {
 		<p class="reading-position__summary break" data-reading-position={ fmt.Sprintf("%d", position.Percent()) }>
 			<strong>{ fmt.Sprintf("%d%%", position.Percent()) }</strong>
-			if position.Place != nil {
-				· page { fmt.Sprintf("%d of %d", position.Place.Page, position.Place.Count) }
-			}
 			if position.Chapter != nil {
 				· in <span data-reading-chapter>{ position.Chapter.Label() }</span>
 			}
@@ -49,11 +41,6 @@ templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 				· from { devicePositionName(position) }, @devicePositionAge(position, now)
 			} else if position.Source == domain.PositionSourceStatistics {
 				· from { devicePositionName(position) } statistics, @devicePositionAge(position, now)
-			} else {
-				· entered <time datetime={ position.RecordedAt.Format("2006-01-02") }>{ position.RecordedAt.Format("January 2, 2006") }</time>
-				if position.Source == domain.PositionSourceManual {
-					· entered by you
-				}
 			}
 		</p>
 		if position.Sentence != nil {
@@ -67,44 +54,12 @@ templ devicePositionAge(position *domain.ReadingPosition, now time.Time) {
 	<time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
 }
 
-// ReadingPositionForm records a page of a page count, or a percentage. A page
-// wins when both are given. The route and field names are shared by every
-// surface that records a position; idPrefix keeps field ids unique when two
-// forms share a page, and an empty returnTo returns to Reading.
-templ ReadingPositionForm(bookID, csrf string, input readingPositionInput, idPrefix, returnTo string) {
-	<form class="reading-position__form" method="post" action={ templ.SafeURL(readingPositionURL(bookID)) }>
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		if returnTo != "" {
-			<input type="hidden" name="return_to" value={ returnTo }/>
-		}
-		<p class="reading-position__hint">Enter a page and the page count, or a percentage. A page wins when you enter both.</p>
-		<label for={ idPrefix + "-page" }>Page</label>
-		<input class="input" id={ idPrefix + "-page" } name="page" type="text" inputmode="numeric" autocomplete="off" value={ input.Page }/>
-		<label for={ idPrefix + "-page-count" }>Page count</label>
-		<input class="input" id={ idPrefix + "-page-count" } name="page_count" type="text" inputmode="numeric" autocomplete="off" value={ input.PageCount }/>
-		<label for={ idPrefix + "-percent" }>Percentage read</label>
-		<input class="input" id={ idPrefix + "-percent" } name="percent" type="text" inputmode="decimal" autocomplete="off" value={ input.Percent }/>
-		<button class="btn btn-primary" type="submit">Record Reading position</button>
-	</form>
-}
-
-// ReadingPositionUndoForm withdraws the latest entry. It appears only when that
-// entry was typed in by the learner, and it asks for no confirmation.
-templ ReadingPositionUndoForm(bookID, csrf string) {
-	<form class="reading-position__undo" method="post" action={ templ.SafeURL(withdrawReadingPositionURL(bookID)) }>
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<button class="btn btn-outline" type="submit">Undo last entry</button>
-	</form>
-}
-
 // CurrentReadingPosition is the Reading position on the Current reading hero:
-// the full position, or none, and the compact form that records a new one.
-// Recording returns to Reading.
-templ CurrentReadingPosition(item readingBookView, csrf string, now time.Time) {
+// the full position, or none.
+templ CurrentReadingPosition(item readingBookView, now time.Time) {
 	<section class="current-hero__position" aria-labelledby="current-reading-position-heading">
 		<h3 id="current-reading-position-heading" class="current-hero__position-heading">Reading position</h3>
 		@ReadingPositionSummary(item.Position, now)
-		@ReadingPositionForm(readingBookID(item), csrf, item.PositionInput, "current-reading-position", "")
 	</section>
 }
 

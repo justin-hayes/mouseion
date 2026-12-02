@@ -30,6 +30,7 @@ import (
 // Browse through the projection and the component rather than through
 // /reading.
 func TestAncientGreekBrowseListsBook1Vocabulary(t *testing.T) {
+	t.Parallel()
 	ctx, store, _, _ := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-browse-learner", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())

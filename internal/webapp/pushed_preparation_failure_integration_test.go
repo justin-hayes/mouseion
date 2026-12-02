@@ -40,6 +40,7 @@ func (f acquisitionHandlerFixture) pushedBookWithFailedFile(t *testing.T, asRead
 }
 
 func TestAPushedBooksPreparationFailureIsShownWithRetryInReadingAndBookDetail(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		asRead  bool
@@ -83,6 +84,7 @@ func TestAPushedBooksPreparationFailureIsShownWithRetryInReadingAndBookDetail(t 
 }
 
 func TestABookWithoutAPendingLibraryFileKeepsHidingAStaleFailureWhenNotToRead(t *testing.T) {
+	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	ctx := context.Background()
 	book := fixture.createToReadBook(t, "Catalog Book")

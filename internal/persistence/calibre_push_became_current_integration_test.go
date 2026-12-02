@@ -39,6 +39,7 @@ func (f pushFailureFixture) currentFileTimes(t *testing.T, ctx context.Context, 
 }
 
 func TestPromotingAPendingFileSetsWhenItBecameCurrent(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newPushFailureFixture(t, ctx)
 	revision := f.createContentRevision(t, ctx)
@@ -61,6 +62,7 @@ func TestPromotingAPendingFileSetsWhenItBecameCurrent(t *testing.T) {
 }
 
 func TestInsertingTheCurrentFileDirectlySetsWhenItBecameCurrentAndKeepsReceipt(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newPushFailureFixture(t, ctx)
 	revision := f.createContentRevision(t, ctx)

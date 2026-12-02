@@ -28,6 +28,7 @@ func newBrokenIdiomStore(t *testing.T) (context.Context, *PostgresStore, string)
 }
 
 func TestStudyIdiomReadsReportAStorageFailure(t *testing.T) {
+	t.Parallel()
 	cancelled := func(ctx context.Context) context.Context {
 		ctx, cancel := context.WithCancel(ctx)
 		cancel()

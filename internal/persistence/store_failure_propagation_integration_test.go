@@ -18,6 +18,7 @@ import (
 // one step so a database failure reaches the caller instead of being read as an
 // unknown reading.
 func TestFinishCurrentReadingPropagatesPersistenceFailures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("the current reading lookup fails", func(t *testing.T) {
@@ -58,6 +59,7 @@ func TestFinishCurrentReadingPropagatesPersistenceFailures(t *testing.T) {
 // identity tables one at a time so a lookup failure reaches the caller instead
 // of being read as an absent match.
 func TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	run := func(t *testing.T, statement string) error {

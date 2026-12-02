@@ -30,6 +30,7 @@ func testReadingBook(id, title string, signals domain.AnalysisSignals) readingBo
 }
 
 func TestReadingPageIdentifiesCurrentReadingSinceAndKeepsLifecycleActionsWithBook(t *testing.T) {
+	t.Parallel()
 	currentReading := testReadingBook("current", "Der lange Weg nach Hause", testNoContent)
 	currentReading.Book.BookAuthor = "A. Reader"
 	currentReading.Cover = domain.BookCover{State: domain.BookCoverUnavailable}
@@ -49,6 +50,7 @@ func TestReadingPageIdentifiesCurrentReadingSinceAndKeepsLifecycleActionsWithBoo
 }
 
 func TestIsCurrentReadingShowsNoReservedVocabularyOrDeck(t *testing.T) {
+	t.Parallel()
 	currentReading := testReadingBook("goal", "Goal book", testAnalyzed)
 	html := renderReading(t, readingPageView{CurrentReading: &currentReading})
 	assert.NotContains(t, html, "set aside from vocabulary selection")
@@ -60,6 +62,7 @@ func TestIsCurrentReadingShowsNoReservedVocabularyOrDeck(t *testing.T) {
 }
 
 func TestIsCurrentReadingShowsReadingStateAndPageAction(t *testing.T) {
+	t.Parallel()
 	currentReading := testReadingBook("goal-state", "Goal state book", testAnalyzed)
 	html := renderReading(t, readingPageView{CurrentReading: &currentReading})
 	assert.Contains(t, html, `class="current-hero"`)
@@ -67,6 +70,7 @@ func TestIsCurrentReadingShowsReadingStateAndPageAction(t *testing.T) {
 }
 
 func TestReadingTreatsAnalyzedEvidenceAndEligibleCurrentReadingsAsCurrent(t *testing.T) {
+	t.Parallel()
 	item := testReadingBook("analyzed", "Analyzed book", testAnalyzed)
 	item.Book.Source.MediaType = "application/epub+zip"
 	item.Book.Source.ContentRevisionID = "revision"

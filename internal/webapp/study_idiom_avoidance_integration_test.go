@@ -54,6 +54,7 @@ func (s *studyHarness) preparedSentence() string {
 }
 
 func TestStudyMaterialPrefersASentenceOutsideAnIdiomCandidate(t *testing.T) {
+	t.Parallel()
 	s := newIdiomStudyHarness(t, "mit dem haus", true)
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	assert.Equal(t, outsideSentence, s.addSentenceWithPreposition("reading", "auf", true))
@@ -62,6 +63,7 @@ func TestStudyMaterialPrefersASentenceOutsideAnIdiomCandidate(t *testing.T) {
 }
 
 func TestStudyMaterialKeepsItsBestSentenceWhenEverySentenceIsInsideACandidate(t *testing.T) {
+	t.Parallel()
 	s := newIdiomStudyHarness(t, "mit dem haus", true)
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
 
@@ -69,6 +71,7 @@ func TestStudyMaterialKeepsItsBestSentenceWhenEverySentenceIsInsideACandidate(t 
 }
 
 func TestStudyMaterialIsUnchangedWhileTheIdiomSwitchIsOff(t *testing.T) {
+	t.Parallel()
 	s := newIdiomStudyHarness(t, "mit dem haus", false)
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	s.addSentenceWithPreposition("reading", "auf", true)
@@ -77,6 +80,7 @@ func TestStudyMaterialIsUnchangedWhileTheIdiomSwitchIsOff(t *testing.T) {
 }
 
 func TestStudyFluencyPrefersOccurrencesOutsideAnIdiomCandidate(t *testing.T) {
+	t.Parallel()
 	// "haeuser" is the only form the entry matches; Lena's sentence holds it and
 	// would otherwise be the first one asked about.
 	for _, tc := range []struct {
@@ -111,6 +115,7 @@ func TestStudyFluencyPrefersOccurrencesOutsideAnIdiomCandidate(t *testing.T) {
 // The fake idiom answers are what later Idiom tickets drive; this pins what
 // each one sends back.
 func TestStudyHarnessFakeIdiomAnswers(t *testing.T) {
+	t.Parallel()
 	provider := &studyProvider{FakeTranslationProvider: testutil.NewFakeTranslationProvider()}
 	ask := func(headword string) (enrichment.TranslationResponse, error) {
 		return provider.Translate(t.Context(), enrichment.TranslationRequest{
@@ -147,6 +152,7 @@ func TestStudyHarnessFakeIdiomAnswers(t *testing.T) {
 // one; this pins that, so a change to the sentence-quality rules cannot make
 // them pass vacuously.
 func TestWeakenedSentenceScoresBelowTheSeededSentence(t *testing.T) {
+	t.Parallel()
 	score := func(sentence testutil.SeededSentence) float64 {
 		quality := sentencequality.ScoreSentenceQuality("de", "haus", 0, analyzer.Sentence{Text: sentence.Text, Tokens: sentence.Tokens})
 		require.True(t, quality.Accepted)

@@ -28,6 +28,7 @@ func openPackageRoot(t *testing.T) *os.Root {
 // hex colors directly in Templ markup instead of using the documented CSS
 // tokens. All color decisions belong in the bundled stylesheet tokens.
 func TestReconciliation_NoRawHexInTemplates(t *testing.T) {
+	t.Parallel()
 	root := openPackageRoot(t)
 	matches, err := fs.Glob(root.FS(), "*.templ")
 	require.NoError(t, err)
@@ -47,6 +48,7 @@ func TestReconciliation_NoRawHexInTemplates(t *testing.T) {
 // are gone from generated code, and GET / is now a
 // handler-level redirect, and GET /known-vocab is retired without a redirect.
 func TestReconciliation_DeadTemplatesRemoved(t *testing.T) {
+	t.Parallel()
 	root := openPackageRoot(t)
 	files, err := fs.Glob(root.FS(), "*_templ.go")
 	require.NoError(t, err)
@@ -61,6 +63,7 @@ func TestReconciliation_DeadTemplatesRemoved(t *testing.T) {
 }
 
 func TestReconciliation_HomeRedirectsToLibrary(t *testing.T) {
+	t.Parallel()
 	h := &Handler{}
 	rec := httptest.NewRecorder()
 	h.dashboard(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
@@ -69,6 +72,7 @@ func TestReconciliation_HomeRedirectsToLibrary(t *testing.T) {
 }
 
 func TestReconciliation_KnownVocabAliasIsRetiredWithoutRedirect(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	for _, path := range []string{"/known-vocab", "/known-vocab?language=de"} {
 		t.Run(path, func(t *testing.T) {
@@ -83,6 +87,7 @@ func TestReconciliation_KnownVocabAliasIsRetiredWithoutRedirect(t *testing.T) {
 // import page, its submission, and its status endpoint are gone for a signed-in
 // learner and 404 without a redirect, exactly as /known-vocab does.
 func TestReconciliation_ImportRoutesAreRetiredWithoutRedirect(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
 	tests := []struct {
 		name   string
@@ -108,6 +113,7 @@ func TestReconciliation_ImportRoutesAreRetiredWithoutRedirect(t *testing.T) {
 }
 
 func TestRedirectRejectsExternalDestination(t *testing.T) {
+	t.Parallel()
 	recorder := httptest.NewRecorder()
 	redirect(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "https://evil.example/phishing")
 	assert.Equal(t, http.StatusSeeOther, recorder.Code)
@@ -117,6 +123,7 @@ func TestRedirectRejectsExternalDestination(t *testing.T) {
 // TestReconciliation_NoTODOInTemplates blocks placeholder markers from being
 // reintroduced into the shipped templates as residual design debt.
 func TestReconciliation_NoTODOInTemplates(t *testing.T) {
+	t.Parallel()
 	root := openPackageRoot(t)
 	matches, err := fs.Glob(root.FS(), "*.templ")
 	require.NoError(t, err)

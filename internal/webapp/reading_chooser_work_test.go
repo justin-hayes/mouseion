@@ -106,6 +106,7 @@ func chooserWorkBooks() ([]domain.MyBook, chooserWorkInsights) {
 }
 
 func TestMyBooksCompletionReceiptNeverPointsToTheNextBook(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, CurrentReadingFinish(currentReadingFinishView{BookTitle: "Finished Book"}).Render(context.Background(), &output))
 	html := output.String()
@@ -141,6 +142,7 @@ func chooserWorkBody(t *testing.T, books []domain.MyBook, insights chooserWorkIn
 }
 
 func TestMyBooksRendersEachBookAsAnOrdinaryEntry(t *testing.T) {
+	t.Parallel()
 	books, insights := chooserWorkBooks()
 	body := chooserWorkBody(t, books, insights, nil)
 
@@ -160,6 +162,7 @@ func TestMyBooksRendersEachBookAsAnOrdinaryEntry(t *testing.T) {
 }
 
 func TestMyBooksDistinguishesAWithdrawnBookFromTheWholeWork(t *testing.T) {
+	t.Parallel()
 	leftover := chooserWorkBook("leftover", "Iliad", "Homer", "homer-iliad-3", "leftover-corpus")
 	leftover.ReadingUnit.WorkTitle = "Iliad"
 	leftover.ReadingUnit.ConstituentBook = 3
@@ -177,6 +180,7 @@ func TestMyBooksDistinguishesAWithdrawnBookFromTheWholeWork(t *testing.T) {
 }
 
 func TestMyBooksOffersTheOrdinaryAnalysisUpdateOnEachBook(t *testing.T) {
+	t.Parallel()
 	books, insights := chooserWorkBooks()
 	offers := map[string]domain.AnalysisUpdateCandidate{}
 	for i := range books {
@@ -198,6 +202,7 @@ func TestMyBooksOffersTheOrdinaryAnalysisUpdateOnEachBook(t *testing.T) {
 }
 
 func TestMyBooksOffersAWholeWorkBookTheOrdinaryAnalysisUpdate(t *testing.T) {
+	t.Parallel()
 	book := chooserWorkBook("hellenica", "Hellenica", "Xenophon", "xenophon-hellenica-1", "corpus-hellenica")
 	book.Acquired.Source.ID = "source-hellenica"
 	insights := chooserWorkInsights{coverage: map[string]domain.AnalysisCoverage{"corpus-hellenica": chooserCoverage(99, 100)}}

@@ -80,6 +80,7 @@ func (s *studyHarness) gradeAll() {
 }
 
 func TestStudyOffersTwoBatchesFromTwelveWordsAndRecordsThemInTheLedger(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -105,6 +106,7 @@ func TestStudyOffersTwoBatchesFromTwelveWordsAndRecordsThemInTheLedger(t *testin
 }
 
 func TestStudyOffersNoFourthBatchInAStudyDay(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -129,6 +131,7 @@ func TestStudyOffersNoFourthBatchInAStudyDay(t *testing.T) {
 }
 
 func TestStudyBacklogBrakeLimitsBatchesByTheNextDaysForecast(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		reviews int
@@ -175,6 +178,7 @@ func TestStudyBacklogBrakeLimitsBatchesByTheNextDaysForecast(t *testing.T) {
 }
 
 func TestStudyWordsTakenButNotIntroducedLeadTheNextStudyDaysFirstBatch(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -221,6 +225,7 @@ func TestStudyWordsTakenButNotIntroducedLeadTheNextStudyDaysFirstBatch(t *testin
 }
 
 func TestStudyBacklogBrakeKeepsCarriedOverWordsAtTheFrontForALaterDay(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -245,6 +250,7 @@ func TestStudyBacklogBrakeKeepsCarriedOverWordsAtTheFrontForALaterDay(t *testing
 }
 
 func TestStudyAStaleDeclineIsIgnored(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -271,6 +277,7 @@ func TestStudyAStaleDeclineIsIgnored(t *testing.T) {
 }
 
 func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	words := make([]testutil.CorpusWord, 0, 35)
 	for i := range 35 {
@@ -295,6 +302,7 @@ func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 }
 
 func TestStudyShortBatchSaysNewWordsAreStillBeingPrepared(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -311,6 +319,7 @@ func TestStudyShortBatchSaysNewWordsAreStillBeingPrepared(t *testing.T) {
 }
 
 func TestStudyADeclinedBatchTakenFromFluencyConsumesNoOtherBatch(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -333,6 +342,7 @@ func TestStudyADeclinedBatchTakenFromFluencyConsumesNoOtherBatch(t *testing.T) {
 }
 
 func TestStudyUnderTheBacklogBrakeTheDeclinedBatchIsTheOnlyTakeThePageOffers(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))

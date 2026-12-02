@@ -15,6 +15,7 @@ import (
 // TestEnrichmentCacheItemKindIsPartOfTheIdentity proves a lemma result can
 // never be served for an idiom with the same text, or vice versa.
 func TestEnrichmentCacheItemKindIsPartOfTheIdentity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
@@ -56,6 +57,7 @@ func TestEnrichmentCacheItemKindIsPartOfTheIdentity(t *testing.T) {
 // TestEnrichmentCacheItemKindDefaultsToLemma proves the additive migration
 // keeps every pre-kind row and insert a lemma, and constrains the kind.
 func TestEnrichmentCacheItemKindDefaultsToLemma(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, pool := testutil.Postgres(t, ctx, Migrate)
 

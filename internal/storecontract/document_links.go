@@ -127,49 +127,6 @@ func documentLinkScenarios() []Scenario {
 			assert.Nil(t, requireDetail(t, h, owner, second).ReadingPosition)
 		},
 	}, {
-		Name: "the latest report wins between a manual entry and a device push, insertion order breaking a tie",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := seedBook(t, h, BookSeed{})
-			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
-			pushDocument(t, h, owner, device, "p1", 0.3, positionEpoch)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), positionEpoch.Add(time.Hour)))
-			requirePosition(t, h, bookID, 0.5)
-			// A push stamped before the manual entry does not overtake it.
-			pushDocument(t, h, owner, device, "p2", 0.7, positionEpoch.Add(time.Minute))
-			requirePosition(t, h, bookID, 0.5)
-			// A push at the same instant was inserted later and wins.
-			pushDocument(t, h, owner, device, "p3", 0.8, positionEpoch.Add(time.Hour))
-			requireDevicePosition(t, h, bookID, 0.8, positionEpoch.Add(time.Hour))
-			// The manual entry made after it wins again.
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.9), positionEpoch.Add(2*time.Hour)))
-			requirePosition(t, h, bookID, 0.9)
-		},
-	}, {
-		Name: "undoing refuses a device report and keeps it",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := seedBook(t, h, BookSeed{})
-			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.2), positionEpoch))
-			pushDocument(t, h, owner, device, "p", 0.6, positionEpoch.Add(time.Hour))
-			require.ErrorIs(t, h.Positions().WithdrawManualPosition(owner, bookID), domain.ErrLatestPositionNotManual)
-			requireDevicePosition(t, h, bookID, 0.6, positionEpoch.Add(time.Hour))
-		},
-	}, {
-		Name: "a device report never sets the remembered page count",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := seedBook(t, h, BookSeed{})
-			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, pageEntry(t, 10, 200), positionEpoch))
-			pushDocument(t, h, owner, device, "p", 0.6, positionEpoch.Add(time.Hour))
-			assert.Equal(t, 200, requireDetail(t, h, owner, bookID).RememberedPageCount)
-		},
-	}, {
 		Name: "removing a Book and adding it back keeps its links and reports, and a push meanwhile still reaches it",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

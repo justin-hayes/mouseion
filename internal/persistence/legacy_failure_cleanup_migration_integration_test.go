@@ -17,6 +17,7 @@ import (
 // its own error text, and the evidence read models still classify analysis
 // through the run instead of stored sentences.
 func TestLegacyFailureCleanupDropsOldTablesAndErrorText(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

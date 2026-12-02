@@ -15,6 +15,7 @@ import (
 )
 
 func TestDevicesStoreEnforcesUniqueUsernameOwnerScopeAndCascade(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -53,6 +54,7 @@ func TestDevicesStoreEnforcesUniqueUsernameOwnerScopeAndCascade(t *testing.T) {
 }
 
 func TestDeviceByUsernameAndLastSeenThrottle(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -92,6 +94,7 @@ func TestDeviceByUsernameAndLastSeenThrottle(t *testing.T) {
 }
 
 func TestDevicesStoreReportsDatabaseFailuresAsErrors(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

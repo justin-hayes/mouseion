@@ -111,6 +111,7 @@ func currentSnapshot(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owne
 }
 
 func TestSourceStructureUpdateCandidateFollowsCurrentCheckedEvidence(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-candidate")
@@ -130,6 +131,7 @@ func TestSourceStructureUpdateCandidateFollowsCurrentCheckedEvidence(t *testing.
 }
 
 func TestSourceStructureUpdateAdoptionSwitchesSnapshotAndConvergesOnOneRun(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-adopt")
@@ -171,6 +173,7 @@ func TestSourceStructureUpdateAdoptionSwitchesSnapshotAndConvergesOnOneRun(t *te
 }
 
 func TestSourceStructureUpdateAdoptionRejectsConcurrentSourceChange(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-race")
@@ -206,6 +209,7 @@ func (failingStructureClient) InsertTx(context.Context, pgx.Tx, river.JobArgs, *
 }
 
 func TestSourceStructureUpdateAdoptionRollsBackBeforeCommit(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-rollback")
@@ -224,6 +228,7 @@ func TestSourceStructureUpdateAdoptionRollsBackBeforeCommit(t *testing.T) {
 }
 
 func TestSourceStructureUpdateAdoptionRoleOnlyChangeKeepsRevision(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-role-only")
@@ -251,6 +256,7 @@ func TestSourceStructureUpdateAdoptionRoleOnlyChangeKeepsRevision(t *testing.T) 
 }
 
 func TestSourceStructureUpdateMissingBytesAndImportedSourcesOfferNothing(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-unavailable")
@@ -290,6 +296,7 @@ func TestSourceStructureUpdateMissingBytesAndImportedSourcesOfferNothing(t *test
 }
 
 func TestSourceStructureUpdateAdoptionPinsActiveReadingEvidence(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-frozen-reading")
@@ -343,6 +350,7 @@ VALUES($1,$2,$3,'de','wort','NOUN',1,'[]'::jsonb,'[]'::jsonb,'{}'::jsonb)`, h.ow
 }
 
 func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	update := newAnalysisUpdateHarness(t, ctx, "structure-no-carry")
@@ -387,6 +395,7 @@ func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T
 }
 
 func TestSourceStructureUpdateRejectsUncheckedOrMismatchedOffers(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-guards")
@@ -425,6 +434,7 @@ func TestSourceStructureUpdateRejectsUncheckedOrMismatchedOffers(t *testing.T) {
 }
 
 func TestSourceStructureUpdateCandidatesGuardsAndFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-candidate-guards")
@@ -451,6 +461,7 @@ func TestSourceStructureUpdateCandidatesGuardsAndFailures(t *testing.T) {
 }
 
 func TestSourceStructureUpdateCheckLookupAndExtractionFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h := newStructureAdoptionHarness(t, ctx, "structure-check-failures")

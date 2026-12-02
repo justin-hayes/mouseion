@@ -141,6 +141,7 @@ func (f *idiomCountFixture) jobs(t *testing.T) int {
 var spoon = fakeIdiomIndex{entries: []idiom.Entry{idiomEntry("den Löffel abgeben")}}
 
 func TestIdiomCountsRecordEachHeadwordsCandidates(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "gibt", "den", "löffel", "ab") // no match: "abgeben" is not here
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
@@ -150,6 +151,7 @@ func TestIdiomCountsRecordEachHeadwordsCandidates(t *testing.T) {
 }
 
 func TestIdiomCountsRecordNothingForABookWithoutCandidates(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "guten", "tag")
 	f.rebuild(t, spoon, "v1")
@@ -160,6 +162,7 @@ func TestIdiomCountsRecordNothingForABookWithoutCandidates(t *testing.T) {
 }
 
 func TestIdiomCountsFollowLemmaCorrectionsAndExclusions(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
 	f.sentence(t, "er", "gab", "den", "löffel", "ab", "gabe")
@@ -189,6 +192,7 @@ func TestIdiomCountsFollowLemmaCorrectionsAndExclusions(t *testing.T) {
 }
 
 func TestIdiomCountsFollowTheIdiomIndex(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
 	f.rebuild(t, fakeIdiomIndex{}, "v1")
@@ -202,6 +206,7 @@ func TestIdiomCountsFollowTheIdiomIndex(t *testing.T) {
 }
 
 func TestIdiomCountsOfARemovedBookLeaveTheCorpus(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
 	f.rebuild(t, spoon, "v1")
@@ -225,6 +230,7 @@ func TestIdiomCountsOfARemovedBookLeaveTheCorpus(t *testing.T) {
 }
 
 func TestIdiomCountsOfASupersededAnalysisDoNotCount(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
 	f.rebuild(t, spoon, "v1")
@@ -240,6 +246,7 @@ func TestIdiomCountsOfASupersededAnalysisDoNotCount(t *testing.T) {
 }
 
 func TestIdiomCountsAreQueuedByPublishAndDecisions(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
 	// Publication queues the rebuild in its own transaction.
@@ -263,6 +270,7 @@ func TestIdiomCountsAreQueuedByPublishAndDecisions(t *testing.T) {
 }
 
 func TestIdiomCountsReportBooksWhoseCountsAreNotReady(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "guten", "tag")
 	require.EqualValues(t, 1, f.pending(t, "v1"), "a Book never counted is pending, not empty")
@@ -293,6 +301,7 @@ func (f *idiomCountFixture) confirmDecision(t *testing.T, surface string, senten
 }
 
 func TestIdiomCountsRebuildAfterAConfirmedLemmaCorrection(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "gab", "den", "löffel", "ab")
 	f.rebuild(t, spoon, "v1")
@@ -306,6 +315,7 @@ func TestIdiomCountsRebuildAfterAConfirmedLemmaCorrection(t *testing.T) {
 }
 
 func TestIdiomCountsRebuildAfterAnOccurrenceExclusion(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
 	f.rebuild(t, spoon, "v1")
@@ -319,6 +329,7 @@ func TestIdiomCountsRebuildAfterAnOccurrenceExclusion(t *testing.T) {
 }
 
 func TestIdiomCountsRebuildAfterAnAnalysisUpdate(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "guten", "tag")
 	f.rebuild(t, spoon, "v1")
@@ -349,6 +360,7 @@ func TestIdiomCountsRebuildAfterAnAnalysisUpdate(t *testing.T) {
 }
 
 func TestIdiomCountsRebuildQueueIsNotTheAnalysisQueue(t *testing.T) {
+	t.Parallel()
 	f := newIdiomCountFixture(t)
 	require.NoError(t, f.service.EnqueueMissingIdiomCountRebuilds(f.ctx, "v1"))
 	var queue string
@@ -373,6 +385,7 @@ func (f *idiomCountFixture) breakTable(t *testing.T, table string) {
 }
 
 func TestIdiomCountRebuildReportsWhatItCouldNotDo(t *testing.T) {
+	t.Parallel()
 	work := func(f *idiomCountFixture, ctx context.Context, index idiom.Index) error {
 		worker := &IdiomCountsRebuildWorker{Pool: f.pool, Index: index, IndexVersion: "v1"}
 		return worker.Work(ctx, &river.Job[IdiomCountsRebuildArgs]{Args: IdiomCountsRebuildArgs{OwnerID: f.owner, BookID: f.book, RunID: f.run}})
@@ -407,6 +420,7 @@ func TestIdiomCountRebuildReportsWhatItCouldNotDo(t *testing.T) {
 }
 
 func TestIdiomCountSchedulingReportsWhatItCouldNotDo(t *testing.T) {
+	t.Parallel()
 	t.Run("an unconfigured service cannot schedule", func(t *testing.T) {
 		require.Error(t, (&Service{}).EnqueueMissingIdiomCountRebuilds(t.Context(), "v1"))
 	})
@@ -429,6 +443,7 @@ func TestIdiomCountSchedulingReportsWhatItCouldNotDo(t *testing.T) {
 }
 
 func TestCorpusIdiomCountsReportAStorageFailure(t *testing.T) {
+	t.Parallel()
 	t.Run("a cancelled read does not begin", func(t *testing.T) {
 		f := newIdiomCountFixture(t)
 		ctx, cancel := context.WithCancel(f.ctx)

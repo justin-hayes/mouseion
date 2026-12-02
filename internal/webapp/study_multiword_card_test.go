@@ -11,6 +11,7 @@ import (
 // TestCardBoldsAMultiwordTokensWrittenFormForTheWordInsideIt pins that a card
 // whose target word is dire marks dirglielo once, whole.
 func TestCardBoldsAMultiwordTokensWrittenFormForTheWordInsideIt(t *testing.T) {
+	t.Parallel()
 	const sentence = "Mario non vuole dirglielo domani."
 	multiwords := []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo"}}
 

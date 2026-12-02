@@ -15,6 +15,7 @@ import (
 )
 
 func TestCalibreLibrariesStoreEnforcesUniqueUsernameOwnerScopeAndCascade(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -68,6 +69,7 @@ func TestCalibreLibrariesStoreEnforcesUniqueUsernameOwnerScopeAndCascade(t *test
 }
 
 func TestCalibreLibrariesStoreReportsDatabaseFailuresAsErrors(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)

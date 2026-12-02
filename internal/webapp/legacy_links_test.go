@@ -13,6 +13,7 @@ import (
 )
 
 func TestJobBookContextForSourceRequiresCurrentOwnerScopedReadingEntry(t *testing.T) {
+	t.Parallel()
 	h := &Handler{services: Services{Store: storeDependencies(fixtures.NewStore())}}
 	tests := []struct {
 		name     string
@@ -38,6 +39,7 @@ func TestJobBookContextForSourceRequiresCurrentOwnerScopedReadingEntry(t *testin
 // names the Book its run belongs to, resolving through the same owner-scoped
 // book context the fixture serves.
 func TestJobsDetailUsesResolvedBookContext(t *testing.T) {
+	t.Parallel()
 	h := &Handler{services: Services{Store: storeDependencies(fixtures.NewStore())}}
 	book, err := h.jobBookContextForSource(context.Background(), fixtures.OwnerID, fixtures.SourceID)
 	require.NoError(t, err)
@@ -51,6 +53,7 @@ func TestJobsDetailUsesResolvedBookContext(t *testing.T) {
 }
 
 func TestJobStatusOffersNoDeckPreparationForLegacyResult(t *testing.T) {
+	t.Parallel()
 	status := analysis.Status{ID: 7, CorpusID: "legacy-corpus", Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageAnalysis}
 	var output bytes.Buffer
 	require.NoError(t, JobStatus("csrf", status, "", "").Render(context.Background(), &output))

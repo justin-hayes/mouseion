@@ -18,6 +18,7 @@ import (
 // direction sentence remains available, and a v1 snapshot derives no
 // restriction because structure was never recorded.
 func TestConcordanceAndSentenceStudyApplySpeakerLabelRestriction(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "speaker-label-study", false)
@@ -102,6 +103,7 @@ func TestConcordanceAndSentenceStudyApplySpeakerLabelRestriction(t *testing.T) {
 // speaker metadata from the exact snapshot: the nearest preceding label wins,
 // a nested direction is omitted, and the slot is absent when no label applies.
 func TestSentenceStudyAttributionShowsOnlyTheSpeakerName(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "sentence-attribution", false)
@@ -147,6 +149,7 @@ func TestSentenceStudyAttributionShowsOnlyTheSpeakerName(t *testing.T) {
 // failure paths honest: a missing exact snapshot is unavailable, not "no
 // labels", and a missing run is an error rather than an empty snapshot.
 func TestStructureLoadersReportMissingSnapshotAndRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "structure-loader-missing", false)

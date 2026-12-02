@@ -27,6 +27,7 @@ const (
 // covers in every state, runs the backfill and the contract, and proves each
 // Book still resolves to what it showed before without any retrieval.
 func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -94,6 +95,7 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 // TestBookCoverContractRefusesToDropImagesWithNoSelectedEntry proves the
 // contract does not silently lose an available image that has nowhere to move.
 func TestBookCoverContractRefusesToDropImagesWithNoSelectedEntry(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)

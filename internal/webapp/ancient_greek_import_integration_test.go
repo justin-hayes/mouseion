@@ -26,6 +26,7 @@ import (
 // the Book as prepared with a word count and coverage, with no NLP service and
 // no EPUB analysis.
 func TestAncientGreekImportPreparesBook(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-import-learner", "learner-password")
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())
@@ -146,6 +147,7 @@ func TestAncientGreekImportPreparesBook(t *testing.T) {
 // TestAncientGreekImportRefusesAnUnregisteredBook proves an import into a Book
 // that is not the definition's Reading unit writes no analysis.
 func TestAncientGreekImportRefusesAnUnregisteredBook(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, _ := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-import-unregistered", "learner-password")
 	definition, sourcePath := fixtureImport(t)

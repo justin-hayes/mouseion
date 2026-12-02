@@ -156,8 +156,8 @@ type Querier interface {
 	// about to replace. The content revision it names is not touched.
 	DeleteCurrentLibraryFile(ctx context.Context, arg DeleteCurrentLibraryFileParams) (string, error)
 	DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error
-	// Deletes the Book's progress_sync and statistics reports of the digest. Manual reports carry
-	// no digest and other digests' reports differ, so neither matches.
+	// Deletes the Book's progress_sync and statistics reports of the digest. A
+	// report without a digest, and other digests' reports, match no row.
 	DeleteDevicePositionReportsForDocument(ctx context.Context, arg DeleteDevicePositionReportsForDocumentParams) (int64, error)
 	// Withdraws one Device completion by its id, scoped to the owner, Book and
 	// Device that recorded it, so a manual completion, a Previously read completion
@@ -168,14 +168,11 @@ type Querier interface {
 	// Removes one Highlight of the owner's by digest and key; none stored removes
 	// nothing.
 	DeleteHighlight(ctx context.Context, arg DeleteHighlightParams) (int64, error)
-	// Withdraws the Book's latest Position report when it is manual, in one
-	// statement so a concurrent entry cannot make it delete an older report.
-	DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error)
 	DeleteOccurrenceLemmaCorrection(ctx context.Context, arg DeleteOccurrenceLemmaCorrectionParams) (int64, error)
 	// Drops the Book's pending Library file row, which a newer push replaces.
 	DeletePendingLibraryFile(ctx context.Context, arg DeletePendingLibraryFileParams) (string, error)
 	// Deletes one progress_sync report of the owner's Book, the replaced latest
-	// report of a thinned push. A manual report is never deleted here.
+	// report of a thinned push. A report of another source is never deleted here.
 	DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error)
 	DeleteSelectedSentences(ctx context.Context, arg DeleteSelectedSentencesParams) error
 	DeleteSession(ctx context.Context, tokenHash string) error
@@ -352,13 +349,10 @@ type Querier interface {
 	// it, so the caller can leave a reread alone. Ordering is the order Reading
 	// history reads the latest completion.
 	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
-	// The Book's Reading position: its latest report by recorded time, the later
-	// insertion winning a tie.
-	GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error)
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
-	// The Reading position and the remembered page count load here, in the same
-	// query, so a Book costs no extra read for them.
+	// The Reading position loads here, in the same query, so a Book costs no
+	// extra read for it.
 	GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (GetMyBookDetailRow, error)
 	GetNormalizedCorpusArtifact(ctx context.Context, contentHash string) (NormalizedCorpusArtifact, error)
 	GetOpenStudyReport(ctx context.Context, arg GetOpenStudyReportParams) (StudyReport, error)
@@ -500,9 +494,6 @@ type Querier interface {
 	// Stores one Lookup. The same owner, digest, word and looked-up time is a
 	// duplicate and stores nothing, so zero rows affected means a duplicate.
 	InsertLookup(ctx context.Context, arg InsertLookupParams) (int64, error)
-	// Records a manual Position report for a Book still in the owner's Reading. A
-	// Book outside Reading inserts nothing.
-	InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error)
 	// Page visits (ADR 0143, spec #2908): the statistics the KOReader plugin sends,
 	// keyed by Document digest. Every query is scoped to the owner.
 	// Stores one Page visit. The same owner, digest, page and start is a duplicate

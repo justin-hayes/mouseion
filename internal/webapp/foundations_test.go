@@ -19,6 +19,7 @@ import (
 )
 
 func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, ShellLayout("Foundations", nil, "", NavigationReading).Render(context.Background(), &output))
 
@@ -52,6 +53,7 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 }
 
 func TestLoginStylesAreRouteScopedAndDoNotResetUnmigratedPages(t *testing.T) {
+	t.Parallel()
 	var login, library bytes.Buffer
 	require.NoError(t, LoginPage("csrf", "", "/de/reading", false).Render(context.Background(), &login))
 	require.NoError(t, ShellLayout("Reading", &domain.User{Username: "learner"}, "csrf", NavigationReading).Render(context.Background(), &library))
@@ -65,6 +67,7 @@ func TestLoginStylesAreRouteScopedAndDoNotResetUnmigratedPages(t *testing.T) {
 }
 
 func TestMyBooksAndReadingUseOwnedStylesWithoutPico(t *testing.T) {
+	t.Parallel()
 	var myBooks, reading bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", MyBooksBrowseState{}).Render(context.Background(), &myBooks))
 	require.NoError(t, readingPageForTest(domain.User{Username: "learner"}, "csrf", readingPageView{}).Render(context.Background(), &reading))
@@ -78,6 +81,7 @@ func TestMyBooksAndReadingUseOwnedStylesWithoutPico(t *testing.T) {
 }
 
 func TestOperationalAndTaskPagesLoadCompiledStylesOnTheirHostPages(t *testing.T) {
+	t.Parallel()
 	var catalogs, jobs, reading bytes.Buffer
 	require.NoError(t, CatalogPage(domain.User{Username: "learner"}, "csrf", "", "", catalogBrowseView{}).Render(context.Background(), &catalogs))
 	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", nil, "", "").Render(context.Background(), &jobs))
@@ -90,6 +94,7 @@ func TestOperationalAndTaskPagesLoadCompiledStylesOnTheirHostPages(t *testing.T)
 }
 
 func TestReadingPagesUseCompiledFoundationAndRetainMouseionStyles(t *testing.T) {
+	t.Parallel()
 	pages := []struct {
 		name      string
 		component templ.Component
@@ -145,6 +150,7 @@ func loadBrowseForTest(t *testing.T, services Services, target, bookID string) (
 }
 
 func TestVocabularyBrowseUsesOwnedStylesAndHasNoRetiredWorkflow(t *testing.T) {
+	t.Parallel()
 	var reading bytes.Buffer
 	words := bookWordsView{BookID: "book-1", Language: "de", Query: domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: "book-1"}, Page: domain.VocabularyBrowsePage{CurrentBookID: "book-1"}}
 	detail := bookDetailView{Book: domain.MyBook{Book: domain.Book{ID: "book-1", Title: "Current Book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}}, Language: "de", Words: &words}
@@ -177,6 +183,7 @@ func TestVocabularyBrowseUsesOwnedStylesAndHasNoRetiredWorkflow(t *testing.T) {
 }
 
 func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name       string
 		message    string
@@ -205,6 +212,7 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 }
 
 func TestAppStylesExposeMouseionFoundations(t *testing.T) {
+	t.Parallel()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/app.css", nil)
 	response := httptest.NewRecorder()
 	StaticHandler().ServeHTTP(response, request)
@@ -240,6 +248,7 @@ func TestAppStylesExposeMouseionFoundations(t *testing.T) {
 }
 
 func TestTypographyAssetsAreEmbeddedAndServedLocally(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		"/static/vendor/fonts/commissioner-latin-wght-normal.woff2",
 		"/static/vendor/fonts/commissioner-latin-ext-wght-normal.woff2",
@@ -275,6 +284,7 @@ func TestTypographyAssetsAreEmbeddedAndServedLocally(t *testing.T) {
 }
 
 func TestLibraryAppliesBibliographicAndMetadataRoles(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	book := domain.SourceMaterialSummary{
 		Source: domain.SourceMaterial{
@@ -296,6 +306,7 @@ func TestLibraryAppliesBibliographicAndMetadataRoles(t *testing.T) {
 }
 
 func TestLibraryUsesSharedFeedbackAndEmptyState(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "Book added", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 
@@ -310,6 +321,7 @@ func TestLibraryUsesSharedFeedbackAndEmptyState(t *testing.T) {
 }
 
 func TestShellLayoutExposesAccessibleApplicationShell(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, ShellLayout("Mouseion", nil, "csrf-token", NavigationReading).Render(context.Background(), &output))
 	for _, pattern := range []string{`class="skip-link"`, `href="#main-content"`, `aria-label="Primary navigation"`, `id="main-content"`, `tabindex="-1"`} {
@@ -318,6 +330,7 @@ func TestShellLayoutExposesAccessibleApplicationShell(t *testing.T) {
 }
 
 func TestVocabularyHeaderHasNoPeerViews(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, VocabularyPageHeader().Render(context.Background(), &output))
 	html := output.String()
@@ -347,6 +360,7 @@ func (studyProgressContextStore) ListVocabularyBrowsePage(_ context.Context, _, 
 }
 
 func TestVocabularyBrowsePagerPreservesAppliedPrefixWithoutJavaScript(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	require.NoError(t, BookWordsPager(bookWordsView{Prefix: "haus", Page: domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "book-1", ReadingBookID: "book-1"}}).Render(context.Background(), &output))
 	assert.Contains(t, output.String(), `href="/books/book-1?q=haus"`)
@@ -356,6 +370,7 @@ func TestVocabularyBrowsePagerPreservesAppliedPrefixWithoutJavaScript(t *testing
 }
 
 func TestVocabularyBrowseHasNoSelectionControls(t *testing.T) {
+	t.Parallel()
 	page := domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "book-1", ReadingBookID: "book-1", CorpusRevision: "rev-1",
 		Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Current Book", HasCurrentAnalysis: true}},
 		Rows:  []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN"}}}
@@ -370,6 +385,7 @@ func TestVocabularyBrowseHasNoSelectionControls(t *testing.T) {
 }
 
 func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *testing.T) {
+	t.Parallel()
 	page := domain.VocabularyBrowsePage{
 		CurrentBookID: "book-1", Total: 2, InventoryTotal: 2, ScopedInventoryTotal: 2,
 		Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Current Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
@@ -392,6 +408,7 @@ func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *test
 }
 
 func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.T) {
+	t.Parallel()
 	page := domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "current-book", ReadingBookID: "current-book", SelectedBooks: []string{"book-1", "book-2"}, SelectedUPOS: []string{"NOUN"}, Sort: "occurrences", CorpusRevision: "revision-1"}
 	url := bookWordsPageURL(3, page, "Haus")
 	for _, value := range []string{"q=Haus", "/books/current-book", "page=3", "rev=revision-1"} {
@@ -403,6 +420,7 @@ func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.
 }
 
 func TestVocabularyBrowseRestartDropsOldRevisionAndObsoleteControls(t *testing.T) {
+	t.Parallel()
 	page := domain.VocabularyBrowsePage{CurrentBookID: "book-1", ReadingBookID: "book-1", SelectedBooks: []string{"book-1"}, SelectedUPOS: []string{"NOUN"}, Sort: "books"}
 	url := bookWordsPageURL(1, page, "Haus")
 	for _, value := range []string{"q=Haus", "/books/book-1"} {
@@ -425,6 +443,7 @@ func browseTestServices(store allStoreCapabilities) Services {
 }
 
 func TestVocabularyBrowseFailureOffersRetryWithAppliedControls(t *testing.T) {
+	t.Parallel()
 	_, status, html := loadBrowseForTest(t, browseTestServices(failedVocabularyBrowseStore{}), "/books/book-1?q=Haus&page=2", "book-1")
 
 	assert.Equal(t, http.StatusInternalServerError, status)
@@ -446,6 +465,7 @@ func (timedOutVocabularyBrowseStore) ListVocabularyBrowsePage(ctx context.Contex
 }
 
 func TestVocabularyBrowseTimeoutReturnsRecoverableGatewayTimeout(t *testing.T) {
+	t.Parallel()
 	services := browseTestServices(timedOutVocabularyBrowseStore{})
 	services.InteractiveReadTimeout = 100 * time.Millisecond
 	started := time.Now()
@@ -465,6 +485,7 @@ func (changedVocabularyBrowseStore) ListVocabularyBrowsePage(_ context.Context, 
 }
 
 func TestVocabularyBrowseChangedEvidenceOffersRestartInsteadOfStalePage(t *testing.T) {
+	t.Parallel()
 	_, status, html := loadBrowseForTest(t, browseTestServices(changedVocabularyBrowseStore{}), "/books/book-1?q=Haus&page=2&rev=revision-old", "book-1")
 
 	assert.Equal(t, http.StatusConflict, status)
@@ -479,6 +500,7 @@ func TestVocabularyBrowseChangedEvidenceOffersRestartInsteadOfStalePage(t *testi
 }
 
 func TestVocabularyBrowseRefusesToApplyARequestAfterCurrentBookChanges(t *testing.T) {
+	t.Parallel()
 	_, status, html := loadBrowseForTest(t, browseTestServices(changedVocabularyBrowseStore{}), "/reading?q=Haus&reading=book-1&page=2&rev=old-revision", "book-2")
 
 	assert.Equal(t, http.StatusConflict, status)
@@ -506,6 +528,7 @@ func (rowVocabularyBrowseStore) ListVocabularyBrowsePage(_ context.Context, _, _
 }
 
 func TestVocabularyBrowseRestoresAFocusRowOnlyWhenThePageHasIt(t *testing.T) {
+	t.Parallel()
 	row := browseRowKey("NOUN", "haus", "")
 	view, status, _ := loadBrowseForTest(t, browseTestServices(rowVocabularyBrowseStore{}), "/books/book-1?q=ha&row="+url.QueryEscape(row), "book-1")
 	require.Equal(t, http.StatusOK, status)
@@ -520,6 +543,7 @@ func TestVocabularyBrowseRestoresAFocusRowOnlyWhenThePageHasIt(t *testing.T) {
 }
 
 func TestVocabularyBrowseExplainsMalformedAndOutOfRangePagesWithFirstPage(t *testing.T) {
+	t.Parallel()
 	for _, page := range []string{"abc", "0", "-3", "1.5"} {
 		_, status, html := loadBrowseForTest(t, browseTestServices(studyProgressContextStore{}), "/books/book-1?q=ha&page="+page, "book-1")
 		assert.Equal(t, http.StatusBadRequest, status, page)

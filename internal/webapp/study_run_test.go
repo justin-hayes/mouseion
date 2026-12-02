@@ -10,6 +10,7 @@ import (
 )
 
 func TestStudyRunQueryAndPaths(t *testing.T) {
+	t.Parallel()
 	none := studyRun{}
 	skipping := studyRun{On: true}.Skipping("it").Skipping("el")
 	assert.Empty(t, none.Query(), "outside a run there is no query")
@@ -21,6 +22,7 @@ func TestStudyRunQueryAndPaths(t *testing.T) {
 }
 
 func TestStudyRunSkippingDoesNotChangeTheRunItIsCalledOn(t *testing.T) {
+	t.Parallel()
 	base := studyRun{On: true, Skips: make([]string, 1, 4)}
 	base.Skips[0] = "it"
 	_ = base.Skipping("el")
@@ -28,6 +30,7 @@ func TestStudyRunSkippingDoesNotChangeTheRunItIsCalledOn(t *testing.T) {
 }
 
 func TestStudyRunOfReadsOnlyARun(t *testing.T) {
+	t.Parallel()
 	shell := &shellView{Options: []activeStudyLanguageOption{{Language: "de"}, {Language: "it"}, {Language: "la"}}}
 	for _, run := range []string{"", "2", "true"} {
 		t.Run("run="+run, func(t *testing.T) {
@@ -43,6 +46,7 @@ func TestStudyRunOfReadsOnlyARun(t *testing.T) {
 }
 
 func TestStudyRunSkippedOfFallsBackToTheCode(t *testing.T) {
+	t.Parallel()
 	shell := &shellView{Options: []activeStudyLanguageOption{{Language: "it", HasBooks: true}}}
 	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "Italiano"}, {Language: "zz", Label: "zz"}}, studyRunSkippedOf(shell, []string{"it", "zz"}))
 	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "it"}}, studyRunSkippedOf(nil, []string{"it"}))
@@ -50,6 +54,7 @@ func TestStudyRunSkippedOfFallsBackToTheCode(t *testing.T) {
 }
 
 func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
 	})
@@ -71,6 +76,7 @@ func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
 }
 
 func TestStudyRunHandoffExplainsADegradedCount(t *testing.T) {
+	t.Parallel()
 	view := studyPageView{Available: true, Language: "de", Run: studyRun{On: true}, RunDegraded: true, RunLabel: "Deutsch"}
 	page := renderPattern(t, StudyRunHandoff(view), "")
 	assert.Contains(t, page, `id="study-run-degraded"`)

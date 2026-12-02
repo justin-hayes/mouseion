@@ -49,6 +49,7 @@ func (s *studyHarness) hourlyEnqueuer() func(at time.Time) {
 }
 
 func TestStudyFluencyEnqueueAddsNoDuplicateAcrossAnHourWhileAJobIsLive(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"available", "pending", "scheduled", "retryable", "running"} {
 		t.Run(state, func(t *testing.T) {
 			s := newStudyHarness(t)
@@ -67,6 +68,7 @@ func TestStudyFluencyEnqueueAddsNoDuplicateAcrossAnHourWhileAJobIsLive(t *testin
 }
 
 func TestStudyFluencyEnqueueWaitsForRetentionAfterAJobCompletes(t *testing.T) {
+	t.Parallel()
 	s := newStudyHarness(t)
 	s.matureHaus()
 	enqueue := s.hourlyEnqueuer()

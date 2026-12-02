@@ -35,6 +35,7 @@ func countRiverJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kinds
 // leaves no pending job of either kind, keeps history and other kinds, and
 // changes nothing when its statement runs again.
 func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
 		if err := migrateApplicationBefore(url, stopCatalogueSyncMigration); err != nil {
@@ -90,6 +91,7 @@ func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
 // TestStopCatalogueSyncMigrationSucceedsBeforeRiverSchemaExists covers a fresh
 // install, where application migrations run before River creates its tables.
 func TestStopCatalogueSyncMigrationSucceedsBeforeRiverSchemaExists(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, stopCatalogueSyncMigration) })
 	moveApplicationMigrationsTo(t, databaseURL, stopCatalogueSyncMigration)

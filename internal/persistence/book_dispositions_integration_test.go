@@ -14,6 +14,7 @@ import (
 )
 
 func TestBookDispositionLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -63,6 +64,7 @@ func TestBookDispositionLifecycle(t *testing.T) {
 }
 
 func TestBookDispositionConcurrentWritesAreOwnerScoped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -107,6 +109,7 @@ func TestBookDispositionConcurrentWritesAreOwnerScoped(t *testing.T) {
 }
 
 func TestBookDispositionRevisionRejectsStaleDecisionsAndAllowsReplay(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

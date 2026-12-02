@@ -27,6 +27,7 @@ import (
 // Book 1, the language appears in the drop-down, the unprepared Book appears in
 // Reading, and To Read refuses without enqueuing analysis.
 func TestAncientGreekRegistrationAppearsInMyBooks(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-learner", "learner-password")
 
@@ -97,7 +98,6 @@ func TestAncientGreekRegistrationAppearsInMyBooks(t *testing.T) {
 // and a web handler wired to it.
 func ancientGreekHarness(t *testing.T) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler) {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "ancient-greek-secret-012345678900")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)

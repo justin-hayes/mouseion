@@ -26,9 +26,6 @@ type bookDetailView struct {
 	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
 	// analysis.
 	CanExportAnalysis bool
-	// PositionInput fills the Reading position form: what the learner typed
-	// before a refusal, or the remembered page count.
-	PositionInput readingPositionInput
 	// Pushed names the Calibre library that pushed the Book and when. It is nil
 	// for a Book that was never pushed.
 	Pushed *domain.BookPushProvenance
@@ -68,7 +65,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), PositionInput: readingPositionInputFrom(r.URL.Query(), detail.RememberedPageCount), Now: h.now()}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now()}
 	if h.services.Store.PushProvenance != nil {
 		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)
 		if err != nil {
@@ -127,14 +124,4 @@ func redirectReadingToBookDetail(w http.ResponseWriter, r *http.Request) bool {
 	}
 	redirect(w, r, location)
 	return true
-}
-
-// withdrawReadingPositionURL is the route that undoes the last manual entry.
-func withdrawReadingPositionURL(bookID string) string {
-	return readingPositionURL(bookID) + "/withdraw"
-}
-
-// readingPositionURL is the route that records a Reading position for a Book.
-func readingPositionURL(bookID string) string {
-	return "/library/books/" + url.PathEscape(bookID) + "/position"
 }

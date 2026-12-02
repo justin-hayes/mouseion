@@ -14,6 +14,7 @@ import (
 )
 
 func TestVocabularyBrowseCountProjectionIsReadyForNonemptyAndEmptyBooks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-count-owner", false)
@@ -108,6 +109,7 @@ func TestVocabularyBrowseCountProjectionIsReadyForNonemptyAndEmptyBooks(t *testi
 }
 
 func TestVocabularyBrowseCountsTrackReadyOccurrenceDecisionsAtomically(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-decision-count-owner", false)
@@ -206,6 +208,7 @@ func TestVocabularyBrowseCountsTrackReadyOccurrenceDecisionsAtomically(t *testin
 // stored ordinal, not by its position in the narrowed result: a correction on a
 // word after a person name must count exactly as the full rebuild counts it.
 func TestVocabularyBrowseCountDecisionDeltaMatchesTheFullRebuildAroundANamedEntity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-entity-delta-owner", false)
@@ -317,6 +320,7 @@ func browseCountRows(t *testing.T, ctx context.Context, store *PostgresStore, ow
 }
 
 func TestVocabularyBrowseCountsMatchSelectionProjection(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-parity-owner", false)
@@ -413,6 +417,7 @@ func TestVocabularyBrowseCountsMatchSelectionProjection(t *testing.T) {
 }
 
 func TestVocabularyBrowseBuilderVersionBumpMakesOldProjectionsUpdatingUntilRebuilt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-version-owner", false)
@@ -449,6 +454,7 @@ func TestVocabularyBrowseBuilderVersionBumpMakesOldProjectionsUpdatingUntilRebui
 }
 
 func TestVocabularyBrowseReportsAFailedQuery(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-failed-query-owner", false)

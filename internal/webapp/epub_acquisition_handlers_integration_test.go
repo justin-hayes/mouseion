@@ -40,7 +40,6 @@ type acquisitionHandlerFixture struct {
 // started.
 func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "epub-acquisition-handler-secret-0123456789")
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)
@@ -89,6 +88,7 @@ func (f acquisitionHandlerFixture) createToReadBook(t *testing.T, title string) 
 }
 
 func TestEPUBAcquisitionRetryEnqueuesOneJobForANeverPushedBook(t *testing.T) {
+	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "Add Entry")
 	added := perform(t, fixture.handler, http.MethodPost, "/reading/books/"+book.ID+"/reanalyze", url.Values{
@@ -125,6 +125,7 @@ func TestEPUBAcquisitionRetryEnqueuesOneJobForANeverPushedBook(t *testing.T) {
 // preparation leaves no evidence and the Book shows its analysis state as
 // today.
 func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
+	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	ctx := context.Background()
 	book := fixture.createToReadBook(t, "Lifecycle Entry")
@@ -196,6 +197,7 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 // the failure shape acquisition records when it cannot resolve an entry at all.
 // Reading asks for a push from Calibre with no Retry, and /jobs lists the same failed preparation.
 func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *testing.T) {
+	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "No catalog identity")
 	require.NoError(t, fixture.store.RecordEPUBAcquisitionFailure(context.Background(), domain.EPUBAcquisitionFailureRecord{
@@ -216,6 +218,7 @@ func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *tes
 }
 
 func TestEPUBAcquisitionMoveAndRetryEnqueueOneLiveJob(t *testing.T) {
+	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "Move and retry")
 	require.NoError(t, fixture.store.MarkBookPreviouslyRead(context.Background(), fixture.owner.ID, book.ID))
@@ -248,6 +251,7 @@ func TestEPUBAcquisitionMoveAndRetryEnqueueOneLiveJob(t *testing.T) {
 }
 
 func TestEPUBBookThatAlreadyHasItsEPUBRetriesAnalysisWithoutAcquisition(t *testing.T) {
+	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "Already acquired")
 	imported, err := epub.NewService(fixture.store).ImportForAcquisitionForBook(context.Background(), fixture.owner.ID, "de", book.ID, epub.AcquisitionContent{
@@ -267,6 +271,7 @@ func TestEPUBBookThatAlreadyHasItsEPUBRetriesAnalysisWithoutAcquisition(t *testi
 }
 
 func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		stage     domain.BookPreparationStage
@@ -305,6 +310,7 @@ func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testi
 }
 
 func TestMyBooksNeedsActionFilterAgainstPostgres(t *testing.T) {
+	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	ctx := context.Background()
 	failing := fixture.createToReadBook(t, "Failing Book")

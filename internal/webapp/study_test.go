@@ -18,6 +18,7 @@ import (
 )
 
 func TestStudyPageSaysPlainlyWhenALanguageHasNoStudy(t *testing.T) {
+	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
 	cases := []struct {
 		name, language string
 	}{
@@ -38,6 +39,7 @@ func TestStudyPageSaysPlainlyWhenALanguageHasNoStudy(t *testing.T) {
 }
 
 func TestStudyPageReportsReadyAndPreparingWords(t *testing.T) {
+	t.Parallel()
 	var body bytes.Buffer
 	view := studyPageView{Language: "de", LanguageLabel: "German", Available: true, Counts: domain.StudyMaterialCounts{Ready: 12, Preparing: 1, Unpreparable: 2}}
 	require.NoError(t, StudyPage(domain.User{}, "csrf", view).Render(t.Context(), &body))
@@ -47,6 +49,7 @@ func TestStudyPageReportsReadyAndPreparingWords(t *testing.T) {
 }
 
 func TestStudyPageServesAGermanLearnerAndPreparesAhead(t *testing.T) {
+	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		store, ok := services.Store.Study.(*fixtures.Store)
 		require.True(t, ok)
@@ -83,6 +86,7 @@ func studyFixtureSession(t *testing.T) (http.Handler, []*http.Cookie, string, *f
 }
 
 func TestStudyDecliningABatchOverTheFixtureStoreIntroducesNothing(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store, _ := studyFixtureSession(t)
 	form := url.Values{"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"}}
 
@@ -98,6 +102,7 @@ func TestStudyDecliningABatchOverTheFixtureStoreIntroducesNothing(t *testing.T) 
 }
 
 func TestStudyAfterDecliningABatchTheLearnerCanStillTakeItFromFluency(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store, _ := studyFixtureSession(t)
 	form := func(extra url.Values) url.Values {
 		extra.Set("csrf_token", csrf)
@@ -119,6 +124,7 @@ func TestStudyAfterDecliningABatchTheLearnerCanStillTakeItFromFluency(t *testing
 }
 
 func TestStudyTakingABatchOverTheFixtureStoreShowsACardAndGradesIt(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	form := func(extra url.Values) url.Values {
 		extra.Set("csrf_token", csrf)
@@ -159,6 +165,7 @@ func TestStudyTakingABatchOverTheFixtureStoreShowsACardAndGradesIt(t *testing.T)
 }
 
 func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *testing.T) {
+	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	form := func(extra url.Values) url.Values {
 		extra.Set("csrf_token", csrf)

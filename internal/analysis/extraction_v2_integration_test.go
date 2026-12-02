@@ -27,6 +27,7 @@ import (
 // existing RPC under per-unit size caps and the whole-snapshot main-text
 // fallback.
 func TestSnapshotAnalysisSendsV2UnitTextUnchanged(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)

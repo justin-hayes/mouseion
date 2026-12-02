@@ -33,31 +33,6 @@ func (q *Queries) BookInOwnersReading(ctx context.Context, arg BookInOwnersReadi
 	return exists, err
 }
 
-const deleteLatestManualPositionReport = `-- name: DeleteLatestManualPositionReport :execrows
-DELETE FROM reading_position_reports
-WHERE id = (
-    SELECT l.id FROM reading_position_reports l
-    WHERE l.owner_id = $1::uuid AND l.book_id = $2::uuid
-    ORDER BY l.recorded_at DESC, l.id DESC
-    LIMIT 1
-) AND source = 'manual'
-`
-
-type DeleteLatestManualPositionReportParams struct {
-	Owner string
-	Book  string
-}
-
-// Withdraws the Book's latest Position report when it is manual, in one
-// statement so a concurrent entry cannot make it delete an older report.
-func (q *Queries) DeleteLatestManualPositionReport(ctx context.Context, arg DeleteLatestManualPositionReportParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteLatestManualPositionReport, arg.Owner, arg.Book)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const deletePositionReport = `-- name: DeletePositionReport :execrows
 DELETE FROM reading_position_reports
 WHERE id = $1::bigint
@@ -73,7 +48,7 @@ type DeletePositionReportParams struct {
 }
 
 // Deletes one progress_sync report of the owner's Book, the replaced latest
-// report of a thinned push. A manual report is never deleted here.
+// report of a thinned push. A report of another source is never deleted here.
 func (q *Queries) DeletePositionReport(ctx context.Context, arg DeletePositionReportParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deletePositionReport, arg.ID, arg.Owner, arg.Book)
 	if err != nil {
@@ -108,76 +83,6 @@ func (q *Queries) DeleteStatisticsPositionReport(ctx context.Context, arg Delete
 		arg.ReadingDay,
 	)
 	return err
-}
-
-const getLatestPositionReport = `-- name: GetLatestPositionReport :one
-SELECT fraction, source, page, page_count, recorded_at
-FROM reading_position_reports
-WHERE owner_id = $1::uuid AND book_id = $2::uuid
-ORDER BY recorded_at DESC, id DESC
-LIMIT 1
-`
-
-type GetLatestPositionReportParams struct {
-	Owner string
-	Book  string
-}
-
-type GetLatestPositionReportRow struct {
-	Fraction   float64
-	Source     string
-	Page       pgtype.Int4
-	PageCount  pgtype.Int4
-	RecordedAt time.Time
-}
-
-// The Book's Reading position: its latest report by recorded time, the later
-// insertion winning a tie.
-func (q *Queries) GetLatestPositionReport(ctx context.Context, arg GetLatestPositionReportParams) (GetLatestPositionReportRow, error) {
-	row := q.db.QueryRow(ctx, getLatestPositionReport, arg.Owner, arg.Book)
-	var i GetLatestPositionReportRow
-	err := row.Scan(
-		&i.Fraction,
-		&i.Source,
-		&i.Page,
-		&i.PageCount,
-		&i.RecordedAt,
-	)
-	return i, err
-}
-
-const insertManualPositionReport = `-- name: InsertManualPositionReport :execrows
-INSERT INTO reading_position_reports (owner_id, book_id, source, fraction, page, page_count, recorded_at)
-SELECT d.owner_id, d.book_id, 'manual', $1::float8, $2::integer, $3::integer, $4::timestamptz
-FROM book_dispositions d
-JOIN book_membership m ON m.owner_id = d.owner_id AND m.book_id = d.book_id AND m.state = 'active'
-WHERE d.owner_id = $5::uuid AND d.book_id = $6::uuid
-`
-
-type InsertManualPositionReportParams struct {
-	Fraction   float64
-	Page       pgtype.Int4
-	PageCount  pgtype.Int4
-	RecordedAt time.Time
-	Owner      string
-	Book       string
-}
-
-// Records a manual Position report for a Book still in the owner's Reading. A
-// Book outside Reading inserts nothing.
-func (q *Queries) InsertManualPositionReport(ctx context.Context, arg InsertManualPositionReportParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertManualPositionReport,
-		arg.Fraction,
-		arg.Page,
-		arg.PageCount,
-		arg.RecordedAt,
-		arg.Owner,
-		arg.Book,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const insertStatisticsPositionReport = `-- name: InsertStatisticsPositionReport :exec

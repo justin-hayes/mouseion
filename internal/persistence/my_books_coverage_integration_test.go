@@ -25,6 +25,7 @@ type coverageParityToken struct {
 // every eligibility rule: lemma corrections, exclusions, separable-verb
 // particles, non-letter lemmas, and padded or lower-case UPOS values.
 func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "coverage-parity", false)

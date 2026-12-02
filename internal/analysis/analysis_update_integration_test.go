@@ -177,6 +177,7 @@ func (h analysisUpdateHarness) classification(t *testing.T, ctx context.Context,
 }
 
 func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	h := newAnalysisUpdateHarness(t, ctx, "analysis-update")
@@ -326,6 +327,7 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 }
 
 func TestAnalysisUpdateCandidatesNothingWhenTheCurrentIdentityIsUnknown(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-unknown")
@@ -357,6 +359,7 @@ func TestAnalysisUpdateCandidatesNothingWhenTheCurrentIdentityIsUnknown(t *testi
 }
 
 func TestAnalysisUpdateCandidatesDeriveTheSnapshotSelection(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-selection")
@@ -415,6 +418,7 @@ func (h analysisUpdateHarness) runConfigIdentity(t *testing.T, ctx context.Conte
 }
 
 func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-eligibility")
@@ -449,6 +453,7 @@ func TestAnalysisUpdateIsRefusedOutsideNonCurrentToReadBooks(t *testing.T) {
 // token's span: it applies to the span's first word, Gu (ADR 0150), so the
 // update publishes and carries it.
 func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrections(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-german")

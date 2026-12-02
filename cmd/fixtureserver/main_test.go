@@ -5,11 +5,37 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSeedReadingPositionBook(t *testing.T) {
+	store := fixtures.NewStore()
+	seedReadingPositionBook(store)
+
+	detail, err := store.GetBookDetail(t.Context(), fixtures.OwnerID, "fixture-route-tie-a")
+	require.NoError(t, err)
+	t.Run("the Book has a progress-sync position from Palma", func(t *testing.T) {
+		require.NotNil(t, detail.ReadingPosition)
+		require.InDelta(t, 0.35, detail.ReadingPosition.Fraction, 1e-9)
+		require.Equal(t, domain.PositionSourceProgressSync, detail.ReadingPosition.Source)
+		require.Equal(t, "Palma", detail.ReadingPosition.DeviceName)
+	})
+	t.Run("the Book has the Document link the position came through", func(t *testing.T) {
+		require.Len(t, detail.DocumentLinks, 1)
+		require.Equal(t, readingPositionDocument, detail.DocumentLinks[0].Digest)
+	})
+}
+
+func TestFixtureSecretPrefersTheEnvironmentAndOtherwisePassesValidation(t *testing.T) {
+	t.Setenv("MOUSEION_SECRET", "")
+	require.NoError(t, deploysecret.ValidateSecret(fixtureSecret()))
+	t.Setenv("MOUSEION_SECRET", "deployment-secret-0123456789abcdefgh")
+	assert.Equal(t, "deployment-secret-0123456789abcdefgh", fixtureSecret())
+}
 
 func TestSeedDueReviewsIfRequested(t *testing.T) {
 	now := time.Now()

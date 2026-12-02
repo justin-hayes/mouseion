@@ -162,6 +162,7 @@ func (f *readSpanFixture) unplaced(t *testing.T) []domain.ReadSpanUnplacedCount 
 }
 
 func TestStoringReadSpansQueuesThePlacementAndTheJobPlacesEachPrecision(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	f.store(t,
 		f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0),
@@ -202,6 +203,7 @@ func TestStoringReadSpansQueuesThePlacementAndTheJobPlacesEachPrecision(t *testi
 }
 
 func TestReadSpanTooCoarseAndEndsOutOfOrderAreExplained(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	f.store(t,
 		f.span(readSpanDigest, "/body/DocFragment[2]/svg/text().0", "/body/DocFragment[2]/body/p[3]/text()[1].4", 0),
@@ -225,6 +227,7 @@ func TestReadSpanTooCoarseAndEndsOutOfOrderAreExplained(t *testing.T) {
 }
 
 func TestReadSpanForAnotherFileIsExplainedAndTheAcceptedFileIsPlaced(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	// The other digest is linked to the Book but the current revision does not
 	// accept it: a push makes it linkable, then the link is confirmed.
@@ -251,6 +254,7 @@ func TestReadSpanForAnotherFileIsExplainedAndTheAcceptedFileIsPlaced(t *testing.
 }
 
 func TestAReadSpanBeforeTheAnalysisIsPlacedOnceTheBookHasOne(t *testing.T) {
+	t.Parallel()
 	h, ok := newPostgresHarness(t).(*postgresHarness)
 	require.True(t, ok)
 	h.store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
@@ -292,6 +296,7 @@ SELECT p.id::text FROM read_span_placements p JOIN read_spans s ON s.id = p.read
 }
 
 func TestLinkingADocumentPlacesItsStoredReadSpans(t *testing.T) {
+	t.Parallel()
 	h, ok := newPostgresHarness(t).(*postgresHarness)
 	require.True(t, ok)
 	h.store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
@@ -314,6 +319,7 @@ func TestLinkingADocumentPlacesItsStoredReadSpans(t *testing.T) {
 }
 
 func TestMissingReadSpanPlacementsAreQueuedAtStartup(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	f.h.store.SetReadSpanPlacementEnqueuer(nil)
 	f.store(t, f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0))
@@ -327,6 +333,7 @@ func TestMissingReadSpanPlacementsAreQueuedAtStartup(t *testing.T) {
 }
 
 func TestAReadSpanBatchThatFailsToQueueIsNotStored(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	f.h.store.SetReadSpanPlacementEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
 
@@ -342,6 +349,7 @@ func TestAReadSpanBatchThatFailsToQueueIsNotStored(t *testing.T) {
 }
 
 func TestReadSpansOfADismissedDigestAreDropped(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	_, err := f.h.store.Pool().Exec(f.h.ctx, `DELETE FROM read_spans WHERE owner_id=$1`, f.owner)
 	require.NoError(t, err)
@@ -368,6 +376,7 @@ func TestReadSpansOfADismissedDigestAreDropped(t *testing.T) {
 }
 
 func TestAReadSpanAcrossTwoUnitsIsPlacedInBoth(t *testing.T) {
+	t.Parallel()
 	f := newGutenbergReadSpanFixture(t)
 	// The header's fourth paragraph starts at 144 of its 185 code points, and
 	// the chapter's first paragraph at 0, five characters in.
@@ -395,6 +404,7 @@ func TestAReadSpanAcrossTwoUnitsIsPlacedInBoth(t *testing.T) {
 }
 
 func TestAReadSpanAcrossThreeUnitsPlacesTheWholeUnitBetween(t *testing.T) {
+	t.Parallel()
 	f := newGutenbergReadSpanFixture(t)
 	// From the header's fifth paragraph, seven characters in, to the footer's
 	// second paragraph, three characters in: the chapter lies wholly between.
@@ -428,6 +438,7 @@ func TestAReadSpanAcrossThreeUnitsPlacesTheWholeUnitBetween(t *testing.T) {
 }
 
 func TestAReadSpanFromASpineItemWithNoUnitKeepsTheAnalysedPiece(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	// The probe's third spine item is non-linear and has no unit, so a screen
 	// from it into the fourth keeps its fourth-item piece and records the rest
@@ -473,6 +484,7 @@ func TestAReadSpanFromASpineItemWithNoUnitKeepsTheAnalysedPiece(t *testing.T) {
 }
 
 func TestAReadSpanPieceOutsideTheAnalysedTextIsExplained(t *testing.T) {
+	t.Parallel()
 	// The chapter, between the header and the footer, is front or back matter
 	// the analysis leaves out.
 	f := newGutenbergReadSpanFixture(t, 1)
@@ -537,6 +549,7 @@ func TestAReadSpanPieceOutsideTheAnalysedTextIsExplained(t *testing.T) {
 }
 
 func TestAReadSpanWhoseUnitsAreInReverseReadingOrderIsOutOfOrder(t *testing.T) {
+	t.Parallel()
 	f := newReadSpanFixture(t)
 	// The probe's fourth spine item (DocFragment[4]) comes after its first.
 	f.store(t, f.span(readSpanDigest, "/body/DocFragment[4]/body/p[1]/text()[1].0", "/body/DocFragment[1]/body/p[1]/text()[1].4", 0))

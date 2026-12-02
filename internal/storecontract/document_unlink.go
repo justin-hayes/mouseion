@@ -34,12 +34,11 @@ func confirmDocumentLink(t *testing.T, h Harness, owner, device, bookID, digest 
 // link's device reports go, and the digest is Unlinked again.
 func documentUnlinkScenarios() []Scenario {
 	return []Scenario{{
-		Name: "unlinking a confirmed link deletes its device reports only and the digest is Unlinked again",
+		Name: "unlinking a confirmed link deletes its device reports and the digest is Unlinked again",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.2), positionEpoch))
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.6, positionEpoch.Add(time.Hour))
 			requireDevicePosition(t, h, bookID, 0.6, positionEpoch.Add(time.Hour))
 			assert.Empty(t, unlinkedDigests(t, h, owner))
@@ -47,27 +46,26 @@ func documentUnlinkScenarios() []Scenario {
 			require.NoError(t, h.Unlinks().UnlinkDocument(owner, bookID, kosyncDigest))
 
 			assert.Empty(t, documentLinks(t, h, owner, bookID))
-			requirePosition(t, h, bookID, 0.2)
+			assert.Nil(t, requireDetail(t, h, owner, bookID).ReadingPosition)
 			assert.Equal(t, []string{kosyncDigest}, unlinkedDigests(t, h, owner))
 			links, err := h.Unlinks().ListConfirmedDocumentLinks(owner)
 			require.NoError(t, err)
 			assert.Empty(t, links)
 		},
 	}, {
-		Name: "unlinking deletes the digest's statistics reports and the Reading position falls back",
+		Name: "unlinking deletes the digest's statistics reports and leaves no Reading position",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.2), positionEpoch.AddDate(0, 0, -30)))
 			recordVisits(t, h, owner, device, visitAt(40, 60, berlinTime(t, time.November, 20, 20, 0)))
 			require.NoError(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID))
 			requireStatisticsPosition(t, h, bookID, 0.4, berlinTime(t, time.November, 20, 20, 0).Add(time.Minute))
 
 			require.NoError(t, h.Unlinks().UnlinkDocument(owner, bookID, kosyncDigest))
 
-			assert.Equal(t, 1, h.Kosync().PositionReportCount(t, owner, bookID), "the manual report only")
-			requirePosition(t, h, bookID, 0.2)
+			assert.Zero(t, h.Kosync().PositionReportCount(t, owner, bookID))
+			assert.Nil(t, requireDetail(t, h, owner, bookID).ReadingPosition)
 		},
 	}, {
 		Name: "relinking the digest creates the statistics reports again, on the Book it is relinked to",

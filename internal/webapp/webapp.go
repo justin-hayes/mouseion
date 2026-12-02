@@ -11,7 +11,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
@@ -58,19 +57,6 @@ type MyBooksStore interface {
 	TransitionBookDisposition(context.Context, string, string, int64, domain.BookDisposition) (bool, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	RemoveBookFromMyBooks(context.Context, string, string) error
-}
-
-// ReadingPositionStore records the learner's own Position reports. The Reading
-// position is read from the Book detail the MyBooksStore returns.
-type ReadingPositionStore interface {
-	// RecordManualPosition records a manual Position report for a Book in the
-	// owner's Reading at the given time. A Book outside the owner's Reading is
-	// domain.ErrNotFound.
-	RecordManualPosition(ctx context.Context, owner, bookID string, entry domain.PositionEntry, recordedAt time.Time) error
-	// WithdrawManualPosition deletes the Book's latest Position report when it
-	// is manual. domain.ErrNothingToUndo and domain.ErrLatestPositionNotManual
-	// refuse it; a Book outside the owner's Reading is domain.ErrNotFound.
-	WithdrawManualPosition(ctx context.Context, owner, bookID string) error
 }
 
 // ReadingStore provides the Reading (/reading/**) surface: the owner-scoped
@@ -157,7 +143,6 @@ type JobsStore interface {
 type StoreDependencies struct {
 	Shell         ShellStore
 	MyBooks       MyBooksStore
-	Positions     ReadingPositionStore
 	Reading       ReadingStore
 	Vocabulary    VocabularyStore
 	Catalogs      CatalogsStore
@@ -277,7 +262,12 @@ type Services struct {
 	LemmaReview *lemmareview.Service
 	// Classical is the built-in, read-only Classical catalog from the release's
 	// embedded manifest. NewWithError loads the embedded one when nil.
-	Classical       *classical.Catalog
+	Classical *classical.Catalog
+	// Secret is the deployment's MOUSEION_SECRET. NewWithError rejects a
+	// missing or weak one. It is passed in rather than read from the
+	// environment so handlers built side by side (parallel tests) need no
+	// process-wide state.
+	Secret          string
 	SecureCookies   bool
 	SessionLifetime time.Duration
 	// InteractiveReadTimeout bounds Browse and Concordance reads; zero uses
@@ -312,7 +302,7 @@ type Handler struct {
 }
 
 func NewWithError(s Services) (*Handler, error) {
-	if err := deploysecret.ValidateSecret(os.Getenv("MOUSEION_SECRET")); err != nil {
+	if err := deploysecret.ValidateSecret(s.Secret); err != nil {
 		return nil, fmt.Errorf("webapp: validate MOUSEION_SECRET: %w", err)
 	}
 	if s.Clock == nil {
@@ -372,8 +362,6 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /books/{id}/cover", h.user(http.HandlerFunc(h.bookCover)))
 	h.mux.Handle("GET /books/{id}/analysis.conllu", h.user(http.HandlerFunc(h.bookAnalysisExport)))
 	h.mux.Handle("POST /library/books/{id}/to-read", h.user(http.HandlerFunc(h.moveBookToRead)))
-	h.mux.Handle("POST /library/books/{id}/position/withdraw", h.user(http.HandlerFunc(h.withdrawReadingPosition)))
-	h.mux.Handle("POST /library/books/{id}/position", h.user(http.HandlerFunc(h.recordReadingPosition)))
 	h.mux.Handle("POST /library/books/{id}/remove", h.user(http.HandlerFunc(h.removeBookFromMyBooks)))
 	h.mux.Handle("POST /library/books/{id}/previously-read", h.user(http.HandlerFunc(h.markBookPreviouslyRead)))
 	h.mux.Handle("POST /library/books/{id}/read-again", h.user(http.HandlerFunc(h.moveBookToRead)))

@@ -51,6 +51,7 @@ func (s *chapterSetup) pageOf(t *testing.T, book domain.Book, cookies []*http.Co
 }
 
 func TestAPreviouslyReadBookWithADevicePositionAndNoTextNeedsItsText(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 	book := s.previouslyReadBook(t, s.alice.ID, "alice", "")
 	bobBook := s.previouslyReadBook(t, s.bob.ID, "bob", "")
@@ -77,21 +78,10 @@ func TestAPreviouslyReadBookWithADevicePositionAndNoTextNeedsItsText(t *testing.
 	t.Run("another learner cannot read Alice's Book", func(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, getAs(t, s.h, bookDetailURL(book.ID), s.bobCookies).Code)
 	})
-
-	t.Run("a newer manual entry has no hint", func(t *testing.T) {
-		form := url.Values{"csrf_token": {s.aliceCSRF}, "return_to": {bookDetailURL(book.ID)}, "percent": {"10"}}
-		require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, readingPositionURL(book.ID), form, s.aliceCookies).Code)
-		manual := s.pageOf(t, book, s.aliceCookies)
-		t.Run("the position is the learner's own", func(t *testing.T) {
-			require.Contains(t, manual, "entered by you")
-		})
-		t.Run("there is no hint", func(t *testing.T) {
-			require.NotContains(t, manual, needsTextHint)
-		})
-	})
 }
 
 func TestTheNeedsTextHintIsOnlyForABookWithNoText(t *testing.T) {
+	t.Parallel()
 	s := newChapterSetup(t)
 
 	t.Run("a Previously read Book with text but no analysis has a different reason", func(t *testing.T) {

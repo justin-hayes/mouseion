@@ -22,6 +22,7 @@ func migrateApplicationBeforeNamedEntityDrop(databaseURL string) error {
 // check: the up script refuses to drop corpus_tokens.named_entity while any row
 // holds a value, so a database that somehow wrote it is not silently discarded.
 func TestNamedEntityDropMigrationRefusesToDiscardData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, migrateApplicationBeforeNamedEntityDrop)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -49,6 +50,7 @@ func TestNamedEntityDropMigrationRefusesToDiscardData(t *testing.T) {
 // tokens still persist without it, and the down script restores a nullable
 // column.
 func TestNamedEntityColumnDropMigration(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

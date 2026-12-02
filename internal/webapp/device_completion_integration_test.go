@@ -17,6 +17,7 @@ import (
 // through the plugin endpoint and checks the Read tab shows the completion it
 // recorded and the Device that reported it.
 func TestDeviceCompletionShowsFinishedOnItsDevice(t *testing.T) {
+	t.Parallel()
 	s := newResolutionSetup(t)
 	s.link(t)
 

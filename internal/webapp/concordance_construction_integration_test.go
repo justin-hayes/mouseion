@@ -130,6 +130,7 @@ func constructionHref(t *testing.T, body, kind string) string {
 // reviewed order, 25 to a page, without the origin occurrence, and the origin
 // rule, the revision guard and the way back all hold over HTTP (A15, A17, A18).
 func TestConcordanceConstructionParallelsOverHTTP(t *testing.T) {
+	t.Parallel()
 	ctx, store, pool, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "construction-parallels", "learner-password")
 	stranger := createAccount(t, ctx, store, "construction-stranger", "learner-password")

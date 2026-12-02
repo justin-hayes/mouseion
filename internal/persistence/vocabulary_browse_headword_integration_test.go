@@ -24,6 +24,7 @@ type browseHeadwordRow struct {
 // Book also holds a numbered form with the same part of speech; and a token
 // with a headword but no count adds no row.
 func TestVocabularyBrowseCarriesCitationHeadwordsAndBareLemmaNotesPerScope(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "browse-headword-owner", false)

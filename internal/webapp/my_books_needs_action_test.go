@@ -17,6 +17,7 @@ func needsActionBook(signals domain.AnalysisSignals) domain.MyBook {
 }
 
 func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
+	t.Parallel()
 	failedAcquisition := needsActionBook(domain.AnalysisSignals{})
 	failedAcquisition.Acquired = nil
 	failedAcquisition.EPUBAcquisition = &domain.EPUBAcquisitionStatus{
@@ -58,6 +59,7 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 }
 
 func TestMyBooksNeedsActionFilterIsKeptInTheAddress(t *testing.T) {
+	t.Parallel()
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "needs=action&q=faust"})
 	assert.True(t, ok)
 	assert.True(t, request.needsAction)

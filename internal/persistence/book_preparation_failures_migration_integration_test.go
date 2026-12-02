@@ -125,6 +125,7 @@ func newBookPreparationFailureFixture(t *testing.T, migrateDB func(string) error
 // data-only migration as its own step: rows from both old tables arrive with
 // unchanged values, and a second application changes nothing.
 func TestBookPreparationFailuresBackfillCopiesBothKindsUnchanged(t *testing.T) {
+	t.Parallel()
 	// The old failure tables exist only through the backfill, so this test
 	// builds its database against the capped migrate, not the latest schema
 	// the cleanup migration leaves behind.
@@ -215,6 +216,7 @@ func TestBookPreparationFailuresBackfillCopiesBothKindsUnchanged(t *testing.T) {
 // TestBookPreparationFailureConstraintsRejectProvenanceAmbiguity pins the
 // provenance rule: exactly one kind, and never both or neither.
 func TestBookPreparationFailureConstraintsRejectProvenanceAmbiguity(t *testing.T) {
+	t.Parallel()
 	f := newBookPreparationFailureFixture(t, Migrate)
 	ctx := context.Background()
 	insert := func(stage, unitKey string, revision int, connection, entry, book string) error {
@@ -265,6 +267,7 @@ func TestBookPreparationFailureConstraintsRejectProvenanceAmbiguity(t *testing.T
 // shared record. The old tables no longer exist at the latest schema: the
 // cleanup migration drops them, and the cleanup test pins that.
 func TestBookPreparationFailuresWriteOnlyTheNewTable(t *testing.T) {
+	t.Parallel()
 	f := newBookPreparationFailureFixture(t, Migrate)
 	ctx := context.Background()
 

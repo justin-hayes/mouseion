@@ -34,7 +34,6 @@ type readSpanNoticeSetup struct {
 
 func newReadSpanNoticeSetup(t *testing.T) *readSpanNoticeSetup {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "read-span-notice-integration-secret-01")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -87,6 +86,7 @@ func (s *readSpanNoticeSetup) devicesPage(t *testing.T) string {
 }
 
 func TestDevicesAsksToUpdateAPluginThatSendsNoReadSpans(t *testing.T) {
+	t.Parallel()
 	t.Run("a Device that sent recent Page visits and no Read span", func(t *testing.T) {
 		s := newReadSpanNoticeSetup(t)
 		device := s.addDevice(t)

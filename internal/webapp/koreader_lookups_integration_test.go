@@ -41,7 +41,6 @@ const lookupsPassword = "device-password"
 
 func newLookupsSetup(t *testing.T) *lookupsSetup {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "lookups-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -118,6 +117,7 @@ type lookupContractCase struct {
 }
 
 func TestKoreaderLookupContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
+	t.Parallel()
 	paths, err := filepath.Glob(filepath.Join("..", "..", "koreader", "contract", "*.json"))
 	require.NoError(t, err)
 	require.NotEmpty(t, paths)
@@ -142,6 +142,7 @@ func TestKoreaderLookupContractFixturesReplayAsThePluginSendsThem(t *testing.T) 
 }
 
 func TestKoreaderLookupsNeedADeviceCredential(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	body := `{"lookups":[{"digest":"` + lookupsDigest + `","word":"Haus","looked_up_at":1790000000}]}`
 
@@ -160,6 +161,7 @@ func TestKoreaderLookupsNeedADeviceCredential(t *testing.T) {
 }
 
 func TestKoreaderLookupsAppearOnBookDetailThroughAnAutomaticLink(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	assert.NotContains(t, s.aliceDetail(t, ""), "Lookups", "a Book with none shows no section")
 	// Lookups for a digest no Book is linked to yet are kept.
@@ -184,6 +186,7 @@ func TestKoreaderLookupsAppearOnBookDetailThroughAnAutomaticLink(t *testing.T) {
 }
 
 func TestKoreaderLookupsAreEscapedOnBookDetail(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.postAsAlice(t, `{"lookups":[{"digest":"`+lookupsDigest+`","word":"x","selection":"<script>alert(1)</script>","context_before":"<b>","looked_up_at":1790000000}]}`)
@@ -196,6 +199,7 @@ func TestKoreaderLookupsAreEscapedOnBookDetail(t *testing.T) {
 }
 
 func TestKoreaderLookupsOfARevokedDeviceAreKept(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	status, body := s.postAsAlice(t, `{"lookups":[{"digest":"`+lookupsDigest+`","word":"Haus","looked_up_at":1790000000}]}`)
@@ -212,6 +216,7 @@ func TestKoreaderLookupsOfARevokedDeviceAreKept(t *testing.T) {
 }
 
 func TestKoreaderLookupsAreTheOwnersOwn(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	lookup := `{"lookups":[{"digest":"` + lookupsDigest + `","word":"Haus","selection":"Haus","looked_up_at":1790000000}]}`
@@ -227,6 +232,7 @@ func TestKoreaderLookupsAreTheOwnersOwn(t *testing.T) {
 }
 
 func TestBookDetailPagesTheLookups(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.carryAndPush(t)
 	var lookups []string
@@ -259,6 +265,7 @@ func (s *lookupsSetup) pushUnlinked(t *testing.T) {
 }
 
 func TestKoreaderLookupsOfADismissedDocumentAreDroppedAndAccepted(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	s.pushUnlinked(t)
 	require.NoError(t, s.store.DismissUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, time.Now()))
@@ -275,6 +282,7 @@ func TestKoreaderLookupsOfADismissedDocumentAreDroppedAndAccepted(t *testing.T) 
 }
 
 func TestUnlinkingAConfirmedLinkHidesTheLookupsAndRelinkingRestoresThem(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.BookDispositionToRead))
 	s.pushUnlinked(t)

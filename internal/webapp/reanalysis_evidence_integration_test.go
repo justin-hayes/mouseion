@@ -26,7 +26,7 @@ import (
 // failed. The published analysis must stay the evidence in Reading and Reading
 // throughout, and the Book must still start as the current reading.
 func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "reanalysis-evidence-integration-secret-0123456789")
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
