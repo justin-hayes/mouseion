@@ -46,14 +46,21 @@ INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1,
 }
 
 // seedReadSpan stores a placed Read span of the Book's digest over the unit's
-// half-open offsets, started at startedAt.
+// half-open offsets, started at startedAt. It lasts long enough to count.
 func seedReadSpan(t *testing.T, store *persistence.PostgresStore, owner, device string, encounter *concordanceEncounter, start, end int64, startedAt time.Time) {
+	t.Helper()
+	seedReadSpanFor(t, store, owner, device, encounter, start, end, 30, startedAt)
+}
+
+// seedReadSpanFor stores a placed Read span of the Book's digest over the unit's
+// half-open offsets with the given duration in seconds.
+func seedReadSpanFor(t *testing.T, store *persistence.PostgresStore, owner, device string, encounter *concordanceEncounter, start, end int64, duration int, startedAt time.Time) {
 	t.Helper()
 	var spanID string
 	require.NoError(t, store.Pool().QueryRow(t.Context(), `
 INSERT INTO read_spans (owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds)
-VALUES ($1, $2, $3, $4, $4, $5, 30)
-RETURNING id::text`, owner, encounter.digest, device, fmt.Sprintf("/body/DocFragment[2]/body/p[%d]/text().0", start+1), startedAt).Scan(&spanID))
+VALUES ($1, $2, $3, $4, $4, $5, $6)
+RETURNING id::text`, owner, encounter.digest, device, fmt.Sprintf("/body/DocFragment[2]/body/p[%d]/text().0", start+1), startedAt, duration).Scan(&spanID))
 	_, err := store.Pool().Exec(t.Context(), `
 INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, span_start, span_end, start_precision, end_precision)
 VALUES ($1, $2, $3, $4, $5, $6, 'exact', 'exact')`, spanID, encounter.runID, encounter.corpusID, encounter.unitID, start, end)

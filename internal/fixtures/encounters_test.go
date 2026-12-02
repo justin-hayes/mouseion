@@ -95,3 +95,33 @@ func TestIdentityEncountersAggregatesSeededReadingAcrossBooks(t *testing.T) {
 		assert.Empty(t, stats)
 	})
 }
+
+func TestConcordanceReadByYouFilterKeepsOnlyTheSeededMetOccurrences(t *testing.T) {
+	store := NewStore()
+	last := time.Now().UTC().Add(-2 * time.Hour)
+	store.SeedBookEncounters(OwnerID, BookID, "de", []SeededEncounter{ReadByYouFixtureEncounter(last)})
+
+	read := func(readByYou bool, page int) domain.ConcordanceResult {
+		result, err := store.ListVocabularyConcordance(t.Context(), OwnerID, "de", domain.ConcordanceLookup{
+			Language: "de", Term: "Gewissen", Match: domain.ConcordanceMatchLemma, Priority: BookID, Page: page, ReadByYou: readByYou,
+		})
+		require.NoError(t, err)
+		return result
+	}
+
+	unfiltered := read(false, 1)
+	assert.Len(t, unfiltered.Occurrences, 25)
+	assert.True(t, unfiltered.HasNext)
+
+	first := read(true, 1)
+	assert.Len(t, first.Occurrences, 25, "the met set still fills its first page")
+	assert.True(t, first.HasNext)
+	second := read(true, 2)
+	assert.Len(t, second.Occurrences, 2, "27 met occurrences leave two on page 2")
+	assert.False(t, second.HasNext)
+	assert.True(t, second.HasPrevious)
+	assert.NotEqual(t, first.Occurrences[0].UnitStartOffset, second.Occurrences[0].UnitStartOffset, "the pages partition the filtered set")
+
+	unfilteredSecond := read(false, 2)
+	assert.Len(t, unfilteredSecond.Occurrences, 5, "the filter drops the three never-read occurrences")
+}

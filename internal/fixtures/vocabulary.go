@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -190,9 +191,37 @@ func (s *Store) ListVocabularyConcordance(ctx context.Context, owner, language s
 		result.PriorityBookID, result.PriorityTitle = BookID, "Der lange Weg nach Hause"
 		result.PriorityState = domain.ConcordancePriorityMatches
 	}
-	fixtureConcordancePage(&result, fixtureConcordanceMatches(result.Match, lemma, query.UPOS), query.Page)
+	matches := fixtureConcordanceMatches(result.Match, lemma, query.UPOS)
+	if query.ReadByYou {
+		matches = s.readByYouMatches(ctx, owner, language, matches)
+	}
+	fixtureConcordancePage(&result, matches, query.Page)
 	s.attachConcordanceEncounters(ctx, owner, language, &result)
 	return result, nil
+}
+
+// readByYouMatches keeps the occurrences the seeded Encounters met, as the
+// persisted reader keeps the occurrences a counting Read span showed, and
+// before paging so the page and its next link see the filtered set.
+func (s *Store) readByYouMatches(ctx context.Context, owner, language string, occurrences []domain.ConcordanceResultOccurrence) []domain.ConcordanceResultOccurrence {
+	if len(occurrences) == 0 {
+		return nil
+	}
+	stats, err := s.IdentityEncounters(ctx, owner, fixtureConcordanceIdentities(language, occurrences))
+	if err != nil {
+		return nil
+	}
+	met := make([]domain.ConcordanceResultOccurrence, 0, len(occurrences))
+	for _, occurrence := range occurrences {
+		stat := stats[fixtureConcordanceIdentity(language, occurrence)]
+		if _, ok := stat.OccurrenceLast[domain.EncounterOccurrenceKey{
+			BookID: occurrence.BookID, UnitID: occurrence.UnitID,
+			Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
+		}]; ok {
+			met = append(met, occurrence)
+		}
+	}
+	return met
 }
 
 // attachConcordanceEncounters sets the seeded Encounter summary and last-met
@@ -263,7 +292,7 @@ func fixtureConcordanceMatch(supplied, lemma string) string {
 	if supplied != "" {
 		return supplied
 	}
-	if lemma == "haus" || lemma == "heim" {
+	if lemma == "haus" || lemma == "heim" || lemma == "gewissen" {
 		return domain.ConcordanceMatchLemma
 	}
 	return domain.ConcordanceMatchForm
@@ -272,6 +301,9 @@ func fixtureConcordanceMatch(supplied, lemma string) string {
 // fixtureConcordanceMatches returns the synthetic occurrences the applied
 // interpretation selects, skipping the deliberately excluded row.
 func fixtureConcordanceMatches(match, lemma, upos string) []domain.ConcordanceResultOccurrence {
+	if lemma == "gewissen" {
+		return fixtureReadByYouMatches()
+	}
 	fixtureRows := []domain.ConcordanceResultOccurrence{
 		fixtureConcordanceOccurrence("heim", true, false),
 		fixtureConcordanceOccurrence("haus", false, true),
@@ -290,6 +322,53 @@ func fixtureConcordanceMatches(match, lemma, upos string) []domain.ConcordanceRe
 		}
 	}
 	return matches
+}
+
+// fixtureReadByYouMatches returns one occurrence per row: 27 of the 30 the
+// scenario's Read spans met, so Read by you narrows the set and still pages.
+// The last three are read nowhere.
+func fixtureReadByYouMatches() []domain.ConcordanceResultOccurrence {
+	occurrences := make([]domain.ConcordanceResultOccurrence, 0, fixtureReadByYouTotal)
+	for i := range fixtureReadByYouTotal {
+		occurrence := fixtureConcordanceOccurrence("gewissen", false, false)
+		occurrence.Surface = "Gewissen"
+		occurrence.SentenceText = "Das Gewissen meldet sich."
+		occurrence.SentenceStartOffset = 4
+		occurrence.SentenceEndOffset = 12
+		// Every row is its own occurrence, so a seeded Read span marks the row
+		// it covers and not the others.
+		occurrence.UnitStartOffset = int64(fixtureReadByYouFirstStart + i*fixtureReadByYouStride)
+		occurrence.UnitEndOffset = occurrence.UnitStartOffset + 8
+		// The fixture sentence study serves ordinals up to 27, so the last rows
+		// reuse the early sentences.
+		occurrence.SentenceOrdinal = int64(i % 27)
+		occurrence.TokenOrdinal = int64(i)
+		occurrences = append(occurrences, occurrence)
+	}
+	return occurrences
+}
+
+// fixtureReadByYouTotal, fixtureReadByYouMet and the occurrence keys below seed
+// the Read by you browser scenario: 27 of 30 occurrences were met.
+const (
+	fixtureReadByYouTotal      = 30
+	fixtureReadByYouMet        = 27
+	fixtureReadByYouFirstStart = 4
+	fixtureReadByYouStride     = 10
+)
+
+// ReadByYouFixtureEncounter is the Encounter history of the Read by you browser
+// scenario: the first fixtureReadByYouMet occurrences were met at last, and the
+// rest of fixtureReadByYouMatches was read nowhere. The caller sets First.
+func ReadByYouFixtureEncounter(last time.Time) SeededEncounter {
+	occurrences := make([]SeededEncounterOccurrence, 0, fixtureReadByYouMet)
+	for i := range fixtureReadByYouMet {
+		start := int64(fixtureReadByYouFirstStart + i*fixtureReadByYouStride)
+		occurrences = append(occurrences, SeededEncounterOccurrence{
+			UnitID: "fixture-concordance-unit", Start: start, End: start + 8, Last: last,
+		})
+	}
+	return SeededEncounter{CanonicalLemma: "gewissen", UPOS: "NOUN", Count: fixtureReadByYouMet, Last: last, Occurrences: occurrences}
 }
 
 // fixtureConcordanceRowMatched reports whether one occurrence fits the applied

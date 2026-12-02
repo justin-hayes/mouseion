@@ -1177,6 +1177,30 @@ matched AS MATERIALIZED (
    WHERE NOT COALESCE(d.excluded, false)
      AND ($2::text <> 'lemma'
        OR COALESCE(d.canonical_lemma, c.canonical_lemma) = $5::text)
+     -- Read by you (spec #3101) narrows the matched set before paging, so the
+     -- page, the next-page probe and the priority state all read the same
+     -- filtered set. An occurrence is kept when its start lies in a placed
+     -- piece of a counting Read span of its Book's current analysis. For an
+     -- occurrence with an effective identity this is exactly "has an
+     -- Encounter": the first counting span of its Document digest that shows it
+     -- gives one. Brief spans and spans placed against another run count
+     -- nothing, and an occurrence cut by a piece's end counts on the next
+     -- screen.
+     AND (NOT $8::boolean OR EXISTS (
+       SELECT 1
+         FROM read_spans rs
+         JOIN document_links rl ON rl.owner_id = rs.owner_id
+           AND rl.document_digest = rs.document_digest
+         JOIN read_span_placements rp ON rp.read_span_id = rs.id
+        WHERE rs.owner_id = c.owner_id
+          AND rl.book_id = c.book_id
+          AND rp.reason IS NULL
+          AND rp.analysis_run_id = c.analysis_run_id
+          AND rp.corpus_id = c.corpus_id
+          AND rp.unit_id = c.unit_id
+          AND c.start_offset >= rp.span_start
+          AND c.start_offset < rp.span_end
+          AND rs.duration_seconds >= $9::bigint))
 ),
 ranked AS MATERIALIZED (
   SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
@@ -1191,7 +1215,7 @@ ranked AS MATERIALIZED (
             x.unit_order, x.sentence_ordinal, x.token_ordinal
    -- The caller starts one row early on later pages and reads one row past
    -- the page: the first row decides "continued", the last decides "next".
-   LIMIT 27 OFFSET $8::bigint
+   LIMIT 27 OFFSET $10::bigint
 )
 SELECT t.surface,
        t.canonical_lemma,
@@ -1248,14 +1272,16 @@ SELECT t.surface,
 `
 
 type ListVocabularyConcordanceParams struct {
-	PriorityBook string
-	Match        string
-	Owner        string
-	Language     string
-	Term         string
-	Upos         string
-	FormOnKey    bool
-	Offset       int64
+	PriorityBook    string
+	Match           string
+	Owner           string
+	Language        string
+	Term            string
+	Upos            string
+	FormOnKey       bool
+	ReadByYou       bool
+	MinSpanDuration int64
+	Offset          int64
 }
 
 type ListVocabularyConcordanceRow struct {
@@ -1335,6 +1361,8 @@ func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabul
 		arg.Term,
 		arg.Upos,
 		arg.FormOnKey,
+		arg.ReadByYou,
+		arg.MinSpanDuration,
 		arg.Offset,
 	)
 	if err != nil {

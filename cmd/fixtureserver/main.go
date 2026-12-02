@@ -516,11 +516,16 @@ func seedBookReadingShare(store *fixtures.Store) {
 func seedBookEncounters(store *fixtures.Store) {
 	last := time.Now().UTC().Add(-50 * time.Hour)
 	first := last.Add(-8 * 24 * time.Hour)
+	// The Read by you scenario's 30 occurrences include three never read, so the
+	// filter both narrows the page and still needs a second one.
+	readByYou := fixtures.ReadByYouFixtureEncounter(last)
+	readByYou.First = first
 	store.SeedBookEncounters(fixtures.OwnerID, fixtures.BookID, "de", []fixtures.SeededEncounter{
 		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2, First: first, Last: last, Occurrences: []fixtures.SeededEncounterOccurrence{
 			{UnitID: "fixture-concordance-unit", Start: 4, End: 8, Last: last},
 		}},
 		{CanonicalLemma: "lesen", UPOS: "VERB", Count: 5, First: first, Last: last},
+		readByYou,
 	})
 	// A second Book makes the Haus summary cross Books, as the Concordance line
 	// reads Encounters across every Book.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -95,7 +96,7 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 		result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, false)
 		return result, nil
 	}
-	page, structures, err := loadConcordancePage(ctx, tx, queries, owner, language, lookup.Page, interpretation, result.PriorityBookID)
+	page, structures, err := loadConcordancePage(ctx, tx, queries, owner, language, lookup.Page, interpretation, result.PriorityBookID, lookup.ReadByYou)
 	if err != nil {
 		return domain.ConcordanceResult{}, err
 	}
@@ -109,8 +110,8 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 // loadConcordancePage fetches the page's rows and their snapshots' structure,
 // then commits the read-only transaction. Structure is loaded before the
 // commit so the page and its roles come from the same repeatable snapshot.
-func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
-	rows, err := loadConcordanceRows(ctx, queries, owner, language, page, interpretation, priorityBook)
+func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string, readByYou bool) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
+	rows, err := loadConcordanceRows(ctx, queries, owner, language, page, interpretation, priorityBook, readByYou)
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
@@ -350,7 +351,7 @@ func loadConcordancePriority(ctx context.Context, queries *sqlcgen.Queries, owne
 
 // loadConcordanceRows fetches the page's rows. Later pages start one row early
 // so the preceding row can say whether the first Book group is a continuation.
-func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string) ([]sqlcgen.ListVocabularyConcordanceRow, error) {
+func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string, readByYou bool) ([]sqlcgen.ListVocabularyConcordanceRow, error) {
 	offset := (int64(page) - 1) * 25
 	if page > 1 {
 		offset--
@@ -358,6 +359,7 @@ func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, l
 	return queries.ListVocabularyConcordance(ctx, sqlcgen.ListVocabularyConcordanceParams{
 		Owner: owner, Language: language, Match: interpretation.match, Term: interpretation.term, Upos: interpretation.upos,
 		PriorityBook: priorityBook, FormOnKey: interpretation.formOnKey, Offset: offset,
+		ReadByYou: readByYou, MinSpanDuration: int64(domain.MinEncounterSpanDuration / time.Second),
 	})
 }
 

@@ -706,3 +706,78 @@ func TestSentenceStudyNativeTagSitsQuietlyBesideUPOS(t *testing.T) {
 		require.Empty(t, sentenceStudyNativeTag("stts", ""))
 	})
 }
+
+func TestConcordanceReadByYouFilterIsParsedAndCarriedByItsLinks(t *testing.T) {
+	t.Parallel()
+	parse := func(rawQuery string) concordanceRequest {
+		return parseConcordanceRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/corpus/concordance?"+rawQuery, nil))
+	}
+
+	filtered := parse("term=Haus&read=you")
+	require.True(t, filtered.lookup.ReadByYou)
+	if status, _, rejected := concordanceRequestRejection(filtered, filtered.lookup, "de"); rejected {
+		t.Fatalf("a filter request was rejected with %d", status)
+	}
+	blank := parse("term=Haus")
+	require.False(t, blank.lookup.ReadByYou)
+
+	unknown := parse("term=Haus&read=maybe")
+	status, message, rejected := concordanceRequestRejection(unknown, unknown.lookup, "de")
+	if !rejected || status != http.StatusBadRequest {
+		t.Fatalf("an unknown filter value was accepted (status %d, rejected %t)", status, rejected)
+	}
+	require.Equal(t, concordanceNoticeState, message)
+
+	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 2, ReadByYou: true}
+	page := vocabularyConcordancePageURL(2, lookup)
+	for _, want := range []string{"read=you", "page=2", "term=Haus"} {
+		require.Contains(t, page, want)
+	}
+	restart := vocabularyConcordanceRestartURL(lookup)
+	require.Contains(t, restart, "read=you", "Retry and Refresh keep the filter")
+	require.NotContains(t, restart, "page=2", "a restart starts at page 1")
+
+	returned := page + "&focus=occurrence-book-1-2-3#occurrence-book-1-2-3"
+	require.Equal(t, returned, safeConcordanceReturnURL(returned, "de"), "a Study return keeps the filter")
+	for _, bad := range []string{
+		"/de/corpus/concordance?term=Haus&page=1&read=maybe&focus=x#x",
+		"/de/corpus/concordance?term=Haus&page=1&as=construction&read=you&priority=b&from_run=00000000-0000-0000-0000-000000000001&from_sentence=0&from_anchor=0&focus=x#x",
+	} {
+		require.Equal(t, "/de/corpus/concordance", safeConcordanceReturnURL(bad, "de"), bad)
+	}
+}
+
+func TestConcordanceReadByYouEmptyStateSaysNoSentencesYouReadMatch(t *testing.T) {
+	t.Parallel()
+	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: true}
+	result := domain.ConcordanceResult{Page: 1, Match: domain.ConcordanceMatchLemma, Term: "haus"}
+	render := func(lookup domain.ConcordanceLookup) string {
+		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", "", browseOrigin{}, nil, time.Now())
+		var rendered bytes.Buffer
+		if err := component.Render(t.Context(), &rendered); err != nil {
+			t.Fatal(err)
+		}
+		return rendered.String()
+	}
+
+	filtered := render(lookup)
+	require.Contains(t, filtered, "No sentences you've read match this lemma in your de Books.")
+	require.Contains(t, filtered, "not a lookup failure")
+	require.NotContains(t, filtered, "No analyzed occurrences of this")
+	require.Contains(t, filtered, `name="read" value="you" checked`, "the applied filter is checked")
+	require.NotContains(t, filtered, `role="alert"`)
+
+	unfiltered := render(domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1})
+	require.Contains(t, unfiltered, "No analyzed occurrences of this lemma")
+	require.NotContains(t, unfiltered, "No sentences you've read match")
+	require.NotContains(t, unfiltered, `value="you" checked`)
+}
+
+func TestConcordanceRetryFormKeepsTheReadByYouFilter(t *testing.T) {
+	t.Parallel()
+	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: true}
+	component := VocabularyConcordanceErrorPageView(domain.User{}, "", "de", lookup, false, browseOrigin{})
+	var rendered bytes.Buffer
+	require.NoError(t, component.Render(t.Context(), &rendered))
+	require.Contains(t, rendered.String(), `<input type="hidden" name="read" value="you">`)
+}

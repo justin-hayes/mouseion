@@ -492,6 +492,19 @@ body.corpus-shell #concordance-results nav a {
   gap: var(--mouseion-space-2);
 }
 
+.concordance-query-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mouseion-space-1);
+  min-height: 44px;
+  margin-bottom: 0;
+}
+
+body.corpus-shell .concordance-query .concordance-query-filter input {
+  width: auto;
+  margin: 0;
+}
+
 .concordance-results {
   list-style: none;
   padding-inline-start: 0;

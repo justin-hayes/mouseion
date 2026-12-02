@@ -156,3 +156,51 @@ test('Concordance groups and KWIC rows wrap long German, Italian, and Greek text
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${viewport.width}px ${example.title}`).toBe(true);
   }
 });
+
+test('Read by you narrows Concordance before paging and its links keep the filter', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/de/corpus/concordance?term=Gewissen');
+  await expect(page.locator('#concordance-summary')).toContainText('Forms of');
+  await expect(page.locator('.concordance-row')).toHaveCount(25);
+  // Five occurrences sit on page 2 unfiltered; three of them were never read.
+  await page.getByRole('navigation', { name: 'Concordance pages' }).getByRole('link', { name: 'Next' }).click();
+  await expect(page.locator('.concordance-row')).toHaveCount(5);
+
+  await page.goto('/de/corpus/concordance?term=Gewissen');
+  await page.getByLabel('Read by you').check();
+  await page.getByRole('button', { name: 'Find', exact: true }).click();
+  await expect(page).toHaveURL(/read=you/);
+  await expect(page.locator('.concordance-row')).toHaveCount(25);
+  await expect(page.locator('#concordance-encounters [data-concordance-encounter]')).toContainText('Met 27× in 1 Book');
+
+  const pages = page.getByRole('navigation', { name: 'Concordance pages' });
+  await pages.getByRole('link', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/read=you/);
+  await expect(page).toHaveURL(/page=2/);
+  await expect(page.locator('.concordance-row')).toHaveCount(2);
+  await expect(pages.getByRole('link', { name: 'Next' })).toHaveCount(0);
+  await expect(pages.getByRole('link', { name: 'Previous' })).toBeVisible();
+});
+
+test('Read by you works without JavaScript', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const page = await context.newPage();
+  try {
+    await signIn(page);
+    await page.goto('/de/corpus/concordance?term=Gewissen');
+    await page.getByLabel('Read by you').check();
+    await page.getByRole('button', { name: 'Find', exact: true }).click();
+    await expect(page).toHaveURL(/read=you/);
+    await expect(page.locator('.concordance-row')).toHaveCount(25);
+
+    const pages = page.getByRole('navigation', { name: 'Concordance pages' });
+    await pages.getByRole('link', { name: 'Next' }).click();
+    await expect(page).toHaveURL(/read=you/);
+    await expect(page.locator('.concordance-row')).toHaveCount(2);
+
+    await page.goto('/de/corpus/concordance?term=Gewissen&read=you');
+    await expect(page.getByLabel('Read by you')).toBeChecked();
+  } finally {
+    await context.close();
+  }
+});
