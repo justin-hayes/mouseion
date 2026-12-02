@@ -24,10 +24,10 @@ const calibrePushLockSalt = 471
 // provenance and the Calibre library's last-push time. A Calibre book that
 // already has a Book, whichever Calibre library pushed it, keeps that Book: the
 // push refreshes title, author, language and provenance and restores a removed
-// Book as To Read (as Read when sent as read), leaving a Book in Reading where
-// it is. A file that is not the Book's current or pending Library file becomes
-// its pending one, replacing any pending file already there; pushing back the
-// current file cancels a pending one.
+// Book as To Read, leaving a Book in Reading where it is. A file that is not the
+// Book's current or pending Library file becomes its pending one, replacing any
+// pending file already there; pushing back the current file cancels a pending
+// one.
 func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.CalibrePushBook) (result domain.CalibrePushResult, err error) {
 	owner, uuid := strings.TrimSpace(push.OwnerID), strings.TrimSpace(push.CalibreUUID)
 	if owner == "" || uuid == "" || push.CalibreLibraryID == "" || push.Language == "" || push.File.SHA256 == "" {
@@ -115,13 +115,8 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: book.ID}); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	if err := upsertBookDisposition(ctx, q, owner, book.ID, pushedDisposition(push.AsRead)); err != nil {
+	if err := upsertBookDisposition(ctx, q, owner, book.ID, domain.BookDispositionToRead); err != nil {
 		return domain.CalibrePushResult{}, err
-	}
-	if push.AsRead {
-		if _, err := insertPreviouslyReadTx(ctx, q, owner, book.ID); err != nil {
-			return domain.CalibrePushResult{}, err
-		}
 	}
 	if err := q.InsertCalibreBookAlias(ctx, sqlcgen.InsertCalibreBookAliasParams{
 		Owner: owner, Book: book.ID, Namespace: domain.NamespaceCalibreUUID, Uuid: uuid,
@@ -145,7 +140,7 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 
 // repushCalibreBook applies a push of the Book's own file to the Book it
 // already names. Disposition and Current reading are written only for a
-// removed Book, which returns as To Read, or as Read when sent as read.
+// removed Book, which returns as To Read.
 func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
 	// A Current reading in another language is not changed under the learner.
 	if movesCurrentReading, err := q.BookIsCurrentReadingInOtherLanguage(ctx, sqlcgen.BookIsCurrentReadingInOtherLanguageParams{Owner: owner, Book: bookID, Language: push.Language}); err != nil {
@@ -169,7 +164,7 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 			return domain.CalibrePushResult{}, err
 		}
 	}
-	restored, err := restoreRemovedBook(ctx, q, owner, bookID, push.AsRead)
+	restored, err := restoreRemovedBook(ctx, q, owner, bookID)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
@@ -293,21 +288,10 @@ func recordPushProvenance(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 	return last != libraryID, nil
 }
 
-// pushedDisposition is the disposition a push gives a Book it makes or
-// restores: Read (not To Read) when sent as read, otherwise To Read.
-func pushedDisposition(asRead bool) domain.BookDisposition {
-	if asRead {
-		return domain.BookDispositionInbox
-	}
-	return domain.BookDispositionToRead
-}
-
 // restoreRemovedBook makes a Book without an active membership reachable
-// again, as To Read or, sent as read, as Read with a Previously read record
-// (none is added when the Book already has history). It reports whether it
-// did. A Book with an active membership is in Reading, whatever its
-// disposition, and is left alone.
-func restoreRemovedBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, asRead bool) (bool, error) {
+// again, as To Read. It reports whether it did. A Book with an active
+// membership is in Reading, whatever its disposition, and is left alone.
+func restoreRemovedBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
 	membership, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
 	switch {
 	case err == nil && membership == "active":
@@ -315,16 +299,11 @@ func restoreRemovedBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID s
 	case err != nil && !errors.Is(err, pgx.ErrNoRows):
 		return false, err
 	}
-	if err := upsertBookDisposition(ctx, q, owner, bookID, pushedDisposition(asRead)); err != nil {
+	if err := upsertBookDisposition(ctx, q, owner, bookID, domain.BookDispositionToRead); err != nil {
 		return false, err
 	}
 	if err := q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
 		return false, err
-	}
-	if asRead {
-		if _, err := insertPreviouslyReadTx(ctx, q, owner, bookID); err != nil {
-			return false, err
-		}
 	}
 	return true, nil
 }

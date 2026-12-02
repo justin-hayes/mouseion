@@ -48,7 +48,7 @@ def _action(gui=None):
     action = ui.MouseionPushAction()
     action.gui = gui or _gui()
     triggered = ui.QPushButton("Mouseion").clicked
-    action.qaction = SimpleNamespace(triggered=triggered, setMenu=lambda menu: setattr(action, "menu", menu))
+    action.qaction = SimpleNamespace(triggered=triggered)
     return action
 
 
@@ -71,34 +71,28 @@ def test_preferences_keep_the_password_in_its_own_config_file():
     assert prefs._keyring is system_keyring()
 
 
-def test_the_toolbar_button_and_menu_send_or_send_as_read(monkeypatch):
+def test_the_toolbar_button_sends_the_selection(monkeypatch):
     action = _action()
     sent = []
-    monkeypatch.setattr(action, "send", lambda as_read: sent.append(as_read))
+    monkeypatch.setattr(action, "send", lambda: sent.append(True))
 
     action.genesis()
     action.qaction.triggered.emit()
-    for _name, _text, triggered in action.menu.actions:
-        triggered()
 
-    assert [(name, text) for name, text, _ in action.menu.actions] == [
-        ("send_to_mouseion", ui.SEND_LABEL),
-        ("send_as_read_to_mouseion", "Send as read"),
-    ]
-    assert sent == [False, False, True]
+    assert sent == [True]
 
 
 def test_sending_without_settings_asks_for_them(stored, dialogs):
     stored(Settings())
 
-    assert _action().send(as_read=False) == "error dialog"
+    assert _action().send() == "error dialog"
     assert dialogs[0][:2] == ("error", "Mouseion is not set up")
 
 
 def test_sending_without_a_selection_asks_for_one(stored, dialogs):
     stored(COMPLETE)
 
-    assert _action(_gui(selected=())).send(as_read=False) == "error dialog"
+    assert _action(_gui(selected=())).send() == "error dialog"
     assert dialogs[0][:2] == ("error", "No books selected")
 
 
@@ -106,7 +100,7 @@ def test_sending_runs_one_background_job_for_the_selection(stored):
     stored(COMPLETE)
     action = _action()
 
-    action.send(as_read=True)
+    action.send()
 
     [(name, (job,), _)] = action.gui.job_manager.calls
     assert name == "run_threaded_job"
@@ -116,9 +110,8 @@ def test_sending_runs_one_background_job_for_the_selection(stored):
     assert isinstance(job.callback, ui.Dispatcher)
     assert job.callback.func == action._done
     assert job.killable
-    settings, books, as_read = job.args
+    settings, books = job.args
     assert settings == COMPLETE
-    assert as_read
     assert books == [
         BookToSend("u-1", "Book 1", [], ["deu"], "/library/1.epub", b"cover"),
         BookToSend("u-2", "Book 2", [], ["deu"], "/library/2.epub", b"cover"),
@@ -129,7 +122,7 @@ def test_sending_runs_one_background_job_for_the_selection(stored):
 def test_the_job_pushes_the_books():
     books = [BookToSend("u-1", "Faust", [], ["deu"], None)]
 
-    assert ui._send_job(COMPLETE, books, False) == [Outcome("Faust", NO_EPUB)]
+    assert ui._send_job(COMPLETE, books) == [Outcome("Faust", NO_EPUB)]
 
 
 def test_a_finished_job_shows_the_summary(dialogs):

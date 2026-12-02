@@ -28,8 +28,7 @@ class _InterfaceActionBase:
 
 
 class _InterfaceAction:
-    def create_menu_action(self, menu, unique_name, text, triggered=None):
-        menu.actions.append((unique_name, text, triggered))
+    pass
 
 
 def _error_dialog(parent, title, msg, show=False):
@@ -118,12 +117,6 @@ class _QWidget:
         self.parent = parent
 
 
-class _QMenu(_QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.actions = []
-
-
 class _QFormLayout:
     def __init__(self, parent=None):
         self.rows = []
@@ -180,7 +173,6 @@ _qt_core = _module(
     QFormLayout=_QFormLayout,
     QLabel=_QLabel,
     QLineEdit=_QLineEdit,
-    QMenu=_QMenu,
     QPushButton=_QPushButton,
     QThread=_QThread,
     QWidget=_QWidget,

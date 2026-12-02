@@ -68,7 +68,7 @@ def test_the_request_built_for_a_contract_case_is_the_fixtures_request(path, tmp
     metadata = case["request"]["metadata"]
     book = _book(tmp_path, metadata)
 
-    built = build_metadata(book, metadata["as_read"])
+    built = build_metadata(book)
 
     assert built == {**metadata, "plugin_version": VERSION}
 
@@ -87,12 +87,12 @@ def test_the_answer_of_a_contract_case_is_interpreted_as_its_result_or_refusal(p
 def test_the_multipart_body_has_metadata_then_the_unchanged_epub_then_the_cover(tmp_path):
     book = _book(tmp_path, cover=b"jpeg-bytes")
 
-    body, content_type = encode_multipart(build_metadata(book, True), book.epub_path, book.cover)
+    body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover)
 
     message = email.message_from_bytes(b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body)
     parts = message.get_payload()
     assert [part.get_param("name", header="content-disposition") for part in parts] == ["metadata", "epub", "cover"]
-    assert json.loads(parts[0].get_payload(decode=True))["as_read"] is True
+    assert "as_read" not in json.loads(parts[0].get_payload(decode=True))
     assert parts[1].get_payload(decode=True) == b"PK-epub-bytes"
     assert parts[2].get_payload(decode=True) == b"jpeg-bytes"
 
@@ -100,7 +100,7 @@ def test_the_multipart_body_has_metadata_then_the_unchanged_epub_then_the_cover(
 def test_a_book_without_a_cover_sends_no_cover_part(tmp_path):
     book = _book(tmp_path)
 
-    body, content_type = encode_multipart(build_metadata(book, False), book.epub_path, None)
+    body, content_type = encode_multipart(build_metadata(book), book.epub_path, None)
 
     message = email.message_from_bytes(b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body)
     assert len(message.get_payload()) == 2
@@ -109,7 +109,7 @@ def test_a_book_without_a_cover_sends_no_cover_part(tmp_path):
 def test_sending_posts_to_the_books_endpoint_with_the_credential_headers(tmp_path):
     urlopen, seen = _answering({"result": "added", "book_id": "b1"})
 
-    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
 
     assert outcome.kind == "added"
     assert seen[0].full_url == "http://mouseion.example/calibre/v1/books"
@@ -127,7 +127,7 @@ def test_a_network_error_is_retried_with_a_growing_backoff_then_succeeds(tmp_pat
     urlopen, seen = _answering(urllib.error.URLError("down"), TimeoutError(), {"result": "added"})
     delays = []
 
-    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=delays.append)
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=delays.append)
 
     assert outcome.kind == "added"
     assert len(seen) == 3
@@ -138,7 +138,7 @@ def test_a_network_error_that_never_clears_is_reported_after_the_last_attempt(tm
     urlopen, seen = _answering(*[urllib.error.URLError("down")] * 4)
     delays = []
 
-    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=delays.append)
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=delays.append)
 
     assert outcome.kind == "error"
     assert "down" in outcome.detail
@@ -148,11 +148,11 @@ def test_a_network_error_that_never_clears_is_reported_after_the_last_attempt(tm
 
 def test_a_gateway_error_is_retried_but_other_server_errors_are_not(tmp_path):
     urlopen, seen = _answering(_http_error(503), {"result": "unchanged"})
-    assert send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None).kind == "unchanged"
+    assert send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None).kind == "unchanged"
     assert len(seen) == 2
 
     urlopen, seen = _answering(_http_error(500))
-    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
     assert outcome.kind == "error"
     assert len(seen) == 1
 
@@ -160,7 +160,7 @@ def test_a_gateway_error_is_retried_but_other_server_errors_are_not(tmp_path):
 def test_a_refusal_is_read_from_the_422_body_and_not_retried(tmp_path):
     urlopen, seen = _answering(_http_error(422, b'{"reason": "language_english"}'))
 
-    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
 
     assert outcome.kind == "language_english"
     assert len(seen) == 1
@@ -169,7 +169,7 @@ def test_a_refusal_is_read_from_the_422_body_and_not_retried(tmp_path):
 def test_rejected_credentials_are_an_error_without_retry(tmp_path):
     urlopen, seen = _answering(_http_error(401))
 
-    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
 
     assert outcome.kind == "unauthorized"
     assert len(seen) == 1
@@ -178,7 +178,7 @@ def test_rejected_credentials_are_an_error_without_retry(tmp_path):
 def test_a_book_with_no_epub_is_skipped_without_a_request(tmp_path):
     urlopen, seen = _answering()
 
-    outcomes = run_push(SETTINGS, [_book(tmp_path, epub=False)], False, urlopen=urlopen, sleep=lambda _: None)
+    outcomes = run_push(SETTINGS, [_book(tmp_path, epub=False)], urlopen=urlopen, sleep=lambda _: None)
 
     assert [o.kind for o in outcomes] == [NO_EPUB]
     assert seen == []
@@ -202,7 +202,7 @@ def test_the_job_sends_each_book_reports_progress_and_stops_on_abort(tmp_path):
 
     books = [_book(tmp_path), _book(tmp_path), _book(tmp_path)]
     outcomes = run_push(
-        SETTINGS, books, False, notifications=Notifications(), abort=Abort(), urlopen=urlopen, sleep=lambda _: None
+        SETTINGS, books, notifications=Notifications(), abort=Abort(), urlopen=urlopen, sleep=lambda _: None
     )
 
     assert [o.kind for o in outcomes] == ["added", "cancelled", "cancelled"]
@@ -213,7 +213,7 @@ def test_the_job_sends_each_book_reports_progress_and_stops_on_abort(tmp_path):
 def test_rejected_credentials_stop_the_remaining_books(tmp_path):
     urlopen, seen = _answering(_http_error(401))
 
-    outcomes = run_push(SETTINGS, [_book(tmp_path), _book(tmp_path)], False, urlopen=urlopen, sleep=lambda _: None)
+    outcomes = run_push(SETTINGS, [_book(tmp_path), _book(tmp_path)], urlopen=urlopen, sleep=lambda _: None)
 
     assert [o.kind for o in outcomes] == ["unauthorized", "cancelled"]
     assert len(seen) == 1
@@ -250,7 +250,7 @@ def test_the_summary_lists_every_result_and_refusal_with_its_reason(tmp_path):
 def test_an_error_body_that_is_not_json_still_reports_the_status(tmp_path):
     urlopen, _ = _answering(_http_error(500, b"<html>oops</html>"))
 
-    outcome = send_book(SETTINGS, _book(tmp_path), False, urlopen=urlopen, sleep=lambda _: None)
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
 
     assert outcome.kind == "error"
     assert "500" in outcome.detail

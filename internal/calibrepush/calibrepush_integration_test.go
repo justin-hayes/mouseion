@@ -164,7 +164,7 @@ func (f *pushFixture) push(t *testing.T, credential auth.CalibreCredential, requ
 func goodMetadata(uuid string) map[string]any {
 	return map[string]any{
 		"uuid": uuid, "title": "Faust", "authors": []string{"Johann Wolfgang von Goethe", "A. Translator"},
-		"languages": []string{"deu"}, "as_read": false, "plugin_version": webauth.CalibrePluginVersion,
+		"languages": []string{"deu"}, "plugin_version": webauth.CalibrePluginVersion,
 	}
 }
 
@@ -932,7 +932,9 @@ func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
 	assert.Len(t, f.jobs.submitted, 1)
 }
 
-func asReadMetadata() map[string]any {
+// oldPluginAsReadMetadata is what a plugin from before Send as read was
+// removed sends for Send as read (#3139).
+func oldPluginAsReadMetadata() map[string]any {
 	metadata := goodMetadata(uuidOne)
 	metadata["as_read"] = true
 	return metadata
@@ -946,71 +948,35 @@ func (f *pushFixture) previouslyRead(t *testing.T, bookID string) int {
 	return records
 }
 
-func TestANewBookPushedAsReadIsReadWithOnePreviouslyReadRecordAndIsPrepared(t *testing.T) {
+func TestANewBookSentAsReadByAnOldPluginIsToReadWithNoRecord(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 
-	answer := f.pushOK(t, f.aliceShelf, asReadMetadata())
+	answer := f.pushOK(t, f.aliceShelf, oldPluginAsReadMetadata())
 
 	assert.Equal(t, "added", answer.Result)
 	book, err := f.store.GetBookDetail(context.Background(), f.alice.ID, answer.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket())
-	assert.Equal(t, 1, f.previouslyRead(t, answer.BookID))
+	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket())
+	assert.Zero(t, f.previouslyRead(t, answer.BookID))
 	assert.Equal(t, [][2]string{{f.alice.ID, answer.BookID}}, f.jobs.submitted)
 }
 
-func TestARemovedBookPushedAsReadIsRestoredAsRead(t *testing.T) {
+func TestARemovedBookSentAsReadByAnOldPluginIsRestoredAsToRead(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
 
-	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
+	second := f.pushOK(t, f.aliceShelf, oldPluginAsReadMetadata())
 
 	assert.Equal(t, "updated", second.Result, "the Book already holds the file")
 	assert.Equal(t, first.BookID, second.BookID)
 	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket())
-	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
-	assert.Len(t, f.jobs.submitted, 2, "a restored Book that was never prepared is prepared")
-}
-
-func TestABookInReadingPushedAsReadKeepsItsPlaceAndGainsNoRecord(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	_, err := f.store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-	before, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-
-	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
-
-	assert.Equal(t, "unchanged", second.Result)
-	after, err := f.store.GetBookDisposition(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, before, after)
+	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket())
 	assert.Zero(t, f.previouslyRead(t, first.BookID))
-	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, first.BookID, goal.BookID)
-	assert.Len(t, f.jobs.submitted, 1)
-}
-
-func TestARepeatPushAsReadOfAReadBookAddsNoSecondRecordAndNoPreparation(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	first := f.pushOK(t, f.aliceShelf, asReadMetadata())
-
-	second := f.pushOK(t, f.aliceShelf, asReadMetadata())
-
-	assert.Equal(t, "unchanged", second.Result)
-	assert.Equal(t, 1, f.previouslyRead(t, first.BookID))
-	assert.Len(t, f.jobs.submitted, 1, "unchanged bytes submit no preparation")
 }
 
 // addCatalogueBook seeds the owner's To Read Book as an OPDS Add left it before

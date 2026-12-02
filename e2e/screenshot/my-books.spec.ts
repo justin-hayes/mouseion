@@ -147,8 +147,7 @@ async function pushFromCalibre(page: Page, credential: CalibreCredential, book: 
         title: book.title,
         authors: [book.author],
         languages: ['deu'],
-        as_read: isPreviouslyRead(book),
-        plugin_version: '0.1.1',
+        plugin_version: '0.2.0',
       }),
       epub: { name: `${book.gutenberg}.epub`, mimeType: 'application/epub+zip', buffer: readFileSync(join(booksDir, `${book.gutenberg}.epub`)) },
       cover: { name: `${book.gutenberg}.png`, mimeType: 'image/png', buffer: readFileSync(join(coversDir, `${book.gutenberg}.png`)) },
@@ -222,14 +221,29 @@ async function workflowLabel(page: Page, book: ManifestBook): Promise<string> {
   return (await item.locator('.library-book__membership').innerText()).replace(/\s+/g, ' ').trim();
 }
 
-// Pushes a Book from Calibre and waits for it to appear in My Books: To Read, or
-// Read when it was sent as read.
+// Pushes a Book from Calibre and waits for it to appear in My Books as To Read.
+// A push never places a Book as Read, so a Previously read Book is then marked
+// previously read from My Books, as a learner does.
 async function addFromCalibre(page: Page, credential: CalibreCredential, book: ManifestBook): Promise<void> {
   await pushFromCalibre(page, credential, book);
   await pollUntil(
-    async () => (await workflowLabel(page, book)) === (isPreviouslyRead(book) ? WORKFLOW_LABEL['previously-read'] : WORKFLOW_LABEL['to-read']),
+    async () => (await workflowLabel(page, book)) === WORKFLOW_LABEL['to-read'],
     MEMBERSHIP_TIMEOUT_MS,
     `${book.title} to appear in My Books after the Calibre push`,
+  );
+  if (isPreviouslyRead(book)) await markPreviouslyRead(page, book);
+}
+
+async function markPreviouslyRead(page: Page, book: ManifestBook): Promise<void> {
+  await page.goto(TO_READ_TAB);
+  const item = myBookItem(page, book);
+  await item.locator('details.more-actions > summary').click();
+  await item.locator('details.more-actions summary', { hasText: 'Mark as previously read' }).click();
+  await item.getByRole('button', { name: 'Confirm previously read' }).click();
+  await pollUntil(
+    async () => (await workflowLabel(page, book)) === WORKFLOW_LABEL['previously-read'],
+    MEMBERSHIP_TIMEOUT_MS,
+    `${book.title} to move to Read after Mark as previously read`,
   );
 }
 

@@ -4,7 +4,7 @@ from calibre.gui2 import Dispatcher, error_dialog, info_dialog
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.utils.config import JSONConfig
-from qt.core import QFormLayout, QLabel, QLineEdit, QMenu, QPushButton, QThread, QWidget, pyqtSignal
+from qt.core import QFormLayout, QLabel, QLineEdit, QPushButton, QThread, QWidget, pyqtSignal
 
 from .connection import check_connection
 from .push import BookToSend, run_push, summarize
@@ -25,15 +25,9 @@ class MouseionPushAction(InterfaceAction):
     action_spec = (SEND_LABEL, None, "Send the selected books to Mouseion", None)
 
     def genesis(self):
-        self.qaction.triggered.connect(lambda: self.send(as_read=False))
-        menu = QMenu(self.gui)
-        self.qaction.setMenu(menu)
-        self.create_menu_action(menu, "send_to_mouseion", SEND_LABEL, triggered=lambda: self.send(as_read=False))
-        self.create_menu_action(
-            menu, "send_as_read_to_mouseion", "Send as read", triggered=lambda: self.send(as_read=True)
-        )
+        self.qaction.triggered.connect(lambda: self.send())
 
-    def send(self, as_read):
+    def send(self):
         settings = preferences().load()
         if not settings.complete:
             return error_dialog(
@@ -53,7 +47,7 @@ class MouseionPushAction(InterfaceAction):
             "mouseion_send",
             f"Sending {len(books)} book(s) to Mouseion",
             _send_job,
-            (settings, books, as_read),
+            (settings, books),
             {},
             Dispatcher(self._done),
             killable=True,
@@ -78,8 +72,8 @@ class MouseionPushAction(InterfaceAction):
         info_dialog(self.gui, SEND_LABEL, summarize(job.result), show=True)
 
 
-def _send_job(settings, books, as_read, notifications=None, abort=None, log=None):
-    return run_push(settings, books, as_read, notifications=notifications, abort=abort)
+def _send_job(settings, books, notifications=None, abort=None, log=None):
+    return run_push(settings, books, notifications=notifications, abort=abort)
 
 
 class ConnectionTest(QThread):
