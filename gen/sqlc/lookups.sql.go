@@ -423,101 +423,6 @@ func (q *Queries) ListBookLookupsToResolve(ctx context.Context, arg ListBookLook
 	return items, nil
 }
 
-const listBookResolvedLookupOccurrences = `-- name: ListBookResolvedLookupOccurrences :many
-SELECT COALESCE(r.unit_id, '')::text AS unit_id,
-       t.start_offset::bigint AS token_start,
-       t.end_offset::bigint AS token_end,
-       t.language::text AS language,
-       t.canonical_lemma::text AS canonical_lemma,
-       t.upos::text AS upos,
-       t.dependency::text AS dependency,
-       t.lexical_discriminator::text AS lexical_discriminator,
-       COALESCE(t.headword, '')::text AS headword,
-       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
-       COALESCE(c.excluded, false)::boolean AS excluded,
-       COALESCE(EXISTS (
-         SELECT 1 FROM corpus_named_entities e
-          WHERE e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id
-            AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
-            AND e.type = 'person'
-            AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity
-  FROM lookups l
-  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
-  JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
-  JOIN lookup_resolutions r ON r.lookup_id = l.id
-   AND r.analysis_run_id = cai.analysis_run_id AND r.reason IS NULL
-  JOIN corpus_tokens t ON t.owner_id = l.owner_id AND t.analysis_run_id = r.analysis_run_id
-   AND t.corpus_id = cai.corpus_id AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
-  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
-   AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
-   AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
-   -- A decision on a shared span applies to its first word only (ADR 0150).
-   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
-     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
-       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
-       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
-       AND dw.token_ordinal < t.token_ordinal)
- WHERE l.owner_id = $1::uuid
-   AND k.book_id = $2::uuid
-`
-
-type ListBookResolvedLookupOccurrencesParams struct {
-	Owner string
-	Book  string
-}
-
-type ListBookResolvedLookupOccurrencesRow struct {
-	UnitID               string
-	TokenStart           int64
-	TokenEnd             int64
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	Dependency           string
-	LexicalDiscriminator string
-	Headword             string
-	CorrectedLemma       string
-	Excluded             bool
-	InPersonEntity       bool
-}
-
-// The occurrence each of the Book's Lookups resolved to against the Book's
-// current analysis, with the analyzer's facts and any learner decision on it, so
-// the caller counts the Lookups by effective vocabulary identity. A Lookup with
-// no resolution, an unresolved one or a stale one is not listed.
-func (q *Queries) ListBookResolvedLookupOccurrences(ctx context.Context, arg ListBookResolvedLookupOccurrencesParams) ([]ListBookResolvedLookupOccurrencesRow, error) {
-	rows, err := q.db.Query(ctx, listBookResolvedLookupOccurrences, arg.Owner, arg.Book)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListBookResolvedLookupOccurrencesRow{}
-	for rows.Next() {
-		var i ListBookResolvedLookupOccurrencesRow
-		if err := rows.Scan(
-			&i.UnitID,
-			&i.TokenStart,
-			&i.TokenEnd,
-			&i.Language,
-			&i.CanonicalLemma,
-			&i.Upos,
-			&i.Dependency,
-			&i.LexicalDiscriminator,
-			&i.Headword,
-			&i.CorrectedLemma,
-			&i.Excluded,
-			&i.InPersonEntity,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listBooksWithLookupsToResolve = `-- name: ListBooksWithLookupsToResolve :many
 SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, count(*)::bigint AS pending, max(p.received_at)::timestamptz AS latest,
        coalesce(max(p.current_run_id::text), '')::text AS analysis_run
@@ -671,7 +576,7 @@ func (q *Queries) ListLookupMultiwordWords(ctx context.Context, arg ListLookupMu
 	return items, nil
 }
 
-const listResolvedLookupOccurrencesForLanguage = `-- name: ListResolvedLookupOccurrencesForLanguage :many
+const listResolvedLookupOccurrences = `-- name: ListResolvedLookupOccurrences :many
 SELECT k.book_id::text AS book_id,
        COALESCE(r.unit_id, '')::text AS unit_id,
        t.start_offset::bigint AS token_start,
@@ -708,14 +613,16 @@ SELECT k.book_id::text AS book_id,
        AND dw.token_ordinal < t.token_ordinal)
  WHERE l.owner_id = $1::uuid
    AND t.language = $2::text
+   AND (COALESCE(cardinality($3::uuid[]), 0) = 0 OR k.book_id = ANY($3::uuid[]))
 `
 
-type ListResolvedLookupOccurrencesForLanguageParams struct {
+type ListResolvedLookupOccurrencesParams struct {
 	Owner    string
 	Language string
+	Books    []string
 }
 
-type ListResolvedLookupOccurrencesForLanguageRow struct {
+type ListResolvedLookupOccurrencesRow struct {
 	BookID               string
 	UnitID               string
 	TokenStart           int64
@@ -732,19 +639,20 @@ type ListResolvedLookupOccurrencesForLanguageRow struct {
 }
 
 // The occurrence each of the learner's Lookups in one study language resolved
-// to against its Book's current analysis, across every Book, with the
-// analyzer's facts and any learner decision on it, so the caller totals the
-// Lookups by effective vocabulary identity. A Lookup with no resolution, an
-// unresolved one or a stale one is not listed.
-func (q *Queries) ListResolvedLookupOccurrencesForLanguage(ctx context.Context, arg ListResolvedLookupOccurrencesForLanguageParams) ([]ListResolvedLookupOccurrencesForLanguageRow, error) {
-	rows, err := q.db.Query(ctx, listResolvedLookupOccurrencesForLanguage, arg.Owner, arg.Language)
+// to against its Book's current analysis, with the analyzer's facts and any
+// learner decision on it, so the caller counts the Lookups by effective
+// vocabulary identity. A non-empty books keeps only those Books; an empty one
+// lists every Book. A Lookup with no resolution, an unresolved one or a stale
+// one is not listed.
+func (q *Queries) ListResolvedLookupOccurrences(ctx context.Context, arg ListResolvedLookupOccurrencesParams) ([]ListResolvedLookupOccurrencesRow, error) {
+	rows, err := q.db.Query(ctx, listResolvedLookupOccurrences, arg.Owner, arg.Language, arg.Books)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListResolvedLookupOccurrencesForLanguageRow{}
+	items := []ListResolvedLookupOccurrencesRow{}
 	for rows.Next() {
-		var i ListResolvedLookupOccurrencesForLanguageRow
+		var i ListResolvedLookupOccurrencesRow
 		if err := rows.Scan(
 			&i.BookID,
 			&i.UnitID,

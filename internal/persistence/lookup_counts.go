@@ -22,7 +22,7 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 	if len(requested) == 0 {
 		return map[domain.LookupIdentity]int64{}, nil
 	}
-	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrencesForLanguage(ctx, sqlcgen.ListResolvedLookupOccurrencesForLanguageParams{
+	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
 		Owner: owner, Language: language,
 	})
 	if err != nil {
@@ -70,7 +70,9 @@ func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bo
 	if bookID == "" || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
 		return nil
 	}
-	rows, err := sqlcgen.New(db).ListBookResolvedLookupOccurrences(ctx, sqlcgen.ListBookResolvedLookupOccurrencesParams{Owner: owner, Book: bookID})
+	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
+		Owner: owner, Language: language, Books: []string{bookID},
+	})
 	if err != nil {
 		return fmt.Errorf("read the Lookups of Book %s by word: %w", bookID, err)
 	}

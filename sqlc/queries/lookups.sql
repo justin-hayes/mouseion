@@ -190,53 +190,13 @@ SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, count(*)::bigin
  GROUP BY p.owner_id, p.book_id
  ORDER BY p.owner_id, p.book_id;
 
--- name: ListBookResolvedLookupOccurrences :many
--- The occurrence each of the Book's Lookups resolved to against the Book's
--- current analysis, with the analyzer's facts and any learner decision on it, so
--- the caller counts the Lookups by effective vocabulary identity. A Lookup with
--- no resolution, an unresolved one or a stale one is not listed.
-SELECT COALESCE(r.unit_id, '')::text AS unit_id,
-       t.start_offset::bigint AS token_start,
-       t.end_offset::bigint AS token_end,
-       t.language::text AS language,
-       t.canonical_lemma::text AS canonical_lemma,
-       t.upos::text AS upos,
-       t.dependency::text AS dependency,
-       t.lexical_discriminator::text AS lexical_discriminator,
-       COALESCE(t.headword, '')::text AS headword,
-       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
-       COALESCE(c.excluded, false)::boolean AS excluded,
-       COALESCE(EXISTS (
-         SELECT 1 FROM corpus_named_entities e
-          WHERE e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id
-            AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
-            AND e.type = 'person'
-            AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity
-  FROM lookups l
-  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest
-  JOIN current_analysis_identity cai ON cai.owner_id = l.owner_id AND cai.book_id = k.book_id
-  JOIN lookup_resolutions r ON r.lookup_id = l.id
-   AND r.analysis_run_id = cai.analysis_run_id AND r.reason IS NULL
-  JOIN corpus_tokens t ON t.owner_id = l.owner_id AND t.analysis_run_id = r.analysis_run_id
-   AND t.corpus_id = cai.corpus_id AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
-  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
-   AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
-   AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
-   -- A decision on a shared span applies to its first word only (ADR 0150).
-   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
-     WHERE dw.analysis_run_id = t.analysis_run_id AND dw.sentence_ordinal = t.sentence_ordinal
-       AND dw.owner_id = t.owner_id AND dw.corpus_id = t.corpus_id
-       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
-       AND dw.token_ordinal < t.token_ordinal)
- WHERE l.owner_id = sqlc.arg('owner')::uuid
-   AND k.book_id = sqlc.arg('book')::uuid;
-
--- name: ListResolvedLookupOccurrencesForLanguage :many
+-- name: ListResolvedLookupOccurrences :many
 -- The occurrence each of the learner's Lookups in one study language resolved
--- to against its Book's current analysis, across every Book, with the
--- analyzer's facts and any learner decision on it, so the caller totals the
--- Lookups by effective vocabulary identity. A Lookup with no resolution, an
--- unresolved one or a stale one is not listed.
+-- to against its Book's current analysis, with the analyzer's facts and any
+-- learner decision on it, so the caller counts the Lookups by effective
+-- vocabulary identity. A non-empty books keeps only those Books; an empty one
+-- lists every Book. A Lookup with no resolution, an unresolved one or a stale
+-- one is not listed.
 SELECT k.book_id::text AS book_id,
        COALESCE(r.unit_id, '')::text AS unit_id,
        t.start_offset::bigint AS token_start,
@@ -272,7 +232,8 @@ SELECT k.book_id::text AS book_id,
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
  WHERE l.owner_id = sqlc.arg('owner')::uuid
-   AND t.language = sqlc.arg('language')::text;
+   AND t.language = sqlc.arg('language')::text
+   AND (COALESCE(cardinality(sqlc.arg('books')::uuid[]), 0) = 0 OR k.book_id = ANY(sqlc.arg('books')::uuid[]));
 
 -- name: CountBookLookupsToResolve :one
 -- How many of one Book's Lookups are pending (the lookups_to_resolve view), and
