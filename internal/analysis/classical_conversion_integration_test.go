@@ -680,7 +680,6 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	require.NoError(t, err, "the Current reading may update its analysis")
 	require.NotZero(t, handle.JobID, "a confirmed classical update queues preparation")
 
-	require.NoError(t, store.EndCurrentReading(ctx, seed.ownerID, classical.Language))
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, "stale-target")
 	require.ErrorIs(t, err, ErrAnalysisUpdateChanged)
 

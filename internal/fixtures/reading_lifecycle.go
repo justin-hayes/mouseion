@@ -47,19 +47,6 @@ func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (do
 	return domain.CurrentReading{}, nil
 }
 
-// EndCurrentReading clears the language's current reading. It names no
-// commitment; domain.ErrNotFound reports that none was current.
-func (s *Store) EndCurrentReading(_ context.Context, owner, language string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	key := fixtureGoalKey(owner, normalizeFixtureLanguage(language))
-	if _, ok := s.currentReadings[key]; !ok {
-		return domain.ErrNotFound
-	}
-	delete(s.currentReadings, key)
-	return nil
-}
-
 // FinishCurrentReading appends a Reading completion for the language's current
 // reading, returns its Book to the Inbox, and clears the role. It has no
 // vocabulary effect; domain.ErrNotFound reports that none was current.

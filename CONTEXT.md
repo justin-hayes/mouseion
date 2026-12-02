@@ -803,10 +803,12 @@ coverage as unavailable. It has no effect on Study; its words come first only if
 the learner boosts it (ADR 0153).
 _Avoid_: Primary Goal, reading status, current project.
 
-**End current reading**:
-Clears the Book's current-reading role without a completion. The Book stays To
-Read, keeping its history. It needs no confirmation. It is not a pause: nothing is paused, and inactivity
-never ends a reading.
+**End current reading** (retired):
+Retired by ADR 0153 §3: the reading state is a projection of Device facts, so a
+learner starts and stops a Book by reading it on a Device. The former action
+cleared the Current reading role without a completion and left the Book To Read.
+Its route is gone, and a request to it is an ordinary not-found; a Book leaves
+Reading only by Remove, and it is not a pause.
 _Avoid_: pause, stop, set aside.
 
 **Read next** (retired):

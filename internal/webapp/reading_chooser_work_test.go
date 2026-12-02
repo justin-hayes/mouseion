@@ -63,16 +63,6 @@ func chooserCoverage(known, total int64) domain.AnalysisCoverage {
 	return domain.AnalysisCoverage{MatureTokenCount: known, AnalyzableTokenCount: total}
 }
 
-// endFixtureReading ends the fixture's current reading in one language.
-func endFixtureReading(t *testing.T, store *fixtures.Store, language string) {
-	t.Helper()
-	current, err := store.GetCurrentReading(t.Context(), fixtures.OwnerID, language)
-	require.NoError(t, err)
-	if current.IsActive() {
-		require.NoError(t, store.EndCurrentReading(t.Context(), fixtures.OwnerID, language))
-	}
-}
-
 // fixtureLanguageClassicalBooks makes the synthetic classical Books candidates
 // in the fixture's active Italian language. The reviewed Work facts still come
 // from the shared catalog definitions.
@@ -121,7 +111,6 @@ func chooserWorkBody(t *testing.T, books []domain.MyBook, insights chooserWorkIn
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		services.Classical = workCatalog(t)
 	})
-	endFixtureReading(t, store, "it")
 	require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "it"))
 	handler, ok := h.(*Handler)
 	require.True(t, ok)

@@ -224,13 +224,6 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 	token := url.Values{"csrf_token": {s.cookies[0].Value}}
 	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, book.ID)
 	require.NoError(t, err)
-	ended := perform(t, s.h, http.MethodPost, "/reading/end", token, s.cookies)
-	require.Equal(t, http.StatusSeeOther, ended.Code, ended.Body.String())
-	assert.Empty(t, current())
-	assert.Equal(t, before, s.progress(), "ending a reading changes no word")
-
-	_, err = s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, book.ID)
-	require.NoError(t, err)
 	finished := perform(t, s.h, http.MethodPost, "/reading/finish", token, s.cookies)
 	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
 	assert.Empty(t, current())
