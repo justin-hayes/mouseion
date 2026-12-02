@@ -503,7 +503,7 @@ func (f *fixture) readingDay(owner, id, day string) {
 
 // makeCurrent records the Device facts that make the Book Started and its
 // language's Current reading: a Reading Book status and a qualifying day.
-func (f *fixture) makeCurrent(owner, id, _ string) {
+func (f *fixture) makeCurrent(owner, id string) {
 	f.t.Helper()
 	f.report(owner, id, string(domain.BookStatusReading), "2026-05-01")
 	f.readingDay(owner, id, "2026-05-01")
@@ -555,10 +555,13 @@ func TestReadBooksListAndServeTheirPushedCover(t *testing.T) {
 }
 
 func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
-	for name, change := range map[string]func(f *fixture, id string){
-		"finishing":                  func(f *fixture, id string) { f.finished(f.owner, id, "de") },
-		"reading again":              func(f *fixture, id string) { f.finished(f.owner, id, "de"); f.finished(f.owner, id, "de") },
-		"making it the Current read": func(f *fixture, id string) { f.makeCurrent(f.owner, id, "de") },
+	for name, test := range map[string]struct {
+		change func(f *fixture, id string)
+		label  string
+	}{
+		"finishing":                  {func(f *fixture, id string) { f.finished(f.owner, id, "de") }, "Read"},
+		"reading again":              {func(f *fixture, id string) { f.finished(f.owner, id, "de"); f.finished(f.owner, id, "de") }, "Read"},
+		"making it the Current read": {func(f *fixture, id string) { f.makeCurrent(f.owner, id) }, "Currently reading"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -566,9 +569,15 @@ func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
 			f.seed(f.owner, bookSpec{title: "Newer", language: "de", file: "current"})
 			require.Equal(t, []string{"Newer", "Older"}, f.feed("/opds").titles())
 
-			change(f, older)
+			test.change(f, older)
 
-			require.Equal(t, []string{"Newer", "Older"}, f.feed("/opds").titles())
+			feed := f.feed("/opds")
+			require.Equal(t, []string{"Newer", "Older"}, feed.titles())
+			for _, entry := range feed.Entries {
+				if entry.Title == "Older" {
+					require.Equal(t, test.label, entry.Content)
+				}
+			}
 		})
 	}
 }
