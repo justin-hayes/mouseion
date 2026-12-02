@@ -297,8 +297,8 @@ _Avoid_: Book disposition, Book workflow bucket.
 A one-time assertion that the learner read a Book outside its current-reading
 workflow. It records assertion time, not a historical reading date, and implies
 no acquisition, analysis or vocabulary effect by itself. Recording it from the
-Catalog adds the Book as Read; a push as read also prepares the Book, because
-every push does.
+Catalog adds the Book as Read; a pushed Book is recorded from Reading, since a
+push never places a Book as Read.
 _Avoid_: reading completion, known vocabulary.
 
 **Vocabulary transition** (retired):

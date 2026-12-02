@@ -102,7 +102,6 @@ type metadata struct {
 	Title         string   `json:"title"`
 	Authors       []string `json:"authors"`
 	Languages     []string `json:"languages"`
-	AsRead        bool     `json:"as_read"`
 	PluginVersion string   `json:"plugin_version"`
 }
 
@@ -207,7 +206,6 @@ func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdenti
 		Title:            strings.TrimSpace(meta.Title),
 		Author:           strings.Join(meta.Authors, authorSeparator),
 		Language:         language,
-		AsRead:           meta.AsRead,
 		Cover:            cover,
 		File:             domain.LibraryFile{SHA256: file.sha256, DocumentDigest: file.documentDigest, Size: file.size},
 	})

@@ -45,7 +45,8 @@ EPUB, and it leaves a pass-through OPDS proxy as a later option.
    **pushes** the selected books. A push is the learner's Add. It creates the
    Book, or restores the one the learner had, as To Read and starts EPUB
    preparation. **Send as read** creates or restores it as Read with a
-   Previously read record, and prepares it too. A Book already in Reading keeps
+   Previously read record, and prepares it too (removed by the amendment of
+   2026-12-02). A Book already in Reading keeps
    its place, and only its metadata and file change.
 3. A pushed book is identified by the learner plus Calibre's book UUID,
    whichever Calibre library sends it. A Book added from a Catalog entry whose
@@ -169,6 +170,25 @@ Book dispositions are unchanged: To Read still decides which Books rank new
 words in Study, which Book can become the Current reading, and which Books
 show a coverage band. Removing a Book from Reading still leaves its copy on the
 Device.
+
+## Amendment (2026-12-02): a push never places a Book as Read
+
+Tracked by [#3139](https://github.com/justin-hayes/mouseion/issues/3139).
+Decision 2 gave the plugin **Send as read**, which created or restored a Book
+as Read with a Previously read record. It duplicated **Mark as previously
+read**, which Reading already offers for any Book, so it is removed:
+
+1. The plugin has one action, **Send to Mouseion**, as a plain toolbar button.
+   A push creates or restores a Book as To Read and prepares it; a Book already
+   in Reading keeps its place, as before.
+2. To record a pushed Book as read, the learner uses **Mark as previously
+   read** in Reading.
+3. The push metadata no longer has `as_read`. The server ignores the field when
+   an older plugin sends it, so such a push places the Book as To Read; it adds
+   no refusal reason. The plugin version becomes 0.2.0, so Test connection
+   tells the learner to update.
+4. Books already sent as read keep their Read placement and Previously read
+   records; nothing is migrated.
 
 ## Alternatives considered
 

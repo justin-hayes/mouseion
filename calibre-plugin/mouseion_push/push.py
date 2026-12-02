@@ -57,13 +57,12 @@ class Outcome:
     detail: str = ""
 
 
-def build_metadata(book: BookToSend, as_read: bool) -> dict:
+def build_metadata(book: BookToSend) -> dict:
     return {
         "uuid": book.uuid,
         "title": book.title,
         "authors": list(book.authors),
         "languages": list(book.languages),
-        "as_read": as_read,
         "plugin_version": ".".join(map(str, PLUGIN_VERSION)),
     }
 
@@ -107,9 +106,9 @@ def _post(request, urlopen):
         return error.code, body
 
 
-def send_book(settings, book, as_read, urlopen=urllib.request.urlopen, sleep=_sleep) -> Outcome:
+def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> Outcome:
     """Send one book, retrying network errors and gateway errors with a growing backoff."""
-    body, content_type = encode_multipart(build_metadata(book, as_read), book.epub_path, book.cover)
+    body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover)
     request = urllib.request.Request(  # noqa: S310 - the learner's own Mouseion address
         settings.address.rstrip("/") + BOOKS_PATH,
         data=body,
@@ -137,7 +136,7 @@ def send_book(settings, book, as_read, urlopen=urllib.request.urlopen, sleep=_sl
     return Outcome(book.title, ERROR, failure)
 
 
-def run_push(settings, books, as_read, notifications=None, abort=None, urlopen=urllib.request.urlopen, sleep=_sleep):
+def run_push(settings, books, notifications=None, abort=None, urlopen=urllib.request.urlopen, sleep=_sleep):
     """The background job: send each book in turn, reporting progress, stopping on abort or bad credentials."""
     outcomes = []
     stopped = False
@@ -149,7 +148,7 @@ def run_push(settings, books, as_read, notifications=None, abort=None, urlopen=u
         if book.epub_path is None:
             outcomes.append(Outcome(book.title, NO_EPUB))
         else:
-            outcome = send_book(settings, book, as_read, urlopen=urlopen, sleep=sleep)
+            outcome = send_book(settings, book, urlopen=urlopen, sleep=sleep)
             outcomes.append(outcome)
             stopped = outcome.kind == UNAUTHORIZED
         if notifications is not None:

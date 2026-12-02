@@ -18,8 +18,9 @@ import (
 )
 
 // pushedBookWithFailedFile pushes a Book from Calibre, as the push handler
-// records it, and records the failed preparation of its pending Library file.
-func (f acquisitionHandlerFixture) pushedBookWithFailedFile(t *testing.T, asRead bool) string {
+// records it, marks it previously read when asked, and records the failed
+// preparation of its pending Library file.
+func (f acquisitionHandlerFixture) pushedBookWithFailedFile(t *testing.T, previouslyRead bool) string {
 	t.Helper()
 	ctx := context.Background()
 	library, err := f.store.CreateCalibreLibrary(ctx, f.owner.ID, "Shelf", "shelf-k3f9", "keyhash")
@@ -28,10 +29,13 @@ func (f acquisitionHandlerFixture) pushedBookWithFailedFile(t *testing.T, asRead
 	digest := domain.EPUBContentDigest(content)
 	pushed, err := f.store.PushCalibreBook(ctx, domain.CalibrePushBook{
 		OwnerID: f.owner.ID, CalibreLibraryID: library.ID, CalibreUUID: "11111111-2222-3333-4444-555555555555",
-		Title: "Pushed Book", Author: "Author", Language: "de", AsRead: asRead,
+		Title: "Pushed Book", Author: "Author", Language: "de",
 		File: domain.LibraryFile{SHA256: strings.TrimPrefix(digest, "sha256:"), DocumentDigest: download.PartialMD5Of(content), Size: int64(len(content))},
 	})
 	require.NoError(t, err)
+	if previouslyRead {
+		require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.owner.ID, pushed.BookID))
+	}
 	require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
 		OwnerID: f.owner.ID, BookID: pushed.BookID,
 		Stage: domain.BookPreparationStageImport, Code: domain.BookPreparationCodeEPUBImportFailed,
@@ -42,20 +46,20 @@ func (f acquisitionHandlerFixture) pushedBookWithFailedFile(t *testing.T, asRead
 func TestAPushedBooksPreparationFailureIsShownWithRetryInReadingAndBookDetail(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		asRead  bool
-		current bool
-		reading string
+		name           string
+		previouslyRead bool
+		current        bool
+		reading        string
 	}{
 		{name: "To Read", reading: "/reading?disposition=to_read"},
 		{name: "Current reading", current: true, reading: "/reading?disposition=to_read"},
-		{name: "Read", asRead: true, reading: "/reading?history=read"},
+		{name: "Read", previouslyRead: true, reading: "/reading?history=read"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fixture := newAcquisitionHandlerFixture(t)
 			ctx := context.Background()
-			bookID := fixture.pushedBookWithFailedFile(t, tt.asRead)
+			bookID := fixture.pushedBookWithFailedFile(t, tt.previouslyRead)
 			if tt.current {
 				_, err := fixture.pool.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, fixture.owner.ID, bookID)
 				require.NoError(t, err)

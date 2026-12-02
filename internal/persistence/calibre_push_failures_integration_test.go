@@ -38,10 +38,10 @@ func newPushFailureFixture(t *testing.T, ctx context.Context) pushFailureFixture
 
 // push sends the one Calibre book; sha is a two-character pattern repeated to
 // a SHA-256.
-func (f pushFailureFixture) push(ctx context.Context, title, sha string, asRead bool) (domain.CalibrePushResult, error) {
+func (f pushFailureFixture) push(ctx context.Context, title, sha string) (domain.CalibrePushResult, error) {
 	return f.store.PushCalibreBook(ctx, domain.CalibrePushBook{
 		OwnerID: f.owner, CalibreLibraryID: f.library, CalibreUUID: "11111111-2222-3333-4444-555555555555",
-		Title: title, Author: "Goethe", Language: "de", AsRead: asRead,
+		Title: title, Author: "Goethe", Language: "de",
 		File: domain.LibraryFile{SHA256: strings.Repeat(sha, 32), DocumentDigest: strings.Repeat("d", 32), Size: 10},
 	})
 }
@@ -66,17 +66,15 @@ func TestPushingANewCalibreBookReportsEachWriteFailure(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		table, operation string
-		asRead           bool
 	}{
-		{"supported_languages", "INSERT", false},
-		{"books", "INSERT", false},
-		{"book_membership", "INSERT", false},
-		{"book_dispositions", "INSERT", false},
-		{"reading_history", "INSERT", true},
-		{"book_aliases", "INSERT", false},
-		{"library_files", "INSERT", false},
-		{"book_push_provenance", "INSERT", false},
-		{"calibre_libraries", "UPDATE", false},
+		{"supported_languages", "INSERT"},
+		{"books", "INSERT"},
+		{"book_membership", "INSERT"},
+		{"book_dispositions", "INSERT"},
+		{"book_aliases", "INSERT"},
+		{"library_files", "INSERT"},
+		{"book_push_provenance", "INSERT"},
+		{"calibre_libraries", "UPDATE"},
 	} {
 		t.Run(tc.table, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -84,7 +82,7 @@ func TestPushingANewCalibreBookReportsEachWriteFailure(t *testing.T) {
 			f := newPushFailureFixture(t, ctx)
 			f.failOn(t, ctx, tc.table, tc.operation)
 
-			_, err := f.push(ctx, "Faust", "aa", tc.asRead)
+			_, err := f.push(ctx, "Faust", "aa")
 			require.ErrorContains(t, err, "simulated failure on "+tc.table)
 		})
 	}
@@ -97,7 +95,7 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 		// failTable fails failOperation on it; hideTable makes it unreadable.
 		failTable, failOperation, hideTable string
 		title, sha                          string
-		remove, asRead                      bool
+		remove                              bool
 	}{
 		{name: "dropping the pending file", title: "Faust", sha: "bb",
 			failTable: "library_files", failOperation: "DELETE"},
@@ -121,8 +119,6 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 			failTable: "book_dispositions", failOperation: "INSERT"},
 		{name: "restoring the membership", title: "Faust", sha: "aa", remove: true,
 			failTable: "book_membership", failOperation: "INSERT"},
-		{name: "restoring as read", title: "Faust", sha: "aa", remove: true, asRead: true,
-			failTable: "reading_history", failOperation: "INSERT"},
 		{name: "reading the alias", title: "Faust", sha: "aa",
 			hideTable: "book_aliases"},
 	} {
@@ -130,7 +126,7 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			f := newPushFailureFixture(t, ctx)
-			first, err := f.push(ctx, "Faust", "aa", false)
+			first, err := f.push(ctx, "Faust", "aa")
 			require.NoError(t, err)
 			if tc.remove {
 				_, err := f.store.Pool().Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now() WHERE book_id = $1`, first.BookID)
@@ -142,7 +138,7 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 				f.failOn(t, ctx, tc.failTable, tc.failOperation)
 			}
 
-			_, err = f.push(ctx, tc.title, tc.sha, tc.asRead)
+			_, err = f.push(ctx, tc.title, tc.sha)
 			require.Error(t, err)
 		})
 	}
@@ -153,7 +149,7 @@ func TestCalibrePushStoreReportsUnavailableDatabases(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	f := newPushFailureFixture(t, ctx)
-	pushed, err := f.push(ctx, "Faust", "aa", false)
+	pushed, err := f.push(ctx, "Faust", "aa")
 	require.NoError(t, err)
 	pending, err := f.store.GetPendingLibraryFile(ctx, f.owner, pushed.BookID)
 	require.NoError(t, err)
@@ -163,7 +159,7 @@ func TestCalibrePushStoreReportsUnavailableDatabases(t *testing.T) {
 
 	cancelled, stop := context.WithCancel(ctx)
 	stop()
-	_, err = f.push(cancelled, "Faust", "aa", false)
+	_, err = f.push(cancelled, "Faust", "aa")
 	require.Error(t, err)
 	_, err = f.store.CompleteLibraryFile(cancelled, f.owner, pushed.BookID, pending, unknownRevision)
 	require.Error(t, err)
@@ -171,7 +167,7 @@ func TestCalibrePushStoreReportsUnavailableDatabases(t *testing.T) {
 	for _, operation := range []string{"DELETE", "UPDATE"} {
 		t.Run("completing the file fails on "+operation, func(t *testing.T) {
 			g := newPushFailureFixture(t, ctx)
-			pushed, err := g.push(ctx, "Faust", "aa", false)
+			pushed, err := g.push(ctx, "Faust", "aa")
 			require.NoError(t, err)
 			pending, err := g.store.GetPendingLibraryFile(ctx, g.owner, pushed.BookID)
 			require.NoError(t, err)
@@ -184,7 +180,7 @@ func TestCalibrePushStoreReportsUnavailableDatabases(t *testing.T) {
 
 	t.Run("completing a replaced file fails on INSERT", func(t *testing.T) {
 		g := newPushFailureFixture(t, ctx)
-		pushed, err := g.push(ctx, "Faust", "aa", false)
+		pushed, err := g.push(ctx, "Faust", "aa")
 		require.NoError(t, err)
 		pending, err := g.store.GetPendingLibraryFile(ctx, g.owner, pushed.BookID)
 		require.NoError(t, err)

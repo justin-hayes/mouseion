@@ -36,7 +36,7 @@ has nothing else to show. My Books is the sole browse surface for Books.
 
 ```text
 Calibre library credential on /devices
-    -> Push books from Calibre (To Read, or Read when sent as read)
+    -> Push books from Calibre (To Read)
     -> Browse My Books locally
     -> Import the pushed Library file and ensure whole-book analysis
     -> Inspect Book evidence

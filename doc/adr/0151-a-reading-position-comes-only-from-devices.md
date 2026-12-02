@@ -45,10 +45,11 @@ otherwise.
    latest report wins". Fewer sources are simpler: every reader of Position
    reports handles only progress sync and statistics.
 4. **Previously read, Mark reading finished and Read again stay.** "I've read
-   this", "Mark as previously read" and Calibre "Send as read" record what the
-   learner read and when, not where they are in a Book, and so do **Mark
-   reading finished** and **Read again**. They are reading history, not
-   position.
+   this" and "Mark as previously read" record what the learner read and
+   when, not where they are in a Book, and so do **Mark reading finished**
+   and **Read again**. They are reading history, not position. (Calibre's
+   "Send as read" was listed here until ADR 0144's amendment of 2026-12-02
+   removed it.)
 5. **ADR 0143 decision 9 stands.** What a Device reports is still a signal
    only: a Position report never changes the Book, its Study material or its
    reading history by itself.

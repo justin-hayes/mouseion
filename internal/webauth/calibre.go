@@ -14,7 +14,7 @@ import (
 const CalibrePrefix = "/calibre/v1"
 
 // CalibrePluginVersion is the plugin version this server expects.
-const CalibrePluginVersion = "0.1.1"
+const CalibrePluginVersion = "0.2.0"
 
 type calibreKey struct{}
 

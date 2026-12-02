@@ -1,6 +1,6 @@
 # Calibre push
 
-Status: **Implemented (the plugin's Send to Mouseion and Send as read)** · Date: 2026-11-29
+Status: **Implemented (the plugin's Send to Mouseion; Send as read removed, #3139)** · Date: 2026-12-02
 
 ## Motivation
 
@@ -10,8 +10,8 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
 
 ## Behaviour
 
-- The plugin adds **Send to Mouseion** and **Send as read** to Calibre's
-  toolbar menu, acting on the selected books. Settings (address, username,
+- The plugin adds a **Send to Mouseion** button to Calibre's toolbar, acting
+  on the selected books. It has no menu. Settings (address, username,
   password) come from the plugin's configuration. The plugin sends the username
   and the password itself in `x-auth-user` and `x-auth-key`. Mouseion stores
   only the SHA-256 of the password and compares the SHA-256 of the received key
@@ -62,11 +62,14 @@ never matched.
 
 ## Placement
 
-- A book Mouseion has not seen becomes a **To Read** Book; **Send as read**
-  makes it **Read** with a Previously read record, and prepares it too.
-- A removed Book is restored: as To Read, or as Read when sent as read (a
-  Previously read record is added only when it has no history). Its analysis,
-  corrections and reading history are untouched.
+- A book Mouseion has not seen becomes a **To Read** Book. A push never places
+  a Book as Read: to record a pushed Book as read, the learner uses **Mark as
+  previously read** in Reading (ADR 0144, amendment of 2026-12-02).
+- A removed Book is restored as To Read. Its analysis, corrections and reading
+  history are untouched.
+- A push from a plugin older than 0.2.0 may carry `as_read`; the server ignores
+  it, so such a push places the Book as above. Test connection tells the
+  learner a newer plugin is available.
 - A Book in Reading **keeps its place**, whatever its disposition, including
   being the Current reading: only its metadata and file change.
 - **A language change on the Current reading is refused.** A push whose

@@ -48,10 +48,7 @@ type CalibrePushBook struct {
 	Author string
 	// Language is the canonical Book language.
 	Language string
-	// AsRead sends the book as one the learner has already read: a Book made or
-	// restored by the push is Read, with a Previously read record.
-	AsRead bool
-	File   LibraryFile
+	File     LibraryFile
 	// Cover is the normalized cover the push carried, or nil. It is stored in
 	// the push's transaction.
 	Cover *PushedCover
