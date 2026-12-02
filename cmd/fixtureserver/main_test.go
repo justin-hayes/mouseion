@@ -12,6 +12,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSeedReadingPositionBook(t *testing.T) {
+	store := fixtures.NewStore()
+	seedReadingPositionBook(store)
+
+	detail, err := store.GetBookDetail(t.Context(), fixtures.OwnerID, "fixture-route-tie-a")
+	require.NoError(t, err)
+	t.Run("the Book has a progress-sync position from Palma", func(t *testing.T) {
+		require.NotNil(t, detail.ReadingPosition)
+		require.InDelta(t, 0.35, detail.ReadingPosition.Fraction, 1e-9)
+		require.Equal(t, domain.PositionSourceProgressSync, detail.ReadingPosition.Source)
+		require.Equal(t, "Palma", detail.ReadingPosition.DeviceName)
+	})
+	t.Run("the Book has the Document link the position came through", func(t *testing.T) {
+		require.Len(t, detail.DocumentLinks, 1)
+		require.Equal(t, readingPositionDocument, detail.DocumentLinks[0].Digest)
+	})
+}
+
 func TestFixtureSecretPrefersTheEnvironmentAndOtherwisePassesValidation(t *testing.T) {
 	t.Setenv("MOUSEION_SECRET", "")
 	require.NoError(t, deploysecret.ValidateSecret(fixtureSecret()))

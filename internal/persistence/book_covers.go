@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -72,11 +71,4 @@ func savePushedCover(ctx context.Context, q *sqlcgen.Queries, owner, bookID stri
 		Owner: owner, Book: bookID, MediaType: cover.MediaType, Width: cover.Width,
 		Height: cover.Height, ContentHash: cover.ContentHash, Bytes: cover.Bytes,
 	})
-}
-
-func int4Arg(value int) pgtype.Int4 {
-	if value < 0 || value > 1<<31-1 {
-		panic("book cover dimension exceeds PostgreSQL integer range")
-	}
-	return pgtype.Int4{Int32: int32(value), Valid: true}
 }

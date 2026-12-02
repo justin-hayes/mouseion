@@ -1177,8 +1177,6 @@ type ReadingPositionReport struct {
 	BookID         string
 	Source         string
 	Fraction       float64
-	Page           pgtype.Int4
-	PageCount      pgtype.Int4
 	RecordedAt     time.Time
 	DeviceID       pgtype.UUID
 	DocumentDigest pgtype.Text

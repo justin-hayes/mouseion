@@ -1,0 +1,43 @@
+-- Delete stored manual Position reports (spec #3085, ticket #3088; ADR 0151).
+--
+-- Data-only: no schema changes. The Reading position now comes only from
+-- Devices, so a stored report with source 'manual' would still compete with a
+-- Device report under "the latest report wins" and would be read by Book detail
+-- and the Current reading hero. The manual source and the page place leave the
+-- domain in the same deploy, so the rows are removed rather than displayed.
+-- The page and page_count columns and the source CHECK constraint stay until
+-- #3089, which narrows them; this migration changes no DDL.
+--
+-- Ownership: the release operator, through the normal migration Up. The
+-- statement matches only rows whose source is 'manual'.
+--
+-- Rollout: this runs at server startup, before the new binary serves traffic.
+-- No old binary may be running while it does: the previous binary still records
+-- manual reports, and one written between this migration and 000119 would fail
+-- 000119's new CHECK. Stop the old server, then start the new one.
+--
+-- Idempotency and retry safety: one DELETE over one table. A rerun finds no
+-- manual row and deletes nothing, so it changes nothing. The file runs in one
+-- implicit transaction and matches only rows that still need removing, so a
+-- retry after a failure is safe. It takes row locks on the rows it deletes and
+-- on any anchor a foreign-key cascade would remove; anchors belong only to
+-- progress-sync reports, so no anchor cascades. Expected impact: it deletes the
+-- learner's typed positions, at most a handful per Book, and leaves every other
+-- report, anchor and Book unchanged.
+--
+-- Failure detection and recovery: golang-migrate marks the version dirty when
+-- the file fails and refuses to start until it is cleared. The operator reads
+-- the error in the server log, forces the version back to the one before 000118
+-- (the highest migration below it: 000117, so migrate force 117), and restarts
+-- so this migration runs again; the rerun is safe because it only matches rows
+-- that still need removing.
+--
+-- Recovery: nothing restores the deleted reports except a database backup; the
+-- down migration is a no-op and restores no data (ADR 0038). A Book whose
+-- latest report was manual falls back to its latest remaining Device report, or
+-- shows "No position yet".
+--
+-- Anchors are unaffected: only progress_sync reports have one, so no anchor
+-- references a manual report. The anchor cascades from its report
+-- (000103_position_anchors.up.sql).
+DELETE FROM public.reading_position_reports WHERE source = 'manual';

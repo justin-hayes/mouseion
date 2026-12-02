@@ -295,52 +295,46 @@ func TestCurrentReadingBoostIsOfferedOnlyWhereTheServerWouldAcceptIt(t *testing.
 	assert.NotContains(t, renderHero(t, heroTestBook()), "data-boost-book", "a view that cannot boost offers no button")
 }
 
-func TestCurrentReadingHeroShowsNoPositionYetAndTheEntryForm(t *testing.T) {
+func TestCurrentReadingHeroShowsNoPositionYetAndNoEntryForm(t *testing.T) {
 	t.Parallel()
 	item := heroTestBook()
-	item.PositionInput = readingPositionInput{PageCount: "340"}
 	html := renderHero(t, item)
 
 	t.Run("says there is no position", func(t *testing.T) {
 		assert.Contains(t, html, `data-reading-position="none"`)
 		assert.Contains(t, html, "No position yet")
 	})
-	t.Run("posts to the position route and returns to Reading", func(t *testing.T) {
-		assert.Contains(t, html, `action="/library/books/`+readingBookID(item)+`/position"`)
-		assert.NotContains(t, html, `name="return_to"`, "recording returns to Reading")
-	})
-	t.Run("labels the three inputs", func(t *testing.T) {
-		assert.Contains(t, html, `<label for="current-reading-position-page">Page</label>`)
-		assert.Contains(t, html, `<label for="current-reading-position-page-count">Page count</label>`)
-		assert.Contains(t, html, `<label for="current-reading-position-percent">Percentage read</label>`)
-	})
-	t.Run("uses the right keyboards", func(t *testing.T) {
-		assert.Contains(t, html, `id="current-reading-position-page" name="page" type="text" inputmode="numeric"`)
-		assert.Contains(t, html, `id="current-reading-position-percent" name="percent" type="text" inputmode="decimal"`)
-	})
-	t.Run("offers the remembered page count", func(t *testing.T) {
-		assert.Contains(t, html, `id="current-reading-position-page-count" name="page_count" type="text" inputmode="numeric" autocomplete="off" value="340"`)
+	t.Run("offers no form", func(t *testing.T) {
+		assert.NotContains(t, html, `action="/library/books/`+readingBookID(item)+`/position"`)
+		assert.NotContains(t, html, "Page count")
+		assert.NotContains(t, html, "Percentage read")
+		assert.NotContains(t, html, "Record Reading position")
 	})
 	t.Run("sits below the hero actions", func(t *testing.T) {
-		requireInOrder(t, html, `current-hero__actions`, `Reading position`, `current-reading-position-page"`)
+		requireInOrder(t, html, `current-hero__actions`, `Reading position`, `data-reading-position="none"`)
 	})
 }
 
 func TestCurrentReadingHeroShowsTheFullPosition(t *testing.T) {
 	t.Parallel()
+	recordedAt := time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC)
 	item := heroTestBook()
+	item.Now = recordedAt.Add(2 * time.Hour)
 	item.Position = &domain.ReadingPosition{
-		Fraction: 0.352941, Source: domain.PositionSourceManual,
-		Place:      &domain.PagePlace{Page: 120, Count: 340},
-		RecordedAt: time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC),
+		Fraction: 0.352941, Source: domain.PositionSourceProgressSync, DeviceName: "Palma",
+		RecordedAt: recordedAt,
 	}
 	html := renderHero(t, item)
 
-	assert.Contains(t, html, "<strong>35%</strong>")
-	assert.Contains(t, html, "page 120 of 340")
-	assert.Contains(t, html, `<time datetime="2026-11-28">November 28, 2026</time>`)
-	assert.Contains(t, html, "entered by you")
-	assert.NotContains(t, html, "No position yet")
+	t.Run("shows the fraction, time and Device", func(t *testing.T) {
+		require.Contains(t, html, "<strong>35%</strong>")
+		require.Contains(t, html, `<time datetime="2026-11-28T09:00:00Z"`)
+		require.Regexp(t, `from Palma, <time [^>]*>2 hours ago</time>`, html)
+	})
+	t.Run("shows no page place and no empty state", func(t *testing.T) {
+		require.NotContains(t, html, "page")
+		require.NotContains(t, html, "No position yet")
+	})
 }
 
 func TestCurrentReadingHeroShowsTheChapterOfADevicePositionOnlyWithAnAnchor(t *testing.T) {

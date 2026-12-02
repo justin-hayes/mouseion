@@ -161,11 +161,6 @@ type MyBook struct {
 	// ReadingPosition is the Book's latest Position report, nil when none was
 	// recorded.
 	ReadingPosition *ReadingPosition
-	// RememberedPageCount is the page count of the Book's latest manual
-	// Position report that had one, not necessarily its latest report. Zero
-	// when none was entered. Only the Book detail read carries it (the browse
-	// list does not), and Book detail uses it to prefill the form.
-	RememberedPageCount int
 	// DocumentLinks are the Document digests linked to the Book. Only the Book
 	// detail read carries them.
 	DocumentLinks []BookDocumentLink

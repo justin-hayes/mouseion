@@ -45,10 +45,9 @@ func TestVisitsGiveALinkedBookAStatisticsPositionOnBookDetail(t *testing.T) {
 	t.Run("Book detail shows the day's last visit as a statistics position", func(t *testing.T) {
 		assert.Contains(t, detail, `data-reading-position="50"`)
 		assert.Contains(t, detail, "from Palma statistics,")
-		assert.NotContains(t, detail, "entered by you")
 	})
-	t.Run("a statistics position cannot be undone", func(t *testing.T) {
-		assert.NotContains(t, detail, "Undo last entry")
+	t.Run("offers no Undo", func(t *testing.T) {
+		assert.NotContains(t, detail, "Undo last entry", "Undo is gone for every source")
 	})
 	t.Run("the report stores the Reading day and fraction", func(t *testing.T) {
 		var day string
@@ -77,7 +76,7 @@ func TestALaterBatchOfTheSameDayReplacesTheStatisticsPosition(t *testing.T) {
 	assert.Contains(t, s.aliceDetail(t, ""), `data-reading-position="80"`, "a late upload of an earlier visit does not displace the day's last")
 }
 
-func TestANewerPushOrManualEntryOutranksAStatisticsPosition(t *testing.T) {
+func TestANewerPushOutranksAStatisticsPosition(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
@@ -90,9 +89,6 @@ func TestANewerPushOrManualEntryOutranksAStatisticsPosition(t *testing.T) {
 	assert.Contains(t, detail, `data-reading-position="70"`)
 	assert.Contains(t, detail, "from Palma, ")
 	assert.NotContains(t, detail, "statistics,")
-
-	require.NoError(t, s.store.RecordManualPosition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.PositionEntry{Fraction: 0.9}, time.Now().Add(time.Minute)))
-	assert.Contains(t, s.aliceDetail(t, ""), "entered by you")
 }
 
 func TestStatisticsPositionsAreOwnerIsolated(t *testing.T) {
@@ -112,7 +108,7 @@ func TestStatisticsPositionsAreOwnerIsolated(t *testing.T) {
 	assert.Zero(t, s.statisticsReportCount(t, s.bob.ID))
 }
 
-func TestALateUploadDoesNotDisplaceANewerPushOrManualEntry(t *testing.T) {
+func TestALateUploadDoesNotDisplaceANewerPush(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
 	s.linkedByStatistics(t)
@@ -125,11 +121,11 @@ func TestALateUploadDoesNotDisplaceANewerPushOrManualEntry(t *testing.T) {
 	assert.Contains(t, detail, `data-reading-position="70"`)
 	assert.NotContains(t, detail, "statistics,")
 
-	require.NoError(t, s.store.RecordManualPosition(t.Context(), s.alice.ID, s.aliceBook.ID, domain.PositionEntry{Fraction: 0.9}, time.Now().Add(time.Minute)))
+	// A fuller batch of a later Reading day is still older than the push.
 	status, body = s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 60, statisticsStart+600, 60)))
 	require.Equal(t, http.StatusOK, status, body)
 	detail = s.aliceDetail(t, "")
-	assert.Contains(t, detail, "entered by you")
+	assert.Contains(t, detail, `data-reading-position="70"`)
 	assert.NotContains(t, detail, "statistics,")
 }
 

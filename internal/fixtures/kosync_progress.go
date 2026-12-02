@@ -147,7 +147,7 @@ func (s *Store) addPushReportLocked(owner, bookID string, key kosyncKey) {
 	}
 	fraction := math.Round(doc.progress.Percentage*1e6) / 1e6
 	s.positionReports = append(s.positionReports, fixturePositionReport{
-		owner: owner, bookID: bookID, entry: domain.PositionEntry{Fraction: fraction},
+		owner: owner, bookID: bookID, fraction: fraction,
 		recordedAt: doc.progress.PushedAt, source: domain.PositionSourceProgressSync, deviceRef: doc.deviceRef,
 		digest: key.document, progress: doc.progress.Progress,
 	})

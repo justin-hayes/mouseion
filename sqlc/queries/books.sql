@@ -141,24 +141,21 @@ JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::te
 WHERE e.book_owner_id = sqlc.arg('owner');
 
 -- name: GetMyBookDetail :one
--- The Reading position and the remembered page count load here, in the same
--- query, so a Book costs no extra read for them.
+-- The Reading position loads here, in the same query, so a Book costs no
+-- extra read for it.
 SELECT sqlc.embed(e)
      , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
      , COALESCE(pos.fraction, 0)::float8 AS position_fraction
      , COALESCE(pos.source, '')::text AS position_source
      , COALESCE(pos.recorded_at, 'epoch'::timestamptz)::timestamptz AS position_recorded_at
-     , pos.page AS position_page
-     , pos.page_count AS position_page_count
      , COALESCE(pos.device_name, '')::text AS position_device_name
      , COALESCE(pos.id, 0)::bigint AS position_report_id
      , COALESCE(pos.progress, '')::text AS position_progress
      , COALESCE(pos.document_digest, '')::text AS position_document_digest
-     , COALESCE(remembered.page_count, 0)::integer AS remembered_page_count
 FROM my_books_evidence e
 JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
-    SELECT r.id, r.fraction, r.source, r.recorded_at, r.page, r.page_count, dev.name AS device_name,
+    SELECT r.id, r.fraction, r.source, r.recorded_at, dev.name AS device_name,
            r.progress, r.document_digest
     FROM reading_position_reports r
     LEFT JOIN devices dev ON dev.owner_id = r.owner_id AND dev.id = r.device_id
@@ -166,14 +163,6 @@ LEFT JOIN LATERAL (
     ORDER BY r.recorded_at DESC, r.id DESC
     LIMIT 1
  ) pos ON true
-LEFT JOIN LATERAL (
-    SELECT r.page_count
-    FROM reading_position_reports r
-    WHERE r.owner_id = e.book_owner_id::uuid AND r.book_id = e.book_id::uuid
-      AND r.source = 'manual' AND r.page_count IS NOT NULL
-    ORDER BY r.recorded_at DESC, r.id DESC
-    LIMIT 1
- ) remembered ON true
 WHERE e.book_owner_id = sqlc.arg('owner') AND (e.book_id = sqlc.arg('id') OR EXISTS (
   SELECT 1 FROM source_materials requested_source
   WHERE requested_source.owner_id::text = e.book_owner_id

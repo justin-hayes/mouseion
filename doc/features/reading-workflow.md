@@ -90,43 +90,23 @@ Like the Reading time, they are a signal only: nothing here changes Study.
 
 ## Reading position
 
-A Book in Reading has a **Reading position**: the learner's latest known place
-in it, a fraction of the whole Book. Each entry is a **Position report**, and
-the Reading position is the latest report by recorded time, with insertion order
-breaking a tie. A Book with no report shows **No position yet**, which is not
-0%. Terms are defined in [`CONTEXT.md`](../../CONTEXT.md).
+A Book in Reading has a **Reading position**: the latest known place in it, a
+fraction of the whole Book. Each one is a **Position report**, and the Reading
+position is the latest report by recorded time, with insertion order breaking a
+tie. A Book with no report shows **No position yet**, which is not 0%. Terms are
+defined in [`CONTEXT.md`](../../CONTEXT.md).
 
-- **Entry.** On Book detail, any Book in Reading can take a position by page
-  and page count ("page 120 of 340") or by percentage, whatever its
-  disposition, analysis or Book language. The page count is at least 1 and the
-  page is from 0 to the page count; the fraction is `page / count`, cut off
-  (not rounded) at six decimals so it never rounds up a whole percent. The
-  percentage is from 0 to 100 with at most one decimal place. When both a page
-  and a percentage are given, the page wins. Entry is a CSRF-protected
-  `POST /library/books/{id}/position` that redirects back to Book detail with a
-  message. A refusal (nothing entered, a page without a page count, a page or
-  page count that is not a whole number, a page count below 1 or beyond nine
-  digits, a page below 0 or
-  past the page count, a percentage that is not a number or outside 0 to 100)
-  redirects with its reason and keeps the input in the form.
-- **Current reading.** The Current reading hero at the top of Reading shows the
-  full position (or **No position yet**) and the same compact form, with the
-  same fields and prefilled page count. It posts to the same route without a
-  return target, so a success message or a refusal reason, with the input kept,
-  comes back on Reading. Entering a position there changes neither the role
-  nor the disposition.
 - **Device position.** KOReader's progress sync (see
-  [`devices.md`](devices.md)) also reports a place. A push for a Document digest
+  [`devices.md`](devices.md)) reports a place. A push for a Document digest
   linked to the Book is recorded as a Position report with the source progress
-  sync, at the time of the push, carrying the Device that pushed it. It joins
-  the manual entries on the same rule: the latest report wins, so a later push
-  replaces an earlier manual entry and a later manual entry replaces a push.
+  sync, at the time of the push, carrying the Device that pushed it. The latest
+  report wins. A push supersedes the Book's latest report only when that report
+  is a progress sync from the same Device less than five minutes old; otherwise
+  it adds one. A later statistics report does not replace an earlier push: it
+  becomes the position, and the push is kept.
   Book detail shows a device position as the percentage, "from <Device>, <age>"
-  with the age in a `<time>` element, and no **Undo last entry**: the learner
-  cannot remove a device report, and **Undo** is offered only when the latest
-  report is manual. A device report's fraction is KOReader's percentage rounded to six decimals
-  (a manual entry is cut off instead), and it keeps KOReader's progress string.
-  A device report never supplies the remembered page count.
+  with the age in a `<time>` element. A device report's fraction is KOReader's
+  percentage rounded to six decimals, and it keeps KOReader's progress string.
   Nothing here changes disposition, the Current reading or Reading history.
 - **Statistics position.** The Page visits the KOReader plugin sends (see
   [`devices.md`](devices.md)) also place the learner. For each Reading day a
@@ -141,11 +121,10 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   time is the Reading position. Book detail and the Current reading hero show
   it as the percentage, "from <Device> statistics, <age>" with the age in a
   `<time>` element, and no chapter (the visit's page is a page of KOReader's
-  layout, not a place in the analysed text). **Undo last entry** is never
-  offered for it. A digest linked to no Book gets no report. Unlinking a
-  confirmed link deletes the Book's statistics reports of that digest with its
-  device reports, and the Reading position falls back to the latest remaining
-  report; linking the digest again creates them again.
+  layout, not a place in the analysed text). A digest linked to no Book gets
+  no report. Unlinking a confirmed link deletes the Book's statistics reports
+  of that digest with its device reports, and the Reading position falls back
+  to the latest remaining report; linking the digest again creates them again.
 - **Chapter.** When the latest report is a device report, Book detail and the
   Current reading hero add "in <chapter>" between the percentage and the source
   wording ("43% · in Zweites Kapitel · from Palma, 2 hours ago"). The chapter
@@ -160,8 +139,11 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   no unit, so a position in one shows no chapter. A front or back matter unit
   still anchors. A unit titled only by its manifest ID reads "section N of M",
   N being its place among the analysis's units in reading order and M their
-  number. A manual report, a report for another file than the analysed one, a
+  number. A report for another file than the analysed one, a
   Book with text but no analysis and a position outside the text add nothing.
+- **Current reading.** The Current reading hero at the top of Reading shows the
+  full position (or **No position yet**) with its chapter and source. It records
+  no position.
 - **Sentence.** Book detail quotes the sentence where the learner stopped
   reading on KOReader, under the chapter line, shortened with an ellipsis at a
   word boundary when it is long. A River job, queued by the push that adds a
@@ -194,8 +176,9 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   Study (it has no sentences), an extraction contract the locator cannot
   reproduce, a path whose spine item is no unit, or an anchor from an earlier
   analysis, keeps only the chapter
-  line. The anchor belongs to its report: thinning, unlinking and a statistics
-  replacement delete the report and the anchor with it. Anchoring twice changes
+  line. The anchor belongs to its report: thinning and unlinking delete the
+  report and the anchor with it; a statistics batch replaces only its Reading
+  day's statistics report, which never has one. Anchoring twice changes
   nothing, and an existing anchor is not rewritten: its precision improves
   only when its report is anchored again (a new analysis, or a new report). The
   quote changes no Study state, disposition, Current reading
@@ -205,9 +188,9 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   Previously read Book's latest report is a device report, Book detail says
   "Needs the Book's text: add it to To Read" under the position, which tells
   the learner how to get chapter positions. The hint shows for no other reason
-  a chapter is missing (another file, no analysis yet, a manual report, a
-  position outside the text), is only a note with no link, and changes no
-  disposition, Current reading, Reading history or Study.
+  a chapter is missing (another file, no analysis yet, a position outside the
+  text), is only a note with no link, and changes no disposition, Current
+  reading, Reading history or Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision
@@ -221,38 +204,25 @@ breaking a tie. A Book with no report shows **No position yet**, which is not
   under the position: the digest, the Device that last pushed it, whether it was
   linked automatically or by the learner, and the last push. Removing a Book
   from Reading keeps its links and reports, and a later push still reaches it.
-- **Remembered page count.** The form offers the page count of the Book's latest
-  manual report that has one, which is not necessarily the latest report, so
-  after a percentage entry the earlier count is still offered. The learner can
-  change it, and the changed count is what is remembered next. A Book not in
-  Reading, or another learner's, is not found. The time recorded is when the
-  learner entered it; there is no backdating.
 - **List entries.** Reading shows the position on each To Read and Read entry
   as a whole percentage ("35% read"), loaded in the same query as the Book.
   A Book with no position shows nothing, never 0%. Removing a Book from Reading
   keeps its reports, so the percentage returns when it is added back.
 - **Display.** The percentage is whole and rounded down, so 99.6% never reads as
-  100%. A report entered by page reads "35% · page 120 of 340 · entered
-  November 28, 2026 · entered by you"; a percentage entry shows no page. The
-  section shows the date entered (a `<time>` element, the same date
-  format as "Reading since") and "entered by you". A lower entry than before is
-  allowed and becomes the position.
-- **A signal only.** Recording a position never finishes, starts or ends a
+  100%. A position shows where it came from: the Device and how long ago, with
+  the age in a `<time>` element ("35% · from Palma, 2 hours ago"), and
+  "statistics" before the age for one the Page visits of a Reading day gave.
+- **A signal only.** A Position report never finishes, starts or ends a
   reading and never changes a disposition or the Current reading, and 100% does
   not finish a Book. Finish, End, Read next, Read again and Remove leave the
   reports unchanged; reports belong to the Book, so they return if it is added
   back.
-- **Undo last entry.** A learner who mistyped withdraws the latest report with
-  **Undo last entry** on Book detail, a CSRF-protected
-  `POST /library/books/{id}/position/withdraw` with no confirmation. It deletes
-  that report, so the previous one becomes the Reading position again, or **No
-  position yet** if there was none. Only the latest report, and only when it was
-  entered by hand, can be withdrawn; the button shows only then, and a refused
-  undo says why. No other report is ever removed.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
-  every report is kept except the latest manual one, which Undo last entry can
-  withdraw, and a statistics report, which only a later batch of its Reading
-  day replaces.
+  every report is kept. A statistics report is replaced only by a later batch
+  of its Reading day. A push supersedes the Book's latest report only when that
+  report is the same Device's progress sync less than five minutes old;
+  otherwise it is added and kept, even when a later statistics report becomes
+  the position.
 
 ## Lookups resolve to a word in the Book's text
 

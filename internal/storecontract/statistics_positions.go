@@ -19,7 +19,6 @@ func requireStatisticsPosition(t *testing.T, h Harness, bookID string, fraction 
 	assert.InDelta(t, fraction, detail.ReadingPosition.Fraction, 1e-9)
 	assert.Equal(t, domain.PositionSourceStatistics, detail.ReadingPosition.Source)
 	assert.Equal(t, kosyncDeviceName, detail.ReadingPosition.DeviceName)
-	assert.Nil(t, detail.ReadingPosition.Place)
 	assert.True(t, detail.ReadingPosition.RecordedAt.Equal(at), "recorded at %v, want %v", detail.ReadingPosition.RecordedAt, at)
 }
 
@@ -129,33 +128,18 @@ func statisticsPositionScenarios() []Scenario {
 			assert.Zero(t, h.Kosync().PositionReportCount(t, owner, bookID))
 		},
 	}, {
-		Name: "a newer manual entry is the position and a later statistics day beats an older manual entry",
+		Name: "a newer push is the position and a later statistics day beats an earlier push",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := linkedStatisticsBook(t, h, owner, device)
 			recordVisits(t, h, owner, device, visitAt(20, 30, day(t, 9, 0)))
 
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), day(t, 12, 0)))
-			requirePosition(t, h, bookID, 0.5)
+			pushDocument(t, h, owner, device, "p", 0.5, day(t, 12, 0))
+			requireDevicePosition(t, h, bookID, 0.5, day(t, 12, 0))
 
 			recordVisits(t, h, owner, device, visitAt(60, 30, berlinTime(t, time.November, 21, 9, 0)))
 			requireStatisticsPosition(t, h, bookID, 0.6, berlinTime(t, time.November, 21, 9, 0).Add(30*time.Second))
-		},
-	}, {
-		Name: "withdrawing a manual entry leaves the statistics report, and a statistics latest cannot be withdrawn",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := linkedStatisticsBook(t, h, owner, device)
-			recordVisits(t, h, owner, device, visitAt(20, 30, day(t, 9, 0)))
-			require.NoError(t, h.Positions().RecordManualPosition(owner, bookID, fractionEntry(0.5), day(t, 12, 0)))
-
-			require.NoError(t, h.Positions().WithdrawManualPosition(owner, bookID))
-
-			requireStatisticsPosition(t, h, bookID, 0.2, day(t, 9, 0).Add(30*time.Second))
-			require.ErrorIs(t, h.Positions().WithdrawManualPosition(owner, bookID), domain.ErrLatestPositionNotManual)
-			assert.Equal(t, 1, h.Kosync().PositionReportCount(t, owner, bookID))
 		},
 	}}
 }

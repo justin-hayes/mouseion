@@ -185,23 +185,6 @@ func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
 	})
 }
 
-func TestANewerManualEntryShowsNoChapter(t *testing.T) {
-	t.Parallel()
-	s := newChapterSetup(t)
-	s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[1]/body/p[1]")
-	require.Contains(t, s.alicePage(t), "Vorwort")
-
-	form := url.Values{"csrf_token": {s.aliceCSRF}, "return_to": {bookDetailURL(s.aliceBook.ID)}, "percent": {"10"}}
-	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, readingPositionURL(s.aliceBook.ID), form, s.aliceCookies).Code)
-	page := s.alicePage(t)
-	t.Run("the position is the learner's own", func(t *testing.T) {
-		require.Contains(t, page, "entered by you")
-	})
-	t.Run("it shows no chapter", func(t *testing.T) {
-		require.NotContains(t, page, "data-reading-chapter")
-	})
-}
-
 func TestReanalysisToANewSnapshotKeepsTheRightChapter(t *testing.T) {
 	t.Parallel()
 	s := newChapterSetup(t)
