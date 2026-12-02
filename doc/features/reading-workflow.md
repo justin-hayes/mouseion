@@ -90,6 +90,29 @@ the days, newest first, each with the time read that day (ten days a page,
 linked documents, so they follow the Document link as the Reading time does.
 Like the Reading time, they are a signal only: nothing here changes Study.
 
+## What you've read
+
+Book detail's **What you've read** section sits next to Reading time and shows
+the shape of the learner's reading: each selected unit of the Book's main text,
+in reading order, with its title, the share of its text read and when it was
+last read, plus the Book's total share over the selected units. A unit's share
+is the union of the placed pieces of its Read spans of at least 5 seconds in the
+Book's current analysis, as a whole percentage rounded down, so overlapping and
+repeated reading count once and never push a unit past 100%. A unit the learner
+skipped shows 0%, and the Book total is the covered share of all selected units'
+text, so a long skipped unit weighs more than a short one. The last read time is
+the latest such span that showed part of the unit, in the Reading position's age
+wording.
+
+The section is absent when the Book has no placed Read span of at least 5
+seconds in its current analysis, so a Book the learner has not read on their
+Device stays uncluttered; a span still waiting for placement, one placed against
+an earlier analysis, or one shorter than 5 seconds does not make it appear. What
+you've read is a signal only: nothing here changes Study, Boosts, coverage, the
+Current reading or Reading time, and it follows the Document link as the Read
+spans do. It is worked out on every read, never stored, so an analysis update or
+a new link shows at once. See [Devices](devices.md#read-spans).
+
 ## Reading position
 
 A Book in Reading has a **Reading position**: the latest known place in it, a

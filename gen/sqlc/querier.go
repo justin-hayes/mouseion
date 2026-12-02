@@ -630,6 +630,13 @@ type Querier interface {
 	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
+	// Reading share (#3104, spec #3101, ADR 0152): what Book detail says about how
+	// much of a Book's text the learner read, worked out from the placed pieces of
+	// its linked Read spans. Every query is scoped to the owner.
+	// The units of the Book's current analysis's snapshot with their title, whether
+	// Study selected them and their stored text, in reading order. The text's
+	// code-point length is the denominator of a unit's share.
+	ListBookReadingShareUnits(ctx context.Context, arg ListBookReadingShareUnitsParams) ([]ListBookReadingShareUnitsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The Book's progress_sync reports for the current content revision that have
 	// no anchor or an anchor from an earlier analysis, oldest first.

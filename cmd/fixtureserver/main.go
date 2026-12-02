@@ -54,6 +54,7 @@ func main() {
 	seedBookHighlights(store)
 	seedBookReadingTime(store)
 	seedBookReadSpans(store)
+	seedBookReadingShare(store)
 	seedBookEncounters(store)
 	seedDeviceCompletion(store)
 	seedReadSpanDevices(store, deviceStore)
@@ -68,7 +69,7 @@ func main() {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, Encounters: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -492,6 +493,19 @@ func seedBookReadSpans(store *fixtures.Store) {
 	}
 	spans = append(spans, fixtures.SeededReadSpan{Span: fixtureReadSpan(start, 12), Pending: true})
 	store.SeedBookReadSpans(fixtures.OwnerID, fixtures.LemmaFlagBookID, "22222222222222222222222222222222", "Fixture Boox", spans)
+}
+
+// seedBookReadingShare gives the Book that has the Reading time and Read spans
+// what it says the learner read: three selected units with their shares and last
+// read times, and a Book total. A unit the learner skipped shows 0%. The second
+// Book seeded with no reading shows no section.
+func seedBookReadingShare(store *fixtures.Store) {
+	now := time.Now().UTC().Truncate(time.Second)
+	store.SeedBookReadingShare(fixtures.OwnerID, fixtures.LemmaFlagBookID, 58, []fixtures.SeededReadingShareUnit{
+		{UnitID: "fixture-share-one", Title: "Kapitel Eins", Share: 100, LastRead: now.Add(-2 * time.Hour)},
+		{UnitID: "fixture-share-two", Title: "Kapitel Zwei", Share: 75, LastRead: now.Add(-26 * time.Hour)},
+		{UnitID: "fixture-share-three", Title: "Kapitel Drei", Share: 0},
+	})
 }
 
 // seedBookEncounters gives the fixture Book's word list the words the learner
