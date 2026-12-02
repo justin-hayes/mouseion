@@ -227,14 +227,29 @@ func (s *PostgresStore) SupersedeStudyMaterial(ctx context.Context, owner, mater
 // material, ending any replacement it has: the word is reviewed in the record
 // it was introduced in again. Its progress and learned meaning were never
 // touched, so nothing else changes. A material that is current already is
-// left as it is; a missing or foreign one is ErrNotFound.
+// left as it is; a missing or foreign word is ErrNotFound.
+//
+// The word is locked first, as an Undo of a report locks it, and restored only
+// while its progress still names word.MaterialID: a word an Undo or a
+// completed re-introduction moved on since it was read is left as it is.
 func (s *PostgresStore) RestoreStudyMaterial(ctx context.Context, owner string, word domain.StudyProgress) error {
-	if !validUUID(word.MaterialID) {
+	if !validUUID(word.ID) || !validUUID(word.MaterialID) {
 		return ErrNotFound
 	}
 	return retryCurrentStudyMaterialConflict(func() error {
 		return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-			return makeStudyMaterialCurrent(ctx, sqlcgen.New(tx), owner, word.StudyItem, word.MaterialID)
+			q := sqlcgen.New(tx)
+			locked, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: word.ID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("lock study progress: %w", err)
+			}
+			if locked.MaterialID != word.MaterialID {
+				return nil
+			}
+			return makeStudyMaterialCurrent(ctx, q, owner, word.StudyItem, word.MaterialID)
 		})
 	})
 }
