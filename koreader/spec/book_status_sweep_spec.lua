@@ -5,8 +5,12 @@ describe("finding Book statuses set from the file browser", function()
     local stubs, plugin, clock
     local SIDECARS = "contract/book_statuses/sidecars/"
     local FAUST, WOYZECK = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+    local EGMONT = "00112233445566778899aabbccddeeff"
+    --- Noon, so the local calendar date is the same in every time zone.
+    local OPENED = os.time({ year = 2026, month = 9, day = 16, hour = 12 })
 
-    --- KOReader remembers these books; sidecars maps a book to its settings file.
+    --- KOReader remembers these books, each last opened at OPENED unless its
+    --- extra entry says otherwise; sidecars maps a book to its settings file.
     local function remember(files, sidecars)
         package.loaded["readhistory"] = { hist = files }
         package.loaded["docsettings"] = { findSidecarFile = function(_, path)
@@ -17,15 +21,21 @@ describe("finding Book statuses set from the file browser", function()
 
     local function history(extra)
         local files = {
-            { file = "/books/faust.epub" }, { file = "/books/woyzeck.epub" }, { file = "/books/notes.pdf" },
+            { file = "/books/faust.epub", time = OPENED },
+            { file = "/books/woyzeck.epub", time = OPENED },
+            { file = "/books/notes.pdf", time = OPENED },
         }
         local sidecars = {
             ["/books/faust.epub"] = "faust.lua",
             ["/books/woyzeck.epub"] = "woyzeck.lua",
             ["/books/notes.pdf"] = "faust.lua",
         }
-        for path, name in pairs(extra or {}) do
-            table.insert(files, { file = path })
+        for path, entry in pairs(extra or {}) do
+            local name, time = entry, OPENED
+            if type(entry) == "table" then
+                name, time = entry.name, entry.time
+            end
+            table.insert(files, { file = path, time = time })
             sidecars[path] = name
         end
         remember(files, sidecars)
@@ -175,6 +185,47 @@ describe("finding Book statuses set from the file browser", function()
             local queued = plugin.queue:peek(10)
             assert.equals(1, #queued)
             assert.equals(FAUST, queued[1].digest)
+        end)
+
+        it("reports a Book with no status as Reading dated by its last open", function()
+            history({ ["/books/egmont.epub"] = "egmont.lua" })
+
+            plugin:onResume()
+
+            local events = {}
+            for _, event in ipairs(plugin.queue:peek(10)) do
+                events[event.digest] = event
+            end
+            assert.same("reading", events[EGMONT].status)
+            assert.same("2026-09-16", events[EGMONT].status_date)
+            assert.equals(clock, events[EGMONT].observed_at)
+        end)
+
+        it("reports the Book once as a change after KOReader writes a status", function()
+            -- The sidecar had no status, so the first sweep reported Reading
+            -- dated by the last open; KOReader has since written a status.
+            history({ ["/books/egmont.epub"] = "egmont.lua" })
+            plugin:onResume()
+            plugin.queue:remove(plugin.queue:count())
+
+            history({ ["/books/egmont.epub"] = "egmont_complete.lua" })
+            plugin:onResume()
+            plugin:onResume()
+
+            local queued = plugin.queue:peek(10)
+            assert.equals(1, #queued)
+            assert.equals(EGMONT, queued[1].digest)
+            assert.same("complete", queued[1].status)
+            assert.same("2026-09-17", queued[1].status_date)
+        end)
+
+        it("skips a Book with no status that the history does not date", function()
+            history({ ["/books/egmont.epub"] = { name = "egmont.lua" } })
+
+            plugin:onResume()
+
+            assert.equals(2, plugin.queue:count(), "only the two Books the history dates")
+            assert.equals(0, #stubs.warnings)
         end)
 
         it("skips a book whose sidecar is missing and reports the rest", function()

@@ -11,7 +11,7 @@ const KoreaderPrefix = "/koreader/v1"
 
 // KoreaderPluginVersion is the KOReader plugin version this server expects.
 // koreader/mouseion.koplugin/mouseion_version.lua holds the same value.
-const KoreaderPluginVersion = "0.5.0"
+const KoreaderPluginVersion = "0.6.0"
 
 // NewKoreader returns the KOReader plugin surface for Device credentials. Like
 // kosync it is mounted outside the session-authenticated mux: it carries no

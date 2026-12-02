@@ -60,20 +60,38 @@ function BookStatus.valid(event)
         and observed == math.floor(observed)
 end
 
+--- The local calendar date (YYYY-MM-DD) of a Book's last open, from the Unix
+--- seconds KOReader's reading history carries, or nil when there is none. It
+--- dates a Book whose summary holds no status.
+function BookStatus.openedDate(time)
+    if type(time) ~= "number" then
+        return nil
+    end
+    return os.date("%Y-%m-%d", time)
+end
+
 --- The event for a document whose summary holds its status, or nil when the
 --- summary is not one Mouseion takes. document is {digest, title, authors} and
---- summary is KOReader's {status, modified}; observed_at is when it was seen.
-function BookStatus.event(document, summary, observed_at)
-    if type(document) ~= "table" or type(summary) ~= "table" then
+--- summary is KOReader's {status, modified}, or nil when it holds none;
+--- observed_at is when it was seen; opened_date is the local YYYY-MM-DD of the
+--- Book's last open, which dates a summary with no status as Reading, as
+--- KOReader's own Book list shows it.
+function BookStatus.event(document, summary, observed_at, opened_date)
+    if type(document) ~= "table" or (summary ~= nil and type(summary) ~= "table") then
         return nil
+    end
+    summary = summary or {}
+    local status, status_date = summary.status, summary.modified
+    if status == nil or status == "" then
+        status, status_date = "reading", opened_date
     end
     local event = {
         kind = BookStatus.KIND,
         digest = document.digest,
         title = Limits.clip(type(document.title) == "string" and document.title or "", Limits.TITLE),
         authors = Limits.clip(type(document.authors) == "string" and document.authors or "", Limits.TITLE),
-        status = summary.status,
-        status_date = summary.modified,
+        status = status,
+        status_date = status_date,
         observed_at = observed_at,
         backfill = false,
     }
@@ -115,9 +133,10 @@ local function sidecarDocument(settings, file)
 end
 
 --- The status event for one book's settings file (a sidecar), or nil when the
---- file is missing, unreadable, not a book with a digest, or holds no status
---- Mouseion takes. Never raises.
-function BookStatus.sidecarEvent(file, observed_at)
+--- file is missing, unreadable, not a book with a digest or holds a status
+--- Mouseion does not take. A summary with no status is Reading, dated by
+--- opened_date. Never raises.
+function BookStatus.sidecarEvent(file, observed_at, opened_date)
     local read_ok, settings = pcall(Sidecar.read, file)
     if not read_ok or type(settings) ~= "table" then
         return nil
@@ -126,25 +145,27 @@ function BookStatus.sidecarEvent(file, observed_at)
     if type(digest) ~= "string" or digest == "" then
         return nil
     end
-    return BookStatus.event(sidecarDocument(settings, file), settings.summary, observed_at)
+    return BookStatus.event(sidecarDocument(settings, file), settings.summary, observed_at, opened_date)
 end
 
 --- The status events for every EPUB in KOReader's reading history whose summary
 --- the snapshot (digest -> state) does not hold, or nil when the history cannot
 --- be read. The file browser writes a status without opening the book, so the
---- sweep reads each sidecar instead. skip_digest is the open document's: its
---- caller reads the live settings, and its sidecar may lag until KOReader
---- flushes it, so the sweep leaves it out rather than report the stale one. A
---- book whose sidecar is missing, unreadable or holds no status Mouseion takes
---- is skipped, and a book listed twice is reported once. Never raises.
+--- sweep reads each sidecar instead. A Book whose summary holds no status is
+--- Reading, dated by its last open in the history. skip_digest is the open
+--- document's: its caller reads the live settings, and its sidecar may lag
+--- until KOReader flushes it, so the sweep leaves it out rather than report the
+--- stale one. A book whose sidecar is missing, unreadable or holds a status
+--- Mouseion does not take is skipped, and a book listed twice is reported once.
+--- Never raises.
 function BookStatus.sweep(snapshot, observed_at, skip_digest)
-    local files = HighlightsBackfill.books()
-    if not files then
+    local entries = HighlightsBackfill.history()
+    if not entries then
         return nil
     end
     local events, seen = {}, {}
-    for _, file in ipairs(files) do
-        local event = BookStatus.sidecarEvent(file, observed_at)
+    for _, entry in ipairs(entries) do
+        local event = BookStatus.sidecarEvent(entry.file, observed_at, BookStatus.openedDate(entry.time))
         if event and event.digest ~= skip_digest and not seen[event.digest] then
             seen[event.digest] = true
             if BookStatus.changed(snapshot or {}, event) then

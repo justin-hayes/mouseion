@@ -99,8 +99,9 @@ at most once a day. To update, download the zip again, replace the
 `mouseion.koplugin` folder and restart KOReader. The notice is only a signal:
 an older plugin keeps capturing and sending Lookups, but only a plugin of version
 0.2.0 or later sends reading statistics, only 0.3.0 or later sends Highlights,
-only 0.4.0 or later records Read spans and only 0.5.0 or later reports Book
-status.
+only 0.4.0 or later records Read spans, only 0.5.0 or later reports Book
+status and only 0.6.0 or later reports a Book KOReader has no status for as
+Reading.
 
 The Devices page also tells the learner when a Device reads without recording it.
 A Device that sent Page visits in the last seven days and no Read span in the
@@ -560,11 +561,14 @@ registered as for Lookups, so a document seen only through its Book status
 appears in Unlinked documents with its title and authors and links automatically
 when its digest matches a Book.
 
-The Mouseion KOReader plugin (version 0.5.0 or later) reports the status
+The Mouseion KOReader plugin (version 0.6.0 or later) reports the status
 KOReader keeps in a book's sidecar summary. When the learner marks a Book
 finished (from the end-of-Book dialog or the Book status screen), reading or
 **On hold**, the plugin reads the summary and queues the status, the
-`YYYY-MM-DD` date it last changed and when it saw it. It checks on opening a
+`YYYY-MM-DD` date it last changed and when it saw it. A Book KOReader has never
+been given a status has none in its summary, though KOReader's own Book list
+shows it as Reading: the plugin reports it as `reading` too, dated by its last
+open in KOReader's reading history. It checks on opening a
 book, when the document closes, when the device sleeps or wakes, when the
 network connects and on **Send now**: marking a status is not broadcast, so
 those triggers are when the summary is read. Only EPUB documents with a
@@ -582,9 +586,11 @@ marking a status is not broadcast, so the plugin also sweeps KOReader's reading
 history: it reads the summary of every EPUB in it and queues each status whose
 value or date the cache does not hold. The sweep runs when the network
 connects, when the device wakes and on **Send now**, so a status set from the
-file browser reaches Mouseion at the next of those. A book whose sidecar is
-missing or unreadable is skipped, as is a book listed twice, which is reported
-once. A reading history that cannot be read is skipped without an error.
+file browser reaches Mouseion at the next of those. A Book whose sidecar holds
+no status is reported as Reading, dated by its last open in the reading
+history, as KOReader's own Book list shows it. A book whose sidecar is missing
+or unreadable is skipped, as is a book listed twice, which is reported once. A
+reading history that cannot be read is skipped without an error.
 
 ### Finishing a Book
 
@@ -643,8 +649,9 @@ completion.
 ### The first run
 
 On the first successful connection for a server and username, the plugin queues
-the status of every EPUB in KOReader's reading history, whatever it is, and
-marks each report as a backfill. It reads one book's settings per scheduled
+the status of every EPUB in KOReader's reading history, whatever it is, and a
+Book with no status as Reading dated by its last open, and marks each report as
+a backfill. It reads one book's settings per scheduled
 tick, so a long reading history does not hold the reader, and records that the
 sweep is done, per server and username, only after the last book. The cache is
 filled as it goes, so a restarted plugin does not send the statuses again and
