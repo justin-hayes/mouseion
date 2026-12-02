@@ -4,4 +4,13 @@
 # An entry that no longer matches a report fails `make deadcode`; delete it.
 # See doc/development.md ("Dead code check").
 github.com/justin-hayes/mouseion/internal/cardpolicy.OverrideStudyForTest test seam for exercising Study on a language whose switch is still off in production (ADR 0138)
+github.com/justin-hayes/mouseion/internal/domain.ProjectReadingState prefactoring for the Reading switchover (#3122); remove these entries when the projection has a caller
+github.com/justin-hayes/mouseion/internal/domain.bookReadingEvents helper of ProjectReadingState, which has no caller until #3122
+github.com/justin-hayes/mouseion/internal/domain.compareReadingStateEvents helper of ProjectReadingState, which has no caller until #3122
+github.com/justin-hayes/mouseion/internal/domain.currentReadingCandidate.leads helper of ProjectReadingState, which has no caller until #3122
+github.com/justin-hayes/mouseion/internal/domain.markSkippedOpenings helper of ProjectReadingState, which has no caller until #3122
+github.com/justin-hayes/mouseion/internal/domain.projectBookBucket helper of ProjectReadingState, which has no caller until #3122
+github.com/justin-hayes/mouseion/internal/domain.readingRunQualifyingDays helper of ProjectReadingState, which has no caller until #3122
+github.com/justin-hayes/mouseion/internal/domain.readingRunStart helper of ProjectReadingState, which has no caller until #3122
+github.com/justin-hayes/mouseion/internal/domain.readingStateEvent.isReadingStatus helper of ProjectReadingState, which has no caller until #3122
 github.com/justin-hayes/mouseion/internal/epub.ExtractV1 builds v1 (text-only contract) snapshots for tests that exercise v1 checks and the v1-to-v2 upgrade; never the acquisition writer
