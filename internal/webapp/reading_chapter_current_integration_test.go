@@ -15,8 +15,6 @@ import (
 func (s *chapterSetup) startReading(t *testing.T, owner domain.User, book domain.Book) {
 	t.Helper()
 	require.NoError(t, s.store.SetBookDisposition(t.Context(), owner.ID, book.ID, domain.BookDispositionToRead))
-	_, err := s.store.StartCurrentReading(t.Context(), owner.ID, "de", book.ID)
-	require.NoError(t, err)
 	seedProjectionCurrent(t, t.Context(), s.store, owner.ID, book.ID)
 }
 

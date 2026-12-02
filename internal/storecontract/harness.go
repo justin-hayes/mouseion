@@ -358,11 +358,9 @@ type StudyFluencyStore interface {
 	CountStudyFluencyResponses(owner, contextID string) (int, error)
 }
 
-// Store is the Current reading surface under test. StartCurrentReading is Read
-// next: it replaces any current reading in the language.
+// Store is the Current reading surface under test.
 type Store interface {
 	GetCurrentReading(owner, language string) (domain.CurrentReading, error)
-	StartCurrentReading(owner, language, bookID string) (domain.CurrentReading, error)
 	EndCurrentReading(owner, language string) error
 	FinishCurrentReading(owner, language string) (domain.CurrentReadingFinishResult, error)
 }

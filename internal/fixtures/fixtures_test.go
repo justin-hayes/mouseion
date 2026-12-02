@@ -378,16 +378,6 @@ func TestStoreMyBooksProjectsReadingHistoryEvidence(t *testing.T) {
 	})
 }
 
-func TestStartingFixtureBookRejectsMalformedAndUnknownIDsAsNotFound(t *testing.T) {
-	store := NewStore()
-	for _, bookID := range []string{"not-a-uuid", "00000000-0000-0000-0000-000000000000", "' OR 1=1 --"} {
-		_, err := store.StartCurrentReading(t.Context(), OwnerID, "de", bookID)
-		require.ErrorIs(t, err, domain.ErrNotFound, bookID)
-	}
-	_, err := store.StartCurrentReading(t.Context(), "not-a-uuid", "de", BookID)
-	assert.ErrorIs(t, err, domain.ErrNotFound, "malformed owner")
-}
-
 func fixtureBookIDs(books []domain.MyBook) []string {
 	ids := make([]string, 0, len(books))
 	for _, book := range books {
@@ -676,37 +666,6 @@ func TestClassicalFixtureListsNoPreparationJobs(t *testing.T) {
 	}
 }
 
-func TestStoreReadNextReplacesTheCurrentReadingAndRefusesIneligibleBooks(t *testing.T) {
-	ctx := context.Background()
-	store := NewStore()
-	store.dispositions[fixtureDispositionKey(OwnerID, LemmaFlagBookID)] = domain.BookDispositionToRead
-	store.dispositions[fixtureDispositionKey(OwnerID, routeMatchBookID)] = domain.BookDispositionToRead
-
-	reading, err := store.GetCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err)
-	require.Equal(t, BookID, reading.BookID)
-
-	_, err = store.StartCurrentReading(ctx, OwnerID, "de", ItalianGoalBookID)
-	var ineligible domain.CurrentReadingIneligibleError
-	require.ErrorAs(t, err, &ineligible)
-	assert.Equal(t, domain.CurrentReadingOtherLanguage, ineligible.Reason)
-	current, err := store.GetCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, BookID, current.BookID, "a refused Read next keeps the current reading")
-
-	flagged, err := store.StartCurrentReadingResult(ctx, OwnerID, "de", LemmaFlagBookID)
-	require.NoError(t, err, "a Book with no prior reading is eligible for Read next")
-	assert.Equal(t, LemmaFlagBookID, flagged.Reading.BookID)
-	assert.False(t, flagged.Replayed)
-
-	switched, err := store.StartCurrentReadingResult(ctx, OwnerID, "de", routeMatchBookID)
-	require.NoError(t, err)
-	assert.Equal(t, routeMatchBookID, switched.Reading.BookID)
-	replayed, err := store.StartCurrentReadingResult(ctx, OwnerID, "de", routeMatchBookID)
-	require.NoError(t, err)
-	assert.True(t, replayed.Replayed)
-}
-
 func TestStoreEndAndFinishCurrentReadingNeedNoCommitment(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
@@ -728,29 +687,11 @@ func TestStoreReadingCompletionHistoryAllowsFutureCompletionOfSameBook(t *testin
 	assert.Equal(t, BookID, first.Completion.BookID)
 
 	require.NoError(t, store.SetBookDisposition(ctx, OwnerID, BookID, domain.BookDispositionToRead))
-	_, err = store.StartCurrentReading(ctx, OwnerID, "de", BookID)
-	require.NoError(t, err)
+	store.currentReadings[fixtureGoalKey(OwnerID, "de")] = domain.CurrentReading{OwnerID: OwnerID, Language: "de", BookID: BookID}
 	second, err := store.FinishCurrentReading(ctx, OwnerID, "de")
 	require.NoError(t, err)
 	assert.False(t, second.Completion.CompletedAt.Before(first.Completion.CompletedAt))
 	assert.Len(t, store.readingHistory, 2, "every Finish appends a completion")
-}
-
-// A Classical Book has no source material of its own; Read next accepts it the
-// way the Reading list presents it, as an analysed To Read Book.
-func TestStartCurrentReadingAcceptsAProjectedClassicalBook(t *testing.T) {
-	store := NewStore()
-	store.SeedWithdrawnClassicalBooks()
-	ctx := t.Context()
-	bookID := fixtureClassicalBookID(OwnerID, "fixture-iliad-1")
-	start, err := store.StartCurrentReadingResult(ctx, OwnerID, "grc", bookID)
-	require.NoError(t, err)
-	assert.Equal(t, bookID, start.Reading.BookID)
-	assert.False(t, start.Replayed)
-
-	replay, err := store.StartCurrentReadingResult(ctx, OwnerID, "grc", bookID)
-	require.NoError(t, err)
-	assert.True(t, replay.Replayed)
 }
 
 func TestInsightsCoverageHasDegradedStatesForTwoBooks(t *testing.T) {

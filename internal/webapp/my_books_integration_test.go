@@ -160,7 +160,7 @@ func TestChooserRendersTheSelectedToReadBookInline(t *testing.T) {
 	body := chooser.Body.String()
 	entry := books["homer-iliad-1"]
 	require.Contains(t, body, `id="book-row-`+entry.ID+`"`)
-	require.Contains(t, body, `action="/reading/books/`+entry.ID+`/start"`)
+	assert.NotContains(t, body, "/start", "Read next is retired from every row")
 }
 
 func TestMyBooksSingleBookWorkStaysOrdinaryWithPosition(t *testing.T) {

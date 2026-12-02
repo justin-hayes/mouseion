@@ -31,41 +31,6 @@ func (q *Queries) BookIsCurrentReading(ctx context.Context, arg BookIsCurrentRea
 	return exists, err
 }
 
-const changeCurrentReadingBook = `-- name: ChangeCurrentReadingBook :one
-UPDATE primary_goals
-SET book_id = $1, updated_at = now()
-WHERE owner_id = $2 AND language = $3
-RETURNING owner_id::text, language, book_id::text, created_at, updated_at
-`
-
-type ChangeCurrentReadingBookParams struct {
-	Book     string
-	Owner    string
-	Language string
-}
-
-type ChangeCurrentReadingBookRow struct {
-	OwnerID   string
-	Language  string
-	BookID    string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
-// Replaces the Book of the language's current reading.
-func (q *Queries) ChangeCurrentReadingBook(ctx context.Context, arg ChangeCurrentReadingBookParams) (ChangeCurrentReadingBookRow, error) {
-	row := q.db.QueryRow(ctx, changeCurrentReadingBook, arg.Book, arg.Owner, arg.Language)
-	var i ChangeCurrentReadingBookRow
-	err := row.Scan(
-		&i.OwnerID,
-		&i.Language,
-		&i.BookID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const deleteCurrentReading = `-- name: DeleteCurrentReading :exec
 DELETE FROM primary_goals
 WHERE owner_id = $1 AND language = $2
@@ -79,38 +44,6 @@ type DeleteCurrentReadingParams struct {
 func (q *Queries) DeleteCurrentReading(ctx context.Context, arg DeleteCurrentReadingParams) error {
 	_, err := q.db.Exec(ctx, deleteCurrentReading, arg.Owner, arg.Language)
 	return err
-}
-
-const getCurrentReading = `-- name: GetCurrentReading :one
-SELECT g.owner_id::text, g.language, g.book_id::text, g.created_at, g.updated_at
-FROM primary_goals g
-WHERE g.owner_id = $1 AND g.language = $2
-`
-
-type GetCurrentReadingParams struct {
-	Owner    string
-	Language string
-}
-
-type GetCurrentReadingRow struct {
-	GOwnerID  string
-	Language  string
-	GBookID   string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
-func (q *Queries) GetCurrentReading(ctx context.Context, arg GetCurrentReadingParams) (GetCurrentReadingRow, error) {
-	row := q.db.QueryRow(ctx, getCurrentReading, arg.Owner, arg.Language)
-	var i GetCurrentReadingRow
-	err := row.Scan(
-		&i.GOwnerID,
-		&i.Language,
-		&i.GBookID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const getCurrentReadingBookID = `-- name: GetCurrentReadingBookID :one
@@ -133,104 +66,6 @@ func (q *Queries) GetCurrentReadingBookID(ctx context.Context, arg GetCurrentRea
 	var book_id string
 	err := row.Scan(&book_id)
 	return book_id, err
-}
-
-const getCurrentReadingCandidateIdentity = `-- name: GetCurrentReadingCandidateIdentity :one
-SELECT ca.source_material_id::text, ca.analysis_run_id::text,
-       ca.content_revision_id::text, ca.snapshot_id::text, ca.corpus_id::text
-FROM current_analysis_identity ca
-WHERE ca.owner_id = $1
-  AND ca.book_id = $2
-`
-
-type GetCurrentReadingCandidateIdentityParams struct {
-	Owner string
-	Book  string
-}
-
-type GetCurrentReadingCandidateIdentityRow struct {
-	CaSourceMaterialID  string
-	CaAnalysisRunID     string
-	CaContentRevisionID string
-	CaSnapshotID        string
-	CaCorpusID          string
-}
-
-// Identity lookup only: eligibility is decided by the domain classifier before
-// this runs, so this query carries no disposition, language, or media rules.
-func (q *Queries) GetCurrentReadingCandidateIdentity(ctx context.Context, arg GetCurrentReadingCandidateIdentityParams) (GetCurrentReadingCandidateIdentityRow, error) {
-	row := q.db.QueryRow(ctx, getCurrentReadingCandidateIdentity, arg.Owner, arg.Book)
-	var i GetCurrentReadingCandidateIdentityRow
-	err := row.Scan(
-		&i.CaSourceMaterialID,
-		&i.CaAnalysisRunID,
-		&i.CaContentRevisionID,
-		&i.CaSnapshotID,
-		&i.CaCorpusID,
-	)
-	return i, err
-}
-
-const getCurrentReadingEvidence = `-- name: GetCurrentReadingEvidence :one
-SELECT e.book_owner_id,
-       e.book_id,
-       e.book_language_state,
-       e.book_language_tag,
-       e.source_id,
-       e.source_media_type,
-       e.source_content_revision_id,
-       e.source_content_snapshot_id,
-       e.analysis_status,
-       e.analysis_state,
-       e.analysis_run_id,
-       COALESCE(d.disposition::text, '')::text AS disposition
-FROM my_books_evidence e
-LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
-WHERE e.book_owner_id = $1 AND e.book_id = $2
-`
-
-type GetCurrentReadingEvidenceParams struct {
-	Owner string
-	Book  string
-}
-
-type GetCurrentReadingEvidenceRow struct {
-	BookOwnerID             string
-	BookID                  string
-	BookLanguageState       string
-	BookLanguageTag         string
-	SourceID                string
-	SourceMediaType         string
-	SourceContentRevisionID string
-	SourceContentSnapshotID string
-	AnalysisStatus          string
-	AnalysisState           string
-	AnalysisRunID           string
-	Disposition             string
-}
-
-// The evidence the Current reading classifier reads under the Book lock: the
-// My Books row's analysis signals and language, plus the Book's disposition.
-// It selects only what eligibility needs, so the classifier does not depend on
-// display-only failure codes.
-func (q *Queries) GetCurrentReadingEvidence(ctx context.Context, arg GetCurrentReadingEvidenceParams) (GetCurrentReadingEvidenceRow, error) {
-	row := q.db.QueryRow(ctx, getCurrentReadingEvidence, arg.Owner, arg.Book)
-	var i GetCurrentReadingEvidenceRow
-	err := row.Scan(
-		&i.BookOwnerID,
-		&i.BookID,
-		&i.BookLanguageState,
-		&i.BookLanguageTag,
-		&i.SourceID,
-		&i.SourceMediaType,
-		&i.SourceContentRevisionID,
-		&i.SourceContentSnapshotID,
-		&i.AnalysisStatus,
-		&i.AnalysisState,
-		&i.AnalysisRunID,
-		&i.Disposition,
-	)
-	return i, err
 }
 
 const getCurrentReadingForUpdate = `-- name: GetCurrentReadingForUpdate :one
@@ -310,42 +145,6 @@ func (q *Queries) GetPreviouslyReadImport(ctx context.Context, arg GetPreviously
 		&i.GraduatedVocabularyCount,
 		&i.AlreadyKnownVocabularyCount,
 		&i.CompletionSource,
-	)
-	return i, err
-}
-
-const insertCurrentReading = `-- name: InsertCurrentReading :one
-INSERT INTO primary_goals(owner_id, language, book_id)
-VALUES ($1, $2, $3)
-ON CONFLICT (owner_id, language) DO NOTHING
-RETURNING owner_id::text, language, book_id::text, created_at, updated_at
-`
-
-type InsertCurrentReadingParams struct {
-	Owner    string
-	Language string
-	Book     string
-}
-
-type InsertCurrentReadingRow struct {
-	OwnerID   string
-	Language  string
-	BookID    string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
-// Read next never freezes a vocabulary snapshot (ADR 0136 §4), so the row names
-// none.
-func (q *Queries) InsertCurrentReading(ctx context.Context, arg InsertCurrentReadingParams) (InsertCurrentReadingRow, error) {
-	row := q.db.QueryRow(ctx, insertCurrentReading, arg.Owner, arg.Language, arg.Book)
-	var i InsertCurrentReadingRow
-	err := row.Scan(
-		&i.OwnerID,
-		&i.Language,
-		&i.BookID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }

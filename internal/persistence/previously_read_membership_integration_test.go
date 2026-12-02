@@ -45,8 +45,7 @@ func TestRestoreReadBookMembership(t *testing.T) {
 	t.Run("the Current reading is refused", func(t *testing.T) {
 		book, source := createReadingFixture(t, ctx, store, owner.ID, "restore-current")
 		makeAnalyzedToReadBook(t, ctx, store, book, source)
-		_, err := store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-		require.NoError(t, err)
+		seedCurrentReadingRole(t, ctx, store, owner.ID, "de", book.ID)
 		_, err = restore(book.ID)
 		require.ErrorIs(t, err, domain.ErrBookIsCurrentReading)
 	})

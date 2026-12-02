@@ -141,8 +141,7 @@ func seedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persistenc
 
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, classical.Language))
 	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, registration.BookID, domain.BookDispositionToRead))
-	_, err = store.StartCurrentReadingResult(ctx, owner.ID, classical.Language, registration.BookID)
-	require.NoError(t, err)
+	seedCurrentReadingRole(t, ctx, store, owner.ID, classical.Language, registration.BookID)
 
 	// One installation-wide translation row the conversion never touches.
 	seed.brownsonPin = "f4c88203196a4f2ed315d47642d10f9515c568374139ba1e25e7934312586ea7"

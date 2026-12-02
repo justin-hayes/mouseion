@@ -30,8 +30,8 @@ func redirectMyBooksFeedback(w http.ResponseWriter, r *http.Request, query url.V
 	redirect(w, r, location)
 }
 
-// switchReadingPage retires the Switch page: Read next on Reading replaces
-// the current reading directly.
+// switchReadingPage retires the Switch page: Reading is the one Reading
+// surface.
 func (h *Handler) switchReadingPage(w http.ResponseWriter, r *http.Request) {
 	redirectMyBooksFeedback(w, r, r.URL.Query())
 }
@@ -139,44 +139,6 @@ func retryMessage(outcome readingintent.Outcome) (message string, isError bool) 
 	default:
 		// Retry returns only the kinds above; a new kind must be mapped here.
 		return analysisCouldNotStartMessage, true
-	}
-}
-
-// readNext makes a To Read Book the current reading, replacing any other. It
-// needs no confirmation and no commitment from the page; it is refused only
-// when the Book is not To Read, not analysed, or has no Book language
-// (ADR 0136 §4). Starting and switching are the same transition.
-func (h *Handler) readNext(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	owner := user(r).ID
-	bookID := strings.TrimSpace(r.PathValue("id"))
-	if !h.adoptBookLanguageOrFail(w, r, owner, bookID) {
-		return
-	}
-	language, _ := activeStudyLanguageForContext(r.Context())
-	if language == "" {
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("Choose a study language before reading a book."))
-		return
-	}
-	start, err := h.services.Store.Reading.StartCurrentReadingResult(r.Context(), owner, language, bookID)
-	var ineligible domain.CurrentReadingIneligibleError
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		http.NotFound(w, r)
-	case err == nil && start.Replayed:
-		redirect(w, r, readingPagePath(r.Context())+"?message="+url.QueryEscape(h.currentReadingBookTitle(r.Context(), owner, bookID)+" is already your current reading."))
-	case errors.As(err, &ineligible) && ineligible.Reason == domain.CurrentReadingNoChosenLanguage:
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("This book has no language yet. Choose its language in Reading before reading it. No changes were made."))
-	case errors.As(err, &ineligible) && ineligible.Reason.IsBookChoiceRejection():
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("This book is no longer an eligible To Read candidate. Review Reading before trying again."))
-	case errors.Is(err, domain.ErrCurrentReadingIneligible):
-		redirect(w, r, readingPagePath(r.Context())+"?error="+url.QueryEscape("This book no longer has trustworthy current analysis or is no longer To Read. No changes were made; refresh Reading and try again."))
-	case err != nil:
-		fail(w, err)
-	default:
-		redirect(w, r, readingPagePath(r.Context())+"?message="+url.QueryEscape(h.currentReadingBookTitle(r.Context(), owner, bookID)+" is now your current reading."))
 	}
 }
 

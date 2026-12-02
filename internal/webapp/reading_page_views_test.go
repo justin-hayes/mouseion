@@ -44,7 +44,7 @@ func TestReadingPageIdentifiesCurrentReadingSinceAndKeepsLifecycleActionsWithBoo
 	assert.Contains(t, html, `<p class="current-hero__author">A. Reader</p>`)
 	assert.Contains(t, html, `class="journey-book__lifecycle"`)
 	assert.Contains(t, html, "Mark reading finished")
-	assert.NotContains(t, html, "Switch current reading", "Read next on Reading replaces Switch")
+	assert.NotContains(t, html, "Switch current reading", "the Switch page is retired")
 	assert.Contains(t, html, "End current reading")
 	assert.NotContains(t, html, "Set aside this Book")
 }

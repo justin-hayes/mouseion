@@ -570,12 +570,3 @@ func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
 	}
 	return "", false
 }
-
-// myBookCanReadNext reports whether a row offers Read next: a To Read Book with
-// current analysis and a chosen Book language that is not already the Current
-// reading. The server still refuses a stale request (ADR 0136 §4).
-func myBookCanReadNext(book domain.MyBook) bool {
-	return book.WorkflowBucket() == domain.MyBookBucketToRead && !book.IsCurrentReading &&
-		book.Book.LanguageState == domain.LanguageChosen &&
-		book.Acquired != nil && analysisReadyForReading(*book.Acquired)
-}

@@ -41,8 +41,7 @@ func TestFinishCurrentReadingPropagatesPersistenceFailures(t *testing.T) {
 		require.NoError(t, err)
 		book, source := createReadingFixture(t, ctx, store, owner.ID, "finish-completion")
 		makeAnalyzedToReadBook(t, ctx, store, book, source)
-		_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-		require.NoError(t, err)
+		seedCurrentReadingRole(t, ctx, store, owner.ID, "de", book.ID)
 		_, err = store.Pool().Exec(ctx, `DROP TABLE reading_history CASCADE`)
 		require.NoError(t, err)
 

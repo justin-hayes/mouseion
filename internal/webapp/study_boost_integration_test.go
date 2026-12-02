@@ -143,7 +143,6 @@ func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
 	book := s.seedBook("hero",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+book.ID+"/start", url.Values{}).Code)
 	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
 
 	page := getAs(t, s.h, "/de/reading", s.cookies).Body.String()
@@ -230,7 +229,6 @@ func TestReadingHeroBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *test
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("hero", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+book.ID+"/start", url.Values{}).Code)
 	s.nameGerman()
 	s.setStatus(domain.StudyStatusPaused)
 

@@ -25,10 +25,6 @@ func (s *fakeStore) GetCurrentReading(context.Context, string, string) (domain.C
 	return domain.CurrentReading{}, nil
 }
 
-func (s *fakeStore) StartCurrentReading(context.Context, string, string, string) (domain.CurrentReading, error) {
-	return domain.CurrentReading{}, nil
-}
-
 func (s *fakeStore) ListLemmaReviewOccurrences(context.Context, string, string, string) ([]domain.LemmaReviewOccurrence, error) {
 	return s.occurrences, nil
 }

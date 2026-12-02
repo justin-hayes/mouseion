@@ -62,15 +62,13 @@ type MyBooksStore interface {
 // ReadingStore provides the Reading (/reading/**) surface: the owner-scoped
 // book reads, the current reading lifecycle, the lemma review seam, and the
 // vocabulary browse shown beside the current reading.
-type ReadingStore interface { //nolint:interfacebloat // the Reading surface owns the current reading lifecycle and the lemma review seam; splitting either is a separate design change
+type ReadingStore interface {
 	GetBook(context.Context, string, string) (domain.Book, error)
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	ListSourceMaterials(context.Context, string) ([]domain.SourceMaterialSummary, error)
 	ResolveBookID(context.Context, string, string) (string, bool, error)
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
-	StartCurrentReading(context.Context, string, string, string) (domain.CurrentReading, error)
-	StartCurrentReadingResult(context.Context, string, string, string) (domain.StartResult, error)
 	EndCurrentReading(context.Context, string, string) error
 	FinishCurrentReading(context.Context, string, string) (domain.CurrentReadingFinishResult, error)
 	ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error)
@@ -356,8 +354,6 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /study/discards/{id}/restore", h.user(http.HandlerFunc(h.restoreStudyDiscard)))
 	h.mux.Handle("POST /study/discards/{id}/undo", h.user(http.HandlerFunc(h.undoStudyDiscard)))
 	h.mux.Handle("POST /study/fluency/responses", h.user(http.HandlerFunc(h.recordFluencyResponse)))
-	h.mux.Handle("POST /reading/books/{id}/start", h.user(http.HandlerFunc(h.readNext)))
-	h.mux.Handle("POST /reading/books/{id}/switch", h.user(http.HandlerFunc(h.readNext)))
 	h.mux.Handle("POST /reading/finish", h.user(http.HandlerFunc(h.finishCurrentReading)))
 	h.mux.Handle("POST /reading/end", h.user(http.HandlerFunc(h.endCurrentReading)))
 	h.mux.Handle("POST /reading/books/{id}/reanalyze", h.user(http.HandlerFunc(h.reanalyzeToReadBook)))

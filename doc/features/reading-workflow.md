@@ -2,7 +2,7 @@
 
 Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-02. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
 
-The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
+The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/Read next/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
 
 ## Goal
 
@@ -79,9 +79,9 @@ language) and shows the others in neutral title order.
    refused with a reason until its own change. It never costs Study progress.
    Read history is append-only.
 
-Read next, End, Finish and Read again still exist while their retirement lands,
-but they no longer move the hero: the projection decides Reading state from the
-stored Device facts.
+End, Finish and Read again still exist while their retirement lands, but they no
+longer move the hero: the projection decides Reading state from the stored
+Device facts. Read next is retired.
 
 The current product and architecture decisions are [ADR
 0153](../adr/0153-book-reading-state-is-a-projection.md), which amends
@@ -249,7 +249,7 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   "statistics" before the age for one the Page visits of a Reading day gave.
 - **A signal only.** A Position report never finishes, starts or ends a
   reading and never changes a disposition or the Current reading, and 100% does
-  not finish a Book. Finish, End, Read next, Read again and Remove leave the
+  not finish a Book. Finish, End, Read again and Remove leave the
   reports unchanged; reports belong to the Book, so they return if it is added
   back.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
@@ -406,7 +406,7 @@ later features ask whether a sentence is highlighted.
 ## Acceptance coverage
 
 Playwright browser smoke covers the catalog-to-My-Books path, disposition
-controls, Read next, Finish and End, Read history and rereading, the Book detail
+controls, Finish and End, Read history and rereading, the Book detail
 page, language-change recovery, recovery states, keyboard/focus semantics, and
 compact/desktop layouts. PostgreSQL integration tests cover disposition and
 completion/history provenance. See

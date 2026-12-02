@@ -55,7 +55,7 @@ func removalScenarios() []Scenario {
 		Name: "Remove refuses the current Book and leaves it in My Books",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			bookID, reading := startReading(t, h, defaultVocabulary)
+			bookID, reading := seedReadingRole(t, h, defaultVocabulary)
 
 			err := h.BookState().RemoveBookFromMyBooks(owner, bookID)
 			require.ErrorIs(t, err, domain.ErrBookIsCurrentReading)

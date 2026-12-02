@@ -98,6 +98,14 @@ func currentReadingRoleBook(t *testing.T, ctx context.Context, store *PostgresSt
 	return book
 }
 
+// seedCurrentReadingRole records the retired Current reading role for the Book,
+// so the transitions that still act on it have a reading.
+func seedCurrentReadingRole(t *testing.T, ctx context.Context, store *PostgresStore, owner, language, bookID string) {
+	t.Helper()
+	_, err := store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3) ON CONFLICT (owner_id,language) DO UPDATE SET book_id=EXCLUDED.book_id`, owner, language, bookID)
+	require.NoError(t, err)
+}
+
 // requireCompletions asserts how many completions Reading history holds for the
 // Book, and that the Book's disposition is the one Finish or End leaves.
 func requireCompletions(t *testing.T, ctx context.Context, store *PostgresStore, owner, bookID string, want int) {
@@ -132,81 +140,15 @@ func newCurrentReadingRaceFixture(t *testing.T, ctx context.Context, store *Post
 	return fixture
 }
 
-func TestConcurrentCurrentReadingStartsOnDifferentBooksLeaveOneReading(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
-	store := openIntegrationStore(t, ctx, databaseURL)
-	fixture := newCurrentReadingRaceFixture(t, ctx, store, "race-start-different", 2)
-
-	// Read next replaces, so both succeed one after the other; the learner lock
-	// leaves exactly one reading and the loser's Book stays To Read.
-	errs := raceCurrentReadingTransitions(t, ctx,
-		func(ctx context.Context) error {
-			_, err := store.StartCurrentReading(ctx, fixture.owner, "de", fixture.books[0].ID)
-			return err
-		},
-		func(ctx context.Context) error {
-			_, err := store.StartCurrentReading(ctx, fixture.owner, "de", fixture.books[1].ID)
-			return err
-		},
-	)
-	for slot, err := range errs {
-		require.NoError(t, err, "Read next %d", slot)
-	}
-	current := requireCurrentReadingStateConsistent(t, ctx, store, fixture.owner)
-	assert.Contains(t, []string{fixture.books[0].ID, fixture.books[1].ID}, current.BookID)
-	for _, book := range fixture.books {
-		assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, fixture.owner, book.ID))
-	}
-}
-
-func TestConcurrentCurrentReadingStartsOnSameBookKeepOneWinner(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
-	store := openIntegrationStore(t, ctx, databaseURL)
-	fixture := newCurrentReadingRaceFixture(t, ctx, store, "race-start-same", 1)
-
-	// The loser of a same-Book race finds the winner's reading under the
-	// learner lock and replays it: both succeed, one writes.
-	var results sync.Map
-	start := func(slot int) func(context.Context) error {
-		return func(ctx context.Context) error {
-			result, err := store.StartCurrentReadingResult(ctx, fixture.owner, "de", fixture.books[0].ID)
-			if err == nil {
-				results.Store(slot, result)
-			}
-			return err
-		}
-	}
-	errs := raceCurrentReadingTransitions(t, ctx, start(0), start(1))
-	for slot, err := range errs {
-		require.NoError(t, err, "same-Book Read next %d", slot)
-	}
-	current := requireCurrentReadingStateConsistent(t, ctx, store, fixture.owner)
-	assert.Equal(t, fixture.books[0].ID, current.BookID)
-	fresh := 0
-	for slot := range errs {
-		loaded, ok := results.Load(slot)
-		require.True(t, ok)
-		result, ok := loaded.(StartResult)
-		require.True(t, ok)
-		if !result.Replayed {
-			fresh++
-		}
-	}
-	assert.Equal(t, 1, fresh, "exactly one Read next writes the reading; the other replays it")
-}
-
 func TestConcurrentCurrentReadingEndAndFinishKeepOneWinner(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	fixture := newCurrentReadingRaceFixture(t, ctx, store, "race-end-finish", 1)
-	initial, err := store.StartCurrentReading(ctx, fixture.owner, "de", fixture.books[0].ID)
+	_, err := store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, fixture.owner, fixture.books[0].ID)
 	require.NoError(t, err)
+	initial := fixture.books[0]
 
 	const endIndex, finishIndex = 0, 1
 	errs := raceCurrentReadingTransitions(t, ctx,
@@ -225,9 +167,9 @@ func TestConcurrentCurrentReadingEndAndFinishKeepOneWinner(t *testing.T) {
 	assert.Empty(t, current.BookID, "the winning transition ended the Current reading")
 	switch winner {
 	case endIndex:
-		requireCompletions(t, ctx, store, fixture.owner, initial.BookID, 0)
+		requireCompletions(t, ctx, store, fixture.owner, initial.ID, 0)
 	case finishIndex:
-		requireCompletions(t, ctx, store, fixture.owner, initial.BookID, 1)
+		requireCompletions(t, ctx, store, fixture.owner, initial.ID, 1)
 	}
 }
 
@@ -237,7 +179,7 @@ func TestConcurrentCurrentReadingFinishesRecordOneCompletion(t *testing.T) {
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	fixture := newCurrentReadingRaceFixture(t, ctx, store, "race-finish-finish", 1)
-	_, err := store.StartCurrentReading(ctx, fixture.owner, "de", fixture.books[0].ID)
+	_, err := store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, fixture.owner, fixture.books[0].ID)
 	require.NoError(t, err)
 
 	finish := func(ctx context.Context) error {

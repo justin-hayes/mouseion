@@ -466,7 +466,7 @@ func bookStatusScenarios() []Scenario {
 		Name: "a withdrawal takes only its own Device's completion and leaves a manual one",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			bookID, _ := startReading(t, h, defaultVocabulary)
+			bookID, _ := seedReadingRole(t, h, defaultVocabulary)
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			otherDevice := h.Kosync().SeedDevice(t, owner, bookStatusOtherDeviceName)
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
@@ -476,9 +476,8 @@ func bookStatusScenarios() []Scenario {
 			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatch(completeBookStatus(bookStatusDate, otherFinished, false)), otherFinished)
 			// Finish records the manual completion on top of both Device ones.
 			require.NoError(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionToRead))
-			_, err := h.Store().StartCurrentReading(owner, Language, bookID)
-			require.NoError(t, err)
-			_, err = h.Store().FinishCurrentReading(owner, Language)
+			h.Seeds().SeedCurrentReading(t, owner, Language, bookID)
+			_, err := h.Store().FinishCurrentReading(owner, Language)
 			require.NoError(t, err)
 			require.Equal(t, 3, requireDetail(t, h, owner, bookID).CompletionCount)
 

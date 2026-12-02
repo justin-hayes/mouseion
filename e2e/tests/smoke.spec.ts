@@ -173,11 +173,6 @@ test.describe('authenticated learner smoke', () => {
       const enlargedTextOverflow = await noScript.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       expect(enlargedTextOverflow).toBe(false);
 
-      await noScript.goto('/de/reading?disposition=to_read');
-      const readNext = noScript.getByRole('button', { name: 'Read next' }).first();
-      await readNext.focus();
-      await expect(readNext).toBeFocused();
-      await expect(readNext).toBeVisible();
     } finally {
       await noScript.close();
     }

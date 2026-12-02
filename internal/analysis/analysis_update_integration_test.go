@@ -431,8 +431,6 @@ func TestAnalysisUpdateIsOfferedToEveryBookInReading(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, offers, 2, "offers are raw identity differences; the classification decides eligibility")
 
-	_, err = h.store.StartCurrentReading(ctx, h.owner, "de", current.ID)
-	require.NoError(t, err)
 	handle, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, current.ID, currentSource.ID, currentRun.RunID, target)
 	require.NoError(t, err, "the Current reading may update its analysis")
 	assert.NotEqual(t, currentRun.RunID, handle.RunID)

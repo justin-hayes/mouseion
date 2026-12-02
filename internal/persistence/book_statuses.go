@@ -54,7 +54,7 @@ func (s *PostgresStore) RecordBookStatuses(ctx context.Context, ownerID, deviceI
 		return domain.BookStatusReceipt{}, err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	// A completion changes the same learner state Finish and Read next do, so
+	// A completion changes the same learner state Finish does, so
 	// take the same first lock and serialize with them.
 	if err := lockLemmaReviewLearnerState(ctx, tx, ownerID); err != nil {
 		return domain.BookStatusReceipt{}, err

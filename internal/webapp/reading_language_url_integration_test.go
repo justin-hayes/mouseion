@@ -68,15 +68,9 @@ func TestReadingActionsReturnToTheBooksLanguage(t *testing.T) {
 	// The learner is last in Italian; the German Book's actions return to German.
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "it"))
 
-	start := readingTestRequest(t, h, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, start.Code)
-	assert.Contains(t, start.Header().Get("Location"), "/de/reading?message=")
-
-	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "it"))
-	stale := readingTestRequest(t, h, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	assert.Contains(t, stale.Header().Get("Location"), "/de/reading?message=")
-
 	// End and Finish act on the active study language.
+	_, err := store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, owner.ID, book.ID)
+	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
 	end := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, end.Code)
@@ -88,9 +82,7 @@ func TestReadingActionsReturnToTheBooksLanguage(t *testing.T) {
 
 func TestReadingAddressNamingABookMovesToItsDetailPageInEveryLanguage(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, _, _, book := languageContextHandler(t)
-	start := readingTestRequest(t, h, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, start.Code)
+	h, cookies, _, _, _, book := languageContextHandler(t)
 
 	origin := "?reading=" + book.ID
 	for _, address := range []string{"/de/reading" + origin, "/it/reading" + origin} {

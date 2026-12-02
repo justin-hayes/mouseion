@@ -54,11 +54,10 @@ func TestRetiredHiddenBookAppearsAsAnOrdinaryToReadBook(t *testing.T) {
 	require.NoError(t, err)
 	h := retiredVisibilityHandler(store)
 	cookies, csrf := loginCookies(t, h, owner.Username, "learner-password")
-	startPath := "/reading/books/" + book.ID + "/start"
 
 	chooser := perform(t, h, http.MethodGet, "/de/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, chooser.Code)
-	assert.Contains(t, chooser.Body.String(), startPath, "a previously hidden To Read Book is an ordinary candidate")
+	assert.NotContains(t, chooser.Body.String(), "/start", "Read next is retired from every row")
 	assert.Contains(t, chooser.Body.String(), book.Title)
 
 	library := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)

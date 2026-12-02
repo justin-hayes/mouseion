@@ -25,14 +25,11 @@ import (
 )
 
 // ErrNotFound and ErrInvalidTransition are defined in domain so store contracts
-// can assert on them, as are the Current reading refusals; these names are the
-// same sentinels.
+// can assert on them; these names are the same sentinels.
 var ErrNotFound = domain.ErrNotFound
 var ErrInvalidTransition = domain.ErrInvalidTransition
 var ErrImmutable = errors.New("persistence: ready artifact is immutable")
-var ErrCurrentReadingExists = domain.ErrCurrentReadingExists
 
-var ErrCurrentReadingIneligible = domain.ErrCurrentReadingIneligible
 var ErrReadingAlreadyCompleted = errors.New("persistence: Book has already been completed")
 var ErrBookLanguageRequired = errors.New("persistence: book language must be chosen before moving to To Read")
 var ErrPreparedDeckClaimLost = errors.New("persistence: prepared-deck claim lost")
