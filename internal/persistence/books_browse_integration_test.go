@@ -66,7 +66,7 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 27, filtered.Total, "every chosen Italian Book is To Read")
 	assert.Equal(t, 27, filtered.ScopeTotal, "language scope count should include all chosen Books")
-	assert.Len(t, filtered.DispositionCounts, 1, "workflow counts should include every populated bucket")
+	assert.Equal(t, 27, filtered.Total, "every chosen Italian Book is To Read")
 	require.Len(t, filtered.Items, 25)
 	assert.Equal(t, domain.BookDispositionToRead, filtered.Items[0].Disposition)
 	search, err := store.ListMyBooksBrowse(ctx, alice.ID, "lost", "it", string(domain.BookDispositionToRead), false, 0, 25)
@@ -165,139 +165,42 @@ func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
 	require.NoError(t, err)
 	book, source := createReadingFixture(t, ctx, store, owner.ID, "bucket-german")
 	makeAnalyzedToReadBook(t, ctx, store, book, source)
-	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-	require.NoError(t, err)
 
 	toRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
 	require.NoError(t, err)
-	assert.Equal(t, 1, toRead.Total, "current reading belongs in the To Read filter")
+	assert.Equal(t, 1, toRead.Total)
 	require.Len(t, toRead.Items, 1)
-	assert.Equal(t, book.ID, toRead.Items[0].Book.ID)
-	assert.Equal(t, domain.MyBookBucketCurrentReading, toRead.Items[0].WorkflowBucket())
-	assert.Equal(t, 1, dispositionCountForBucket(toRead.DispositionCounts, domain.BookDispositionToRead))
+	assert.Equal(t, domain.MyBookBucketToRead, toRead.Items[0].WorkflowBucket())
 	all, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
 	require.Len(t, all.Items, 1)
-	assert.True(t, all.Items[0].IsCurrentReading)
-	assert.Equal(t, domain.MyBookBucketCurrentReading, all.Items[0].WorkflowBucket())
-	assert.Equal(t, domain.BookDispositionToRead, all.Items[0].Disposition, "visible bucket does not rewrite persisted disposition")
+	assert.False(t, all.Items[0].IsCurrentReading)
+	assert.Equal(t, domain.BookDispositionToRead, all.Items[0].Disposition, "the bucket never rewrites the stored disposition")
 
-	_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
+	// A Reading completion makes the same Book Read.
+	_, err = store.ImportPreviouslyRead(ctx, owner.ID, book.ID)
 	require.NoError(t, err)
 	read, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", true, 0, 25)
 	require.NoError(t, err)
 	require.Len(t, read.Items, 1)
 	assert.Equal(t, domain.MyBookBucketRead, read.Items[0].WorkflowBucket())
-	assert.Equal(t, 1, read.ReadCount)
-	assert.Equal(t, domain.BookDispositionInbox, read.Items[0].Disposition, "Read is a projection and preserves the underlying disposition")
-	detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, read.Items[0].CompletionCount, detail.CompletionCount)
-	require.NotNil(t, detail.LatestCompletionAt)
-	assert.Equal(t, read.Items[0].LatestCompletionAt, detail.LatestCompletionAt)
-	assert.Equal(t, read.Items[0].LatestCompletionSource, detail.LatestCompletionSource)
-
-	// Reconsideration retains append-only history but moves the visible Book to
-	// To Read. Returning it to Inbox projects that same Book back into Read.
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
-	read, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", true, 0, 25)
-	require.NoError(t, err)
-	assert.Empty(t, read.Items, "To Read history is not also in Read")
-	assert.Zero(t, read.ReadCount)
-	toRead, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
-	require.NoError(t, err)
-	require.Len(t, toRead.Items, 1)
-	assert.Equal(t, domain.MyBookBucketToRead, toRead.Items[0].WorkflowBucket())
-	assert.Equal(t, 1, toRead.Items[0].CompletionCount, "reconsideration retains history")
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionInbox))
-	read, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", true, 0, 25)
-	require.NoError(t, err)
 	require.Len(t, read.Items, 1)
-	assert.Equal(t, domain.MyBookBucketRead, read.Items[0].WorkflowBucket())
-	assert.Equal(t, 1, read.ReadCount)
-	all, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
-	require.NoError(t, err)
-	require.Len(t, all.Items, 1, "a Book with history appears once in All")
-	assert.Equal(t, book.ID, all.Items[0].Book.ID)
+	require.NotNil(t, read.Items[0].LatestCompletionAt)
 
+	// A second language's Read Book never leaks into German counts.
 	italian, italianSource := createReadingFixtureInLanguage(t, ctx, store, owner.ID, "it", "bucket-italian")
 	makeAnalyzedToReadBook(t, ctx, store, italian, italianSource)
-	italianCurrent, err := store.StartCurrentReading(ctx, owner.ID, "it", italian.ID)
+	_, err = store.ImportPreviouslyRead(ctx, owner.ID, italian.ID)
 	require.NoError(t, err)
-	italianHistoryInput, err := newTestBook(domain.Book{OwnerID: owner.ID, Title: "Italian historical book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "it"})
+	italianRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "it", "", true, 0, 25)
 	require.NoError(t, err)
-	italianHistoryBook, err := store.CreateBook(ctx, italianHistoryInput)
+	require.Len(t, italianRead.Items, 1)
+	assert.Equal(t, italian.ID, italianRead.Items[0].Book.ID)
+	germanRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", true, 0, 25)
 	require.NoError(t, err)
-	testutil.SeedLegacyInboxDisposition(t, ctx, store.Pool(), owner.ID, italianHistoryBook.ID)
-	_, err = store.ImportPreviouslyRead(ctx, owner.ID, italianHistoryBook.ID)
-	require.NoError(t, err)
-	inbox, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "it", string(domain.BookDispositionInbox), false, 0, 25)
-	require.NoError(t, err)
-	assert.Empty(t, inbox.Items, "previously read Book leaves Inbox")
-	read, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "it", "", true, 0, 25)
-	require.NoError(t, err)
-	require.Len(t, read.Items, 1)
-	assert.Equal(t, italianHistoryBook.ID, read.Items[0].Book.ID)
-	assert.Equal(t, 1, read.ReadCount)
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
-	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-	require.NoError(t, err)
-	for language, bookID := range map[string]string{"de": book.ID, "it": italian.ID} {
-		currentBooks, browseErr := store.ListMyBooksBrowse(ctx, owner.ID, "", language, "", false, 0, 25)
-		require.NoError(t, browseErr)
-		if language == "de" {
-			assert.Zero(t, currentBooks.ReadCount, "current reading with history is not also counted in Read")
-			readBooks, readErr := store.ListMyBooksBrowse(ctx, owner.ID, "", language, "", true, 0, 25)
-			require.NoError(t, readErr)
-			assert.Empty(t, readBooks.Items, "current reading with history is excluded from Read")
-		} else {
-			readBooks, readErr := store.ListMyBooksBrowse(ctx, owner.ID, "", language, "", true, 0, 25)
-			require.NoError(t, readErr)
-			require.Len(t, readBooks.Items, 1, "Read history is scoped to the selected language")
-			assert.Equal(t, italianHistoryBook.ID, readBooks.Items[0].Book.ID)
-			assert.Equal(t, 1, readBooks.ReadCount)
-		}
-		var currentCount int
-		for _, item := range currentBooks.Items {
-			if item.WorkflowBucket() == domain.MyBookBucketCurrentReading {
-				currentCount++
-				assert.Equal(t, bookID, item.Book.ID)
-			}
-		}
-		assert.Equal(t, 1, currentCount, "current reading remains independent in %s", language)
-	}
-	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
-	toRead, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
-	require.NoError(t, err)
-	require.Len(t, toRead.Items, 1)
-	assert.Equal(t, domain.MyBookBucketToRead, toRead.Items[0].WorkflowBucket(), "stopping preserves To Read intent")
-
-	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-	require.NoError(t, err)
-	replacement, replacementSource := createReadingFixture(t, ctx, store, owner.ID, "bucket-switch")
-	makeAnalyzedToReadBook(t, ctx, store, replacement, replacementSource)
-	_, err = store.StartCurrentReading(ctx, owner.ID, "de", replacement.ID)
-	require.NoError(t, err)
-	all, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
-	require.NoError(t, err)
-	buckets := make(map[string]domain.MyBookBucket, len(all.Items))
-	for _, item := range all.Items {
-		buckets[item.Book.ID] = item.WorkflowBucket()
-	}
-	assert.Equal(t, domain.MyBookBucketToRead, buckets[book.ID], "switch returns the former current Book to To Read")
-	assert.Equal(t, domain.MyBookBucketCurrentReading, buckets[replacement.ID])
-	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
-	all, err = store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
-	require.NoError(t, err)
-	for _, item := range all.Items {
-		if item.Book.ID == replacement.ID {
-			assert.Equal(t, domain.BookDispositionToRead, item.Disposition)
-			assert.Equal(t, domain.MyBookBucketToRead, item.WorkflowBucket(), "ending keeps the Book in To Read")
-		}
-	}
-	assert.NotEmpty(t, italianCurrent.BookID)
+	require.Len(t, germanRead.Items, 1)
+	assert.Equal(t, book.ID, germanRead.Items[0].Book.ID, "Read history is scoped to the selected language")
 }
-
 func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -354,18 +257,11 @@ func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 	}
 	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,'el',$3,$4,$5)`, owner.ID, book.ID, runID, corpusID, vocabularyBrowseCountBuilderVersion)
 	require.NoError(t, err)
-	beforeCurrent, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "el", "", false, 0, 25)
-	require.NoError(t, err)
-	require.Len(t, beforeCurrent.Items, 1)
-	assert.False(t, beforeCurrent.Items[0].IsCurrentReading)
-
-	_, err = store.StartCurrentReading(ctx, owner.ID, "el", book.ID)
-	require.NoError(t, err)
 	browse, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "el", "", false, 0, 25)
 	require.NoError(t, err)
 	require.Len(t, browse.Items, 1)
 	got := browse.Items[0]
-	assert.True(t, got.IsCurrentReading)
+	assert.False(t, got.IsCurrentReading)
 	assert.Equal(t, int64(86), got.CoverageMatureTokens, "Mature identity plus corrections/exclusions drive Mature coverage")
 	assert.Equal(t, int64(100), got.CoverageTotalTokens, "the source-derived denominator is authoritative even when occurrence exclusions exist")
 	authoritativeCoverage, err := analysisinsights.NewService(store).Coverage(ctx, owner.ID, corpusID)
@@ -380,7 +276,7 @@ func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, detail.CoverageMatureTokens)
 	assert.Zero(t, detail.CoverageTotalTokens)
-	assert.True(t, detail.IsCurrentReading, "the detail reports the Book's current-reading role")
+	assert.False(t, detail.IsCurrentReading, "the detail reads the projection's Current reading")
 }
 
 func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T) {
@@ -417,15 +313,6 @@ func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T)
 		assert.Equal(t, "Beta", overflow.Items[0].Book.Title)
 		assert.Equal(t, "Gamma", overflow.Items[1].Book.Title)
 	})
-}
-
-func dispositionCountForBucket(counts []DispositionCount, disposition domain.BookDisposition) int {
-	for _, count := range counts {
-		if count.Disposition == disposition {
-			return count.Count
-		}
-	}
-	return 0
 }
 
 func minString(left, right string) string {

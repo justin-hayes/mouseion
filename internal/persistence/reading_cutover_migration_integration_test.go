@@ -120,9 +120,7 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookDispositionInbox, disposition, "cutover overwrote the finished Book's existing disposition")
 
-	loaded, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, current, loaded, "current reading changed during cutover")
+	assert.Equal(t, current.BookID, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "current reading changed during cutover")
 	var historyRows int
 	var historyBookID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*), max(book_id::text) FROM reading_history WHERE owner_id=$1 AND language='it'`, owner.ID).Scan(&historyRows, &historyBookID))

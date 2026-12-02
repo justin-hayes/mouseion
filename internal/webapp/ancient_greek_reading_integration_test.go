@@ -19,12 +19,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAncientGreekReadNextEndAndFinishBook1Reading is the acceptance seam for
-// Reading an imported Ancient Greek Book: Read next makes it the grc reading
-// with no snapshot, replaces it with a second Greek Book, and End and Finish
-// need no commitment. Finish records a completion and accepts no Known
-// vocabulary. Greek never shares state with the modern-language reading.
-func TestAncientGreekReadNextEndAndFinishBook1Reading(t *testing.T) {
+// TestAncientGreekReadingKeepsDeviceStatePerLanguage pins that a Classical Book
+// stays outside the projection's Started buckets: Read next, End and Finish still
+// exist but never make it the Current reading, and Greek never shares state with
+// a modern-language reading.
+func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	t.Parallel()
 	ctx, store, _, h := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-reading-learner", "learner-password")
@@ -48,38 +47,33 @@ func TestAncientGreekReadNextEndAndFinishBook1Reading(t *testing.T) {
 	form := url.Values{"csrf_token": {csrf}}
 	started := perform(t, h, http.MethodPost, "/reading/books/"+first.BookID+"/start", form, cookies)
 	require.Equal(t, http.StatusSeeOther, started.Code, "start body=%s", started.Body.String())
+	firstDetail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketToRead, firstDetail.WorkflowBucket(), "a Classical Book has no Reading event")
 	reading, err := store.GetCurrentReading(ctx, learner.ID, "grc")
 	require.NoError(t, err)
-	require.Equal(t, first.BookID, reading.BookID)
+	assert.Empty(t, reading.BookID, "Read next no longer moves the hero")
 
-	// A Greek Reading never becomes the modern-language reading, so the two
-	// study languages stay independent.
 	modern, err := store.GetCurrentReading(ctx, learner.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, modern.BookID)
 
 	switched := perform(t, h, http.MethodPost, "/reading/books/"+second.BookID+"/switch", form, cookies)
 	require.Equal(t, http.StatusSeeOther, switched.Code, "switch body=%s", switched.Body.String())
-	afterSwitch, err := store.GetCurrentReading(ctx, learner.ID, "grc")
-	require.NoError(t, err)
-	require.Equal(t, second.BookID, afterSwitch.BookID)
-
 	ended := perform(t, h, http.MethodPost, "/reading/end", form, cookies)
 	require.Equal(t, http.StatusSeeOther, ended.Code, "end body=%s", ended.Body.String())
-	after, err := store.GetCurrentReading(ctx, learner.ID, "grc")
-	require.NoError(t, err)
-	assert.Empty(t, after.BookID)
 
-	restarted := perform(t, h, http.MethodPost, "/reading/books/"+first.BookID+"/start", form, cookies)
-	require.Equal(t, http.StatusSeeOther, restarted.Code, "restart body=%s", restarted.Body.String())
-	finished := perform(t, h, http.MethodPost, "/reading/finish", form, cookies)
+	finished := perform(t, h, http.MethodPost, "/reading/books/"+first.BookID+"/start", form, cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code, "restart body=%s", finished.Body.String())
+	finished = perform(t, h, http.MethodPost, "/reading/finish", form, cookies)
 	require.Equal(t, http.StatusOK, finished.Code, "finish body=%s", finished.Body.String())
-	afterFinish, err := store.GetCurrentReading(ctx, learner.ID, "grc")
-	require.NoError(t, err)
-	assert.Empty(t, afterFinish.BookID)
 	detail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)
 	require.NoError(t, err)
 	assert.Equal(t, 1, detail.CompletionCount)
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a completion is a Reading event")
+	afterFinish, err := store.GetCurrentReading(ctx, learner.ID, "grc")
+	require.NoError(t, err)
+	assert.Empty(t, afterFinish.BookID)
 }
 
 // importGreekFixtureWithDefinition imports one synthetic oga_src fixture under

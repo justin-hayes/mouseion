@@ -148,7 +148,11 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 	} {
 		assert.Contains(t, body, want, "chooser missing %q", want)
 	}
-	assert.NotContains(t, body, `id="book-row-`+byUnit["homer-iliad-6"]+`"`, "a Book that is not To Read has no entry on the To Read tab")
+	toReadStart := strings.Index(body, `id="reading-to-read"`)
+	require.Positive(t, toReadStart, "the To Read section is absent")
+	toReadEnd := strings.Index(body[toReadStart:], `</section>`)
+	require.Positive(t, toReadEnd, "the To Read section is unclosed")
+	assert.NotContains(t, body[toReadStart:toReadStart+toReadEnd], `id="book-row-`+byUnit["homer-iliad-6"]+`"`, "a Book that is not To Read has no entry on the To Read section")
 	for _, gone := range []string{`class="reading-chooser`, "To Read Books, "} {
 		assert.NotContains(t, body, gone, "the chooser has no grouped Work entry %q", gone)
 	}
@@ -158,9 +162,6 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 	assert.NotContains(t, started.Header().Get("Location"), "error=")
 	reading := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, reading.Code)
-	assert.Contains(t, reading.Body.String(), `action="/reading/finish"`, "the Current reading is pinned with Finish and End")
-
-	switchBody := reading.Body.String()
-	assert.Contains(t, switchBody, `action="/reading/books/`+byUnit["homer-iliad-2"]+`/start"`, "Read next replaces the current reading")
-	assert.NotContains(t, switchBody, `action="/reading/books/`+byUnit["homer-iliad-1"]+`/start"`, "the pinned Book has no Read next")
+	assert.NotContains(t, reading.Body.String(), "current-hero", "a Classical Book has no Reading event")
+	assert.Contains(t, reading.Body.String(), `action="/reading/books/`+byUnit["homer-iliad-2"]+`/start"`, "the other To Read Book keeps Read next")
 }

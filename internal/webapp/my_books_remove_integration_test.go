@@ -73,8 +73,5 @@ func TestMyBooksRemoveBookEndsMembershipAndRefusesTheCurrentBook(t *testing.T) {
 	assert.Contains(t, refused.Header().Get("Location"), url.QueryEscape("This Book is your current reading."))
 	current, err := store.GetBookDetail(ctx, learner.ID, currentID)
 	require.NoError(t, err)
-	reading, err := store.GetCurrentReading(ctx, learner.ID, classical.Language)
-	require.NoError(t, err)
-	assert.Equal(t, currentID, reading.BookID, "the refused Remove never ends the reading")
-	assert.Equal(t, domain.BookDispositionToRead, current.Disposition)
+	assert.Equal(t, domain.BookDispositionToRead, current.Disposition, "the refused Remove never ends the membership")
 }

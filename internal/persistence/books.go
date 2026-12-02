@@ -144,21 +144,28 @@ func (s *PostgresStore) BackfillChosenBooks(ctx context.Context) (report domain.
 	return report, nil
 }
 
-// ListMyBooksBrowse returns one owner-scoped page of My Books. The domain's
-// WorkflowBucket derivation is the source of truth for both filters and counts;
-// SQL supplies the facts (disposition, current-reading role, and history) but
-// does not independently classify a visible bucket.
+// ListMyBooksBrowse returns one owner-scoped page of My Books. The reading
+// state projection supplies each Book's bucket and its language's Current
+// reading; SQL supplies the membership and Book facts only.
 func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, language, disposition string, history bool, offset, limit int) (MyBooksBrowseResult, error) {
 	query, language, disposition, err := normalizeMyBooksBrowseRequest(query, language, disposition)
 	if err != nil {
 		return MyBooksBrowseResult{}, err
 	}
+	projection, err := s.ReadingProjection(ctx, owner)
+	if err != nil {
+		return MyBooksBrowseResult{}, err
+	}
 	accumulator := &myBooksBrowseAccumulator{
-		query:             query,
-		disposition:       domain.BookDisposition(disposition),
-		history:           history,
-		window:            myBooksBrowsePageWindow(offset, limit),
-		dispositionCounts: make(map[domain.MyBookBucket]int),
+		query:       query,
+		disposition: domain.BookDisposition(disposition),
+		history:     history,
+		window:      myBooksBrowsePageWindow(offset, limit),
+		buckets:     make(map[string]domain.ReadingBucket, len(projection.Books)),
+		current:     readingCurrentBookIDs(projection),
+	}
+	for _, book := range projection.Books {
+		accumulator.buckets[book.BookID] = book.Bucket
 	}
 	if err := s.collectMyBooksBrowsePage(ctx, owner, language, accumulator); err != nil {
 		return MyBooksBrowseResult{}, err
@@ -168,7 +175,6 @@ func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, lan
 		return MyBooksBrowseResult{}, err
 	}
 	result := accumulator.result
-	result.DispositionCounts = myBooksDispositionCounts(accumulator.dispositionCounts)
 	result.ScopeTotal = counts.scopeTotal
 	result.AllCount = counts.allCount
 	return result, nil
@@ -219,35 +225,33 @@ func myBooksBrowsePageWindow(offset, limit int) myBooksBrowseWindow {
 // the domain; this only applies the search, filter and page steps. Every Book
 // is one row.
 type myBooksBrowseAccumulator struct {
-	query             string
-	disposition       domain.BookDisposition
-	history           bool
-	window            myBooksBrowseWindow
-	dispositionCounts map[domain.MyBookBucket]int
-	result            MyBooksBrowseResult
-	books             []domain.MyBook
+	query       string
+	disposition domain.BookDisposition
+	history     bool
+	window      myBooksBrowseWindow
+	buckets     map[string]domain.ReadingBucket
+	current     map[string]bool
+	result      MyBooksBrowseResult
+	books       []domain.MyBook
 }
 
 // visit applies every step to one row, in the same order the SQL projection and
-// the domain classifier expect: tally the workflow buckets, then keep the Book
-// for search, filter and paging once the whole projection is known.
+// the domain classifier expect: attach the projection's bucket, then tally the
+// workflow buckets and keep the Book for search, filter and paging once the
+// whole projection is known.
 func (a *myBooksBrowseAccumulator) visit(row sqlcgen.BrowseMyBooksEvidenceRow) error {
 	book := myBookFromBrowseRow(row)
 	book.Disposition = domain.BookDisposition(row.Disposition)
 	book.DispositionRevision = row.DispositionRevision
-	bucket := book.WorkflowBucket()
-	if bucket == domain.MyBookBucketNone {
-		// The backfill owns removing the retired Inbox members. Until it runs,
-		// they have no visible My Books role and are not listed.
+	bucket, projected := a.buckets[book.Book.ID]
+	if !projected {
+		// Every Book in Reading projects to one bucket. A row without one is
+		// not part of the collection the projection describes, so it is not
+		// listed and never falls back to the retired disposition derivation.
 		return nil
 	}
-	a.dispositionCounts[bucket]++
-	if bucket == domain.MyBookBucketCurrentReading {
-		a.dispositionCounts[domain.MyBookBucketToRead]++
-	}
-	if bucket == domain.MyBookBucketRead {
-		a.result.ReadCount++
-	}
+	book.ReadingBucket = bucket
+	book.IsCurrentReading = a.current[book.Book.ID]
 	a.books = append(a.books, book)
 	return nil
 }
@@ -326,17 +330,6 @@ func (s *PostgresStore) collectMyBooksBrowsePage(ctx context.Context, owner, lan
 		return err
 	}
 	return nil
-}
-
-// myBooksDispositionCounts projects the workflow-bucket tallies onto the
-// persisted To Read disposition, omitting an empty bucket. The current reading
-// keeps its To Read disposition and is counted there.
-func myBooksDispositionCounts(counts map[domain.MyBookBucket]int) []DispositionCount {
-	count := counts[domain.MyBookBucketToRead]
-	if count == 0 {
-		return nil
-	}
-	return []DispositionCount{{Disposition: domain.BookDispositionToRead, Count: count}}
 }
 
 // myBooksBrowseCounts is the collection size evidence around the page.
@@ -456,18 +449,15 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 	}
 	book.Disposition = state.disposition
 	book.DispositionRevision = state.revision
-	// The current-reading role is part of the detail read model, so a started
-	// Book classifies as Currently reading exactly as the My Books browse row
-	// and the fixtures adapter do; the corpus-sized margin evidence stays in
-	// the browse projection.
-	book.IsCurrentReading, err = s.queries().BookHasActiveCurrentReading(ctx, sqlcgen.BookHasActiveCurrentReadingParams{Owner: owner, Book: book.Book.ID})
+	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {
 		return domain.MyBook{}, err
 	}
-	book.EverCurrentReading, err = s.queries().BookEverCurrentReading(ctx, sqlcgen.BookEverCurrentReadingParams{Owner: owner, Book: book.Book.ID})
-	if err != nil {
-		return domain.MyBook{}, err
+	book.ReadingBucket = readingBucket(projection, book.Book.ID)
+	if book.ReadingBucket == "" {
+		return domain.MyBook{}, ErrNotFound
 	}
+	book.IsCurrentReading = readingCurrentBookIDs(projection)[book.Book.ID]
 	completion, err := s.queries().GetMyBookCompletionSummary(ctx, sqlcgen.GetMyBookCompletionSummaryParams{Owner: owner, Book: book.Book.ID})
 	if err != nil {
 		return domain.MyBook{}, err

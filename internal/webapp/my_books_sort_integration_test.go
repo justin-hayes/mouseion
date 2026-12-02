@@ -87,7 +87,7 @@ func TestMyBooksToReadSortsByMatureCoverageOverHTTP(t *testing.T) {
 		assert.True(t, titleOrder(body), "the default tab is not in title order: %s", body)
 		assert.False(t, readableOrder(body), "the default tab must not be coverage-ordered")
 		assert.Contains(t, body, "Most readable first")
-		assert.Contains(t, body, "/de/reading?disposition=to_read&amp;sort=readable", "the sort control is an address")
+		assert.Contains(t, body, "/de/reading?sort=readable", "the sort control is an address")
 	})
 
 	t.Run("the most-readable sort orders by Mature coverage then title", func(t *testing.T) {
@@ -98,7 +98,6 @@ func TestMyBooksToReadSortsByMatureCoverageOverHTTP(t *testing.T) {
 		assert.False(t, titleOrder(body), "the sorted tab must not be in title order")
 		assert.Contains(t, body, "Title order", "the control offers the way back to the default")
 		assert.Contains(t, body, `name="sort" value="readable"`, "a search keeps the sort in the address")
-		assert.Contains(t, body, `href="/de/reading?history=read"`, "the Read tab keeps its own order")
 	})
 
 	t.Run("an unknown sort value is unsupported", func(t *testing.T) {

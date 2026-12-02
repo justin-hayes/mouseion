@@ -42,5 +42,5 @@ func TestDevicesWithoutReadSpans(t *testing.T) {
 
 	deviceIDs, err := store.DevicesWithoutReadSpans(t.Context(), OwnerID, now.Add(-7*24*time.Hour))
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"reads-without-spans", "backfilled"}, deviceIDs)
+	assert.ElementsMatch(t, []string{"reads-without-spans", "backfilled", "seeded-device-Fixture Boox"}, deviceIDs)
 }

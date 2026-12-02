@@ -67,20 +67,12 @@ FOR UPDATE;
 SELECT e.*
       , COALESCE(f.failure_code, '')::text AS analysis_failure_code
       , lower(e.book_title)::text AS sort_title
-      , d.disposition::text AS disposition
-     , d.revision AS disposition_revision
+      , COALESCE(d.disposition::text, '')::text AS disposition
+     , COALESCE(d.revision, 0)::bigint AS disposition_revision
      , COALESCE(history.completion_count, 0)::bigint AS completion_count
      , history.latest_completed_at
       , COALESCE(history.latest_completion_source, '')::text AS latest_completion_source
      , COALESCE(history.latest_completion_device_name, '')::text AS latest_completion_device_name
-     , EXISTS (
-         SELECT 1 FROM primary_goals g
-         WHERE g.owner_id::text = e.book_owner_id AND g.book_id::text = e.book_id
-       ) AS is_current_reading
-     , (EXISTS (
-         SELECT 1 FROM primary_goals g
-         WHERE g.owner_id::text = e.book_owner_id AND g.book_id::text = e.book_id
-       ))::boolean AS ever_current_reading
      , COALESCE(ru.definition_key, '')::text AS reading_unit_key
      , COALESCE(w.definition_key, '')::text AS work_key
      , (pos.fraction IS NOT NULL)::boolean AS has_reading_position
@@ -97,7 +89,7 @@ SELECT e.*
      , COALESCE(ru.revision, 0)::integer AS revision
      , COALESCE(ru.withdrawn, false)::boolean AS withdrawn
 FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
+LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN latest_analysis_failure f ON f.owner_id::text = e.book_owner_id AND f.source_material_id::text = e.source_id
 LEFT JOIN book_reading_units bru ON bru.owner_id::text = e.book_owner_id AND bru.book_id::text = e.book_id
 LEFT JOIN reading_units ru ON ru.id = bru.reading_unit_id
@@ -145,7 +137,6 @@ LIMIT sqlc.arg('limit');
 
 -- name: CountMyBooksScope :one
 SELECT count(*) FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 WHERE e.book_owner_id = sqlc.arg('owner')
   AND (
     sqlc.arg('language')::text = ''
@@ -155,7 +146,6 @@ WHERE e.book_owner_id = sqlc.arg('owner')
 -- name: CountMyBooksAll :one
 -- Counts only chosen Books, the same rule BrowseMyBooksEvidence lists by.
 SELECT count(*) FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 WHERE e.book_owner_id = sqlc.arg('owner');
 
 -- name: GetMyBookDetail :one
@@ -171,7 +161,7 @@ SELECT sqlc.embed(e)
      , COALESCE(pos.progress, '')::text AS position_progress
      , COALESCE(pos.document_digest, '')::text AS position_document_digest
 FROM my_books_evidence e
-JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
+LEFT JOIN book_dispositions d ON d.owner_id::text = e.book_owner_id AND d.book_id::text = e.book_id
 LEFT JOIN LATERAL (
     SELECT r.id, r.fraction, r.source, r.recorded_at, dev.name AS device_name,
            r.progress, r.document_digest

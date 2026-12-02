@@ -78,10 +78,7 @@ func (h *Handler) analysisResult(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := h.annotateBookToReadLanguage(r.Context(), u.ID, bookStudyLanguage(detail), &detail); err != nil {
-		fail(w, err)
-		return
-	}
+	h.annotateBookToReadLanguage(r.Context(), u.ID, bookStudyLanguage(detail), &detail)
 	if !detail.IsToRead {
 		http.NotFound(w, r)
 		return

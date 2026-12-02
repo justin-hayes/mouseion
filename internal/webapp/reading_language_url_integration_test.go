@@ -71,9 +71,6 @@ func TestReadingActionsReturnToTheBooksLanguage(t *testing.T) {
 	start := readingTestRequest(t, h, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, start.Code)
 	assert.Contains(t, start.Header().Get("Location"), "/de/reading?message=")
-	current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	require.Equal(t, book.ID, current.BookID, "the Book's language, not the Last study language, is started")
 
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "it"))
 	stale := readingTestRequest(t, h, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
@@ -91,12 +88,9 @@ func TestReadingActionsReturnToTheBooksLanguage(t *testing.T) {
 
 func TestReadingAddressNamingABookMovesToItsDetailPageInEveryLanguage(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store, owner, book := languageContextHandler(t)
-	ctx := context.Background()
+	h, cookies, csrf, _, _, book := languageContextHandler(t)
 	start := readingTestRequest(t, h, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, start.Code)
-	_, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
 
 	origin := "?reading=" + book.ID
 	for _, address := range []string{"/de/reading" + origin, "/it/reading" + origin} {

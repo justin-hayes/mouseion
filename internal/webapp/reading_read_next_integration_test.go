@@ -67,11 +67,14 @@ func (s *readNextHarness) post(path string) *httptest.ResponseRecorder {
 	return perform(s.t, s.h, http.MethodPost, path, url.Values{"csrf_token": {s.csrf}}, s.cookies)
 }
 
+// current reads the retired Current reading role directly: Read next still
+// writes it until its own ticket, but GetCurrentReading now returns the
+// projection.
 func (s *readNextHarness) current() domain.CurrentReading {
 	s.t.Helper()
-	reading, err := s.store.GetCurrentReading(s.ctx, s.owner.ID, "de")
-	require.NoError(s.t, err)
-	return reading
+	var book string
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'),'')`, s.owner.ID).Scan(&book))
+	return domain.CurrentReading{OwnerID: s.owner.ID, Language: "de", BookID: book}
 }
 
 func (s *readNextHarness) count(query string, args ...any) int {
@@ -188,7 +191,7 @@ func TestEndClearsTheRoleAndKeepsTheBookToRead(t *testing.T) {
 	assert.Zero(t, detail.CompletionCount, "End records no completion")
 }
 
-func TestReadingHeroFollowsReadNext(t *testing.T) {
+func TestReadingHeroDoesNotFollowReadNext(t *testing.T) {
 	t.Parallel()
 	s := newReadNextHarness(t)
 	first, second := s.toReadBook("first"), s.toReadBook("second")
@@ -199,8 +202,11 @@ func TestReadingHeroFollowsReadNext(t *testing.T) {
 
 	require.Equal(t, http.StatusSeeOther, s.post("/reading/books/"+first.ID+"/start").Code)
 	page = perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
+	assert.NotContains(t, page.Body.String(), `class="current-hero"`, "Read next no longer moves the hero")
+
+	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, first.ID)
+	page = perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
 	body := page.Body.String()
-	assert.Contains(t, body, `class="current-hero"`)
 	assert.Contains(t, body, `class="current-hero__title"><a href="`+bookDetailURL(first.ID)+`">Read next first</a>`)
 	assert.Contains(t, body, ">Open Book</a>")
 	assert.NotContains(t, body, "current-hero__status", "an analysed Book needs no action")
@@ -209,6 +215,6 @@ func TestReadingHeroFollowsReadNext(t *testing.T) {
 	page = perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
 	body = page.Body.String()
 	assert.Equal(t, 1, strings.Count(body, `class="current-hero"`))
-	assert.Contains(t, body, `class="current-hero__title"><a href="`+bookDetailURL(second.ID)+`">Read next second</a>`)
-	assert.NotContains(t, body, `class="current-hero__title"><a href="`+bookDetailURL(first.ID))
+	assert.Contains(t, body, `class="current-hero__title"><a href="`+bookDetailURL(first.ID)+`">Read next first</a>`)
+	assert.NotContains(t, body, `class="current-hero__title"><a href="`+bookDetailURL(second.ID))
 }

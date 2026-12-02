@@ -829,6 +829,19 @@ type Querier interface {
 	// language, else To Read when its disposition is To Read, else Read; it orders
 	// nothing.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
+	// Reading state projection facts (ADR 0153). Every query is owner-scoped and
+	// reads only Books in Reading: active My Books membership, alone.
+	// Each Book in Reading with the facts the projection needs: its chosen Book
+	// language, and whether it is Classical and so has no Document digest.
+	ListReadingProjectionBooks(ctx context.Context, owner string) ([]ListReadingProjectionBooksRow, error)
+	// The Reading completions of the Books in Reading, of every source.
+	ListReadingProjectionCompletions(ctx context.Context, owner string) ([]ListReadingProjectionCompletionsRow, error)
+	// Every Book status report of the Books in Reading's linked Document digests,
+	// from every Device, including first-run backfill reports.
+	ListReadingProjectionStatusReports(ctx context.Context, owner string) ([]ListReadingProjectionStatusReportsRow, error)
+	// The Page visits of the Books in Reading's linked Document digests, which give
+	// each Reading day's Reading time.
+	ListReadingProjectionVisits(ctx context.Context, owner string) ([]ListReadingProjectionVisitsRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The occurrence each of the learner's Lookups in one study language resolved
 	// to against its Book's current analysis, with the analyzer's facts and any

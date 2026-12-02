@@ -49,7 +49,7 @@ test.describe('Remove from Reading', () => {
     await page.goto('/de/reading');
 
     const current = page.locator('#book-row-fixture-book');
-    await expect(current.locator('.library-book__membership')).toContainText('Currently reading');
+    await expect(current.locator('.library-book__membership')).toContainText('Started');
     await current.getByText('More actions', { exact: true }).click();
     await expect(current.getByRole('button', { name: 'Remove from Reading', exact: true })).toBeDisabled();
     await expect(current.getByText('Your current reading cannot be removed. Finish or end the reading first.')).toBeVisible();

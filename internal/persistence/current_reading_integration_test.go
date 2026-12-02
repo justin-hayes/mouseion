@@ -29,25 +29,21 @@ func TestCurrentReadingPersistence(t *testing.T) {
 	bobBook, bobSource := createReadingFixture(t, ctx, store, bob.ID, "goal-queued")
 	makeAnalyzedToReadBook(t, ctx, store, bobBook, bobSource)
 
-	goal, err := store.GetCurrentReading(ctx, carol.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, domain.CurrentReading{}, goal, "owner without a reading")
+	assert.Empty(t, currentReadingRoleBook(t, ctx, store, carol.ID, "de"), "owner without a reading")
 	// Model a persisted language-scoped row directly against the baseline.
 	_, err = pool.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, alice.ID, aliceBook.ID)
 	require.NoError(t, err)
-	goal, err = store.GetCurrentReading(ctx, alice.ID, "de")
+	assert.Equal(t, aliceBook.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"))
+	projected, err := store.GetCurrentReading(ctx, alice.ID, "de")
 	require.NoError(t, err)
-	assert.Equal(t, alice.ID, goal.OwnerID)
-	assert.Equal(t, aliceBook.ID, goal.BookID)
+	assert.Empty(t, projected.BookID, "the projection ignores a stored role")
 
 	italianBook, italianSource := createReadingFixtureInLanguage(t, ctx, store, alice.ID, "it", "goal-italian")
 	makeAnalyzedToReadBook(t, ctx, store, italianBook, italianSource)
 	_, err = store.StartCurrentReading(ctx, alice.ID, "it", italianBook.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.EndCurrentReading(ctx, alice.ID, "it"), "end the parallel Italian reading")
-	germanGoal, err := store.GetCurrentReading(ctx, alice.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, aliceBook.ID, germanGoal.BookID, "the German reading survives the Italian End")
+	assert.Equal(t, aliceBook.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"), "the German role survives the Italian End")
 
 	t.Run("cross-owner Book is not found", func(t *testing.T) {
 		_, err := store.StartCurrentReading(ctx, carol.ID, "de", bobBook.ID)
@@ -63,9 +59,7 @@ func TestCurrentReadingPersistence(t *testing.T) {
 		require.ErrorIs(t, store.EndCurrentReading(ctx, bob.ID, "de"), ErrNotFound)
 		_, err := store.FinishCurrentReading(ctx, bob.ID, "de")
 		require.ErrorIs(t, err, ErrNotFound)
-		current, err := store.GetCurrentReading(ctx, alice.ID, "de")
-		require.NoError(t, err)
-		assert.Equal(t, aliceBook.ID, current.BookID, "another owner's End never touches the reading")
+		assert.Equal(t, aliceBook.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"), "another owner's End never touches the reading")
 	})
 }
 
@@ -98,9 +92,7 @@ BEFORE UPDATE ON primary_goals FOR EACH ROW EXECUTE FUNCTION test_current_readin
 	require.NoError(t, err)
 	_, err = store.StartCurrentReading(ctx, alice.ID, "de", second.ID)
 	require.ErrorContains(t, err, "forced current-reading switch failure")
-	current, err := store.GetCurrentReading(ctx, alice.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, first.ID, current.BookID, "a failed Read next keeps the current reading")
+	assert.Equal(t, first.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"), "a failed Read next keeps the current role")
 	_, err = store.Pool().Exec(ctx, `DROP TRIGGER test_current_reading_switch_failure ON primary_goals; DROP FUNCTION test_current_reading_switch_failure()`)
 	require.NoError(t, err)
 
@@ -124,9 +116,7 @@ func TestEndCurrentReadingNeedsNoCommitmentAndRecordsNothing(t *testing.T) {
 	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
-	current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.False(t, current.IsActive())
+	assert.Empty(t, currentReadingRoleBook(t, ctx, store, owner.ID, "de"))
 	assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, owner.ID, book.ID), "End keeps the Book To Read")
 	var completions int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1`, owner.ID).Scan(&completions))
@@ -155,9 +145,7 @@ func TestFinishCurrentReadingAppendsACompletionEachTime(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, book.ID, result.Completion.BookID)
 		assert.Equal(t, "de", result.Completion.Language)
-		current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-		require.NoError(t, err)
-		assert.False(t, current.IsActive(), "Finish clears the role")
+		assert.Empty(t, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "Finish clears the role")
 		assert.Equal(t, domain.BookDispositionInbox, mustBookDisposition(t, store, owner.ID, book.ID), "Finish clears To Read")
 		var completions, withSnapshot int
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*), count(goal_snapshot_id) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&completions, &withSnapshot))
@@ -183,9 +171,7 @@ func TestCurrentReadingStartRejectsEachIneligibilityReason(t *testing.T) {
 		_, err := store.StartCurrentReading(ctx, owner.ID, "de", c.book.ID)
 		requireCurrentReadingRejected(t, err, c.reason, "start "+c.name)
 	}
-	current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.False(t, current.IsActive(), "rejected Read next leaves no current reading")
+	assert.Empty(t, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "rejected Read next leaves no current role")
 
 	_, err = store.StartCurrentReading(ctx, owner.ID, "de", anchor.ID)
 	require.NoError(t, err)
@@ -193,9 +179,7 @@ func TestCurrentReadingStartRejectsEachIneligibilityReason(t *testing.T) {
 		_, err := store.StartCurrentReading(ctx, owner.ID, "de", c.book.ID)
 		requireCurrentReadingRejected(t, err, c.reason, "replace "+c.name)
 	}
-	current, err = store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, anchor.ID, current.BookID, "rejected Read next keeps the current reading")
+	assert.Equal(t, anchor.ID, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "rejected Read next keeps the current role")
 }
 
 func TestCurrentReadingStartTreatsMalformedIdentitiesAsNotFound(t *testing.T) {

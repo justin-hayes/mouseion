@@ -58,7 +58,7 @@ test.describe('native WebKit smoke journey', () => {
   test('markerless Book collections retain native list semantics after Preflight', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
-    const books = page.locator('.library-books');
+    const books = page.locator('.library-books').first();
     await expect(books).toHaveAttribute('role', 'list');
     await expect(books.getByRole('listitem').first()).toBeVisible();
     expect(await books.evaluate((list) => getComputedStyle(list).listStyleType)).toBe('none');

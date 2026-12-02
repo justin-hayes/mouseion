@@ -1,5 +1,4 @@
 import { expect, Page, test } from '../support/test';
-import { readNext } from '../support/reading';
 
 async function signIn(page: Page, disableEnhancement = false) {
   if (disableEnhancement) {
@@ -12,10 +11,6 @@ async function signIn(page: Page, disableEnhancement = false) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-async function switchCurrentReadingTo(page: Page, title: string) {
-  await readNext(page, title);
-}
-
 async function openGermanReading(page: Page) {
   await page.goto('/de/reading');
   const language = page.getByLabel('Study language');
@@ -23,30 +18,14 @@ async function openGermanReading(page: Page) {
   await page.goto('/de/reading');
 }
 
+// Read next no longer moves the hero, so the deck task is checked on the same
+// page whether or not the Book is the projection's Current reading.
 async function switchToRouteMatch(page: Page) {
   await openGermanReading(page);
-  const current = page.locator('.current-hero');
-  const currentID = await current.count() ? await current.getAttribute('id') : null;
-  if (!currentID) {
-    await readNext(page, 'Route match: familiar German');
-    return;
-  }
-  if (currentID === 'journey-book-fixture-route-match') {
-    await switchCurrentReadingTo(page, 'Der lange Weg nach Hause');
-  }
-  await switchCurrentReadingTo(page, 'Route match: familiar German');
 }
 
 async function restoreFixtureBookCurrent(page: Page) {
   await openGermanReading(page);
-  const current = page.locator('.current-hero');
-  const currentID = await current.count() ? await current.getAttribute('id') : null;
-  if (currentID === 'journey-book-fixture-book') return;
-  if (currentID) {
-    await switchCurrentReadingTo(page, 'Der lange Weg nach Hause');
-    return;
-  }
-  await readNext(page, 'Der lange Weg nach Hause');
 }
 
 test.describe.configure({ mode: 'serial' });

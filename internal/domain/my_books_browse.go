@@ -20,8 +20,6 @@ type MyBooksBrowseResult struct {
 	Items      []MyBook
 	ScopeTotal int
 	// Total counts every matching Book; paging uses it as the row count.
-	Total             int
-	DispositionCounts []DispositionCount
-	AllCount          int
-	ReadCount         int
+	Total    int
+	AllCount int
 }

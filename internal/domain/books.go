@@ -47,15 +47,16 @@ const (
 
 type BookDisposition string
 
-// MyBookBucket is the one visible workflow role a Book occupies in My Books.
-// It is derived from current-reading status, persisted disposition, and history.
+// MyBookBucket is the one visible bucket a Book in Reading occupies (ADR
+// 0153). It is the projection's answer, not a stored disposition.
 type MyBookBucket string
 
 const (
-	MyBookBucketNone           MyBookBucket = ""
-	MyBookBucketCurrentReading MyBookBucket = "current_reading"
-	MyBookBucketToRead         MyBookBucket = "to_read"
-	MyBookBucketRead           MyBookBucket = "read"
+	MyBookBucketNone    MyBookBucket = ""
+	MyBookBucketStarted MyBookBucket = "started"
+	MyBookBucketOnHold  MyBookBucket = "on_hold"
+	MyBookBucketToRead  MyBookBucket = "to_read"
+	MyBookBucketRead    MyBookBucket = "read"
 )
 
 type ReadingCompletionSource string
@@ -151,10 +152,9 @@ type MyBook struct {
 	DispositionRevision   int64
 	IsToRead              bool
 	IsCurrentReading      bool
-	// EverCurrentReading reports that the Book holds the Current reading role.
-	// An ended reading leaves no trace; its history proves a finished one
-	// (ADR 0136 §4).
-	EverCurrentReading     bool
+	// ReadingBucket is the bucket the reading state projection gives the Book.
+	// It is empty for a MyBook that was not read through a store projection.
+	ReadingBucket          ReadingBucket
 	CompletionCount        int
 	LatestCompletionAt     *time.Time
 	LatestCompletionSource ReadingCompletionSource
@@ -172,22 +172,32 @@ type MyBook struct {
 	DocumentLinks []BookDocumentLink
 }
 
-// WorkflowBucket derives the visible My Books role. A current reading keeps
-// its persisted To Read disposition and appears in the To Read browse tab.
-// Every Book with active membership is Currently reading, To Read or Read; an
-// active member that is neither To Read nor has reading history has no visible
-// role and is reported by ValidateMembership.
+// WorkflowBucket is the Book's visible bucket: the reading state projection's
+// answer (ADR 0153). A MyBook a lightweight caller built without a projection
+// answer keeps the retired disposition and history derivation so zero-value
+// renders still show their rows.
 func (m MyBook) WorkflowBucket() MyBookBucket {
-	bucket, _ := m.ChosenBucket()
-	return bucket
+	switch m.ReadingBucket {
+	case ReadingBucketStarted:
+		return MyBookBucketStarted
+	case ReadingBucketOnHold:
+		return MyBookBucketOnHold
+	case ReadingBucketRead:
+		return MyBookBucketRead
+	case ReadingBucketToRead:
+		return MyBookBucketToRead
+	case "":
+		return m.legacyWorkflowBucket()
+	default:
+		return MyBookBucketNone
+	}
 }
 
-// ChosenBucket derives the visible role and reports whether the Book has one.
-// The second result is false for the retired Inbox state: an active member that
-// is neither To Read nor has reading history.
-func (m MyBook) ChosenBucket() (MyBookBucket, bool) {
+// legacyWorkflowBucket is the pre-projection derivation for a MyBook that was
+// not read through a store projection.
+func (m MyBook) legacyWorkflowBucket() MyBookBucket {
 	if m.IsCurrentReading {
-		return MyBookBucketCurrentReading, true
+		return MyBookBucketStarted
 	}
 	disposition := m.Disposition
 	if disposition == "" {
@@ -199,20 +209,26 @@ func (m MyBook) ChosenBucket() (MyBookBucket, bool) {
 	}
 	switch disposition {
 	case BookDispositionToRead:
-		return MyBookBucketToRead, true
+		return MyBookBucketToRead
 	case BookDispositionInbox:
 		if m.CompletionCount > 0 {
-			return MyBookBucketRead, true
+			return MyBookBucketRead
 		}
-		return MyBookBucketNone, false
+		return MyBookBucketNone
 	default:
-		return MyBookBucketNone, false
+		return MyBookBucketNone
 	}
 }
 
+// ChosenBucket reports the Book's visible bucket and whether it has one. Every
+// Book in Reading has exactly one; a Book with no projection answer has none.
+func (m MyBook) ChosenBucket() (MyBookBucket, bool) {
+	bucket := m.WorkflowBucket()
+	return bucket, bucket != MyBookBucketNone
+}
+
 // ValidateMembership rejects a Book with active My Books membership that has
-// no visible role. Before the Inbox retirement that state was displayed as an
-// Inbox Book; My Books now holds only chosen Books.
+// no visible bucket. Every Book in Reading has exactly one.
 func (m MyBook) ValidateMembership() error {
 	if _, ok := m.ChosenBucket(); !ok {
 		return ErrBookNotChosen
@@ -221,45 +237,38 @@ func (m MyBook) ValidateMembership() error {
 }
 
 // CanMarkPreviouslyRead reports whether My Books offers the "Mark as previously
-// read" action. Only an unstarted To Read Book that has never held the Current
-// reading role qualifies: marking a started or finished Book would rewrite a
-// reading the learner already recorded.
+// read" action. Only a To Read Book qualifies: marking a Started, On hold or
+// Read Book would rewrite a reading the learner already recorded.
 func (m MyBook) CanMarkPreviouslyRead() bool {
 	return m.WorkflowBucket() == MyBookBucketToRead &&
-		m.CompletionCount == 0 &&
-		!m.EverCurrentReading &&
 		m.Book.LanguageState == LanguageChosen
 }
 
-// MatchesBrowseFilter reports whether a visible bucket belongs in the selected
-// My Books tab. The retired Read-history and Inbox filters are no longer
-// selectable; an empty disposition and no history match every visible role.
+// MatchesBrowseFilter reports whether a visible bucket belongs in the legacy
+// disposition or read-history selection. An empty disposition matches every
+// visible bucket.
 func (b MyBookBucket) MatchesBrowseFilter(disposition BookDisposition, readHistory bool) bool {
-	if readHistory && b != MyBookBucketRead {
-		return false
+	if readHistory {
+		return b == MyBookBucketRead
 	}
 	if disposition == "" {
 		return b != MyBookBucketNone
 	}
 	switch disposition {
 	case BookDispositionToRead:
-		return b == MyBookBucketToRead || b == MyBookBucketCurrentReading
+		return b == MyBookBucketToRead
 	default:
 		return false
 	}
 }
 
 // PersistedDisposition reports the underlying disposition for disposition
-// buckets. Current reading and Read are derived roles without such a value.
+// buckets. Started, On hold and Read are derived buckets without such a value.
 func (b MyBookBucket) PersistedDisposition() (BookDisposition, bool) {
-	switch b {
-	case MyBookBucketToRead:
+	if b == MyBookBucketToRead {
 		return BookDispositionToRead, true
-	case MyBookBucketCurrentReading, MyBookBucketRead:
-		return "", false
-	default:
-		return "", false
 	}
+	return "", false
 }
 
 // Classification classifies this Book's Analysis evidence with its disposition

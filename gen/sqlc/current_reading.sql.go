@@ -363,9 +363,6 @@ JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.sta
 WHERE b.owner_id = $1 AND b.id = $3
   AND b.language_state = 'chosen'
   AND NOT EXISTS (
-      SELECT 1 FROM primary_goals g WHERE g.owner_id = b.owner_id AND g.book_id = b.id
-  )
-  AND NOT EXISTS (
       SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id
   )
 ON CONFLICT DO NOTHING

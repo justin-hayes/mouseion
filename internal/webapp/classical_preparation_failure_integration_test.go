@@ -553,12 +553,12 @@ func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
 	started := perform(t, h.h, http.MethodPost, "/reading/books/"+bookID+"/start",
 		url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, started.Code, started.Body.String())
-	reading, err := h.store.GetCurrentReading(h.ctx, learner.ID, classical.Language)
-	require.NoError(t, err)
-	assert.Equal(t, bookID, reading.BookID, "the prepared withdrawn Book stays readable")
+	var roleBook string
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, learner.ID, classical.Language).Scan(&roleBook))
+	assert.Equal(t, bookID, roleBook, "the prepared withdrawn Book stays readable")
 
-	_, err = h.submit(learner.ID, bookID)
-	require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
+	_, submitErr := h.submit(learner.ID, bookID)
+	require.ErrorIs(t, submitErr, analysis.ErrWithdrawnClassicalDefinition)
 }
 
 // TestClassicalPreparationRetryRoutesToPreparation proves Reading's retry sends

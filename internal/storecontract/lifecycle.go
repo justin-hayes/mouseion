@@ -2,14 +2,12 @@ package storecontract
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// unknownBookID is well-formed as a uuid but names no Book in any store.
-const unknownBookID = "00000000-0000-0000-0000-000000000000"
 
 func german(lemma, upos string) domain.SnapshotIdentity {
 	return domain.SnapshotIdentity{Language: Language, CanonicalLemma: lemma, UPOS: upos}
@@ -18,9 +16,6 @@ func german(lemma, upos string) domain.SnapshotIdentity {
 // defaultVocabulary is a small analysis a seeded Book carries.
 var defaultVocabulary = []domain.SnapshotIdentity{german("haus", "NOUN"), german("gehen", "VERB")}
 
-// otherVocabulary is the analysis of a second Book.
-var otherVocabulary = []domain.SnapshotIdentity{german("hund", "NOUN")}
-
 // seedToRead seeds an analyzed To Read Book for the learner under test.
 func seedToRead(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) string {
 	t.Helper()
@@ -28,6 +23,8 @@ func seedToRead(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) s
 }
 
 // startReading seeds an eligible To Read Book with vocabulary and reads it next.
+// Read next still exists until its own ticket, but no longer makes the Book
+// current: the projection works the Current reading out from Device facts.
 func startReading(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) (string, domain.CurrentReading) {
 	t.Helper()
 	bookID := seedToRead(t, h, vocabulary)
@@ -44,151 +41,140 @@ func requireCurrent(t *testing.T, h Harness, bookID string) {
 	assert.Equal(t, bookID, current.BookID)
 }
 
+// requireNoCurrent asserts that the learner has no Current reading.
+func requireNoCurrent(t *testing.T, h Harness) {
+	t.Helper()
+	current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), Language)
+	require.NoError(t, err)
+	assert.Empty(t, current.BookID)
+}
+
 func lifecycleScenarios() []Scenario {
-	scenarios := readNextScenarios()
-	scenarios = append(scenarios, endScenarios()...)
-	return append(scenarios, finishScenarios()...)
-}
-
-// readNextScenarios pin Read next (ADR 0136 §4): it replaces Start and Switch,
-// needs no commitment from the caller, and is refused only for a Book that is
-// not To Read, not analysed, or has no Book language.
-func readNextScenarios() []Scenario {
 	return []Scenario{{
-		Name: "read next makes an analyzed To Read Book the current reading",
+		Name: "an opening makes a Book Started, and a qualifying day makes it current",
 		Run: func(t *testing.T, h Harness) {
-			bookID, reading := startReading(t, h, defaultVocabulary)
-			assert.Equal(t, bookID, reading.BookID)
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+
+			assert.Equal(t, domain.MyBookBucketStarted, requireDetail(t, h, owner, bookID).WorkflowBucket())
+			requireNoCurrent(t, h)
+
+			recordReadingVisits(t, h, owner, device, kosyncDigest, at.Add(time.Hour))
 			requireCurrent(t, h, bookID)
 		},
 	}, {
-		Name: "read next replays the current Book",
+		Name: "a Device Finished makes it Read, and the next Book becomes current",
 		Run: func(t *testing.T, h Harness) {
-			bookID, _ := startReading(t, h, defaultVocabulary)
-			replay, err := h.Store().StartCurrentReading(h.Seeds().Owner(), Language, bookID)
-			require.NoError(t, err)
-			assert.Equal(t, bookID, replay.BookID)
-			requireCurrent(t, h, bookID)
-		},
-	}, {
-		Name: "read next replaces the current reading with another Book",
-		Run: func(t *testing.T, h Harness) {
-			startReading(t, h, defaultVocabulary)
-			second := seedToRead(t, h, otherVocabulary)
-			switched, err := h.Store().StartCurrentReading(h.Seeds().Owner(), Language, second)
-			require.NoError(t, err)
-			assert.Equal(t, second, switched.BookID)
+			owner := h.Seeds().Owner()
+			first, firstDevice := linkedReadingBook(t, h)
+			second, secondDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+			recordReadingVisits(t, h, owner, firstDevice, kosyncDigest, at.Add(time.Hour))
+			later := at.Add(24 * time.Hour)
+			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, "2026-01-16", later, false)), later)
+			recordReadingVisits(t, h, owner, secondDevice, otherKosyncDigest, later.Add(time.Hour))
 			requireCurrent(t, h, second)
+
+			finished := later.Add(48 * time.Hour)
+			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, completeBookStatus("2026-01-18", finished, false)), finished)
+
+			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, second).WorkflowBucket())
+			requireCurrent(t, h, first)
 		},
 	}, {
-		Name: "read next refuses a Book that is not To Read",
+		Name: "Mark as reading after Finished makes it Started again",
 		Run: func(t *testing.T, h Harness) {
-			bookID := h.Seeds().SeedBook(t, h.Seeds().Owner(), BookSeed{Inbox: true, Vocabulary: defaultVocabulary})
-			_, err := h.Store().StartCurrentReading(h.Seeds().Owner(), Language, bookID)
-			var ineligible domain.CurrentReadingIneligibleError
-			require.ErrorAs(t, err, &ineligible)
-			require.ErrorIs(t, err, domain.ErrCurrentReadingIneligible)
-			assert.Equal(t, domain.CurrentReadingNotToRead, ineligible.Reason)
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, at, false)), at)
+			require.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket())
+
+			reread := at.Add(24 * time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-01-16", reread, false)), reread)
+
+			assert.Equal(t, domain.MyBookBucketStarted, requireDetail(t, h, owner, bookID).WorkflowBucket())
 		},
 	}, {
-		Name: "read next refuses a Book of another language",
+		Name: "On hold moves it to On hold, and Reading takes it back to Started",
 		Run: func(t *testing.T, h Harness) {
-			bookID := seedGreekToRead(t, h, greekVocabulary)
-			_, err := h.Store().StartCurrentReading(h.Seeds().Owner(), Language, bookID)
-			require.ErrorIs(t, err, domain.ErrCurrentReadingIneligible)
-			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), Language)
-			require.NoError(t, err)
-			assert.Empty(t, current.BookID, "a refused Read next changes nothing")
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusAbandoned, bookStatusDate, at, false)), at)
+			assert.Equal(t, domain.MyBookBucketOnHold, requireDetail(t, h, owner, bookID).WorkflowBucket())
+
+			resumed := at.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, resumed, false)), resumed)
+			assert.Equal(t, domain.MyBookBucketStarted, requireDetail(t, h, owner, bookID).WorkflowBucket())
 		},
 	}, {
-		Name: "a refused read next leaves the current reading unchanged",
+		Name: "an opening on a second Device leaves a Finished Book Read",
 		Run: func(t *testing.T, h Harness) {
-			bookID, _ := startReading(t, h, defaultVocabulary)
-			inbox := h.Seeds().SeedBook(t, h.Seeds().Owner(), BookSeed{Inbox: true, Vocabulary: otherVocabulary})
-			_, err := h.Store().StartCurrentReading(h.Seeds().Owner(), Language, inbox)
-			require.ErrorIs(t, err, domain.ErrCurrentReadingIneligible)
-			requireCurrent(t, h, bookID)
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			otherDevice := h.Kosync().SeedDevice(t, owner, bookStatusOtherDeviceName)
+			confirmDocumentLink(t, h, owner, otherDevice, bookID, otherKosyncDigest, 0.6, positionEpoch)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, at, false)), at)
+
+			opening := at.Add(time.Hour)
+			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, opening, false)), opening)
+
+			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket(), "a Device's opening never overrides another Device's Finished")
 		},
 	}, {
-		Name: "read next refuses an unknown Book as not found",
+		Name: "Device reports never add a Book",
 		Run: func(t *testing.T, h Harness) {
-			_, err := h.Store().StartCurrentReading(h.Seeds().Owner(), Language, unknownBookID)
-			require.ErrorIs(t, err, domain.ErrNotFound)
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+
+			_, err := h.BookState().GetBookDetail(owner, bookID)
+			require.ErrorIs(t, err, domain.ErrNotFound, "a Device report restores no removed Book")
+			requireNoCurrent(t, h)
+		},
+	}, {
+		Name: "Mark as previously read applies only to To Read Books",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			toRead := seedToRead(t, h, defaultVocabulary)
+			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, toRead))
+			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, toRead).WorkflowBucket())
+
+			started, device := linkedReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started), domain.ErrPreviouslyReadIneligible)
 		},
 	}}
 }
 
-func endScenarios() []Scenario {
-	return []Scenario{{
-		Name: "end clears the current reading and keeps the Book To Read",
-		Run: func(t *testing.T, h Harness) {
-			bookID, _ := startReading(t, h, defaultVocabulary)
-			require.NoError(t, h.Store().EndCurrentReading(h.Seeds().Owner(), Language))
-			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), Language)
-			require.NoError(t, err)
-			assert.Empty(t, current.BookID)
-			detail := requireDetail(t, h, h.Seeds().Owner(), bookID)
-			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
-			assert.Zero(t, detail.CompletionCount, "End records no completion")
-		},
-	}, {
-		Name: "end with no current reading is not found",
-		Run: func(t *testing.T, h Harness) {
-			require.ErrorIs(t, h.Store().EndCurrentReading(h.Seeds().Owner(), Language), domain.ErrNotFound)
-		},
-	}, {
-		Name: "end clears only its own language",
-		Run: func(t *testing.T, h Harness) {
-			startReading(t, h, defaultVocabulary)
-			greekBook, _ := startGreekReading(t, h, greekVocabulary)
-			require.NoError(t, h.Store().EndCurrentReading(h.Seeds().Owner(), Language))
-			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), GreekLanguage)
-			require.NoError(t, err)
-			assert.Equal(t, greekBook, current.BookID)
-		},
-	}}
+// linkedReadingBookDigest seeds a To Read Book, links digest to it, and returns
+// the Book and the Device that linked it.
+func linkedReadingBookDigest(t *testing.T, h Harness, digest string) (string, string) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+	bookID := seedBook(t, h, BookSeed{})
+	confirmDocumentLink(t, h, owner, device, bookID, digest, 0.5, positionEpoch)
+	return bookID, device
 }
 
-// finishScenarios pin Finish (ADR 0136 §4): it appends a Reading completion and
-// clears the role and To Read, with no vocabulary effect and no commitment.
-func finishScenarios() []Scenario {
-	return []Scenario{{
-		Name: "finish appends a completion and clears the role and To Read",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, _ := startReading(t, h, defaultVocabulary)
-			result, err := h.Store().FinishCurrentReading(owner, Language)
-			require.NoError(t, err)
-			assert.Equal(t, bookID, result.Completion.BookID)
-			assert.Equal(t, Language, result.Completion.Language)
-			assert.False(t, result.Completion.CompletedAt.IsZero())
-
-			current, err := h.Store().GetCurrentReading(owner, Language)
-			require.NoError(t, err)
-			assert.Empty(t, current.BookID)
-			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "Finish clears To Read")
-			assert.Equal(t, 1, detail.CompletionCount)
-		},
-	}, {
-		Name: "finish with no current reading is not found",
-		Run: func(t *testing.T, h Harness) {
-			_, err := h.Store().FinishCurrentReading(h.Seeds().Owner(), Language)
-			require.ErrorIs(t, err, domain.ErrNotFound)
-		},
-	}, {
-		Name: "finishing a Book again appends a second completion",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, _ := startReading(t, h, defaultVocabulary)
-			_, err := h.Store().FinishCurrentReading(owner, Language)
-			require.NoError(t, err)
-			require.NoError(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionToRead))
-			_, err = h.Store().StartCurrentReading(owner, Language, bookID)
-			require.NoError(t, err)
-			_, err = h.Store().FinishCurrentReading(owner, Language)
-			require.NoError(t, err)
-			assert.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount)
-		},
-	}}
+// recordReadingVisits records one qualifying Page visit of the digest for the
+// Device, so the Book's run has a Reading day of five minutes or more.
+func recordReadingVisits(t *testing.T, h Harness, owner, device, digest string, start time.Time) {
+	t.Helper()
+	const qualifyingDuration = 6 * time.Minute
+	receipt, err := h.PageVisits().RecordPageVisits(owner, device, domain.PageVisitBatch{
+		Documents: []domain.PageVisitDocument{{Digest: digest, Title: "Faust", Authors: "Goethe", Language: Language, Pages: 100}},
+		Visits:    []domain.PageVisit{{Digest: digest, Page: 1, TotalPages: 100, Start: start, Duration: int(qualifyingDuration.Seconds())}},
+	}, positionEpoch)
+	require.NoError(t, err)
+	require.Equal(t, 1, receipt.Accepted)
 }

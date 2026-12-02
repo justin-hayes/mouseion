@@ -118,9 +118,7 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	require.NoError(t, err, "the Current reading may refresh its analysis")
 	assert.Equal(t, accepted, handle, "the refresh reuses the already accepted queued job")
 
-	current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, book.ID, current.BookID)
+	assert.Equal(t, book.ID, currentReadingRoleBook(t, ctx, store, owner.ID, "de"))
 	var runCount, historyCount, jobCount int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, owner.ID).Scan(&runCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM processing_history WHERE owner_id=$1 AND operation='analysis'`, owner.ID).Scan(&historyCount))
@@ -2608,4 +2606,14 @@ func studyPlanJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner,
 	var n int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind='study_plan_preparation' AND state IN ('available','pending','retryable','scheduled','running') AND args->>'owner_id'=$1 AND args->>'language'=$2`, owner, language).Scan(&n))
 	return n
+}
+
+// currentReadingRoleBook reads the retired Current reading role directly. The
+// role still exists until its own ticket, but GetCurrentReading now returns the
+// reading state projection.
+func currentReadingRoleBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, language string) string {
+	t.Helper()
+	var book string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, owner, language).Scan(&book))
+	return book
 }

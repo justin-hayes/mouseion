@@ -1,4 +1,3 @@
-import { readNext } from '../support/reading';
 import { expect, signIn, test } from '../support/test';
 
 // The fixture server pushes a Device position into the third spine item of the
@@ -86,13 +85,13 @@ test('a Book with no Device position shows no chapter', async ({ page }) => {
 
 test('the Current reading hero shows the chapter beside the fraction, compact and wide', async ({ page }) => {
   await signIn(page);
-  await readNext(page, 'Route match: familiar German');
-  await page.goto('/de/reading');
+  await page.goto('/it/reading');
 
-  const hero = page.getByRole('region', { name: 'Route match: familiar German' });
+  const hero = page.getByRole('region', { name: 'Una meta italiana' });
   const summary = hero.locator('[data-reading-position]');
-  await expect(summary.locator('[data-reading-chapter]')).toHaveText('Zweites Kapitel');
-  await expect(summary).toHaveText(/^43% · in Zweites Kapitel · from Palma, /);
+  const heading = 'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung';
+  await expect(summary.locator('[data-reading-chapter]')).toHaveText(heading);
+  await expect(summary).toHaveText(/^21% · in Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung · from Palma, /);
   // Only the Current reading's hero carries a chapter, not the Reading list rows.
   await expect(page.locator('[data-reading-chapter]')).toHaveCount(1);
   // Book detail quotes the Device position's sentence; the Current reading does not.
@@ -107,8 +106,7 @@ test('the Current reading hero shows the chapter beside the fraction, compact an
 
 test('a Current reading with no Device position shows no chapter', async ({ page }) => {
   await signIn(page);
-  await readNext(page, 'Route tie B');
   await page.goto('/de/reading');
-  await expect(page.locator('[data-reading-position="none"]')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' }).getByText('No position yet')).toBeVisible();
   await expect(page.locator('[data-reading-chapter]')).toHaveCount(0);
 });

@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMyBooksOffersPreviouslyReadOnlyOnUnstartedToReadBooks(t *testing.T) {
+func TestMyBooksOffersPreviouslyReadOnlyOnToReadBooks(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	ctx := t.Context()
@@ -27,16 +27,13 @@ func TestMyBooksOffersPreviouslyReadOnlyOnUnstartedToReadBooks(t *testing.T) {
 	assert.Equal(t, http.StatusSeeOther, currentRefusal.Code)
 	assert.Contains(t, currentRefusal.Header().Get("Location"), "/de/reading?error=")
 	assert.Contains(t, currentRefusal.Header().Get("Location"), url.QueryEscape(catalogueReadCurrentReadingRefusal))
-	require.NoError(t, store.EndCurrentReading(ctx, fixtures.OwnerID, "de"))
-	_, err = store.StartCurrentReading(ctx, fixtures.OwnerID, "de", "fixture-route-match")
-	require.NoError(t, err)
 
 	page := catalogPage(t, h, cookies, "/de/reading")
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	started := myBookRowHTML(t, body, "fixture-route-match")
-	assert.NotContains(t, started, "Mark as previously read", "the current reading is not unstarted")
-	unstarted := myBookRowHTML(t, body, "fixture-route-differs")
+	assert.NotContains(t, started, "Mark as previously read", "a Started Book is not To Read")
+	unstarted := myBookRowHTML(t, body, "fixture-route-tie-a")
 	assert.Contains(t, unstarted, "Mark as previously read")
 
 	for _, bookID := range []string{"fixture-route-match", "fixture-read-history"} {
@@ -241,8 +238,8 @@ func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
 	assert.False(t, strings.Contains(html, `action="/reading/books/goal-book/to-read"`) || strings.Contains(html, "Move to To Read"), "current reading still exposed add action: %s", html)
-	assert.Contains(t, html, "Currently reading")
-	assert.Contains(t, html, `<span class="status-badge status-badge--info"><span class="status-badge__shape status-badge__shape--dot" aria-hidden="true"></span>Currently reading</span>`)
+	assert.Contains(t, html, "Started")
+	assert.Contains(t, html, `<span class="status-badge status-badge--info"><span class="status-badge__shape status-badge__shape--ring" aria-hidden="true"></span>Started</span>`)
 	assert.NotContains(t, html, `href="/reading?`)
 	assert.NotContains(t, html, `href="/reading/`)
 	assert.NotContains(t, html, "To Read")
@@ -402,7 +399,7 @@ func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T
 	state.TextNoMatch = true
 	output.Reset()
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
-	assert.Contains(t, output.String(), "No To Read books in German match")
+	assert.Contains(t, output.String(), "No Books in German match")
 }
 
 func TestMyBooksRowsShowCanonicalBucketStatusInSharedBadgeFormat(t *testing.T) {
@@ -415,11 +412,10 @@ func TestMyBooksRowsShowCanonicalBucketStatusInSharedBadgeFormat(t *testing.T) {
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
-	for _, label := range []string{"Currently reading", "To Read", "Read"} {
+	for _, label := range []string{"Started", "To Read", "Read"} {
 		assert.Contains(t, html, ">"+label+"</span>")
 	}
 	assert.NotContains(t, html, "Set Aside")
-	assert.Contains(t, html, `status-badge__shape--dot`)
 	assert.Contains(t, html, `status-badge__shape--ring`)
 	assert.NotContains(t, html, "Disposition:")
 	assert.NotContains(t, html, `<span aria-hidden="true">●</span>`)
@@ -485,15 +481,15 @@ func TestBookDetailServesAnyBookInMyBooksAndStandaloneAnalysisRoutesAreRetired(t
 func TestCompletedAnalysisCompatibilityRouteRedirectsToReadingEntry(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-book/analyses/fixture-run", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/reading#book-row-fixture-book", response.Header().Get("Location"))
-	request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-book/analyses/old-run", nil)
+	assert.Equal(t, "/de/reading#book-row-fixture-route-tie-a", response.Header().Get("Location"))
+	request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-route-tie-a/analyses/old-run", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}
@@ -555,7 +551,7 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 		}
 	}
 	books := []domain.MyBook{edition("edition-a", "Perseus edition"), edition("edition-b", "Oxford edition")}
-	state := MyBooksBrowseState{Enabled: true, Language: "grc", AllCount: 2, ScopeTotal: 2, Total: 2, Disposition: domain.BookDispositionToRead, Page: 1}
+	state := MyBooksBrowseState{Enabled: true, Language: "grc", AllCount: 2, ScopeTotal: 2, Total: 2}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
 	body := output.String()
@@ -588,7 +584,7 @@ func TestMyBooksNeedsActionFilterListsOnlyBooksWithAStatusLine(t *testing.T) {
 	assert.Contains(t, failed, "Analysis failed.")
 	assert.Contains(t, failed, "data-needs-action")
 	assert.NotContains(t, myBookRowHTML(t, allBody, "fixture-book"), "data-needs-action", "a healthy Book has no status line")
-	assert.Contains(t, allBody, "/de/reading?disposition=to_read&amp;needs=action", "the filter link is an address")
+	assert.Contains(t, allBody, "/de/reading?needs=action", "the filter link is an address")
 
 	filtered := catalogPage(t, h, cookies, "/de/reading?needs=action")
 	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())

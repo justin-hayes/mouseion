@@ -27,11 +27,24 @@ func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string) (d
 func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (domain.CurrentReading, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	goal, ok := s.currentReadings[fixtureGoalKey(owner, language)]
-	if !ok {
+	language = normalizeFixtureLanguage(language)
+	if language == "" {
 		return domain.CurrentReading{}, nil
 	}
-	return goal, nil
+	for _, current := range s.fixtureReadingProjectionLocked(owner).Current {
+		if current.Language != language {
+			continue
+		}
+		since, err := time.Parse(time.DateOnly, current.ReadingSince)
+		if err != nil {
+			since = time.Time{}
+		}
+		return domain.CurrentReading{
+			OwnerID: owner, Language: language, BookID: current.BookID,
+			CreatedAt: since, UpdatedAt: since,
+		}, nil
+	}
+	return domain.CurrentReading{}, nil
 }
 
 func (s *Store) StartCurrentReading(ctx context.Context, owner, language, bookID string) (domain.CurrentReading, error) {

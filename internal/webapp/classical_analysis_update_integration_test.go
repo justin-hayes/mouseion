@@ -161,13 +161,12 @@ func TestClassicalAnalysisUpdateIncludesTheCurrentBook(t *testing.T) {
 	addLemmaDecisions(t, h.pool, h.learnerID, h.secondID, secondRun, 2, 1)
 	bumpInterpretation(t, h.pool, "oga-agdt-upos/6", h.fixture.unitOneKey, h.fixture.unitTwoKey)
 
-	// The Current reading keeps its ordinary per-Book offer; both Books can be
-	// confirmed without ending the Reading.
-	started, err := h.store.StartCurrentReadingResult(context.Background(), h.learnerID, classical.Language, h.firstID)
+	// Both Books offer their own ordinary update; no Reading freeze remains.
+	_, err := h.store.StartCurrentReadingResult(context.Background(), h.learnerID, classical.Language, h.firstID)
 	require.NoError(t, err)
 	body := readingGet(t, h.h, "/reading", h.cookies)
 	assert.Equal(t, 2, strings.Count(body, analysisUpdateNotice), "each Book's row offers its own update")
-	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`, "the Current reading has its own ordinary update")
+	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`, "the first Book has its own ordinary update")
 	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.secondID)+`"`)
 	assert.NotContains(t, body, "/reading/works/", "Reading carries no Work-level update")
 
@@ -179,22 +178,17 @@ func TestClassicalAnalysisUpdateIncludesTheCurrentBook(t *testing.T) {
 
 	queues, bookIDs := workPreparationJobs(t, h.pool)
 	require.GreaterOrEqual(t, len(bookIDs), 2)
-	assert.Equal(t, []string{h.firstID, h.secondID}, bookIDs[len(bookIDs)-2:], "the Current reading is queued like any other Book")
+	assert.Equal(t, []string{h.firstID, h.secondID}, bookIDs[len(bookIDs)-2:], "each Book is queued like any other Book")
 	for _, queue := range queues[len(queues)-2:] {
 		assert.Equal(t, analysis.ClassicalPreparationQueue, queue)
 	}
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind='analyze_corpus'`), "a classical update never calls the NLP service")
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE queue='analysis'`))
 
-	// The published analysis and its decisions stay in effect until the update
-	// publishes; the current Reading keeps its exact snapshot.
 	assert.Equal(t, secondRun, preparedRunID(t, h.pool, h.learnerID, h.secondID))
 	assert.Equal(t, 3, countRows(t, h.pool, `SELECT count(*) FROM occurrence_lemma_corrections WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, h.learnerID, h.secondID, secondRun))
-	reading, err := h.store.GetCurrentReading(context.Background(), h.learnerID, classical.Language)
-	require.NoError(t, err)
-	assert.Equal(t, started.Reading.BookID, reading.BookID)
-}
 
+}
 func TestClassicalAnalysisUpdateOffersAndQueuesEachBookOnItsOwn(t *testing.T) {
 	t.Parallel()
 	h := newWorkUpdateHarness(t)

@@ -150,6 +150,7 @@ func TestEPUBAcquisitionWorkerPreparesTheCurrentBook(t *testing.T) {
 	_, err := h.pool.Exec(context.Background(),
 		`INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, 'de')`, h.owner.ID, h.bookID)
 	require.NoError(t, err)
+	seedProjectionCurrent(t, context.Background(), h.store, h.owner.ID, h.bookID)
 
 	err = h.work(t, h.worker(h.store), h.bookID)
 

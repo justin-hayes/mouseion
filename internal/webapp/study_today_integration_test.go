@@ -214,33 +214,33 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 	today := s.today()
 	require.Equal(t, 3, today.Remaining)
 
-	current := func() domain.CurrentReading {
-		reading, err := s.store.GetCurrentReading(s.ctx, s.owner.ID, "de")
-		require.NoError(t, err)
-		return reading
+	// The retired role still exists until its own ticket; GetCurrentReading now
+	// returns the projection, so read the role directly here.
+	current := func() string {
+		var book string
+		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'),'')`, s.owner.ID).Scan(&book))
+		return book
 	}
 	start := perform(t, s.h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies)
 	require.Equal(t, http.StatusSeeOther, start.Code, start.Body.String())
-	reading := current()
-	require.Equal(t, book.ID, reading.BookID)
+	require.Equal(t, book.ID, current())
 	assert.Equal(t, before, s.progress(), "starting a reading changes no word")
 
 	token := url.Values{"csrf_token": {s.cookies[0].Value}}
 	switched := perform(t, s.h, http.MethodPost, "/reading/books/"+other.ID+"/switch", token, s.cookies)
 	require.Equal(t, http.StatusSeeOther, switched.Code, switched.Body.String())
-	reading = current()
-	require.Equal(t, other.ID, reading.BookID)
+	require.Equal(t, other.ID, current())
 	assert.Equal(t, before, s.progress(), "switching the reading changes no word")
 
 	ended := perform(t, s.h, http.MethodPost, "/reading/end", token, s.cookies)
 	require.Equal(t, http.StatusSeeOther, ended.Code, ended.Body.String())
-	assert.Empty(t, current().BookID)
+	assert.Empty(t, current())
 	assert.Equal(t, before, s.progress(), "ending a reading changes no word")
 
 	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies).Code)
 	finished := perform(t, s.h, http.MethodPost, "/reading/finish", token, s.cookies)
 	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
-	assert.Empty(t, current().BookID)
+	assert.Empty(t, current())
 	assert.Equal(t, before, s.progress(), "finishing a Book takes none of its words out of study and changes no due time")
 	assert.Equal(t, today, s.today())
 }

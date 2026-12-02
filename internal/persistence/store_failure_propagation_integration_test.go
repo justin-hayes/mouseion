@@ -49,9 +49,7 @@ func TestFinishCurrentReadingPropagatesPersistenceFailures(t *testing.T) {
 		_, err = store.FinishCurrentReading(ctx, owner.ID, "de")
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrNotFound)
-		current, err := store.GetCurrentReading(ctx, owner.ID, "de")
-		require.NoError(t, err)
-		assert.Equal(t, book.ID, current.BookID, "a failed Finish leaves the reading current")
+		assert.Equal(t, book.ID, currentReadingRoleBook(t, ctx, store, owner.ID, "de"), "a failed Finish leaves the role current")
 	})
 }
 

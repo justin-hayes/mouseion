@@ -344,9 +344,9 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
 	started := perform(t, h, http.MethodPost, "/reading/books/"+firstID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, started.Code, started.Body.String())
-	reading, err := store.GetCurrentReading(ctx, learner.ID, classical.Language)
-	require.NoError(t, err)
-	assert.Equal(t, firstID, reading.BookID)
+	var roleBook string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, learner.ID, classical.Language).Scan(&roleBook))
+	assert.Equal(t, firstID, roleBook)
 
 	// A second To Read after publication is a no-op.
 	beforeSecondToRead := countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue)

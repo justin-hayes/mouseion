@@ -417,7 +417,7 @@ func (h analysisUpdateHarness) runConfigIdentity(t *testing.T, ctx context.Conte
 	return identity
 }
 
-func TestAnalysisUpdateIsOfferedToTheCurrentReadingAndRefusedOutsideToRead(t *testing.T) {
+func TestAnalysisUpdateIsOfferedToEveryBookInReading(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
@@ -437,7 +437,7 @@ func TestAnalysisUpdateIsOfferedToTheCurrentReadingAndRefusedOutsideToRead(t *te
 	require.NoError(t, err, "the Current reading may update its analysis")
 	assert.NotEqual(t, currentRun.RunID, handle.RunID)
 	assert.Equal(t, 2, h.runCount(t, ctx, currentSource.ID))
-	require.NoError(t, h.store.MarkBookPreviouslyRead(ctx, h.owner, inbox.ID))
+	require.NoError(t, h.store.RemoveBookFromMyBooks(ctx, h.owner, inbox.ID))
 	_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, inbox.ID, inboxSource.ID, inboxRun.RunID, target)
 	require.ErrorIs(t, err, ErrNotFound)
 	_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, current.ID, inboxSource.ID, inboxRun.RunID, target)
