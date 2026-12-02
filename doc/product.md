@@ -68,9 +68,9 @@ general comprehension of a language. At one cutover it made
   Already-known Study progress at the cutover.
 - A Book's coverage counts Mature words, with in-study coverage as a second
   figure.
-- The Corpus is the analysed Books in Reading. Its To Read Books set the
-  priority of new words, after the words of any active Boost; the Current reading
-  orders nothing (ADR 0141).
+- The Corpus is the analysed Books in Reading. All of its Books set the
+  priority of new words, after the words of any active Boost; a Book's reading
+  state orders nothing (ADR 0141, ADR 0153).
 - The separate Reading page merged into My Books (since renamed Reading), and finishing a Book records history only.
 - Fixes to analysis start only from a Wrong-word Study report, on its
   remediation screen. Lemma review flags, suggestions and the Book-scoped queue
@@ -114,7 +114,7 @@ Retired feature records are preserved under [`doc/archive/features/`](archive/fe
 3. **Analysis and evidence** — observe asynchronous analysis producing an immutable completed corpus, then inspect current evidence from Reading and the Book's detail page. Reading state follows Device facts: a Reading Book status starts a Book, On hold moves it aside, and a Finished status records a completion. Prior runs remain operational history.
 4. **Candidate persistence** — aggregate every eligible content-word lemma in the analyzed EPUB, including lemmas occurring once, while excluding proper names, punctuation, and function words.
 5. **Coverage** — a Book's coverage is the share of its analyzable tokens whose effective vocabulary identity is Mature in Study, with in-study coverage as a lighter second figure. Confirmed Lemma corrections apply and excluded occurrences stay in the total. The Vocabulary coverage band, Analysis Insights and Reading all read it.
-6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the words of any active Boost first, then frequency across the To Read Books. Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews, New-word batches (each word can be answered **Already known**) and ungraded Fluency. A wrong word is reported there and fixed on the report's remediation screen.
+6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the words of any active Boost first, then frequency across all of them. Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews, New-word batches (each word can be answered **Already known**) and ungraded Fluency. A wrong word is reported there and fixed on the report's remediation screen.
 
 There is no frozen snapshot, no Reserved vocabulary, no Prepared deck and no Anki export. Retired Known, snapshot, reservation and deck data is to be dropped by a separate, later migration, after the Known-to-Study backfill has run and been checked.
 

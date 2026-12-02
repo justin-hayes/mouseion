@@ -957,8 +957,8 @@ The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's due reviews, then New-word batches, then Fluency. It is one
 continuous stream per study language, drawn from the Corpus, and it is the only
 way the learner studies vocabulary. New words come from Boosts first, then by
-frequency across the To Read Books; the Current reading has no effect, so
-starting, switching, ending or finishing a Book changes nothing in Study. It is separate from Sentence study, which
+frequency across the Books in Reading; a Book's reading state has no effect,
+so starting, putting aside or finishing a Book changes nothing in Study. It is separate from Sentence study, which
 studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
@@ -968,7 +968,7 @@ The analysed Books in Reading in one study language. Study draws Study
 material and Fluency contexts from all of it, Read Books included, and
 Concordance searches it. Adding a Book from the Catalog is how a learner
 includes it. New words come from Boosts first, then by frequency across
-its To Read Books; Read Books set no priority.
+all of its Books, Read Books included.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
 as a whole; it holds Concordance and the language's Discarded items, where the
 learner restores them.
