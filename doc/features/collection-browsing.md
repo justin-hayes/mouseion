@@ -100,8 +100,8 @@ contracts. Reading owns current evidence and current-reading presentation.
 - Two Editions of one Work are two rows, told apart by their Edition labels.
 - A leftover Book on a withdrawn per-book definition stays an ordinary row. The
   learner removes it with **Remove from Reading**, one Book at a time.
-- Each Book carries the ordinary per-Book Analysis update notice; the current
-  Reading's Book asks to end the Reading first.
+- Each Book carries the ordinary per-Book Analysis update notice, the current
+  Reading's Book included.
 - Search matches title, author, English title, or Greek title ignoring accents.
   A trailing number is ordinary search text, not a Book number. Greek title
   matching uses the Go search key, never SQL `lower()`.

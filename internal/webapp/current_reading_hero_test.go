@@ -126,45 +126,6 @@ func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testin
 	}
 }
 
-func TestCurrentReadingHeroNeverOffersAnActionTheServerRejects(t *testing.T) {
-	t.Parallel()
-	// The server refuses to retry the Current reading's analysis (ADR 0107), so
-	// the hero names the failure and where recovery works, with no form.
-	failed := testReadingBook("failed", "Failed", testFailed)
-	failed.Book.Source.MediaType = "application/epub+zip"
-	failed.Book.Source.ContentRevisionID = "revision"
-	failed.Book.Source.ContentSnapshotID = "snapshot"
-	noContent := testReadingBook("goal", "No content", testNoContent)
-	noContent.Book.Source.MediaType = "application/epub+zip"
-	noContent.Book.Source.ContentRevisionID = "revision"
-	missingStatistics := heroTestBook()
-	missingStatistics.StatisticsUnavailable = true
-
-	for _, test := range []struct {
-		name   string
-		item   readingBookView
-		status string
-	}{
-		{"failed analysis", failed, "<strong>Analysis failed.</strong>"},
-		{"stale analysis", testReadingBook("stale", "Stale", testStale), "<strong>Analysis out of date.</strong>"},
-		{"unavailable content", noContent, ""},
-		{"missing statistics", missingStatistics, ""},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			html := renderHero(t, test.item)
-			assert.NotContains(t, html, "Analysis details")
-			assert.NotContains(t, html, "reanalyze")
-			assert.NotContains(t, html, "Retry")
-			if test.status == "" {
-				assert.NotContains(t, html, "data-needs-action", "only a failed or stale analysis is a status line")
-				return
-			}
-			assert.Contains(t, html, test.status)
-			assert.Contains(t, html, "End this reading to retry it from To Read.")
-		})
-	}
-}
-
 func TestCurrentReadingHeroLinksTheTitleToBookDetailEvenWithoutReadyAnalysis(t *testing.T) {
 	t.Parallel()
 	html := renderHero(t, testReadingBook("goal", "Not yet", testNoContent))

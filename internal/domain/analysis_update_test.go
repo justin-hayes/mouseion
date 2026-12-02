@@ -14,15 +14,13 @@ func TestAnalysisUpdateOfferNeverChangesEvidence(t *testing.T) {
 		for _, published := range publications {
 			for _, run := range runs {
 				for _, disposition := range []BookDisposition{BookDispositionInbox, BookDispositionToRead} {
-					for _, current := range []bool{false, true} {
-						signals := AnalysisSignals{Content: content, Published: published, LatestRun: run, CurrentReading: current}
-						before := ClassifyBookEvidence(signals, disposition, "de")
-						signals.PipelineOutdated = true
-						after := ClassifyBookEvidence(signals, disposition, "de")
-						assert.Equal(t, AnalysisUpdateNone, before.Update, "%+v", signals)
-						after.Update = before.Update
-						assert.Equal(t, before, after, "an outdated pipeline changes only the offer for %+v", signals)
-					}
+					signals := AnalysisSignals{Content: content, Published: published, LatestRun: run}
+					before := ClassifyBookEvidence(signals, disposition, "de")
+					signals.PipelineOutdated = true
+					after := ClassifyBookEvidence(signals, disposition, "de")
+					assert.Equal(t, AnalysisUpdateNone, before.Update, "%+v", signals)
+					after.Update = before.Update
+					assert.Equal(t, before, after, "an outdated pipeline changes only the offer for %+v", signals)
 				}
 			}
 		}
@@ -44,7 +42,6 @@ func TestAnalysisUpdateOfferEligibility(t *testing.T) {
 	}{
 		{"outdated To Read Book", outdated, BookDispositionToRead, AnalysisUpdateAvailable},
 		{"other disposition", outdated, BookDispositionInbox, AnalysisUpdateNone},
-		{"current Reading", with(func(s *AnalysisSignals) { s.CurrentReading = true }), BookDispositionToRead, AnalysisUpdateEndReadingFirst},
 		{"imported analysis", with(func(s *AnalysisSignals) { s.Content = ContentCurrentImported }), BookDispositionToRead, AnalysisUpdateAvailable},
 		{"current pipeline", with(func(s *AnalysisSignals) { s.PipelineOutdated = false }), BookDispositionToRead, AnalysisUpdateNone},
 	}
@@ -70,7 +67,7 @@ func TestSummaryAndMyBookDeriveTheOfferFromTheCandidate(t *testing.T) {
 	book := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, Disposition: BookDispositionToRead, Acquired: &summary}
 	assert.Equal(t, AnalysisUpdateAvailable, book.Classification().Update)
 	book.IsCurrentReading = true
-	assert.Equal(t, AnalysisUpdateEndReadingFirst, book.Classification().Update)
+	assert.Equal(t, AnalysisUpdateAvailable, book.Classification().Update, "the Current reading is offered the ordinary update")
 	summary.AnalysisUpdate = nil
 	assert.Equal(t, AnalysisUpdateNone, summary.EvidenceClassification().Update)
 }

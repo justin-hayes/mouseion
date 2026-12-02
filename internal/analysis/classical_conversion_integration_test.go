@@ -661,8 +661,8 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	})
 
 	// Confirming the offer revalidates it and queues the dedicated preparation
-	// job once the Book is not the Current reading. The worker publishes a
-	// fresh analysis with no test-only SQL.
+	// job for the Current reading too. The worker publishes a fresh analysis
+	// with no test-only SQL.
 	sourceBytes, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "oga-src-book1.conllu"))
 	require.NoError(t, err)
 	require.NoError(t, store.PutClassicalSource(ctx, domain.ClassicalSource{
@@ -678,10 +678,10 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "classical update client", client.Stop)
 	preparationWorker.Client = client
-	require.NoError(t, client.Start(ctx))
 	updates := NewService(store.Pool(), client).WithClassicalPreparationStore(store)
-	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, candidate.Target.Key())
-	require.ErrorIs(t, err, ErrCurrentBook)
+	handle, err := updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, candidate.Target.Key())
+	require.NoError(t, err, "the Current reading may update its analysis")
+	require.NotZero(t, handle.JobID, "a confirmed classical update queues preparation")
 
 	require.NoError(t, store.EndCurrentReading(ctx, seed.ownerID, classical.Language))
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, "stale-target")
@@ -692,9 +692,7 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	require.ErrorIs(t, err, ErrNotFound)
 
 	require.NoError(t, store.SetBookDisposition(ctx, seed.ownerID, seed.bookID, domain.BookDispositionToRead))
-	handle, err := updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, candidate.Target.Key())
-	require.NoError(t, err)
-	require.NotZero(t, handle.JobID, "a confirmed classical update queues preparation")
+	require.NoError(t, client.Start(ctx))
 
 	t.Run("the confirmed update publishes a fresh analysis", func(t *testing.T) {
 		testutil.Eventually(t, 30*time.Second, "the confirmed update publishes", func() (bool, string) {

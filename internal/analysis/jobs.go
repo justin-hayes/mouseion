@@ -41,7 +41,6 @@ const (
 
 var ErrNotFound = errors.New("analysis job: not found")
 var ErrEPUBRequired = errors.New("analysis requires an EPUB source")
-var ErrCurrentBook = errors.New("current reading cannot be refreshed")
 var ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
 
 type JobArgs struct {
@@ -238,9 +237,8 @@ func (s *Service) SubmitAnalysis(ctx context.Context, owner, sourceID string) (r
 }
 
 // SubmitToReadBookAnalysis submits a recovery attempt only while the Book is
-// still To Read and is not the current Book. The Book row lock is shared with
-// current-reading transitions, so the check and job insertion linearize with
-// a concurrent start.
+// still To Read. The Book row lock is shared with current-reading transitions,
+// so the check and job insertion linearize with a concurrent start.
 func (s *Service) SubmitToReadBookAnalysis(ctx context.Context, owner, bookID, sourceID string) (result Handle, err error) {
 	if strings.TrimSpace(bookID) == "" {
 		return Handle{}, errors.New("analysis Book is required")
@@ -284,9 +282,9 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 }
 
 // admitToReadBookAnalysis locks the optional To Read Book and rejects the
-// submission when the Book is the current Book or is no longer To Read. The
-// Book row lock is shared with current-reading transitions, so the checks and
-// job insertion linearize with a concurrent start.
+// submission when the Book is no longer To Read. The Book row lock is shared
+// with current-reading transitions, so the check and job insertion linearize
+// with a concurrent start.
 func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
 	if bookID == "" {
 		return nil
@@ -300,18 +298,14 @@ func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID strin
 		return fmt.Errorf("lock To Read Book for analysis: %w", err)
 	}
 	var disposition string
-	var current bool
-	err = tx.QueryRow(ctx, `SELECT d.disposition, EXISTS(SELECT 1 FROM primary_goals g WHERE g.owner_id=b.owner_id AND g.book_id=b.id)
+	err = tx.QueryRow(ctx, `SELECT d.disposition
 		FROM books b JOIN book_dispositions d ON d.owner_id=b.owner_id AND d.book_id=b.id
-		WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&disposition, &current)
+		WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&disposition)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("check To Read Book for analysis: %w", err)
-	}
-	if current {
-		return ErrCurrentBook
 	}
 	if disposition != "to_read" {
 		return ErrNotFound

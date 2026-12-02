@@ -118,7 +118,6 @@ func (h *Handler) annotateMyBooksWithDisposition(ctx context.Context, owner stri
 		books[i].IsCurrentReading = books[i].Book.ID == currentReadingBookID
 		if books[i].Acquired != nil {
 			books[i].Acquired.IsToRead = books[i].IsToRead
-			books[i].Acquired.IsCurrentReading = books[i].IsCurrentReading
 		}
 	}
 	return nil
@@ -133,7 +132,6 @@ func (h *Handler) annotateBookToReadLanguage(ctx context.Context, owner, languag
 	book.IsCurrentReading = currentReading.IsActive() && currentReading.BookID == book.Book.ID
 	if book.Acquired != nil {
 		book.Acquired.IsToRead = book.IsToRead
-		book.Acquired.IsCurrentReading = book.IsCurrentReading
 	}
 	return nil
 }
@@ -188,7 +186,6 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 			return readingPageView{}, bookErr
 		}
 		book.CurrentReading = true
-		book.Book.IsCurrentReading = true
 		book.ReadingUnit = readingUnitByID[currentReading.BookID]
 		book.ClassicalPreparation = classicalPreparationByID[currentReading.BookID]
 		book.Cover = coverByBookID[currentReading.BookID]

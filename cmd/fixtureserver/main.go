@@ -82,10 +82,9 @@ func main() {
 		log.Fatalf("initialize fixture reading intent preparation: %v", err)
 	}
 	readingIntent, err := readingintent.New(readingintent.Config{
-		Books:           books,
-		CurrentReadings: books,
-		Dispositions:    books,
-		Preparation:     preparation,
+		Books:        books,
+		Dispositions: books,
+		Preparation:  preparation,
 	})
 	if err != nil {
 		log.Fatalf("initialize fixture reading intent: %v", err)

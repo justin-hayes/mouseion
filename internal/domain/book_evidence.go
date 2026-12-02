@@ -70,10 +70,6 @@ type AnalysisSignals struct {
 	// run or its attempt. It is empty for a run that failed before codes were
 	// recorded, and presentation falls back to a generic sentence.
 	FailureCode BookPreparationCode
-	// CurrentReading reports that the Book is the Current reading. Its frozen
-	// evidence cannot be refreshed, so a newer run that failed or was cancelled
-	// offers no retry while the published analysis stays in effect.
-	CurrentReading bool
 	// PipelineOutdated reports that the published analysis was produced under
 	// an Analysis pipeline identity other than the current one. It never changes
 	// the evidence state; it only feeds the Analysis update offer (ADR 0107).
@@ -388,9 +384,6 @@ func recoveryAction(content ContentSignal, signals AnalysisSignals, phase Analys
 		return RecoveryNone
 	}
 	if signals.Published == PublishedCurrent && retryableRun(signals.LatestRun) {
-		if signals.CurrentReading {
-			return RecoveryNone
-		}
 		return RecoveryRetryAnalysis
 	}
 	switch phase {
