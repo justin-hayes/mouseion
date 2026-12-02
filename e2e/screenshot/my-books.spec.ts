@@ -1,19 +1,19 @@
 // Learner workflow for the documentation screenshots. It creates the first
-// account and a Calibre library, pushes each scenario Book from that library
-// the way the Calibre plugin does (POST /calibre/v1/books, sent as read for a
-// Previously read text) and waits for covers and each analysis, seeds the Known
-// vocabulary baseline by finishing a reading of every baseline Book (ADR 0092's
-// only source of Known vocabulary), starts the target Book, and then captures
-// the Reading view and the My Books To Read and Read tabs in light and dark
-// schemes, then looks up the configured lemma and captures the Concordance and one sentence Study. Every
+// account, a Calibre library and a KOReader Device, pushes each scenario Book
+// from that library the way the Calibre plugin does, waits for covers and each
+// analysis, then seeds the reading facts as the Device plugin does: a Book
+// status report and Page visits for the target, and a Finished status for every
+// Book the scenario leaves Read. It then captures the Reading view and the My
+// Books To Read and Read sections in light and dark schemes, then looks up the
+// configured lemma and captures the Concordance and one sentence Study. Every
 // input comes from the environment set by run.mjs, and every wait is bounded and
 // reports the Book or step that stalled.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// `previously-read` is a Book pushed from Calibre as read: it is recorded as
-// Previously read and lands in the Read tab.
+// `previously-read` is a Book finished on a Device without being the target: it
+// is recorded as a completion and lands in the Read section.
 type Journey = 'to-read' | 'read' | 'current' | 'previously-read';
 
 interface ManifestBook {
@@ -55,10 +55,9 @@ const manifest = JSON.parse(readFileSync(requiredEnv('MOUSEION_SCREENSHOT_MANIFE
 };
 const { concordance } = manifest;
 
-// The scenario finishes every baseline Read Book (every analyzed Book except
-// the target and the Books the manifest keeps To Read). Read again is retired,
-// so a To Read Book is never finished and returned. Known
-// identities from completion are exact (canonical lemma plus analyzed part of
+// The scenario finishes every Book the manifest leaves Read (its `read` and
+// `previously-read` journeys). A To Read Book is never finished and returned.
+// Known identities from completion are exact (canonical lemma plus analyzed part of
 // speech), unlike the retired lemma-wide import, so the pinned corpus covers
 // about 84.5% of the target's running content words (deterministic: the books
 // and the Stanza analysis are pinned). The band is a regression guard around
@@ -81,7 +80,7 @@ const WORKFLOW_LABEL: Record<Journey, string> = {
   'to-read': 'To Read',
   read: 'Read',
   'previously-read': 'Read',
-  current: 'Currently reading',
+  current: 'Started',
 };
 
 async function pollUntil(check: () => Promise<boolean>, timeoutMs: number, description: string): Promise<void> {
@@ -93,8 +92,8 @@ async function pollUntil(check: () => Promise<boolean>, timeoutMs: number, descr
   throw new Error(`Timed out after ${timeoutMs / 1000}s waiting for ${description}`);
 }
 
-// A Previously read Book is pushed as read: it joins the Corpus, but it is never
-// finished in the scenario or used for the Known vocabulary baseline.
+// A Previously read Book is finished on a Device without being the target: it
+// is never started as the Current reading or used for the coverage baseline.
 function isPreviouslyRead(book: ManifestBook): boolean {
   return book.journey === 'previously-read';
 }
@@ -127,6 +126,19 @@ async function addCalibreLibrary(page: Page): Promise<CalibreCredential> {
   return {
     username: ((await page.locator('#calibre-username').textContent()) ?? '').trim(),
     password: ((await page.locator('#calibre-password').textContent()) ?? '').trim(),
+  };
+}
+
+// Adds a KOReader Device on the Devices page and reads the credential it shows
+// once, as a learner copies it into the plugin.
+async function addDevice(page: Page): Promise<CalibreCredential> {
+  await page.goto('/devices');
+  await page.getByLabel('Device name').fill('KOReader');
+  await page.getByRole('button', { name: 'Add device' }).click();
+  await expect(page.locator('#device-credential')).toBeVisible({ timeout: 30_000 });
+  return {
+    username: ((await page.locator('#device-username').textContent()) ?? '').trim(),
+    password: ((await page.locator('#device-password').textContent()) ?? '').trim(),
   };
 }
 
@@ -165,9 +177,8 @@ function myBookItem(page: Page, book: ManifestBook) {
   });
 }
 
-// My Books has two tabs: To Read (which includes the Current reading) and Read.
-// Opens the tab that lists the Book, trying To Read first, and returns its row,
-// or null when neither tab lists it.
+// Reading lists every bucket on one page; the old tab query no longer filters.
+// Opens Reading and returns the Book's row, or null when it is not listed.
 async function openBookTab(page: Page, book: ManifestBook) {
   for (const tab of [TO_READ_TAB, READ_TAB]) {
     await page.goto(tab);
@@ -175,6 +186,77 @@ async function openBookTab(page: Page, book: ManifestBook) {
     if ((await item.count()) > 0) return item;
   }
   return null;
+}
+
+// The Book detail page lists the digest its pushed file is linked under. A Book
+// status report or Page visit names that digest, as the plugin does.
+async function bookDigest(page: Page, book: ManifestBook): Promise<string> {
+  const item = await openBookTab(page, book);
+  if (!item) throw new Error(`${book.title} is not listed in My Books`);
+  await item.getByRole('link', { name: book.title }).click();
+  const link = page.locator('li[data-document-link]').first();
+  await expect(link, `${book.title} has a Document link`).toBeVisible({ timeout: 30_000 });
+  const digest = await link.getAttribute('data-document-link');
+  if (!digest) throw new Error(`${book.title} has no Document digest`);
+  return digest;
+}
+
+// Berlin's calendar date, as the Book status report's status_date.
+function berlinDate(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+// Posts one Book status report as the KOReader plugin does.
+async function postBookStatus(
+  page: Page,
+  device: CalibreCredential,
+  book: ManifestBook,
+  digest: string,
+  status: 'reading' | 'complete',
+): Promise<void> {
+  const response = await page.request.post('/koreader/v1/book-statuses', {
+    headers: { 'X-Auth-User': device.username, 'X-Auth-Key': device.password },
+    data: {
+      documents: [{ digest, title: book.title, authors: book.author }],
+      statuses: [{
+        digest,
+        status,
+        status_date: berlinDate(new Date()),
+        observed_at: Math.floor(Date.now() / 1000),
+        backfill: false,
+      }],
+    },
+  });
+  expect(response.status(), `Book status report for ${book.title}: ${await response.text()}`).toBe(200);
+}
+
+// Posts one 10-minute Page visit as the KOReader statistics plugin does, so the
+// Book has a qualifying Reading day and can be the Current reading.
+async function postPageVisit(
+  page: Page,
+  device: CalibreCredential,
+  book: ManifestBook,
+  digest: string,
+): Promise<void> {
+  const response = await page.request.post('/koreader/v1/page-visits', {
+    headers: { 'X-Auth-User': device.username, 'X-Auth-Key': device.password },
+    data: {
+      documents: [{ digest, title: book.title, authors: book.author, language: 'de', pages: 100 }],
+      visits: [{
+        digest,
+        page: 1,
+        total_pages: 100,
+        start: Math.floor(Date.now() / 1000),
+        duration: 10 * 60,
+      }],
+    },
+  });
+  expect(response.status(), `Page visit for ${book.title}: ${await response.text()}`).toBe(200);
 }
 
 // Reading is not a page: a To Read Book's row on My Books carries its coverage
@@ -213,8 +295,8 @@ async function waitForScenarioBooks(page: Page): Promise<void> {
   expect(unresolved, 'scenario books missing from My Books or without a loaded cover').toEqual([]);
 }
 
-// The My Books membership badge names the Book's status (To Read, Currently
-// reading, Read). Reading the page fresh keeps the check current.
+// The My Books membership badge names the Book's status (To Read, Started, Read).
+// Reading the page fresh keeps the check current.
 async function workflowLabel(page: Page, book: ManifestBook): Promise<string> {
   const item = await openBookTab(page, book);
   if (!item) return 'missing';
@@ -222,28 +304,13 @@ async function workflowLabel(page: Page, book: ManifestBook): Promise<string> {
 }
 
 // Pushes a Book from Calibre and waits for it to appear in My Books as To Read.
-// A push never places a Book as Read, so a Previously read Book is then marked
-// previously read from My Books, as a learner does.
+// Device facts are seeded after every analysis has finished.
 async function addFromCalibre(page: Page, credential: CalibreCredential, book: ManifestBook): Promise<void> {
   await pushFromCalibre(page, credential, book);
   await pollUntil(
     async () => (await workflowLabel(page, book)) === WORKFLOW_LABEL['to-read'],
     MEMBERSHIP_TIMEOUT_MS,
     `${book.title} to appear in My Books after the Calibre push`,
-  );
-  if (isPreviouslyRead(book)) await markPreviouslyRead(page, book);
-}
-
-async function markPreviouslyRead(page: Page, book: ManifestBook): Promise<void> {
-  await page.goto(TO_READ_TAB);
-  const item = myBookItem(page, book);
-  await item.locator('details.more-actions > summary').click();
-  await item.locator('details.more-actions summary', { hasText: 'Mark as previously read' }).click();
-  await item.getByRole('button', { name: 'Confirm previously read' }).click();
-  await pollUntil(
-    async () => (await workflowLabel(page, book)) === WORKFLOW_LABEL['previously-read'],
-    MEMBERSHIP_TIMEOUT_MS,
-    `${book.title} to move to Read after Mark as previously read`,
   );
 }
 
@@ -278,7 +345,7 @@ async function waitForAnalyses(page: Page, books: ManifestBook[]): Promise<void>
   expect(stalled, 'To Read scenario books whose analysis did not complete').toEqual([]);
 }
 
-// The chooser shows each To Read Book's Known coverage. The Current reading is
+// The chooser shows each To Read Book's Mature coverage. The Current reading is
 // measured here, before it is started, because the app stops showing coverage
 // for the Book once it is the Current reading.
 async function measureCoverage(page: Page, book: ManifestBook): Promise<number> {
@@ -299,51 +366,58 @@ async function measureCoverage(page: Page, book: ManifestBook): Promise<number> 
   return percent;
 }
 
-// Finishes the baseline Read Books in manifest order. A To Read Book is skipped
-// so the capture keeps its manifest bucket; Read again no longer returns it.
-// The target's coverage is measured once, before it is started, and must land
-// inside COVERAGE_MIN_PERCENT–COVERAGE_MAX_PERCENT, or the run fails with the
-// finished readings and the measured value.
-async function seedKnownVocabulary(page: Page, target: ManifestBook): Promise<void> {
+function digestFor(digests: Map<number, string>, book: ManifestBook): string {
+  const digest = digests.get(book.gutenberg);
+  if (!digest) throw new Error(`no Document digest for ${book.title}`);
+  return digest;
+}
+
+// Records the Books the scenario leaves Read as Device completions, in manifest
+// order, then measures the target's coverage before it is started. A To Read
+// Book is skipped so the capture keeps its manifest bucket. The target's
+// coverage must land inside COVERAGE_MIN_PERCENT–COVERAGE_MAX_PERCENT, or the
+// run fails with the completed readings and the measured value.
+async function seedKnownVocabulary(
+  page: Page,
+  device: CalibreCredential,
+  digests: Map<number, string>,
+  target: ManifestBook,
+): Promise<void> {
   const finished: string[] = [];
 
-  // Every Book the scenario analyzes (everything but the Previously read Books)
-  // except the target.
-  const baseline = manifest.books.filter(book => !isPreviouslyRead(book) && book.title !== target.title);
-  for (const book of baseline) {
-    if (book.journey === 'to-read') continue;
-    await startReading(page, book);
-    await finishReading(page, book);
-    finished.push(book.title);
+  for (const book of manifest.books) {
+    if (book.title === target.title) continue;
+    if (book.journey !== 'read' && !isPreviouslyRead(book)) continue;
+    await postBookStatus(page, device, book, digestFor(digests, book), 'complete');
+    if (book.journey === 'read') finished.push(book.title);
   }
 
   const measured = await measureCoverage(page, target);
   const summary =
-    `${finished.length} reading(s) finished (${finished.join(', ')}); ` +
-    `${target.title} Known coverage ${measured.toFixed(1)}%`;
-  console.log(`Known vocabulary baseline: ${summary}`);
+    `${finished.length} reading(s) completed (${finished.join(', ')}); ` +
+    `${target.title} Mature coverage ${measured.toFixed(1)}%`;
+  console.log(`Reading baseline: ${summary}`);
   if (measured < COVERAGE_MIN_PERCENT || measured > COVERAGE_MAX_PERCENT) {
-    throw new Error(`Known coverage of ${target.title} is outside ${COVERAGE_MIN_PERCENT}–${COVERAGE_MAX_PERCENT}%: ${summary}`);
+    throw new Error(`Mature coverage of ${target.title} is outside ${COVERAGE_MIN_PERCENT}–${COVERAGE_MAX_PERCENT}%: ${summary}`);
   }
 }
 
-async function startReading(page: Page, book: ManifestBook): Promise<void> {
-  await page.goto('/de/library?disposition=to_read');
-  await expect(chooserItem(page, book), `${book.title} is listed in To Read`).toBeVisible({ timeout: 30_000 });
-}
-
-async function finishReading(page: Page, book: ManifestBook): Promise<void> {
+// Makes the target the Current reading with a Reading Book status and a
+// ten-minute Page visit after 00:00 Berlin of the status date.
+async function startReading(
+  page: Page,
+  device: CalibreCredential,
+  digests: Map<number, string>,
+  book: ManifestBook,
+): Promise<void> {
+  const digest = digestFor(digests, book);
+  await postBookStatus(page, device, book, digest, 'reading');
+  await postPageVisit(page, device, book, digest);
   await page.goto('/de/library');
-  const goal = page.locator('#primary-goal-section');
-  await expect(goal.getByRole('heading', { level: 2 }), `${book.title} is the Current reading`).toContainText(book.title, {
-    timeout: 30_000,
-  });
-  const finish = goal.locator('details').filter({ hasText: 'Mark reading finished' }).first();
-  await finish.locator('summary').click();
-  await finish.getByRole('button', { name: 'Mark reading finished' }).click();
-  await expect(page.getByRole('heading', { name: /Reading finished/i }), `finishing ${book.title}`).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(
+    page.locator('#primary-goal-section').getByRole('heading', { level: 2 }),
+    `${book.title} is the Current reading`,
+  ).toContainText(book.title, { timeout: 30_000 });
 }
 
 // The Current reading's title on My Books opens its Book detail page, which
@@ -484,10 +558,10 @@ async function settleAndCapture(page: Page, outputPath: string, colorScheme: Col
   });
 }
 
-// Captures both My Books tabs in one color scheme after the same status checks,
-// so the dark variant is held to the same standard as the light capture. The
-// first path is the To Read tab (with the Current reading) and the second the
-// Read tab.
+// Captures both My Books sections in one color scheme after the same status
+// checks, so the dark variant is held to the same standard as the light
+// capture. The first path is the To Read section (with the Current reading) and
+// the second the Read section.
 async function captureMyBooks(page: Page, colorScheme: ColorScheme, toReadPath: string, readPath: string): Promise<void> {
   for (const book of manifest.books) {
     expect(await workflowLabel(page, book), `${book.title} status in My Books`).toBe(WORKFLOW_LABEL[book.journey]);
@@ -498,7 +572,7 @@ async function captureMyBooks(page: Page, colorScheme: ColorScheme, toReadPath: 
   await settleAndCapture(page, readPath, colorScheme);
 }
 
-test('the scenario Books are analyzed, readings seed Known vocabulary, and Reading, My Books, Concordance, and Study are captured', async ({ page }) => {
+test('the scenario Books are analyzed, Device facts seed the reading state, and Reading, My Books, Concordance, and Study are captured', async ({ page }) => {
   const [currentBook] = booksWithJourney('current');
   expect(booksWithJourney('read'), 'manifest has exactly one read Book').toHaveLength(1);
   expect(booksWithJourney('current'), 'manifest has exactly one current Book').toHaveLength(1);
@@ -507,6 +581,7 @@ test('the scenario Books are analyzed, readings seed Known vocabulary, and Readi
 
   await createAccount(page);
   const credential = await addCalibreLibrary(page);
+  const device = await addDevice(page);
 
   for (const book of manifest.books) {
     await addFromCalibre(page, credential, book);
@@ -516,9 +591,14 @@ test('the scenario Books are analyzed, readings seed Known vocabulary, and Readi
   const toRead = manifest.books.filter(book => !isPreviouslyRead(book));
   await waitForAnalyses(page, toRead);
 
-  await seedKnownVocabulary(page, currentBook);
+  const digests = new Map<number, string>();
+  for (const book of manifest.books) {
+    digests.set(book.gutenberg, await bookDigest(page, book));
+  }
 
-  await startReading(page, currentBook);
+  await seedKnownVocabulary(page, device, digests, currentBook);
+
+  await startReading(page, device, digests, currentBook);
   await assertBookVocabulary(page, currentBook);
   await expect(page.locator('#primary-goal-section').getByRole('heading', { level: 2 })).toContainText(currentBook.title);
   await openBookDetail(page, currentBook.title);

@@ -111,10 +111,10 @@ Screenshots, video, traces, and the HTML report are retained for failures only.
 `@playwright/test` is updated through ordinary dependency changes with the
 lockfile committed. This suite complements, and does not replace, Go tests.
 
-Reading acceptance includes My Books catalog arrivals and disposition,
+Reading acceptance includes My Books catalog arrivals and bucket state,
 current-reading confirmation and stale-write fields, coverage-band selection,
-focus restoration, reduced-motion preference, completion receipt, Read history,
-and Read again. The Classical catalog fixture journey adds a whole Work from the
+focus restoration, reduced-motion preference, completion history, and the
+retired-route refusals. The Classical catalog fixture journey adds a whole Work from the
 built-in catalog, checks its grouped My Books row and numbered Book strip, moves
 the Work to To Read, and opens a prepared constituent Book from Reading's
 grouped band rows. Read-only assertions run
@@ -175,20 +175,18 @@ tab), `doc/images/reading.png`, `doc/images/concordance.png`, and
 The procedure, durations, and clean-up are in the
 [development guide](../doc/development.md#regenerating-screenshots).
 
-- The learner workflow adds a Calibre library on Devices and pushes every
-  scenario Book from it, as the Calibre plugin does (`POST /calibre/v1/books`
-  with the EPUB and cover): a plain push for each Book that is read in
-  Mouseion, and a push sent as read for the one marked `previously-read`, which
-  is recorded as Read. It waits for each analyzed Book through Reading's chooser, then seeds Known
-  vocabulary the only way [ADR 0092](../doc/adr/0092-retire-known-vocabulary-import.md)
-  allows: by finishing readings. It finishes every baseline Book (every analyzed
-  Book except the `current` one) in manifest order, returning each finished To
-  Read Book to To Read with **Read again**. It then starts the `current` Book and
-  asserts its title and a non-empty Book vocabulary table before capturing
-  Reading. My Books is then captured in the light and dark color schemes, once
-  for each of its two tabs (To Read, which includes the Current reading, and
-  Read), and each capture asserts that every Book is Currently reading, To Read
-  or Read first.
+- The learner workflow adds a Calibre library and a KOReader Device on Devices,
+  then pushes every scenario Book from the library, as the Calibre plugin does
+  (`POST /calibre/v1/books` with the EPUB and cover). It waits for each
+  analyzed Book through Reading, reads each Book's linked Document digest from
+  its detail page, and seeds the reading facts as the Device plugin does: a
+  Finished Book status for every Book the manifest leaves Read, then a Reading
+  Book status and a ten-minute Page visit for the `current` Book so it becomes
+  the Current reading. It then asserts the `current` Book's title and a non-empty
+  Book vocabulary table before capturing Reading. My Books is then captured in
+  the light and dark color schemes, once for the To Read section (with the
+  Current reading) and once for Read, and each capture asserts every Book's
+  bucket first.
 - The Concordance lookup types the lemma configured in the `concordance` block of
   `screenshot/manifest.json` into the Concordance form. The capture fails unless
   the analyzed corpus yields at least `minimumOccurrences` lines from at least
