@@ -63,14 +63,16 @@ func markEncounteredWords(ctx context.Context, db sqlcgen.DBTX, owner, language,
 // them once and derives the Encounters they give.
 func bookEncounterCounts(ctx context.Context, db sqlcgen.DBTX, owner, language, bookID string) (map[domain.LookupIdentity]int64, error) {
 	q := sqlcgen.New(db)
-	pieces, err := q.ListBookReadSpanPieces(ctx, sqlcgen.ListBookReadSpanPiecesParams{Owner: owner, Book: bookID})
+	pieces, err := q.ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{Owner: owner, Books: []string{bookID}})
 	if err != nil {
 		return nil, fmt.Errorf("read the placed Read spans of Book %s: %w", bookID, err)
 	}
 	if len(pieces) == 0 {
 		return map[domain.LookupIdentity]int64{}, nil
 	}
-	rows, err := q.ListBookReadSpanEncounterOccurrences(ctx, sqlcgen.ListBookReadSpanEncounterOccurrencesParams{Owner: owner, Book: bookID})
+	rows, err := q.ListReadSpanEncounterOccurrences(ctx, sqlcgen.ListReadSpanEncounterOccurrencesParams{
+		Owner: owner, Books: []string{bookID}, Languages: []string{language}, AnyTerm: true,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("read the occurrences inside the Read spans of Book %s: %w", bookID, err)
 	}
@@ -88,7 +90,7 @@ func bookEncounterCounts(ctx context.Context, db sqlcgen.DBTX, owner, language, 
 		}, structure, func(identity domain.LookupIdentity) bool { return identity.Language == language })
 	}
 	counts := make(map[domain.LookupIdentity]int64)
-	for _, encounter := range domain.DeriveEncounters(encounterSpans(pieces), occurrences) {
+	for _, encounter := range domain.DeriveEncounters(encounterSpansByBook(pieces)[bookID], occurrences) {
 		identity := encounter.Identity
 		identity.Headword = ""
 		counts[identity]++
@@ -369,28 +371,6 @@ func appendIdentityEncounterOccurrence(occurrences []domain.EncounterOccurrence,
 		Unit: unitID, Start: start, Identity: identity,
 		Key: domain.EncounterOccurrenceKey{BookID: bookID, UnitID: unitID, Start: start, End: end},
 	})
-}
-
-// encounterSpans groups the placed pieces by Read span, in start order as the
-// derivation requires. A span with no placed piece still appears, with no
-// pieces, so it resets "newly shows" as the Encounter rule says. The query
-// orders a span's rows together.
-func encounterSpans(rows []sqlcgen.ListBookReadSpanPiecesRow) []domain.EncounterSpan {
-	spans := make([]domain.EncounterSpan, 0, len(rows))
-	last := ""
-	for _, row := range rows {
-		if len(spans) == 0 || row.SpanID != last {
-			spans = append(spans, domain.EncounterSpan{
-				Digest: row.DocumentDigest, DeviceID: row.DeviceID, Start: row.StartedAt, Duration: int(row.DurationSeconds),
-			})
-			last = row.SpanID
-		}
-		span := &spans[len(spans)-1]
-		if row.Placed {
-			span.Pieces = append(span.Pieces, domain.EncounterPiece{Unit: row.UnitID, Start: row.SpanStart, End: row.SpanEnd})
-		}
-	}
-	return spans
 }
 
 // encounterSpansByBook groups the placed pieces by Book, then by Read span, in

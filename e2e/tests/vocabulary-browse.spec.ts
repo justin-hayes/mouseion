@@ -105,11 +105,11 @@ test('Concordance shows the reading history of a met lemma and marks each occurr
   await expect(page.locator('[data-concordance-encounter]')).toHaveCount(0);
   await expect(page.locator('[data-concordance-last-met]')).toHaveCount(0);
 
-  // A form lookup shows no reading history either.
+  // A form lookup shows no summary, but still marks each occurrence met.
   await page.goto('/de/corpus/concordance?term=Haus&as=form');
   await expect(page.locator('#concordance-summary')).toBeVisible();
   await expect(page.locator('[data-concordance-encounter]')).toHaveCount(0);
-  await expect(page.locator('[data-concordance-last-met]')).toHaveCount(0);
+  await expect(page.locator('[data-concordance-last-met]').first()).toContainText('last met 2 days ago');
 });
 
 test('Concordance groups and KWIC rows wrap long German, Italian, and Greek text', async ({ page }) => {

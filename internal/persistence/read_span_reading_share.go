@@ -28,7 +28,7 @@ func bookReadingShare(ctx context.Context, db sqlcgen.DBTX, owner, bookID string
 	if err != nil || !hasAnalysis {
 		return domain.BookReadingShare{}, err
 	}
-	pieces, err := q.ListBookReadSpanPieces(ctx, sqlcgen.ListBookReadSpanPiecesParams{Owner: owner, Book: bookID})
+	pieces, err := q.ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{Owner: owner, Books: []string{bookID}})
 	if err != nil {
 		return domain.BookReadingShare{}, fmt.Errorf("read the placed Read spans of Book %s: %w", bookID, err)
 	}
