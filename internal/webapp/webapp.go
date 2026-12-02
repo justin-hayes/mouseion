@@ -54,7 +54,6 @@ type MyBooksStore interface {
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read and clears its To Read disposition in one transition.
 	MarkBookPreviouslyRead(context.Context, string, string) error
-	TransitionBookDisposition(context.Context, string, string, int64, domain.BookDisposition) (bool, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	RemoveBookFromMyBooks(context.Context, string, string) error
 }
@@ -361,10 +360,8 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /books/{id}/boost", h.user(http.HandlerFunc(h.boostBook)))
 	h.mux.Handle("GET /books/{id}/cover", h.user(http.HandlerFunc(h.bookCover)))
 	h.mux.Handle("GET /books/{id}/analysis.conllu", h.user(http.HandlerFunc(h.bookAnalysisExport)))
-	h.mux.Handle("POST /library/books/{id}/to-read", h.user(http.HandlerFunc(h.moveBookToRead)))
 	h.mux.Handle("POST /library/books/{id}/remove", h.user(http.HandlerFunc(h.removeBookFromMyBooks)))
 	h.mux.Handle("POST /library/books/{id}/previously-read", h.user(http.HandlerFunc(h.markBookPreviouslyRead)))
-	h.mux.Handle("POST /library/books/{id}/read-again", h.user(http.HandlerFunc(h.moveBookToRead)))
 	h.mux.Handle("GET /books/{id}/analyses/{runID}", h.user(http.HandlerFunc(h.analysisResult)))
 	h.mux.Handle("POST /logout", h.user(http.HandlerFunc(h.logout)))
 	h.mux.Handle("GET /settings", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

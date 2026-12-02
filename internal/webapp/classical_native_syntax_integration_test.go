@@ -6,7 +6,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,7 +21,7 @@ import (
 )
 
 // TestClassicalPreparationStoresNativeAGDTSyntax is the acceptance seam for
-// native syntax (A1): Add, To Read, the classical preparation worker, then the
+// native syntax (A1): Add, the classical preparation worker, then the
 // stored run, tokens and unprinted nodes.
 func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
 	t.Parallel()
@@ -37,15 +36,6 @@ func TestClassicalPreparationStoresNativeAGDTSyntax(t *testing.T) {
 	owned := booksByReadingUnit(t, store, learner.ID)
 	firstID := owned[fixture.unitOneKey]
 	require.NotEmpty(t, firstID)
-	for _, id := range []string{firstID, owned[fixture.unitTwoKey]} {
-		detail, err := store.GetBookDetail(ctx, learner.ID, id)
-		require.NoError(t, err)
-		moved := perform(t, h, http.MethodPost, "/library/books/"+id+"/to-read", url.Values{
-			"csrf_token":        {csrf},
-			"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-		}, cookies)
-		require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
-	}
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical preparation client", client.Stop)
 	waitForPreparedBooks(t, pool, learner.ID, 2)

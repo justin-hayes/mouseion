@@ -182,7 +182,7 @@ func TestImportedAbsentRunGetsNoConstructions(t *testing.T) {
 	assert.NotContains(t, response.Body.String(), "Constructions")
 }
 
-// prepareConstructionBooks adds the synthetic Work, moves both Books to To Read
+// prepareConstructionBooks adds the synthetic Work, which prepares both Books,
 // and returns the first Book's id with the harness handles. The caller starts
 // the River client.
 func prepareConstructionBooks(t *testing.T) (ctx context.Context, pool *pgxpool.Pool, h *Handler, client *river.Client[pgx.Tx], learner domain.User, firstID string, cookies []*http.Cookie) {
@@ -197,20 +197,11 @@ func prepareConstructionBooks(t *testing.T) (ctx context.Context, pool *pgxpool.
 	owned := booksByReadingUnit(t, store, learner.ID)
 	firstID = owned[fixture.unitOneKey]
 	require.NotEmpty(t, firstID)
-	for _, id := range []string{firstID, owned[fixture.unitTwoKey]} {
-		detail, err := store.GetBookDetail(ctx, learner.ID, id)
-		require.NoError(t, err)
-		moved := perform(t, h, http.MethodPost, "/library/books/"+id+"/to-read", url.Values{
-			"csrf_token":        {csrf},
-			"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-		}, cookies)
-		require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
-	}
 	return ctx, pool, h, client, learner, firstID, cookies
 }
 
 // TestClassicalPreparationBuildsConstructionsBeforePublishing is the
-// preparation-transaction seam (A9): Add, To Read, the worker; the published
+// preparation-transaction seam (A9): Add, the worker; the published
 // run has its occurrence rows and a current marker, and Sentence study over HTTP
 // lists them.
 func TestClassicalPreparationBuildsConstructionsBeforePublishing(t *testing.T) {

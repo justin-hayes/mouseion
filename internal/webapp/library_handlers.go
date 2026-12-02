@@ -3,14 +3,11 @@ package webapp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
-	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -269,86 +266,6 @@ func (h *Handler) removeBookFromMyBooks(w http.ResponseWriter, r *http.Request) 
 	myBooksRedirectWithNotice(w, r, returnTo, notice)
 }
 
-func (h *Handler) moveBookToRead(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	owner := user(r).ID
-	bookID := r.PathValue("id")
-	language := h.bookStudyLanguage(r.Context(), owner, bookID)
-	expectedRevision, ok := expectedDispositionRevision(r)
-	if !ok {
-		redirect(w, r, myBooksFilteredURL(language, "", false, false)+"?error="+url.QueryEscape("This Reading form is out of date. Refresh Reading and try again."))
-		return
-	}
-	intent, err := h.readingIntentModule()
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	outcome, err := intent.Move(r.Context(), owner, bookID, expectedRevision)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if outcome.Kind == readingintent.OutcomeNotFound {
-		http.NotFound(w, r)
-		return
-	}
-	message := moveToReadMessage(outcome)
-	queryParam := "message"
-	// A stale form is the only move outcome reported as an error notice.
-	if outcome.Kind == readingintent.OutcomeStaleRevision {
-		queryParam = "error"
-	}
-	location := myBooksFilteredURL(language, "", false, false)
-	separator := "?"
-	if strings.Contains(location, "?") {
-		separator = "&"
-	}
-	redirect(w, r, location+separator+queryParam+"="+url.QueryEscape(message)+"#reading-to-read")
-}
-
-// moveToReadMessage maps a reading-intent outcome to the learner-facing
-// sentence. The module returns no text of its own; an EPUB Book reports the
-// same plain confirmation whether acquisition was queued now or is in progress.
-func moveToReadMessage(outcome readingintent.Outcome) string {
-	switch outcome.Kind {
-	case readingintent.OutcomeStaleRevision:
-		return "This Book's decision changed in another tab. No changes were made; refresh Reading and try again."
-	case readingintent.OutcomeAlreadyCurrent:
-		return "Book moved to To Read. Analysis is already current."
-	case readingintent.OutcomeJobQueued:
-		switch {
-		case outcome.Route == readingintent.RouteClassical:
-			return fmt.Sprintf("Book moved to To Read. Preparation job #%d submitted.", outcome.JobNumber)
-		case outcome.Acquisition:
-			return "Book moved to To Read. " + epubPreparationConfirmation
-		default:
-			return fmt.Sprintf("Book moved to To Read. Analysis job #%d submitted.", outcome.JobNumber)
-		}
-	case readingintent.OutcomeLegacyRows:
-		return classical.LegacyRowsReason
-	case readingintent.OutcomeWithdrawnDefinition:
-		return classicalWithdrawnRefusal
-	case readingintent.OutcomeSourceRefused:
-		return classicalSourceMismatchRefusal
-	case readingintent.OutcomeCouldNotStart:
-		if outcome.Route == readingintent.RouteClassical {
-			return "Book moved to To Read, but preparation could not start. Retry analysis from Reading when ready."
-		}
-		return "Book moved to To Read, but analysis could not start. Retry analysis from Reading when ready."
-	case readingintent.OutcomeNoUsableEPUBUnits:
-		return "Book moved to To Read, but the current source has no usable EPUB units. The To Read status is retained; analysis is unavailable."
-	case readingintent.OutcomePreparationUnavailable:
-		return "Book moved to To Read."
-	default:
-		// A real move with nothing to submit, and an unchanged Book, keep the
-		// familiar confirmation.
-		return "Book moved to To Read."
-	}
-}
-
 var errReadingIntentAnalysisUnavailable = errors.New("reading intent: To Read analysis is not configured")
 
 // unavailableClassicalPreparation stands in for a deployment with no
@@ -402,18 +319,9 @@ func (h *Handler) readingIntentModule() (*readingintent.Module, error) {
 		return nil, err
 	}
 	return readingintent.New(readingintent.Config{
-		Books:        h.services.Store.MyBooks,
-		Dispositions: h.services.Store.MyBooks,
-		Preparation:  preparation,
+		Books:       h.services.Store.MyBooks,
+		Preparation: preparation,
 	})
-}
-
-func expectedDispositionRevision(r *http.Request) (int64, bool) {
-	if err := r.ParseForm(); err != nil {
-		return 0, false
-	}
-	revision, err := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
-	return revision, err == nil && revision > 0
 }
 
 func myBooksRedirectWithNotice(w http.ResponseWriter, r *http.Request, returnTo, text string) {

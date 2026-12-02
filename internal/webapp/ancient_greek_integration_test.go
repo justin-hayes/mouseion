@@ -5,8 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
-	"strconv"
 	"testing"
 	"time"
 
@@ -48,31 +46,13 @@ func TestAncientGreekRegistrationAppearsInMyBooks(t *testing.T) {
 	assert.Equal(t, domain.MetadataProvenanceOperatorRegistration, book.MetadataProvenance)
 	assert.Equal(t, "grc", book.LanguageTag)
 
-	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
+	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 
 	library := perform(t, h, "GET", "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code, "library body=%s", library.Body.String())
 	for _, want := range []string{"Ancient Greek", "Anabasis", "By Xenophon", "Marchant 1904", notPreparedYetNote} {
 		assert.Contains(t, library.Body.String(), want, "Reading missing %q", want)
 	}
-
-	// To Read changes the disposition. This harness has no preparation worker,
-	// so no job is submitted; the dedicated worker path is covered by the
-	// classical preparation integration test.
-	detail, err := store.GetBookDetail(ctx, learner.ID, report.BookID)
-	require.NoError(t, err)
-	require.Equal(t, domain.BookDispositionToRead, detail.Disposition)
-	moved := perform(t, h, "POST", "/library/books/"+report.BookID+"/to-read", url.Values{
-		"csrf_token":        {csrf},
-		"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, moved.Code)
-	after, err := store.GetBookDetail(ctx, learner.ID, report.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, after.Disposition, "To Read moves an unprepared classical Book")
-	var jobs int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id = $1`, learner.ID).Scan(&jobs))
-	assert.Zero(t, jobs, "To Read never submits EPUB analysis for a classical Book")
 
 	// Re-running creates no second Book for the learner.
 	again, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())

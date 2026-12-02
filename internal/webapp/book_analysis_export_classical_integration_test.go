@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strconv"
 	"testing"
 	"time"
@@ -33,15 +32,6 @@ func classicalExportBook(t *testing.T, source preparationSource) (body, syntaxSt
 	owned := booksByReadingUnit(t, store, learner.ID)
 	firstID := owned[fixture.unitOneKey]
 	require.NotEmpty(t, firstID)
-	for _, id := range []string{firstID, owned[fixture.unitTwoKey]} {
-		detail, err := store.GetBookDetail(ctx, learner.ID, id)
-		require.NoError(t, err)
-		moved := perform(t, h, http.MethodPost, "/library/books/"+id+"/to-read", url.Values{
-			"csrf_token":        {csrf},
-			"expected_revision": {strconv.FormatInt(detail.DispositionRevision, 10)},
-		}, cookies)
-		require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
-	}
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical preparation client", client.Stop)
 	waitForPreparedBooks(t, pool, learner.ID, 2)

@@ -25,7 +25,7 @@ func finishedBookState(t *testing.T, ctx context.Context, store *PostgresStore, 
 	return domain.MyBook{}
 }
 
-func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
+func TestFinishProjectsReadHistory(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
@@ -54,21 +54,6 @@ func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
 	current, err := store.GetCurrentReading(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, current.BookID, "Finish must not select a next Book")
-
-	// Read again requests To Read only: no reading starts, history stays, and
-	// the released snapshot is not adopted.
-	applied, err := store.TransitionBookDisposition(ctx, owner.ID, book.ID, state.DispositionRevision, domain.BookDispositionToRead)
-	require.NoError(t, err)
-	assert.True(t, applied)
-	again := finishedBookState(t, ctx, store, owner.ID, book.ID)
-	assert.Equal(t, domain.MyBookBucketRead, again.WorkflowBucket(), "a stored disposition no longer decides the bucket")
-	assert.Equal(t, 1, again.CompletionCount)
-	current, err = store.GetCurrentReading(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, current.BookID, "Read again must not start a reading")
-	var history int
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&history))
-	assert.Equal(t, 1, history)
 
 	// A previously-read assertion changes neither disposition nor history.
 	asserted, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Asserted", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})

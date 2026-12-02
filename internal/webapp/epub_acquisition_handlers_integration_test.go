@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"time"
 
@@ -217,28 +216,21 @@ func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *tes
 	assert.Contains(t, jobs.Body.String(), epubAcquisitionEntryMissingLabel)
 }
 
-func TestEPUBAcquisitionMoveAndRetryEnqueueOneLiveJob(t *testing.T) {
+func TestEPUBAcquisitionRetryEnqueuesOneLiveJob(t *testing.T) {
 	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
-	book := fixture.createToReadBook(t, "Move and retry")
+	book := fixture.createToReadBook(t, "Retry")
 	require.NoError(t, fixture.store.MarkBookPreviouslyRead(context.Background(), fixture.owner.ID, book.ID))
 	state, err := fixture.store.GetBookDetail(context.Background(), fixture.owner.ID, book.ID)
 	require.NoError(t, err)
-
-	moved := perform(t, fixture.handler, http.MethodPost, "/library/books/"+book.ID+"/to-read", url.Values{
-		"csrf_token":        {fixture.csrf},
-		"expected_revision": {strconv.FormatInt(state.DispositionRevision, 10)},
-	}, fixture.cookies)
-	require.Equal(t, http.StatusSeeOther, moved.Code, moved.Body.String())
-	assert.Contains(t, moved.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
-	assert.Equal(t, 1, fixture.acquisitionJobCount(t))
+	require.Equal(t, domain.MyBookBucketRead, state.WorkflowBucket(), "Retry prepares a Read Book in Reading")
 
 	retried := perform(t, fixture.handler, http.MethodPost, "/reading/books/"+book.ID+"/reanalyze", url.Values{
 		"csrf_token": {fixture.csrf},
 	}, fixture.cookies)
 	require.Equal(t, http.StatusSeeOther, retried.Code, retried.Body.String())
 	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape("Preparing the text for reading."))
-	assert.Equal(t, 1, fixture.acquisitionJobCount(t), "a second Retry while the job is queued enqueues nothing")
+	assert.Equal(t, 1, fixture.acquisitionJobCount(t), "Retry enqueues one job")
 
 	_, err = fixture.pool.Exec(context.Background(), `UPDATE river_job SET state='running' WHERE kind=$1`, analysis.EPUBAcquisitionQueue)
 	require.NoError(t, err)

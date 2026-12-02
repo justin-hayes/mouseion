@@ -2,11 +2,9 @@ package domain
 
 import "errors"
 
-// Sentinels for the expected-revision protocol that Book disposition writes
-// use. They live in domain so store contracts can assert on them; the
-// persistence package re-exports them under its own names.
+// Sentinels for the Book state writes that remain. They live in domain so store
+// contracts can assert on them.
 var (
-	ErrStaleBookDisposition = errors.New("book disposition changed since this page was loaded")
 	// ErrBookIsCurrentReading refuses marking the Book a reading is on as
 	// Previously read, or restoring it as Read, because either would rewrite
 	// the reading. Remove does not refuse the Current reading.

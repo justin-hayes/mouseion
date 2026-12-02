@@ -318,7 +318,7 @@ func libraryFileDirFromEnv() (string, error) {
 
 // acquisitionTempDirFromEnv resolves where acquisition streams Catalog files.
 // An explicitly configured directory must already exist, so a typo stops
-// startup instead of the first Move to To Read.
+// startup instead of the first preparation.
 func acquisitionTempDirFromEnv() (string, error) {
 	dir := strings.TrimSpace(os.Getenv("MOUSEION_ACQUISITION_TEMP_DIR"))
 	if dir == "" {
@@ -612,7 +612,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 		return nil, nil, fmt.Errorf("schedule preparation catch-up: %w", err)
 	}
 	readingIntent, err := readingintent.New(readingintent.Config{
-		Books: store, Dispositions: store,
+		Books:       store,
 		Preparation: preparation,
 	})
 	if err != nil {

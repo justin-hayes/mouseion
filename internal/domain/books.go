@@ -149,7 +149,6 @@ type MyBook struct {
 	// imported. The Reading browse and the Book detail read carry it.
 	HasPendingLibraryFile bool
 	Disposition           BookDisposition
-	DispositionRevision   int64
 	IsToRead              bool
 	IsCurrentReading      bool
 	// ReadingBucket is the bucket the reading state projection gives the Book.

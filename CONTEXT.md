@@ -708,7 +708,7 @@ catalog, and never called a cover.
 _Avoid_: generated cover, placeholder cover, cover (when no catalog supplied one).
 
 **Book disposition**:
-Whether a learner's Book is To Read. Adding a Book or reading it again makes it
+Whether a learner's Book is To Read. Adding a Book or restoring it makes it
 To Read; finishing it or marking it Previously read clears it. It follows the Book across language corrections and is independent of analysis
 and reading history; the current Book remains To Read underneath.
 _Avoid_: book status, reading state, workflow state.
@@ -820,6 +820,14 @@ and switch routes and the To Read row's button are gone; a request to either
 route is an ordinary not-found.
 _Avoid_: Start, Switch (the retired two-step actions), commit.
 
+**Read again** (retired):
+Retired by ADR 0153 §3: the reading state is a projection of Device facts, and
+every Book in Reading is prepared without it. The former action moved a Read
+Book back to To Read and kept its completion history; a Device's Reading status
+starts the Book again instead. Its route is gone, and a request to it is an
+ordinary not-found.
+_Avoid_: reread (as an action), reset, clear history.
+
 **Book detail**:
 The page for one Book in Reading, in the Book's own study language, at
 `/books/{id}`. It hosts the Book's analysis actions (retry, Analysis update and
@@ -831,7 +839,8 @@ _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:
 Append-only, Book-anchored reading completions and previously-read assertions.
-History remains even when a Book returns to To Read for rereading.
+History remains when a Book is removed and added again, and when it is reread on
+a Device.
 _Avoid_: Read disposition, completed list, Journey history.
 
 **Reading position**:

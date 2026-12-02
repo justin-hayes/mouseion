@@ -82,7 +82,6 @@ func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner strin
 	err := s.forEachMyBooksBrowseRow(ctx, owner, "", func(row sqlcgen.BrowseMyBooksEvidenceRow) error {
 		book := myBookFromBrowseRow(row)
 		book.Disposition = domain.BookDisposition(row.Disposition)
-		book.DispositionRevision = row.DispositionRevision
 		books = append(books, book)
 		return nil
 	})
@@ -242,7 +241,6 @@ type myBooksBrowseAccumulator struct {
 func (a *myBooksBrowseAccumulator) visit(row sqlcgen.BrowseMyBooksEvidenceRow) error {
 	book := myBookFromBrowseRow(row)
 	book.Disposition = domain.BookDisposition(row.Disposition)
-	book.DispositionRevision = row.DispositionRevision
 	bucket, projected := a.buckets[book.Book.ID]
 	if !projected {
 		// Every Book in Reading projects to one bucket. A row without one is
@@ -448,7 +446,6 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 		return domain.MyBook{}, ErrNotFound
 	}
 	book.Disposition = state.disposition
-	book.DispositionRevision = state.revision
 	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {
 		return domain.MyBook{}, err
@@ -500,7 +497,6 @@ func (s *PostgresStore) attachAnalysisFailureCode(ctx context.Context, owner str
 
 type bookDispositionState struct {
 	disposition domain.BookDisposition
-	revision    int64
 }
 
 func (s *PostgresStore) bookDispositionMap(ctx context.Context, owner string) (map[string]bookDispositionState, error) {
@@ -510,7 +506,7 @@ func (s *PostgresStore) bookDispositionMap(ctx context.Context, owner string) (m
 	}
 	dispositions := make(map[string]bookDispositionState, len(rows))
 	for _, row := range rows {
-		dispositions[row.BookID] = bookDispositionState{disposition: domain.BookDisposition(row.Disposition), revision: row.Revision}
+		dispositions[row.BookID] = bookDispositionState{disposition: domain.BookDisposition(row.Disposition)}
 	}
 	return dispositions, nil
 }
