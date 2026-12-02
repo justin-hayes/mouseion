@@ -149,14 +149,10 @@ func TestMyBooksRendersEachBookAsAnOrdinaryEntry(t *testing.T) {
 	for _, want := range []string{
 		`id="book-row-iliad-1"`,
 		`id="book-row-iliad-3"`,
-		`action="/reading/books/iliad-1/start"`,
 	} {
 		assert.Contains(t, body, want, "missing %s", want)
 	}
-	for _, notReady := range []string{"iliad-3", "iliad-4"} {
-		assert.NotContains(t, body, `action="/reading/books/`+notReady+`/start"`, "%s has no current analysis, so it offers no Read next", notReady)
-	}
-	for _, gone := range []string{"reading-chooser", "To Read Books, ", "Known coverage 9", "Book 1 of", "24 books"} {
+	for _, gone := range []string{"reading-chooser", "To Read Books, ", "Known coverage 9", "Book 1 of", "24 books", "/start"} {
 		assert.NotContains(t, body, gone, "Reading has no grouped Work entry")
 	}
 }

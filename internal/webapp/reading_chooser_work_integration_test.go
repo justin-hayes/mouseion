@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -137,14 +136,13 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 	}
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byUnit["homer-iliad-6"]))
 
-	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
+	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	page := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 	body := page.Body.String()
 	for _, want := range []string{
 		`id="book-row-` + byUnit["homer-iliad-1"] + `"`,
 		`id="book-row-` + byUnit["xenophon-anabasis-1"] + `"`,
-		`action="/reading/books/` + byUnit["homer-iliad-1"] + `/start"`,
 	} {
 		assert.Contains(t, body, want, "chooser missing %q", want)
 	}
@@ -157,11 +155,5 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 		assert.NotContains(t, body, gone, "the chooser has no grouped Work entry %q", gone)
 	}
 
-	started := perform(t, h, http.MethodPost, "/reading/books/"+byUnit["homer-iliad-1"]+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code, started.Body.String())
-	assert.NotContains(t, started.Header().Get("Location"), "error=")
-	reading := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
-	require.Equal(t, http.StatusOK, reading.Code)
-	assert.NotContains(t, reading.Body.String(), "current-hero", "a Classical Book has no Reading event")
-	assert.Contains(t, reading.Body.String(), `action="/reading/books/`+byUnit["homer-iliad-2"]+`/start"`, "the other To Read Book keeps Read next")
+	assert.NotContains(t, body, `/start"`, "Read next is retired from every row")
 }

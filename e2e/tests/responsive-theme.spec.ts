@@ -794,17 +794,6 @@ test.describe('responsive and theme regression coverage', () => {
         expect(action.left, action.text).toBeGreaterThanOrEqual(-1);
         expect(action.right, action.text).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth) + 1);
       }
-    } else {
-      const eligibleCandidate = page.locator('.library-books .library-book').filter({ has: page.getByRole('button', { name: 'Read next' }) }).first();
-      await expect(eligibleCandidate).toBeVisible();
-      const startAction = eligibleCandidate.getByRole('button', { name: 'Read next' });
-      await expect(startAction).toBeVisible();
-      const box = await startAction.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.width).toBeGreaterThanOrEqual(44);
-      expect(box!.height).toBeGreaterThanOrEqual(44);
-      expect(box!.x).toBeGreaterThanOrEqual(-1);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth) + 1);
     }
     const order = await page.locator('.action-group').evaluateAll((groups) => groups.map((group) => {
       const controls = Array.from(group.querySelectorAll('button, a.button'));

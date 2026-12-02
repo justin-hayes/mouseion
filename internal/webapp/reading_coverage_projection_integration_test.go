@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"testing"
 	"time"
 
@@ -56,7 +55,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), SessionLifetime: time.Hour,
 	})
-	cookies, csrf := loginCookies(t, h, owner.Username, "learner-password")
+	cookies, _ := loginCookies(t, h, owner.Username, "learner-password")
 
 	// Without a ready projection the Reading view says Updating and never a
 	// figure computed from raw counts.
@@ -88,8 +87,6 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	assert.Contains(t, myBooksPage.Body.String(), "66.7% of running words Mature.")
 	assert.Contains(t, myBooksPage.Body.String(), "83.3% with words in study.")
 
-	started := perform(t, h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code)
 	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	page, err := h.buildReadingView(ctx, owner.ID, "de")
 	require.NoError(t, err)

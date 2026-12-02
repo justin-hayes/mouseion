@@ -65,8 +65,7 @@ func greekScenarios() []Scenario {
 		Name: "grc End does not move the hero",
 		Run: func(t *testing.T, h Harness) {
 			bookID, _ := startGreekReading(t, h, greekVocabulary)
-			_, err := h.Store().StartCurrentReading(h.Seeds().Owner(), GreekLanguage, bookID)
-			require.NoError(t, err, "the retired role still exists until its own ticket")
+			h.Seeds().SeedCurrentReading(t, h.Seeds().Owner(), GreekLanguage, bookID)
 			require.NoError(t, h.Store().EndCurrentReading(h.Seeds().Owner(), GreekLanguage))
 			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), GreekLanguage)
 			require.NoError(t, err)

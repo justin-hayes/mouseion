@@ -43,7 +43,7 @@ are defined by [ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md),
 [ADR 0137](doc/adr/0137-idioms-are-study-items.md), as amended by ADR 0136.
 [ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
 made Study the only vocabulary workflow at one cutover. It defines **Corpus**,
-**Already known**, **Read next** and **Book detail** below.
+**Already known** and **Book detail** below. **Read next** is retired (ADR 0153).
 The cutover retired **Known vocabulary**, **Prepared deck** and every term that
 served them, marked retired below the way **Inbox** is: **Recurring
 vocabulary**, **Book vocabulary candidates**, **Reserved vocabulary**,
@@ -809,12 +809,13 @@ Read, keeping its history. It needs no confirmation. It is not a pause: nothing 
 never ends a reading.
 _Avoid_: pause, stop, set aside.
 
-**Read next**:
-The one action that makes an analysed To Read Book with a Book language the
-Current reading. It starts a reading or, when another Book is current, switches
-to this one and leaves the former Book in To Read. It takes no confirmation and
-freezes nothing. It is refused, with its reason, when the Book is not To Read, not
-analysed or has no Book language.
+**Read next** (retired):
+Retired by ADR 0153 §3: the reading state is a projection of Device facts, so a
+learner starts a Book by reading it on a Device, not by choosing it in Mouseion.
+The former action made an analysed To Read Book the Current reading, switching
+from one that was already current and leaving that Book in To Read. Its start
+and switch routes and the To Read row's button are gone; a request to either
+route is an ordinary not-found.
 _Avoid_: Start, Switch (the retired two-step actions), commit.
 
 **Book detail**:

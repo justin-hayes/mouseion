@@ -20,9 +20,9 @@ import (
 )
 
 // TestAncientGreekReadingKeepsDeviceStatePerLanguage pins that a Classical Book
-// stays outside the projection's Started buckets: Read next, End and Finish still
-// exist but never make it the Current reading, and Greek never shares state with
-// a modern-language reading.
+// stays outside the projection's Started buckets: End and Finish still exist but
+// never make it the Current reading, and Greek never shares state with a
+// modern-language reading.
 func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	t.Parallel()
 	ctx, store, _, h := ancientGreekHarness(t)
@@ -45,27 +45,26 @@ func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
 	form := url.Values{"csrf_token": {csrf}}
-	started := perform(t, h, http.MethodPost, "/reading/books/"+first.BookID+"/start", form, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code, "start body=%s", started.Body.String())
 	firstDetail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketToRead, firstDetail.WorkflowBucket(), "a Classical Book has no Reading event")
 	reading, err := store.GetCurrentReading(ctx, learner.ID, "grc")
 	require.NoError(t, err)
-	assert.Empty(t, reading.BookID, "Read next no longer moves the hero")
+	assert.Empty(t, reading.BookID, "a Classical Book never becomes the Current reading")
 
 	modern, err := store.GetCurrentReading(ctx, learner.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, modern.BookID)
 
-	switched := perform(t, h, http.MethodPost, "/reading/books/"+second.BookID+"/switch", form, cookies)
-	require.Equal(t, http.StatusSeeOther, switched.Code, "switch body=%s", switched.Body.String())
+	// End and Finish still act on the retired role until their own tickets.
+	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'grc',$2)`, learner.ID, first.BookID)
+	require.NoError(t, err)
 	ended := perform(t, h, http.MethodPost, "/reading/end", form, cookies)
 	require.Equal(t, http.StatusSeeOther, ended.Code, "end body=%s", ended.Body.String())
 
-	finished := perform(t, h, http.MethodPost, "/reading/books/"+first.BookID+"/start", form, cookies)
-	require.Equal(t, http.StatusSeeOther, finished.Code, "restart body=%s", finished.Body.String())
-	finished = perform(t, h, http.MethodPost, "/reading/finish", form, cookies)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'grc',$2)`, learner.ID, first.BookID)
+	require.NoError(t, err)
+	finished := perform(t, h, http.MethodPost, "/reading/finish", form, cookies)
 	require.Equal(t, http.StatusOK, finished.Code, "finish body=%s", finished.Body.String())
 	detail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)
 	require.NoError(t, err)

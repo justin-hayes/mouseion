@@ -199,7 +199,7 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	other := s.seedBook("other", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
+	s.seedBook("other", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
@@ -221,23 +221,16 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'),'')`, s.owner.ID).Scan(&book))
 		return book
 	}
-	start := perform(t, s.h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies)
-	require.Equal(t, http.StatusSeeOther, start.Code, start.Body.String())
-	require.Equal(t, book.ID, current())
-	assert.Equal(t, before, s.progress(), "starting a reading changes no word")
-
 	token := url.Values{"csrf_token": {s.cookies[0].Value}}
-	switched := perform(t, s.h, http.MethodPost, "/reading/books/"+other.ID+"/switch", token, s.cookies)
-	require.Equal(t, http.StatusSeeOther, switched.Code, switched.Body.String())
-	require.Equal(t, other.ID, current())
-	assert.Equal(t, before, s.progress(), "switching the reading changes no word")
-
+	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, book.ID)
+	require.NoError(t, err)
 	ended := perform(t, s.h, http.MethodPost, "/reading/end", token, s.cookies)
 	require.Equal(t, http.StatusSeeOther, ended.Code, ended.Body.String())
 	assert.Empty(t, current())
 	assert.Equal(t, before, s.progress(), "ending a reading changes no word")
 
-	require.Equal(t, http.StatusSeeOther, perform(t, s.h, http.MethodPost, "/reading/books/"+book.ID+"/start", url.Values{"csrf_token": {s.cookies[0].Value}}, s.cookies).Code)
+	_, err = s.store.Pool().Exec(s.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, s.owner.ID, book.ID)
+	require.NoError(t, err)
 	finished := perform(t, s.h, http.MethodPost, "/reading/finish", token, s.cookies)
 	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
 	assert.Empty(t, current())

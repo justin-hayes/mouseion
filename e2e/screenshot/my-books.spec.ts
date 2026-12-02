@@ -177,8 +177,8 @@ async function openBookTab(page: Page, book: ManifestBook) {
   return null;
 }
 
-// Reading is not a page: a To Read Book's row on My Books carries Read next and
-// its coverage evidence.
+// Reading is not a page: a To Read Book's row on My Books carries its coverage
+// evidence.
 function chooserItem(page: Page, book: ManifestBook) {
   return page.locator('.library-books .library-book', {
     has: page.getByRole('heading', { name: book.title, exact: true }),
@@ -254,7 +254,7 @@ async function analysisState(page: Page, book: ManifestBook): Promise<string> {
   const item = chooserItem(page, book);
   if ((await item.count()) === 0) return 'not listed in My Books';
   const text = (await item.innerText()).replace(/\s+/g, ' ').trim();
-  if ((await item.getByRole('button', { name: 'Read next' }).count()) > 0) return 'ready';
+  if (/(\d+(?:\.\d+)?)% of running words Mature/.test(text)) return 'ready';
   return `not ready: ${text.slice(0, 160)}`;
 }
 
@@ -346,10 +346,7 @@ async function seedKnownVocabulary(page: Page, target: ManifestBook): Promise<vo
 
 async function startReading(page: Page, book: ManifestBook): Promise<void> {
   await page.goto('/de/library?disposition=to_read');
-  const start = chooserItem(page, book).getByRole('button', { name: 'Read next' });
-  await expect(start, `${book.title} has a Read next control`).toHaveCount(1, { timeout: 30_000 });
-  await start.click();
-  await expect(page, `starting ${book.title} as the Current reading`).toHaveURL(/\/library\?message=/, { timeout: 30_000 });
+  await expect(chooserItem(page, book), `${book.title} is listed in To Read`).toBeVisible({ timeout: 30_000 });
 }
 
 async function finishReading(page: Page, book: ManifestBook): Promise<void> {

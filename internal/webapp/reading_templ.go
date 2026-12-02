@@ -199,7 +199,7 @@ func CurrentReadingSection(currentReading *readingBookView, csrf string, message
 			}
 		}
 		if currentReading == nil {
-			templ_7745c5c3_Err = EmptyState("No current Book yet", "Choose Read next on a To Read book when you are ready to begin reading.").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = EmptyState("No current Book yet", "Open a Book on your Device and read for five minutes to make it the Current reading.").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

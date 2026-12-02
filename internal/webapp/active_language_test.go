@@ -80,8 +80,7 @@ func TestSubmissionsIgnoreTheLastStudyLanguage(t *testing.T) {
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
 
 	for _, path := range []string{
-		"/reading/end", "/reading/finish", "/reading/books/" + fixtures.BookID + "/start",
-		"/reading/books/" + fixtures.BookID + "/switch", "/library/books/" + fixtures.BookID + "/to-read",
+		"/reading/end", "/reading/finish", "/library/books/" + fixtures.BookID + "/to-read",
 		"/library/books/" + fixtures.BookID + "/previously-read",
 	} {
 		t.Run(path, func(t *testing.T) {

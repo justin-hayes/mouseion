@@ -522,8 +522,7 @@ func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
 	}
 }
 
-// makeCurrent makes the Book the Current reading of the language, as Read next
-// does.
+// makeCurrent records the retired Current reading role for the Book.
 func (f *fixture) makeCurrent(owner, id, language string) {
 	f.t.Helper()
 	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, $3)`, owner, id, language)

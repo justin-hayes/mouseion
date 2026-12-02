@@ -245,9 +245,7 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('.library-books .bibliographic-title', { hasText: 'Empty chapter' })).toHaveCount(0);
     await expect(page.locator('#library-results')).not.toContainText('language:');
     await expect(page.locator('.library-books .library-book__membership').first()).toBeVisible();
-    const readNextButton = page.locator('.library-books button.library-book__journey-action').first();
-    await expect(readNextButton).toHaveText('Read next');
-    await expect(readNextButton).toHaveAccessibleName('Read next');
+    await expect(page.locator('.library-books button.library-book__journey-action')).toHaveCount(0);
     await page.getByLabel('Search Reading').fill('Der lange');
     await page.getByRole('button', { name: 'Search' }).click();
     await expect(page).toHaveURL(/q=Der(%20|\+)lange/);

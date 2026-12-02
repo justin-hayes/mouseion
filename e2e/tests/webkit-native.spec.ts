@@ -242,11 +242,6 @@ test.describe('native WebKit smoke journey', () => {
       await page.keyboard.press('Space');
       await expect(finish).not.toHaveAttribute('open', '');
 
-      await page.goto('/de/reading?disposition=to_read');
-      const readNext = page.getByRole('button', { name: 'Read next' }).first();
-      await readNext.focus();
-      await expect(readNext).toBeFocused();
-      await expect(readNext).toBeVisible();
       await expectNoHorizontalOverflow(page);
     } finally {
       await page.close();

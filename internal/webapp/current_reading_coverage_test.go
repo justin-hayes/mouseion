@@ -13,34 +13,6 @@ func TestReadingCoverageDisplayWithoutWords(t *testing.T) {
 	assert.Equal(t, "No words to compare", readingCoverageMatureDisplay(domain.AnalysisCoverage{}))
 }
 
-func TestMyBookCanReadNext(t *testing.T) {
-	t.Parallel()
-	ready := domain.MyBook{
-		Book:        domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"},
-		Disposition: domain.BookDispositionToRead,
-		Acquired:    &domain.SourceMaterialSummary{Source: domain.SourceMaterial{MediaType: "application/epub+zip", ContentRevisionID: "r", ContentSnapshotID: "s"}, AnalysisRunID: "run", CorpusID: "corpus", Signals: testAnalyzed},
-	}
-	assert.True(t, myBookCanReadNext(ready))
-
-	current := ready
-	current.IsCurrentReading = true
-	assert.False(t, myBookCanReadNext(current), "the pinned Book is already the Current reading")
-
-	noLanguage := ready
-	noLanguage.Book.LanguageState = domain.LanguageUnknown
-	assert.False(t, myBookCanReadNext(noLanguage), "a Book without a Book language cannot be read next")
-
-	stale := ready
-	staleSource := *ready.Acquired
-	staleSource.Signals = testStale
-	stale.Acquired = &staleSource
-	assert.False(t, myBookCanReadNext(stale))
-
-	read := ready
-	read.Disposition = domain.BookDispositionInbox
-	assert.False(t, myBookCanReadNext(read))
-}
-
 func TestCurrentReadingCoverageFor(t *testing.T) {
 	t.Parallel()
 	ready := readingBookView{Coverage: &domain.AnalysisCoverage{AnalyzableTokenCount: 1000, MatureTokenCount: 370, InStudyTokenCount: 421}}

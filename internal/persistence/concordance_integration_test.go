@@ -403,8 +403,7 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 		UnitID: "epub-unit-v1:0:browse-to-read", Ordinal: 0, Text: "Haus", Start: 0, End: 4,
 		Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}},
 	}})
-	_, err = store.StartCurrentReading(ctx, alice.ID, "de", aliceToReadBook.ID)
-	require.NoError(t, err)
+	seedCurrentReadingRole(t, ctx, store, alice.ID, "de", aliceToReadBook.ID)
 	staleBook, staleSource := createConcordanceBook(t, ctx, store, alice.ID, "Browse without current analysis", "browse-old", false, []domain.ExtractedUnit{
 		concordanceUnit(0, "browse-old", "Haus", 0, 4),
 	})

@@ -1,4 +1,4 @@
-import { expectNoPositionForm, readNext } from '../support/reading';
+import { expectNoPositionForm } from '../support/reading';
 import { expect, Page, test } from '../support/test';
 
 async function signIn(page: Page) {
@@ -113,18 +113,6 @@ test.describe('the Current reading hero', () => {
       await expectNoOverflow(page);
     }
     await expect(page.locator('.current-hero')).toHaveCount(1);
-  });
-
-  test('Read next no longer moves the hero', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/de/reading');
-    await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' })).toBeVisible();
-    await readNext(page, 'Route tie A');
-    await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Route tie A' })).toHaveCount(0);
-    await expect(page.locator('.current-hero')).toHaveCount(1);
-    const row = page.locator('.library-books .library-book').filter({ hasText: 'Route tie A' });
-    await expect(row.getByText('To Read', { exact: true })).toBeVisible();
   });
 
   test('keeps its shape with the title plate when a section row has no cover', async ({ page }) => {

@@ -99,7 +99,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	chooser := perform(t, h.handler, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, chooser.Code, chooser.Body.String())
 	assert.Equal(t, 1, strings.Count(chooser.Body.String(), `id="book-row-`+book+`"`))
-	assert.Contains(t, chooser.Body.String(), `action="/reading/books/`+book+`/start"`)
+	assert.NotContains(t, chooser.Body.String(), "/start", "Read next is retired from every row")
 	assert.NotContains(t, chooser.Body.String(), "Book 1 of")
 
 	// Concordance shows one group, one count and a Citation on every occurrence.
@@ -140,7 +140,6 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	chooserPage := perform(t, h.handler, http.MethodGet, "/grc/reading?disposition=to_read", nil, legacyCookies)
 	require.Equal(t, http.StatusOK, chooserPage.Code, chooserPage.Body.String())
 	for _, id := range legacyBooks {
-		assert.Contains(t, chooserPage.Body.String(), `action="/reading/books/`+id+`/start"`, "a legacy Book stays readable from the chooser")
 		analysisPage := perform(t, h.handler, http.MethodGet, "/books/"+id+"/analyses/"+legacyRuns[id], nil, legacyCookies)
 		assert.Equal(t, http.StatusSeeOther, analysisPage.Code, "a legacy Book's analysis stays reachable")
 		assert.Equal(t, readingBookURL("grc", id), analysisPage.Header().Get("Location"))

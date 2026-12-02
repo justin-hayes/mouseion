@@ -110,8 +110,6 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 	for _, book := range []domain.Book{zeta, alpha, leer} {
 		require.NoError(t, store.SetBookDisposition(ctx, alice.ID, book.ID, domain.BookDispositionToRead))
 	}
-	_, err = store.StartCurrentReading(ctx, alice.ID, "de", zeta.ID)
-	require.NoError(t, err)
 	seedProjectionCurrent(t, ctx, store, alice.ID, zeta.ID)
 
 	var firstPage, secondPage, thirdPage string

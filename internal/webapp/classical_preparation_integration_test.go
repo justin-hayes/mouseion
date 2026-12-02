@@ -340,10 +340,10 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, reanalyzed.Code, reanalyzed.Body.String())
 	assert.Contains(t, reanalyzed.Header().Get("Location"), url.QueryEscape("already current"))
 
-	// The Book is readable: starting it freezes its published analysis.
+	// The Book is readable: its published analysis stays in effect.
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
-	started := perform(t, h, http.MethodPost, "/reading/books/"+firstID+"/start", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code, started.Body.String())
+	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3)`, learner.ID, classical.Language, firstID)
+	require.NoError(t, err)
 	var roleBook string
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, learner.ID, classical.Language).Scan(&roleBook))
 	assert.Equal(t, firstID, roleBook)

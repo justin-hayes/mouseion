@@ -162,8 +162,6 @@ func TestClassicalAnalysisUpdateIncludesTheCurrentBook(t *testing.T) {
 	bumpInterpretation(t, h.pool, "oga-agdt-upos/6", h.fixture.unitOneKey, h.fixture.unitTwoKey)
 
 	// Both Books offer their own ordinary update; no Reading freeze remains.
-	_, err := h.store.StartCurrentReadingResult(context.Background(), h.learnerID, classical.Language, h.firstID)
-	require.NoError(t, err)
 	body := readingGet(t, h.h, "/reading", h.cookies)
 	assert.Equal(t, 2, strings.Count(body, analysisUpdateNotice), "each Book's row offers its own update")
 	assert.Contains(t, body, `action="`+readingAnalysisUpdateURL(h.firstID)+`"`, "the first Book has its own ordinary update")

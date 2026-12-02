@@ -40,8 +40,7 @@ func TestFinishProjectsReadHistoryAndReadAgainOnlySetsToRead(t *testing.T) {
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
 	makeAnalyzedToReadBook(t, ctx, store, book, source)
 
-	_, err = store.StartCurrentReading(ctx, owner.ID, "de", book.ID)
-	require.NoError(t, err)
+	seedCurrentReadingRole(t, ctx, store, owner.ID, "de", book.ID)
 	assert.Equal(t, domain.MyBookBucketToRead, finishedBookState(t, ctx, store, owner.ID, book.ID).WorkflowBucket())
 
 	_, err = store.FinishCurrentReading(ctx, owner.ID, "de")

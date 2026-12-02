@@ -40,12 +40,6 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
 			}
 		</div>
 		<div class="library-book__actions">
-			if myBookCanReadNext(book) {
-				<form method="post" action={ templ.SafeURL("/reading/books/" + url.PathEscape(book.Book.ID) + "/start") }>
-					<input type="hidden" name="csrf_token" value={ csrf }/>
-					<button type="submit" class="btn library-book__journey-action">Read next</button>
-				</form>
-			}
 			<details class="more-actions">
 				<summary>More actions</summary>
 				<div class="more-actions__body">

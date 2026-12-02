@@ -96,23 +96,6 @@ test.describe('Reading pins the Current reading', () => {
     await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'the finished Book is no longer Started');
   });
 
-  test('Read next no longer replaces the Current reading', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/de/reading');
-    const candidate = page.locator('.library-books .library-book').filter({ hasText: 'Route tie A' });
-    const readNext = candidate.getByRole('button', { name: 'Read next' });
-    await expect(readNext).toBeVisible();
-    expect((await readNext.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    await expect(candidate.locator('details.confirmation form[action$="/start"]')).toHaveCount(0);
-
-    await readNext.click();
-    await expect(page).toHaveURL(/\/de\/reading\?message=/);
-    await expect(page.getByRole('status').first()).toContainText('is now your current reading');
-    await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'the finished hero is not restored by Read next');
-    await expect(candidate.getByText('To Read', { exact: true })).toBeVisible();
-    await expectNoPageOverflow(page);
-  });
-
   test("End leaves the projection's Current reading alone", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
     const page = await context.newPage();

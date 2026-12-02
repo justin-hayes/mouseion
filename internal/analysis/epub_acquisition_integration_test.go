@@ -144,8 +144,7 @@ func TestEPUBAcquisitionWorkerSkipsAMissingBook(t *testing.T) {
 func TestEPUBAcquisitionWorkerPreparesTheCurrentBook(t *testing.T) {
 	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
-	// StartCurrentReading needs a completed analysis, which nothing has produced
-	// yet. A directly seeded current reading is enough to prove the Book is
+	// A directly seeded current reading is enough to prove the Book is
 	// prepared like any other To Read Book.
 	_, err := h.pool.Exec(context.Background(),
 		`INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, 'de')`, h.owner.ID, h.bookID)

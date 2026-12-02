@@ -118,7 +118,7 @@ func TestReadingPagesUseCompiledFoundationAndRetainMouseionStyles(t *testing.T) 
 	currentReading := testReadingBook("book-1", "Current book", testNoContent)
 	require.NoError(t, readingPageForTest(domain.User{}, "csrf", readingPageView{CurrentReading: &currentReading}).Render(context.Background(), &current))
 	assert.Contains(t, current.String(), `<button class="button" type="submit">Mark reading finished</button>`)
-	assert.NotContains(t, current.String(), "/reading/switch", "Read next replaces Switch")
+	assert.NotContains(t, current.String(), "/reading/switch", "the Switch page is retired")
 
 	var fragment bytes.Buffer
 	require.NoError(t, CurrentReadingFinish(currentReadingFinishView{BookTitle: "A finished Book"}).Render(context.Background(), &fragment))

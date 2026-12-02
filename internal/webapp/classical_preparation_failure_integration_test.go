@@ -550,9 +550,8 @@ func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
 	assert.True(t, detail.Classification().AnalysisInEffect())
 
 	require.NoError(t, h.store.SetActiveStudyLanguage(h.ctx, learner.ID, classical.Language))
-	started := perform(t, h.h, http.MethodPost, "/reading/books/"+bookID+"/start",
-		url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, started.Code, started.Body.String())
+	_, err := h.store.Pool().Exec(h.ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3)`, learner.ID, classical.Language, bookID)
+	require.NoError(t, err)
 	var roleBook string
 	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language=$2),'')`, learner.ID, classical.Language).Scan(&roleBook))
 	assert.Equal(t, bookID, roleBook, "the prepared withdrawn Book stays readable")

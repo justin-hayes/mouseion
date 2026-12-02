@@ -658,8 +658,7 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 	require.NoError(t, err)
 	offerBefore := h.structureOffer(t, before.Acquired.Source.ID)
 	require.NotEmpty(t, offerBefore.ResultIdentity)
-	_, err = h.store.StartCurrentReading(ctx, h.owner.ID, "de", h.bookID)
-	require.NoError(t, err)
+	seedCurrentReadingRole(t, ctx, h.store, h.owner.ID, "de", h.bookID)
 
 	variant := h.metadataOnlyVariant(t)
 	variantSHA := h.pushFile(t, variant)

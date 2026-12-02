@@ -55,8 +55,6 @@ type Querier interface {
 	// linked digests, and how many visits there are.
 	BookReadingSeconds(ctx context.Context, arg BookReadingSecondsParams) (BookReadingSecondsRow, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
-	// Replaces the Book of the language's current reading.
-	ChangeCurrentReadingBook(ctx context.Context, arg ChangeCurrentReadingBookParams) (ChangeCurrentReadingBookRow, error)
 	// Returns the resolutions of the digest's Highlights to unresolved for want of a
 	// link, as the Document's link is removed, and drops their covered sentences.
 	// The Highlights stay: the owner scopes them, and linking the digest again
@@ -307,19 +305,10 @@ type Querier interface {
 	// reading or a To Read disposition) or a Read Book (with reading history,
 	// which includes a Previously read assertion), in Reading, not Classical.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
-	GetCurrentReading(ctx context.Context, arg GetCurrentReadingParams) (GetCurrentReadingRow, error)
 	// Reading Journey and Primary Goal queries. Current analysis eligibility comes
 	// from the current_analysis_identity view so the identity chain is not
 	// duplicated in application SQL.
 	GetCurrentReadingBookID(ctx context.Context, arg GetCurrentReadingBookIDParams) (string, error)
-	// Identity lookup only: eligibility is decided by the domain classifier before
-	// this runs, so this query carries no disposition, language, or media rules.
-	GetCurrentReadingCandidateIdentity(ctx context.Context, arg GetCurrentReadingCandidateIdentityParams) (GetCurrentReadingCandidateIdentityRow, error)
-	// The evidence the Current reading classifier reads under the Book lock: the
-	// My Books row's analysis signals and language, plus the Book's disposition.
-	// It selects only what eligibility needs, so the classifier does not depend on
-	// display-only failure codes.
-	GetCurrentReadingEvidence(ctx context.Context, arg GetCurrentReadingEvidenceParams) (GetCurrentReadingEvidenceRow, error)
 	GetCurrentReadingForUpdate(ctx context.Context, arg GetCurrentReadingForUpdateParams) (GetCurrentReadingForUpdateRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
@@ -476,9 +465,6 @@ type Querier interface {
 	// Records an imported file as the Book's current Library file when a newer
 	// push replaced its pending row during the import.
 	InsertCurrentLibraryFile(ctx context.Context, arg InsertCurrentLibraryFileParams) error
-	// Read next never freezes a vocabulary snapshot (ADR 0136 §4), so the row names
-	// none.
-	InsertCurrentReading(ctx context.Context, arg InsertCurrentReadingParams) (InsertCurrentReadingRow, error)
 	// Devices and their credentials (ADR 0143, spec #2868). Every query is scoped
 	// to the owner; the key hash never leaves the database in a list.
 	// Stores a new Device. A taken username violates devices_username_key.

@@ -18,8 +18,8 @@ async function openGermanReading(page: Page) {
   await page.goto('/de/reading');
 }
 
-// Read next no longer moves the hero, so the deck task is checked on the same
-// page whether or not the Book is the projection's Current reading.
+// The projection decides the hero, so the same page is checked whether or not
+// the Book is the projection's Current reading.
 async function switchToRouteMatch(page: Page) {
   await openGermanReading(page);
 }

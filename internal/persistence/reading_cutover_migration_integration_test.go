@@ -67,13 +67,12 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, err)
 	active, activeSource := createReadingFixture(t, ctx, store, owner.ID, "cutover-active")
 	makeAnalyzedToReadBook(t, ctx, store, active, activeSource)
-	current, err := store.StartCurrentReading(ctx, owner.ID, "de", active.ID)
-	require.NoError(t, err)
+	seedCurrentReadingRole(t, ctx, store, owner.ID, "de", active.ID)
+	current := domain.CurrentReading{OwnerID: owner.ID, Language: "de", BookID: active.ID}
 
 	finished, finishedSource := createReadingFixtureInLanguage(t, ctx, store, owner.ID, "it", "cutover-finished")
 	makeAnalyzedToReadBook(t, ctx, store, finished, finishedSource)
-	_, err = store.StartCurrentReading(ctx, owner.ID, "it", finished.ID)
-	require.NoError(t, err)
+	seedCurrentReadingRole(t, ctx, store, owner.ID, "it", finished.ID)
 	_, err = store.FinishCurrentReading(ctx, owner.ID, "it")
 	require.NoError(t, err)
 
