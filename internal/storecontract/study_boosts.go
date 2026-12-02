@@ -24,6 +24,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a language lists its active Boosts with their Book's title, and removing one ends it and leaves Study progress alone", Run: boostRemoveScenario},
 
 		{Name: "removing a Book from Reading ends its Boosts and leaves Study progress alone", Run: boostRemovedWithBookScenario},
+		{Name: "removing the Current reading ends its Boosts", Run: boostRemovedCurrentEndsScenario},
 		{Name: "finishing or ending the Current reading leaves its Boosts active", Run: boostSurvivesFinishAndEndScenario},
 		{Name: "a Boost counts items in study and unpreparable items as done, and a Boost with nothing remaining leaves the lists and the stream", Run: boostCompletesScenario},
 		{Name: "a discarded item is never listed by a new Boost, counts as done on an active one, and is remaining again once restored", Run: boostDiscardedScenario},
@@ -359,6 +360,23 @@ func boostRemovedWithBookScenario(t *testing.T, h Harness) {
 
 	require.NoError(t, h.BookState().SetBookDisposition(owner, book, domain.BookDispositionToRead))
 	requireNoBoosts(t, h, book) // adding it back does not revive them
+}
+
+func boostRemovedCurrentEndsScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	book := boostBook(t, h, 3)
+	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+	confirmDocumentLink(t, h, owner, device, book, kosyncDigest, 0.5, positionEpoch)
+	at := bookStatusObservedAt(t)
+	recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+	recordReadingVisits(t, h, owner, device, kosyncDigest, at.Add(time.Hour))
+	requireCurrent(t, h, book)
+	_, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
+	require.NoError(t, err)
+
+	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, book))
+	requireNoBoosts(t, h, book)
 }
 
 func boostSurvivesFinishAndEndScenario(t *testing.T, h Harness) {

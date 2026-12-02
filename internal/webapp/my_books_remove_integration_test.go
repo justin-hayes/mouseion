@@ -79,5 +79,7 @@ func TestMyBooksRemoveBookEndsMembershipAndRemovesTheCurrentReading(t *testing.T
 	next, err := store.GetCurrentReading(ctx, learner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, earlier.ID, next.BookID, "the next Started Book becomes current")
-	assert.Equal(t, unreadID, booksByUnitKey(t, ctx, store, learner.ID, "homer-iliad"), "the Classical Books stay in Reading")
+	stillInReading, err := store.GetBookDetail(ctx, learner.ID, unreadID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MyBookBucketToRead, stillInReading.WorkflowBucket(), "the Classical Book stays in Reading")
 }

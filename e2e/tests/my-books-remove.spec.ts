@@ -50,6 +50,8 @@ test.describe('Remove from Reading', () => {
 
     const current = page.locator('#book-row-fixture-book');
     await expect(current.locator('.library-book__membership')).toContainText('Started');
+    const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
+    await expect(hero).toBeVisible();
     await current.getByText('More actions', { exact: true }).click();
     const remove = current.getByRole('button', { name: 'Remove from Reading', exact: true });
     await expect(remove).toBeEnabled();
@@ -59,7 +61,7 @@ test.describe('Remove from Reading', () => {
     await expect(page.locator('#book-row-fixture-book')).toHaveCount(0);
     // The only other Started Book has no qualifying Reading day, so no Book
     // takes the hero.
-    await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' })).toHaveCount(0);
+    await expect(hero).toHaveCount(0);
   });
 
   test('removes a withdrawn Book without offering to restore it', async ({ page }) => {
