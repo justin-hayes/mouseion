@@ -141,31 +141,37 @@ func TestEPUBAcquisitionWorkerSkipsAMissingBook(t *testing.T) {
 	assert.Zero(t, failures, "a missing Book records no failure")
 }
 
-func TestEPUBAcquisitionWorkerSkipsTheCurrentBook(t *testing.T) {
+func TestEPUBAcquisitionWorkerPreparesTheCurrentBook(t *testing.T) {
 	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 	// StartCurrentReading needs a completed analysis, which nothing has produced
-	// yet. The worker only reads the current Book's identity, so a directly
-	// seeded current reading is enough to prove the skip.
+	// yet. A directly seeded current reading is enough to prove the Book is
+	// prepared like any other To Read Book.
 	_, err := h.pool.Exec(context.Background(),
 		`INSERT INTO primary_goals(owner_id, book_id, language) VALUES ($1, $2, 'de')`, h.owner.ID, h.bookID)
 	require.NoError(t, err)
 	seedProjectionCurrent(t, context.Background(), h.store, h.owner.ID, h.bookID)
 
-	require.NoError(t, h.work(t, h.worker(untouchedLibraryFiles{t}), h.bookID))
+	err = h.work(t, h.worker(h.store), h.bookID)
 
+	require.ErrorIs(t, err, ErrNoLibraryFile)
+	detail := h.detail(t, h.bookID)
+	require.NotNil(t, detail.EPUBAcquisition, "the Current reading records its preparation failure")
+	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, detail.EPUBAcquisition.Code)
 	assert.Zero(t, h.analysis.calls)
-	assert.Nil(t, h.detail(t, h.bookID).EPUBAcquisition, "a current Book records no failure")
 }
 
-func TestEPUBAcquisitionWorkerSkipsABookThatIsNoLongerToRead(t *testing.T) {
+func TestEPUBAcquisitionWorkerPreparesAReadBookInReading(t *testing.T) {
 	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 	require.NoError(t, h.store.MarkBookPreviouslyRead(context.Background(), h.owner.ID, h.bookID))
 
-	require.NoError(t, h.work(t, h.worker(untouchedLibraryFiles{t}), h.bookID))
+	require.ErrorIs(t, h.work(t, h.worker(h.store), h.bookID), ErrNoLibraryFile)
 
-	assert.Nil(t, h.detail(t, h.bookID).EPUBAcquisition, "a skipped Book records no failure")
+	detail := h.detail(t, h.bookID)
+	require.NotNil(t, detail.EPUBAcquisition, "preparation follows membership, not the Read bucket")
+	assert.Equal(t, domain.BookPreparationStageEntry, detail.EPUBAcquisition.Stage)
+	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, detail.EPUBAcquisition.Code)
 	assert.Zero(t, h.analysis.calls)
 }
 
@@ -185,16 +191,17 @@ func seedLegacyUnchosenBook(t *testing.T, pool *pgxpool.Pool, owner, title strin
 	return bookID
 }
 
-func TestEPUBAcquisitionWorkerSkipsALegacyUnchosenRow(t *testing.T) {
+func TestEPUBAcquisitionWorkerPreparesALegacyBookInReading(t *testing.T) {
 	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
 	legacyBookID := seedLegacyUnchosenBook(t, h.pool, h.owner.ID, "Legacy row")
 
-	require.NoError(t, h.work(t, h.worker(untouchedLibraryFiles{t}), legacyBookID))
+	require.ErrorIs(t, h.work(t, h.worker(h.store), legacyBookID), ErrNoLibraryFile)
 
 	detail, err := h.store.GetBookDetail(context.Background(), h.owner.ID, legacyBookID)
 	require.NoError(t, err)
-	assert.Nil(t, detail.EPUBAcquisition, "a skipped legacy row records no failure")
+	require.NotNil(t, detail.EPUBAcquisition, "an active member is in Reading whatever its disposition")
+	assert.Equal(t, domain.BookPreparationStageEntry, detail.EPUBAcquisition.Stage)
 	assert.Zero(t, h.analysis.calls)
 }
 

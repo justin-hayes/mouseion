@@ -12,7 +12,8 @@ import (
 
 // MarkClassicalReadingUnitPreviouslyRead creates or restores the learner's Book
 // for one current Reading unit as Read. It records one Previously read
-// assertion in the same transaction and starts no preparation.
+// assertion in the same transaction. Preparation follows Reading membership and
+// is submitted by the reading-intent route after the write (ADR 0153).
 func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Context, owner, readingUnitKey string) (result domain.CatalogueReadResult, err error) {
 	if owner == "" || readingUnitKey == "" {
 		return domain.CatalogueReadResult{}, errors.New("persistence: classical previously read identity is incomplete")

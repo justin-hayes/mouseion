@@ -49,6 +49,14 @@ JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.sta
 WHERE b.owner_id = sqlc.arg('owner')
 ORDER BY b.title, b.id;
 
+-- name: ListBooksInReading :many
+-- Every Book with active My Books membership, owner and Book only, in stable
+-- owner then Book order. The startup preparation catch-up reads each Book's
+-- detail and queues preparation for the ones whose analysis is not current.
+SELECT e.book_owner_id, e.book_id
+FROM my_books_evidence e
+ORDER BY e.book_owner_id, e.book_id;
+
 -- name: GetBookForUpdate :one
 SELECT id::text
 FROM books

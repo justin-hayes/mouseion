@@ -104,7 +104,7 @@ func TestReadingChooserTreatsUnavailableOffersAsCurrent(t *testing.T) {
 	assert.Contains(t, body, "Read next")
 }
 
-func TestMyBooksTellsTheCurrentReadingToEndFirst(t *testing.T) {
+func TestMyBooksOffersTheCurrentReadingAnAnalysisUpdate(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
@@ -114,8 +114,8 @@ func TestMyBooksTellsTheCurrentReadingToEndFirst(t *testing.T) {
 
 	body := readingGet(t, h, "/de/reading", cookies)
 	assert.Contains(t, body, "A newer analysis is available.")
-	assert.Contains(t, body, "End the Reading first")
-	assert.NotContains(t, body, "Confirm analysis update", "the current Reading's Book is offered no submit")
+	assert.Contains(t, body, `action="/reading/books/`+fixtures.BookID+`/analysis-update"`)
+	assert.Contains(t, body, "Confirm analysis update", "the current Reading's Book is offered its own submit")
 }
 
 func TestMyBooksOffersTheUpdateOnTheToReadLifecycleCard(t *testing.T) {
@@ -163,7 +163,6 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 		message string
 	}{
 		{"offer changed", analysis.ErrAnalysisUpdateChanged, http.StatusSeeOther, analysisUpdateChangedMessage},
-		{"current reading", analysis.ErrCurrentBook, http.StatusSeeOther, "End the Reading first."},
 		{"not To Read", analysis.ErrNotFound, http.StatusNotFound, ""},
 		{"no EPUB", analysis.ErrEPUBRequired, http.StatusSeeOther, analysisUpdateChangedMessage},
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},

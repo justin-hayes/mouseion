@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -27,32 +26,24 @@ type BookReader interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 }
 
-// CurrentReadingReader loads the owner's current reading for a language, so a
-// retry can refuse the Book whose evidence is frozen.
-type CurrentReadingReader interface {
-	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
-}
-
 // DispositionWriter applies the To Read transition against an expected revision.
 type DispositionWriter interface {
 	TransitionBookDisposition(context.Context, string, string, int64, domain.BookDisposition) (bool, error)
 }
 
-// Config supplies Move's collaborators. Books, CurrentReadings, Dispositions
-// and Preparation are required; a missing one is a wiring mistake.
+// Config supplies Move's collaborators. Books, Dispositions and Preparation
+// are required; a missing one is a wiring mistake.
 type Config struct {
-	Books           BookReader
-	CurrentReadings CurrentReadingReader
-	Dispositions    DispositionWriter
-	Preparation     Preparation
+	Books        BookReader
+	Dispositions DispositionWriter
+	Preparation  Preparation
 }
 
 // Module carries out reading intent for one Book.
 type Module struct {
-	books           BookReader
-	currentReadings CurrentReadingReader
-	dispositions    DispositionWriter
-	preparation     Preparation
+	books        BookReader
+	dispositions DispositionWriter
+	preparation  Preparation
 }
 
 // New validates the required collaborators and returns the module.
@@ -60,18 +51,15 @@ func New(cfg Config) (*Module, error) {
 	switch {
 	case cfg.Books == nil:
 		return nil, errors.New("reading intent: a Book reader is required")
-	case cfg.CurrentReadings == nil:
-		return nil, errors.New("reading intent: a current reading reader is required")
 	case cfg.Dispositions == nil:
 		return nil, errors.New("reading intent: a disposition writer is required")
 	case cfg.Preparation == nil:
 		return nil, errors.New("reading intent: a preparation seam is required")
 	}
 	return &Module{
-		books:           cfg.Books,
-		currentReadings: cfg.CurrentReadings,
-		dispositions:    cfg.Dispositions,
-		preparation:     cfg.Preparation,
+		books:        cfg.Books,
+		dispositions: cfg.Dispositions,
+		preparation:  cfg.Preparation,
 	}, nil
 }
 
@@ -106,11 +94,10 @@ func (m *Module) Move(ctx context.Context, owner, bookID string, expectedRevisio
 	return m.route(ctx, owner, book), nil
 }
 
-// Retry re-runs the submission route for a Book that is already To Read, and
-// for any Book with a pushed Library file waiting to be imported. Otherwise it
-// refuses the current Book, whose evidence is frozen, and any Book that is not
-// To Read, because analysis only follows reading intent. It never transitions
-// the disposition.
+// Retry re-runs the submission route for any Book in Reading. GetBookDetail
+// only loads a Book with active Reading membership, so preparation follows
+// membership, not the To Read disposition (ADR 0153). It never transitions the
+// disposition.
 func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, error) {
 	book, err := m.books.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -119,29 +106,7 @@ func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, erro
 	if err != nil {
 		return Outcome{}, err
 	}
-	if book.HasPendingLibraryFile {
-		// A pushed file waiting to be imported is prepared from the kept file
-		// whatever the Book's disposition, the Current reading included.
-		return m.route(ctx, owner, book), nil
-	}
-	current, err := m.currentReadings.GetCurrentReading(ctx, owner, book.Book.LanguageTag)
-	if err != nil {
-		return Outcome{Book: book}, err
-	}
-	if current.IsActive() && current.BookID == book.Book.ID {
-		return Outcome{Kind: OutcomeCurrentBookRefused, Book: book}, nil
-	}
-	if book.Disposition != domain.BookDispositionToRead {
-		return Outcome{Kind: OutcomeNotToRead, Book: book}, nil
-	}
-
-	outcome := m.route(ctx, owner, book)
-	if outcome.Kind == OutcomeCouldNotStart && errors.Is(outcome.Err, analysis.ErrCurrentBook) {
-		// The submission lost a race with Start. The current Book's evidence
-		// is frozen, exactly as the guard above reports.
-		outcome.Kind = OutcomeCurrentBookRefused
-	}
-	return outcome, nil
+	return m.route(ctx, owner, book), nil
 }
 
 // route prepares the Book through the one seam and classifies its submission.

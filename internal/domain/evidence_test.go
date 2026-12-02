@@ -339,36 +339,34 @@ func TestClassifyBookEvidenceHoldsForEverySignalCombination(t *testing.T) {
 			for _, run := range runs {
 				for _, disposition := range dispositions {
 					for _, language := range languages {
-						for _, current := range []bool{false, true} {
-							signals := AnalysisSignals{Content: content, Published: published, LatestRun: run, CurrentReading: current}
-							got := ClassifyBookEvidence(signals, disposition, language)
+						signals := AnalysisSignals{Content: content, Published: published, LatestRun: run}
+						got := ClassifyBookEvidence(signals, disposition, language)
 
-							// A published analysis stays in effect under a newer run that is
-							// queued, running, failed, or cancelled; only a completed run or
-							// such a shadowed run makes the analysis usable for Reading.
-							newerShadowed := published == PublishedCurrent && (run == RunQueued || run == RunRunning || run == RunFailed || run == RunCancelled)
-							analyzed := got.Phase == PhaseAnalyzed && (run == RunCompleted || newerShadowed)
-							ready := content.IsCurrentContent() && analyzed && disposition == BookDispositionToRead && language != ""
-							assert.Equal(t, ready, got.Eligibility == CurrentReadingEligible, "eligibility for %+v %v %q", signals, disposition, language)
+						// A published analysis stays in effect under a newer run that is
+						// queued, running, failed, or cancelled; only a completed run or
+						// such a shadowed run makes the analysis usable for Reading.
+						newerShadowed := published == PublishedCurrent && (run == RunQueued || run == RunRunning || run == RunFailed || run == RunCancelled)
+						analyzed := got.Phase == PhaseAnalyzed && (run == RunCompleted || newerShadowed)
+						ready := content.IsCurrentContent() && analyzed && disposition == BookDispositionToRead && language != ""
+						assert.Equal(t, ready, got.Eligibility == CurrentReadingEligible, "eligibility for %+v %v %q", signals, disposition, language)
 
-							switch content {
-							case ContentNotAcquired:
-								assert.Equal(t, BookNotAcquired, got.Evidence, "%+v", signals)
-								assert.Equal(t, RecoveryNone, got.Recovery, "%+v", signals)
-							case ContentNoCurrentRevision:
-								assert.Equal(t, BookUnavailable, got.Evidence, "%+v", signals)
-							case ContentNonEPUB, ContentCurrentEPUB, ContentCurrentImported:
-							}
-
-							shadowedRetry := published == PublishedCurrent && !current && (run == RunFailed || run == RunCancelled)
-							retryAnalysis := got.Phase == PhaseFailed || got.Phase == PhaseCancelled || got.Phase == PhaseStale || shadowedRetry
-							if content != ContentNotAcquired {
-								assert.Equal(t, retryAnalysis, got.Recovery == RecoveryRetryAnalysis, "recovery for %+v", signals)
-							}
-							hasRevision := content != ContentNotAcquired && content != ContentNoCurrentRevision
-							assert.Equal(t, got.Phase == PhaseAnalyzed && hasRevision, got.Evidence == BookAnalyzed, "evidence for %+v", signals)
-							assert.False(t, got.Eligibility == CurrentReadingEligible && got.Phase != PhaseAnalyzed, "eligible without analysis for %+v", signals)
+						switch content {
+						case ContentNotAcquired:
+							assert.Equal(t, BookNotAcquired, got.Evidence, "%+v", signals)
+							assert.Equal(t, RecoveryNone, got.Recovery, "%+v", signals)
+						case ContentNoCurrentRevision:
+							assert.Equal(t, BookUnavailable, got.Evidence, "%+v", signals)
+						case ContentNonEPUB, ContentCurrentEPUB, ContentCurrentImported:
 						}
+
+						shadowedRetry := published == PublishedCurrent && (run == RunFailed || run == RunCancelled)
+						retryAnalysis := got.Phase == PhaseFailed || got.Phase == PhaseCancelled || got.Phase == PhaseStale || shadowedRetry
+						if content != ContentNotAcquired {
+							assert.Equal(t, retryAnalysis, got.Recovery == RecoveryRetryAnalysis, "recovery for %+v", signals)
+						}
+						hasRevision := content != ContentNotAcquired && content != ContentNoCurrentRevision
+						assert.Equal(t, got.Phase == PhaseAnalyzed && hasRevision, got.Evidence == BookAnalyzed, "evidence for %+v", signals)
+						assert.False(t, got.Eligibility == CurrentReadingEligible && got.Phase != PhaseAnalyzed, "eligible without analysis for %+v", signals)
 					}
 				}
 			}
@@ -395,27 +393,21 @@ func TestBookEvidenceClassificationReAnalysisShadowedByPublishedAnalysis(t *test
 	assert.False(t, unpublished.AnalysisInEffect())
 }
 
-func TestBookEvidenceClassificationCurrentReadingOffersNoRetryForShadowedRun(t *testing.T) {
+func TestBookEvidenceClassificationCurrentReadingOffersRetryForShadowedRun(t *testing.T) {
 	for _, run := range []LatestRunSignal{RunFailed, RunCancelled} {
-		current := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: run, CurrentReading: true}, BookDispositionToRead, "de")
-		assert.Equal(t, RecoveryNone, current.Recovery, "current reading under %s", run)
+		current := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: run}, BookDispositionToRead, "de")
+		assert.Equal(t, RecoveryRetryAnalysis, current.Recovery, "current reading under %s offers retry", run)
 		assert.Equal(t, CurrentReadingEligible, current.Eligibility, "current reading under %s stays eligible", run)
 		assert.True(t, current.AnalysisInEffect(), "current reading under %s keeps its published analysis", run)
 		assert.True(t, current.ReAnalysisShadowed(), "current reading under %s keeps the newer run as secondary", run)
-
-		other := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: run}, BookDispositionToRead, "de")
-		assert.Equal(t, RecoveryRetryAnalysis, other.Recovery, "a To Read book under %s offers retry", run)
 	}
 
-	failedStale := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedStale, LatestRun: RunFailed, CurrentReading: true}, BookDispositionToRead, "de")
-	assert.Equal(t, RecoveryRetryAnalysis, failedStale.Recovery, "a stale publication still offers retry even for the Current reading")
-
 	mybook := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, Disposition: BookDispositionToRead, IsCurrentReading: true, Acquired: &SourceMaterialSummary{Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunFailed}}}
-	assert.Equal(t, RecoveryNone, mybook.Classification().Recovery, "My Books classifies the Current reading without retry")
+	assert.Equal(t, RecoveryRetryAnalysis, mybook.Classification().Recovery, "My Books offers the Current reading retry")
 	assert.Equal(t, CurrentReadingEligible, mybook.Classification().Eligibility)
 
-	source := SourceMaterialSummary{Source: SourceMaterial{Language: "de"}, Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCancelled}, IsCurrentReading: true}
-	assert.Equal(t, RecoveryNone, source.EvidenceClassification().Recovery, "Reading classifies the Current reading without retry")
+	source := SourceMaterialSummary{Source: SourceMaterial{Language: "de"}, Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCancelled}}
+	assert.Equal(t, RecoveryRetryAnalysis, source.EvidenceClassification().Recovery, "Reading offers the Current reading retry")
 }
 
 func TestBookEvidenceClassificationPublicationPending(t *testing.T) {

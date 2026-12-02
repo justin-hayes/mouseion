@@ -170,12 +170,11 @@ type SourceMaterialSummary struct {
 	BookID     string
 	// Signals is the typed analysis evidence, mapped from the source row by
 	// persistence. Presentation reads it through EvidenceClassification.
-	Signals          AnalysisSignals
-	AnalysisRunID    string
-	CorpusID         string
-	AnalysisJobID    int64
-	IsToRead         bool
-	IsCurrentReading bool
+	Signals       AnalysisSignals
+	AnalysisRunID string
+	CorpusID      string
+	AnalysisJobID int64
+	IsToRead      bool
 	// AnalysisUpdate is set when the published analysis's Analysis pipeline
 	// identity differs from the current one reported by the analysis service.
 	AnalysisUpdate *AnalysisUpdateCandidate
@@ -197,7 +196,6 @@ func (s SourceMaterialSummary) EvidenceClassification() BookEvidenceClassificati
 // applies only while no analysis is in effect; the classifier decides that.
 func (s SourceMaterialSummary) EvidenceClassificationWithPreparation(preparation *ClassicalPreparationStatus) BookEvidenceClassification {
 	signals := s.Signals
-	signals.CurrentReading = s.IsCurrentReading
 	signals.PipelineOutdated = s.AnalysisUpdate != nil
 	signals.ClassicalPreparation = preparation
 	return ClassifyBookEvidence(signals, BookDispositionToRead, s.Source.Language)

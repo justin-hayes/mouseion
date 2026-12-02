@@ -376,7 +376,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	read := perform(t, h, "POST", "/catalogs/classical/units/"+first.Key+"/previously-read", form, cookies)
 	require.Equal(t, http.StatusSeeOther, read.Code)
 	require.Len(t, ownerBooks(t, pool, learner.ID), 1)
-	require.Zero(t, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "I've read this prepares the Book")
 
 	page = perform(t, h, "GET", workURL, nil, cookies)
 	require.Contains(t, page.Body.String(), "In Reading")
@@ -389,7 +389,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	added := perform(t, h, "POST", "/catalogs/classical/units/"+second.Key+"/add", form, cookies)
 	require.Equal(t, http.StatusSeeOther, added.Code)
 	require.Len(t, ownerBooks(t, pool, learner.ID), 2)
-	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	require.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "each Book has its own preparation")
 	bookID := booksByUnitKey(t, ctx, store, learner.ID, second.Key)
 	feedback := perform(t, h, "GET", added.Header().Get("Location"), nil, cookies)
 	require.Contains(t, feedback.Body.String(), `href="/catalogs/classical/books/`+bookID+`/in-my-books">Open Ancient Greek in Reading</a>`)

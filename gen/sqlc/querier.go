@@ -635,6 +635,10 @@ type Querier interface {
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.
 	ListBooksCarryingDocumentDigest(ctx context.Context, arg ListBooksCarryingDocumentDigestParams) ([]string, error)
+	// Every Book with active My Books membership, owner and Book only, in stable
+	// owner then Book order. The startup preparation catch-up reads each Book's
+	// detail and queues preparation for the ones whose analysis is not current.
+	ListBooksInReading(ctx context.Context) ([]ListBooksInReadingRow, error)
 	// The Books with a pending Highlight (the highlights_to_resolve view), with how
 	// many there are and when the latest arrived: a revision that changes when
 	// another Highlight arrives or the Book's analysis changes.

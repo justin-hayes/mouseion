@@ -168,7 +168,7 @@ func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T)
 	assert.Equal(t, "/library/books/book/read-again", myBookEvidenceRecoveryURL(domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox, CompletionCount: 1}))
 	book.Disposition = domain.BookDispositionToRead
 	book.IsCurrentReading = true
-	assert.Empty(t, myBookEvidenceRecovery(book), "current reading rejects its own reanalysis POST")
+	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "the Current reading may retry its own analysis")
 	book.IsCurrentReading = false
 	book.Acquired.Signals = testCancelled
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))

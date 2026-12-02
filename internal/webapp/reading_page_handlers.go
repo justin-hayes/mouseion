@@ -108,7 +108,6 @@ func (h *Handler) annotateMyBooksWithDisposition(_ context.Context, _ string, bo
 		books[i].IsToRead = books[i].WorkflowBucket() == domain.MyBookBucketToRead
 		if books[i].Acquired != nil {
 			books[i].Acquired.IsToRead = books[i].IsToRead
-			books[i].Acquired.IsCurrentReading = books[i].IsCurrentReading
 		}
 	}
 	return nil
@@ -118,7 +117,6 @@ func (h *Handler) annotateBookToReadLanguage(_ context.Context, _, _ string, boo
 	book.IsToRead = book.WorkflowBucket() == domain.MyBookBucketToRead
 	if book.Acquired != nil {
 		book.Acquired.IsToRead = book.IsToRead
-		book.Acquired.IsCurrentReading = book.IsCurrentReading
 	}
 }
 
@@ -172,7 +170,6 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 			return readingPageView{}, bookErr
 		}
 		book.CurrentReading = true
-		book.Book.IsCurrentReading = true
 		book.ReadingUnit = readingUnitByID[currentReading.BookID]
 		book.ClassicalPreparation = classicalPreparationByID[currentReading.BookID]
 		book.Cover = coverByBookID[currentReading.BookID]

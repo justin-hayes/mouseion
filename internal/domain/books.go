@@ -280,7 +280,6 @@ func (m MyBook) Classification() BookEvidenceClassification {
 		signals = m.Acquired.Signals
 		signals.PipelineOutdated = m.Acquired.AnalysisUpdate != nil
 	}
-	signals.CurrentReading = m.IsCurrentReading
 	if m.ReadingUnit != nil {
 		signals.ClassicalPreparation = ClassicalPreparationSignalFor(m.ClassicalPreparation, m.ReadingUnit)
 	}

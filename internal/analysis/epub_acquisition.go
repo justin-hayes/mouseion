@@ -82,7 +82,6 @@ func (s *Service) SubmitEPUBAcquisition(ctx context.Context, owner, bookID strin
 // *persistence.PostgresStore implements it.
 type EPUBAcquisitionStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
-	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	// GetSourceContentRevisionContent returns one content revision's stored
 	// Retained EPUB bytes, which a pushed file is compared against.
 	GetSourceContentRevisionContent(ctx context.Context, owner, revisionID string) ([]byte, error)
@@ -196,36 +195,17 @@ func (w *EPUBAcquisitionWorker) validate() error {
 }
 
 // skip re-checks the learner's intent at work time. A Book removed from My
-// Books, no longer To Read, or already current is not downloaded and records no
-// failure. A Book with a pushed Library file waiting is prepared whatever its
-// disposition, the Current reading and a Read Book included: the learner
-// already reads it, and the new file is what they now read.
+// Books records no failure. Preparation follows membership, not the To Read
+// disposition (ADR 0153), so a Read Book is prepared too. A Book with a pushed
+// Library file waiting is prepared whatever its disposition.
 func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) (bool, error) {
-	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
+	_, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
 		logEPUBAcquisitionSkip(owner, bookID, "missing")
 		return true, nil
 	}
 	if err != nil {
 		return false, err
-	}
-	if book.HasPendingLibraryFile {
-		return false, nil
-	}
-	if book.Disposition != domain.BookDispositionToRead {
-		logEPUBAcquisitionSkip(owner, bookID, "not-to-read")
-		return true, nil
-	}
-	if book.Book.LanguageTag == "" {
-		return false, nil
-	}
-	current, err := w.Store.GetCurrentReading(ctx, owner, book.Book.LanguageTag)
-	if err != nil {
-		return false, err
-	}
-	if current.IsActive() && current.BookID == bookID {
-		logEPUBAcquisitionSkip(owner, bookID, "current")
-		return true, nil
 	}
 	return false, nil
 }

@@ -143,14 +143,11 @@ func myBookEvidenceRecovery(book domain.MyBook) string {
 		// and stays the Current reading.
 		return epubAcquisitionRetryLabel
 	}
-	if book.IsCurrentReading {
-		return ""
-	}
 	action := myBookActionableRecovery(book)
 	if action == "" {
 		return ""
 	}
-	if book.WorkflowBucket() == domain.MyBookBucketToRead {
+	if book.WorkflowBucket() == domain.MyBookBucketToRead || book.WorkflowBucket() == domain.MyBookBucketStarted {
 		return action
 	}
 	if book.CompletionCount > 0 {

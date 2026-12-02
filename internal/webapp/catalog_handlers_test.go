@@ -489,7 +489,7 @@ func TestCatalogueReadMessageCoversCreatedChangedAndReplay(t *testing.T) {
 	assert.Equal(t, "“Book” is already in Read.", catalogueReadMessage(domain.CatalogueReadResult{Book: domain.Book{Title: "Book"}}))
 }
 
-func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testing.T) {
+func TestClassicalUnitPreviouslyReadRecordsAReadBookAndReportsPreparationUnavailable(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := fixtures.NewClassicalCatalog()
@@ -507,7 +507,7 @@ func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, "/catalogs", location.Path)
 	assert.Equal(t, "grc", location.Query().Get("language"))
-	assert.Equal(t, "Recorded “Iliad” as previously read.", location.Query().Get("message"))
+	assert.Equal(t, "Recorded “Iliad” as previously read. The text could not be prepared. Retry preparation from Reading when ready.", location.Query().Get("message"))
 	bookID := location.Query().Get("read_book")
 	require.NotEmpty(t, bookID)
 
@@ -523,7 +523,7 @@ func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testin
 	page := catalogPage(t, h, cookies, read.Header().Get("Location"))
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	assert.Contains(t, body, "Recorded “Iliad” as previously read.")
+	assert.Contains(t, body, "Recorded “Iliad” as previously read. The text could not be prepared.")
 	assert.Contains(t, body, `id="catalog-read-confirmation"`)
 	assert.Contains(t, body, `href="/catalogs/books/`+bookID+`/in-my-books">View in Reading</a>`)
 }
@@ -726,7 +726,6 @@ func TestClassicalAddPreparationForClassifiesReadingIntentOutcomes(t *testing.T)
 	}{
 		{name: "queued", outcome: readingintent.Outcome{Kind: readingintent.OutcomeJobQueued}, want: classicalAddPreparation{Queued: 1}},
 		{name: "already current", outcome: readingintent.Outcome{Kind: readingintent.OutcomeAlreadyCurrent}, want: classicalAddPreparation{AlreadyPrepared: 1}},
-		{name: "current book", outcome: readingintent.Outcome{Kind: readingintent.OutcomeCurrentBookRefused}, want: classicalAddPreparation{AlreadyPrepared: 1}},
 		{name: "withdrawn", outcome: readingintent.Outcome{Kind: readingintent.OutcomeWithdrawnDefinition}, want: classicalAddPreparation{CouldNotStart: 1, Refusal: classicalWithdrawnRefusal}},
 		{name: "source refused", outcome: readingintent.Outcome{Kind: readingintent.OutcomeSourceRefused}, want: classicalAddPreparation{CouldNotStart: 1, Refusal: classicalSourceMismatchRefusal}},
 		{name: "could not start", outcome: readingintent.Outcome{Kind: readingintent.OutcomeCouldNotStart}, want: classicalAddPreparation{CouldNotStart: 1}},
@@ -747,7 +746,7 @@ func TestPrepareAddedClassicalBooksHandlesEmptyUnavailableAndFailedReads(t *test
 	assert.Equal(t, 1, unavailable.CouldNotStart, "a handler without reading-intent collaborators reports the recovery sentence")
 
 	module, err := readingintent.New(readingintent.Config{
-		Books: failingAddBooks{}, CurrentReadings: inactiveAddCurrentReadings{},
+		Books:        failingAddBooks{},
 		Dispositions: addDispositions{}, Preparation: noopPreparation{},
 	})
 	require.NoError(t, err)
@@ -755,7 +754,7 @@ func TestPrepareAddedClassicalBooksHandlesEmptyUnavailableAndFailedReads(t *test
 	assert.Equal(t, 1, failedRead.CouldNotStart, "a Book that cannot be read never blocks the Add")
 
 	withdrawnModule, err := readingintent.New(readingintent.Config{
-		Books: withdrawnAddBooks{}, CurrentReadings: inactiveAddCurrentReadings{},
+		Books:        withdrawnAddBooks{},
 		Dispositions: addDispositions{}, Preparation: refusedPreparation{refusal: readingintent.RefusalWithdrawnDefinition},
 	})
 	require.NoError(t, err)
@@ -778,12 +777,6 @@ func (withdrawnAddBooks) GetBookDetail(context.Context, string, string) (domain.
 		ReadingUnit: &domain.BookReadingUnit{ReadingUnitKey: "unit-1"},
 		Disposition: domain.BookDispositionToRead,
 	}, nil
-}
-
-type inactiveAddCurrentReadings struct{}
-
-func (inactiveAddCurrentReadings) GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error) {
-	return domain.CurrentReading{}, nil
 }
 
 type addDispositions struct{}
