@@ -162,7 +162,7 @@ func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, lan
 		history:     history,
 		window:      myBooksBrowsePageWindow(offset, limit),
 		buckets:     make(map[string]domain.ReadingBucket, len(projection.Books)),
-		current:     readingCurrentBookIDs(projection), dispositionCounts: make(map[domain.MyBookBucket]int),
+		current:     readingCurrentBookIDs(projection),
 	}
 	for _, book := range projection.Books {
 		accumulator.buckets[book.BookID] = book.Bucket
@@ -175,7 +175,6 @@ func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, lan
 		return MyBooksBrowseResult{}, err
 	}
 	result := accumulator.result
-	applyBucketCounts(&result, accumulator.dispositionCounts)
 	result.ScopeTotal = counts.scopeTotal
 	result.AllCount = counts.allCount
 	return result, nil
@@ -226,15 +225,14 @@ func myBooksBrowsePageWindow(offset, limit int) myBooksBrowseWindow {
 // the domain; this only applies the search, filter and page steps. Every Book
 // is one row.
 type myBooksBrowseAccumulator struct {
-	query             string
-	disposition       domain.BookDisposition
-	history           bool
-	window            myBooksBrowseWindow
-	dispositionCounts map[domain.MyBookBucket]int
-	buckets           map[string]domain.ReadingBucket
-	current           map[string]bool
-	result            MyBooksBrowseResult
-	books             []domain.MyBook
+	query       string
+	disposition domain.BookDisposition
+	history     bool
+	window      myBooksBrowseWindow
+	buckets     map[string]domain.ReadingBucket
+	current     map[string]bool
+	result      MyBooksBrowseResult
+	books       []domain.MyBook
 }
 
 // visit applies every step to one row, in the same order the SQL projection and
@@ -245,15 +243,15 @@ func (a *myBooksBrowseAccumulator) visit(row sqlcgen.BrowseMyBooksEvidenceRow) e
 	book := myBookFromBrowseRow(row)
 	book.Disposition = domain.BookDisposition(row.Disposition)
 	book.DispositionRevision = row.DispositionRevision
-	book.ReadingBucket = a.buckets[book.Book.ID]
-	book.IsCurrentReading = a.current[book.Book.ID]
-	bucket := book.WorkflowBucket()
-	if bucket == domain.MyBookBucketNone {
+	bucket, projected := a.buckets[book.Book.ID]
+	if !projected {
 		// Every Book in Reading projects to one bucket. A row without one is
-		// not part of the collection the projection describes.
+		// not part of the collection the projection describes, so it is not
+		// listed and never falls back to the retired disposition derivation.
 		return nil
 	}
-	a.dispositionCounts[bucket]++
+	book.ReadingBucket = bucket
+	book.IsCurrentReading = a.current[book.Book.ID]
 	a.books = append(a.books, book)
 	return nil
 }
@@ -332,16 +330,6 @@ func (s *PostgresStore) collectMyBooksBrowsePage(ctx context.Context, owner, lan
 		return err
 	}
 	return nil
-}
-
-// applyBucketCounts projects the workflow-bucket tallies onto the Reading
-// sections. Every Book in Reading has exactly one bucket, so the counts are
-// disjoint.
-func applyBucketCounts(result *MyBooksBrowseResult, counts map[domain.MyBookBucket]int) {
-	result.StartedCount = counts[domain.MyBookBucketStarted]
-	result.OnHoldCount = counts[domain.MyBookBucketOnHold]
-	result.ToReadCount = counts[domain.MyBookBucketToRead]
-	result.ReadCount = counts[domain.MyBookBucketRead]
 }
 
 // myBooksBrowseCounts is the collection size evidence around the page.
@@ -466,6 +454,9 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 		return domain.MyBook{}, err
 	}
 	book.ReadingBucket = readingBucket(projection, book.Book.ID)
+	if book.ReadingBucket == "" {
+		return domain.MyBook{}, ErrNotFound
+	}
 	book.IsCurrentReading = readingCurrentBookIDs(projection)[book.Book.ID]
 	completion, err := s.queries().GetMyBookCompletionSummary(ctx, sqlcgen.GetMyBookCompletionSummaryParams{Owner: owner, Book: book.Book.ID})
 	if err != nil {

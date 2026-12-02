@@ -36,7 +36,6 @@ func TestMyBooksCountsIncludeALegacyMemberWithoutADisposition(t *testing.T) {
 		assert.Equal(t, 1, browse.AllCount, "language %q", language)
 		assert.Equal(t, 1, browse.ScopeTotal, "language %q", language)
 		assert.Equal(t, 1, browse.Total, "language %q", language)
-		assert.Equal(t, 1, browse.ToReadCount, "language %q", language)
 	}
 	italian, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "it", "", false, 0, 25)
 	require.NoError(t, err)

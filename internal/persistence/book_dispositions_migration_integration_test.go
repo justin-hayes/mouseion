@@ -71,7 +71,6 @@ func TestBookDispositionBackfillUsesDeterministicLegacyPrecedence(t *testing.T) 
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 	toRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", string(domain.BookDispositionToRead), false, 0, 25)
 	require.NoError(t, err)
-	assert.Equal(t, toRead.Total, toRead.ToReadCount)
 	assert.NotEmpty(t, toRead.Items, "the migrated To Read Books remain visible")
 }
 

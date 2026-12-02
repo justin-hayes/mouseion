@@ -368,7 +368,6 @@ func (s *Store) ListMyBooksBrowse(_ context.Context, owner, query, language, dis
 	query, language, disposition = normalizeFixtureBrowseInputs(query, language, disposition)
 	everything := s.myBooksForOwner(owner)
 	result := domain.MyBooksBrowseResult{AllCount: len(everything)}
-	result.StartedCount, result.OnHoldCount, result.ToReadCount, result.ReadCount = fixtureWorkflowCounts(everything, language)
 	filtered, scopeTotal := filterFixtureBooks(everything, query, language, disposition, history)
 	result.ScopeTotal = scopeTotal
 	sortFixtureBrowseBooks(filtered)
@@ -387,28 +386,6 @@ func normalizeFixtureBrowseInputs(query, language, disposition string) (string, 
 	disposition = strings.TrimSpace(disposition)
 	language = normalizeFixtureLanguage(language)
 	return query, language, disposition
-}
-
-// fixtureWorkflowCounts counts the visible workflow buckets in the language
-// scope. Every Book in Reading has exactly one bucket.
-func fixtureWorkflowCounts(books []domain.MyBook, language string) (started, onHold, toRead, read int) {
-	for _, book := range books {
-		if !fixtureBookInLanguage(book, language) {
-			continue
-		}
-		switch book.WorkflowBucket() {
-		case domain.MyBookBucketStarted:
-			started++
-		case domain.MyBookBucketOnHold:
-			onHold++
-		case domain.MyBookBucketToRead:
-			toRead++
-		case domain.MyBookBucketRead:
-			read++
-		case domain.MyBookBucketNone:
-		}
-	}
-	return started, onHold, toRead, read
 }
 
 // filterFixtureBooks applies the search, language, and workflow filters to the

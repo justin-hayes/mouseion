@@ -40,7 +40,7 @@ func stubbedMyBooksBrowse(books []domain.MyBook, language, disposition string) d
 		}
 	}
 	return domain.MyBooksBrowseResult{
-		Items: items, Total: len(items), ScopeTotal: len(items), AllCount: len(books), ToReadCount: toRead,
+		Items: items, Total: len(items), ScopeTotal: len(items), AllCount: len(books),
 	}
 }
 
@@ -175,6 +175,11 @@ func TestAuthenticatedCurrentReadingCanSwitchAndEnd(t *testing.T) {
 	retriedStop := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, retriedStop.Code)
 	assert.Contains(t, retriedStop.Header().Get("Location"), "error=", "a second End has no reading to end")
+
+	for _, path := range []string{"/reading/set-aside", "/reading/stop"} {
+		retired := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}}, cookies)
+		assert.GreaterOrEqual(t, retired.Code, http.StatusBadRequest, path)
+	}
 }
 func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t *testing.T) {
 	t.Parallel()

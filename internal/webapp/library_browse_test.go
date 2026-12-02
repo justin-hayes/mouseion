@@ -35,7 +35,6 @@ func TestMyBooksPageShowsEverySectionInOrder(t *testing.T) {
 	}
 	state := MyBooksBrowseState{
 		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
-		StartedCount: 1, OnHoldCount: 1, ToReadCount: 1, ReadCount: 1,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
@@ -210,7 +209,7 @@ func TestLibraryHandlerParsesBrowseState(t *testing.T) {
 	handler := requireHandler(t, h)
 	store := &browseRecordingStore{Store: fixtureStore, result: persistence.MyBooksBrowseResult{
 		Items: []domain.MyBook{browseBook("book-1", domain.ReadingBucketToRead, "Book 1")},
-		Total: 1, ScopeTotal: 1, AllCount: 1, ToReadCount: 1,
+		Total: 1, ScopeTotal: 1, AllCount: 1,
 	}}
 	handler.services.Store = storeDependencies(store)
 
@@ -248,7 +247,7 @@ func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
 			browseBook("fixture-metadata-only", domain.ReadingBucketToRead, "Linked metadata"),
 			browseBook("no-alias", domain.ReadingBucketToRead, "Unlinked metadata"),
 		},
-		Total: 2, ScopeTotal: 2, AllCount: 2, ToReadCount: 2,
+		Total: 2, ScopeTotal: 2, AllCount: 2,
 	}}
 	handler.services.Store = storeDependencies(store)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading", nil)

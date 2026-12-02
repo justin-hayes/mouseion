@@ -145,7 +145,6 @@ func TestStoreMyBooksBrowseUsesCurrentReadingWorkflowBucket(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, fixtureBookIDs(toRead.Items), BookID, "a Started Book is not To Read")
 	// The To Read filter selects exactly the To Read bucket.
-	assert.Equal(t, toRead.Total, toRead.ToReadCount)
 	all, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
 	var current domain.MyBook
@@ -234,8 +233,6 @@ func TestStoreMyBooksBrowseCountsSkipUnchosenMembers(t *testing.T) {
 		assert.Zero(t, result.AllCount, "language %q", language)
 		assert.Zero(t, result.ScopeTotal, "language %q", language)
 		assert.Zero(t, result.Total, "language %q", language)
-		assert.Zero(t, result.ToReadCount, "language %q", language)
-		assert.Zero(t, result.ReadCount, "language %q", language)
 	}
 }
 
@@ -264,8 +261,6 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 		assert.Equal(t, 4, all.AllCount)
 		assert.Equal(t, 4, all.ScopeTotal)
 		assert.Equal(t, 4, all.Total)
-		assert.Equal(t, 1, all.ReadCount)
-		assert.Equal(t, 3, all.ToReadCount)
 	})
 
 	history, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "", "", true, 0, 25)
@@ -273,7 +268,6 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 	t.Run("Read selects the Read bucket only", func(t *testing.T) {
 		assert.Equal(t, 1, history.Total)
 		assert.Equal(t, []string{"browse-de-read"}, fixtureBookIDs(history.Items))
-		assert.Equal(t, 1, history.ReadCount)
 	})
 
 	toRead, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "", string(domain.BookDispositionToRead), false, 0, 25)

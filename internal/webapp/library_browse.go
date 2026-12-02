@@ -201,10 +201,6 @@ type MyBooksBrowseState struct {
 	ScopeTotal    int
 	Total         int
 	TextNoMatch   bool
-	StartedCount  int
-	OnHoldCount   int
-	ToReadCount   int
-	ReadCount     int
 	// CurrentReading is the language's Current reading, pinned above the
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView

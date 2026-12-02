@@ -11,10 +11,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// MarkBookPreviouslyRead records an unstarted To Read Book as read outside
-// Mouseion and clears its To Read disposition in one transaction. It refuses
-// the Current reading. A Book that already has reading history is unchanged, so
-// a replay is idempotent.
+// MarkBookPreviouslyRead records a To Read Book as read outside Mouseion and
+// clears its To Read disposition in one transaction. It refuses the Current
+// reading and any Book that is not To Read, because marking a started or
+// finished Book would rewrite a reading the learner already recorded.
 func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookID string) (err error) {
 	if owner == "" || bookID == "" {
 		return errors.New("persistence: previously read identity is incomplete")
@@ -28,12 +28,8 @@ func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookI
 	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
 		return err
 	}
-	record, err := previouslyReadDecisionTx(ctx, q, owner, bookID)
-	if err != nil {
+	if err := previouslyReadDecisionTx(ctx, q, owner, bookID); err != nil {
 		return err
-	}
-	if !record {
-		return tx.Commit(ctx)
 	}
 	recorded, err := insertPreviouslyReadTx(ctx, q, owner, bookID)
 	if err != nil {
@@ -48,22 +44,21 @@ func (s *PostgresStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookI
 	return tx.Commit(ctx)
 }
 
-// previouslyReadDecisionTx decides whether the learner may record the Book:
-// true means insert the assertion, false is an idempotent no-op for a Book that
-// already has a Previously read record. Only a To Read Book qualifies; a
-// Started, On hold or Read Book would have its reading rewritten.
-func previouslyReadDecisionTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
+// previouslyReadDecisionTx refuses a Book that is not To Read. Only a To Read
+// Book qualifies; a Started, On hold or Read Book would have its reading
+// rewritten.
+func previouslyReadDecisionTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) error {
 	projection, err := loadReadingProjection(ctx, q, owner)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if readingCurrentBookIDs(projection)[bookID] {
-		return false, domain.ErrBookIsCurrentReading
+		return domain.ErrBookIsCurrentReading
 	}
 	if readingBucket(projection, bookID) != domain.ReadingBucketToRead {
-		return false, domain.ErrPreviouslyReadIneligible
+		return domain.ErrPreviouslyReadIneligible
 	}
-	return true, nil
+	return nil
 }
 
 // restoreReadBookMembershipTx locks an existing Book, refuses the Current

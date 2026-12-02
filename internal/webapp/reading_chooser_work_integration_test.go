@@ -148,7 +148,11 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 	} {
 		assert.Contains(t, body, want, "chooser missing %q", want)
 	}
-	assert.NotContains(t, body, `id="reading-to-read"][^>]*>.*id="book-row-`+byUnit["homer-iliad-6"]+`"`, "a Book that is not To Read has no entry on the To Read section")
+	toReadStart := strings.Index(body, `id="reading-to-read"`)
+	require.Positive(t, toReadStart, "the To Read section is absent")
+	toReadEnd := strings.Index(body[toReadStart:], `</section>`)
+	require.Positive(t, toReadEnd, "the To Read section is unclosed")
+	assert.NotContains(t, body[toReadStart:toReadStart+toReadEnd], `id="book-row-`+byUnit["homer-iliad-6"]+`"`, "a Book that is not To Read has no entry on the To Read section")
 	for _, gone := range []string{`class="reading-chooser`, "To Read Books, "} {
 		assert.NotContains(t, body, gone, "the chooser has no grouped Work entry %q", gone)
 	}

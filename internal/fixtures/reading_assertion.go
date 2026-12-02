@@ -17,10 +17,8 @@ import (
 )
 
 // MarkBookPreviouslyRead records a To Read Book as read outside Mouseion and
-// clears its To Read disposition in one transition. A Book that already has a
-// Previously read record is unchanged, so a replay is idempotent. Any other
-// bucket is refused, because marking it would rewrite a reading the learner
-// already recorded.
+// clears its To Read disposition in one transition. Any other bucket is refused,
+// because marking it would rewrite a reading the learner already recorded.
 func (s *Store) MarkBookPreviouslyRead(_ context.Context, owner, bookID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

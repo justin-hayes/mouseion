@@ -22,10 +22,4 @@ type MyBooksBrowseResult struct {
 	// Total counts every matching Book; paging uses it as the row count.
 	Total    int
 	AllCount int
-	// StartedCount, OnHoldCount, ToReadCount and ReadCount count the Books in
-	// the matching language scope by the reading state projection's bucket.
-	StartedCount int
-	OnHoldCount  int
-	ToReadCount  int
-	ReadCount    int
 }
