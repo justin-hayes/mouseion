@@ -335,6 +335,47 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
+			"a skipped opening does not start the run",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				StatusReports: []BookStatusReport{
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusComplete, StatusDate: "2026-01-01", ObservedAt: at("2026-01-01", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-02", ObservedAt: at("2026-01-02", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-03", ObservedAt: at("2026-01-03", 12, 0)},
+				},
+				Visits: []PageVisit{
+					visit("2026-01-02", 12, 0, 30*time.Minute),
+					visit("2026-01-03", 12, 0, 10*time.Minute),
+				},
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-03"}},
+		},
+		{
+			"visits from two digests count on one Reading day",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01",
+					PageVisit{Digest: "digest-1", Start: at("2026-01-05", 12, 0), Duration: 3 * 60},
+					PageVisit{Digest: "digest-2", Start: at("2026-01-05", 13, 0), Duration: 2 * 60}),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"Reading since resets after a Finished status",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				StatusReports: []BookStatusReport{
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusComplete, StatusDate: "2026-01-01", ObservedAt: at("2026-01-01", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-10", ObservedAt: at("2026-01-10", 12, 0)},
+				},
+				Visits: []PageVisit{
+					visit("2026-01-05", 12, 0, 30*time.Minute),
+					visit("2026-01-10", 12, 0, 10*time.Minute),
+					visit("2026-01-12", 12, 0, 10*time.Minute),
+				},
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+		},
+		{
 			"a Classical Book is never current",
 			[]BookReadingFacts{{
 				BookID: "a", Language: "de", Classical: true,
