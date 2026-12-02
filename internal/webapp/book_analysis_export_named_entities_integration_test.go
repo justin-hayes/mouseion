@@ -58,6 +58,7 @@ func analyzeNamedEntityBook(t *testing.T, s *lookupsSetup, suffix, language stri
 }
 
 func TestAnalysisExportWritesANamedEntitySpanAsBAndI(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := analyzeNamedEntityBook(t, s, "export-ne-de", "de", map[int][]analyzer.NamedEntity{
 		0: {{FirstWord: 2, LastWord: 3, Type: analyzer.NamedEntityPlace}},
@@ -94,6 +95,7 @@ func TestAnalysisExportWritesANamedEntitySpanAsBAndI(t *testing.T) {
 }
 
 func TestAnalysisExportOfAModernGreekBookWritesNoNE(t *testing.T) {
+	t.Parallel()
 	s := newLookupsSetup(t)
 	fixture := analyzeNamedEntityBook(t, s, "export-ne-el", "el", nil)
 	exports := newAnalysisExportRequester(t, s)
