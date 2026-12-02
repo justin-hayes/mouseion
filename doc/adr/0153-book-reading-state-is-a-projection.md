@@ -38,15 +38,30 @@ happened, and no surface can tell which one is right.
    recorded itself; and Device signals (progress, Page visits, Read spans and
    Book status reports), kept under the Document digest like every other Device
    signal. Nothing else about a Book's reading state is stored.
-2. **The reading state is worked out from those facts.**
-   - **To Read:** no completion and no qualifying Device reading.
-   - **Started:** the Book has at least 5 minutes of Device reading in a
-     Reading day after its latest completion. A Reading day is the Page visit
-     boundary the Reading time already uses, not a calendar day.
-   - **Read:** a completion or a Previously read assertion is later than all
-     Device reading.
-   - **Current reading:** the most recently read Started Book in each language.
-     It is derived from the same facts, so it needs no analysis.
+2. **The reading state is worked out from those facts.** A Book's bucket
+   follows its latest **reading event**. Its reading events are the Book status
+   reports of its linked Document digests, from every Device, and its Reading
+   completions, including Previously read. They are ordered by date (a report's
+   status date, a completion's UTC date), then by time (when the plugin saw the
+   report, when the completion happened), so the order reports arrive in does
+   not matter.
+   - **Openings:** KOReader sets a Book's status to Reading by itself when the
+     Book is first opened on a Device. A Device's first Reading report for a
+     Book is therefore an opening, and an opening never overrides a Finished or
+     On hold status another Device reported earlier.
+   - **To Read:** the Book has no reading event.
+   - **Started:** its latest reading event is a Reading status.
+   - **On hold:** its latest reading event is an On hold status.
+   - **Read:** its latest reading event is a Finished status or a Reading
+     completion. Reopening a Book in KOReader does not change its status, so
+     rereading starts with Mark as reading on the Device.
+   - **Current reading:** the Started Book in each language with the latest
+     Reading day of 5 minutes or more of Device reading since the event that
+     made it Started; a tie goes to the larger Reading time that day. A Reading
+     day is the Page visit boundary the Reading time already uses, not a
+     calendar day. A Started Book with no such day is never current, so opening
+     a Book to look at it does not take the Current reading. It is derived from
+     the same facts, so it needs no analysis.
 3. **The manual lifecycle retires.** Read next, End, Finish, Read again and the
    To Read disposition go, together with the analysis freeze that starting
    currently performs for the Current reading. The learner expresses intent by
@@ -63,7 +78,9 @@ happened, and no surface can tell which one is right.
    it was observed after, and a Finished report observed before a later Reading
    or On hold report for the digest records nothing, so arrival order does not
    change the result. No other completion is ever withdrawn, and a Book not in
-   Reading is unaffected.
+   Reading is unaffected. Completions are Reading history; the bucket follows
+   the latest reading event either way, so a mistaken tap taken back leaves the
+   Book Started whether or not its completion is withdrawn.
 5. **Membership is the learner's alone.** Device reading never adds a Book to
    Reading. A Device can start, advance or finish a Book that is in Reading and
    never one that is not.
@@ -103,8 +120,26 @@ happened, and no surface can tell which one is right.
 - A Book finished in KOReader before the integration existed appears as Read
   with a completion dated by its sidecar, unless the learner already has a
   completion on or after that date.
+- On hold is a bucket. Putting a Book aside on the Device takes it out of
+  Started without removing it from Reading, and setting it back to Reading
+  resumes it.
+- A Device on a plugin that does not report Book status contributes no
+  reading events, so its Books stay To Read until another Device reports them.
 
 ## Alternatives considered
+
+- **Started from Device reading.** A Book would be Started after 5 minutes of
+  Device reading in a Reading day after its latest completion, and Read
+  otherwise. Rejected: a completion known only by its date is dated noon UTC,
+  so reading later that day made a finished Book Started again, as did reading
+  the afterword after marking it Finished; checking something in a Read Book
+  counted as a reread; and nothing ever took a Book out of Started. The Book
+  status already says what the learner means, so Device reading only decides
+  which Started Book is current.
+- **Mirroring each Device's current Book status.** Rejected: the sidecar keeps
+  one status and its date, with no history, and holds one per Device and per
+  digest. The reports, kept as they arrive and ordered by date, give the
+  history and a single answer across Devices.
 
 - **A stored role set by the Device.** The plugin's report would write the
   Current reading role directly. Rejected: the role would then have two
