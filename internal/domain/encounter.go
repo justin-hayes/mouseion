@@ -48,8 +48,8 @@ type EncounterOccurrence struct {
 }
 
 // EncounterOccurrenceKey identifies one occurrence of one Book's current
-// analysis by the Book, its unit and its half-open code-point span. The
-// Concordance renders an occurrence by these fields, so a marker can find the
+// analysis by the Book, its unit and its half-open code-point span. A surface
+// that lists an analysed occurrence carries these fields, so it can find the
 // occurrence's last Encounter.
 type EncounterOccurrenceKey struct {
 	BookID, UnitID string

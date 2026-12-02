@@ -125,9 +125,14 @@ func TestSeededEncountersLeaveTheStudyScheduleUnchanged(t *testing.T) {
 SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, s.owner.ID, "Study reading").Scan(&bookID))
 	device := s.encounterDevice()
 	s.placeBookReadSpan(device, "studyscheduleunchanged", domain.Book{ID: bookID}, s.clock.Now().Add(-time.Hour))
+	stats, err := s.store.IdentityEncounters(s.ctx, s.owner.ID, []domain.LookupIdentity{{
+		Language: "de", CanonicalLemma: beforeCard.CanonicalLemma, UPOS: beforeCard.UPOS, LexicalDiscriminator: beforeCard.LexicalDiscriminator,
+	}})
+	require.NoError(t, err)
+	require.NotEmpty(t, stats, "the seeded Read span gives Encounters")
 
-	require.Equal(t, beforeCard, s.currentCard(), "seeded Encounters change which card is next")
-	require.Equal(t, beforeToday, s.today(), "seeded Encounters change the day's reviews")
+	require.Equal(t, beforeCard, s.currentCard(), "the next card is unchanged after seeding Encounters")
+	require.Equal(t, beforeToday, s.today(), "the day's reviews are unchanged after seeding Encounters")
 }
 
 func TestFluencyCardShowsMetOnlyAfterTheAnswer(t *testing.T) {

@@ -150,11 +150,11 @@ them. The hour is a pilot constant, not a learner setting.
 - Each card shows the sentence with the target word marked. **Show answer**
   reveals the Gloss, the sentence translation and the word's citation
   headword.
-- Once the answer is shown, a word card also says "Met N× in your reading ·
-  last <age>": how often the learner met the word's effective vocabulary
-  identity across all Books, and when they last did. It is absent before the
-  answer, on an Idiom's card, and for a word the learner never met. It is
-  display only and changes nothing in scheduling, ordering or grading; the
+- Once the answer is shown, a graded or Fluency word card also says "Met N× in
+  your reading · last <age>": how often the learner met the word's effective
+  vocabulary identity across all Books, and when they last did. It is absent
+  before the answer, on an Idiom's card, and for a word the learner never met.
+  It is display only and changes nothing in scheduling, ordering or grading; the
   counting rules are the [Encounters](devices.md#encounters) rules.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
   back later the same day.

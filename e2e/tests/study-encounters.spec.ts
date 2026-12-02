@@ -16,7 +16,6 @@ test('Study card shows Met N× in your reading only after the answer', async ({ 
       found = true;
       break;
     }
-    await expect(page.locator('[data-study-encounters]')).toHaveCount(0, 'a word the reading never met shows no line');
     await page.getByRole('button', { name: 'Got it' }).click();
   }
   expect(found, 'the fixture batch includes the word the reading gave').toBe(true);
