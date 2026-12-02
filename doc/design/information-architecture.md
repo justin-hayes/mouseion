@@ -32,11 +32,10 @@ The product supports these top-level goals:
 
 1. keep a broad personal collection of books Mouseion knows about;
 2. work in one active study language at a time;
-3. mark a To Read Book as previously read, read a Read Book again, and remove
-   a Book from Reading;
-4. choose, end, or switch the one current Book for the active language;
+3. mark a To Read Book as previously read and remove a Book from Reading;
+4. see the one Current reading for the active language, which follows Device reading;
 5. review current evidence bands for To Read Books without a suggested order;
-6. finish a Book and retain its Read history independently from disposition;
+6. finish a Book from a Device and retain its Read history independently from its bucket;
 7. understand derived study languages and investigate vocabulary;
 8. (retired, ADR 0147) maintain learner-owned catalog connections; a learner's own books arrive by Calibre push.
 
@@ -83,27 +82,27 @@ precede analysis status. Processing state appears only to explain available
 evidence or the next relevant action.
 
 Reading is browsed within the active study language: browse, paging, and search
-are scoped to it, and no "All languages" default exists. It has two tabs, **To
-Read** (including the current Book) and **Read**. A Book without a chosen
+are scoped to it, and no "All languages" default exists. It lists one section per
+bucket: **Started**, **On hold**, **To Read** and **Read**, with the Current
+reading hero above them. A Book without a chosen
 language is not listed in Reading. For a fresh account, its empty state leads to
 `/catalogs`; Manage sources is retired. Reading holds only Books the learner
 chose from the Catalog or pushed from Calibre.
 
 ### Reading
 
-**Reading** at `/{language}/reading` owns the current Book for the page's study language or,
-between Books, an unordered chooser of To Read candidates in neutral title order.
-Every To Read Book is its own entry. While a Book is current, the same page hosts its full vocabulary Browse
-(the working desk); other To Read candidates are not listed. Coverage bands label
-current evidence and do not rank candidates or predict outcomes. Reading shows no
-"Book N of M" line and nothing points to a next Book. Starting freezes a
-vocabulary snapshot; finishing records a completion without selecting the next
-Book. End and switch are explicit reversible actions.
+**Reading** at `/{language}/reading` owns the Current reading hero for the page's
+study language and the Started, On hold, To Read and Read sections, each in
+neutral title order. Coverage bands label current evidence and do not rank
+candidates or predict outcomes. Reading shows no "Book N of M" line and nothing
+points to a next Book. Reading state follows Device facts, so starting, setting
+aside and finishing are Device Book statuses; a completion records history
+without selecting the next Book.
 
 There is at most one current Book per owner and study language. The Book's
-Reading disposition remains separate from current-reading state and Read
-history. **Read again** returns a previously completed Book to To Read while
-preserving every earlier completion. See the shipped
+bucket is worked out by the reading state projection and stays separate from
+Read history. A Device's Reading status starts a Read Book again while earlier
+completions keep their history. See the shipped
 [Reading workflow](../features/reading-workflow.md). Journey ordering and
 Primary Goal terminology in older ADRs is historical only.
 
@@ -154,8 +153,8 @@ These objects remain important, but they do not define principal navigation:
   records the retirement.
 
 A relationship graph, not a strict containment hierarchy, connects these
-objects. Every Book in Reading is Currently reading, To Read or Read. Current
-reading, workflow disposition, and Read history are independent facts. Earlier
+objects. Every Book in Reading is Started, On hold, To Read or Read. The Current
+reading, the workflow bucket, and Read history are independent facts. Earlier
 analysis runs remain addressable as operational audit records after vocabulary,
 source, or scope changes; they are not parallel learner result surfaces.
 
@@ -238,16 +237,13 @@ Reading
     move Books into or out of To Read
 
 Reading (active study language)
-    current Book, when present
-    current Book's vocabulary Browse (working desk)
-    between Books: unordered To Read candidates in neutral title order,
-        one ordinary entry per Book
+    current Book, when present (hero)
+    Started, On hold, To Read and Read sections, one ordinary entry per Book
     Book anchors for current evidence and recovery
         focused deck-preparation task
         exact-analysis compatibility redirect to the Book anchor
     current evidence only; no sequential forecast
-    finish current reading
-        choose what to read next -> Reading chooser (`/reading`)
+    reading state follows Device facts
 
 Catalog
     one search and one language filter over the Classical catalog
@@ -342,23 +338,23 @@ active language; filtering and sorting support finding Books but do not turn
 readiness into the default ranking. The cover is optional supporting metadata,
 never the sole Book identity or an implicit mutation control.
 
-Reading owns the current Book or unordered To Read chooser, current evidence, and
-recovery actions. Reading communicates whether a Book is To Read and keeps its
-explicit disposition and removal actions. Books without a
+Reading owns the Current reading hero, the bucket sections, current evidence, and
+recovery actions. Reading communicates each Book's bucket and keeps its
+explicit reading-state and removal actions. Books without a
 reachable Reading anchor remain operable without a detail page. Exact analysis
 history and provenance are operational facts available through `/jobs`, not
 sections on a generic learner-facing Book page. The grid remains moderately
 dense and does not establish a generic large-card pattern.
 
-The current Reading grid presents cover, title, author, disposition, and
+The current Reading grid presents cover, title, author, bucket, and
 explicit actions. Every Book is one ordinary row, classical or not: a classical
 Book adds its Work title, Edition label, position and Classical catalog
 provenance, and two Editions of one Work are two rows told apart by their
 Edition labels. Each row carries the ordinary per-Book Analysis update notice;
 there is no Work-level move, removal or update. Filters count Books.
-Reading opens with the Current reading hero, with its progress toward Target
-coverage, then lists To Read and Read; analysis evidence beyond coverage bands
-lives on the Book detail page and `/jobs`.
+Reading opens with the Current reading hero, with its coverage, then lists the
+Started, On hold, To Read and Read sections; analysis evidence beyond coverage
+bands lives on the Book detail page and `/jobs`.
 
 ## Reading information hierarchy
 
@@ -367,11 +363,11 @@ Reading answers questions in this order:
 1. Which Book am I reading now, if any?
 2. Which Books might I read next?
 3. What current coverage evidence is available for each candidate?
-4. What happens to my modeled vocabulary when I finish the current Book?
+4. What current evidence does each Book have?
 
 Current reading is visually distinct and book-led: a cover-led hero whose two
 coverage figures are the one oversized-metric exception (`components.md`, Hero
-figure). The between-Books chooser lists candidates in neutral title order
+figure). The sections list Books in neutral title order
 with one ordinary entry per Book; incomplete evidence stays distinct in that
 Book's margin, and each Book carries the ordinary per-Book Analysis update
 notice. No learner order,
@@ -380,32 +376,15 @@ next-Book pointer, or recommendation is presented. Unassessed or otherwise
 untrustworthy Books remain visible with an explicit evidence gap and no
 fabricated coverage.
 
-## Finishing current reading and choosing what to read next
+## Finishing a reading
 
-Reading completion and artifact readiness are independent facts. Finishing the
-current Book records the reading fact and accepts eligible identities from its
-frozen snapshot into modeled Known vocabulary; it then moves the Book to Set
-Aside and clears current reading. The Book remains in Reading and Read history.
-No next Book is started automatically.
-
-The restrained receipt proceeds in three beats:
-
-1. identify the Book and state **Reading finished**;
-2. show the exact newly-Known and already-Known counts, including zero for an
-   empty snapshot;
-3. link **Choose what to read next** to the candidate chooser at `/reading`.
-
-Two required branches are:
-
-- **Current Book finished with a non-empty snapshot.** State the reading outcome
-  and exact newly-Known and already-Known counts.
-- **Current Book finished with an empty snapshot.** State the reading outcome and
-  show zero newly-Known and already-Known identities.
-
-The receipt does not replay forecasts or choose the next Book. The candidate
-chooser presents eligible To Read books without an optimality claim; its empty
-state returns calmly to Reading. **Read again** in Read history returns the
-finished Book to To Read, and a later start freezes a fresh snapshot.
+Reading completion and Read history are independent of analysis and vocabulary.
+A Book becomes Read from a Device's Finished Book status, or from a Previously
+read assertion; the change records history and changes no vocabulary, and no
+next Book starts automatically. Ending a reading is the Device's job: an On hold
+status moves the Book aside, and a later Reading status starts it again. Remove
+from Reading is separate and keeps the Book's evidence and history. See the
+shipped [Reading workflow](../features/reading-workflow.md).
 
 ## Analysis continuity
 

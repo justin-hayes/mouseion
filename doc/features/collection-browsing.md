@@ -29,7 +29,7 @@ Classical catalog. There is no live catalog browse or search surface.
 
 [Book Covers](book-covers.md) defines the shipped presentation for the repeated
 active-language results: one responsive cover grid with title and author always
-visible, workflow disposition as its relationship signal, and labeled To Read
+visible, its workflow bucket as the relationship signal, and labeled To Read
 plus secondary actions. It preserves this feature's search, deterministic
 ordering, paging, empty states, language scope, and progressive-enhancement
 contracts. Reading owns current evidence and current-reading presentation.
@@ -68,14 +68,14 @@ contracts. Reading owns current evidence and current-reading presentation.
 - The collection has two tabs: **To Read** (including the current Book, with its
   label) and **Read**. The Inbox tab and filter, and the separate Read-history
   filter, are retired.
-- Workflow disposition is the relationship signal. Evidence and current-reading
+- The workflow bucket is the relationship signal. Evidence and current-reading
   state belong to Reading and never turn the collection into
   a metric-led dashboard.
 - Missing author or edition/year is stated or omitted without inventing
   metadata.
 - Choosing a Book opens its detail page at
   `/books/{bookID}`. Metadata-only and otherwise incomplete Books remain
-  operable from their rows through disposition and catalog actions.
+  operable from their rows through bucket and catalog actions.
 - The list does not expose batch-select-then-analyze behavior.
 
 ### Removing from Reading
@@ -126,7 +126,7 @@ contracts. Reading owns current evidence and current-reading presentation.
 | State | Required presentation | Primary action |
 |---|---|---|
 | Empty collection | Explain Reading and lead to the Catalog. | Browse the Catalog |
-| Collection available | Show scoped search, a cover-led collection for the active language, and paging. | View in Reading on the current Book and To Read rows; More actions offer Mark as previously read (unstarted To Read), Read again (Read), or Remove |
+| Collection available | Show scoped search, a cover-led collection for the active language, and paging. | View in Reading on the current Book and To Read rows; More actions offer Mark as previously read (unstarted To Read) or Remove from Reading |
 | Cover unavailable or pending | Keep the title and author visible beside a truthful placeholder. | The same actions as with a cover |
 | Search empty | Retain the query within the active language and state that the local collection has no match. | Revise or clear search |
 | Later page becomes empty | Return to the nearest valid page without losing the query context. | Continue browsing |

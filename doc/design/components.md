@@ -181,10 +181,10 @@ one-pattern/one-Templ-component implementation.
 
 | Pattern | Purpose | Required states | Canonical surfaces |
 |---|---|---|---|
-| `AnnotatedBookRow` | Keep title and author in a text column beside a cover, with status in a visibly edged margin and actions under the identity. | Current reading, To Read, Read; a classical Book as an ordinary row with its Work title, Edition label and position (none for a whole Work), two Editions of one Work as two rows; the ordinary per-Book Analysis update notice with current-Book End wording; per-Book preparation notes with their own recovery; long title/author; compact reflow | My Books; reusable by Reading and chooser |
-| `CurrentReadingTitlePage` | Identify the current Book and reading context first; lead with the cover, then title and author, any action the Book needs, the two coverage figures with the Coverage bar, and the lifecycle actions. | Current date and title, long/missing cover, available/unavailable evidence, ready/busy/failed preparation, compact reflow | Reading |
-| `ToReadCandidates` | Present To Read Books as an unordered list with adjacent evidence and no ordinal or recommendation cues; shown only when no Book is current. | Empty, eligible, unavailable/stale evidence, compact reflow | Reading, between Books |
-| `ReadingChooser` | List neutral To Read candidates in title order; one ordinary entry per Book; require explicit confirmation to start or switch. | Empty chooser, no comparison, analysis in progress, not assessed, start/switch confirmation, the ordinary per-Book Analysis update notice | Between-Books Reading chooser |
+| `AnnotatedBookRow` | Keep title and author in a text column beside a cover, with status in a visibly edged margin and actions under the identity. | Started, On hold, To Read, Read; a classical Book as an ordinary row with its Work title, Edition label and position (none for a whole Work), two Editions of one Work as two rows; the ordinary per-Book Analysis update notice with current-Book status wording; per-Book preparation notes with their own recovery; long title/author; compact reflow | My Books; reusable by Reading |
+| `ReadingChooser` (retired) | Retired by ADR 0153: Reading lists the Started, On hold, To Read and Read sections, and no chooser starts or switches a Book. | Retired with the chooser | Historical Reading |
+| `CurrentReadingTitlePage` (retired) | Retired with the Reading title page; the Current reading is the hero of Reading. | Retired with the title page | Historical Reading |
+| `ToReadCandidates` (retired) | Retired with the chooser by ADR 0153: To Read Books appear in the To Read section. | Retired with the chooser | Historical Reading |
 | `PrimaryGoalSummary` | Present the one current commitment and independent reading, preparation, and vocabulary facts without dashboard-card dominance. The Goal leads with Book identity, shows current and after-completion coverage only, and keeps deck actions snapshot-bound. | No evidence, analysis active/failed/complete, reading active, vocabulary work active/complete, deck missing/active/ready/failed/empty | Reading Journey |
 | `JourneyOrder` | Present one semantic ordered list with explicit provisional membership and accessible reordering. | Empty, no Goal, recalculating, recalculation failed, unavailable evidence, compact viewport | Reading Journey |
 | `JourneyForecast` | Show current, after-Goal, and on-arrival coverage in the learner's one stored order, including lower-bound labeling. | No Goal, active Goal, unavailable predecessor, recalculating | Reading Journey |
@@ -251,9 +251,9 @@ search matches author, English title and Greek title through the Go search key. 
 image slot shows the Title plate (see `BookCoverMedia`). An entry linked to an active Book
 shows **In My Books** as a link to that Book's My Books row. An unowned entry
 offers **Add**, whose copy says "Adding prepares the text for reading."; Add creates or restores the Book as To Read and starts the same
-preparation as **Read again**. The confirmation names
+preparation as a Calibre push. The confirmation names
 the Book, links to My Books, and receives focus after the ordinary POST
-redirect. Entries never show disposition, analysis or preparation state.
+redirect. Entries never show a bucket, analysis or preparation state.
 
 There is one result-summary live region, which announces the number of results
 and sources after every search, filter or page change. Distinct empty states
@@ -304,15 +304,14 @@ Use a semantic list item with a reserved cover column on the left, full title
 and author directly beneath it in the text column, and contextual actions under
 that identity in the same column. Keep the right-hand margin visibly edged with
 a light rule or quiet surface; it carries one `StatusBadge` for the canonical
-visible bucket (**Currently reading**, **To Read**, or **Read**) and any concise reading-history note. Do not use a “Disposition:”
+visible bucket (**Started**, **On hold**, **To Read** or **Read**) and any concise reading-history note. Do not use a “Disposition:”
 label. Rows separate through whitespace and the margin edge, not an outer box
 or heavy list rule. On compact screens, keep the cover beside title and author,
 then place the margin note and actions below the text column.
 
 Use one labeled contextual action and a native **More actions** disclosure.
-**View in Reading** is primary for the current Book and To Read Books; a Read
-Book offers **Read again** in More actions. Do not add
-standalone analysis/acquisition controls or next-action recommendations. Its
+**View in Reading** is primary for the current Book and To Read Books. Do not
+add standalone analysis/acquisition controls or next-action recommendations. Its
 margin note may state concise current evidence: analysis running, failed,
 unavailable, not yet analysed, or current token-weighted Known coverage and its
 gap to the next coverage band. Coverage annotates evidence; it is never
@@ -331,15 +330,13 @@ withdrawn definition stays an ordinary row with its own Remove. My Books shows t
 tabs, **To Read** and **Read**. On compact screens the cover stays beside title and
 author, while the margin moves below the text column.
 
-Reading's between-Books To Read candidate list reuses the same cover/identity/edged-margin
-composition, but not My Books' bucket note or action set. The section heading
-already supplies the To Read context, so rows do not repeat that badge. The
-margin carries current Known vocabulary coverage as a rounded percentage, or an
-analysis/content problem with its recovery action; it never ranks candidates or
-frames coverage as readiness. A quiet **Switch current reading** link remains
-under the identity when the Book is eligible. Keep the list unordered.
+The retired between-Books chooser is replaced by the bucket sections: each Book
+is one ordinary row, and no action starts or switches the Current reading. Rows
+do not repeat a section badge. The margin carries current Mature coverage as a
+rounded percentage, or an analysis/content problem with its recovery action; it
+never ranks Books or frames coverage as readiness. Keep the list unordered.
 
-Neither the chooser nor My Books has a Work-level Analysis update offer: each
+Neither Reading nor My Books has a Work-level Analysis update offer: each
 Book carries the ordinary per-Book notice.
 
 Repeated items form one native unordered list at every width, not an ARIA grid.

@@ -384,7 +384,7 @@ Reading. Book detail shows the Book's **Reading time**: the
 sum of its Page visits' durations over all its linked digests, as hours and
 minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
-Statistics are a signal only: they never change Study, disposition, the Current
+Statistics are a signal only: they never change Study, a Book's bucket, the Current
 reading or Reading history. They do place the learner in a linked Book: each
 Reading day a batch touches replaces that digest's statistics Position report
 for the day with the position of the day's last visit, from the Device that sent
@@ -708,7 +708,7 @@ KOReader computes from the file.
   title, authors and filename already stored.
 - The push records which Device sent it. That reference stays when the Device is
   revoked, and a revoked Device's last push still answers a pull.
-- A push is a signal only (ADR 0143): it changes no Book's workflow disposition,
+- A push is a signal only (ADR 0143): it changes no Book's workflow bucket,
   Current reading or reading history.
 
 ### Chapters and the DOM version
@@ -752,7 +752,7 @@ newest push first, after the Devices. The section is absent when there are none.
   `/devices/documents/<digest>/link`). Linking makes a confirmed Document link
   and records the stored push as the Book's Reading position, at the time of the
   push, and one statistics position per Reading day of the digest's stored Page
-  visits. It changes no disposition, Current reading or reading history, so a
+  visits. It changes no bucket, Current reading or reading history, so a
   Previously read Book stays Previously read.
 - A digest links to one Book only. Linking an already linked digest is refused
   with a message and keeps its link; a Book that is another learner's or is not
@@ -828,7 +828,7 @@ link with its Book and last push (a CSRF-protected POST to
 came from).
 
 - Unlinking deletes the link and the Book's device and statistics reports for
-  that digest, and nothing else: the Book's other digests, dispositions and
+  that digest, and nothing else: the Book's other digests, bucket and
   reading history stay. The Book's Reading position falls back to its latest
   remaining report.
 - The digest is listed under **Unlinked documents** again, with its stored push.

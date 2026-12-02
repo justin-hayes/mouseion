@@ -15,13 +15,13 @@ Mouseion is not a tool for constructing scholarly editions
 The name recalls the Mouseion of Alexandria, the scholarly community that housed
 the Library.
 
-![Reading on its To Read tab, listing ten German public-domain novels with their covers, the current reading marked Currently reading, and each Book's known-vocabulary coverage and reading history. The To Read and Read tabs sit above the list.](doc/images/my-books.png)
+![Reading with the Current reading hero above the Started and To Read sections, listing ten German public-domain novels with their covers and each Book's coverage and reading history.](doc/images/my-books.png)
 
-*Reading, To Read tab: the Books chosen to read, including the current reading, with each Book's coverage. (The screenshot predates the Study cutover and shows its former known-vocabulary wording.)*
+*Reading: the Current reading hero and the Started and To Read sections, with each Book's coverage.*
 
-![Reading on its Read tab, listing two Books: one finished in Mouseion and one recorded as read before Mouseion, each with its completion history.](doc/images/my-books-read.png)
+![Reading on its Read section, listing two Books finished on a Device, each with its completion history.](doc/images/my-books-read.png)
 
-*Reading, Read tab: finished Books and Books recorded as previously read.*
+*Reading, Read section: Books completed on a Device or recorded as previously read.*
 
 ## Why
 
@@ -58,9 +58,11 @@ word means meeting it in the context where it will be read.
    with FSRS: Today's graded reviews, optional batches of new words (each can be
    answered *Already known*) and ungraded Fluency. New words come first from the
    Books the learner boosts, then by frequency across the books to read. The learner's analysed books are the Corpus Study draws on.
-7. **Reading progress.** *Read next* makes a book the current reading in one
-   step. Finishing a book records it in the reading history and changes no
-   vocabulary; knowledge comes only from Study
+7. **Reading progress.** Reading state follows the learner's Device: a Reading
+   Book status starts a book, On hold moves it aside, and a Finished status
+   records it in the reading history and changes no vocabulary. The Current
+   reading is the most recently read Started book; knowledge comes only from
+   Study
    ([ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)).
 
 ## Screenshots
@@ -79,13 +81,13 @@ editions, and every author died before 1956. The run is reproducible with
 
 *Sentence study: an interlinear morphology line for each word, with the complete analyzer evidence in a named disclosure.*
 
-![Reading in the dark color scheme on its To Read tab, showing the same Books, statuses and tabs as the light view.](doc/images/my-books-dark.png)
+![Reading in the dark color scheme, showing the same Books, statuses and sections as the light view.](doc/images/my-books-dark.png)
 
-*Reading, To Read tab, in the dark color scheme, from the same run.*
+*Reading in the dark color scheme, from the same run.*
 
-![Reading in the dark color scheme on its Read tab, showing the same two Books as the light view.](doc/images/my-books-read-dark.png)
+![Reading's Read section in the dark color scheme, showing the same two Books as the light view.](doc/images/my-books-read-dark.png)
 
-*Reading, Read tab, in the dark color scheme, from the same run.*
+*Reading's Read section in the dark color scheme, from the same run.*
 
 ## Language and text processing
 

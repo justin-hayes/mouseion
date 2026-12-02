@@ -70,10 +70,10 @@ never matched.
 - A push from a plugin older than 0.2.0 may carry `as_read`; the server ignores
   it, so such a push places the Book as above. Test connection tells the
   learner a newer plugin is available.
-- A Book in Reading **keeps its place**, whatever its disposition, including
-  being the Current reading: only its metadata and file change. A language
-  correction gives the Book its new language, and the Current reading moves
-  with it, leaving the old language's empty.
+- A Book in Reading **keeps its place**, whatever its bucket, including being
+  the Current reading: only its metadata and file change. A language
+  correction gives the Book its new language, and the old language promotes
+  another qualifying Started Book when it has one.
 
 ## Results and refusals
 
