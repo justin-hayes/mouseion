@@ -11,6 +11,13 @@
 -- backfill marks a report from the plugin's first-run sweep of every Book's
 -- status.
 --
+-- applied_at is when the server applied the report to the Book its digest was
+-- linked to: a Finished report recorded a completion, a Reading or On hold
+-- report withdrew one, or the report had nothing to change. A report stored
+-- while its digest was unlinked is not applied; linking applies the reports
+-- that never were, and a report is applied at most once, so relinking cannot
+-- replay one.
+--
 -- device_id is the Mouseion Device that sent the report. Revoking a Device
 -- keeps its row, so the reference has no ON DELETE action and outlives
 -- revocation; it is owner-scoped through devices_owner_id_id_key (000089).
@@ -30,6 +37,7 @@ CREATE TABLE public.book_status_reports (
     observed_at timestamptz NOT NULL,
     backfill boolean DEFAULT false NOT NULL,
     received_at timestamptz DEFAULT now() NOT NULL,
+    applied_at timestamptz,
     CONSTRAINT book_status_reports_pkey PRIMARY KEY (id),
     CONSTRAINT book_status_reports_event_key UNIQUE (owner_id, device_id, document_digest, status, status_date, observed_at),
     CONSTRAINT book_status_reports_owner_fkey FOREIGN KEY (owner_id) REFERENCES public.users(id) ON DELETE CASCADE,

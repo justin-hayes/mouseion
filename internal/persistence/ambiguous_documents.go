@@ -105,6 +105,11 @@ func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, dig
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	q := sqlcgen.New(tx)
+	// Linking applies the digest's stored Book statuses to learner state, so
+	// take the same first lock Finish takes before the Document row.
+	if err := lockLemmaReviewLearnerState(ctx, tx, owner); err != nil {
+		return err
+	}
 	// The Document row lock serializes this with a push and another link of the
 	// digest, so the candidate check below describes the state that is linked.
 	if err := lockDocumentAndBook(ctx, q, owner, digest, bookID, true); err != nil {

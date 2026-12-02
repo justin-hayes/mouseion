@@ -130,6 +130,46 @@ func (q *Queries) DeviceReportedBookCompleteBefore(ctx context.Context, arg Devi
 	return column_1, err
 }
 
+const deviceReportedBookReadingAfter = `-- name: DeviceReportedBookReadingAfter :one
+SELECT EXISTS (
+    SELECT 1
+      FROM book_status_reports r
+     WHERE r.owner_id = $1::uuid
+       AND r.device_id = $2::uuid
+       AND r.document_digest = $3
+       AND r.status IN ('reading', 'abandoned')
+       AND r.observed_at > $4::timestamptz
+       AND abs(r.status_date - $5::date) <= 1
+)::boolean
+`
+
+type DeviceReportedBookReadingAfterParams struct {
+	Owner      string
+	Device     string
+	Document   string
+	ObservedAt time.Time
+	StatusDate pgtype.Date
+}
+
+// Whether the Device reported the digest as Reading or On hold after this
+// Finished report was observed and within one day of its status date: the
+// learner had already taken Finished back, so the late Finished report records
+// nothing. The day bound keeps a later reread from suppressing an earlier
+// completion. Comparing observed times rather than arrival order makes the
+// result independent of the order reports reach the server.
+func (q *Queries) DeviceReportedBookReadingAfter(ctx context.Context, arg DeviceReportedBookReadingAfterParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deviceReportedBookReadingAfter,
+		arg.Owner,
+		arg.Device,
+		arg.Document,
+		arg.ObservedAt,
+		arg.StatusDate,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getBookInReadingForDocument = `-- name: GetBookInReadingForDocument :one
 SELECT b.id::text AS book_id, COALESCE(b.language_tag, '')::text AS language
   FROM document_links l
@@ -196,30 +236,46 @@ func (q *Queries) GetBookStatusReportID(ctx context.Context, arg GetBookStatusRe
 }
 
 const getLatestDeviceCompletion = `-- name: GetLatestDeviceCompletion :one
-SELECT h.completion_id::text
+SELECT h.completion_id::text AS completion_id, r.status_date
   FROM reading_history h
+  JOIN book_status_reports r ON r.id = h.status_report_id
  WHERE h.owner_id = $1::uuid
    AND h.book_id = $2::uuid
    AND h.device_id = $3::uuid
    AND h.completion_source = 'device'
+   AND r.observed_at < $4::timestamptz
  ORDER BY h.completed_at DESC, h.completion_id DESC
  LIMIT 1
 `
 
 type GetLatestDeviceCompletionParams struct {
-	Owner  string
-	Book   string
-	Device string
+	Owner      string
+	Book       string
+	Device     string
+	ObservedAt time.Time
 }
 
-// The most recent completion the Device recorded for the owner's Book, ordered
-// as Reading history reads the latest completion. A later Reading or On hold
-// report withdraws it.
-func (q *Queries) GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (string, error) {
-	row := q.db.QueryRow(ctx, getLatestDeviceCompletion, arg.Owner, arg.Book, arg.Device)
-	var h_completion_id string
-	err := row.Scan(&h_completion_id)
-	return h_completion_id, err
+type GetLatestDeviceCompletionRow struct {
+	CompletionID string
+	StatusDate   pgtype.Date
+}
+
+// The most recent completion the Device recorded for the owner's Book, among
+// those whose Finished report was observed before this Reading or On hold
+// report: a report takes back only a completion it was observed after, so
+// arrival order does not matter. The producing report's status date comes with
+// it, so the caller can leave a reread alone. Ordering is the order Reading
+// history reads the latest completion.
+func (q *Queries) GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error) {
+	row := q.db.QueryRow(ctx, getLatestDeviceCompletion,
+		arg.Owner,
+		arg.Book,
+		arg.Device,
+		arg.ObservedAt,
+	)
+	var i GetLatestDeviceCompletionRow
+	err := row.Scan(&i.CompletionID, &i.StatusDate)
+	return i, err
 }
 
 const insertBookStatusReport = `-- name: InsertBookStatusReport :execrows
@@ -301,11 +357,12 @@ func (q *Queries) InsertDeviceReadingCompletion(ctx context.Context, arg InsertD
 }
 
 const listDigestLiveBookStatusReports = `-- name: ListDigestLiveBookStatusReports :many
-SELECT device_id::text AS device_id, status, status_date, observed_at
+SELECT id::text AS id, device_id::text AS device_id, status, status_date, observed_at
   FROM book_status_reports
  WHERE owner_id = $1::uuid
    AND document_digest = $2
    AND NOT backfill
+   AND applied_at IS NULL
  ORDER BY observed_at, received_at, id
 `
 
@@ -315,18 +372,20 @@ type ListDigestLiveBookStatusReportsParams struct {
 }
 
 type ListDigestLiveBookStatusReportsRow struct {
+	ID         string
 	DeviceID   string
 	Status     string
 	StatusDate pgtype.Date
 	ObservedAt time.Time
 }
 
-// The owner's stored live Book status reports of the digest, oldest first, for
-// the reports a new Document link applies to its Book. Time order is the
-// observed time the plugin reported, then the time the server received the
-// report, then the stored row: the order the statuses changed, not the order
-// they arrived. Backfill reports are applied separately, oldest status date
-// first.
+// The owner's stored live Book status reports of the digest that the server has
+// not applied yet, oldest first, for the reports a new Document link applies to
+// its Book. A report applied while its digest was linked is marked, so
+// relinking never replays it. Time order is the observed time the plugin
+// reported, then the time the server received the report, then the stored row:
+// the order the statuses changed, not the order they arrived. Backfill reports
+// are applied separately, oldest status date first.
 func (q *Queries) ListDigestLiveBookStatusReports(ctx context.Context, arg ListDigestLiveBookStatusReportsParams) ([]ListDigestLiveBookStatusReportsRow, error) {
 	rows, err := q.db.Query(ctx, listDigestLiveBookStatusReports, arg.Owner, arg.Document)
 	if err != nil {
@@ -337,6 +396,7 @@ func (q *Queries) ListDigestLiveBookStatusReports(ctx context.Context, arg ListD
 	for rows.Next() {
 		var i ListDigestLiveBookStatusReportsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.DeviceID,
 			&i.Status,
 			&i.StatusDate,
@@ -364,7 +424,7 @@ SELECT r.id::text AS id,
    AND r.document_digest = $2
    AND r.backfill
    AND r.status = 'complete'
-   AND NOT EXISTS (SELECT 1 FROM reading_history h WHERE h.status_report_id = r.id)
+   AND r.applied_at IS NULL
  ORDER BY r.status_date, r.observed_at, r.id
 `
 
@@ -382,8 +442,9 @@ type ListUnappliedBackfillBookStatusReportsForDigestRow struct {
 	ObservedAt time.Time
 }
 
-// The stored backfill Finished reports for one owner's digest that no Reading
-// completion names yet, for applying when the digest links. Ordering is the
+// The stored backfill Finished reports for one owner's digest that the server
+// has not applied yet, for applying when the digest links. A report applied at
+// receipt is already marked, so it is never applied twice. Ordering is the
 // order they are applied: oldest status date first, then the time the plugin
 // saw the change, then the report ID. Oldest first lets a later backfill record
 // a reread while an earlier completion blocks only a report of its own date or
@@ -413,4 +474,18 @@ func (q *Queries) ListUnappliedBackfillBookStatusReportsForDigest(ctx context.Co
 		return nil, err
 	}
 	return items, nil
+}
+
+const markBookStatusReportApplied = `-- name: MarkBookStatusReportApplied :exec
+UPDATE book_status_reports
+   SET applied_at = now()
+ WHERE id = $1::uuid
+   AND applied_at IS NULL
+`
+
+// Records that the server applied the report to the Book its digest was linked
+// to, so a later link applies it no more. A report is applied at most once.
+func (q *Queries) MarkBookStatusReportApplied(ctx context.Context, report string) error {
+	_, err := q.db.Exec(ctx, markBookStatusReportApplied, report)
+	return err
 }

@@ -221,6 +221,32 @@ function Mouseion:backfillEarlierWords()
     end
 end
 
+--- Runs each item one per scheduled tick, so a long backfill does not hold the
+--- reader, and calls done once the last one is handled. A tick that raises is
+--- logged with failure and the run goes on. Never raises.
+local function stepThrough(items, tick, done, failure)
+    local index = 0
+    local function step()
+        local ok = pcall(function()
+            index = index + 1
+            tick(items[index])
+        end)
+        if not ok then
+            require("logger").warn(failure)
+        end
+        if index < #items then
+            UIManager:scheduleIn(0, step)
+        else
+            done()
+        end
+    end
+    if #items == 0 then
+        done()
+    else
+        UIManager:scheduleIn(0, step)
+    end
+end
+
 --- The setting that records the Highlights backfill as done for this server and
 --- username.
 function Mouseion:highlightsBackfillKey()
@@ -246,36 +272,21 @@ function Mouseion:backfillHighlights()
             return
         end
         self.highlights_backfilling = true
-        local seen, index = {}, 0
-        local function step()
-            local step_ok = pcall(function()
-                index = index + 1
-                local snapshot = self.settings:readTable(self:highlightsKey()) or {}
-                local refused = self.settings:readTable(self:highlightsRefusedKey()) or {}
-                local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
-                local events = HighlightsBackfill.bookHighlights(files[index], snapshot, queued, seen, refused)
-                -- The Highlights are in the persisted queue now; the server upserts by key.
-                if #events > 0 then
-                    self.queue:pushAll(events)
-                    self:scheduleFlush()
-                end
-            end)
-            if not step_ok then
-                require("logger").warn("Mouseion: could not backfill earlier Highlights")
+        local seen = {}
+        stepThrough(files, function(file)
+            local snapshot = self.settings:readTable(self:highlightsKey()) or {}
+            local refused = self.settings:readTable(self:highlightsRefusedKey()) or {}
+            local queued = Highlights.queuedKeys(self.queue:peek(self.queue:count()))
+            local events = HighlightsBackfill.bookHighlights(file, snapshot, queued, seen, refused)
+            -- The Highlights are in the persisted queue now; the server upserts by key.
+            if #events > 0 then
+                self.queue:pushAll(events)
+                self:scheduleFlush()
             end
-            if index < #files then
-                UIManager:scheduleIn(0, step)
-            else
-                self.highlights_backfilling = false
-                self.settings:saveNumber(key, 1)
-            end
-        end
-        if #files == 0 then
+        end, function()
             self.highlights_backfilling = false
             self.settings:saveNumber(key, 1)
-        else
-            UIManager:scheduleIn(0, step)
-        end
+        end, "Mouseion: could not backfill earlier Highlights")
     end)
     if not ok then
         self.highlights_backfilling = false
@@ -314,39 +325,28 @@ function Mouseion:backfillBookStatuses()
         -- until KOReader flushes it, so the backfill leaves that digest out.
         local open = self.ui.document and self.ui.doc_settings
             and self.ui.doc_settings:readSetting("partial_md5_checksum")
-        local index = 0
-        local function step()
-            local step_ok = pcall(function()
-                index = index + 1
-                local event = BookStatus.sidecarEvent(files[index], self.now())
-                if event and event.digest ~= open then
-                    local snapshot = self.settings:readTable(self:bookStatusKey()) or {}
-                    if BookStatus.changed(snapshot, event) then
-                        event.backfill = true
-                        self.queue:push(event)
-                        -- The event is in the persisted queue now, and the cache
-                        -- holds its state, so a restart does not queue it again.
-                        self.settings:saveTable(self:bookStatusKey(), BookStatus.remember(snapshot, { event }))
-                        self:scheduleFlush()
-                    end
-                end
-            end)
-            if not step_ok then
-                require("logger").warn("Mouseion: could not backfill a Book status")
+        -- Several files can share one digest, so the first file's status wins,
+        -- as in the file-browser sweep.
+        local seen = {}
+        stepThrough(files, function(file)
+            local event = BookStatus.sidecarEvent(file, self.now())
+            if not event or event.digest == open or seen[event.digest] then
+                return
             end
-            if index < #files then
-                UIManager:scheduleIn(0, step)
-            else
-                self.book_status_backfilling = false
-                self.settings:saveNumber(key, 1)
+            seen[event.digest] = true
+            local snapshot = self.settings:readTable(self:bookStatusKey()) or {}
+            if BookStatus.changed(snapshot, event) then
+                event.backfill = true
+                self.queue:push(event)
+                -- The event is in the persisted queue now, and the cache
+                -- holds its state, so a restart does not queue it again.
+                self.settings:saveTable(self:bookStatusKey(), BookStatus.remember(snapshot, { event }))
+                self:scheduleFlush()
             end
-        end
-        if #files == 0 then
+        end, function()
             self.book_status_backfilling = false
             self.settings:saveNumber(key, 1)
-        else
-            UIManager:scheduleIn(0, step)
-        end
+        end, "Mouseion: could not backfill a Book status")
     end)
     if not ok then
         self.book_status_backfilling = false
@@ -527,10 +527,17 @@ end
 
 --- Finds the Book status KOReader's file browser changed without opening the
 --- book: sweeps the reading history's sidecars, queues each status the cache
---- does not hold and schedules a send for when the reader is idle. It never
---- touches the network and never raises, so a trigger is never slowed.
+--- does not hold and schedules a send for when the reader is idle. Before the
+--- first-run backfill for this server and username has run, the same trigger
+--- runs that backfill instead, so the history's statuses are sent as backfill
+--- reports the server de-duplicates rather than as live ones. It never touches
+--- the network and never raises, so a trigger is never slowed.
 function Mouseion:sweepBookStatuses()
     local ok = pcall(function()
+        if not self.settings:readNumber(self:bookStatusBackfillKey()) then
+            self:backfillBookStatuses()
+            return
+        end
         -- The open Book's status comes from its live settings in
         -- queueBookStatuses. Its sidecar may still hold the previous status
         -- until KOReader flushes it, so the sweep leaves that digest out.

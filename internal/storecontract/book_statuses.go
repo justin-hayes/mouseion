@@ -18,9 +18,13 @@ type BookStatusStore interface {
 	// RecordBookStatuses stores the batch's Book status reports under the
 	// owner's Document digests on behalf of the Device and counts the new and
 	// duplicate ones. A live Finished report for a linked Book in Reading
-	// records a Device completion with Finish's effects. A backfill Finished
+	// records a Device completion with Finish's effects; a Reading or On hold
+	// report withdraws that Device's completion when it was observed after the
+	// Finished report and within one day of its status date. A backfill Finished
 	// report records one dated noon UTC on its status date, and only when the
-	// Book has no completion on or after that date.
+	// Book has no completion on or after that date. A report is applied at most
+	// once: one stored before its digest was linked applies when the digest
+	// links, and a later link never replays it.
 	RecordBookStatuses(owner, deviceID string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error)
 }
 
@@ -60,8 +64,13 @@ func completeBookStatus(statusDate string, observedAt time.Time, backfill bool) 
 // bookStatusBatch is one batch naming the scenario digest and carrying the
 // reports.
 func bookStatusBatch(reports ...domain.BookStatusReport) domain.BookStatusBatch {
+	return bookStatusBatchOf(kosyncDigest, reports...)
+}
+
+// bookStatusBatchOf is one batch naming the digest and carrying the reports.
+func bookStatusBatchOf(digest string, reports ...domain.BookStatusReport) domain.BookStatusBatch {
 	return domain.BookStatusBatch{
-		Documents: []domain.BookStatusDocument{{Digest: kosyncDigest, Title: "Faust", Authors: "Goethe"}},
+		Documents: []domain.BookStatusDocument{{Digest: digest, Title: "Faust", Authors: "Goethe"}},
 		Statuses:  reports,
 	}
 }
@@ -97,13 +106,17 @@ func bookStatusScenarios() []Scenario {
 
 			assert.Equal(t, domain.BookStatusReceipt{Accepted: 1}, receipt)
 			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, 1, detail.CompletionCount)
-			assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Device completion clears To Read as Finish does")
-			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
-			assert.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
-			require.NotNil(t, detail.LatestCompletionAt)
-			assert.True(t, detail.LatestCompletionAt.Equal(observed), "completed at %v, want %v", detail.LatestCompletionAt, observed)
-			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+			t.Run("records the completion and the Device that reported it", func(t *testing.T) {
+				require.Equal(t, 1, detail.CompletionCount)
+				require.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Device completion clears To Read as Finish does")
+				require.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
+				require.Equal(t, kosyncDeviceName, detail.LatestCompletionDeviceName)
+				require.NotNil(t, detail.LatestCompletionAt)
+				require.True(t, detail.LatestCompletionAt.Equal(observed), "completed at %v, want %v", detail.LatestCompletionAt, observed)
+			})
+			t.Run("makes the Book Read", func(t *testing.T) {
+				require.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+			})
 		},
 	}, {
 		Name: "a Finished Book status for the Current reading clears the role",
@@ -272,7 +285,7 @@ func bookStatusScenarios() []Scenario {
 			assert.True(t, detail.LatestCompletionAt.Equal(want), "completed at %v, want %v", detail.LatestCompletionAt, want)
 		},
 	}, {
-		Name: "a reread after taking Finished back records one completion",
+		Name: "a reread keeps the completion and finishing again adds a second one",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, device := linkedReadingBook(t, h)
@@ -280,16 +293,92 @@ func bookStatusScenarios() []Scenario {
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
 			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
 
-			require.NoError(t, h.BookState().SetBookDisposition(owner, bookID, domain.BookDispositionToRead))
-			// Going back to reading takes the first completion back, so the
-			// second Finished report replaces it rather than adding to it.
-			reading := observed.AddDate(0, 0, 29)
+			// Going back to reading a month later is a reread, not a mistaken
+			// tap: the first completion stays.
+			reading := time.Date(2026, time.February, 13, 18, 0, 0, 0, time.UTC)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-02-13", reading, false)), reading)
-			require.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount)
-			reread := observed.AddDate(0, 0, 30)
+			detail := requireDetail(t, h, owner, bookID)
+			require.Equal(t, 1, detail.CompletionCount)
+			require.NotNil(t, detail.LatestCompletionAt)
+			require.True(t, detail.LatestCompletionAt.Equal(observed), "the first completion stands, dated %v, want %v", detail.LatestCompletionAt, observed)
+
+			reread := reading.AddDate(0, 0, 1)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus("2026-02-14", reread, false)), reread)
 
-			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "the withdrawn completion is replaced, not added to")
+			detail = requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 2, detail.CompletionCount, "a reread adds a second completion")
+			require.NotNil(t, detail.LatestCompletionAt)
+			assert.True(t, detail.LatestCompletionAt.Equal(reread), "the latest completion is the reread, dated %v, want %v", detail.LatestCompletionAt, reread)
+		},
+	}, {
+		Name: "taking Finished back the next day withdraws the completion",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID, device := linkedReadingBook(t, h)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			// A status date one day after the Finished report is still a
+			// mistaken tap, so the completion goes.
+			reading := time.Date(2026, time.January, 16, 18, 0, 0, 0, time.UTC)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-01-16", reading, false)), reading)
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Zero(t, detail.CompletionCount)
+			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+			assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket())
+		},
+	}, {
+		Name: "relinking a Digest does not replay the reports it already applied",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			confirmDocumentLink(t, h, owner, device, bookID, otherKosyncDigest, 0.6, positionEpoch)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			// Another Digest of the same Book takes the completion back. The
+			// Finished report is already applied, so relinking its Digest must
+			// not record the completion again.
+			reading := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, "2026-01-16", reading, false)), reading)
+			require.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount)
+
+			require.NoError(t, h.Unlinks().UnlinkDocument(owner, bookID, kosyncDigest))
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.7, positionEpoch.Add(time.Hour))
+
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Zero(t, detail.CompletionCount, "a report applied before the unlink is not applied again")
+			assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
+		},
+	}, {
+		Name: "a Book removed from Reading keeps its Device completion when a status is taken back",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			const identifier = "status-removed-from-reading"
+			bookID := seedBook(t, h, BookSeed{SourceIdentifier: identifier})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			observed := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
+			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
+			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
+
+			reading := observed.Add(time.Hour)
+			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-01-16", reading, false)), reading)
+
+			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, identifier, Language, "Contract Book")
+			require.NoError(t, err)
+			require.Equal(t, bookID, restored)
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, 1, detail.CompletionCount, "a Book outside Reading records nothing, so its completion stays")
+			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
+			require.NotNil(t, detail.LatestCompletionAt)
+			assert.True(t, detail.LatestCompletionAt.Equal(observed), "completed at %v, want %v", detail.LatestCompletionAt, observed)
 		},
 	}, {
 		Name: "a Device completion leaves Study candidates and Boosts unchanged",

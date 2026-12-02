@@ -56,8 +56,13 @@ happened, and no surface can tell which one is right.
    Finished on a Device records a Reading completion for the linked Book, dated
    when it happened, with the effects Finish has today. Taking the status back
    to Reading or On hold on that same Device withdraws the completion that
-   Device recorded, so an accidental tap leaves no false history; no other
-   completion is ever withdrawn. On hold changes nothing, and a Book not in
+   Device recorded when the new status date is within one day of the Finished
+   report's status date, so an accidental tap leaves no false history; a change
+   later than that is a reread that keeps the completion, and finishing again
+   adds a second one. A report withdraws only a completion whose Finished report
+   it was observed after, and a Finished report observed before a later Reading
+   or On hold report for the digest records nothing, so arrival order does not
+   change the result. No other completion is ever withdrawn, and a Book not in
    Reading is unaffected.
 5. **Membership is the learner's alone.** Device reading never adds a Book to
    Reading. A Device can start, advance or finish a Book that is in Reading and
@@ -75,8 +80,10 @@ happened, and no surface can tell which one is right.
 
 - A Book's reading state is a function of the stored facts, so no surface can
   disagree with them, and the order reports arrive in does not matter. A
-  repeated status records nothing new, and a withdrawal restores the state the
-  remaining facts imply.
+  repeated status records nothing new, a report is applied at most once, and a
+  withdrawal restores the state the remaining facts imply: it takes back only a
+  completion whose Finished report it was observed after and whose status date
+  is within one day, so a late report and a reread both leave the right state.
 - Reading history stays append-only for the learner and every Device: the one
   narrow exception is a Device withdrawing the completion it recorded. A manual
   completion, or another Device's, is never withdrawn.

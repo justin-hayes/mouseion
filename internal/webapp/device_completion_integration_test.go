@@ -10,7 +10,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,12 +30,16 @@ func TestDeviceCompletionShowsFinishedOnItsDevice(t *testing.T) {
 	page := getAs(t, s.h, "/de/reading?history=read", s.aliceCookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	html := page.Body.String()
-	assert.Contains(t, html, `id="`+myBookRowID(s.book.ID)+`"`)
-	assert.Contains(t, html, "Reading history</strong>: 1 completion")
-	assert.Contains(t, html, "15 Jan 2026 · Finished on Palma")
+	t.Run("lists the Book on the Read tab with its Device", func(t *testing.T) {
+		require.Contains(t, html, `id="`+myBookRowID(s.book.ID)+`"`)
+		require.Contains(t, html, "Reading history</strong>: 1 completion")
+		require.Contains(t, html, "15 Jan 2026 · Finished on Palma")
+	})
 
 	detail, err := s.store.GetBookDetail(t.Context(), s.alice.ID, s.book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition)
-	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+	t.Run("applies Finish's effects", func(t *testing.T) {
+		require.Equal(t, domain.BookDispositionInbox, detail.Disposition)
+		require.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+	})
 }

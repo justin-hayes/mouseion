@@ -91,10 +91,14 @@ type Store struct {
 	readSpanPlacements []fixtureReadSpanPlacement
 	// bookStatusReports are the Book status reports in order of arrival.
 	bookStatusReports []fixtureBookStatusReport
-	// appliedBookStatusReports are the reports whose Reading completion the
-	// fixture recorded, mirroring the unique status_report_id index the Postgres
-	// schema enforces: one report produces at most one completion.
+	// appliedBookStatusReports are the reports the server applied to a linked
+	// Book, whether they recorded a completion, withdrew one or had nothing to
+	// change. A report is applied at most once, so a later link never replays it.
 	appliedBookStatusReports map[string]bool
+	// completionReports names the Book status report that produced each Device
+	// Reading completion, so a withdrawal can compare their dates as the
+	// Postgres join does. Keyed like readingHistory.
+	completionReports map[string]string
 	// reanalyses counts, per owner and Book, the analyses published after the first.
 	reanalyses          map[string]int
 	bookDocumentDigests []fixtureBookDigest
@@ -299,6 +303,7 @@ func NewStore() *Store {
 		},
 		readingHistory:           make(map[string]domain.ReadingCompletion),
 		appliedBookStatusReports: make(map[string]bool),
+		completionReports:        make(map[string]string),
 		storedActiveLanguage:     &initialActiveLanguage,
 		mostRecentLanguage:       "it",
 		lemmaCorrections:         make(map[string]string),

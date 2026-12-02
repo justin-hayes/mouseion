@@ -532,9 +532,11 @@ records a Reading completion for that Book in the same transaction: the Book
 becomes Read, and if it holds the Current reading role in its language, the role
 ends. It records nothing when the Device's latest report for the digest was
 already Finished, so a status the plugin resends, even with a new observed time
-or an edited sidecar date, records no second completion. A status that goes
-back to reading or **On hold** withdraws that completion; see Taking Finished
-back below.
+or an edited sidecar date, records no second completion, and a Finished report
+the plugin observed before a Reading or **On hold** report for the digest,
+within the withdrawal window below, records nothing. A status that goes back to
+reading or **On hold** withdraws that completion when it is a mistaken tap; see
+Taking Finished back below.
 
 The completion is dated `observed_at` when that is within one day of the status
 date, since the status date carries no time zone; otherwise it is dated noon UTC
@@ -561,13 +563,18 @@ as `<date> · Finished on <Device>`.
 ### Taking Finished back
 
 Marking a finished Book as reading again, or **On hold**, on the same Device
-takes its Finished report back: that Device's most recent completion for the
-linked Book is withdrawn. Only the Device that recorded a completion can
-withdraw it, so a manual completion, a Previously read record and another
-Device's completion stay. If the Book has no completion left it returns to To
-Read; the Current reading role is not restored. An **On hold** report with no
-Device completion to withdraw changes nothing. Finishing again after a
-withdrawal records a new completion.
+takes its Finished report back when the new status date is within one day of
+the status date of the Finished report that recorded the completion: that is a
+mistaken tap, and that Device's most recent completion for the linked Book is
+withdrawn. A change more than a day later is a reread: the completion stays,
+and finishing again records a second completion. A report withdraws only a
+completion whose Finished report the plugin observed before the report itself,
+so the order reports reach Mouseion does not matter. Only the Device that
+recorded a completion can withdraw it, so a manual completion, a Previously
+read record and another Device's completion stay. If the Book has no completion
+left it returns to To Read; the Current reading role is not restored. A Reading
+or **On hold** report with no Device completion to withdraw changes nothing, and
+a Book not in Reading records nothing, so its completion stays.
 
 Withdrawal is the only deletion from Reading history; no other path deletes a
 completion.
