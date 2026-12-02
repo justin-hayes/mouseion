@@ -17,6 +17,21 @@ import (
 // library the size of the deployed one (#2707).
 const studyScaleDeadline = 300 * time.Millisecond
 
+// studyScaleCoverageDeadline replaces studyScaleDeadline under coverage
+// instrumentation. make coverage instruments every package and runs the
+// integration packages side by side, which made a request that takes about 80
+// ms alone take 336 ms (#3143). It stays well under the 0.9 s a single full
+// candidate read takes on the scale library, so the regression is still caught.
+const studyScaleCoverageDeadline = 600 * time.Millisecond
+
+// studyScaleBudget is the deadline that applies to this test binary.
+func studyScaleBudget() time.Duration {
+	if testing.CoverMode() != "" {
+		return studyScaleCoverageDeadline
+	}
+	return studyScaleDeadline
+}
+
 // studyScaleIdentities is the number of vocabulary identities added to the
 // learner's Book: about a deployed library's inventory (a 552,000-token library
 // holds well over a hundred thousand identities across its Books).
@@ -59,7 +74,7 @@ func (s *studyHarness) within(what string, request func() int, want int) {
 	elapsed := time.Since(started)
 	s.t.Logf("%s took %s", what, elapsed)
 	assert.Equal(s.t, want, code, what)
-	assert.Less(s.t, elapsed, studyScaleDeadline, "%s took %s on the scale library", what, elapsed)
+	assert.Less(s.t, elapsed, studyScaleBudget(), "%s took %s on the scale library", what, elapsed)
 }
 
 func (s *studyHarness) timedPage(what string) {
