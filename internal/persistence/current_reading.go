@@ -13,33 +13,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// EndCurrentReading clears the current role in language. The Book keeps its
-// disposition (To Read), visibility, history, and artifacts. It names no
-// commitment: whatever reading is current ends, and ErrNotFound reports that
-// none was (ADR 0136 §4).
-func (s *PostgresStore) EndCurrentReading(ctx context.Context, owner, language string) (err error) {
-	language = canonicalization.NormalizeLanguage(language)
-	if err := validateCurrentReadingScope(owner, language); err != nil {
-		return err
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
-	if err := lockLemmaReviewLearnerState(ctx, tx, owner); err != nil {
-		return err
-	}
-	if _, err := lockCurrentReading(ctx, q, owner, language); err != nil {
-		return err
-	}
-	if err := clearCurrentReading(ctx, q, owner, language); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
 // FinishCurrentReading appends a Reading completion for the current reading,
 // returns its Book to the Inbox, and clears the current role. It has no
 // vocabulary effect and names no commitment; ErrNotFound reports that no reading

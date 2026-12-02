@@ -35,42 +35,11 @@ func TestCurrentReadingPersistence(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, projected.BookID, "the projection ignores a stored role")
 
-	italianBook, italianSource := createReadingFixtureInLanguage(t, ctx, store, alice.ID, "it", "goal-italian")
-	makeAnalyzedToReadBook(t, ctx, store, italianBook, italianSource)
-	_, err = pool.Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'it',$2)`, alice.ID, italianBook.ID)
-	require.NoError(t, err)
-	require.NoError(t, store.EndCurrentReading(ctx, alice.ID, "it"), "end the parallel Italian reading")
-	assert.Equal(t, aliceBook.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"), "the German role survives the Italian End")
-
 	t.Run("another owner's reading is not found", func(t *testing.T) {
-		require.ErrorIs(t, store.EndCurrentReading(ctx, bob.ID, "de"), ErrNotFound)
 		_, err := store.FinishCurrentReading(ctx, bob.ID, "de")
 		require.ErrorIs(t, err, ErrNotFound)
-		assert.Equal(t, aliceBook.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"), "another owner's End never touches the reading")
+		assert.Equal(t, aliceBook.ID, currentReadingRoleBook(t, ctx, store, alice.ID, "de"), "another owner's Finish never touches the reading")
 	})
-}
-
-func TestEndCurrentReadingNeedsNoCommitmentAndRecordsNothing(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
-	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "end-no-commitment", false)
-	require.NoError(t, err)
-	book, source := createReadingFixture(t, ctx, store, owner.ID, "end-book")
-	makeAnalyzedToReadBook(t, ctx, store, book, source)
-
-	require.ErrorIs(t, store.EndCurrentReading(ctx, owner.ID, "de"), ErrNotFound, "nothing to end")
-	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, owner.ID, book.ID)
-	require.NoError(t, err)
-	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
-	assert.Empty(t, currentReadingRoleBook(t, ctx, store, owner.ID, "de"))
-	assert.Equal(t, domain.BookDispositionToRead, mustBookDisposition(t, store, owner.ID, book.ID), "End keeps the Book To Read")
-	var completions int
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1`, owner.ID).Scan(&completions))
-	assert.Zero(t, completions, "End records no completion")
-	require.ErrorIs(t, store.EndCurrentReading(ctx, owner.ID, "de"), ErrNotFound, "a second End has nothing to end")
-	require.ErrorIs(t, store.EndCurrentReading(ctx, "not-a-uuid", "de"), ErrNotFound, "malformed owner")
 }
 
 func TestFinishCurrentReadingAppendsACompletionEachTime(t *testing.T) {

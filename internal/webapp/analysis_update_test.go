@@ -68,7 +68,6 @@ func readingGet(t *testing.T, h http.Handler, path string, cookies []*http.Cooki
 func TestReadingChooserOffersAConfirmedAnalysisUpdate(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	sourceID := fixtureSourceID(t, store, "fixture-route-match")
@@ -91,8 +90,7 @@ func TestReadingChooserOffersAConfirmedAnalysisUpdate(t *testing.T) {
 
 func TestReadingChooserTreatsUnavailableOffersAsCurrent(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, _, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	handler.services.AnalysisUpdates = &fakeAnalysisUpdates{offersErr: errors.New("NLP unreachable")}
@@ -119,7 +117,6 @@ func TestMyBooksOffersTheCurrentReadingAnAnalysisUpdate(t *testing.T) {
 func TestMyBooksOffersTheUpdateOnTheToReadLifecycleCard(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	sourceID := fixtureSourceID(t, store, "fixture-route-tie-a")
@@ -135,7 +132,6 @@ func TestMyBooksOffersTheUpdateOnTheToReadLifecycleCard(t *testing.T) {
 func TestAnalysisUpdateConfirmationSubmitsTheConfirmedOffer(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	updates := &fakeAnalysisUpdates{}
@@ -166,8 +162,7 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h, cookies, csrf, store := readingFixtureSession(t)
-			endGermanFixtureReading(t, store)
+			h, cookies, csrf, _ := readingFixtureSession(t)
 			handler, ok := h.(*Handler)
 			require.True(t, ok)
 			handler.services.AnalysisUpdates = &fakeAnalysisUpdates{submitErr: tt.err}
@@ -186,8 +181,7 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 //nolint:dupl // the Source structure refusal contract mirrors this one with its own route and copy
 func TestAnalysisUpdateConfirmationWithoutAnUpdateSeamSubmitsNothing(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 
 	t.Run("no update seam", func(t *testing.T) {
 		response := readingTestRequest(t, h, "/reading/books/fixture-route-match/analysis-update", url.Values{"csrf_token": {csrf}}, cookies)

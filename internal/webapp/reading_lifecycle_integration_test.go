@@ -21,9 +21,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// readNextHarness is a Postgres-backed Handler with a signed-in learner who
+// readingLifecycleHarness is a Postgres-backed Handler with a signed-in learner who
 // owns analysed German Books.
-type readNextHarness struct {
+type readingLifecycleHarness struct {
 	t       *testing.T
 	ctx     context.Context
 	store   *persistence.PostgresStore
@@ -33,7 +33,7 @@ type readNextHarness struct {
 	csrf    string
 }
 
-func newReadNextHarness(t *testing.T) *readNextHarness {
+func newReadingLifecycleHarness(t *testing.T) *readingLifecycleHarness {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
@@ -48,41 +48,41 @@ func newReadNextHarness(t *testing.T) *readNextHarness {
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), SessionLifetime: time.Hour,
 	})
 	cookies, csrf := loginCookies(t, h, owner.Username, "learner-password")
-	return &readNextHarness{t: t, ctx: ctx, store: store, h: h, owner: owner, cookies: cookies, csrf: csrf}
+	return &readingLifecycleHarness{t: t, ctx: ctx, store: store, h: h, owner: owner, cookies: cookies, csrf: csrf}
 }
 
 // toReadBook seeds an analysed German To Read Book.
-func (s *readNextHarness) toReadBook(suffix string) domain.Book {
+func (s *readingLifecycleHarness) toReadBook(suffix string) domain.Book {
 	s.t.Helper()
 	book, _, _ := seedMigrationAnalyzedBook(s.t, s.ctx, s.store, s.owner.ID, suffix, "Projection "+suffix, []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})
 	require.NoError(s.t, s.store.SetBookDisposition(s.ctx, s.owner.ID, book.ID, domain.BookDispositionToRead))
 	return book
 }
 
-// post submits the form with no commitment fields: Finish and End
-// take only the CSRF token.
-func (s *readNextHarness) post(path string) *httptest.ResponseRecorder {
+// post submits the form with no commitment fields: Finish takes only the CSRF
+// token.
+func (s *readingLifecycleHarness) post(path string) *httptest.ResponseRecorder {
 	s.t.Helper()
 	return perform(s.t, s.h, http.MethodPost, path, url.Values{"csrf_token": {s.csrf}}, s.cookies)
 }
 
 // current reads the retired Current reading role directly. The projection
 // returns the hero.
-func (s *readNextHarness) current() domain.CurrentReading {
+func (s *readingLifecycleHarness) current() domain.CurrentReading {
 	s.t.Helper()
 	var book string
 	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT COALESCE((SELECT book_id::text FROM primary_goals WHERE owner_id=$1 AND language='de'),'')`, s.owner.ID).Scan(&book))
 	return domain.CurrentReading{OwnerID: s.owner.ID, Language: "de", BookID: book}
 }
 
-// seedRole records the retired Current reading role for the Book, so Finish
-// and End have a reading to act on until their own tickets.
-func (s *readNextHarness) seedRole(bookID string) {
+// seedRole records the retired Current reading role for the Book, so Finish has
+// a reading to act on until its own ticket.
+func (s *readingLifecycleHarness) seedRole(bookID string) {
 	s.t.Helper()
 	seedCurrentReadingRole(s.t, s.ctx, s.store, s.owner.ID, "de", bookID)
 }
 
-func (s *readNextHarness) count(query string, args ...any) int {
+func (s *readingLifecycleHarness) count(query string, args ...any) int {
 	s.t.Helper()
 	var n int
 	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, query, args...).Scan(&n))
@@ -91,7 +91,7 @@ func (s *readNextHarness) count(query string, args ...any) int {
 
 func TestReadNextRoutesAreNotFoundAndRecordNoRole(t *testing.T) {
 	t.Parallel()
-	s := newReadNextHarness(t)
+	s := newReadingLifecycleHarness(t)
 	book := s.toReadBook("removed")
 	before := s.current()
 
@@ -106,7 +106,7 @@ func TestReadNextRoutesAreNotFoundAndRecordNoRole(t *testing.T) {
 
 func TestFinishAppendsACompletionAndClearsTheRoleWithNoVocabularyEffect(t *testing.T) {
 	t.Parallel()
-	s := newReadNextHarness(t)
+	s := newReadingLifecycleHarness(t)
 	book := s.toReadBook("finish")
 
 	noReading := s.post("/reading/finish")
@@ -131,29 +131,25 @@ func TestFinishAppendsACompletionAndClearsTheRoleWithNoVocabularyEffect(t *testi
 	assert.Equal(t, 1, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a second Finish appends nothing")
 }
 
-func TestEndClearsTheRoleAndKeepsTheBookToRead(t *testing.T) {
+func TestEndRouteIsNotFoundAndRecordsNothing(t *testing.T) {
 	t.Parallel()
-	s := newReadNextHarness(t)
+	s := newReadingLifecycleHarness(t)
 	book := s.toReadBook("end")
-
-	none := s.post("/reading/end")
-	require.Equal(t, http.StatusSeeOther, none.Code)
-	assert.Contains(t, none.Header().Get("Location"), "error=", "End with nothing to end says so")
-
 	s.seedRole(book.ID)
-	ended := s.post("/reading/end")
-	require.Equal(t, http.StatusSeeOther, ended.Code)
-	assert.Contains(t, ended.Header().Get("Location"), "Reading+ended")
-	assert.False(t, s.current().IsActive())
+	before := s.current()
+
+	response := s.post("/reading/end")
+	assert.Equal(t, http.StatusNotFound, response.Code, "a removed End route is an ordinary not-found")
+	assert.Equal(t, before, s.current(), "a removed End route records no Current reading role")
+	assert.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a removed End route records no completion")
 	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition)
-	assert.Zero(t, detail.CompletionCount, "End records no completion")
+	assert.Equal(t, domain.BookDispositionToRead, detail.Disposition, "a removed End route keeps the Book To Read")
 }
 
 func TestReadingHeroFollowsTheProjection(t *testing.T) {
 	t.Parallel()
-	s := newReadNextHarness(t)
+	s := newReadingLifecycleHarness(t)
 	first := s.toReadBook("first")
 
 	page := perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)

@@ -129,7 +129,7 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, accepted.RunID).Scan(&acceptedState))
 	assert.Equal(t, "queued", acceptedState, "the accepted job remains queued")
 
-	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
+	clearCurrentReadingRole(t, ctx, store, owner.ID, "de")
 	transition, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -157,7 +157,7 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	require.NoError(t, transition.Commit(ctx))
 	require.NoError(t, <-racedErr, "submission observes the Book is still To Read after acquiring the shared Book lock")
 	assert.Equal(t, accepted, <-racedSubmission, "the raced retry reuses the accepted queued job")
-	require.NoError(t, store.EndCurrentReading(ctx, owner.ID, "de"))
+	clearCurrentReadingRole(t, ctx, store, owner.ID, "de")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, owner.ID).Scan(&runCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM processing_history WHERE owner_id=$1 AND operation='analysis'`, owner.ID).Scan(&historyCount))
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobCount))

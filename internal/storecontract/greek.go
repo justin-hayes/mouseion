@@ -62,16 +62,6 @@ func greekScenarios() []Scenario {
 			assert.Empty(t, modern.BookID, "a grc reading does not become the de reading")
 		},
 	}, {
-		Name: "grc End does not move the hero",
-		Run: func(t *testing.T, h Harness) {
-			bookID, _ := startGreekReading(t, h, greekVocabulary)
-			h.Seeds().SeedCurrentReading(t, h.Seeds().Owner(), GreekLanguage, bookID)
-			require.NoError(t, h.Store().EndCurrentReading(h.Seeds().Owner(), GreekLanguage))
-			current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), GreekLanguage)
-			require.NoError(t, err)
-			assert.Equal(t, bookID, current.BookID, "the projection no longer reads the retired role")
-		},
-	}, {
 		Name: "a grc Finished Book is Read and loses the hero",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

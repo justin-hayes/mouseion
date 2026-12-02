@@ -20,8 +20,8 @@ import (
 )
 
 // TestAncientGreekReadingKeepsDeviceStatePerLanguage pins that a Classical Book
-// stays outside the projection's Started buckets: End and Finish still exist but
-// never make it the Current reading, and Greek never shares state with a
+// stays outside the projection's Started buckets: Finish still exists but never
+// makes it the Current reading, and Greek never shares state with a
 // modern-language reading.
 func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	t.Parallel()
@@ -56,12 +56,7 @@ func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, modern.BookID)
 
-	// End and Finish still act on the retired role until their own tickets.
-	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'grc',$2)`, learner.ID, first.BookID)
-	require.NoError(t, err)
-	ended := perform(t, h, http.MethodPost, "/reading/end", form, cookies)
-	require.Equal(t, http.StatusSeeOther, ended.Code, "end body=%s", ended.Body.String())
-
+	// Finish still acts on the retired role until its own ticket.
 	_, err = store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'grc',$2)`, learner.ID, first.BookID)
 	require.NoError(t, err)
 	finished := perform(t, h, http.MethodPost, "/reading/finish", form, cookies)

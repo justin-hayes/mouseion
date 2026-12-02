@@ -21,6 +21,15 @@ func seedCurrentReadingRole(t *testing.T, ctx context.Context, store *persistenc
 	require.NoError(t, err)
 }
 
+// clearCurrentReadingRole deletes the retired Current reading role for the Book,
+// so a transition that still consults the role sees no reading. The projection
+// ignores the role.
+func clearCurrentReadingRole(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, language string) {
+	t.Helper()
+	_, err := store.Pool().Exec(ctx, `DELETE FROM primary_goals WHERE owner_id=$1 AND language=$2`, owner, language)
+	require.NoError(t, err)
+}
+
 // seedProjectionCurrent records the Device facts the reading state projection
 // needs to make bookID its language's Current reading: a Reading Book status and
 // a qualifying Reading day. The projection decides the hero.

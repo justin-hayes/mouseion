@@ -60,8 +60,8 @@ func TestIsCurrentReadingControlsCarryNoCommitmentAndStaySeparated(t *testing.T)
 	html := renderReading(t, readingPageView{CurrentReading: &currentReading})
 	assert.NotContains(t, html, `action="/goal/books/`)
 	assert.Contains(t, html, `action="/reading/finish"`)
-	assert.Contains(t, html, `action="/reading/end"`)
-	assert.NotContains(t, html, `expected_current_book_id`, "Finish and End carry no commitment token")
+	assert.NotContains(t, html, `action="/reading/end"`, "End is retired")
+	assert.NotContains(t, html, `expected_current_book_id`, "Finish carries no commitment token")
 	assert.NotContains(t, html, `expected_current_snapshot_id`)
 	currentReadingStart := strings.Index(html, `id="journey-book-goal"`)
 	currentReadingEnd := strings.Index(html[currentReadingStart:], "</article>")
@@ -106,7 +106,7 @@ func TestMyBooksPinsTheCurrentReadingAboveItsBooks(t *testing.T) {
 	require.True(t, pinned >= 0 && other > pinned, "the Current reading is pinned above the Books: %s", html)
 	for _, want := range []string{
 		"data-current-reading-mature>92.5%</span>", "data-current-reading-in-study>95.0%</span>", "925 of 1,000 word occurrences are Mature.",
-		`action="/reading/finish"`, `action="/reading/end"`,
+		`action="/reading/finish"`,
 	} {
 		assert.Contains(t, html, want)
 	}
@@ -167,34 +167,14 @@ func readingTestRequest(t *testing.T, h http.Handler, path string, form url.Valu
 	return response
 }
 
-func TestCurrentReadingEndNeedsNoCommitment(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	currentReading, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-
-	cleared := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
-	assert.Equal(t, http.StatusSeeOther, cleared.Code)
-	assert.NotContains(t, cleared.Header().Get("Location"), "error=")
-	afterEnd, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, currentReading, afterEnd, "End no longer moves the hero")
-	clearedAgain := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
-	assert.Equal(t, http.StatusSeeOther, clearedAgain.Code)
-	assert.Contains(t, clearedAgain.Header().Get("Location"), "error=", "a second End has no reading to end")
-}
-func TestEndAndFinishReturnToThePostedStudyLanguage(t *testing.T) {
+func TestFinishReturnsToThePostedStudyLanguage(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
 
-	ended := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
-	require.Equal(t, http.StatusSeeOther, ended.Code)
-	require.True(t, strings.HasPrefix(ended.Header().Get("Location"), "/de/reading"), ended.Header().Get("Location"))
-
 	finished := readingTestRequest(t, h, "/reading/finish", url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
-	require.Equal(t, http.StatusSeeOther, finished.Code, "no reading is left to finish")
-	require.True(t, strings.HasPrefix(finished.Header().Get("Location"), "/de/reading"), finished.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, finished.Code, finished.Body.String())
+	require.Contains(t, finished.Body.String(), "Reading finished")
 }
 
 func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
@@ -356,27 +336,4 @@ func TestCurrentReadingFinishThroughAuthenticatedHandlerAfterRestart(t *testing.
 	}
 	assert.NotContains(t, finished.Body.String(), `<article role="alert" class=`)
 	assert.NotContains(t, finished.Body.String(), "celebrat")
-}
-
-func TestEndCurrentReadingNeedsOnlyCSRFThenEndsTheCurrentReading(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-
-	missingCSRF := readingTestRequest(t, h, "/reading/end", url.Values{}, cookies)
-	assert.Equal(t, http.StatusForbidden, missingCSRF.Code)
-	current, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, fixtures.BookID, current.BookID, "rejected End leaves the reading")
-
-	ended := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
-	assert.Equal(t, http.StatusSeeOther, ended.Code)
-	assert.NotContains(t, ended.Header().Get("Location"), "error=")
-	current, err = store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, fixtures.BookID, current.BookID, "End no longer moves the hero")
-
-	for _, path := range []string{"/reading/stop", "/reading/set-aside"} {
-		retired := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}}, cookies)
-		assert.GreaterOrEqual(t, retired.Code, http.StatusBadRequest, path)
-	}
 }

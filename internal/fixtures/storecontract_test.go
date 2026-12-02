@@ -159,10 +159,6 @@ func (h *contractHarness) SeedCurrentReading(_ *testing.T, owner, language, book
 	h.store.currentReadings[fixtureGoalKey(owner, language)] = domain.CurrentReading{OwnerID: owner, Language: language, BookID: bookID}
 }
 
-func (h *contractHarness) EndCurrentReading(owner, language string) error {
-	return h.store.EndCurrentReading(context.Background(), owner, language)
-}
-
 func (h *contractHarness) FinishCurrentReading(owner, language string) (domain.CurrentReadingFinishResult, error) {
 	return h.store.FinishCurrentReading(context.Background(), owner, language)
 }

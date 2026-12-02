@@ -199,7 +199,6 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	})
 
 	t.Run("the Current reading never gates a Book's words", func(t *testing.T) {
-		require.NoError(t, store.EndCurrentReading(ctx, alice.ID, "de"))
 		ended := get(back)
 		assert.Equal(t, http.StatusOK, ended.Code)
 		assert.Contains(t, ended.Body.String(), "Page 2 of 2")
