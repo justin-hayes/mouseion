@@ -18,10 +18,13 @@ language) and shows the others in neutral title order.
    connections and catalog sync are retired, ADR 0147). A fresh learner's Reading
    stays empty until they push or choose an entry.
 2. A push from Calibre, or Add on the Classical catalog, creates or restores the
-   Book as **To Read** and starts the same preparation as moving a Book to To
-   Read. A Book that was added from a retired catalog entry and never pushed has
-   no file to prepare from: preparing it makes no network request and asks the
-   learner to push it from Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
+   Book as **To Read** and prepares it. Preparation follows Reading membership,
+   not the bucket: adding or restoring a Book prepares it, the Catalog's **I've
+   read this** prepares the Book it records as Read, and the switchover tries
+   every Book in Reading without a current analysis once. A Book that was added
+   from a retired catalog entry and never pushed has no file to prepare from:
+   preparing it makes no network request and asks the learner to push it from
+   Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
    at the top with its coverage (Mature coverage and in-study coverage), then
@@ -208,14 +211,12 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   only when its report is anchored again (a new analysis, or a new report). The
   quote changes no Study state, disposition, Current reading
   or Reading history, and the Current reading never shows it.
-- **Needs the Book's text.** A Book with no text at all, as a Previously read
-  Book added by its title alone, has nothing to find a chapter in. When such a
-  Previously read Book's latest report is a device report, Book detail says
-  "Needs the Book's text: add it to To Read" under the position, which tells
-  the learner how to get chapter positions. The hint shows for no other reason
-  a chapter is missing (another file, no analysis yet, a position outside the
-  text), is only a note with no link, and changes no disposition, Current
-  reading, Reading history or Study.
+- **Books without text.** A Book with no text at all, as a Previously read
+  Book added by its title alone, has nothing to find a chapter in. Book detail
+  shows the Book's ordinary analysis status instead of a special hint under the
+  position, so nothing tells the learner to move the Book to To Read. The
+  missing chapter changes no disposition, Current reading, Reading history or
+  Study.
 - **Document links.** A Document link joins a Document digest to one of the
   learner's Books. A push for a digest with no link links it automatically when
   exactly one of the learner's Books carries it, in any content revision

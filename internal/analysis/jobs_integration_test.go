@@ -171,7 +171,7 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	assert.Equal(t, "queued", acceptedState, "the accepted job remains queued after the race")
 
 	handle, err = service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
-	require.NoError(t, err, "To Read recovery remains permitted")
+	require.NoError(t, err, "recovery remains permitted")
 	assert.Equal(t, accepted, handle, "recovery reuses the already accepted queued job")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobCount))
 	assert.Equal(t, 1, jobCount, "recovery enqueued no job")
@@ -1501,10 +1501,11 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 	otherBook := newBook("Guard other to read")
 	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, otherBook.ID, domain.BookDispositionToRead))
 
-	inboxBook := newBook("Guard inbox")
-	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, inboxBook.ID, domain.BookDispositionToRead))
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, inboxBook.ID))
-	legacyBookID := seedLegacyUnchosenBook(t, pool, owner.ID, "Guard legacy row")
+	removedBook := newBook("Guard removed")
+	removedSource, err := putAnalysisSource(ctx, store, owner.ID, "guard-removed", removedBook.Title, "Guten Tag.", "sha256:guard-removed")
+	require.NoError(t, err)
+	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, removedBook.ID, removedSource.ID))
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, removedBook.ID))
 
 	nonEPUB, err := store.PutSourceMaterial(ctx, domain.SourceMaterial{OwnerID: owner.ID, Language: "de", SourceIdentifier: "guard-pdf", Title: "PDF", MediaType: "application/pdf", ContentHash: "sha256:guard-pdf", Content: []byte("pdf"), FullText: "pdf"})
 	require.NoError(t, err)
@@ -1528,15 +1529,12 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 		{name: "missing book identifier", submit: func() (Handle, error) { return service.SubmitToReadBookAnalysis(ctx, owner.ID, "  ", linkedSource.ID) }, wantText: "analysis Book is required"},
 		{name: "malformed book identifier", submit: func() (Handle, error) {
 			return service.SubmitToReadBookAnalysis(ctx, owner.ID, "not-a-uuid", linkedSource.ID)
-		}, wantText: "lock To Read Book for analysis"},
+		}, wantText: "lock Book in Reading for analysis"},
 		{name: "missing book", submit: func() (Handle, error) {
 			return service.SubmitToReadBookAnalysis(ctx, owner.ID, absentUUID, linkedSource.ID)
 		}, wantErr: ErrNotFound},
-		{name: "book is not to read", submit: func() (Handle, error) {
-			return service.SubmitToReadBookAnalysis(ctx, owner.ID, inboxBook.ID, linkedSource.ID)
-		}, wantErr: ErrNotFound},
-		{name: "legacy active row with no To Read intent and no history", submit: func() (Handle, error) {
-			return service.SubmitToReadBookAnalysis(ctx, owner.ID, legacyBookID, linkedSource.ID)
+		{name: "book outside reading", submit: func() (Handle, error) {
+			return service.SubmitToReadBookAnalysis(ctx, owner.ID, removedBook.ID, removedSource.ID)
 		}, wantErr: ErrNotFound},
 		{name: "unknown source", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, absentUUID) }, wantErr: ErrNotFound},
 		{name: "source belongs to another book", submit: func() (Handle, error) {
@@ -1566,6 +1564,47 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 			assert.Zero(t, history, "rejected submission wrote operational history")
 		})
 	}
+}
+
+// TestSubmitToReadBookAnalysisPreparesAReadBookInReading pins preparation
+// following membership rather than the To Read disposition (ADR 0153): a Book
+// restored as Read still gets its analysis.
+func TestSubmitToReadBookAnalysisPreparesAReadBookInReading(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "analysis store", store.Close)
+	owner, err := store.CreateUser(ctx, "read-book-preparation", false)
+	require.NoError(t, err)
+	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	require.NoError(t, err)
+	service := NewService(pool, riverClient)
+
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Read Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	require.NoError(t, err)
+	require.NoError(t, store.SetBookDisposition(ctx, owner.ID, book.ID, domain.BookDispositionToRead))
+	source, err := putAnalysisSource(ctx, store, owner.ID, "read-book", book.Title, "Guten Tag.", "sha256:read-book")
+	require.NoError(t, err)
+	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, book.ID))
+	detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.BookDispositionInbox, detail.Disposition, "a Read Book is not To Read")
+	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
+	require.Positive(t, detail.CompletionCount)
+
+	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+
+	require.NoError(t, err, "preparation follows Reading membership")
+	assert.Positive(t, handle.JobID)
+	var runs, jobs int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, owner.ID).Scan(&runs))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobs))
+	assert.Equal(t, 1, runs)
+	assert.Equal(t, 1, jobs)
 }
 
 type failingInsertAnalysisClient struct {
@@ -1606,12 +1645,12 @@ func TestAnalysisSubmissionSurfacesOperationalFailures(t *testing.T) {
 		require.ErrorContains(t, submitErr, "load existing analysis handle")
 	})
 
-	t.Run("missing book disposition", func(t *testing.T) {
-		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "No disposition", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	t.Run("book outside reading", func(t *testing.T) {
+		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "No membership", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 		require.NoError(t, bookErr)
-		_, execErr := pool.Exec(ctx, `DELETE FROM book_dispositions WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
+		_, execErr := pool.Exec(ctx, `DELETE FROM book_membership WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
 		require.NoError(t, execErr)
-		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, "failure-disposition", "Disposition", "Guten Tag.", "sha256:failure-disposition")
+		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, "failure-membership", "Membership", "Guten Tag.", "sha256:failure-membership")
 		require.NoError(t, sourceErr)
 		_, submitErr := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 		require.ErrorIs(t, submitErr, ErrNotFound)

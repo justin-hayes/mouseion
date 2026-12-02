@@ -7,19 +7,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// needsBookText reports that Book detail should say a Previously read Book
-// needs its text: its Reading position is a device report that could show a
-// chapter, and the Book has no text to find it in. It is a signal only; every
-// other reason a chapter is missing says nothing.
-func needsBookText(book domain.MyBook) bool {
-	position := book.ReadingPosition
-	return position != nil &&
-		book.WorkflowBucket() == domain.MyBookBucketRead &&
-		book.LatestCompletionSource == domain.ReadingCompletionPreviouslyRead &&
-		position.Source == domain.PositionSourceProgressSync &&
-		position.ChapterRefusal == domain.ErrChapterNoText
-}
-
 // devicePositionName is the Device a device report came from, or a plain
 // "a device" when its name is unknown.
 func devicePositionName(position *domain.ReadingPosition) string {

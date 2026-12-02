@@ -224,7 +224,8 @@ func (h *Handler) addClassicalEdition(w http.ResponseWriter, r *http.Request, wo
 
 // markClassicalUnitPreviouslyRead records one current Reading unit as read
 // outside Mouseion. It creates or restores the Book as Read with a Previously
-// read record and queues no preparation.
+// read record, then prepares its text like any other Book in Reading (ADR
+// 0153).
 func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return
@@ -254,11 +255,30 @@ func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http
 		redirect(w, r, withQuery(target, url.Values{"error": {"This text could not be recorded as read. Refresh the catalog and try again."}}))
 		return
 	}
+	preparation := h.prepareClassicalBookForReading(r.Context(), user(r).ID, read.Book.ID)
 	query := url.Values{
-		"message":   {catalogueReadMessage(read)},
+		"message":   {catalogueReadMessage(read) + classicalAddPreparationMessage(preparation)},
 		"read_book": {read.Book.ID},
 	}
 	redirect(w, r, withQuery(target, query))
+}
+
+// prepareClassicalBookForReading sends the Book a classical assertion created
+// or restored through the reading-intent route. Preparation is ensure-once, so
+// an already prepared Book queues nothing. A submission failure never undoes
+// the assertion; it is reported in the confirmation.
+func (h *Handler) prepareClassicalBookForReading(ctx context.Context, owner, bookID string) classicalAddPreparation {
+	intent, err := h.readingIntentModule()
+	if err != nil {
+		log.Printf("classical catalog previously read: reading intent unavailable: %v", err)
+		return classicalAddPreparation{CouldNotStart: 1}
+	}
+	outcome, err := intent.Retry(ctx, owner, bookID)
+	if err != nil {
+		log.Printf("classical catalog previously read: prepare book %q: %v", bookID, err)
+		return classicalAddPreparation{CouldNotStart: 1}
+	}
+	return classicalAddPreparationFor(outcome)
 }
 
 // classicalAddPreparation is the preparation outcome of one Add, aggregated

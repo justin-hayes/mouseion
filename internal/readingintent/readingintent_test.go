@@ -400,24 +400,26 @@ func TestRetryPreparesABookWithAPendingLibraryFileWhateverItsDisposition(t *test
 	book.HasPendingLibraryFile = true
 	h := newHarness(t, book)
 
-	outcome := retry(t, h)
+	retry(t, h)
 
-	assert.NotEqual(t, OutcomeNotToRead, outcome.Kind)
 	assert.Equal(t, 1, h.preparation.calls, "Retry resubmits from the kept file")
 	assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
 }
 
-func TestRetryRefusesBookNotToRead(t *testing.T) {
+func TestRetryPreparesAReadBookInReading(t *testing.T) {
 	t.Parallel()
 	book := classicalBook()
 	book.Book.LanguageTag = "grc"
+	book.CompletionCount = 1
 	h := newHarness(t, book)
+	h.preparation.submissions = []Submission{{Kind: SubmissionQueued, Route: RouteClassical, JobNumber: 9}}
 
 	outcome := retry(t, h)
 
-	assert.Equal(t, OutcomeNotToRead, outcome.Kind)
+	assert.Equal(t, OutcomeJobQueued, outcome.Kind, "preparation follows membership, not the To Read disposition")
+	assert.Equal(t, int64(9), outcome.JobNumber)
 	assert.Zero(t, h.dispositions.calls, "Retry never transitions the disposition")
-	assert.Zero(t, h.preparation.calls)
+	assert.Equal(t, 1, h.preparation.calls)
 }
 
 func TestRetryClassifiesSubmissions(t *testing.T) {

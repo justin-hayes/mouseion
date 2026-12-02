@@ -32,8 +32,6 @@ const (
 	OutcomeCouldNotStart OutcomeKind = "could_not_start"
 	// OutcomeNoUsableEPUBUnits reports a source with no units analysis can use.
 	OutcomeNoUsableEPUBUnits OutcomeKind = "no_usable_epub_units"
-	// OutcomeNotToRead reports a retry of a Book that is not To Read.
-	OutcomeNotToRead OutcomeKind = "not_to_read"
 )
 
 // Route names the submission a moved Book took.

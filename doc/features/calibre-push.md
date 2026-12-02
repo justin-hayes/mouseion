@@ -133,9 +133,11 @@ pushed cover it shows its Title plate, and a later sync's cover does not appear.
 ## Preparation and Retry
 
 A push is accepted once the file is kept and the Book exists. EPUB preparation
-then runs in the background from the Library file; its failures are Book
-preparation failures in Reading, and **Retry** works from the kept file. A
-missing file on the volume is recorded as `library_file_missing`.
+then runs in the background from the Library file and prepares the Book whatever
+its bucket, so restoring a Read or Previously read Book gives it its text too.
+Its failures are Book preparation failures in Reading, and **Retry** works from
+the kept file. A missing file on the volume is recorded as
+`library_file_missing`.
 
 ## In Mouseion
 

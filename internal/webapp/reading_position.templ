@@ -14,9 +14,6 @@ templ ReadingPositionSection(book domain.MyBook, csrf string, now time.Time) {
 	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
 		<h2 id="reading-position-heading">Reading position</h2>
 		@ReadingPositionSummary(book.ReadingPosition, now)
-		if needsBookText(book) {
-			<p class="reading-position__hint" data-needs-book-text>Needs the Book's text: add it to To Read.</p>
-		}
 		@DocumentLinksList(book.Book.ID, book.DocumentLinks, csrf, now)
 	</section>
 }

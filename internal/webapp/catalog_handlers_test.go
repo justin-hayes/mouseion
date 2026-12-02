@@ -489,7 +489,7 @@ func TestCatalogueReadMessageCoversCreatedChangedAndReplay(t *testing.T) {
 	assert.Equal(t, "“Book” is already in Read.", catalogueReadMessage(domain.CatalogueReadResult{Book: domain.Book{Title: "Book"}}))
 }
 
-func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testing.T) {
+func TestClassicalUnitPreviouslyReadRecordsAReadBookAndReportsPreparationUnavailable(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 		catalog, err := fixtures.NewClassicalCatalog()
@@ -507,7 +507,7 @@ func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, "/catalogs", location.Path)
 	assert.Equal(t, "grc", location.Query().Get("language"))
-	assert.Equal(t, "Recorded “Iliad” as previously read.", location.Query().Get("message"))
+	assert.Equal(t, "Recorded “Iliad” as previously read. The text could not be prepared. Retry preparation from Reading when ready.", location.Query().Get("message"))
 	bookID := location.Query().Get("read_book")
 	require.NotEmpty(t, bookID)
 
@@ -523,7 +523,7 @@ func TestClassicalUnitPreviouslyReadRecordsAReadBookWithoutPreparation(t *testin
 	page := catalogPage(t, h, cookies, read.Header().Get("Location"))
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	assert.Contains(t, body, "Recorded “Iliad” as previously read.")
+	assert.Contains(t, body, "Recorded “Iliad” as previously read. The text could not be prepared.")
 	assert.Contains(t, body, `id="catalog-read-confirmation"`)
 	assert.Contains(t, body, `href="/catalogs/books/`+bookID+`/in-my-books">View in Reading</a>`)
 }

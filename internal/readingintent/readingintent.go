@@ -94,10 +94,10 @@ func (m *Module) Move(ctx context.Context, owner, bookID string, expectedRevisio
 	return m.route(ctx, owner, book), nil
 }
 
-// Retry re-runs the submission route for a Book that is already To Read, and
-// for any Book with a pushed Library file waiting to be imported. Otherwise it
-// refuses any Book that is not To Read, because analysis only follows reading
-// intent. It never transitions the disposition.
+// Retry re-runs the submission route for any Book in Reading. GetBookDetail
+// only loads a Book with active Reading membership, so preparation follows
+// membership, not the To Read disposition (ADR 0153). It never transitions the
+// disposition.
 func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, error) {
 	book, err := m.books.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -105,14 +105,6 @@ func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, erro
 	}
 	if err != nil {
 		return Outcome{}, err
-	}
-	if book.HasPendingLibraryFile {
-		// A pushed file waiting to be imported is prepared from the kept file
-		// whatever the Book's disposition, the Current reading included.
-		return m.route(ctx, owner, book), nil
-	}
-	if book.Disposition != domain.BookDispositionToRead {
-		return Outcome{Kind: OutcomeNotToRead, Book: book}, nil
 	}
 	return m.route(ctx, owner, book), nil
 }

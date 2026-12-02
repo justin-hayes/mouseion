@@ -199,7 +199,7 @@ func TestEPUBAcquisitionWorkerSkipBranches(t *testing.T) {
 	}{
 		{name: "missing Book", store: &acquisitionStoreStub{bookErr: domain.ErrNotFound}, wantSkip: true},
 		{name: "detail read failed", store: &acquisitionStoreStub{bookErr: errors.New("database down")}, wantError: true},
-		{name: "not To Read", store: &acquisitionStoreStub{book: domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox}}, wantSkip: true},
+		{name: "Read Book in Reading", store: &acquisitionStoreStub{book: domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionInbox}}},
 		{name: "no language", store: &acquisitionStoreStub{book: domain.MyBook{Book: domain.Book{ID: "book"}, Disposition: domain.BookDispositionToRead}}},
 		{name: "To Read Book, the Current reading included", store: &acquisitionStoreStub{book: toRead}},
 	}

@@ -164,7 +164,8 @@ func classicalScenarios() []Scenario {
 			require.NotNil(t, detail.ReadingUnit)
 			assert.Equal(t, ClassicalUnitBook1Key, detail.ReadingUnit.ReadingUnitKey)
 			assert.Contains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook1Key)
-
+			require.NoError(t, detail.ValidateMembership(), "the Read Book stays in Reading for preparation")
+			assert.True(t, detail.AwaitingPreparation(), "the assertion leaves the Book a preparation candidate")
 		},
 	}, {
 		Name: "classical I've read this restores a removed Book as Read",
@@ -187,6 +188,8 @@ func classicalScenarios() []Scenario {
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 			assert.Equal(t, 1, detail.CompletionCount)
 			assert.Contains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook2Key)
+			require.NoError(t, detail.ValidateMembership(), "the restored Read Book stays in Reading for preparation")
+			assert.True(t, detail.AwaitingPreparation(), "the restored Book is a preparation candidate")
 		},
 	}, {
 		Name: "classical add is owner-scoped",
