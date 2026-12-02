@@ -49,7 +49,9 @@ const (
 // BareLemmaWithNumberedSibling marks a bare identity whose work also numbers a
 // form of the same lemma. LookedUpCount is how many of the learner's Lookups
 // resolved to this identity in the Book; it is set only on a Book's word list
-// and is display only.
+// and is display only. EncounterCount is how many times the learner met this
+// identity while reading the Book; it is Book-scoped, set only on a Book's
+// word list and display only.
 type VocabularyBrowseRow struct {
 	CanonicalLemma             string
 	UPOS                       string
@@ -65,6 +67,7 @@ type VocabularyBrowseRow struct {
 	Corrected                    bool
 	BareLemmaWithNumberedSibling bool
 	LookedUpCount                int64
+	EncounterCount               int64
 }
 
 type VocabularyBrowsePage struct {

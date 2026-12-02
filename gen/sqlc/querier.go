@@ -607,6 +607,20 @@ type Querier interface {
 	// The Book's Lookups that are pending (the lookups_to_resolve view): none yet,
 	// stale, or waiting for a link, the text or an analysis that may have arrived.
 	ListBookLookupsToResolve(ctx context.Context, arg ListBookLookupsToResolveParams) ([]ListBookLookupsToResolveRow, error)
+	// The occurrences of the Book's current analysis that start inside one of the
+	// placed pieces of its Read spans, with the analyzer's facts and any learner
+	// decision on them. A token is listed once however many pieces cover it. The
+	// correction applies to the first word of a shared span only (ADR 0150), and a
+	// person entity is not vocabulary evidence unless corrected (ADR 0148).
+	ListBookReadSpanEncounterOccurrences(ctx context.Context, arg ListBookReadSpanEncounterOccurrencesParams) ([]ListBookReadSpanEncounterOccurrencesRow, error)
+	// Encounters (#3103, spec #3101, ADR 0152): the words a learner met while
+	// reading a Book, worked out from the placed pieces of its linked Read spans
+	// and the occurrences in them. Every query is scoped to the owner.
+	// The placed pieces of the Book's linked Read spans in its current analysis,
+	// one row per piece, with the span's Device, start and duration. A span in
+	// another analysis run has no placed piece here, so its text counts for
+	// nothing; an unplaced span has none either.
+	ListBookReadSpanPieces(ctx context.Context, arg ListBookReadSpanPiecesParams) ([]ListBookReadSpanPiecesRow, error)
 	// Read span placements (#3096, spec #3091, ADR 0152): where each Read span sits
 	// in the linked Book's current analysis, and why one could not be placed. Every
 	// query is scoped to the owner.

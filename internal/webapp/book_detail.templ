@@ -206,6 +206,9 @@ templ bookWordsResults(view bookWordsView) {
 								if row.LookedUpCount > 0 {
 									<small data-looked-up>{ fmt.Sprintf("looked up %d×", row.LookedUpCount) }</small>
 								}
+								if row.EncounterCount > 0 {
+									<small data-met>{ fmt.Sprintf("met %d×", row.EncounterCount) }</small>
+								}
 							</th><td><code>{ row.UPOS }</code></td><td>{ vocabularyBrowseOccurrenceCounts(row.VocabularyBrowseRow) }</td><td data-study-state>{ string(row.State) }@bookWordRestore(view, row)</td></tr>
 						}
 						</tbody>

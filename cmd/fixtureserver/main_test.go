@@ -97,6 +97,20 @@ func TestSeedBookReadSpans(t *testing.T) {
 	}, spans.Unplaced, "the pending span is not counted")
 }
 
+func TestSeedBookEncounters(t *testing.T) {
+	store := fixtures.NewStore()
+
+	seedBookEncounters(store)
+
+	page, err := store.ListVocabularyBrowsePage(t.Context(), fixtures.OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: fixtures.BookID, Page: 1})
+	require.NoError(t, err)
+	met := map[string]int64{}
+	for _, row := range page.Rows {
+		met[row.CanonicalLemma] = row.EncounterCount
+	}
+	assert.Equal(t, map[string]int64{"gehen": 0, "haus": 2, "lesen": 5}, met)
+}
+
 func TestSeedReadSpanDevices(t *testing.T) {
 	t.Run("seeds an outdated and a current reading Device", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_READ_SPANS", "1")

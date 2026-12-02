@@ -54,6 +54,7 @@ func main() {
 	seedBookHighlights(store)
 	seedBookReadingTime(store)
 	seedBookReadSpans(store)
+	seedBookEncounters(store)
 	seedDeviceCompletion(store)
 	seedReadSpanDevices(store, deviceStore)
 	seedChapterPosition(store)
@@ -67,7 +68,7 @@ func main() {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, Encounters: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -491,6 +492,17 @@ func seedBookReadSpans(store *fixtures.Store) {
 	}
 	spans = append(spans, fixtures.SeededReadSpan{Span: fixtureReadSpan(start, 12), Pending: true})
 	store.SeedBookReadSpans(fixtures.OwnerID, fixtures.LemmaFlagBookID, "22222222222222222222222222222222", "Fixture Boox", spans)
+}
+
+// seedBookEncounters gives the fixture Book's word list the words the learner
+// met while reading it, so browser acceptance sees "met N×" beside "looked up
+// N×". It is the Book whose word list renders, not the one seeded with Read
+// spans.
+func seedBookEncounters(store *fixtures.Store) {
+	store.SeedBookEncounters(fixtures.OwnerID, fixtures.BookID, "de", []fixtures.SeededEncounter{
+		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2},
+		{CanonicalLemma: "lesen", UPOS: "VERB", Count: 5},
+	})
 }
 
 // fixtureReadSpan is one Read span of the seeded batch, each with its own place
