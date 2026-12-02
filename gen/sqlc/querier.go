@@ -803,6 +803,21 @@ type Querier interface {
 	// produces no row. A ready projection with no counts produces one row with an
 	// empty identity so the two cases stay distinguishable.
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
+	// The occurrences of the Books' current analyses that start inside one of the
+	// placed pieces of their Read spans and whose analyzer or corrected lemma is one
+	// of the asked-for lemmas, with the analyzer's facts and any learner decision.
+	// A token is listed once however many pieces cover it. The lemma filter is a
+	// prefilter only: the Go reader applies the effective identity, the same way the
+	// word list does. The correction applies to the first word of a shared span only
+	// (ADR 0150), and a person entity is not vocabulary evidence unless corrected
+	// (ADR 0148).
+	ListReadSpanEncounterOccurrencesForLemmas(ctx context.Context, arg ListReadSpanEncounterOccurrencesForLemmasParams) ([]ListReadSpanEncounterOccurrencesForLemmasRow, error)
+	// The placed pieces of every Read span of the asked-for Books, one row per
+	// piece, with the span's Device, start and duration. A span in another analysis
+	// run has no placed piece here, so its text counts for nothing; an unplaced
+	// span has none either. Ordered so a span's pieces stay together and spans are
+	// in start order, as the derivation requires.
+	ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg ListReadSpanEncounterPiecesForBooksParams) ([]ListReadSpanEncounterPiecesForBooksRow, error)
 	// Every Book in Reading with a current Library file that is To Read, a Current
 	// reading in any language, or Read (with reading history), newest join first.
 	// A Book joins the feed when the later of its membership activation (its

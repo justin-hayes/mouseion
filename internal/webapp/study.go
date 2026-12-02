@@ -133,6 +133,9 @@ type cardFace struct {
 	Headword        string
 	Gloss           string
 	Translation     string
+	// EncounterLine is the answer-side "Met N× in your reading · last <age>"
+	// line, empty when the word was never met or the card is an Idiom.
+	EncounterLine string
 	// Source is a source-evidence word's dictionary outline and passage; it is
 	// zero for every other card.
 	Source sourceCardView
@@ -430,6 +433,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	case err == nil:
 		view.Card = newStudyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
 		view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
+		h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
 		attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
 		return h.markCardSentence(ctx, owner, card, view.Card)
 	case !errors.Is(err, domain.ErrNotFound):
@@ -491,6 +495,7 @@ func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPage
 		return nil
 	}
 	view.Fluency = newFluencyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
+	h.loadCardEncounters(r.Context(), owner, view.Language, card.Progress, &view.Fluency.cardFace)
 	return h.markMultiwordCard(r.Context(), owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.Fluency.cardFace)
 }
 

@@ -262,6 +262,9 @@ templ cardFaceView(language, prefix string, face cardFace) {
 			<dt>Word</dt>
 			<dd id={ prefix + "-headword" } lang={ language }>{ face.Headword }</dd>
 		</dl>
+		if face.EncounterLine != "" {
+			<p class="study-card__encounters" data-study-encounters>{ face.EncounterLine }</p>
+		}
 		@sourceCardSections(language, face.Source)
 	}
 }

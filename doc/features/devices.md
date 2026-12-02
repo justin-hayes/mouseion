@@ -515,7 +515,10 @@ run count, so the counts follow an analysis update. Encounters are signal only:
 they never change Study, Boosts, coverage, ordering, scheduling or grading, and
 they are never evidence that a word is known. The Book detail word list shows
 "met N×" beside "looked up N×" for a word the learner met in that Book; the mark
-is Book-scoped, absent when the count is 0, and display only.
+is Book-scoped, absent when the count is 0, and display only. Once a Study card's
+answer is shown, a word card says "Met N× in your reading · last <age>" for the
+word's identity across all Books; the line is absent before the answer, on an
+Idiom's card and for a word met 0 times, and changes nothing in Study.
 
 ## Book status
 

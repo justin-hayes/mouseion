@@ -499,9 +499,10 @@ func seedBookReadSpans(store *fixtures.Store) {
 // N×". It is the Book whose word list renders, not the one seeded with Read
 // spans.
 func seedBookEncounters(store *fixtures.Store) {
+	last := time.Now().UTC().Add(-50 * time.Hour)
 	store.SeedBookEncounters(fixtures.OwnerID, fixtures.BookID, "de", []fixtures.SeededEncounter{
-		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2},
-		{CanonicalLemma: "lesen", UPOS: "VERB", Count: 5},
+		{CanonicalLemma: "haus", UPOS: "NOUN", Count: 2, First: last.Add(-8 * 24 * time.Hour), Last: last},
+		{CanonicalLemma: "lesen", UPOS: "VERB", Count: 5, First: last.Add(-8 * 24 * time.Hour), Last: last},
 	})
 }
 
