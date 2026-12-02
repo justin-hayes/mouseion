@@ -71,11 +71,9 @@ never matched.
   it, so such a push places the Book as above. Test connection tells the
   learner a newer plugin is available.
 - A Book in Reading **keeps its place**, whatever its disposition, including
-  being the Current reading: only its metadata and file change.
-- **A language change on the Current reading is refused.** A push whose
-  language differs from the Book's while that Book is the Current reading is
-  refused as `language_changed_current` and changes nothing: no metadata, file
-  or cover. A Book that is not the Current reading takes the new language.
+  being the Current reading: only its metadata and file change. A language
+  correction gives the Book its new language, and the Current reading follows
+  it there.
 
 ## Results and refusals
 
@@ -96,8 +94,8 @@ prepared; a repeat push of an already-prepared Book starts no job.
 
 A push answers `422` with `{"reason"}` when it is refused; `reason` is
 `language_missing`, `language_multiple`, `language_english`,
-`language_not_ready`, `language_unknown`, `language_changed_current`,
-`file_too_large`, `not_epub` or `ambiguous_book`. A refused push creates and
+`language_not_ready`, `language_unknown`, `file_too_large`, `not_epub` or
+`ambiguous_book`. A refused push creates and
 changes nothing: no Book, file, metadata or cover. When the EPUB is over the
 limit (512 MiB) the server discards the rest of the upload, up to a fixed
 bound, before answering, so the plugin reads the reason.

@@ -228,7 +228,6 @@ def test_the_summary_lists_every_result_and_refusal_with_its_reason(tmp_path):
         Outcome("E", "unchanged"),
         Outcome("F", "language_english"),
         Outcome("G", "ambiguous_book"),
-        Outcome("J", "language_changed_current"),
         Outcome("H", NO_EPUB),
         Outcome("I", "error", "Could not reach Mouseion: down"),
     ]
@@ -237,13 +236,12 @@ def test_the_summary_lists_every_result_and_refusal_with_its_reason(tmp_path):
 
     assert (
         text.splitlines()[0]
-        == "10 books: 1 added, 1 restored, 1 updated, 1 new file, 1 unchanged, 3 refused, 1 no EPUB, 1 failed"
+        == "9 books: 1 added, 1 restored, 1 updated, 1 new file, 1 unchanged, 2 refused, 1 no EPUB, 1 failed"
     )
     for line in ["A: added", "B: restored", "C: updated", "D: new file", "E: unchanged", "H: no EPUB format"]:
         assert line in text
     assert "F: refused (" in text
     assert "G: refused (" in text
-    assert "J: refused (the book is your Current reading, so its language cannot change)" in text
     assert "I: Could not reach Mouseion: down" in text
 
 
