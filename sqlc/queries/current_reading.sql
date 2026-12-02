@@ -7,7 +7,6 @@ SELECT book_id::text
 FROM primary_goals
 WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language');
 
-
 -- name: DeleteCurrentReading :exec
 DELETE FROM primary_goals
 WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language');
