@@ -634,8 +634,9 @@ type Querier interface {
 	// much of a Book's text the learner read, worked out from the placed pieces of
 	// its linked Read spans. Every query is scoped to the owner.
 	// The units of the Book's current analysis's snapshot with their title, whether
-	// Study selected them and their stored text, in reading order. The text's
-	// code-point length is the denominator of a unit's share.
+	// Study selected them and the code-point length of their stored text, in reading
+	// order. The length is the denominator of a unit's share; the text itself is
+	// never sent.
 	ListBookReadingShareUnits(ctx context.Context, arg ListBookReadingShareUnitsParams) ([]ListBookReadingShareUnitsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The Book's progress_sync reports for the current content revision that have

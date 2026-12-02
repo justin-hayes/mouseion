@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-	"unicode/utf8"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -61,15 +60,14 @@ func bookReadingShare(ctx context.Context, db sqlcgen.DBTX, owner, bookID string
 	share := domain.BookReadingShare{}
 	measured := make([]domain.ReadingShareUnit, 0, len(units))
 	for _, unit := range units {
-		length := int64(utf8.RuneCountInString(unit.Text))
-		measured = append(measured, domain.ReadingShareUnit{TextLength: length, Selected: unit.Selected, Pieces: counted[unit.UnitID]})
+		measured = append(measured, domain.ReadingShareUnit{TextLength: unit.TextLength, Selected: unit.Selected, Pieces: counted[unit.UnitID]})
 		if !unit.Selected {
 			continue
 		}
 		share.Units = append(share.Units, domain.BookReadingShareUnit{
 			UnitID:   unit.UnitID,
 			Title:    unit.Title,
-			Share:    domain.CoveredShare(length, counted[unit.UnitID]),
+			Share:    domain.CoveredShare(unit.TextLength, counted[unit.UnitID]),
 			LastRead: lastRead[unit.UnitID],
 		})
 	}

@@ -4,9 +4,10 @@
 
 -- name: ListBookReadingShareUnits :many
 -- The units of the Book's current analysis's snapshot with their title, whether
--- Study selected them and their stored text, in reading order. The text's
--- code-point length is the denominator of a unit's share.
-SELECT unit_id::text AS unit_id, title, selected, text
+-- Study selected them and the code-point length of their stored text, in reading
+-- order. The length is the denominator of a unit's share; the text itself is
+-- never sent.
+SELECT unit_id::text AS unit_id, title, selected, char_length(text)::bigint AS text_length
   FROM source_material_units
  WHERE owner_id = sqlc.arg('owner')::uuid AND source_material_id = sqlc.arg('source')::uuid
    AND snapshot_id = sqlc.arg('snapshot')::uuid
