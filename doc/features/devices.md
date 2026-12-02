@@ -518,7 +518,12 @@ they are never evidence that a word is known. The Book detail word list shows
 is Book-scoped, absent when the count is 0, and display only. Once a Study card's
 answer is shown, a word card says "Met N× in your reading · last <age>" for the
 word's identity across all Books; the line is absent before the answer, on an
-Idiom's card and for a word met 0 times, and changes nothing in Study.
+Idiom's card and for a word met 0 times, and changes nothing in Study. A
+Concordance lemma lookup shows one quiet line for each matched identity the
+learner has met, with the Encounters across all Books, when it was first and
+last met, and how many of the learner's Lookups resolved to it, and marks every
+occurrence met with "last met <age>"; see
+[`vocabulary-browse-and-concordance.md`](vocabulary-browse-and-concordance.md).
 
 Book detail's **What you've read** section uses the same placed pieces to show
 which units of the Book's main text the learner covered: each selected unit in

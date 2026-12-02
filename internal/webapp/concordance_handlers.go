@@ -48,7 +48,7 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	}
 	discards := h.corpusDiscards(queryCtx, u.ID, language)
 	invite := func(status int, message string) {
-		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards))
+		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards, h.now()))
 	}
 	if status, message, rejected := concordanceRequestRejection(request, lookup, language); rejected {
 		if lookup.Match == domain.ConcordanceMatchConstruction {
@@ -88,7 +88,7 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	h.markUnsearchedBookUpdates(queryCtx, u.ID, &result)
 	// A parallels page is anchored to its origin Book, not to the reading.
 	readingChanged := lookup.Match != domain.ConcordanceMatchConstruction && lookup.Priority != currentPriority
-	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards))
+	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards, h.now()))
 }
 
 // corpusDiscards reads the language's Discarded items for the Corpus page. A

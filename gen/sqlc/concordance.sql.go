@@ -1225,6 +1225,7 @@ SELECT t.surface,
        s.start_offset::bigint AS sentence_unit_start_offset,
        s.end_offset::bigint AS sentence_unit_end_offset,
        t.raw_lemma,
+       t.lexical_discriminator::text AS lexical_discriminator,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(r.decision_lemma, t.canonical_lemma)::text AS effective_lemma,
        (r.decision_lemma IS NOT NULL AND NOT COALESCE(r.decision_excluded, false))::boolean AS corrected,
@@ -1287,6 +1288,7 @@ type ListVocabularyConcordanceRow struct {
 	SentenceUnitStartOffset int64
 	SentenceUnitEndOffset   int64
 	RawLemma                string
+	LexicalDiscriminator    string
 	Headword                string
 	EffectiveLemma          string
 	Corrected               bool
@@ -1372,6 +1374,7 @@ func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabul
 			&i.SentenceUnitStartOffset,
 			&i.SentenceUnitEndOffset,
 			&i.RawLemma,
+			&i.LexicalDiscriminator,
 			&i.Headword,
 			&i.EffectiveLemma,
 			&i.Corrected,

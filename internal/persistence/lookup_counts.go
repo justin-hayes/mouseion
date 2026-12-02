@@ -11,6 +11,54 @@ import (
 // lookedUpIdentity keys a count the way a word-list row is keyed.
 type lookedUpIdentity struct{ upos, lemma, discriminator string }
 
+// identityLookupCounts totals the owner's Lookups in one study language that
+// resolved, against their Books' current analyses, to each asked-for effective
+// vocabulary identity, across every Book. It reads once, applies each Book's
+// Lemma corrections and Occurrence exclusions as the word list does, and keys
+// the result like identityEncounterStats; Headword is not part of an identity,
+// so it is ignored. Identities with no resolved Lookup are absent.
+func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]int64, error) {
+	requested, _, _ := requestedEncounterIdentities(identities)
+	if len(requested) == 0 {
+		return map[domain.LookupIdentity]int64{}, nil
+	}
+	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrencesForLanguage(ctx, sqlcgen.ListResolvedLookupOccurrencesForLanguageParams{
+		Owner: owner, Language: language,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the learner's resolved Lookups: %w", err)
+	}
+	structures := make(map[string]domain.SnapshotStructure)
+	counts := make(map[domain.LookupIdentity]int64)
+	for _, row := range rows {
+		structure, loaded := structures[row.BookID]
+		if !loaded {
+			structure, err = bookLookupStructure(ctx, db, owner, row.BookID)
+			if err != nil {
+				return nil, err
+			}
+			structures[row.BookID] = structure
+		}
+		identity := lookupIdentity(structure, lookupOccurrence{
+			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
+			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
+			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
+		})
+		if identity == nil || identity.Language != language {
+			continue
+		}
+		key := *identity
+		key.Headword = ""
+		original, ok := requested[key]
+		if !ok {
+			continue
+		}
+		counts[original]++
+	}
+	return counts, nil
+}
+
 // markLookedUpWords sets LookedUpCount on the page's rows: how many of the
 // owner's Lookups resolved, against the Book's current analysis, to each row's
 // effective vocabulary identity. Confirmed corrections move a Lookup to the

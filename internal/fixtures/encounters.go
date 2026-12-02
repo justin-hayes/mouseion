@@ -41,6 +41,21 @@ type SeededEncounterOccurrence struct {
 	Last       time.Time
 }
 
+// SeededLookupTotal is how many of the learner's Lookups resolved to one
+// effective vocabulary identity, which the Concordance summary shows beside the
+// Encounters.
+type SeededLookupTotal struct {
+	CanonicalLemma, UPOS string
+	Count                int64
+}
+
+// fixtureConcordanceLookup is one identity's seeded Lookup total.
+type fixtureConcordanceLookup struct {
+	owner    string
+	identity domain.LookupIdentity
+	count    int64
+}
+
 // SeedBookEncounters records the Encounters the Book's reading gives, keyed by
 // effective vocabulary identity in the named study language.
 func (s *Store) SeedBookEncounters(owner, bookID, language string, seeded []SeededEncounter) {
@@ -62,6 +77,36 @@ func (s *Store) SeedBookEncounters(owner, bookID, language string, seeded []Seed
 			occurrenceLast: occurrenceLast,
 		})
 	}
+}
+
+// SeedConcordanceLookups records how many of the learner's Lookups resolved to
+// each effective vocabulary identity, which the Concordance summary shows beside
+// the Encounters.
+func (s *Store) SeedConcordanceLookups(owner, language string, seeded []SeededLookupTotal) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, total := range seeded {
+		s.concordanceLookups = append(s.concordanceLookups, fixtureConcordanceLookup{
+			owner:    owner,
+			identity: domain.LookupIdentity{Language: language, CanonicalLemma: total.CanonicalLemma, UPOS: total.UPOS},
+			count:    total.Count,
+		})
+	}
+}
+
+// concordanceLookupTotal is how many of the owner's Lookups the scenario says
+// resolved to one identity.
+func (s *Store) concordanceLookupTotal(owner string, identity domain.LookupIdentity) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	identity.Headword = ""
+	var total int64
+	for _, seeded := range s.concordanceLookups {
+		if seeded.owner == owner && seeded.identity == identity {
+			total += seeded.count
+		}
+	}
+	return total
 }
 
 // BookEncounters is how many times the learner met each effective vocabulary

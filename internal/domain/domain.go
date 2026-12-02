@@ -445,6 +445,23 @@ type ConcordanceResult struct {
 	// UnsearchedBooks are the owner's chosen-language Books in the lookup
 	// language whose current analysis has no construction evidence, by title.
 	UnsearchedBooks []ConcordanceUnsearchedBook
+	// EncounterSummaries is one line per matched vocabulary identity the learner
+	// met while reading, in page order. It is empty for a form or construction
+	// lookup and for every page whose identities were never met.
+	EncounterSummaries []ConcordanceEncounterSummary
+}
+
+// ConcordanceEncounterSummary is the learner's history with one matched
+// vocabulary identity: every Encounter across Books, the Books it was met in,
+// when it was first and last met, and how many Lookups resolved to it. It is
+// display only and never changes Study.
+type ConcordanceEncounterSummary struct {
+	Identity  LookupIdentity
+	Count     int64
+	BookCount int
+	First     time.Time
+	Last      time.Time
+	Lookups   int64
 }
 
 // ConcordanceUnsearchedBook is a Book a parallels lookup could not search. A
@@ -495,6 +512,9 @@ type ConcordanceResultOccurrence struct {
 	ConstructionID     string
 	SubtypeID          string
 	Study              SentenceStudy
+	// LastMet is when the learner last met this occurrence while reading, zero
+	// when they never met it. It is display only and never changes Study.
+	LastMet time.Time
 }
 
 type SentenceStudy struct {

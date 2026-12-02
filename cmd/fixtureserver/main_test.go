@@ -131,8 +131,24 @@ func TestSeedBookEncounters(t *testing.T) {
 	require.NoError(t, err)
 	stat, ok := stats[domain.LookupIdentity{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}]
 	require.True(t, ok)
-	assert.Equal(t, int64(2), stat.Count)
+	assert.Equal(t, int64(3), stat.Count)
+	assert.Equal(t, 2, stat.BookCount, "the Concordance summary crosses Books")
 	assert.NotZero(t, stat.Last, "the Study card can say when the word was last met")
+
+	// The Concordance lemma result carries the summary and the occurrence marker.
+	concordance, err := store.ListVocabularyConcordance(t.Context(), fixtures.OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "Haus", Page: 1})
+	require.NoError(t, err)
+	require.Len(t, concordance.EncounterSummaries, 1)
+	assert.Equal(t, int64(3), concordance.EncounterSummaries[0].Count)
+	assert.Equal(t, int64(2), concordance.EncounterSummaries[0].Lookups)
+	var haus domain.ConcordanceResultOccurrence
+	for _, occurrence := range concordance.Occurrences {
+		if occurrence.EffectiveLemma == "haus" {
+			haus = occurrence
+			break
+		}
+	}
+	assert.False(t, haus.LastMet.IsZero(), "the met occurrence shows when it was last met")
 }
 
 func TestSeedReadSpanDevices(t *testing.T) {

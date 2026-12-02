@@ -92,6 +92,9 @@ type Store struct {
 	// encounters are the Encounters the Books' reading gives, keyed by Book
 	// and effective vocabulary identity.
 	encounters []fixtureEncounter
+	// concordanceLookups are the Lookup totals the Concordance summary shows,
+	// seeded per identity because the fixture store resolves no Lookups.
+	concordanceLookups []fixtureConcordanceLookup
 	// readingShares are what each Book's reading covered, seeded per Book
 	// because the fixture store has no analysed text to measure.
 	readingShares []fixtureReadingShare
