@@ -303,9 +303,9 @@ type Querier interface {
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
-	// filename. Only a Book the feed lists has a row: a To Read Book (a Current
-	// reading or a To Read disposition) or a Read Book (with reading history,
-	// which includes a Previously read assertion), in Reading, not Classical.
+	// filename. Only a Book the feed lists has a row: a Book in Reading with a
+	// current Library file that is not Classical. The feed's labels come from the
+	// reading state projection, not from SQL.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
 	GetCurrentReading(ctx context.Context, arg GetCurrentReadingParams) (GetCurrentReadingRow, error)
 	// Reading Journey and Primary Goal queries. Current analysis eligibility comes
@@ -819,15 +819,13 @@ type Querier interface {
 	// span's pieces stay together and spans are in start order, as the derivation
 	// requires.
 	ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg ListReadSpanEncounterPiecesForBooksParams) ([]ListReadSpanEncounterPiecesForBooksRow, error)
-	// Every Book in Reading with a current Library file that is To Read, a Current
-	// reading in any language, or Read (with reading history), newest join first.
-	// A Book joins the feed when the later of its membership activation (its
-	// creation when it was never activated) and its current file's becoming
-	// current (its receipt, for a file without that time) happened. Classical
-	// Books (those with a reading unit) and Books with no disposition are left
-	// out. status is Currently reading when the Book is a Current reading in any
-	// language, else To Read when its disposition is To Read, else Read; it orders
-	// nothing.
+	// Every Book in Reading with a current Library file, newest join first,
+	// whatever its bucket. A Book joins the feed when the later of its membership
+	// activation (its creation when it was never activated) and its current file's
+	// becoming current (its receipt, for a file without that time) happened.
+	// Classical Books (those with a reading unit) are left out. The feed labels
+	// each Book from the reading state projection, so this query reads no reading
+	// state and orders by nothing but the join.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	// Reading state projection facts (ADR 0153). Every query is owner-scoped and
 	// reads only Books in Reading: active My Books membership, alone.

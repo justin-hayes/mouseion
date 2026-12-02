@@ -31,8 +31,8 @@ func (f *fixture) ownerOf(bookID string) string {
 
 func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
 	f := newFixture(t)
-	withCover, _ := f.seed(f.owner, bookSpec{title: "With cover", language: "de", disposition: "to_read", file: "current"})
-	f.seed(f.owner, bookSpec{title: "Without cover", language: "de", disposition: "to_read", file: "current"})
+	withCover, _ := f.seed(f.owner, bookSpec{title: "With cover", language: "de", file: "current"})
+	f.seed(f.owner, bookSpec{title: "Without cover", language: "de", file: "current"})
 	f.pushCover(withCover, "image/png", "v1", []byte("cover bytes"))
 
 	feed := f.feed("/opds")
@@ -68,7 +68,7 @@ func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
 
 func TestCoverRouteServesThePushedCoverAheadOfACatalogCover(t *testing.T) {
 	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Covered", language: "de", disposition: "to_read", file: "current"})
+	id, _ := f.seed(f.owner, bookSpec{title: "Covered", language: "de", file: "current"})
 	var connection string
 	require.NoError(t, f.store.Pool().QueryRow(f.ctx, `INSERT INTO opds_connections(owner_id, name, url, language) VALUES ($1, 'c', 'https://c.example/opds', 'de') RETURNING id::text`, f.owner).Scan(&connection))
 	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO catalog_entry_covers(owner_id, connection_id, entry_identifier, state, advertised_at, media_type, content_hash, width, height, bytes)
@@ -99,13 +99,12 @@ func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T
 	other, err := f.store.CreateUser(f.ctx, "feed-bob", false)
 	require.NoError(t, err)
 	hidden := map[string]string{}
-	hidden["no cover"], _ = f.seed(f.owner, bookSpec{title: "No cover", language: "de", disposition: "to_read", file: "current"})
-	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", disposition: "to_read", file: "current", removed: true})
-	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", disposition: "to_read", file: "current", classical: true})
-	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de", disposition: "to_read"})
-	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending", language: "de", disposition: "to_read", file: "pending"})
-	hidden["read"], _ = f.seed(f.owner, bookSpec{title: "Read", language: "de", disposition: "inbox", file: "current"})
-	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", disposition: "to_read", file: "current"})
+	hidden["no cover"], _ = f.seed(f.owner, bookSpec{title: "No cover", language: "de", file: "current"})
+	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
+	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", file: "current", classical: true})
+	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de"})
+	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending", language: "de", file: "pending"})
+	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", file: "current"})
 	for name, id := range hidden {
 		if name != "no cover" {
 			f.pushCover(id, "image/png", "v", []byte("cover"))
@@ -122,7 +121,7 @@ func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T
 
 func TestCoverRouteWantsADeviceCredential(t *testing.T) {
 	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Covered", language: "de", disposition: "to_read", file: "current"})
+	id, _ := f.seed(f.owner, bookSpec{title: "Covered", language: "de", file: "current"})
 	f.pushCover(id, "image/png", "v", []byte("cover"))
 	path := "/opds/books/" + id + "/cover"
 
@@ -146,7 +145,7 @@ func TestCoverRouteWantsADeviceCredential(t *testing.T) {
 
 func TestACatalogEntryCoverAloneIsLinkedAndServed(t *testing.T) {
 	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Catalog covered", language: "de", disposition: "to_read", file: "current"})
+	id, _ := f.seed(f.owner, bookSpec{title: "Catalog covered", language: "de", file: "current"})
 	var connection string
 	require.NoError(t, f.store.Pool().QueryRow(f.ctx, `INSERT INTO opds_connections(owner_id, name, url, language) VALUES ($1, 'c', 'https://c.example/opds', 'de') RETURNING id::text`, f.owner).Scan(&connection))
 	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO catalog_entry_covers(owner_id, connection_id, entry_identifier, state, advertised_at, media_type, content_hash, width, height, bytes)
