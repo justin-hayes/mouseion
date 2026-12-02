@@ -1361,7 +1361,9 @@ func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int
 
 // recordSnapshotFailure records one failed snapshot run across the run, its
 // attempt, the analysis job, and processing history. Any recording failure is
-// joined onto the original work error.
+// joined onto the original work error. The run is written last: Wait and the
+// status pages treat a failed run as finished, so its attempt and history must
+// already be recorded when they see it.
 func (w *Worker) recordSnapshotFailure(ctx context.Context, workErr error, a JobArgs, riverJobID int64) error {
 	failureCtx := context.WithoutCancel(ctx)
 	failureCode := analysisFailureCode(workErr)
@@ -1370,17 +1372,17 @@ func (w *Worker) recordSnapshotFailure(ctx context.Context, workErr error, a Job
 			workErr = errors.Join(workErr, fmt.Errorf("record analysis failure in %s: %w", operation, recordErr))
 		}
 	}
-	_, recordErr := w.Pool.Exec(failureCtx, `UPDATE analysis_runs SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,updated_at=now(),completed_at=CASE WHEN state='cancelled' THEN completed_at ELSE now() END WHERE owner_id=$1 AND id=$2 AND state IN ('queued','running')`, a.OwnerID, a.RunID, failureCode)
-	recordFailure("analysis run", recordErr)
-	_, recordErr = w.Pool.Exec(failureCtx, `UPDATE analysis_run_attempts SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,finalized_at=now() WHERE run_id=$1 AND river_job_id=$2 AND state IN ('queued','running','completed')`, a.RunID, riverJobID, failureCode)
+	_, recordErr := w.Pool.Exec(failureCtx, `UPDATE analysis_run_attempts SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,finalized_at=now() WHERE run_id=$1 AND river_job_id=$2 AND state IN ('queued','running','completed')`, a.RunID, riverJobID, failureCode)
 	recordFailure("analysis attempt", recordErr)
 	details, marshalErr := json.Marshal(map[string]any{"run_id": a.RunID, "attempt": a.Attempt, "failure_code": failureCode})
 	if marshalErr != nil {
 		recordFailure("analysis failure history encoding", marshalErr)
-		return workErr
+	} else {
+		_, recordErr = w.Pool.Exec(failureCtx, `INSERT INTO processing_history(owner_id,operation,status,details,completed_at) VALUES($1,'analysis','failed',$2,now())`, a.OwnerID, details)
+		recordFailure("analysis failure history", recordErr)
 	}
-	_, recordErr = w.Pool.Exec(failureCtx, `INSERT INTO processing_history(owner_id,operation,status,details,completed_at) VALUES($1,'analysis','failed',$2,now())`, a.OwnerID, details)
-	recordFailure("analysis failure history", recordErr)
+	_, recordErr = w.Pool.Exec(failureCtx, `UPDATE analysis_runs SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,updated_at=now(),completed_at=CASE WHEN state='cancelled' THEN completed_at ELSE now() END WHERE owner_id=$1 AND id=$2 AND state IN ('queued','running')`, a.OwnerID, a.RunID, failureCode)
+	recordFailure("analysis run", recordErr)
 	return workErr
 }
 
