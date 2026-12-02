@@ -150,10 +150,10 @@ build tag is not analysed.
   are isolated and packages run in parallel. Without Docker, set
   `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Remove the
   reusable container and its data volume with `docker rm -fv mouseion-test-postgres`.
-  `make test-integration-shared` runs the shared-database runner. CI runs the
-  suite under the race detector with `make test-integration RACE=1`, the same
-  switch a developer uses to reproduce a race failure locally, split across two
-  runners through `INTEGRATION_PACKAGES` (see Continuous integration).
+  `make test-integration-shared` runs the shared-database runner. CI's
+  "Integration tests" job runs the suite under the race detector with
+  `make test-integration RACE=1`, the same switch a developer uses to reproduce
+  a race failure locally.
 - **Parallel tests** — every top-level test in an integration file
   (`internal/webapp`, `internal/persistence`, `internal/analysis`, and
   `internal/calibrepush`) and in any `internal/webapp` test file calls
@@ -352,12 +352,8 @@ CI runs on ephemeral GitHub-hosted `ubuntu-24.04` runners, so pull requests
 from forks never execute on maintainer infrastructure. The build, lint,
 vulnerability, integration, and browser-smoke jobs run in parallel; the Go
 unit-test step in "Build and test" runs under the race detector through
-`make test-go RACE=1`, and the integration tests run through
-`make test-integration RACE=1`. They are CPU-bound under the race detector, so
-they are split across two runners, `internal/webapp` on one and every other
-package on the other (listed by excluding `internal/webapp`, so a new package
-is never left out), behind a single `Integration tests` check that
-`tools/ci-gate.sh` decides as it does `Browser smoke`. The `Go vulnerability check` job runs `make vuln`
+`make test-go RACE=1`, and the "Integration tests" job runs through
+`make test-integration RACE=1`. The `Go vulnerability check` job runs `make vuln`
 (govulncheck) over the whole module on every Go change, so a call-reachable
 vulnerability in a dependency or in the Go standard library or toolchain fails
 the change. A finding fixed only in a newer Go release is cleared by raising the

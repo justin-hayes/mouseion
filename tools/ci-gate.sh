@@ -1,39 +1,37 @@
 #!/usr/bin/env bash
-# Decides a required check that stands for split jobs ("Browser smoke" for the
-# browser shards, "Integration tests" for the integration parts) from upstream
-# job results.
+# Decides the required "Browser smoke" check from upstream job results.
 #
-# Usage: tools/ci-gate.sh <changes-result> <required> <parts-result>
+# Usage: tools/ci-gate.sh <changes-result> <browser-required> <shards-result>
 #
-# The check passes only when change detection succeeded and the parts ended in
-# the state the classification asked for: success when the check is required,
-# skipped when it is not. A failed, cancelled, or unexpectedly skipped part
-# therefore never reports success.
+# The check passes only when change detection succeeded and the browser shards
+# ended in the state the classification asked for: success when browser
+# checks are required, skipped when they are not. A failed, cancelled, or
+# unexpectedly skipped shard therefore never reports success.
 set -euo pipefail
 
 if [[ "$#" -ne 3 ]]; then
-  echo "usage: $0 <changes-result> <required> <parts-result>" >&2
+  echo "usage: $0 <changes-result> <browser-required> <shards-result>" >&2
   exit 2
 fi
 
 changes_result=$1
-required=$2
-parts_result=$3
+browser_required=$2
+shards_result=$3
 
 if [[ "$changes_result" != success ]]; then
-  echo "change detection ended with '$changes_result'; the check cannot be decided" >&2
+  echo "change detection ended with '$changes_result'; browser smoke cannot be decided" >&2
   exit 1
 fi
 
-if [[ "$required" == true ]]; then
+if [[ "$browser_required" == true ]]; then
   expected=success
 else
   expected=skipped
 fi
 
-if [[ "$parts_result" != "$expected" ]]; then
-  echo "parts ended with '$parts_result'; expected '$expected'" >&2
+if [[ "$shards_result" != "$expected" ]]; then
+  echo "browser shards ended with '$shards_result'; expected '$expected'" >&2
   exit 1
 fi
 
-echo "parts '$parts_result' as expected (required: $required)"
+echo "browser smoke: shards '$shards_result' as expected (browser required: $browser_required)"
