@@ -72,8 +72,8 @@ never matched.
   learner a newer plugin is available.
 - A Book in Reading **keeps its place**, whatever its disposition, including
   being the Current reading: only its metadata and file change. A language
-  correction gives the Book its new language, and the Current reading follows
-  it there.
+  correction gives the Book its new language, and the Current reading moves
+  with it, leaving the old language's empty.
 
 ## Results and refusals
 
