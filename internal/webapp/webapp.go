@@ -69,7 +69,6 @@ type ReadingStore interface {
 	ResolveBookID(context.Context, string, string) (string, bool, error)
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
-	EndCurrentReading(context.Context, string, string) error
 	FinishCurrentReading(context.Context, string, string) (domain.CurrentReadingFinishResult, error)
 	ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error)
 	lemmareview.Store
@@ -355,7 +354,6 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /study/discards/{id}/undo", h.user(http.HandlerFunc(h.undoStudyDiscard)))
 	h.mux.Handle("POST /study/fluency/responses", h.user(http.HandlerFunc(h.recordFluencyResponse)))
 	h.mux.Handle("POST /reading/finish", h.user(http.HandlerFunc(h.finishCurrentReading)))
-	h.mux.Handle("POST /reading/end", h.user(http.HandlerFunc(h.endCurrentReading)))
 	h.mux.Handle("POST /reading/books/{id}/reanalyze", h.user(http.HandlerFunc(h.reanalyzeToReadBook)))
 	h.mux.Handle("POST /reading/books/{id}/analysis-update", h.user(http.HandlerFunc(h.updateToReadBookAnalysis)))
 	h.mux.Handle("POST /reading/books/{id}/source-structure-update", h.user(http.HandlerFunc(h.updateBookSourceStructure)))

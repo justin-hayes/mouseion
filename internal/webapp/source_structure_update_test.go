@@ -47,7 +47,6 @@ func structureUpdateCandidate() domain.SourceStructureUpdateCandidate {
 func TestReadingChooserOffersAConfirmedSourceStructureUpdate(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	sourceID := fixtureSourceID(t, store, "fixture-route-match")
@@ -88,8 +87,7 @@ func TestCurrentReadingCanAdoptSourceStructureWithoutLosingEvidence(t *testing.T
 
 func TestSourceStructureUpdateConfirmationSubmitsTheCheckedOffer(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	updates := &fakeSourceStructures{}
@@ -127,8 +125,7 @@ func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h, cookies, csrf, store := readingFixtureSession(t)
-			endGermanFixtureReading(t, store)
+			h, cookies, csrf, _ := readingFixtureSession(t)
 			handler, ok := h.(*Handler)
 			require.True(t, ok)
 			handler.services.SourceStructures = &fakeSourceStructures{submitErr: tt.err}
@@ -147,8 +144,7 @@ func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
 //nolint:dupl // mirrors the Analysis update refusal contract with its own route and copy
 func TestSourceStructureUpdateConfirmationWithoutASeamSubmitsNothing(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 
 	t.Run("no structure seam", func(t *testing.T) {
 		response := readingTestRequest(t, h, "/reading/books/fixture-route-match/source-structure-update", url.Values{"csrf_token": {csrf}}, cookies)
@@ -205,8 +201,7 @@ func TestMyBookSourceStructureUpdateNeedsAToReadCheckedOffer(t *testing.T) {
 
 func TestSourceStructureUpdateCandidateLookupFailureOffersNothing(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, _, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	handler.services.SourceStructures = &fakeSourceStructures{offersErr: errors.New("check store unavailable")}

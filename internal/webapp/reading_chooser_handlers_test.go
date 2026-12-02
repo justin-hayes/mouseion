@@ -43,18 +43,9 @@ func (i readingChooserInsights) Coverage(ctx context.Context, owner, corpusID st
 	return i.Insights.Coverage(ctx, owner, corpusID)
 }
 
-// endGermanFixtureReading ends the fixture's German current reading through the
-// exact-commitment End path, reading its snapshot identity first.
-func endGermanFixtureReading(t *testing.T, store *fixtures.Store) {
-	t.Helper()
-	ctx := context.Background()
-	require.NoError(t, store.EndCurrentReading(ctx, fixtures.OwnerID, "de"))
-}
-
 func TestReanalyzeReportsAnUnclassifiedFailureAsAnError(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
-	endGermanFixtureReading(t, store)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 	requireHandler(t, h).services.Analysis = nil
 
 	response := readingTestRequest(t, h, "/reading/books/fixture-route-match/reanalyze", url.Values{"csrf_token": {csrf}}, cookies)
@@ -63,9 +54,9 @@ func TestReanalyzeReportsAnUnclassifiedFailureAsAnError(t *testing.T) {
 	assert.Contains(t, response.Header().Get("Location"), "/de/reading?error="+url.QueryEscape(analysisCouldNotStartMessage))
 }
 
-func TestAuthenticatedCurrentReadingCanSwitchAndEnd(t *testing.T) {
+func TestCurrentReadingPageRetiresEndAndSwitch(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSession(t)
+	h, cookies, csrf, _ := readingFixtureSession(t)
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	handler.services.AnalysisInsights = fixtures.Insights{}
@@ -76,10 +67,10 @@ func TestAuthenticatedCurrentReadingCanSwitchAndEnd(t *testing.T) {
 	readingPage := httptest.NewRecorder()
 	h.ServeHTTP(readingPage, readingRequest)
 	require.Equal(t, http.StatusOK, readingPage.Code)
-	assert.Contains(t, readingPage.Body.String(), "End current reading")
+	assert.NotContains(t, readingPage.Body.String(), "End current reading", "End is retired")
 	assert.NotContains(t, readingPage.Body.String(), "Set aside this Book")
 	assert.NotContains(t, readingPage.Body.String(), "Stop reading for now")
-	assert.NotContains(t, readingPage.Body.String(), `expected_current_snapshot_id`, "End and Finish take no commitment token")
+	assert.NotContains(t, readingPage.Body.String(), `expected_current_snapshot_id`, "Finish takes no commitment token")
 	assert.NotContains(t, readingPage.Body.String(), `expected_current_book_id`)
 	assert.Contains(t, readingPage.Body.String(), `action="/reading/finish"`)
 	assert.NotContains(t, readingPage.Body.String(), `action="/goal/finish"`)
@@ -88,22 +79,9 @@ func TestAuthenticatedCurrentReadingCanSwitchAndEnd(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, switchPage.Code, "Switch is no longer a page")
 	assert.Equal(t, "/de/reading", switchPage.Header().Get("Location"))
 
-	stopped := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, stopped.Code)
-	current, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, fixtures.BookID, current.BookID, "End no longer moves the hero")
-	disposition, err := store.GetBookDisposition(context.Background(), fixtures.OwnerID, "fixture-route-tie-a")
-	require.NoError(t, err)
-	assert.Equal(t, domain.BookDispositionToRead, disposition)
-
-	retriedStop := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, retriedStop.Code)
-	assert.Contains(t, retriedStop.Header().Get("Location"), "error=", "a second End has no reading to end")
-
-	for _, path := range []string{"/reading/set-aside", "/reading/stop"} {
+	for _, path := range []string{"/reading/end", "/reading/set-aside", "/reading/stop"} {
 		retired := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}}, cookies)
-		assert.GreaterOrEqual(t, retired.Code, http.StatusBadRequest, path)
+		assert.Equal(t, http.StatusNotFound, retired.Code, path)
 	}
 }
 func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t *testing.T) {

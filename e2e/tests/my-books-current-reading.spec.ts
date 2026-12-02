@@ -40,7 +40,7 @@ test.describe('Reading pins the Current reading', () => {
 
     expect(await pinned.evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await expect(pinned.locator('form[action="/reading/finish"] input[name="language"]')).toHaveValue('de');
-    await expect(pinned.locator('form[action="/reading/end"] input[name="language"]')).toHaveValue('de');
+    await expect(pinned.locator('form[action="/reading/end"]')).toHaveCount(0);
     await expect(pinned.getByRole('link', { name: 'Switch current reading' })).toHaveCount(0);
     await expect(pinned.getByRole('link', { name: 'Open Book' })).toHaveAttribute('href', '/books/fixture-book');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
@@ -96,12 +96,4 @@ test.describe('Reading pins the Current reading', () => {
     await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'the finished Book is no longer Started');
   });
 
-  test("End leaves the projection's Current reading alone", async ({ browser, baseURL }) => {
-    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
-    const page = await context.newPage();
-    await signIn(page);
-    await page.goto('/de/reading');
-    await expect(page.locator('#primary-goal-section')).toHaveCount(0, 'there is no Current reading in German');
-    await context.close();
-  });
 });

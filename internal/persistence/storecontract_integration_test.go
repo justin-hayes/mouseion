@@ -401,10 +401,6 @@ func (h *postgresHarness) SeedCurrentReading(t *testing.T, owner, language, book
 	h.exec(t, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,$2,$3)`, owner, language, bookID)
 }
 
-func (h *postgresHarness) EndCurrentReading(owner, language string) error {
-	return h.store.EndCurrentReading(h.ctx, owner, language)
-}
-
 func (h *postgresHarness) FinishCurrentReading(owner, language string) (domain.CurrentReadingFinishResult, error) {
 	return h.store.FinishCurrentReading(h.ctx, owner, language)
 }

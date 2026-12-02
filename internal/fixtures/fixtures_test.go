@@ -396,15 +396,6 @@ func TestStoreCurrentReadingIsIndependentByLanguage(t *testing.T) {
 	itGoal, err := store.GetCurrentReading(ctx, OwnerID, "it")
 	require.NoError(t, err)
 	assert.Equal(t, ItalianGoalBookID, itGoal.BookID)
-
-	// End still writes the retired role, but the projection no longer reads it.
-	require.NoError(t, store.EndCurrentReading(ctx, OwnerID, "it"))
-	deGoal, err = store.GetCurrentReading(ctx, OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, BookID, deGoal.BookID)
-	itGoal, err = store.GetCurrentReading(ctx, OwnerID, "it")
-	require.NoError(t, err)
-	assert.Equal(t, ItalianGoalBookID, itGoal.BookID, "End no longer moves the hero")
 }
 
 func TestFixtureToReadBooksExposeDeterministicCoverStates(t *testing.T) {
@@ -666,17 +657,17 @@ func TestClassicalFixtureListsNoPreparationJobs(t *testing.T) {
 	}
 }
 
-func TestStoreEndAndFinishCurrentReadingNeedNoCommitment(t *testing.T) {
+func TestStoreFinishCurrentReadingNeedsNoCommitment(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 
-	require.NoError(t, store.EndCurrentReading(ctx, OwnerID, "de"))
-	require.ErrorIs(t, store.EndCurrentReading(ctx, OwnerID, "de"), domain.ErrNotFound, "nothing left to end")
 	_, err := store.FinishCurrentReading(ctx, OwnerID, "de")
+	require.NoError(t, err)
+	_, err = store.FinishCurrentReading(ctx, OwnerID, "de")
 	require.ErrorIs(t, err, domain.ErrNotFound, "nothing to finish")
 	italian, err := store.GetCurrentReading(ctx, OwnerID, "it")
 	require.NoError(t, err)
-	assert.Equal(t, ItalianGoalBookID, italian.BookID, "ending the German reading leaves the Italian one")
+	assert.Equal(t, ItalianGoalBookID, italian.BookID, "finishing the German reading leaves the Italian one")
 }
 
 func TestStoreReadingCompletionHistoryAllowsFutureCompletionOfSameBook(t *testing.T) {

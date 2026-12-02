@@ -361,7 +361,6 @@ type StudyFluencyStore interface {
 // Store is the Current reading surface under test.
 type Store interface {
 	GetCurrentReading(owner, language string) (domain.CurrentReading, error)
-	EndCurrentReading(owner, language string) error
 	FinishCurrentReading(owner, language string) (domain.CurrentReadingFinishResult, error)
 }
 

@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,25 +58,6 @@ func TestReadingAddressesResolveTheLanguageThenServeOrRedirectToReading(t *testi
 	assert.Equal(t, "/de/reading", reading.Header().Get("Location"))
 	followed := getAs(t, h, reading.Header().Get("Location"), cookies)
 	assert.Equal(t, http.StatusOK, followed.Code)
-}
-
-func TestReadingActionsReturnToTheBooksLanguage(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store, owner, book := languageContextHandler(t)
-	ctx := context.Background()
-	// The learner is last in Italian; the German Book's actions return to German.
-	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "it"))
-
-	// End and Finish act on the active study language.
-	_, err := store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, owner.ID, book.ID)
-	require.NoError(t, err)
-	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
-	end := readingTestRequest(t, h, "/reading/end", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, end.Code)
-	assert.Contains(t, end.Header().Get("Location"), "/de/reading?message=")
-
-	reanalyze := readingTestRequest(t, h, "/reading/books/"+book.ID+"/reanalyze", url.Values{"csrf_token": {csrf}}, cookies)
-	assert.Contains(t, reanalyze.Header().Get("Location"), "/de/reading?")
 }
 
 func TestReadingAddressNamingABookMovesToItsDetailPageInEveryLanguage(t *testing.T) {

@@ -78,16 +78,6 @@ func requireOneRaceWinner(t *testing.T, errs []error, allowedLoserErrs ...error)
 	return winner
 }
 
-// requireCurrentReadingStateConsistent asserts the language holds at most one
-// Current reading.
-func requireCurrentReadingStateConsistent(t *testing.T, ctx context.Context, store *PostgresStore, owner string) domain.CurrentReading {
-	t.Helper()
-	var currentRows int
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM primary_goals WHERE owner_id=$1 AND language='de'`, owner).Scan(&currentRows))
-	require.LessOrEqual(t, currentRows, 1, "more than one Current reading for the language")
-	return domain.CurrentReading{OwnerID: owner, Language: "de", BookID: currentReadingRoleBook(t, ctx, store, owner, "de")}
-}
-
 // currentReadingRoleBook reads the retired Current reading role directly. The
 // role still exists until its own ticket, but GetCurrentReading now returns the
 // reading state projection's answer instead.
@@ -138,39 +128,6 @@ func newCurrentReadingRaceFixture(t *testing.T, ctx context.Context, store *Post
 		fixture.books = append(fixture.books, book)
 	}
 	return fixture
-}
-
-func TestConcurrentCurrentReadingEndAndFinishKeepOneWinner(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
-	store := openIntegrationStore(t, ctx, databaseURL)
-	fixture := newCurrentReadingRaceFixture(t, ctx, store, "race-end-finish", 1)
-	_, err := store.Pool().Exec(ctx, `INSERT INTO primary_goals(owner_id,language,book_id) VALUES($1,'de',$2)`, fixture.owner, fixture.books[0].ID)
-	require.NoError(t, err)
-	initial := fixture.books[0]
-
-	const endIndex, finishIndex = 0, 1
-	errs := raceCurrentReadingTransitions(t, ctx,
-		func(ctx context.Context) error {
-			return store.EndCurrentReading(ctx, fixture.owner, "de")
-		},
-		func(ctx context.Context) error {
-			_, err := store.FinishCurrentReading(ctx, fixture.owner, "de")
-			return err
-		},
-	)
-	// The loser finds no current reading.
-	winner := requireOneRaceWinner(t, errs, ErrNotFound)
-
-	current := requireCurrentReadingStateConsistent(t, ctx, store, fixture.owner)
-	assert.Empty(t, current.BookID, "the winning transition ended the Current reading")
-	switch winner {
-	case endIndex:
-		requireCompletions(t, ctx, store, fixture.owner, initial.ID, 0)
-	case finishIndex:
-		requireCompletions(t, ctx, store, fixture.owner, initial.ID, 1)
-	}
 }
 
 func TestConcurrentCurrentReadingFinishesRecordOneCompletion(t *testing.T) {

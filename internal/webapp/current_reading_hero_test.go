@@ -55,8 +55,8 @@ func TestCurrentReadingHeroShowsEveryElementInOrder(t *testing.T) {
 		`data-current-reading-mature`,
 		`>Open Book</a>`,
 		`Mark reading finished`,
-		`End current reading`,
 	)
+	assert.NotContains(t, html, "End current reading", "End is retired")
 	assert.NotContains(t, html, "data-needs-action", "a ready Book has no status line")
 	assert.NotContains(t, html, "Analysis details")
 	assert.Contains(t, html, `id="journey-book-goal"`, "the hero keeps the Book anchor for focus")

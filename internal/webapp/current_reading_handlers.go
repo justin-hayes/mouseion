@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 // currentReadingSectionView is the server-truth fragment returned after an HTMX Current reading
@@ -18,21 +17,6 @@ type currentReadingSectionView struct {
 const (
 	currentReadingLanguageRequiredMessage = "Choose a study language before starting a book."
 )
-
-func (h *Handler) currentReadingBookTitle(ctx context.Context, owner, bookID string) string {
-	books, err := h.services.Store.Reading.ListSourceMaterials(ctx, owner)
-	if err == nil {
-		for _, book := range books {
-			if book.Source.ID == bookID {
-				return canonicalBookTitle(book)
-			}
-		}
-	}
-	if book, err := h.services.Store.Reading.GetBook(ctx, owner, bookID); err == nil && strings.TrimSpace(book.Title) != "" {
-		return book.Title
-	}
-	return bookID
-}
 
 func (h *Handler) currentReadingSection(ctx context.Context, owner, message, pageError string) (currentReadingSectionView, error) {
 	language, _ := activeStudyLanguageForContext(ctx)

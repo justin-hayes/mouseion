@@ -118,7 +118,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     await expect(page.getByRole('status').first()).toContainText('Journey updated');
     // The pinned Current reading precedes the To Read list.
     expect(await goalHeading.evaluate((node) => node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
-    // Real Tab order in the hero: the title link, Open Book, Boost, then Finish and End.
+    // Real Tab order in the hero: the title link, Open Book, Boost, then Finish.
     // The cover link is aria-hidden and stays out of the tab order.
     const titleLink = page.locator('.current-hero__title a');
     await titleLink.focus();
@@ -129,11 +129,11 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     });
     expect(await focused()).toBe('Der lange Weg nach Hause');
     const order: Array<string | undefined> = [];
-    for (let stop = 0; stop < 4; stop++) {
+    for (let stop = 0; stop < 3; stop++) {
       await page.keyboard.press('Tab');
       order.push(await focused());
     }
-    expect(order).toEqual(['Open Book', 'Boost', 'Mark reading finished', 'End current reading']);
+    expect(order).toEqual(['Open Book', 'Boost', 'Mark reading finished']);
     await expect(page.locator('.current-hero__cover a')).toHaveAttribute('tabindex', '-1');
   });
 
