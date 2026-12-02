@@ -96,42 +96,40 @@ func TestReadNextRoutesAreNotFoundAndRecordNoRole(t *testing.T) {
 	for _, action := range []string{"start", "switch"} {
 		t.Run(action, func(t *testing.T) {
 			response := s.post("/reading/books/" + book.ID + "/" + action)
-			assert.Equal(t, http.StatusNotFound, response.Code)
+			require.Equal(t, http.StatusNotFound, response.Code)
 		})
 	}
-	assert.Equal(t, before, s.current(), "a removed Read next route records no Current reading role")
+	t.Run("records no Current reading role", func(t *testing.T) {
+		require.Equal(t, before, s.current())
+	})
 }
 
-func TestFinishRouteIsNotFoundAndRecordsNothing(t *testing.T) {
+func TestRetiredFinishAndEndRoutesAreNotFoundAndRecordNothing(t *testing.T) {
 	t.Parallel()
-	s := newReadingLifecycleHarness(t)
-	book := s.toReadBook("finish")
-	s.seedRole(book.ID)
-	before := s.current()
+	for _, route := range []string{"finish", "end"} {
+		t.Run(route, func(t *testing.T) {
+			s := newReadingLifecycleHarness(t)
+			book := s.toReadBook(route)
+			s.seedRole(book.ID)
+			before := s.current()
 
-	response := s.post("/reading/finish")
-	assert.Equal(t, http.StatusNotFound, response.Code, "a removed Finish route is an ordinary not-found")
-	assert.Equal(t, before, s.current(), "a removed Finish route records no Current reading role")
-	assert.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a removed Finish route records no completion")
-	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "a removed Finish route keeps the seeded Reading state")
-}
-
-func TestEndRouteIsNotFoundAndRecordsNothing(t *testing.T) {
-	t.Parallel()
-	s := newReadingLifecycleHarness(t)
-	book := s.toReadBook("end")
-	s.seedRole(book.ID)
-	before := s.current()
-
-	response := s.post("/reading/end")
-	assert.Equal(t, http.StatusNotFound, response.Code, "a removed End route is an ordinary not-found")
-	assert.Equal(t, before, s.current(), "a removed End route records no Current reading role")
-	assert.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID), "a removed End route records no completion")
-	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket(), "a removed End route keeps the seeded Reading state")
+			response := s.post("/reading/" + route)
+			t.Run("is an ordinary not-found", func(t *testing.T) {
+				require.Equal(t, http.StatusNotFound, response.Code)
+			})
+			t.Run("records no Current reading role", func(t *testing.T) {
+				require.Equal(t, before, s.current())
+			})
+			t.Run("records no completion", func(t *testing.T) {
+				require.Zero(t, s.count(`SELECT count(*) FROM reading_history WHERE owner_id=$1`, s.owner.ID))
+			})
+			t.Run("keeps the seeded Reading state", func(t *testing.T) {
+				detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, book.ID)
+				require.NoError(t, err)
+				require.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket())
+			})
+		})
+	}
 }
 
 func TestReadingHeroFollowsTheProjection(t *testing.T) {

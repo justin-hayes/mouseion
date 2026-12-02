@@ -162,7 +162,7 @@ func normalizeMyBooksBrowseRequest(query, language, disposition string) (string,
 	switch disposition {
 	case "", string(domain.MyBookBucketToRead):
 	default:
-		return "", "", "", errors.New("persistence: invalid My Books bucket filter")
+		return "", "", "", domain.ErrInvalidBrowseFilter
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	return query, language, disposition, nil
@@ -371,6 +371,14 @@ func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (do
 	return book, err
 }
 
+// GetBookDetailInProjection is GetBookDetail with the owner's reading state
+// already loaded, so a caller that reads many Books of one owner pays for the
+// projection once.
+func (s *PostgresStore) GetBookDetailInProjection(ctx context.Context, owner, id string, projection domain.ReadingProjection) (domain.MyBook, error) {
+	book, _, err := s.bookDetailInProjection(ctx, owner, id, projection)
+	return book, err
+}
+
 // GetBookDetailWithChapter is GetBookDetail with the chapter, or the reason
 // there is none, on the Reading position. Only Book detail and the Current
 // reading read it; Study and the lists never pay for the text queries.
@@ -393,12 +401,27 @@ func (s *PostgresStore) bookDetail(ctx context.Context, owner, id string) (domai
 	if err != nil {
 		return domain.MyBook{}, row, missing(err)
 	}
-	book, err := s.bookDetailFromRow(ctx, owner, row)
+	projection, err := s.ReadingProjection(ctx, owner)
+	if err != nil {
+		return domain.MyBook{}, row, err
+	}
+	book, err := s.bookDetailFromRow(ctx, owner, row, projection)
+	return book, row, err
+}
+
+// bookDetailInProjection is bookDetail with the owner's projection already
+// loaded.
+func (s *PostgresStore) bookDetailInProjection(ctx context.Context, owner, id string, projection domain.ReadingProjection) (domain.MyBook, sqlcgen.GetMyBookDetailRow, error) {
+	row, err := s.queries().GetMyBookDetail(ctx, sqlcgen.GetMyBookDetailParams{Owner: owner, ID: id})
+	if err != nil {
+		return domain.MyBook{}, row, missing(err)
+	}
+	book, err := s.bookDetailFromRow(ctx, owner, row, projection)
 	return book, row, err
 }
 
 // bookDetailFromRow completes the detail read model around the row.
-func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row sqlcgen.GetMyBookDetailRow) (domain.MyBook, error) {
+func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row sqlcgen.GetMyBookDetailRow, projection domain.ReadingProjection) (domain.MyBook, error) {
 	var err error
 	book := myBookFromEvidence(row.MyBooksEvidence, "")
 	attachReadingPosition(&book, row)
@@ -406,10 +429,6 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 		return domain.MyBook{}, err
 	}
 	if err := s.attachAnalysisFailureCode(ctx, owner, &book); err != nil {
-		return domain.MyBook{}, err
-	}
-	projection, err := s.ReadingProjection(ctx, owner)
-	if err != nil {
 		return domain.MyBook{}, err
 	}
 	book.ReadingBucket = readingBucket(projection, book.Book.ID)

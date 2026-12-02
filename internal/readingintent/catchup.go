@@ -13,12 +13,17 @@ import (
 	"github.com/riverqueue/river/rivertype"
 )
 
-// CatchUpStore reads every Book in Reading, across owners, and one Book's
-// detail. The index carries identity only; the catch-up loads the detail to
-// classify the Book's analysis.
+// CatchUpStore reads every Book in Reading, across owners, and one owner's
+// reading state. The index carries identity only; the catch-up loads the
+// detail to classify the Book's analysis.
 type CatchUpStore interface {
 	ListBooksInReading(context.Context) ([]domain.Book, error)
-	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
+	// ReadingProjection loads one owner's reading state once, so the catch-up
+	// does not rebuild it for every Book of the owner.
+	ReadingProjection(context.Context, string) (domain.ReadingProjection, error)
+	// GetBookDetailInProjection is GetBookDetail with the owner's projection
+	// already loaded.
+	GetBookDetailInProjection(context.Context, string, string, domain.ReadingProjection) (domain.MyBook, error)
 }
 
 // CatchUp prepares every Book in Reading whose analysis is not in effect, so a
@@ -46,8 +51,14 @@ func (c *CatchUp) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("reading intent: list Books in Reading: %w", err)
 	}
+	projections := map[string]domain.ReadingProjection{}
 	for _, book := range books {
-		detail, err := c.books.GetBookDetail(ctx, book.OwnerID, book.ID)
+		projection, err := c.readingProjection(ctx, book.OwnerID, projections)
+		if err != nil {
+			logCatchUpFailure(book.OwnerID, book.ID, "load reading state", err)
+			continue
+		}
+		detail, err := c.books.GetBookDetailInProjection(ctx, book.OwnerID, book.ID, projection)
 		if errors.Is(err, domain.ErrNotFound) {
 			// The Book left Reading while the catch-up ran.
 			continue
@@ -69,18 +80,33 @@ func (c *CatchUp) Run(ctx context.Context) error {
 	return nil
 }
 
+// readingProjection returns the owner's reading state from the cache, loading
+// it once for all of the owner's Books.
+func (c *CatchUp) readingProjection(ctx context.Context, owner string, cache map[string]domain.ReadingProjection) (domain.ReadingProjection, error) {
+	if projection, ok := cache[owner]; ok {
+		return projection, nil
+	}
+	projection, err := c.books.ReadingProjection(ctx, owner)
+	if err != nil {
+		return domain.ReadingProjection{}, err
+	}
+	cache[owner] = projection
+	return projection, nil
+}
+
 // CatchUpArgs is the durable switchover job that prepares every Book in
-// Reading without a current analysis. It is enqueued once for the life of the
-// database: its uniqueness covers every River state, so a restart reuses the
-// completed job instead of scanning again.
+// Reading without a current analysis. River uniqueness holds while a job row
+// exists, so a restart reuses it; once River prunes the settled row, a restart
+// inserts a new one, and running again is idempotent: it queues only Books that
+// still lack a current analysis.
 type CatchUpArgs struct{}
 
 // Kind implements river.JobArgs.
 func (CatchUpArgs) Kind() string { return analysis.PreparationCatchUpQueue }
 
-// InsertOpts makes the catch-up a one-time job. Unlike preparation jobs, a
-// completed, discarded or cancelled catch-up still blocks another, because its
-// work is a switchover sweep, not a retry.
+// InsertOpts keeps the catch-up unique while its River row exists. Unlike
+// preparation jobs, a settled catch-up still blocks another until River prunes
+// the row, because its work is a switchover sweep, not a retry.
 func (CatchUpArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		Queue:       analysis.PreparationCatchUpQueue,

@@ -100,6 +100,64 @@ func (q *Queries) ListReadingProjectionCompletions(ctx context.Context, owner st
 	return items, nil
 }
 
+const listReadingProjectionDaySpans = `-- name: ListReadingProjectionDaySpans :many
+SELECT l.book_id::text AS book_id,
+       ((p.started_at AT TIME ZONE $1::text) - make_interval(hours => $2::int))::date AS day,
+       (p.started_at AT TIME ZONE $1::text)::date AS start_date,
+       SUM(p.duration_seconds)::bigint AS seconds,
+       MAX(p.started_at + make_interval(secs => p.duration_seconds))::timestamptz AS latest_end
+  FROM page_visits p
+  JOIN document_links l ON l.owner_id = p.owner_id AND l.document_digest = p.document_digest
+  JOIN book_membership m ON m.owner_id = l.owner_id AND m.book_id = l.book_id AND m.state = 'active'
+ WHERE p.owner_id = $3::uuid
+ GROUP BY l.book_id, day, start_date
+ ORDER BY l.book_id, day, start_date
+`
+
+type ListReadingProjectionDaySpansParams struct {
+	Zone      string
+	StartHour int
+	Owner     string
+}
+
+type ListReadingProjectionDaySpansRow struct {
+	BookID    string
+	Day       pgtype.Date
+	StartDate pgtype.Date
+	Seconds   int64
+	LatestEnd time.Time
+}
+
+// The Reading time of the Books in Reading's linked Document digests, per
+// Reading day and Berlin calendar start date. Splitting each Reading day at the
+// calendar midnight keeps the run-start filter exact: the morning part of a
+// Reading day can fall after the run began while its evening part does not.
+func (q *Queries) ListReadingProjectionDaySpans(ctx context.Context, arg ListReadingProjectionDaySpansParams) ([]ListReadingProjectionDaySpansRow, error) {
+	rows, err := q.db.Query(ctx, listReadingProjectionDaySpans, arg.Zone, arg.StartHour, arg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadingProjectionDaySpansRow{}
+	for rows.Next() {
+		var i ListReadingProjectionDaySpansRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.Day,
+			&i.StartDate,
+			&i.Seconds,
+			&i.LatestEnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReadingProjectionStatusReports = `-- name: ListReadingProjectionStatusReports :many
 SELECT l.book_id::text AS book_id,
        r.document_digest,
@@ -142,45 +200,6 @@ func (q *Queries) ListReadingProjectionStatusReports(ctx context.Context, owner 
 			&i.StatusDate,
 			&i.ObservedAt,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listReadingProjectionVisits = `-- name: ListReadingProjectionVisits :many
-SELECT l.book_id::text AS book_id,
-       p.started_at,
-       p.duration_seconds
-  FROM page_visits p
-  JOIN document_links l ON l.owner_id = p.owner_id AND l.document_digest = p.document_digest
-  JOIN book_membership m ON m.owner_id = l.owner_id AND m.book_id = l.book_id AND m.state = 'active'
- WHERE p.owner_id = $1::uuid
- ORDER BY l.book_id, p.started_at
-`
-
-type ListReadingProjectionVisitsRow struct {
-	BookID          string
-	StartedAt       time.Time
-	DurationSeconds int
-}
-
-// The Page visits of the Books in Reading's linked Document digests, which give
-// each Reading day's Reading time.
-func (q *Queries) ListReadingProjectionVisits(ctx context.Context, owner string) ([]ListReadingProjectionVisitsRow, error) {
-	rows, err := q.db.Query(ctx, listReadingProjectionVisits, owner)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListReadingProjectionVisitsRow{}
-	for rows.Next() {
-		var i ListReadingProjectionVisitsRow
-		if err := rows.Scan(&i.BookID, &i.StartedAt, &i.DurationSeconds); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

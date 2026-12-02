@@ -26,7 +26,7 @@ func TestMyBooksOffersPreviouslyReadOnlyOnToReadBooks(t *testing.T) {
 	currentRefusal := readingTestRequest(t, h, "/library/books/"+current.BookID+"/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	assert.Equal(t, http.StatusSeeOther, currentRefusal.Code)
 	assert.Contains(t, currentRefusal.Header().Get("Location"), "/de/reading?error=")
-	assert.Contains(t, currentRefusal.Header().Get("Location"), url.QueryEscape(catalogueReadCurrentReadingRefusal))
+	assert.Contains(t, currentRefusal.Header().Get("Location"), url.QueryEscape(previouslyReadIneligibleRefusal))
 
 	page := catalogPage(t, h, cookies, "/de/reading")
 	require.Equal(t, http.StatusOK, page.Code)

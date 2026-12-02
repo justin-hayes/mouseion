@@ -76,7 +76,7 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	service := analysis.NewService(pool, client)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, s.owner.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, s.owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, s.owner.ID, handle.ID)
 	require.NoError(t, err)

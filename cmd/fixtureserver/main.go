@@ -46,7 +46,7 @@ func main() {
 		})
 		store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
 			Language: "de", CanonicalLemma: lemma, UPOS: "NOUN",
-			PersonalOccurrences: int64(10 - i), ToReadOccurrences: int64(10 - i),
+			PersonalOccurrences: int64(10 - i), ReadingOccurrences: int64(10 - i),
 		})
 	}
 	seedUnlinkedDocuments(store)
@@ -219,7 +219,7 @@ func seedRunLanguagesIfRequested(store *fixtures.Store) {
 	for i, lemma := range []string{"casa", "cane"} {
 		store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
 			Language: "it", CanonicalLemma: lemma, UPOS: "NOUN",
-			PersonalOccurrences: int64(10 - i), ToReadOccurrences: int64(10 - i),
+			PersonalOccurrences: int64(10 - i), ReadingOccurrences: int64(10 - i),
 		})
 	}
 }

@@ -411,7 +411,7 @@ type fakeAnalysis struct {
 	sourceID string
 }
 
-func (f *fakeAnalysis) SubmitToReadBookAnalysis(_ context.Context, _, _, sourceID string) (analysis.Handle, error) {
+func (f *fakeAnalysis) SubmitReadingBookAnalysis(_ context.Context, _, _, sourceID string) (analysis.Handle, error) {
 	f.calls++
 	f.sourceID = sourceID
 	return f.handle, f.err

@@ -77,7 +77,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	service := analysis.NewService(pool, client)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, s.alice.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, s.alice.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, s.alice.ID, handle.ID)
 	// Stop this Book's client before returning: a client left running would

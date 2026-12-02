@@ -10,21 +10,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeCatchUpStore serves the Book index and one detail per Book. A Book in
-// details is loaded whatever its index entry; a missing detail is not found.
+// fakeCatchUpStore serves the Book index, each owner's reading state, and one
+// detail per Book. A Book in details is loaded whatever its index entry; a
+// missing detail is not found.
 type fakeCatchUpStore struct {
-	books   []domain.Book
-	details map[string]domain.MyBook
-	loadErr error
-	listErr error
-	loaded  []string
+	books     []domain.Book
+	details   map[string]domain.MyBook
+	loadErr   error
+	listErr   error
+	loaded    []string
+	projected []string
 }
 
 func (f *fakeCatchUpStore) ListBooksInReading(context.Context) ([]domain.Book, error) {
 	return f.books, f.listErr
 }
 
-func (f *fakeCatchUpStore) GetBookDetail(_ context.Context, owner, bookID string) (domain.MyBook, error) {
+func (f *fakeCatchUpStore) ReadingProjection(_ context.Context, owner string) (domain.ReadingProjection, error) {
+	f.projected = append(f.projected, owner)
+	return domain.ReadingProjection{}, nil
+}
+
+func (f *fakeCatchUpStore) GetBookDetailInProjection(_ context.Context, owner, bookID string, _ domain.ReadingProjection) (domain.MyBook, error) {
 	f.loaded = append(f.loaded, owner+"/"+bookID)
 	if f.loadErr != nil {
 		return domain.MyBook{}, f.loadErr
@@ -69,6 +76,7 @@ func TestCatchUpPreparesOnlyBooksWithoutCurrentAnalysis(t *testing.T) {
 	require.Len(t, preparation.books, 1, "only the unprepared Book reaches preparation")
 	assert.Equal(t, "prepared", preparation.books[0].Book.ID)
 	assert.Equal(t, []string{"owner/prepared", "owner/analysed", "owner/removed"}, store.loaded, "every indexed Book is loaded, including a removed one")
+	assert.Equal(t, []string{"owner"}, store.projected, "the owner's reading state is loaded once for all their Books")
 }
 
 func TestCatchUpKeepsGoingAfterABookLoadFailure(t *testing.T) {
@@ -98,12 +106,16 @@ func (f *failingDetailStore) ListBooksInReading(ctx context.Context) ([]domain.B
 	return f.store.ListBooksInReading(ctx)
 }
 
-func (f *failingDetailStore) GetBookDetail(ctx context.Context, owner, bookID string) (domain.MyBook, error) {
+func (f *failingDetailStore) ReadingProjection(ctx context.Context, owner string) (domain.ReadingProjection, error) {
+	return f.store.ReadingProjection(ctx, owner)
+}
+
+func (f *failingDetailStore) GetBookDetailInProjection(ctx context.Context, owner, bookID string, projection domain.ReadingProjection) (domain.MyBook, error) {
 	if !f.fail {
 		f.fail = true
 		return domain.MyBook{}, f.err
 	}
-	return f.store.GetBookDetail(ctx, owner, bookID)
+	return f.store.GetBookDetailInProjection(ctx, owner, bookID, projection)
 }
 
 func TestCatchUpReturnsIndexFailure(t *testing.T) {

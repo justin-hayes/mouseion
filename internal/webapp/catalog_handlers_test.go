@@ -455,20 +455,6 @@ func TestCatalogueReadRoutesReportRefusalsOnThePage(t *testing.T) {
 		assert.Contains(t, response.Header().Get("Location"), url.QueryEscape(classical.LegacyRowsReason))
 	})
 
-	t.Run("classical current reading redirects with feedback", func(t *testing.T) {
-		h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
-			catalog, err := fixtures.NewClassicalCatalog()
-			require.NoError(t, err)
-			services.Classical = catalog
-			services.Store.CatalogueRead = failingCatalogueRead{err: domain.ErrBookIsCurrentReading}
-		})
-		response := readingTestRequest(t, h, "/catalogs/classical/units/fixture-iliad/previously-read", url.Values{
-			"csrf_token": {csrf}, "return": {"index"},
-		}, cookies)
-		assert.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Contains(t, response.Header().Get("Location"), "error=")
-	})
-
 	t.Run("classical unknown unit is not found", func(t *testing.T) {
 		h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
 			catalog, err := fixtures.NewClassicalCatalog()

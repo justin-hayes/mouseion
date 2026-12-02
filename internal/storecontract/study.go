@@ -654,7 +654,7 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	type counts struct{ personal, toRead int64 }
 	got := map[string]counts{}
 	for _, candidate := range candidates {
-		got[candidate.CanonicalLemma] = counts{candidate.PersonalOccurrences, candidate.ToReadOccurrences}
+		got[candidate.CanonicalLemma] = counts{candidate.PersonalOccurrences, candidate.ReadingOccurrences}
 	}
 	assert.Equal(t, map[string]counts{
 		"haus":  {personal: 7, toRead: 7},
@@ -666,7 +666,7 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	require.Len(t, among, 2)
 	for _, candidate := range among {
-		assert.Equal(t, counts{candidate.PersonalOccurrences, candidate.ToReadOccurrences}, got[candidate.CanonicalLemma], candidate.CanonicalLemma)
+		assert.Equal(t, counts{candidate.PersonalOccurrences, candidate.ReadingOccurrences}, got[candidate.CanonicalLemma], candidate.CanonicalLemma)
 	}
 
 	ordered := domain.OrderStudyStream(candidates, nil)

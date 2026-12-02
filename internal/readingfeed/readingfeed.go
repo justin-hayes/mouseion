@@ -132,8 +132,7 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 	if hasNext {
 		feed.Links = append(feed.Links, link{Rel: "next", Href: pageHref(rootPath, page+1), Type: acquisitionType})
 	}
-	for _, b := range books {
-		b.Status = labels[b.ID]
+	for _, b := range labelledFeedBooks(books, labels) {
 		feed.Entries = append(feed.Entries, bookEntry(b))
 	}
 	writeFeed(w, acquisitionType, feed)
@@ -145,21 +144,28 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 func readingFeedLabels(projection domain.ReadingProjection) map[string]string {
 	labels := make(map[string]string, len(projection.Books))
 	for _, book := range projection.Books {
-		switch book.Bucket {
-		case domain.ReadingBucketStarted:
-			labels[book.BookID] = "Started"
-		case domain.ReadingBucketOnHold:
-			labels[book.BookID] = "On hold"
-		case domain.ReadingBucketToRead:
-			labels[book.BookID] = "To Read"
-		case domain.ReadingBucketRead:
-			labels[book.BookID] = "Read"
-		}
+		labels[book.BookID] = book.Bucket.Label()
 	}
 	for _, current := range projection.Current {
 		labels[current.BookID] = "Currently reading"
 	}
 	return labels
+}
+
+// labelledFeedBooks keeps the Books the projection knows and labels each with
+// its bucket. A Book removed between the feed read and the projection read is
+// absent from the projection, so it adds no unlabelled entry.
+func labelledFeedBooks(books []domain.ReadingFeedBook, labels map[string]string) []domain.ReadingFeedBook {
+	labelled := make([]domain.ReadingFeedBook, 0, len(books))
+	for _, b := range books {
+		label, ok := labels[b.ID]
+		if !ok {
+			continue
+		}
+		b.Status = label
+		labelled = append(labelled, b)
+	}
+	return labelled
 }
 
 // pageNumber reads ?page=, which defaults to 1; anything else that is not a

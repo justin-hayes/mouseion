@@ -91,7 +91,7 @@ func publishCurrentAnalysis(t *testing.T, ctx context.Context, store *persistenc
 	require.NoError(t, err)
 }
 
-func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
+func TestSubmitReadingBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
@@ -111,7 +111,7 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	service := NewService(store.Pool(), client)
 	accepted, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err, "the Current reading may refresh its analysis")
 	assert.Equal(t, accepted, handle, "the refresh reuses the already accepted queued job")
 
@@ -139,7 +139,7 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	racedSubmission := make(chan Handle, 1)
 	racedErr := make(chan error, 1)
 	go func() {
-		racedHandle, submitErr := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+		racedHandle, submitErr := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 		racedSubmission <- racedHandle
 		racedErr <- submitErr
 	}()
@@ -160,7 +160,7 @@ func TestSubmitToReadBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, accepted.RunID).Scan(&acceptedState))
 	assert.Equal(t, "queued", acceptedState, "the accepted job remains queued after the race")
 
-	handle, err = service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	handle, err = service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err, "recovery remains permitted")
 	assert.Equal(t, accepted, handle, "recovery reuses the already accepted queued job")
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM analysis_jobs WHERE owner_id=$1`, owner.ID).Scan(&jobCount))
@@ -574,7 +574,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `DROP TRIGGER reject_analysis_publication ON book_current_analyses; DROP FUNCTION reject_analysis_publication()`)
 	require.NoError(t, err)
-	retry, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	retry, err := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, handle.RunID, retry.RunID, "publication retry reuses the completed run")
 	status, err := service.Wait(ctx, owner.ID, retry.ID)
@@ -847,7 +847,7 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 	_, err = pool.Exec(ctx, `CREATE FUNCTION reject_selection_candidates() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'candidates are no longer written'; END $$;
 		CREATE TRIGGER reject_selection_candidates BEFORE INSERT ON selection_candidates FOR EACH ROW EXECUTE FUNCTION reject_selection_candidates()`)
 	require.NoError(t, err)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
@@ -903,7 +903,7 @@ func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *tes
 	require.NoError(t, pool.QueryRow(ctx, `SELECT status FROM corpora WHERE owner_id=$1 AND id=$2`, owner.ID, corpus.ID).Scan(&corpusStatus))
 	assert.Equal(t, "complete", corpusStatus, "cancelling finalization retains the immutable corpus")
 
-	retry, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	retry, err := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, handle.RunID, retry.RunID)
 	assert.NotEqual(t, handle.JobID, retry.JobID, "retry uses a fresh River attempt")
@@ -1505,19 +1505,19 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 	}{
 		{name: "missing owner", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, " ", linkedSource.ID) }, wantText: "analysis owner and source are required"},
 		{name: "missing source identifier", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, " ") }, wantText: "analysis owner and source are required"},
-		{name: "missing book identifier", submit: func() (Handle, error) { return service.SubmitToReadBookAnalysis(ctx, owner.ID, "  ", linkedSource.ID) }, wantText: "analysis Book is required"},
+		{name: "missing book identifier", submit: func() (Handle, error) { return service.SubmitReadingBookAnalysis(ctx, owner.ID, "  ", linkedSource.ID) }, wantText: "analysis Book is required"},
 		{name: "malformed book identifier", submit: func() (Handle, error) {
-			return service.SubmitToReadBookAnalysis(ctx, owner.ID, "not-a-uuid", linkedSource.ID)
+			return service.SubmitReadingBookAnalysis(ctx, owner.ID, "not-a-uuid", linkedSource.ID)
 		}, wantText: "lock Book in Reading for analysis"},
 		{name: "missing book", submit: func() (Handle, error) {
-			return service.SubmitToReadBookAnalysis(ctx, owner.ID, absentUUID, linkedSource.ID)
+			return service.SubmitReadingBookAnalysis(ctx, owner.ID, absentUUID, linkedSource.ID)
 		}, wantErr: ErrNotFound},
 		{name: "book outside reading", submit: func() (Handle, error) {
-			return service.SubmitToReadBookAnalysis(ctx, owner.ID, removedBook.ID, removedSource.ID)
+			return service.SubmitReadingBookAnalysis(ctx, owner.ID, removedBook.ID, removedSource.ID)
 		}, wantErr: ErrNotFound},
 		{name: "unknown source", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, absentUUID) }, wantErr: ErrNotFound},
 		{name: "source belongs to another book", submit: func() (Handle, error) {
-			return service.SubmitToReadBookAnalysis(ctx, owner.ID, otherBook.ID, linkedSource.ID)
+			return service.SubmitReadingBookAnalysis(ctx, owner.ID, otherBook.ID, linkedSource.ID)
 		}, wantErr: ErrNotFound},
 		{name: "non-EPUB source", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, nonEPUB.ID) }, wantErr: ErrEPUBRequired},
 		{name: "EPUB without current revision", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, legacyEPUB.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable},
@@ -1545,10 +1545,10 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 	}
 }
 
-// TestSubmitToReadBookAnalysisPreparesAReadBookInReading pins preparation
+// TestSubmitReadingBookAnalysisPreparesAReadBookInReading pins preparation
 // following membership rather than the To Read disposition (ADR 0153): a Book
 // restored as Read still gets its analysis.
-func TestSubmitToReadBookAnalysisPreparesAReadBookInReading(t *testing.T) {
+func TestSubmitReadingBookAnalysisPreparesAReadBookInReading(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
@@ -1574,7 +1574,7 @@ func TestSubmitToReadBookAnalysisPreparesAReadBookInReading(t *testing.T) {
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 	require.Positive(t, detail.CompletionCount)
 
-	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 
 	require.NoError(t, err, "preparation follows Reading membership")
 	assert.Positive(t, handle.JobID)
@@ -1630,7 +1630,7 @@ func TestAnalysisSubmissionSurfacesOperationalFailures(t *testing.T) {
 		require.NoError(t, execErr)
 		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, "failure-membership", "Membership", "Guten Tag.", "sha256:failure-membership")
 		require.NoError(t, sourceErr)
-		_, submitErr := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+		_, submitErr := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 		require.ErrorIs(t, submitErr, ErrNotFound)
 	})
 

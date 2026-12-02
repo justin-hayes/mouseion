@@ -68,7 +68,7 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
 	service := NewService(store.Pool(), client)
-	handle, err := service.SubmitToReadBookAnalysis(ctx, owner.ID, book.ID, source.ID)
+	handle, err := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)

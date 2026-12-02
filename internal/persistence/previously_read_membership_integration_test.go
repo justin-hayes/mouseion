@@ -14,9 +14,9 @@ import (
 )
 
 // TestRestoreReadBookMembership proves the shared restore step the Classical
-// Previously read assertion uses: it refuses an unknown Book and the Current
-// reading, reports a change when membership was missing, and reports none once
-// the Book is already active.
+// Previously read assertion uses: it refuses an unknown Book, reports a change
+// when membership was missing, and reports none once the Book is already
+// active.
 func TestRestoreReadBookMembership(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -41,13 +41,6 @@ func TestRestoreReadBookMembership(t *testing.T) {
 	t.Run("an unknown Book is not found", func(t *testing.T) {
 		_, err := restore("00000000-0000-0000-0000-000000000000")
 		require.ErrorIs(t, err, ErrNotFound)
-	})
-	t.Run("the Current reading is refused", func(t *testing.T) {
-		book, source := createReadingFixture(t, ctx, store, owner.ID, "restore-current")
-		makeAnalyzedToReadBook(t, ctx, store, book, source)
-		seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
-		_, err = restore(book.ID)
-		require.ErrorIs(t, err, domain.ErrBookIsCurrentReading)
 	})
 	t.Run("a Book without membership changes", func(t *testing.T) {
 		bookID := newBook("No membership")
