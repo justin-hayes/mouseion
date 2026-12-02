@@ -92,6 +92,9 @@ type Store struct {
 	// encounters are the Encounters the Books' reading gives, keyed by Book
 	// and effective vocabulary identity.
 	encounters []fixtureEncounter
+	// readingShares are what each Book's reading covered, seeded per Book
+	// because the fixture store has no analysed text to measure.
+	readingShares []fixtureReadingShare
 	// bookStatusReports are the Book status reports in order of arrival.
 	bookStatusReports []fixtureBookStatusReport
 	// appliedBookStatusReports are the reports the server applied to a linked

@@ -175,6 +175,9 @@ type StoreDependencies struct {
 	// ReadSpans reads the Book's Read spans that could not be placed in its
 	// current analysis, by reason, on Book detail.
 	ReadSpans BookReadSpansStore
+	// ReadingShare reads what the learner read of the Book's selected units, on
+	// Book detail.
+	ReadingShare BookReadingShareStore
 	// Encounters reads how many times the learner met each word while reading
 	// the Book, from its linked Read spans.
 	Encounters BookEncountersStore

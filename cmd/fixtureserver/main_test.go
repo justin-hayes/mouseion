@@ -97,6 +97,23 @@ func TestSeedBookReadSpans(t *testing.T) {
 	}, spans.Unplaced, "the pending span is not counted")
 }
 
+func TestSeedBookReadingShare(t *testing.T) {
+	store := fixtures.NewStore()
+
+	seedBookReadingShare(store)
+
+	share, err := store.BookReadingShare(context.Background(), fixtures.OwnerID, fixtures.LemmaFlagBookID)
+	require.NoError(t, err)
+	assert.Equal(t, 58, share.Total)
+	require.Len(t, share.Units, 3)
+	assert.Equal(t, []string{"Kapitel Eins", "Kapitel Zwei", "Kapitel Drei"}, []string{
+		share.Units[0].Title, share.Units[1].Title, share.Units[2].Title,
+	})
+	assert.Equal(t, []int{100, 75, 0}, []int{share.Units[0].Share, share.Units[1].Share, share.Units[2].Share})
+	assert.False(t, share.Units[0].LastRead.IsZero(), "a read unit has a last read time")
+	assert.True(t, share.Units[2].LastRead.IsZero(), "a skipped unit has none")
+}
+
 func TestSeedBookEncounters(t *testing.T) {
 	store := fixtures.NewStore()
 

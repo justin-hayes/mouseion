@@ -520,6 +520,16 @@ answer is shown, a word card says "Met N× in your reading · last <age>" for th
 word's identity across all Books; the line is absent before the answer, on an
 Idiom's card and for a word met 0 times, and changes nothing in Study.
 
+Book detail's **What you've read** section uses the same placed pieces to show
+which units of the Book's main text the learner covered: each selected unit in
+reading order with its title, the share of its text covered by the union of the
+counting spans' pieces as a whole percentage rounded down, and when it was last
+read, plus the Book total over the selected units. A skipped unit shows 0%, and
+rereading never pushes a share above 100%. The section is absent when no counting
+span is placed in the Book's current analysis. It is signal only, as the
+Encounters are, and it follows the Document link and the analysis run like them.
+See [`reading-workflow.md`](reading-workflow.md#what-youve-read).
+
 ## Book status
 
 `POST /koreader/v1/book-statuses` takes the Device credential and the JSON body
