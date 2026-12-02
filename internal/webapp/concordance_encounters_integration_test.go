@@ -174,17 +174,39 @@ func TestConcordanceShowsTheLearnersEncountersAndLookups(t *testing.T) {
 		assert.Zero(t, lastMetMarks(body))
 	})
 
+	t.Run("a Lemma correction moves an Encounter and an exclusion removes one", func(t *testing.T) {
+		_, err := s.store.Pool().Exec(ctx, `
+INSERT INTO occurrence_lemma_corrections(owner_id, book_id, corpus_id, analysis_run_id, source_document_id, start_offset, end_offset, canonical_lemma, normalization_profile, normalization_version, excluded)
+VALUES ($1, $2, $3, $4, $5, 4, 8, 'see', 'german', '1', false)`,
+			s.alice.ID, a.book.ID, a.corpusID, a.runID, a.unitID)
+		require.NoError(t, err)
+		_, err = s.store.Pool().Exec(ctx, `
+INSERT INTO occurrence_lemma_corrections(owner_id, book_id, corpus_id, analysis_run_id, source_document_id, start_offset, end_offset, excluded)
+VALUES ($1, $2, $3, $4, $5, 4, 8, true)`,
+			s.alice.ID, b.book.ID, b.corpusID, b.runID, b.unitID)
+		require.NoError(t, err)
+
+		haus := get(url.Values{"term": {"Haus"}})
+		assert.Empty(t, encounterLines(haus), "no Haus occurrence is met any more")
+		assert.Zero(t, lastMetMarks(haus))
+
+		see := get(url.Values{"term": {"See"}})
+		lines := encounterLines(see)
+		require.Len(t, lines, 1)
+		assert.Contains(t, lines[0], "See · noun · Met 2× in 2 Books")
+		assert.Positive(t, lastMetMarks(see), "the corrected occurrence keeps its last meeting")
+	})
+
 	t.Run("markers follow the occurrence across pages", func(t *testing.T) {
 		var base [][]lookupToken
 		for range 26 {
 			base = append(base, []lookupToken{{"Wir", "wir", "PRON"}, {"gehen", "gehen", "VERB"}})
 		}
-		end := unitEnd(t, s.store, s.alice.ID, a)
-		// The appended sentences start after Book A's seeded four (77), so the
+		// The appended sentences start after Book A's seeded four, so the
 		// never-met Brücke stays outside both Read spans.
-		appendLookupSentences(t, ctx, s.store, a.book, "de", 4, 77, base)
-		seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, a, 77, unitEnd(t, s.store, s.alice.ID, a), last)
-		_ = end
+		start := unitEnd(t, s.store, s.alice.ID, a)
+		appendLookupSentences(t, ctx, s.store, a.book, "de", 4, int(start), base)
+		seedReadSpan(t, s.store, s.alice.ID, s.aliceDevice, a, start, unitEnd(t, s.store, s.alice.ID, a), last)
 
 		pageOne := get(url.Values{"term": {"gehen"}})
 		require.Equal(t, 25, lookupRowCount(pageOne))

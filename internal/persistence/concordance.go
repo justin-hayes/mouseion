@@ -146,11 +146,17 @@ func loadConcordanceEncounters(ctx context.Context, db sqlcgen.DBTX, owner, lang
 	if err != nil {
 		return err
 	}
+	page.encounters = encounters
+	// A Lookup total is only shown beside an identity the learner met, so a page
+	// that met nothing never reads the Lookups.
+	if len(encounters) == 0 {
+		return nil
+	}
 	lookups, err := identityLookupCounts(ctx, db, owner, language, identities)
 	if err != nil {
 		return err
 	}
-	page.encounters, page.lookups = encounters, lookups
+	page.lookups = lookups
 	return nil
 }
 
