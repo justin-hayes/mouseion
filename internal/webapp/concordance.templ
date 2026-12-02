@@ -30,9 +30,10 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 					<div class="concordance-query-term">
 						<label for="concordance-term">Lemma or word form</label>
 						<div class="concordance-query-term-controls"><input class="input" id="concordance-term" type="search" name="term" value={ concordanceTermValue(lookup) } autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="concordance-term-help"/><button class="button" type="submit">Find</button></div>
+						<label class="concordance-query-filter" for="concordance-read-by-you"><input id="concordance-read-by-you" type="checkbox" name="read" value={ concordanceReadFilterValue } checked?={ lookup.ReadByYou }/>Read by you</label>
 					</div>
 				</form>
-				<p id="concordance-term-help" class="concordance-term-help">Searches every analyzed Book in this study language. An evidenced lemma finds its observed forms; any other word matches only that form.</p>
+				<p id="concordance-term-help" class="concordance-term-help">Searches every analyzed Book in this study language. An evidenced lemma finds its observed forms; any other word matches only that form. Read by you keeps only sentences you've read.</p>
 				if message != "" {
 					<div id="concordance-recovery" aria-live="polite">
 						<p role="alert">{ message }</p>
@@ -73,6 +74,8 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 						if len(result.Occurrences) == 0 && lookup.Page == 1 {
 							if concordanceConstruction(lookup) {
 								<p>{ concordanceNoParallelsText(lookup, language) }</p>
+							} else if lookup.ReadByYou {
+								<p>No sentences you've read match this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
 							} else {
 								<p>No analyzed occurrences of this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
 							}
@@ -945,6 +948,9 @@ templ VocabularyConcordanceErrorRecovery(lookup domain.ConcordanceLookup, timeou
 			}
 			if lookup.Priority != "" {
 				<input type="hidden" name="priority" value={ lookup.Priority }/>
+			}
+			if lookup.ReadByYou {
+				<input type="hidden" name="read" value={ concordanceReadFilterValue }/>
 			}
 			if lookup.Revision != "" {
 				<input type="hidden" name="rev" value={ lookup.Revision }/>

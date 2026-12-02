@@ -402,6 +402,10 @@ type ConcordanceLookup struct {
 	// OriginLemma is the origin anchor's effective lemma, carried so the page can
 	// offer the filter. It never affects which rows match.
 	OriginLemma string
+	// ReadByYou keeps only the occurrences a counting Read span showed, so the
+	// page lists the sentences the learner has read. It narrows the matched set
+	// before paging and is carried by every page and restart link.
+	ReadByYou bool
 }
 
 // ConcordancePriorityNone captures that no Book was being read when the
