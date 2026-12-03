@@ -360,6 +360,33 @@ func (s *PostgresStore) StudyOccurrenceLocator(ctx context.Context, owner string
 	return ref, nil
 }
 
+// StudyOccurrenceSentence returns the same token in the Book's current analysis
+// with the sentence holding it, found by ref's locator: the unit and source span
+// an Analysis update carries decisions across runs by (ADR 0126). A token the
+// current analysis does not hold is ErrNotFound.
+func (s *PostgresStore) StudyOccurrenceSentence(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	if !validUUID(ref.BookID) || ref.UnitID == "" {
+		return domain.StudySentence{}, ErrNotFound
+	}
+	row, err := sqlcgen.New(s.pool).GetStudyOccurrenceSentence(ctx, sqlcgen.GetStudyOccurrenceSentenceParams{
+		Owner: owner, Book: ref.BookID, UnitID: ref.UnitID, StartOffset: ref.StartOffset, EndOffset: ref.EndOffset,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudySentence{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudySentence{}, fmt.Errorf("get study occurrence sentence: %w", err)
+	}
+	return domain.StudySentence{
+		Occurrence: domain.StudyOccurrenceRef{
+			BookID: ref.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
+			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
+			UnitID: row.UnitID, StartOffset: row.StartOffset, EndOffset: row.EndOffset,
+		},
+		Text: row.SentenceText,
+	}, nil
+}
+
 // RelocateStudyMaterial names the occurrence a word's ready, current material
 // now comes from, after an Analysis update re-published it in a new run. The
 // sentence, Gloss and translation are kept.

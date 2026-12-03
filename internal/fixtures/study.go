@@ -6,6 +6,7 @@ package fixtures
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -347,6 +348,10 @@ func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language stri
 	if err != nil {
 		return err
 	}
+	material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material)
+	if err != nil {
+		return err
+	}
 	states := make(map[domain.StudyItem]domain.StudyMaterialState, len(material))
 	for _, item := range material {
 		states[item.StudyItem] = item.State
@@ -372,6 +377,64 @@ func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language stri
 		}
 	}
 	return s.prepareReintroductions(ctx, owner, progress)
+}
+
+// refreshNotIntroducedMaterial supersedes the current material of a word not
+// yet in study whose sentence an Analysis update changed, so it is prepared
+// again like a new word. A word in study keeps its material here (ADR 0154 §3).
+func (s Study) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
+	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
+	for _, item := range progress {
+		inStudy[item.StudyItem] = struct{}{}
+	}
+	kept := make([]domain.StudyMaterial, 0, len(material))
+	for _, item := range material {
+		if _, studied := inStudy[item.StudyItem]; studied || item.IsIdiom() {
+			kept = append(kept, item)
+			continue
+		}
+		replaced, err := s.refreshMaterialIfSentenceChanged(ctx, owner, item)
+		if err != nil {
+			return nil, err
+		}
+		if !replaced {
+			kept = append(kept, item)
+		}
+	}
+	return kept, nil
+}
+
+// refreshMaterialIfSentenceChanged supersedes one word's material when the
+// sentence holding its token changed, reporting whether it did.
+func (s Study) refreshMaterialIfSentenceChanged(ctx context.Context, owner string, item domain.StudyMaterial) (bool, error) {
+	if item.State != domain.StudyMaterialReady || item.BookID == "" {
+		return false, nil
+	}
+	located, err := s.Store.StudyOccurrenceLocator(ctx, owner, item.Source())
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	current, err := s.Store.StudyOccurrenceSentence(ctx, owner, located)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
+		Source: located, Current: current.Occurrence,
+		Sentence: item.Sentence, CurrentSentence: current.Text,
+	})
+	if action != domain.StudyRefreshRefresh {
+		return false, nil
+	}
+	if err := s.Store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return false, err
+	}
+	return true, nil
 }
 
 // EnqueueFluencyPreparation prepares nothing: the fixture server seeds a mature

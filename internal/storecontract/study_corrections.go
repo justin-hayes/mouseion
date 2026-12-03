@@ -15,7 +15,7 @@ import (
 // evidence. SupersedeStudyMaterial replaces a word's current material, and
 // CompleteStudyReintroductions moves a word onto its ready replacement. A word
 // is withdrawn and returned with SetStudyWordWithdrawn.
-type StudyCorrectionsStore interface {
+type StudyCorrectionsStore interface { //nolint:interfacebloat // one seam over the Study correction and Analysis-update reads and writes
 	ListStudyOccurrences(owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	// FindStudyOccurrences returns what the correction check decides from
 	// without listing every occurrence: the given source when it still resolves
@@ -31,6 +31,11 @@ type StudyCorrectionsStore interface {
 	// SetStudyMaterialEvidence records what a preparation attempt saw on a
 	// pending record.
 	StudyOccurrenceLocator(owner string, ref domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error)
+	// StudyOccurrenceSentence returns the sentence that holds the occurrence's
+	// token in the Book's current analysis, found by its locator. A token the
+	// current analysis does not hold is domain.ErrNotFound. It is what decides a
+	// Study material refresh after an Analysis update (ADR 0154).
+	StudyOccurrenceSentence(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error)
 	RelocateStudyMaterial(owner, materialID string, ref domain.StudyOccurrenceRef) error
 	SetStudyMaterialEvidence(owner, materialID, evidence string) error
 	// RecordStudyMaterialNoDictionaryEntry settles a pending record as
@@ -306,6 +311,39 @@ func studyCorrectionsScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, "fingerprint-1", skipped.EvidenceFingerprint)
 			require.ErrorIs(t, corrections.SetStudyMaterialEvidence(owner, pending, "fingerprint-2"), domain.ErrNotFound, "a settled record is not rewritten")
+		}},
+		{Name: "an occurrence's sentence is found by its locator after an Analysis update changes it", Run: func(t *testing.T, h Harness) {
+			owner, corrections := h.Seeds().Owner(), h.StudyCorrections()
+			bookID := seedReviewBook(t, h)
+			occurrences, err := corrections.ListStudyOccurrences(owner, studyNoun("weg"))
+			require.NoError(t, err)
+			require.Len(t, occurrences, 2)
+			source := occurrences[0]
+			require.NotEmpty(t, source.UnitID, "an occurrence carries the locator an Analysis update carries decisions by")
+
+			held, err := corrections.StudyOccurrenceSentence(owner, source)
+			require.NoError(t, err)
+			assert.Equal(t, source, held.Occurrence, "the token is in its own run")
+			assert.Equal(t, "Weg", held.Text)
+
+			// An Analysis update keeps the token's locator and makes its
+			// sentence whole.
+			const whole = "Die Zeitgenossen des Wegs sind heute da."
+			h.Seeds().SeedStudySentenceChange(t, owner, bookID, source.SentenceOrdinal, whole)
+			moved, err := corrections.StudyOccurrenceSentence(owner, source)
+			require.NoError(t, err)
+			assert.Equal(t, whole, moved.Text)
+			assert.NotEqual(t, source.AnalysisRunID, moved.Occurrence.AnalysisRunID, "the sentence is the one in the new run")
+			assert.Equal(t, source.UnitID, moved.Occurrence.UnitID, "the locator still names the same token")
+			assert.Equal(t, source.StartOffset, moved.Occurrence.StartOffset)
+			assert.Equal(t, source.EndOffset, moved.Occurrence.EndOffset)
+
+			missing := source
+			missing.StartOffset, missing.EndOffset = 999, 1000
+			_, err = corrections.StudyOccurrenceSentence(owner, missing)
+			require.ErrorIs(t, err, domain.ErrNotFound, "a token the current analysis does not hold is not found")
+			_, err = corrections.StudyOccurrenceSentence(h.Seeds().OtherOwner(), source)
+			require.ErrorIs(t, err, domain.ErrNotFound, "occurrences belong to their learner")
 		}},
 		{Name: "a no-dictionary-entry omission records its pin and is reopened only by a different pin", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

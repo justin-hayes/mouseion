@@ -230,7 +230,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	if err != nil {
 		return err
 	}
-	material, err := s.store.ListCurrentStudyMaterial(ctx, owner, language)
+	material, err := s.currentStudyMaterial(ctx, owner, language, progress)
 	if err != nil {
 		return err
 	}
@@ -281,6 +281,80 @@ func (s *Service) unofferedIdentities(ctx context.Context, owner, language strin
 		return nil, err
 	}
 	return domain.StudyUnofferedIdentities(reports, discards), nil
+}
+
+// currentStudyMaterial reads the learner's current material and replaces that of
+// a word not yet introduced whose sentence an Analysis update changed, so it is
+// prepared again from current evidence (ADR 0154).
+func (s *Service) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, error) {
+	material, err := s.store.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return s.refreshNotIntroducedMaterial(ctx, owner, progress, material)
+}
+
+// refreshNotIntroducedMaterial supersedes the current material of a word not
+// yet in study whose sentence an Analysis update changed, so it is prepared
+// again like a new word. A word in study keeps its material here: its refresh
+// is a later ticket (ADR 0154 §3). An occurrence the stored material cannot
+// locate, or one the current analysis no longer holds, is left to the
+// correction check. It returns the material that is still current. Its two
+// reads per ready material are bounded by the preparation window.
+func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
+	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
+	for _, item := range progress {
+		inStudy[item.StudyItem] = struct{}{}
+	}
+	kept := make([]domain.StudyMaterial, 0, len(material))
+	for _, item := range material {
+		if _, studied := inStudy[item.StudyItem]; studied || item.IsIdiom() {
+			kept = append(kept, item)
+			continue
+		}
+		changed, err := s.sentenceChanged(ctx, owner, item)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			kept = append(kept, item)
+			continue
+		}
+		if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				continue // another request replaced it meanwhile
+			}
+			return nil, err
+		}
+	}
+	return kept, nil
+}
+
+// sentenceChanged reports whether the material's sentence differs from the
+// sentence holding the same token in the Book's current analysis.
+func (s *Service) sentenceChanged(ctx context.Context, owner string, material domain.StudyMaterial) (bool, error) {
+	if material.State != domain.StudyMaterialReady || material.BookID == "" {
+		return false, nil
+	}
+	located, err := s.store.StudyOccurrenceLocator(ctx, owner, material.Source())
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	current, err := s.store.StudyOccurrenceSentence(ctx, owner, located)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
+		Source: located, Current: current.Occurrence,
+		Sentence: material.Sentence, CurrentSentence: current.Text,
+	})
+	return action == domain.StudyRefreshRefresh, nil
 }
 
 // prepareTargets enqueues each target whose material is not ready. A word

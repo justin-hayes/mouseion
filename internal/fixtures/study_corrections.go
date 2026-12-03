@@ -149,6 +149,33 @@ func (s *Store) studyLocatorLocked(owner string, ref domain.StudyOccurrenceRef) 
 	return domain.StudyOccurrenceRef{}, errNotFound
 }
 
+// StudyOccurrenceSentence returns the token at an occurrence's locator with the
+// sentence holding it. A token no seeded analysis holds is domain.ErrNotFound.
+func (s *Store) StudyOccurrenceSentence(_ context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, occurrences := range s.lemmaOccurrences {
+		if !strings.HasPrefix(key, owner+"\x00") {
+			continue
+		}
+		for _, occurrence := range occurrences {
+			if occurrence.BookID != ref.BookID || occurrence.SourceDocumentID != ref.UnitID ||
+				occurrence.StartOffset != ref.StartOffset || occurrence.EndOffset != ref.EndOffset {
+				continue
+			}
+			return domain.StudySentence{
+				Occurrence: domain.StudyOccurrenceRef{
+					BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
+					SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
+					UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
+				},
+				Text: occurrence.SentenceText,
+			}, nil
+		}
+	}
+	return domain.StudySentence{}, errNotFound
+}
+
 // RelocateStudyMaterial names the occurrence a word's ready, current material
 // now comes from. The sentence, Gloss and translation are kept.
 func (s *Store) RelocateStudyMaterial(_ context.Context, owner, materialID string, ref domain.StudyOccurrenceRef) error {

@@ -543,6 +543,24 @@ func (h *postgresHarness) SeedBookAnalysis(t *testing.T, owner, bookID string) {
 	}
 }
 
+// SeedStudySentenceChange publishes another analysis of the Book that keeps
+// every token's locator and gives the sentence at sentenceOrdinal new text, as
+// an Analysis update that changed the sentence boundaries does.
+func (h *postgresHarness) SeedStudySentenceChange(t *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string) {
+	t.Helper()
+	h.books++
+	var sourceID, language, current string
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT s.id::text, s.language FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2`, owner, bookID).Scan(&sourceID, &language))
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `SELECT id::text FROM analysis_runs WHERE owner_id = $1 AND id = (SELECT analysis_run_id FROM book_current_analyses WHERE owner_id = $1 AND book_id = $2)`, owner, bookID).Scan(&current))
+	identifier := fmt.Sprintf("contract-sentence-change-%d", h.books)
+	runID, newCorpus := h.reanalyse(t, owner, bookID, sourceID, current, identifier, language)
+	h.exec(t, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
+SELECT owner_id,$3,$4,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset FROM corpus_sentences WHERE owner_id = $1 AND analysis_run_id = $2`, owner, current, runID, newCorpus)
+	h.exec(t, `UPDATE corpus_sentences SET sentence_text = $4 WHERE owner_id = $1 AND analysis_run_id = $2 AND sentence_ordinal = $3`, owner, runID, sentenceOrdinal, sentence)
+	h.exec(t, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
+SELECT owner_id,language,$3,$4,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword FROM corpus_tokens WHERE owner_id = $1 AND analysis_run_id = $2`, owner, current, runID, newCorpus)
+}
+
 // reanalyse completes another run over the current run's content and snapshot
 // and publishes it in place of the current analysis.
 func (h *postgresHarness) reanalyse(t *testing.T, owner, bookID, sourceID, current, identifier, language string) (string, string) {

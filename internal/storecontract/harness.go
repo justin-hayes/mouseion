@@ -390,6 +390,11 @@ type Seeder interface {
 	// one would: it becomes the Book's current analysis, replacing the one a Book
 	// that was already analysed had.
 	SeedBookAnalysis(t *testing.T, owner, bookID string)
+	// SeedStudySentenceChange publishes another analysis of the Book that keeps
+	// every token's locator (its unit and source span) and gives the sentence at
+	// sentenceOrdinal new text, as an Analysis update that changed the sentence
+	// boundaries does.
+	SeedStudySentenceChange(t *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string)
 	// SeedDismissedDocument marks the owner's already pushed Document digest
 	// dismissed, as dismissing an Unlinked document will.
 	SeedDismissedDocument(t *testing.T, owner, digest string)

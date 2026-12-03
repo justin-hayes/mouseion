@@ -175,6 +175,80 @@ func (q *Queries) GetStudyOccurrenceLocator(ctx context.Context, arg GetStudyOcc
 	return i, err
 }
 
+const getStudyOccurrenceSentence = `-- name: GetStudyOccurrenceSentence :one
+WITH current_run AS MATERIALIZED (
+  SELECT ca.owner_id, ca.analysis_run_id, ca.corpus_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = $4::uuid AND ca.book_id = $5::uuid
+)
+SELECT cr.analysis_run_id::text AS analysis_run_id,
+       cr.corpus_id::text AS corpus_id,
+       t.sentence_ordinal,
+       t.token_ordinal,
+       s.unit_id::text AS unit_id,
+       t.start_offset::bigint AS start_offset,
+       t.end_offset::bigint AS end_offset,
+       s.sentence_text AS sentence_text
+  FROM current_run cr
+  JOIN corpus_sentences s ON s.owner_id = cr.owner_id AND s.analysis_run_id = cr.analysis_run_id
+   AND s.corpus_id = cr.corpus_id
+  JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+   AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+ WHERE $1::text <> ''
+   AND s.unit_id = $1::text
+   AND t.start_offset = $2::bigint
+   AND t.end_offset = $3::bigint
+ ORDER BY t.sentence_ordinal, t.token_ordinal
+ LIMIT 1
+`
+
+type GetStudyOccurrenceSentenceParams struct {
+	UnitID      string
+	StartOffset int64
+	EndOffset   int64
+	Owner       string
+	Book        string
+}
+
+type GetStudyOccurrenceSentenceRow struct {
+	AnalysisRunID   string
+	CorpusID        string
+	SentenceOrdinal int64
+	TokenOrdinal    int64
+	UnitID          string
+	StartOffset     int64
+	EndOffset       int64
+	SentenceText    string
+}
+
+// The sentence that holds a stored occurrence's token in the Book's current
+// analysis, found by the locator an Analysis update carries decisions across
+// runs by: the same unit and source span (ADR 0126). A token the current
+// analysis does not hold returns no row. The sentence decides whether Study
+// material needs a refresh (ADR 0154), so the current run and sentence text
+// come back with the occurrence.
+func (q *Queries) GetStudyOccurrenceSentence(ctx context.Context, arg GetStudyOccurrenceSentenceParams) (GetStudyOccurrenceSentenceRow, error) {
+	row := q.db.QueryRow(ctx, getStudyOccurrenceSentence,
+		arg.UnitID,
+		arg.StartOffset,
+		arg.EndOffset,
+		arg.Owner,
+		arg.Book,
+	)
+	var i GetStudyOccurrenceSentenceRow
+	err := row.Scan(
+		&i.AnalysisRunID,
+		&i.CorpusID,
+		&i.SentenceOrdinal,
+		&i.TokenOrdinal,
+		&i.UnitID,
+		&i.StartOffset,
+		&i.EndOffset,
+		&i.SentenceText,
+	)
+	return i, err
+}
+
 const listCurrentStudyMaterial = `-- name: ListCurrentStudyMaterial :many
 SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason,
        COALESCE(book_id::text, '')::text AS book_id,

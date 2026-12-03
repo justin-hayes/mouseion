@@ -140,6 +140,38 @@ SELECT s.unit_id::text AS unit_id, t.start_offset::bigint AS start_offset, t.end
  WHERE t.owner_id = sqlc.arg('owner') AND t.analysis_run_id = sqlc.arg('analysis_run') AND t.corpus_id = sqlc.arg('corpus')
    AND t.sentence_ordinal = sqlc.arg('sentence_ordinal') AND t.token_ordinal = sqlc.arg('token_ordinal');
 
+-- name: GetStudyOccurrenceSentence :one
+-- The sentence that holds a stored occurrence's token in the Book's current
+-- analysis, found by the locator an Analysis update carries decisions across
+-- runs by: the same unit and source span (ADR 0126). A token the current
+-- analysis does not hold returns no row. The sentence decides whether Study
+-- material needs a refresh (ADR 0154), so the current run and sentence text
+-- come back with the occurrence.
+WITH current_run AS MATERIALIZED (
+  SELECT ca.owner_id, ca.analysis_run_id, ca.corpus_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+)
+SELECT cr.analysis_run_id::text AS analysis_run_id,
+       cr.corpus_id::text AS corpus_id,
+       t.sentence_ordinal,
+       t.token_ordinal,
+       s.unit_id::text AS unit_id,
+       t.start_offset::bigint AS start_offset,
+       t.end_offset::bigint AS end_offset,
+       s.sentence_text AS sentence_text
+  FROM current_run cr
+  JOIN corpus_sentences s ON s.owner_id = cr.owner_id AND s.analysis_run_id = cr.analysis_run_id
+   AND s.corpus_id = cr.corpus_id
+  JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+   AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+ WHERE sqlc.arg('unit_id')::text <> ''
+   AND s.unit_id = sqlc.arg('unit_id')::text
+   AND t.start_offset = sqlc.arg('start_offset')::bigint
+   AND t.end_offset = sqlc.arg('end_offset')::bigint
+ ORDER BY t.sentence_ordinal, t.token_ordinal
+ LIMIT 1;
+
 -- name: ListStudySourceTokens :many
 -- The tokens of one Book's current analysis that a Study word's introducing
 -- occurrence can be found as: the token itself when its run is still current,
