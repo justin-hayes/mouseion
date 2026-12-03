@@ -64,6 +64,15 @@ func (b activityBook) Language() string {
 	return strings.TrimSpace(b.Book.Book.LanguageTag)
 }
 
+// OriginalTitle is a Classical Book's title in its own language, empty for
+// other Books and for a Book no longer in Reading.
+func (b activityBook) OriginalTitle() string {
+	if b.Book == nil || b.Book.ReadingUnit == nil {
+		return ""
+	}
+	return strings.TrimSpace(b.Book.ReadingUnit.OriginalTitle)
+}
+
 // latestActivity is when the Book's newest job last changed: its finish, else
 // its creation. A Book with no jobs has none.
 func (b activityBook) latestActivity() time.Time {

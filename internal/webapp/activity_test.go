@@ -439,6 +439,17 @@ func TestActivityCoverGeneratesACoverForABookWithoutAnImage(t *testing.T) {
 	assert.NotContains(t, html, "<img")
 	assert.NotContains(t, html, "activity-card__cover-blank")
 
+	classicalWork := activityBook{
+		Key:   "book-iliad",
+		Title: "Iliad",
+		Book: &domain.MyBook{
+			Book:        domain.Book{ID: "book-iliad", Title: "Iliad", Author: "Homer", LanguageTag: "grc"},
+			ReadingUnit: &domain.BookReadingUnit{WorkTitle: "Iliad", OriginalTitle: "Ἰλιάς"},
+		},
+	}
+	html = renderPattern(t, activityCover(classicalWork), "")
+	assert.Contains(t, html, `class="generated-cover__title" lang="grc">Ἰλιάς</span>`)
+
 	left := activityBook{Key: "Ausgelesener Roman", Title: "Ausgelesener Roman"}
 	html = renderPattern(t, activityCover(left), "")
 	assert.Contains(t, html, `class="generated-cover__title" lang="en">Ausgelesener Roman</span>`)

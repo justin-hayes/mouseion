@@ -80,7 +80,7 @@ templ activityCover(entry activityBook) {
 		if entry.Book != nil && entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
 			@CoverImage(bookCoverURL(entry.Book.Book.ID), entry.Book.Cover.Width, entry.Book.Cover.Height)
 		} else {
-			@GeneratedCover(newGeneratedCover(entry.Language(), entry.Title, "", entry.Author()))
+			@GeneratedCover(newGeneratedCover(entry.Language(), entry.Title, entry.OriginalTitle(), entry.Author()))
 		}
 	</div>
 }

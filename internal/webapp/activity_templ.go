@@ -264,7 +264,7 @@ func activityCover(entry activityBook) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = GeneratedCover(newGeneratedCover(entry.Language(), entry.Title, "", entry.Author())).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = GeneratedCover(newGeneratedCover(entry.Language(), entry.Title, entry.OriginalTitle(), entry.Author())).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
