@@ -5,6 +5,7 @@ package webapp
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) {
+func TestACopiedCoverIsServedAndAPushReplacesOrKeepsIt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -26,7 +27,25 @@ func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) 
 	testutil.Cleanup(t, "store", store.Close)
 	alice := createAccount(t, ctx, store, "pushed-cover-alice", "alice-password")
 	bob := createAccount(t, ctx, store, "pushed-cover-bob", "bob-password")
-	book := seedWebappSelectedCover(t, ctx, store, alice.ID, "Both", "entry-v1", []byte("entry cover"))
+	book := seedWebappCover(t, ctx, store, alice.ID, "Copied", "copied-v1", []byte("copied cover"))
+	library, err := store.CreateCalibreLibrary(ctx, alice.ID, "Shelf", "pushed-cover-shelf", "key-hash")
+	require.NoError(t, err)
+	const calibreUUID = "11111111-2222-3333-4444-555555555555"
+	_, err = store.Pool().Exec(ctx, `
+		INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
+		VALUES($1, $2, 'calibre_book', 'calibre_uuid', $3)`, alice.ID, book.ID, calibreUUID)
+	require.NoError(t, err)
+	push := func(cover *domain.PushedCover) {
+		t.Helper()
+		result, err := store.PushCalibreBook(ctx, domain.CalibrePushBook{
+			OwnerID: alice.ID, CalibreLibraryID: library.ID, CalibreUUID: calibreUUID,
+			Title: "Copied", Author: "Author", Language: "de",
+			File:  domain.LibraryFile{SHA256: strings.Repeat("ab", 32), DocumentDigest: strings.Repeat("d", 32), Size: 10},
+			Cover: cover,
+		})
+		require.NoError(t, err)
+		require.Equal(t, book.ID, result.BookID)
+	}
 
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
@@ -36,20 +55,30 @@ func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) 
 	aliceCookies, _ := loginCookies(t, h, alice.Username, "alice-password")
 	bobCookies, _ := loginCookies(t, h, bob.Username, "bob-password")
 
-	before := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
-	require.Equal(t, http.StatusOK, before.Code)
-	require.Equal(t, []byte("entry cover"), before.Body.Bytes())
-
-	require.NoError(t, savePushedCover(ctx, store, alice.ID, book.ID, domain.PushedCover{MediaType: "image/jpeg", ContentHash: "pushed-v1", Bytes: []byte("pushed cover"), Width: 40, Height: 60}))
-
-	t.Run("the endpoint serves the pushed cover", func(t *testing.T) {
+	t.Run("a never-pushed Book serves its copied cover", func(t *testing.T) {
+		served := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
+		require.Equal(t, http.StatusOK, served.Code)
+		assert.Equal(t, []byte("copied cover"), served.Body.Bytes())
+		assert.Equal(t, "image/png", served.Header().Get("Content-Type"))
+		assert.Equal(t, `"copied-v1"`, served.Header().Get("ETag"))
+		detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
+		require.NoError(t, err)
+		assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 2, Height: 3}, detail.Cover)
+	})
+	t.Run("a push without a cover keeps it", func(t *testing.T) {
+		push(nil)
+		served := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
+		require.Equal(t, http.StatusOK, served.Code)
+		assert.Equal(t, []byte("copied cover"), served.Body.Bytes())
+		assert.Equal(t, `"copied-v1"`, served.Header().Get("ETag"))
+	})
+	t.Run("a push with a cover replaces it", func(t *testing.T) {
+		push(&domain.PushedCover{MediaType: "image/jpeg", ContentHash: "pushed-v1", Bytes: []byte("pushed cover"), Width: 40, Height: 60})
 		served := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
 		require.Equal(t, http.StatusOK, served.Code)
 		assert.Equal(t, []byte("pushed cover"), served.Body.Bytes())
 		assert.Equal(t, "image/jpeg", served.Header().Get("Content-Type"))
 		assert.Equal(t, `"pushed-v1"`, served.Header().Get("ETag"))
-	})
-	t.Run("Reading and Book detail present the pushed cover's dimensions", func(t *testing.T) {
 		detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
 		require.NoError(t, err)
 		assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 40, Height: 60}, detail.Cover)
@@ -61,25 +90,8 @@ func TestAPushedCoverIsServedAheadOfACatalogEntryCoverAndReplaced(t *testing.T) 
 	t.Run("another learner cannot read it", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, bobCookies).Code)
 	})
-	t.Run("a later cover replaces it", func(t *testing.T) {
-		require.NoError(t, savePushedCover(ctx, store, alice.ID, book.ID, domain.PushedCover{MediaType: "image/png", ContentHash: "pushed-v2", Bytes: []byte("newer cover"), Width: 10, Height: 20}))
-		served := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
-		assert.Equal(t, []byte("newer cover"), served.Body.Bytes())
-		detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
-		require.NoError(t, err)
-		assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 10, Height: 20}, detail.Cover)
-	})
-	t.Run("a removed Book's pushed cover is not served", func(t *testing.T) {
+	t.Run("a removed Book's cover is not served", func(t *testing.T) {
 		require.NoError(t, store.RemoveBookFromMyBooks(ctx, alice.ID, book.ID))
 		assert.Equal(t, http.StatusNotFound, perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies).Code)
 	})
-}
-
-// savePushedCover stores a Book's pushed cover as a push would.
-func savePushedCover(ctx context.Context, store *persistence.PostgresStore, owner, bookID string, cover domain.PushedCover) error {
-	_, err := store.Pool().Exec(ctx, `INSERT INTO book_pushed_covers (owner_id, book_id, media_type, width, height, content_hash, bytes)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (owner_id, book_id) DO UPDATE SET media_type = EXCLUDED.media_type, width = EXCLUDED.width, height = EXCLUDED.height, content_hash = EXCLUDED.content_hash, bytes = EXCLUDED.bytes`,
-		owner, bookID, cover.MediaType, cover.Width, cover.Height, cover.ContentHash, cover.Bytes)
-	return err
 }

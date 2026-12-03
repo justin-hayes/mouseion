@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// coverStoreFixture is one owner with a store and helpers that seed the cover a
-// Book selected from a Catalog entry before OPDS catalog connections were
-// retired (ADR 0147). Nothing writes such a selection any more, so the rows are
+// coverStoreFixture is one owner with a store and helpers that seed a Book's
+// own cover row, the shape migration 124 copies a selected Catalog-entry image
+// into (ADR 0147). Nothing else writes it in these tests, so the row is
 // inserted directly.
 type coverStoreFixture struct {
 	t     *testing.T
@@ -33,9 +33,25 @@ func newCoverStoreFixture(t *testing.T, ownerName string) *coverStoreFixture {
 	return &coverStoreFixture{t: t, ctx: ctx, store: store, owner: owner.ID}
 }
 
-// bookWithSelectedCover seeds a To Read Book that selected the available cover
-// of one Catalog entry.
-func (f *coverStoreFixture) bookWithSelectedCover(name, body string) string {
+// bookWithCover seeds a To Read Book with the Book's own cover row: the image
+// migration 124 copied from its selected Catalog entry, or one a push wrote.
+func (f *coverStoreFixture) bookWithCover(name, body string) string {
+	f.t.Helper()
+	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Title " + name, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	require.NoError(f.t, err)
+	if body == "" {
+		return book.ID
+	}
+	_, err = f.store.Pool().Exec(f.ctx, `
+		INSERT INTO book_pushed_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+		VALUES($1, $2, 'image/png', 4, 6, $3, $4)`, f.owner, book.ID, "hash-"+body, []byte(body))
+	require.NoError(f.t, err)
+	return book.ID
+}
+
+// bookWithSelectedCatalogCover seeds a To Read Book that selected an available
+// Catalog-entry image before the copy migration. A pushed Book never reads it.
+func (f *coverStoreFixture) bookWithSelectedCatalogCover(name, body string) string {
 	f.t.Helper()
 	connection := insertTestConnection(f.t, f.ctx, f.store.Pool(), f.owner, name)
 	book, err := seedAliasedBook(f.t, f.ctx, f.store, f.owner, "entry", "Title "+name, "", "de")
@@ -76,7 +92,7 @@ func (f *coverStoreFixture) bytes(bookID string) string {
 func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
 	t.Parallel()
 	f := newCoverStoreFixture(t, "membership-owner")
-	bookID := f.bookWithSelectedCover("Catalog", "image")
+	bookID := f.bookWithCover("Cover", "image")
 
 	resource, err := f.store.GetActiveBookCoverResource(f.ctx, f.owner, bookID)
 	require.NoError(t, err)
@@ -97,7 +113,7 @@ func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
 func TestAPushedBookShowsNoCatalogCoverItSelectedBeforeThePush(t *testing.T) {
 	t.Parallel()
 	f := newCoverStoreFixture(t, "pushed-after-cover-owner")
-	book := f.bookWithSelectedCover("Catalog first", "catalog-image")
+	book := f.bookWithSelectedCatalogCover("Catalog first", "catalog-image")
 	require.Equal(t, "available", f.state(book))
 	f.pushed(book)
 

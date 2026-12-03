@@ -69,8 +69,14 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 	assert.Equal(t, availableRows, availableAgain)
 
 	moveApplicationMigrationsTo(t, databaseURL, bookCoversContractMigration)
-	// The store's cover queries also read the pushed-cover table (000093).
+	// The store's cover queries also read the pushed-cover table (000093). This
+	// test stops before migration 124, so it seeds the row that migration copies
+	// the selected entry image into; the resource query never reads the
+	// Catalog-entry selection.
 	moveApplicationMigrationsTo(t, databaseURL, bookPushedCoversMigration)
+	_, err = pool.Exec(ctx, `INSERT INTO book_pushed_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+		VALUES ($1, $2, 'image/png', 4, 6, 'hash-available', $3)`, owner.ID, available, []byte("image"))
+	require.NoError(t, err)
 	cover, err := store.GetBookCover(ctx, owner.ID, available)
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookCoverAvailable, cover.State)
