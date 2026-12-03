@@ -9,10 +9,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// A Book's cover lives on the Book in book_pushed_covers (ADR 0144): the image
-// a push gave it, or the image migration 124 copied from the Catalog entry it
-// selected before OPDS catalog connections were retired (ADR 0130, ADR 0147).
-// A push without a cover leaves the row in place.
+// A Book's cover lives on the Book in book_covers (ADR 0144): the image a push
+// gave it, or the image migration 124 copied from the Catalog entry it selected
+// before OPDS catalog connections were retired (ADR 0130, ADR 0147). A push
+// without a cover leaves the row in place.
 
 // GetBookCover returns only byte-free metadata for a collection projection.
 func (s *PostgresStore) GetBookCover(ctx context.Context, owner, bookID string) (domain.BookCover, error) {
