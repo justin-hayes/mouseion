@@ -3244,6 +3244,201 @@
       padding-inline: var(--space-4);
     }
   }
+  .onboarding {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding-block: var(--space-8) var(--space-10);
+  }
+  .onboarding__intro {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 45rem;
+  }
+  .onboarding__intro p, .onboarding__intro h1 {
+    margin: 0;
+  }
+  .onboarding__eyebrow {
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .onboarding__intro h1 {
+    font-family: var(--font-serif);
+    font-size: clamp(1.875rem, 4.5vw, 2.75rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.08;
+  }
+  .onboarding__lead {
+    color: var(--text-2);
+    font-size: 1.0625rem;
+  }
+  .onboarding__body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-6);
+  }
+  .onboarding__steps {
+    display: flex;
+    flex: 999 1 37.5rem;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .onboarding-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: var(--space-6) 28px;
+    background: var(--surface);
+  }
+  .onboarding-step--current {
+    border-color: var(--blue-soft);
+  }
+  .onboarding-step--locked {
+    background: var(--subtle);
+  }
+  .onboarding-step__badge {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1.5px solid var(--field-line);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+  .onboarding-step--current .onboarding-step__badge {
+    border-color: var(--ink-blue);
+    background: var(--ink-blue);
+    color: var(--ground);
+  }
+  .onboarding-step--done .onboarding-step__badge {
+    border-color: var(--mature);
+    background: var(--mature);
+    color: var(--ground);
+  }
+  .onboarding-step--locked .onboarding-step__badge {
+    border-color: var(--line);
+    background: var(--subtle);
+  }
+  .onboarding-step__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .onboarding-step__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .onboarding-step__head h2, .onboarding-step__content p {
+    margin: 0;
+  }
+  .onboarding-step__head h2 {
+    font-family: var(--font-serif);
+    font-size: 1.3125rem;
+    font-weight: 600;
+  }
+  .onboarding-step__content p {
+    color: var(--text-2);
+  }
+  .onboarding-step__tag {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .onboarding-step--done .onboarding-step__tag {
+    color: var(--mature);
+  }
+  .onboarding-step__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .onboarding-step__actions .button {
+    min-height: 46px;
+  }
+  .onboarding__how {
+    display: flex;
+    flex: 1 1 20rem;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    border-radius: var(--radius-lg);
+    padding: var(--space-8) 28px;
+    --on-focus: #F5F6F3;
+    --on-focus-accent: #9FB3D6;
+    background: var(--focus);
+    color: var(--on-focus);
+  }
+  .onboarding__how h2 {
+    margin: 0;
+    color: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .onboarding__how ol {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .onboarding__how li {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: var(--space-3);
+  }
+  .onboarding__how-number {
+    color: var(--on-focus-accent);
+    font-family: var(--font-serif);
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+  .onboarding__how-note {
+    margin: 0;
+    border-top: 1px solid var(--on-focus-accent);
+    padding-top: 18px;
+    font-size: 0.8125rem;
+  }
+  @media (max-width: 40rem) {
+    .onboarding {
+      gap: var(--space-6);
+      padding-block: var(--space-4) var(--space-6);
+    }
+    .onboarding-step {
+      gap: var(--space-3);
+      padding: var(--space-4);
+    }
+    .onboarding-step__actions .button {
+      flex: 1 1 100%;
+    }
+    .onboarding__how {
+      padding: var(--space-6) var(--space-4);
+    }
+  }
 }
 @layer components {
   .catalog-sources {

@@ -261,3 +261,29 @@ func TestSeedSeenDevices(t *testing.T) {
 		require.Empty(t, list)
 	})
 }
+
+func TestRemoveAllBooksIfRequested(t *testing.T) {
+	listed := func(store *fixtures.Store) int {
+		books, err := store.ListMyBooksWithEvidence(context.Background(), fixtures.OwnerID)
+		require.NoError(t, err)
+		return len(books)
+	}
+	t.Run("leaves the learner with no Book when the browser spec asks", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_EMPTY_LEARNER", "1")
+		store := fixtures.NewStore()
+		require.NotZero(t, listed(store))
+
+		removeAllBooksIfRequested(store)
+
+		assert.Zero(t, listed(store))
+	})
+	t.Run("keeps the Books otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_EMPTY_LEARNER", "")
+		store := fixtures.NewStore()
+		before := listed(store)
+
+		removeAllBooksIfRequested(store)
+
+		assert.Equal(t, before, listed(store))
+	})
+}

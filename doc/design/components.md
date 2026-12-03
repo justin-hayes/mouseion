@@ -51,6 +51,7 @@ markup.
 | `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows and the Book page title (the Reading status) |
 | `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Jobs, Vocabulary         |
 | `EmptyState`      | Explain why a collection is empty and the next useful action (Lesepult: dashed outline, line icon, one sentence, one action) | With or without a title or an action              | Reading, Study, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list |
+| `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state (Lesepult) | Step to do, done, locked; the step to take next is marked | Reading while there is no Book |
 | `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | My Books' current Book (page markup using the `resource-card` class) |
 | `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
 | `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Classical catalog, Vocabulary, and Jobs (the Book page's word table follows the same rules in its own markup) |
@@ -1034,6 +1035,37 @@ Activity (nothing running), Devices & sync (nothing connected, and each empty
 documents tab), Catalog (a search with no match, and the Calibre pointer) and
 the Book word list (no eligible word, a state or prefix that matches none).
 Corpus keeps its own states until its Lesepult pass.
+
+### `OnboardingChecklist`
+
+The new-user page of Reading (`Onboarding.dc.html`): a welcome line with the
+learner's username, "Let's set up your reading desk", three numbered steps and
+the dark "How Mouseion works" note (the illustration bar of the artboard is not
+drawn: its 38 % and 20 % would be invented figures).
+
+- **Add your first book** is done when the learner has a Book in Reading in any
+  language. Actions: Browse the Catalog (`/catalogs`), Connect Calibre
+  (`/devices#connect-calibre`).
+- **Connect your e-reader** (Optional) is done when the learner has a Device or
+  a Calibre library. Action: Connect e-reader (`/devices#connect-ereader`).
+- **Learn your first words** is done when the learner has Study progress in any
+  language. It is locked ("After step 1", no action) until there is a Book, and
+  then links to Study.
+
+A done step shows a check and loses its action; the first step still to do is
+marked `aria-current="step"` and has the primary button; a locked step is dimmed.
+Every fact comes from stores the page already has (My Books, Devices, Calibre
+libraries, Study progress languages); nothing is stored. A failed read of one of
+them is logged and leaves that step undone.
+
+**Visibility rule.** The checklist shows while the learner has no Book in
+Reading in any language, in place of the page's masthead and empty state, on
+`/{language}/reading` and on the language-less `/reading`. It goes away with the
+first Book, because a Book on the page carries its own progress and the hero,
+attention block and list take over. The artboard's Preparing and Ready variants,
+which keep the checklist beside a Book, are not built; "Skip for now" is not
+built either, as skipping would need stored state. Because the e-reader step is
+optional, a learner who never connects one is not nagged once they have a Book.
 
 ### `ResourceCard`
 

@@ -1,0 +1,65 @@
+package webapp
+
+import "strconv"
+
+// OnboardingChecklist is the new-user page of Reading: three steps, each
+// derived from real state, beside a short note on how Mouseion works.
+templ OnboardingChecklist(view onboardingView) {
+	<section class="onboarding" aria-labelledby="onboarding-title">
+		<header class="onboarding__intro">
+			<p class="onboarding__eyebrow">Welcome, { view.Username }</p>
+			<h1 id="onboarding-title">Let's set up your reading desk</h1>
+			<p class="onboarding__lead">Three steps, a few minutes. You can skip the e-reader and do it later.</p>
+		</header>
+		<div class="onboarding__body">
+			<ol class="onboarding__steps" aria-label="Setup steps">
+				for _, step := range view.steps() {
+					@onboardingStep(step, step.Number == view.current())
+				}
+			</ol>
+			<aside class="onboarding__how" aria-labelledby="onboarding-how-heading">
+				<h2 id="onboarding-how-heading">How Mouseion works</h2>
+				<ol>
+					<li><span class="onboarding__how-number" aria-hidden="true">1</span><span><strong>Read</strong> a real book on your e-reader or anywhere you like.</span></li>
+					<li><span class="onboarding__how-number" aria-hidden="true">2</span><span><strong>See</strong> how much of it you already understand, word by word.</span></li>
+					<li><span class="onboarding__how-number" aria-hidden="true">3</span><span><strong>Study</strong> the words the book uses most, in its own sentences.</span></li>
+				</ol>
+				<p class="onboarding__how-note">The bar under every book fills up: green is what you know, amber what you're learning.</p>
+			</aside>
+		</div>
+	</section>
+}
+
+templ onboardingStep(step onboardingStepView, current bool) {
+	<li id={ step.ID } class={ onboardingStepClass(step, current) } data-step-state={ onboardingStepState(step) } { onboardingStepAttributes(current)... }>
+		<span class="onboarding-step__badge" aria-hidden="true">
+			if step.Done {
+				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+			} else {
+				{ strconv.Itoa(step.Number) }
+			}
+		</span>
+		<div class="onboarding-step__content">
+			<div class="onboarding-step__head">
+				<h2>{ step.Title }</h2>
+				if step.Tag != "" {
+					<span class="onboarding-step__tag">{ step.Tag }</span>
+				}
+				if step.Done {
+					<span class="sr-only">Done</span>
+				}
+			</div>
+			<p>{ step.Body }</p>
+			if step.Primary.present() || step.Secondary.present() {
+				<div class="onboarding-step__actions">
+					if step.Primary.present() {
+						<a class={ onboardingActionClass(current) } href={ templ.SafeURL(step.Primary.URL) }>{ step.Primary.Label }</a>
+					}
+					if step.Secondary.present() {
+						<a class="button button--outline" href={ templ.SafeURL(step.Secondary.URL) }>{ step.Secondary.Label }</a>
+					}
+				</div>
+			}
+		</div>
+	</li>
+}
