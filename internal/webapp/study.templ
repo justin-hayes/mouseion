@@ -3,11 +3,23 @@ package webapp
 import (
 	"cmp"
 	"fmt"
-	"strings"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"strings"
 )
 
 templ StudyPage(user domain.User, csrf string, view studyPageView) {
+	if studyFocused(view) {
+		@ShellLayout("Study", &user, csrf, NavigationStudy, shellStyleFocus) {
+			@StudySession(csrf, view)
+		}
+	} else {
+		@studyTodayPage(user, csrf, view)
+	}
+}
+
+// studyTodayPage is Today with no card to answer: the waiting, offer, Fluency
+// and preparation states in the ordinary page with the main navigation.
+templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", studyPageDescription(view), nil)
 		if !view.Available {
@@ -40,11 +52,7 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 			if view.Discarded != nil {
 				@StudyDiscardedOffer(csrf, view)
 			}
-			if view.Reported != nil {
-				@StudyReportedCard(csrf, view)
-			} else if view.Card != nil {
-				@StudyCard(csrf, view)
-			} else if !view.Finished {
+			if !view.Finished {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-waiting">The next review comes back in a few minutes.</p>
@@ -79,101 +87,145 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 					</section>
 				}
 			}
-			<section class="study-preparation" aria-labelledby="study-preparation-heading">
-				<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
-				<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>
-				if view.Counts.Preparing > 0 {
-					<p id="study-preparing">{ studyPreparingText(view.Counts.Preparing-view.IdiomCounts.Preparing, view.IdiomCounts.Preparing) }</p>
-				}
-				if view.Counts.Unpreparable > 0 {
-					<p id="study-skipped">{ studySkippedText(view.Counts.Unpreparable-view.IdiomCounts.Unpreparable, view.IdiomCounts.Unpreparable) }</p>
-				}
-				if view.Counts.Ready == 0 && view.Counts.Preparing == 0 && view.Counts.Unpreparable == 0 {
-					<p id="study-empty">Nothing new is queued yet. New words and idioms come from the Books you have analysed.</p>
-				}
-			</section>
-			@StudyBoosts(csrf, view)
-			<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
-			if len(view.WaitingForSentence) > 0 {
-				<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
-					<h2 id="study-waiting-sentence-heading">Waiting for a usable sentence</h2>
-					<p>These words have no usable sentence yet after a correction. Your progress is kept, and they return when new evidence gives them one.</p>
-					<ul id="study-waiting-sentence" lang={ view.Language }>
-						for _, word := range view.WaitingForSentence {
-							<li>{ word }</li>
-						}
-					</ul>
-				</section>
-			}
-			if len(view.NoSuitableContext) > 0 {
-				<section class="study-no-suitable-context" aria-labelledby="study-no-suitable-context-heading">
-					<h2 id="study-no-suitable-context-heading">No suitable context left</h2>
-					<p>Every sentence for these words was reported as unsuitable or is not good enough to study. Your progress is kept, and they return when a new Book provides a context.</p>
-					<ul id="study-no-suitable-context" lang={ view.Language }>
-						for _, word := range view.NoSuitableContext {
-							<li>{ word }</li>
-						}
-					</ul>
-				</section>
-			}
-			if len(view.Withdrawn) > 0 {
-				<section class="study-withdrawn" aria-labelledby="study-withdrawn-heading">
-					<h2 id="study-withdrawn-heading">Withdrawn by a correction</h2>
-					<p>These words have no usable sentence left in your library. Your progress is kept, and they return if one reappears.</p>
-					<ul id="study-withdrawn" lang={ view.Language }>
-						for _, word := range view.Withdrawn {
-							<li>{ word }</li>
-						}
-					</ul>
-				</section>
-			}
-			if len(view.SourceNotices) > 0 {
-				<section class="study-source-notices" aria-labelledby="study-source-notices-heading">
-					<h2 id="study-source-notices-heading">Sources</h2>
-					for _, notice := range view.SourceNotices {
-						<p class="study-source-notice">{ notice }</p>
-					}
-				</section>
+			@studyTodayDetails(csrf, view)
+			if view.Fluency != nil {
+				@studyShortcutsScript()
 			}
 		}
 	}
 }
 
-templ StudyCard(csrf string, view studyPageView) {
-	<section class="study-card" aria-labelledby="study-card-heading">
-		<h2 id="study-card-heading">
-			if view.Card.Introduction {
-				New word
-			} else {
-				Review
-			}
-		</h2>
-		if view.Card.Corrected {
-			<p id="study-corrected" class="study-status">Corrected: a new sentence for a word already in study.</p>
+// studyTodayDetails are the rest of Today below its card or offer: what is
+// being prepared, the Boosts, Reported words, the words a correction or report
+// took out of Today, and the source notices. The Study session keeps them at
+// its foot, under the card.
+templ studyTodayDetails(csrf string, view studyPageView) {
+	<section class="study-preparation" aria-labelledby="study-preparation-heading">
+		<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
+		<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>
+		if view.Counts.Preparing > 0 {
+			<p id="study-preparing">{ studyPreparingText(view.Counts.Preparing-view.IdiomCounts.Preparing, view.IdiomCounts.Preparing) }</p>
 		}
-		@cardFaceView(view.Language, "study", view.Card.cardFace)
-		if view.Card.ShowAnswer {
-			<div class="study-card__grades">
-				@studyGradeForm(csrf, view, "again", "Again", "button button--outline")
-				@studyGradeForm(csrf, view, "got-it", "Got it", "button")
-			</div>
-			if view.Card.AlreadyKnown {
-				@studyAlreadyKnownForm(csrf, view)
-			}
-			if view.Card.DiscardLabel != "" {
-				@studyDiscardForm(csrf, view)
-			}
-			if !view.Card.NoReport {
-				@studyReportForm(csrf, view)
-			}
-		} else {
-			<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
-				<input type="hidden" name="answer" value="1"/>
-				@studyRunFields(view)
-				<button class="button study-card__show" type="submit">Show answer</button>
-			</form>
+		if view.Counts.Unpreparable > 0 {
+			<p id="study-skipped">{ studySkippedText(view.Counts.Unpreparable-view.IdiomCounts.Unpreparable, view.IdiomCounts.Unpreparable) }</p>
+		}
+		if view.Counts.Ready == 0 && view.Counts.Preparing == 0 && view.Counts.Unpreparable == 0 {
+			<p id="study-empty">Nothing new is queued yet. New words and idioms come from the Books you have analysed.</p>
 		}
 	</section>
+	@StudyBoosts(csrf, view)
+	<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
+	if len(view.WaitingForSentence) > 0 {
+		<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
+			<h2 id="study-waiting-sentence-heading">Waiting for a usable sentence</h2>
+			<p>These words have no usable sentence yet after a correction. Your progress is kept, and they return when new evidence gives them one.</p>
+			<ul id="study-waiting-sentence" lang={ view.Language }>
+				for _, word := range view.WaitingForSentence {
+					<li>{ word }</li>
+				}
+			</ul>
+		</section>
+	}
+	if len(view.NoSuitableContext) > 0 {
+		<section class="study-no-suitable-context" aria-labelledby="study-no-suitable-context-heading">
+			<h2 id="study-no-suitable-context-heading">No suitable context left</h2>
+			<p>Every sentence for these words was reported as unsuitable or is not good enough to study. Your progress is kept, and they return when a new Book provides a context.</p>
+			<ul id="study-no-suitable-context" lang={ view.Language }>
+				for _, word := range view.NoSuitableContext {
+					<li>{ word }</li>
+				}
+			</ul>
+		</section>
+	}
+	if len(view.Withdrawn) > 0 {
+		<section class="study-withdrawn" aria-labelledby="study-withdrawn-heading">
+			<h2 id="study-withdrawn-heading">Withdrawn by a correction</h2>
+			<p>These words have no usable sentence left in your library. Your progress is kept, and they return if one reappears.</p>
+			<ul id="study-withdrawn" lang={ view.Language }>
+				for _, word := range view.Withdrawn {
+					<li>{ word }</li>
+				}
+			</ul>
+		</section>
+	}
+	@studySourceNotices(view.SourceNotices)
+}
+
+// studySourceNotices are the imported-source notices at the foot of Today,
+// each with its pin and licence (ADR 0138 §3), with or without a card.
+templ studySourceNotices(notices []string) {
+	if len(notices) > 0 {
+		<section class="study-source-notices" aria-labelledby="study-source-notices-heading">
+			<h2 id="study-source-notices-heading">Sources</h2>
+			for _, notice := range notices {
+				<p class="study-source-notice">{ notice }</p>
+			}
+		</section>
+	}
+}
+
+templ StudyCard(csrf string, view studyPageView) {
+	<section class="study-card" aria-labelledby="study-card-heading">
+		@cardFaceView(view.Language, "study", view.Card.cardFace) {
+			<h2 id="study-card-heading" class={ studyCardKindClass(view.Card.Introduction) }>
+				if view.Card.Introduction {
+					New word
+				} else {
+					Review
+				}
+			</h2>
+			if view.Card.Corrected {
+				<p id="study-corrected" class="study-status study-card__note">Corrected: a new sentence for a word already in study.</p>
+			}
+		}
+		if view.Card.ShowAnswer {
+			<div class="study-session__actions">
+				<div class="study-grades" role="group" aria-label="How did it go?">
+					@studyGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
+					@studyGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
+					if view.Card.AlreadyKnown {
+						@studyAlreadyKnownForm(csrf, view)
+					}
+				</div>
+				if view.Card.DiscardLabel != "" || !view.Card.NoReport {
+					<div class="study-session__more">
+						if view.Card.DiscardLabel != "" {
+							@studyDiscardForm(csrf, view)
+						}
+						if view.Card.DiscardLabel != "" && !view.Card.NoReport {
+							<span class="study-session__separator" aria-hidden="true">·</span>
+						}
+						if !view.Card.NoReport {
+							@studyReportForm(csrf, view)
+						}
+					</div>
+				}
+			</div>
+		} else {
+			<div class="study-session__actions study-session__actions--reveal">
+				<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
+					<input type="hidden" name="answer" value="1"/>
+					@studyRunFields(view)
+					@studyRevealButton()
+				</form>
+			</div>
+		}
+	</section>
+}
+
+func studyCardKindClass(introduction bool) string {
+	if introduction {
+		return "study-card__kind study-card__kind--new"
+	}
+	return "study-card__kind study-card__kind--review"
+}
+
+// studyRevealButton is a card's Show answer, with Space as its shortcut.
+templ studyRevealButton() {
+	<button class="study-reveal study-card__show" type="submit" data-study-key="Space">
+		Show answer
+		<kbd class="study-key">Space</kbd>
+	</button>
 }
 
 // StudyReportedCard shows the card just reported as an unsuitable context, with
@@ -182,91 +234,124 @@ templ StudyCard(csrf string, view studyPageView) {
 // other Study action has followed; moving on ends the offer.
 templ StudyReportedCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--reported" aria-labelledby="study-reported-heading">
-		<h2 id="study-reported-heading">Reported</h2>
-		<p id="study-reported" class="study-status">Reported as an unsuitable context. This sentence will not be used for this word again, and it comes back on the next Study day from another one.</p>
-		@cardFaceView(view.Language, "study", view.Reported.cardFace)
-		<div class="study-card__grades">
-			<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/undo" }>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<input type="hidden" name="language" value={ view.Language }/>
-				@studyRunFields(view)
-				<button id="study-reported-undo" class="button button--outline" type="submit">Undo</button>
-			</form>
-			<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/next" }>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<input type="hidden" name="language" value={ view.Language }/>
-				@studyRunFields(view)
-				<button id="study-reported-next" class="button" type="submit">Next</button>
-			</form>
+		@cardFaceView(view.Language, "study", view.Reported.cardFace) {
+			<h2 id="study-reported-heading" class="study-card__kind study-card__kind--reported">Reported</h2>
+			<p id="study-reported" class="study-status study-card__note">Reported as an unsuitable context. This sentence will not be used for this word again, and it comes back on the next Study day from another one.</p>
+		}
+		<div class="study-session__actions">
+			<div class="study-grades">
+				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/undo" }>
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ view.Language }/>
+					@studyRunFields(view)
+					<button id="study-reported-undo" class="study-grade study-grade--plain" type="submit"><span class="study-grade__label">Undo</span></button>
+				</form>
+				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/next" }>
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ view.Language }/>
+					@studyRunFields(view)
+					<button id="study-reported-next" class="study-grade study-grade--got-it" type="submit"><span class="study-grade__label">Next</span></button>
+				</form>
+			</div>
 		</div>
 	</section>
 }
 
 templ FluencyCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--fluency" aria-labelledby="fluency-card-heading">
-		<h2 id="fluency-card-heading">Fluency</h2>
-		@cardFaceView(view.Language, "fluency", view.Fluency.cardFace)
+		@cardFaceView(view.Language, "fluency", view.Fluency.cardFace) {
+			<h2 id="fluency-card-heading" class="study-card__kind study-card__kind--fluency">Fluency</h2>
+		}
 		if view.Fluency.ShowAnswer {
-			<div class="study-card__grades">
-				@fluencyResponseForm(csrf, view, "not-recognised", "Didn't recognise it", "button button--outline")
-				@fluencyResponseForm(csrf, view, "recognised", "Recognised", "button")
+			<div class="study-session__actions">
+				<div class="study-grades" role="group" aria-label="Did you recognise it?">
+					@fluencyResponseForm(csrf, view, "not-recognised", "1", "Didn't recognise it", "again")
+					@fluencyResponseForm(csrf, view, "recognised", "2", "Recognised", "got-it")
+				</div>
 			</div>
 		} else {
-			<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
-				<input type="hidden" name="answer" value="1"/>
-				<input type="hidden" name="context" value={ view.Fluency.ContextID }/>
-				<button class="button study-card__show" type="submit">Show answer</button>
-			</form>
+			<div class="study-session__actions study-session__actions--reveal">
+				<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
+					<input type="hidden" name="answer" value="1"/>
+					<input type="hidden" name="context" value={ view.Fluency.ContextID }/>
+					@studyRevealButton()
+				</form>
+			</div>
 		}
 	</section>
 }
 
-// cardFaceView is the sentence with the target word marked and, once revealed,
-// the answer. Graded and Fluency cards share it; prefix keeps their ids apart.
+// cardFaceView is the card itself: the sentence with the target word marked
+// and, once revealed, the answer. Graded, reported and Fluency cards share it;
+// its children are the card's kind and notes above the sentence, and prefix
+// keeps the ids of the cards apart.
 templ cardFaceView(language, prefix string, face cardFace) {
-	<p class="study-card__sentence" lang={ language }>
-		if face.Idiom {
-			for _, segment := range face.Segments {
-				if segment.Marked {
-					<mark class="study-card__target"><strong>{ segment.Text }</strong></mark>
+	<div class="study-card__face">
+		<div class="study-card__front">
+			{ children... }
+			<p class="study-card__sentence" lang={ language }>
+				if face.Idiom {
+					for _, segment := range face.Segments {
+						if segment.Marked {
+							<mark class="study-card__target"><strong>{ segment.Text }</strong></mark>
+						} else {
+							{ segment.Text }
+						}
+					}
+				} else if face.Marked {
+					// One line, so no space is added around the marked word.
+					{ face.Before }<mark class="study-card__target">{ face.Target }</mark>{ face.After }
 				} else {
-					{ segment.Text }
+					{ face.Before }
 				}
-			}
-		} else {
-			{ face.Before }
-			if face.Marked {
-				<mark class="study-card__target">{ face.Target }</mark>
-			}
-			{ face.After }
+			</p>
+		</div>
+		if face.ShowAnswer {
+			<div class="study-card__back">
+				if face.Idiom {
+					<dl class="study-card__answer study-card__answer--idiom">
+						<div class="study-card__answer-word">
+							<dt>Idiom</dt>
+							<dd id={ prefix + "-headword" } class="study-card__headword" lang={ language }>
+								{ face.Headword }
+								<span class="metadata study-card__kind-label" id={ prefix + "-kind" }>idiom</span>
+							</dd>
+						</div>
+						<div class="study-card__answer-meaning">
+							<dt>Meaning</dt>
+							<dd id={ prefix + "-gloss" } class="study-card__gloss">{ face.Gloss }</dd>
+						</div>
+						<div class="study-card__answer-translation">
+							<dt class="sr-only">Translation</dt>
+							<dd id={ prefix + "-translation" } class="study-card__translation">@templ.Raw(face.TranslationHTML)</dd>
+						</div>
+					</dl>
+				} else {
+					<dl class="study-card__answer">
+						<div class="study-card__answer-word">
+							<dt class="sr-only">Word</dt>
+							<dd id={ prefix + "-headword" } class="study-card__headword" lang={ language }>{ face.Headword }</dd>
+							if face.PartOfSpeech != "" {
+								<dd class="study-card__pos">{ face.PartOfSpeech }</dd>
+							}
+						</div>
+						<div class="study-card__answer-meaning">
+							<dt>Meaning</dt>
+							<dd id={ prefix + "-gloss" } class="study-card__gloss">{ face.Gloss }</dd>
+						</div>
+						<div class="study-card__answer-translation">
+							<dt class="sr-only">Translation</dt>
+							<dd id={ prefix + "-translation" } class="study-card__translation">{ face.Translation }</dd>
+						</div>
+					</dl>
+					if face.EncounterLine != "" {
+						<p class="study-card__encounters" data-study-encounters>{ face.EncounterLine }</p>
+					}
+					@sourceCardSections(language, face.Source)
+				}
+			</div>
 		}
-	</p>
-	if face.ShowAnswer && face.Idiom {
-		<dl class="study-card__answer study-card__answer--idiom">
-			<dt>Idiom</dt>
-			<dd id={ prefix + "-headword" } lang={ language }>
-				{ face.Headword }
-				<span class="metadata study-card__kind" id={ prefix + "-kind" }>idiom</span>
-			</dd>
-			<dt>Meaning</dt>
-			<dd id={ prefix + "-gloss" }>{ face.Gloss }</dd>
-			<dt>Translation</dt>
-			<dd id={ prefix + "-translation" }>@templ.Raw(face.TranslationHTML)</dd>
-		</dl>
-	} else if face.ShowAnswer {
-		<dl class="study-card__answer">
-			<dt>Meaning</dt>
-			<dd id={ prefix + "-gloss" }>{ face.Gloss }</dd>
-			<dt>Translation</dt>
-			<dd id={ prefix + "-translation" }>{ face.Translation }</dd>
-			<dt>Word</dt>
-			<dd id={ prefix + "-headword" } lang={ language }>{ face.Headword }</dd>
-		</dl>
-		if face.EncounterLine != "" {
-			<p class="study-card__encounters" data-study-encounters>{ face.EncounterLine }</p>
-		}
-		@sourceCardSections(language, face.Source)
-	}
+	</div>
 }
 
 // sourceCardSections are a source-evidence word's two collapsed sections below
@@ -332,53 +417,59 @@ func outlineSenseClass(sense outlineSenseView) string {
 	return "study-sense"
 }
 
-templ fluencyResponseForm(csrf string, view studyPageView, response, label, class string) {
+templ fluencyResponseForm(csrf string, view studyPageView, response, key, label, variant string) {
 	<form method="post" action="/study/fluency/responses">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="context" value={ view.Fluency.ContextID }/>
 		<input type="hidden" name="response" value={ response }/>
-		<button class={ class } type="submit">{ label }</button>
+		@studyGradeButton(key, label, "", variant)
 	</form>
 }
 
-// studyReportForm is the Report control of a revealed card (ADR 0135). The
-// reported review is not graded.
+// studyReportForm is the Report control of a revealed card (ADR 0135), a quiet
+// disclosure under the grades. The reported review is not graded.
 templ studyReportForm(csrf string, view studyPageView) {
 	<details class="study-report" id="study-report">
-		<summary>Report</summary>
-		<form method="post" action="/study/reports">
+		<summary class="study-quiet">Something wrong with this card?</summary>
+		<form class="study-report__form" method="post" action="/study/reports">
 			<input type="hidden" name="csrf_token" value={ csrf }/>
 			<input type="hidden" name="language" value={ view.Language }/>
 			<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 			<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 			<input type="hidden" name="material" value={ view.Card.MaterialID }/>
 			@studyRunFields(view)
-			<fieldset>
-				<legend>What is wrong with this card?</legend>
+			<fieldset class="study-report__kinds">
+				<legend>What's wrong?</legend>
 				if view.Card.Idiom {
-					<label>
-						<input type="radio" name="kind" value="unsuitable_context" checked/>
-						<span>Unsuitable context: the idiom is right, but this sentence does not teach its meaning. The sentence is never used for this idiom again, and the idiom comes back on the next Study day from another one.</span>
-					</label>
+					@studyReportKind("unsuitable_context", true, "The sentence isn't good for learning this idiom", "Unsuitable context: the idiom is right, but this sentence does not teach its meaning. The sentence is never used for this idiom again, and the idiom comes back on the next Study day from another one.")
 				} else {
-					<label>
-						<input type="radio" name="kind" value="wrong_word" checked/>
-						<span>Wrong word: the highlighted word is a different word here, so the Gloss does not fit. The word is held and gets no reviews until you repair the occurrence.</span>
-					</label>
-					<label>
-						<input type="radio" name="kind" value="unsuitable_context"/>
-						<span>Unsuitable context: the word is right, but this sentence does not teach its own meaning, for example inside an Idiom. The sentence is never used for this word again, and the word comes back on the next Study day from another one.</span>
-					</label>
+					@studyReportKind("wrong_word", true, studyReportWordLabel(view.Card.Headword), "Wrong word: the highlighted word is a different word here, so the Gloss does not fit. The word is held and gets no reviews until you repair the occurrence.")
+					@studyReportKind("unsuitable_context", false, "The sentence isn't good for learning this word", "Unsuitable context: the word is right, but this sentence does not teach its own meaning, for example inside an Idiom. The sentence is never used for this word again, and the word comes back on the next Study day from another one.")
 				}
 			</fieldset>
-			<label>Note (optional)<textarea class="input" name="note" maxlength={ fmt.Sprint(domain.StudyReportNoteMax) } rows="2"></textarea></label>
-			<button class="button button--outline" type="submit">Send report</button>
+			<label class="study-report__note">Note (optional)<textarea name="note" maxlength={ fmt.Sprint(domain.StudyReportNoteMax) } rows="2"></textarea></label>
+			<div class="study-report__actions">
+				<button class="study-report__cancel" type="button" data-study-report-cancel hidden>Cancel</button>
+				<button class="study-report__send" type="submit">Send report</button>
+			</div>
 		</form>
 	</details>
 }
 
-templ studyGradeForm(csrf string, view studyPageView, grade, label, class string) {
+// studyReportKind is one report kind: the question in the learner's words, and
+// what the report does.
+templ studyReportKind(kind string, checked bool, question, consequence string) {
+	<label class="study-report__kind">
+		<input type="radio" name="kind" value={ kind } checked?={ checked }/>
+		<span>
+			<span class="study-report__question">{ question }</span>
+			<span class="study-report__consequence">{ consequence }</span>
+		</span>
+	</label>
+}
+
+templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, variant string) {
 	<form method="post" action="/study/grades">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
@@ -386,7 +477,7 @@ templ studyGradeForm(csrf string, view studyPageView, grade, label, class string
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="grade" value={ grade }/>
 		@studyRunFields(view)
-		<button class={ class } type="submit">{ label }</button>
+		@studyGradeButton(key, label, hint, variant)
 	</form>
 }
 
@@ -399,7 +490,7 @@ templ studyAlreadyKnownForm(csrf string, view studyPageView) {
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		@studyRunFields(view)
-		<button class="button button--outline" type="submit">Already known</button>
+		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
 	</form>
 }
 
@@ -697,7 +788,7 @@ templ StudyBoosts(csrf string, view studyPageView) {
 							<input type="hidden" name="csrf_token" value={ csrf }/>
 							<input type="hidden" name="language" value={ view.Language }/>
 							@studyRunFields(view)
-							<button class="btn btn-outline" type="submit" data-study-boost-remove>Remove<span class="sr-only"> { boostRemoveLabel(view.Boosts, i) }</span></button>
+							<button class="btn btn-outline" type="submit" data-study-boost-remove>Remove<span class="sr-only">{ boostRemoveLabel(view.Boosts, i) }</span></button>
 						</form>
 					</li>
 				}

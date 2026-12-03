@@ -1,0 +1,134 @@
+import { expect, Locator, Page, signIn, test } from '../support/test';
+import { renderedTextContrast } from '../support/contrast';
+
+// The fixture offers one batch of three new words, so the journey runs once
+// per project: the card flow in its focus layout, the batch progress, the
+// keyboard shortcuts and the batch summary.
+
+const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
+const isCompact = () => test.info().project.name.startsWith('compact');
+
+async function expectReadable(page: Page) {
+  const texts = [
+    page.locator('.study-card__sentence'),
+    page.locator('.study-card__target'),
+    page.locator('.study-card__kind'),
+    page.locator('.study-session-header__label > :visible').first(),
+    page.locator('.study-session-header__end'),
+  ];
+  for (const text of texts) expect(await contrast(text), await text.innerText()).toBeGreaterThanOrEqual(4.5);
+}
+
+async function expectNoOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test('the Study session grades a batch with keyboard shortcuts and ends with its summary', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/de/study');
+  await page.getByRole('button', { name: 'Take these words' }).click();
+
+  // Focus layout: no main navigation, a way back to Study and the skip link.
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'End session' })).toHaveAttribute('href', '/study');
+  await expect(page.locator('a.skip-link')).toHaveAttribute('href', '#main-content');
+  await expect(page.locator('main#main-content')).toHaveCount(1);
+
+  // One segment per word of the real batch.
+  const progress = page.getByRole('progressbar', { name: 'Batch progress' });
+  await expect(progress).toHaveAttribute('aria-valuemax', '3');
+  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+  await expect(progress).toHaveAttribute('aria-valuetext', 'Word 1 of 3');
+  await expect(progress.locator('.study-progress__segment')).toHaveCount(3);
+  await expect(page.locator('.study-card__target')).toBeVisible();
+  await expect(page.locator('.study-card__sentence')).toHaveCSS('font-family', /Literata/);
+  await expectReadable(page);
+  await expectNoOverflow(page);
+
+  // Space is Show answer.
+  await expect(page.getByRole('button', { name: /Show answer/ })).toHaveAttribute('aria-keyshortcuts', 'Space');
+  await page.keyboard.press('Space');
+  await expect(page.locator('#study-gloss')).toBeVisible();
+  const again = page.getByRole('button', { name: /^Again/ });
+  const gotIt = page.getByRole('button', { name: /^Got it/ });
+  const known = page.getByRole('button', { name: /^Already known/ });
+  await expect(again).toHaveAttribute('aria-keyshortcuts', '1');
+  await expect(gotIt).toHaveAttribute('aria-keyshortcuts', '2');
+  await expect(known).toHaveAttribute('aria-keyshortcuts', '3');
+  for (const grade of [again, gotIt, known]) expect(await contrast(grade.locator('.study-grade__label')), await grade.innerText()).toBeGreaterThanOrEqual(4.5);
+
+  // Three equal grade buttons.
+  const widths = await Promise.all([again, gotIt, known].map(async grade => (await grade.boundingBox())!.width));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  const cardBox = (await page.locator('.study-card__face').boundingBox())!;
+  const gradesBox = (await page.getByRole('group', { name: 'How did it go?' }).boundingBox())!;
+  const viewport = page.viewportSize()!;
+  if (isCompact()) {
+    // Within thumb reach: the grades sit at the foot of the screen.
+    await expect(again.locator('.study-key')).toBeHidden();
+    expect(Math.abs(gradesBox.y + gradesBox.height - viewport.height)).toBeLessThanOrEqual(1);
+    for (const grade of [again, gotIt, known]) expect((await grade.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  } else {
+    await expect(again.locator('.study-key')).toBeVisible();
+    await expect(again).toHaveAccessibleName(/Again 1/);
+    expect(gradesBox.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height);
+  }
+  await expectNoOverflow(page);
+
+  // Quiet controls: Never study and the Report disclosure.
+  await expect(page.locator('#study-discard')).toHaveText(/^Never study .+ \(.+\) everywhere$/);
+  await expect(page.locator('#study-discard')).toHaveAccessibleName(/everywhere$/);
+  expect(await contrast(page.locator('#study-discard'))).toBeGreaterThanOrEqual(4.5);
+  const report = page.locator('#study-report');
+  await report.locator('summary').click();
+  await expect(page.getByRole('group', { name: "What's wrong?" })).toBeVisible();
+
+  // No shortcut while typing, or with a modifier held.
+  const note = page.getByLabel('Note (optional)');
+  await note.fill('');
+  await note.press('2');
+  await expect(note).toHaveValue('2');
+  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(report).not.toHaveAttribute('open', '');
+  await expect(report.locator('summary')).toBeFocused();
+  await page.locator('main').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('Alt+2');
+  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+
+  // 2 is Got it.
+  await page.keyboard.press('2');
+  await expect(progress).toHaveAttribute('aria-valuenow', '1');
+  await expect(progress).toHaveAttribute('aria-valuetext', 'Word 2 of 3');
+  await expect(progress.locator('.study-progress__segment--answered')).toHaveCount(1);
+
+  // 1 is Again, 3 is Already known.
+  await page.keyboard.press('Space');
+  await expect(page.locator('#study-gloss')).toBeVisible();
+  await page.keyboard.press('1');
+  await expect(progress).toHaveAttribute('aria-valuenow', '2');
+  await page.keyboard.press('Space');
+  await expect(page.locator('#study-gloss')).toBeVisible();
+  await page.keyboard.press('3');
+
+  // The batch summary, from the real first answers.
+  await expect(page).toHaveURL(/\/de\/study\?batch=done$/);
+  const summary = page.locator('#study-summary');
+  await expect(summary.getByRole('heading', { level: 2 })).toHaveText('3 words added to your study');
+  await expect(summary.locator('.study-summary__count--again dd')).toHaveText('1');
+  await expect(summary.locator('.study-summary__count--got-it dd')).toHaveText('1');
+  await expect(summary.locator('.study-summary__count--known dd')).toHaveText('1');
+  await expect(summary.locator('#study-repeating')).toHaveText('1 word comes back later today.');
+  for (const count of await summary.locator('.study-summary__count dd, .study-summary__count dt').all()) {
+    expect(await contrast(count)).toBeGreaterThanOrEqual(4.5);
+  }
+  await expect(page.getByRole('progressbar', { name: 'Batch progress' })).toHaveAttribute('aria-valuetext', 'Done');
+  await expectNoOverflow(page);
+
+  // Continue leads back to Today, which shows the summary no more.
+  await summary.getByRole('link', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/\/de\/study$/);
+  await expect(page.locator('#study-summary')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+});

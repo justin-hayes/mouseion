@@ -22,6 +22,9 @@ const (
 	shellStyleCorpus
 	shellStyleCatalogs
 	shellStyleJobs
+	// shellStyleFocus is a focus page such as the Study session: no site header
+	// or main navigation, and the page renders its own header and main.
+	shellStyleFocus
 )
 
 func selectedShellStyle(styles []shellStyle) shellStyle {
@@ -43,6 +46,8 @@ func shellBodyClass(styles []shellStyle) string {
 		return "catalogs-shell"
 	case shellStyleJobs:
 		return "jobs-shell"
+	case shellStyleFocus:
+		return "focus-shell"
 	case shellStyleDefault, shellStyleLogin:
 		return ""
 	}

@@ -32,7 +32,7 @@ test.describe('Study Fluency', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Fluency' })).toBeVisible();
     await expect(page.locator('.study-card--fluency .study-card__target')).toBeVisible();
     await expect(page.locator('#fluency-gloss')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Recognised', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Recognised( 2)?$/ })).toHaveCount(0);
     await noOverflow();
 
     await page.getByRole('button', { name: 'Show answer' }).click();
@@ -40,7 +40,7 @@ test.describe('Study Fluency', () => {
     await expect(page.locator('#fluency-translation')).toBeVisible();
     await expect(page.locator('#fluency-headword')).toBeVisible();
     // Ungraded: two answers about recognition, and no Again or Got it.
-    await expect(page.getByRole('button', { name: 'Recognised', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Recognised( 2)?$/ })).toBeVisible();
     await expect(page.getByRole('button', { name: "Didn't recognise it" })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Got it' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Again' })).toHaveCount(0);
@@ -55,7 +55,7 @@ test.describe('Study Fluency', () => {
     const second = await page.locator('.study-card--fluency .study-card__sentence').innerText();
     expect(second).not.toEqual(first);
     await page.getByRole('button', { name: 'Show answer' }).click();
-    await page.getByRole('button', { name: 'Recognised', exact: true }).click();
+    await page.getByRole('button', { name: /^Recognised( 2)?$/ }).click();
 
     // Round robin: the first context comes round again.
     await expect(page.locator('.study-card--fluency .study-card__sentence')).toHaveText(first);
