@@ -84,6 +84,17 @@ func TestStudyCorrectedCardAndReintroducingWord(t *testing.T) {
 	assert.True(t, StudyAwaitsMaterial(word, now), "it is reported as waiting for new material")
 }
 
+func TestStudyMeaningChangedCardNote(t *testing.T) {
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	review := StudyMemory{State: StudyStateReview, Due: now.Add(-time.Hour), Reps: 3, LastReview: now.Add(-48 * time.Hour)}
+	word := StudyProgress{Memory: review}
+	assert.False(t, word.MeaningChanged(), "a word never refreshed")
+	word.MeaningRefreshedAt = now.Add(-time.Minute)
+	assert.True(t, word.MeaningChanged(), "its next card notes the changed meaning")
+	word.Memory.LastReview = now
+	assert.False(t, word.MeaningChanged(), "answering it clears the note")
+}
+
 func TestStudyEvidenceWitnessesKeepWhatTheDecisionNeeds(t *testing.T) {
 	source := located(StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-1", CorpusID: "c", SentenceOrdinal: 4, TokenOrdinal: 2})
 	other := StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-1", CorpusID: "c", SentenceOrdinal: 9, TokenOrdinal: 1}

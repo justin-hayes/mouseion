@@ -75,7 +75,7 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 		CreatedAt: record.CreatedAt.UTC(),
 	}
 	if record.Kind == domain.StudyReportUnsuitableContext {
-		report.PreviousMaterialID, report.PreviousCorrectedAt, report.PreviousLearnedMeaning = progress.MaterialID, progress.CorrectedAt, progress.LearnedMeaning
+		report.PreviousMaterialID, report.PreviousCorrectedAt, report.PreviousMeaningRefreshedAt, report.PreviousLearnedMeaning = progress.MaterialID, progress.CorrectedAt, progress.MeaningRefreshedAt, progress.LearnedMeaning
 		report.PreviousLearnedCitations = progress.LearnedCitations.Clone()
 	}
 	s.supersedeReportedLocked(record.Kind, material.ID)
@@ -472,7 +472,7 @@ func (s *Store) UndoStudyReport(_ context.Context, owner, id string, now time.Ti
 		}
 	}
 	delete(s.studySuperseded, report.PreviousMaterialID)
-	progress.MaterialID, progress.LearnedMeaning, progress.CorrectedAt = report.PreviousMaterialID, report.PreviousLearnedMeaning, report.PreviousCorrectedAt
+	progress.MaterialID, progress.LearnedMeaning, progress.CorrectedAt, progress.MeaningRefreshedAt = report.PreviousMaterialID, report.PreviousLearnedMeaning, report.PreviousCorrectedAt, report.PreviousMeaningRefreshedAt
 	progress.LearnedCitations = report.PreviousLearnedCitations.Clone()
 	if progress.WithdrawnReason == domain.StudyWithdrawnNoSuitableContext {
 		progress.Withdrawn = false

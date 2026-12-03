@@ -54,7 +54,7 @@ func (h *Handler) reconcileStudyCorrections(ctx context.Context, owner, language
 // refresh becomes current before any card is shown; it never waits for a
 // correction (ADR 0154).
 func (h *Handler) completeStudyMaterial(ctx context.Context, store StudyCorrectionsStore, owner, language string, now time.Time) error {
-	if err := store.CompleteStudyRefreshes(ctx, owner, language); err != nil {
+	if err := store.CompleteStudyRefreshes(ctx, owner, language, now); err != nil {
 		return err
 	}
 	return store.CompleteStudyReintroductions(ctx, owner, language, now)

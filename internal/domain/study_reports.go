@@ -87,13 +87,15 @@ type StudyReport struct {
 	Source                     StudyOccurrenceRef
 	Sentence, TargetWord       string
 	Gloss, SentenceTranslation string
-	// PreviousMaterialID, PreviousCorrectedAt and PreviousLearnedMeaning are
-	// what Undo restores for an Unsuitable-context report: the word's material,
-	// correction time and learned meaning when it was reported. They are zero
-	// for a Wrong-word report, which changes none of them.
-	PreviousMaterialID     string
-	PreviousCorrectedAt    time.Time
-	PreviousLearnedMeaning string
+	// PreviousMaterialID, PreviousCorrectedAt, PreviousMeaningRefreshedAt and
+	// PreviousLearnedMeaning are what Undo restores for an
+	// Unsuitable-context report: the word's material, correction time, meaning
+	// refresh time and learned meaning when it was reported. They are zero for
+	// a Wrong-word report, which changes none of them.
+	PreviousMaterialID         string
+	PreviousCorrectedAt        time.Time
+	PreviousMeaningRefreshedAt time.Time
+	PreviousLearnedMeaning     string
 	// PreviousLearnedCitations are the Learned meaning's citations when it was
 	// reported, which Undo restores beside PreviousLearnedMeaning.
 	PreviousLearnedCitations StudyCitations

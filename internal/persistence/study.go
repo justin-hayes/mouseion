@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -318,13 +319,15 @@ func deleteStudyRefresh(ctx context.Context, q *sqlcgen.Queries, owner, id strin
 // CompleteStudyRefreshes moves each word whose refreshed material is ready onto
 // it in one transaction: the earlier material is superseded, the refresh
 // becomes current, and the progress takes the new Gloss as learned meaning with
-// its cited senses, entries and pin. The FSRS state, due time, introduction and
-// correction time are untouched (ADR 0154).
-func (s *PostgresStore) CompleteStudyRefreshes(ctx context.Context, owner, language string) error {
+// its cited senses, entries and pin. A Gloss that differs from the earlier
+// Learned meaning records when it changed, so the next card can note it. The
+// FSRS state, due time, introduction and correction time are untouched
+// (ADR 0154).
+func (s *PostgresStore) CompleteStudyRefreshes(ctx context.Context, owner, language string, now time.Time) error {
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		if _, err := q.CompleteStudyRefreshes(ctx, sqlcgen.CompleteStudyRefreshesParams{Owner: owner, Language: language}); err != nil {
+		if _, err := q.CompleteStudyRefreshes(ctx, sqlcgen.CompleteStudyRefreshesParams{Owner: owner, Language: language, Now: now.UTC()}); err != nil {
 			return fmt.Errorf("complete study refreshes: %w", err)
 		}
 		if _, err := q.SupersedeRefreshedStudyMaterial(ctx, sqlcgen.SupersedeRefreshedStudyMaterialParams{Owner: owner, Language: language}); err != nil {

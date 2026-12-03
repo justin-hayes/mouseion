@@ -107,8 +107,12 @@ type StudyProgress struct {
 	// material, zero for a word never corrected. Reintroducing is true while
 	// the word's replacement material is still being prepared: the review is
 	// due but there is no card to show yet.
-	CorrectedAt   time.Time
-	Reintroducing bool
+	CorrectedAt time.Time
+	// MeaningRefreshedAt is when a Study material refresh changed the word's
+	// Learned meaning, zero for a word whose refresh kept the same meaning. The
+	// card notes the change until the learner answers (MeaningChanged).
+	MeaningRefreshedAt time.Time
+	Reintroducing      bool
 	// AwaitingFirstMaterial is true for a word migrated from Known vocabulary as
 	// Already known whose first Study material is not prepared yet. It is
 	// Reintroducing too, but no correction: the word shows no Corrected mark.
@@ -128,6 +132,13 @@ func (p StudyProgress) StudyContextReplaced(now time.Time) bool {
 // correction: it was moved to new material and has not been answered since.
 func (p StudyProgress) Corrected() bool {
 	return !p.CorrectedAt.IsZero() && (p.Memory.LastReview.IsZero() || p.Memory.LastReview.Before(p.CorrectedAt))
+}
+
+// MeaningChanged reports that a refresh changed the word's Learned meaning and
+// the learner has not answered since. It is the note a refreshed card shows;
+// it is never the Corrected mark.
+func (p StudyProgress) MeaningChanged() bool {
+	return !p.MeaningRefreshedAt.IsZero() && (p.Memory.LastReview.IsZero() || p.Memory.LastReview.Before(p.MeaningRefreshedAt))
 }
 
 // Graded reports whether the learner has answered the word at least once.

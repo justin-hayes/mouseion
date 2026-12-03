@@ -68,7 +68,9 @@ type Querier interface {
 	// Moves each word onto its ready refresh after an Analysis update changed its
 	// sentence: the new Gloss becomes the learned meaning, with its cited senses,
 	// entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
-	// and correction time are untouched: a refresh is not a correction.
+	// and correction time are untouched: a refresh is not a correction. When the
+	// new Gloss differs from the earlier Learned meaning, meaning_refreshed_at
+	// records when, so the card can note the change until the next answer.
 	CompleteStudyRefreshes(ctx context.Context, arg CompleteStudyRefreshesParams) (int64, error)
 	// Moves each word whose replacement material is ready onto it: the new
 	// Gloss becomes the learned meaning and the word is marked corrected, unless

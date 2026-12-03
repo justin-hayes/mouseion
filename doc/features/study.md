@@ -302,17 +302,22 @@ word.
   from the same occurrence in its new sentence, with a new Gloss and
   translation, while the earlier card stays in use. Its Study progress, FSRS
   state, due time and correction time are kept. A refresh never shows the
-  Corrected mark; it is not a correction. A sentence the learner retired with an
-  Unsuitable-context report starts no refresh, and a refresh whose preparation
-  fails leaves the earlier card in place and is not tried again until its
-  evidence or dictionary changes.
+  Corrected mark; it is not a correction. When the new Gloss differs from the
+  earlier Learned meaning, the next card notes that the sentence and the
+  meaning changed, until the learner answers. A sentence the learner retired
+  with an Unsuitable-context report starts no refresh, and a refresh whose
+  preparation fails leaves the earlier card in place and is not tried again
+  until its evidence or dictionary changes.
 
 ### Learned meaning
 
 The Gloss the learner sees when a word is introduced becomes its **Learned
 meaning**. Later study keeps to that meaning. When an Analysis update refreshes
 the word, the new Gloss becomes the Learned meaning, with its cited senses,
-entries and dictionary pin; only a correction marks the card as corrected.
+entries and dictionary pin; only a correction marks the card as corrected. If
+that Gloss differs from the earlier Learned meaning, the word's next card says
+"Updated: this word's sentence changed, and so did its meaning." until the
+learner answers; a refresh that keeps the meaning shows no note.
 
 ### After a correction
 

@@ -88,7 +88,7 @@ func (q *Queries) GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpu
 
 const getStudyProgress = `-- name: GetStudyProgress :one
 
-SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind FROM study_progress
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at FROM study_progress
  WHERE owner_id = $1 AND id = $2
 `
 
@@ -130,6 +130,7 @@ func (q *Queries) GetStudyProgress(ctx context.Context, arg GetStudyProgressPara
 		&i.LearnedEntryIds,
 		&i.LearnedDictionaryPin,
 		&i.ItemKind,
+		&i.MeaningRefreshedAt,
 	)
 	return i, err
 }
