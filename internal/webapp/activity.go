@@ -312,12 +312,15 @@ func activityStepPercent(entry activityBook, step int) *int {
 	}
 	for _, job := range entry.Jobs {
 		if job.Kind == domain.BookPreparationKindAnalysis && job.Lifecycle.Active() && job.Stage != domain.BookPreparationStageFinalize && job.Progress != nil {
-			percent := min(max(*job.Progress, 0), 100)
+			percent := activityPercent(*job.Progress)
 			return &percent
 		}
 	}
 	return nil
 }
+
+// activityPercent is a job's progress within 0 to 100.
+func activityPercent(progress int) int { return min(max(progress, 0), 100) }
 
 // activityStepRunningDetail is the current step's line: its percent where
 // real, whether it runs or waits in the queue, and for how long.
@@ -328,8 +331,11 @@ func activityStepRunningDetail(entry activityBook, percent *int, now time.Time) 
 		parts = append(parts, fmt.Sprintf("%d%%", *percent))
 	}
 	queued := job.Active() && !job.Running()
+	elapsed, known := job.Elapsed(now)
 	if row := activityActiveRow(entry.Jobs); !job.Active() && row != nil {
+		// The classification reads no job; the live row says how long.
 		queued = row.Lifecycle == domain.JobLifecycleQueued
+		elapsed, known = max(now.Sub(row.CreatedAt), 0), !row.CreatedAt.IsZero()
 	}
 	switch {
 	case job.Orphaned:
@@ -339,7 +345,7 @@ func activityStepRunningDetail(entry activityBook, percent *int, now time.Time) 
 	default:
 		parts = append(parts, "running")
 	}
-	if elapsed, ok := job.Elapsed(now); ok && !job.Orphaned {
+	if known && !job.Orphaned {
 		parts = append(parts, bookJobElapsedLabel(elapsed))
 	}
 	detail := strings.Join(parts, " · ")
@@ -472,7 +478,7 @@ func activityJobEvent(job domain.BookPreparationJob, now time.Time) activityEven
 	case domain.JobLifecycleRunning:
 		event.Title = titles[4]
 		if job.Progress != nil && job.Stage != domain.BookPreparationStageFinalize {
-			event.Detail = fmt.Sprintf("%d%%", min(max(*job.Progress, 0), 100))
+			event.Detail = fmt.Sprintf("%d%%", activityPercent(*job.Progress))
 		}
 	}
 	// A job that published an Analysis update's run carried its decisions
@@ -754,8 +760,8 @@ func (h *Handler) redirectJobToActivity(w http.ResponseWriter, r *http.Request) 
 		fail(w, err)
 		return
 	}
-	if r.Header.Get("HX-Request") != "" {
-		w.Header().Set("HX-Redirect", target)
+	if r.Header.Get("Hx-Request") != "" {
+		w.Header().Set("Hx-Redirect", target)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -763,7 +769,8 @@ func (h *Handler) redirectJobToActivity(w http.ResponseWriter, r *http.Request) 
 }
 
 // activityJobTarget is Activity at the card of the Book an analysis source
-// belongs to, or Activity itself when the Book no longer resolves.
+// belongs to, with every finished Book listed so the card is there however
+// long ago it finished, or Activity itself when the Book no longer resolves.
 func (h *Handler) activityJobTarget(ctx context.Context, owner, sourceID string) (string, error) {
 	if sourceID == "" || h.services.Store.Reading == nil {
 		return activityPath, nil
@@ -775,7 +782,8 @@ func (h *Handler) activityJobTarget(ctx context.Context, owner, sourceID string)
 	if err != nil {
 		return "", err
 	}
-	return activityPath + "#" + activityBookAnchor(detail.Book.ID), nil
+	// All, so the card is there however long ago the Book finished.
+	return activityPath + "?" + activityDoneParam + "=" + activityDoneAll + "#" + activityBookAnchor(detail.Book.ID), nil
 }
 
 // activityRedirectWithMessage returns a job action to Activity with its

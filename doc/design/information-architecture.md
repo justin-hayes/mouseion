@@ -299,7 +299,7 @@ Corpus, and Catalog in the top navigation. **Activity** (`/activity`) is a
 supporting surface, not a navigation destination: the account menu links it,
 and the header's activity pill links it while Books are in preparation or need
 attention. The former `/jobs` and `/jobs/{id}` addresses redirect to it, the
-latter to its Book's card (`/activity#activity-book-<id>`); the former job
+latter to its Book's card (`/activity?done=all#activity-book-<id>`, so an older finished Book is listed); the former job
 page's polling fragment `/jobs/{id}/status` tells an open htmx poll to navigate
 there (`HX-Redirect`). The account menu also holds **Devices & sync** (`/devices`),
 **Reported words** (the active study language's reports) and **Log out**. Historical My Library, Learning,

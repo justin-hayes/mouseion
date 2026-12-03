@@ -333,7 +333,7 @@
   list-style: none;
 }
 
-.activity-card--progress .activity-timeline {
+:is(.activity-card--progress, .activity-card--attention) .activity-timeline {
   padding: 0;
 }
 
@@ -398,7 +398,7 @@
   font-size: 0.8125rem;
 }
 
-.activity-card--progress .activity-timeline__earlier {
+:is(.activity-card--progress, .activity-card--attention) .activity-timeline__earlier {
   margin: 0;
   padding: 0;
 }
@@ -494,10 +494,6 @@
   flex-direction: column;
   gap: var(--space-2);
   width: min(400px, calc(100vw - 2 * var(--space-4)));
-}
-
-.ready-notices:empty {
-  display: none;
 }
 
 .ready-notice {

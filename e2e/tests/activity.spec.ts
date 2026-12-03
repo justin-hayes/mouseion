@@ -108,14 +108,27 @@ test.describe('Activity', () => {
     await page.goto('/jobs');
     await expect(page).toHaveURL(/\/activity$/);
     await page.goto('/jobs/59');
-    await expect(page).toHaveURL(/\/activity#activity-book-fixture-running$/);
+    await expect(page).toHaveURL(/\/activity\?done=all#activity-book-fixture-running$/);
     await expect(page.locator('#activity-book-fixture-running')).toBeVisible();
     await page.goto('/jobs/42/status');
-    await expect(page).toHaveURL(/\/activity#activity-book-fixture-book$/);
+    await expect(page).toHaveURL(/\/activity\?done=all#activity-book-fixture-book$/);
 
     const account = page.locator('details.site-header__account');
     await account.locator('summary').click();
     await expect(account.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/activity');
+
+    // A job page opened before Activity replaced it keeps polling its status
+    // fragment; htmx follows the redirect header instead of swapping a page in.
+    await page.goto('/de/corpus');
+    await page.evaluate(() => {
+      const poll = document.createElement('div');
+      poll.setAttribute('hx-get', '/jobs/42/status');
+      poll.setAttribute('hx-trigger', 'load');
+      poll.setAttribute('hx-swap', 'outerHTML');
+      document.body.append(poll);
+      (window as unknown as { htmx: { process: (element: Element) => void } }).htmx.process(poll);
+    });
+    await expect(page).toHaveURL(/\/activity\?done=all#activity-book-fixture-book$/);
   });
 
   test('text and controls keep their contrast in both themes', async ({ page }) => {

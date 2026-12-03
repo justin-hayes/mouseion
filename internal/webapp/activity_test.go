@@ -348,26 +348,38 @@ func TestActivityTimelineShowsTheLatestJobsOldestFirst(t *testing.T) {
 func TestOrdinal(t *testing.T) {
 	t.Parallel()
 	for n, want := range map[int]string{1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 11: "11th", 12: "12th", 13: "13th", 21: "21st", 22: "22nd", 103: "103rd", 111: "111th"} {
-		assert.Equal(t, want, ordinal(n))
+		t.Run(want, func(t *testing.T) {
+			require.Equal(t, want, ordinal(n))
+		})
 	}
 }
 
 func TestActivityTechnicalValues(t *testing.T) {
 	t.Parallel()
-	at := time.Date(2026, time.December, 3, 5, 53, 34, 0, time.FixedZone("CET", 3600))
-	assert.Equal(t, "2026-12-03 04:53:34", activityUTC(&at), "technical details stay in UTC")
-	assert.Equal(t, "—", activityUTC(nil))
-	assert.Equal(t, "—", activityUTC(&time.Time{}))
-	assert.Equal(t, "—", activityTechnicalValue(""))
-	assert.Equal(t, "fetch", activityTechnicalValue("fetch"))
-	assert.Equal(t, "—", activityTechnicalAttempt(domain.BookPreparationJob{}))
-	assert.Equal(t, "2", activityTechnicalAttempt(domain.BookPreparationJob{Attempt: 2}))
-	assert.Equal(t, "Analysis #2", activityTechnicalKind(domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, DisplayNumber: 2}))
-	assert.Equal(t, "EPUB acquisition", activityTechnicalKind(domain.BookPreparationJob{Kind: domain.BookPreparationKindEPUBAcquisition}))
-	assert.Equal(t, "Show 1 older Book", "Show "+activityDoneHiddenText(1))
-	assert.Equal(t, "In progress · 2", activityCountHeading("In progress", 2))
-	assert.Equal(t, "/activity?done=all#activity-done", activityDoneURL(true))
-	assert.Equal(t, "/activity#activity-done", activityDoneURL(false))
+	t.Run("times stay in UTC, an unknown one is a dash", func(t *testing.T) {
+		at := time.Date(2026, time.December, 3, 5, 53, 34, 0, time.FixedZone("CET", 3600))
+		require.Equal(t, "2026-12-03 04:53:34", activityUTC(&at))
+		require.Equal(t, "—", activityUTC(nil))
+		require.Equal(t, "—", activityUTC(&time.Time{}))
+	})
+	t.Run("an empty stage or code is a dash", func(t *testing.T) {
+		require.Equal(t, "—", activityTechnicalValue(""))
+		require.Equal(t, "fetch", activityTechnicalValue("fetch"))
+	})
+	t.Run("an unrecorded attempt is a dash", func(t *testing.T) {
+		require.Equal(t, "—", activityTechnicalAttempt(domain.BookPreparationJob{}))
+		require.Equal(t, "2", activityTechnicalAttempt(domain.BookPreparationJob{Attempt: 2}))
+	})
+	t.Run("an analysis carries its number", func(t *testing.T) {
+		require.Equal(t, "Analysis #2", activityTechnicalKind(domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, DisplayNumber: 2}))
+		require.Equal(t, "EPUB acquisition", activityTechnicalKind(domain.BookPreparationJob{Kind: domain.BookPreparationKindEPUBAcquisition}))
+	})
+	t.Run("headings and Done links", func(t *testing.T) {
+		require.Equal(t, "Show 1 older Book", "Show "+activityDoneHiddenText(1))
+		require.Equal(t, "In progress · 2", activityCountHeading("In progress", 2))
+		require.Equal(t, "/activity?done=all#activity-done", activityDoneURL(true))
+		require.Equal(t, "/activity#activity-done", activityDoneURL(false))
+	})
 }
 
 func TestActivityCancellableJobIsTheRunningAnalysis(t *testing.T) {
@@ -393,12 +405,13 @@ func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {
 		step int
 		want string
 	}{
-		{domain.BookPreparationJob{Kind: domain.BookPreparationKindClassical, Lifecycle: domain.JobLifecycleRunning}, 0, "Running"},
-		{domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageAnalysis, Lifecycle: domain.JobLifecycleQueued}, 1, "Queued"},
-		{domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageFinalize, Lifecycle: domain.JobLifecycleRunning}, 2, "Running"},
+		{domain.BookPreparationJob{Kind: domain.BookPreparationKindClassical, Lifecycle: domain.JobLifecycleRunning}, 0, "Running · 7 min"},
+		{domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageAnalysis, Lifecycle: domain.JobLifecycleQueued}, 1, "Queued · 7 min"},
+		{domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageFinalize, Lifecycle: domain.JobLifecycleRunning}, 2, "Running · 7 min"},
 	} {
 		job := row.job
-		job.BookID, job.BookTitle, job.CreatedAt = fixtures.BookID, "Der lange Weg nach Hause", now
+		// The row's own creation says how long it has run.
+		job.BookID, job.BookTitle, job.CreatedAt = fixtures.BookID, "Der lange Weg nach Hause", now.Add(-7*time.Minute)
 		view := newActivityView(books, []domain.BookPreparationJob{job}, now, false)
 		entry := activityEntry(t, view.InProgress, fixtures.BookID)
 		assert.Equal(t, domain.BookStateFine, entry.State.Group, "the Book itself is readable")

@@ -442,7 +442,8 @@ being enlarged into distorted glyphs.
 `/activity` (`doc/design/redesign/designs/Activity.dc.html`,
 `ActivityMobile.dc.html`) replaces the former Jobs table and analysis detail
 page. It lists the learner's Books, grouped by Book, in three sections, each
-heading an uppercase label with its count:
+headed by an uppercase label, Needs your attention and In progress with their
+counts:
 
 - **Needs your attention · N**: every Book whose state needs action
   (`domain.ClassifyBookState`; Retry, Dead end, Stopped, Maybe stuck), the same

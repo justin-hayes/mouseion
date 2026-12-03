@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -324,17 +326,50 @@ func TestActivityPollNoticesABookThatBecameReady(t *testing.T) {
 		h, cookies, _, _ := readingFixtureSessionWith(t, nil)
 		assert.NotContains(t, pollActivity(t, h, cookies, "fixture-running", "no-such-book").Body.String(), "ready-notice")
 	})
-	t.Run("a poll with nothing named reads no Book", func(t *testing.T) {
+	t.Run("a failed evidence read shows no notice", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+			services.Store.Reading = countingReadingStore{ReadingStore: services.Store.Reading, reads: new(atomic.Int32), err: errors.New("database down")}
+		})
+		require.True(t, store.FinishFixturePreparation("fixture-running", time.Now()))
+		response := pollActivity(t, h, cookies, "fixture-running")
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.NotContains(t, response.Body.String(), "ready-notice")
+	})
+	t.Run("a poll reads the evidence once, however many Books it names", func(t *testing.T) {
 		t.Parallel()
 		var evidenceReads atomic.Int32
 		h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
-			services.Store.Reading = failingDetailReadingStore{ReadingStore: services.Store.Reading, reads: &evidenceReads}
+			services.Store.Reading = countingReadingStore{ReadingStore: services.Store.Reading, reads: &evidenceReads}
 		})
 		require.True(t, store.FinishFixturePreparation("fixture-running", time.Now()))
 		assert.NotContains(t, pollActivity(t, h, cookies).Body.String(), "ready-notice", "a first render never notices")
-		assert.Zero(t, evidenceReads.Load())
-		assert.NotContains(t, pollActivity(t, h, cookies, "fixture-running").Body.String(), "ready-notice", "a failed read is left out")
-		assert.Equal(t, int32(1), evidenceReads.Load(), "only the finished Book is read")
+		assert.Contains(t, pollActivity(t, h, cookies, "fixture-running", "fixture-book", "fixture-failed").Body.String(), `data-ready-notice="fixture-running"`)
+		assert.Equal(t, int32(2), evidenceReads.Load())
+	})
+}
+
+func TestReadyBooksAnnounceOnlyACompletedPreparation(t *testing.T) {
+	t.Parallel()
+	books, err := fixtures.NewStore().ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	now := time.Now()
+	t.Run("a readable Book with a completed run is ready", func(t *testing.T) {
+		require.Equal(t, []readyBook{{ID: fixtures.BookID, Title: "Der lange Weg nach Hause"}}, readyBooks(books, []string{fixtures.BookID}, now))
+	})
+	t.Run("a cancelled re-analysis beside a published analysis is not", func(t *testing.T) {
+		cancelled := slices.Clone(books)
+		for i := range cancelled {
+			if cancelled[i].Book.ID == fixtures.BookID {
+				acquired := *cancelled[i].Acquired
+				acquired.Signals.LatestRun = domain.RunCancelled
+				cancelled[i].Acquired = &acquired
+			}
+		}
+		require.Empty(t, readyBooks(cancelled, []string{fixtures.BookID}, now))
+	})
+	t.Run("nothing named, nothing ready", func(t *testing.T) {
+		require.Empty(t, readyBooks(books, nil, now))
 	})
 }
 
@@ -360,15 +395,4 @@ func TestShellLayoutHasTheReadyNoticeRegionForASignedInLearner(t *testing.T) {
 	assert.Contains(t, html, `<div id="book-ready-notices" class="ready-notices" role="status" aria-live="polite"></div>`, "the region is empty on load")
 	assert.Contains(t, html, `<script src="/static/ready-notice.js" defer></script>`)
 	assert.NotContains(t, render(nil), `id="book-ready-notices"`, "a signed-out page polls nothing")
-}
-
-// failingDetailReadingStore fails every single-Book read and counts them.
-type failingDetailReadingStore struct {
-	ReadingStore
-	reads *atomic.Int32
-}
-
-func (s failingDetailReadingStore) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
-	s.reads.Add(1)
-	return domain.MyBook{}, errors.New("database down")
 }

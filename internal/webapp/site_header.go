@@ -2,7 +2,6 @@ package webapp
 
 import (
 	"context"
-	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -127,12 +126,13 @@ func (h *Handler) booksNeedingAttentionLoader(owner string) func(context.Context
 }
 
 // activityIndicator serves the activity pill fragment the header polls while
-// Books are in preparation. It reads only the pill's counts, not the shell.
-// The poll names the Books that were in preparation when it was rendered; a
-// Book that has left that set since and is now ready to read gets the ready
-// notice, appended to the page's notices out of band. Only those Books are
-// read one by one. A failed preparation read answers 500, which the pill
-// ignores, so it keeps its last state and polls again.
+// Books are in preparation. It reads only the pill's counts, not the shell:
+// the Books in preparation, and the learner's Books with their evidence, which
+// give the attention count. The poll names the Books that were in preparation
+// when it was rendered; a Book that has left that set since and is now ready
+// to read gets the ready notice, appended to the page's notices out of band,
+// from the same evidence read. A failed preparation read answers 500, which
+// the pill ignores, so it keeps its last state and polls again.
 func (h *Handler) activityIndicator(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	ids, err := h.services.Store.Jobs.BooksInPreparation(r.Context(), owner)
@@ -141,8 +141,19 @@ func (h *Handler) activityIndicator(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "background activity unavailable", http.StatusInternalServerError)
 		return
 	}
-	activity := readHeaderActivity(r.Context(), func(context.Context) ([]string, error) { return ids, nil }, h.booksNeedingAttentionLoader(owner), nil)
-	activity.Ready = h.readyBooks(r.Context(), owner, finishedPreparing(r.URL.Query()[activityPollParam], ids))
+	now := h.now()
+	var books []domain.MyBook
+	var booksErr error
+	if h.services.Store.Reading != nil {
+		books, booksErr = h.services.Store.Reading.ListMyBooksWithEvidence(r.Context(), owner)
+	}
+	attention := func(context.Context) (int, error) {
+		return domain.CountBookStates(books, now).NeedsAction, booksErr
+	}
+	activity := readHeaderActivity(r.Context(), func(context.Context) ([]string, error) { return ids, nil }, attention, nil)
+	if booksErr == nil {
+		activity.Ready = readyBooks(books, finishedPreparing(r.URL.Query()[activityPollParam], ids), now)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	render(w, r, ActivityIndicatorPoll(activity))
 }
@@ -167,25 +178,21 @@ func finishedPreparing(previous, current []string) []string {
 	return finished
 }
 
-// readyBooks are the finished Books that are now ready to read: still in
-// Reading, and neither preparing again nor needing action at now. A Book that
-// cannot be read is left out and logged.
-func (h *Handler) readyBooks(ctx context.Context, owner string, finished []string) []readyBook {
-	if len(finished) == 0 || h.services.Store.Reading == nil {
+// readyBooks are the finished Books that are now ready to read at now: still
+// in Reading, neither preparing again nor needing action, and with a completed
+// latest analysis run, so a cancelled re-analysis beside a published analysis
+// is not announced.
+func readyBooks(books []domain.MyBook, finished []string, now time.Time) []readyBook {
+	if len(finished) == 0 {
 		return nil
 	}
-	now := h.now()
 	var ready []readyBook
-	for _, id := range finished {
-		book, err := h.services.Store.Reading.GetBookDetail(ctx, owner, id)
-		if err != nil {
-			if !errors.Is(err, domain.ErrNotFound) {
-				log.Printf("mouseion: read finished Book %s: %v", id, err)
-			}
+	for _, book := range books {
+		if !slices.Contains(finished, book.Book.ID) {
 			continue
 		}
 		state := domain.ClassifyBookState(book, now)
-		if state.NeedsAction() || state.Group.Preparing() {
+		if state.NeedsAction() || state.Group.Preparing() || book.Classification().Run != domain.RunCompleted {
 			continue
 		}
 		ready = append(ready, readyBook{ID: book.Book.ID, Title: myBookDisplayTitle(book)})

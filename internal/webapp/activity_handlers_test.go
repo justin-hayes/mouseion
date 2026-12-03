@@ -238,9 +238,9 @@ func TestJobsAddressesRedirectToActivity(t *testing.T) {
 	cases := map[string]string{
 		"/jobs":                "/activity",
 		"/jobs?message=Queued": "/activity?message=Queued",
-		"/jobs/42":             "/activity#activity-book-fixture-book",
-		"/jobs/59":             "/activity#activity-book-fixture-running",
-		"/jobs/43/status":      "/activity#activity-book-fixture-failed",
+		"/jobs/42":             "/activity?done=all#activity-book-fixture-book",
+		"/jobs/59":             "/activity?done=all#activity-book-fixture-running",
+		"/jobs/43/status":      "/activity?done=all#activity-book-fixture-failed",
 	}
 	for path, want := range cases {
 		response := activityGet(t, h, cookies, path)
@@ -250,14 +250,14 @@ func TestJobsAddressesRedirectToActivity(t *testing.T) {
 
 	t.Run("a job page's open poll navigates instead of swapping", func(t *testing.T) {
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/jobs/59/status", nil)
-		request.Header.Set("HX-Request", "true")
+		request.Header.Set("Hx-Request", "true")
 		for _, cookie := range cookies {
 			request.AddCookie(cookie)
 		}
 		response := httptest.NewRecorder()
 		h.ServeHTTP(response, request)
 		assert.Equal(t, http.StatusOK, response.Code)
-		assert.Equal(t, "/activity#activity-book-fixture-running", response.Header().Get("HX-Redirect"))
+		assert.Equal(t, "/activity?done=all#activity-book-fixture-running", response.Header().Get("Hx-Redirect"))
 		assert.Empty(t, response.Body.String())
 	})
 	t.Run("an id that is no number is not found", func(t *testing.T) {
@@ -360,11 +360,15 @@ func (refusingJobActions) Retry(context.Context, string, int64) (analysis.Handle
 
 func TestBookActionsFromActivityReturnThere(t *testing.T) {
 	t.Parallel()
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/reading/books/b/reanalyze", strings.NewReader("return_to=%2Factivity"))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	assert.Equal(t, activityPath, bookActionPath(request, "b"))
-	assert.Equal(t, activityPath, myBooksReturnURL("/activity", "de"))
-	assert.Equal(t, "/de/reading", myBooksReturnURL("/activity?x=1", "de"), "only Activity itself is honoured")
+	t.Run("a recovery returns to Activity", func(t *testing.T) {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/reading/books/b/reanalyze", strings.NewReader("return_to=%2Factivity"))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		require.Equal(t, activityPath, bookActionPath(request, "b"))
+	})
+	t.Run("a removal returns to Activity itself only", func(t *testing.T) {
+		require.Equal(t, activityPath, myBooksReturnURL("/activity", "de"))
+		require.Equal(t, "/de/reading", myBooksReturnURL("/activity?x=1", "de"))
+	})
 }
 
 func TestActivityPagePrimesTheHeaderAttentionCount(t *testing.T) {

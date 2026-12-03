@@ -5,6 +5,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestJobLifecycleLabelNamesEveryState(t *testing.T) {
@@ -17,7 +18,9 @@ func TestJobLifecycleLabelNamesEveryState(t *testing.T) {
 		domain.JobLifecycleCancelled:             "Cancelled",
 		domain.JobLifecycleState("unrecognised"): "Queued",
 	} {
-		assert.Equal(t, want, jobLifecycleLabel(state), state)
+		t.Run(string(state), func(t *testing.T) {
+			require.Equal(t, want, jobLifecycleLabel(state))
+		})
 	}
 }
 

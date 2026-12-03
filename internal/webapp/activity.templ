@@ -121,6 +121,9 @@ templ activityAttentionCard(csrf string, entry activityBook, now time.Time) {
 				if activityShowsSteps(entry) {
 					@activityStepProgress(entry, now)
 				}
+				if len(entry.Jobs) > 0 {
+					@activityTimelineList(entry, now)
+				}
 				@activityTechnical(entry)
 			</div>
 			<div class="activity-card__actions">
