@@ -26,7 +26,7 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, `action="/study/status"`)
 	assert.Contains(t, page, `aria-label="Deutsch Study status: Acquiring"`)
 	assert.Contains(t, page, "Study status for Deutsch")
-	assert.NotContains(t, page, "mode")
+	assert.NotRegexp(t, `(?i)\bmode\b`, page)
 	assert.Contains(t, page, `name="status" value="acquiring" aria-pressed="true" disabled`)
 	assert.Contains(t, page, `name="status" value="maintaining" aria-pressed="false"`)
 	assert.Contains(t, page, `name="status" value="paused" aria-pressed="false"`)

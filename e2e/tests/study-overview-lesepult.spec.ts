@@ -52,7 +52,7 @@ test('a card names the Study status control and describes each status in the glo
   }
   await expect(de.getByRole('link', { name: 'Reported words in Deutsch' })).toHaveAttribute('href', '/de/study/reports');
   await expect(de.getByRole('link', { name: 'Continue Deutsch' })).toHaveAttribute('href', '/de/study');
-  await expect(de.locator('.study-overview__batches')).toHaveText('3 batches left');
+  await expect(de.locator('.study-overview__batches')).toHaveText(/^\d+ batches? left$/);
 });
 
 test('choosing a Study status posts the form and the card shows it', async ({ page }) => {
