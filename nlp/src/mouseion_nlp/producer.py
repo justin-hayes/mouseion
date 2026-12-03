@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -64,8 +65,9 @@ NAMED_ENTITY_OTHER_TYPE = "other"
 # dependency upgrade bumps it only when it can change evidence.
 GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # Version 10 adds Named entities, so words inside a person name stop being
-# vocabulary evidence (ADR 0148).
-GERMAN_NORMALIZATION_VERSION = "10"
+# vocabulary evidence (ADR 0148). Version 11 keeps an ordinal inside its
+# sentence (``des 14. Jahrhunderts``).
+GERMAN_NORMALIZATION_VERSION = "11"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
@@ -99,6 +101,46 @@ FRENCH_CLOSING_GUILLEMET = "»"
 FRENCH_OPENING_GUILLEMETS = frozenset({FRENCH_OPENING_GUILLEMET})
 FRENCH_DIALOGUE_DASHES = frozenset({"—", "–", "―"})
 FRENCH_INCISE_BOUNDARY = frozenset({"?", "!", "…", FRENCH_CLOSING_GUILLEMET})
+
+# German writes an ordinal as digits or a Roman numeral followed by a period.
+# Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
+# after it when a capitalised noun follows (``des 14. | Jahrhunderts``). The
+# producer rejoins such a split when the next sentence starts with a lower-case
+# word, a month name, or a noun that routinely follows an ordinal. A sentence
+# that really ends on a number is tokenized as ``14`` ``.`` and is never merged.
+GERMAN_ORDINAL_TOKEN = re.compile(r"^(?:\d+|[IVXLCDM]+)\.$")
+GERMAN_ORDINAL_FOLLOWERS = (
+    "januar",
+    "jänner",
+    "februar",
+    "märz",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "dezember",
+    "jahrhundert",
+    "jahrtausend",
+    "jahr",
+    "jahrestag",
+    "mal",
+    "weltkrieg",
+    "klasse",
+    "auflage",
+    "platz",
+    "stock",
+    "geburtstag",
+    "kapitel",
+    "band",
+    "akt",
+    "satz",
+    "symphonie",
+    "sinfonie",
+)
 
 logger = logging.getLogger(__name__)
 
@@ -329,6 +371,43 @@ def merge_french_dialogue_sentences(
     return merged
 
 
+def _german_ordinal_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect a sentence cut straight after a German ordinal such as ``14.``."""
+    if not previous or not current:
+        return False
+    if not GERMAN_ORDINAL_TOKEN.match(_dialogue_token_text(previous[-1])):
+        return False
+    following = _dialogue_token_text(current[0])
+    if not following or not following[0].isalpha():
+        return False
+    if following[0].islower():
+        return True
+    return following.lower().startswith(GERMAN_ORDINAL_FOLLOWERS)
+
+
+def merge_german_ordinal_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin German sentences that Stanza's tokenizer cuts after an ordinal.
+
+    ``Zeitgenossen des 14. Jahrhunderts`` is split after ``14.`` because a
+    capitalised noun follows, which looks like a sentence start. A sentence that
+    ends on a numeral and a following capital that is not a known ordinal
+    follower (``Es waren 14. Dann kam der Winter``) stays split; a bare
+    capitalised word after a Roman-numeral name (``Karl IV. Sein Sohn``) is
+    likewise left alone.
+    """
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _german_ordinal_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
 @cache
 def _stanza_pipeline(language: str) -> Any:
     config = model_config_for_language(language)
@@ -345,6 +424,9 @@ def _stanza_pipeline(language: str) -> Any:
     if Producer._is_french(config.language):
         # Rejoin French dialogue before the syntactic processors run (ADR 0102).
         kwargs["tokenize_postprocessor"] = merge_french_dialogue_sentences
+    elif Producer._is_german(config.language):
+        # Keep a German ordinal inside its sentence.
+        kwargs["tokenize_postprocessor"] = merge_german_ordinal_sentences
     for processor, package in (config.pretrain_dependencies or {}).items():
         # Stanza declares no pretrain dependency for the Greek lemma package, so
         # its checkpoint would otherwise fall back to the absolute path from the

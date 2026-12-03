@@ -56,6 +56,29 @@ counted separately, so neither inflates the other's frequency. German (*zum*,
 *im*), Italian (*della*, *dirglielo*) and French (*du*, *au*) Multiword tokens
 are expanded the same way.
 
+**Sentence boundaries and German ordinals.** German writes an ordinal as
+digits or a Roman numeral plus a period (*des 14. Jahrhunderts*, *am 3. Mai*,
+*Karl IV.*). Stanza's German tokenizer keeps `14.` as one token but, when a
+capitalised noun follows, may still end the sentence after it, so a Study
+card would end "…die Zeitgenossen des 14." The producer therefore rejoins the
+two sentences at the tokenizer boundary (`merge_german_ordinal_sentences`,
+before the syntactic processors run; German only). The rule: when a sentence's
+last token is digits or a Roman numeral plus `.`, and the next sentence starts
+with a lower-case word, a month name, or a noun that routinely follows an
+ordinal (*Jahrhundert*, *Jahr*, *Mal*, *Weltkrieg*, *Klasse*, *Auflage* and a
+few similar), the sentences are one. A real sentence end after a number is
+tokenized `14` `.` and is never merged ("Es waren 14. Dann kam der Winter."
+stays two sentences). Evidence: with the pinned German tokenizer, "des 14.
+Jahrhunderts" was the only split among a probe of dates, regnal numbers and
+true ends; the other probes were already whole. Limits: the follower list is
+closed, so an ordinal before another capitalised noun (*der 5. Straße*,
+*Karl IV. Sein Sohn*) is cut where the tokenizer cuts it, and an ordinal that
+truly ends a sentence before a month or listed noun is wrongly joined. Italian
+and Modern Greek write ordinals without a trailing period (*XIV secolo*,
+*14ο*), so the rule does not apply to them. The change bumps the German
+normalization version, so Books analysed earlier are offered an Analysis update
+([ADR 0107](adr/0107-analysis-pipeline-identity-and-analysis-updates.md)).
+
 Named entity recognition, constituency parsing, coreference, sentiment and
 language identification are not run; [ADR 0148](adr/0148-named-entities-from-the-analysis.md)
 proposes named entities and records why the others are deferred.

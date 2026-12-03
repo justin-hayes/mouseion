@@ -120,6 +120,23 @@ def test_greek_lemma_classifier_pronoun_with_sym_tagged_dash_does_not_fail() -> 
     assert all(token.canonical_lemma for token in tokens)
 
 
+@requires_provisioned_models
+def test_german_ordinal_stays_inside_its_sentence() -> None:
+    text = (
+        "Er war einer der Zeitgenossen des 14. Jahrhunderts, der den Spiegel sah. "
+        "Am 3. Mai 1348 starb er. Es waren 14. Dann kam der Winter."
+    )
+    with offline_pipeline("de") as producer:
+        artifact = producer.analyze(text, "de")
+
+    sentences = [" ".join(token.surface for token in item.tokens) for item in artifact.sentences]
+    assert sentences[0].startswith("Er war einer der Zeitgenossen des 14. Jahrhunderts")
+    assert sentences[0].endswith("Spiegel sah .")
+    assert sentences[1].startswith("Am 3. Mai 1348")
+    assert sentences[2].endswith("14 .")
+    assert len(sentences) == 4
+
+
 @pytest.mark.parametrize(
     ("language", "sentence", "person", "place"),
     [
