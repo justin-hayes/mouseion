@@ -51,6 +51,8 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 			Code:          job.FailureCode,
 			Progress:      &progress,
 			CreatedAt:     job.CreatedAt,
+			FinishedAt:    job.FinishedAt,
+			Attempt:       job.Attempt,
 		})
 	}
 	if err := s.markMyBooksMembership(ctx, owner, jobs); err != nil {
@@ -231,13 +233,17 @@ type preparationJobRow struct {
 	Stage     string
 	Code      string
 	CreatedAt time.Time
+	// FinishedAt is River's finalized_at, or the failure time of a failure
+	// record with no job.
+	FinishedAt *time.Time
+	Attempt    int
 }
 
 // preparationJobFromRow maps one River-sourced row onto the shared shape. The
 // stage and code are the recorded failure's own values, so a failed row states
 // the same evidence My Books explains for that Book.
 func preparationJobFromRow(row preparationJobRow, kind domain.BookPreparationKind) domain.BookPreparationJob {
-	return domain.BookPreparationJob{
+	job := domain.BookPreparationJob{
 		Kind:      kind,
 		JobID:     row.ID,
 		BookID:    row.BookID,
@@ -246,7 +252,12 @@ func preparationJobFromRow(row preparationJobRow, kind domain.BookPreparationKin
 		Stage:     domain.BookPreparationStage(row.Stage),
 		Code:      domain.BookPreparationCode(row.Code),
 		CreatedAt: row.CreatedAt,
+		Attempt:   row.Attempt,
 	}
+	if !job.Lifecycle.Active() {
+		job.FinishedAt = row.FinishedAt
+	}
+	return job
 }
 
 // queryPreparationJobs runs one River-sourced preparation query, newest first,
@@ -260,7 +271,7 @@ func (s *PostgresStore) queryPreparationJobs(ctx context.Context, kind domain.Bo
 	jobs := make([]domain.BookPreparationJob, 0)
 	for rows.Next() {
 		var row preparationJobRow
-		if err := rows.Scan(&row.ID, &row.BookID, &row.BookTitle, &row.State, &row.Stage, &row.Code, &row.CreatedAt); err != nil {
+		if err := rows.Scan(&row.ID, &row.BookID, &row.BookTitle, &row.State, &row.Stage, &row.Code, &row.CreatedAt, &row.FinishedAt, &row.Attempt); err != nil {
 			return nil, fmt.Errorf("scan %s: %w", label, err)
 		}
 		jobs = append(jobs, preparationJobFromRow(row, kind))
@@ -290,7 +301,7 @@ func (s *PostgresStore) listClassicalPreparationJobs(ctx context.Context, owner 
 			            THEN COALESCE(failure.stage, '') ELSE '' END AS stage,
 			       CASE WHEN job.state IN ('discarded', 'cancelled') AND job.id = latest.id
 			            THEN COALESCE(failure.code, '') ELSE '' END AS code,
-			       job.created_at
+			       job.created_at, job.finalized_at, job.attempt
 			FROM river_job job
 			JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'
 			LEFT JOIN LATERAL (
@@ -309,10 +320,10 @@ func (s *PostgresStore) listClassicalPreparationJobs(ctx context.Context, owner 
 			      AND COALESCE(job.args->>'definition_revision', '0') = failure.definition_revision::text
 			WHERE job.kind = 'classical_preparation' AND job.args->>'owner_id' = $1::text
 		)
-		SELECT id, book_id, title, state, stage, code, created_at
+		SELECT id, book_id, title, state, stage, code, created_at, finalized_at, attempt
 		FROM history
 		UNION ALL
-		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at
+		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at, failure.failed_at, 0
 		FROM book_preparation_failures failure
 		JOIN books book ON book.owner_id = failure.owner_id AND book.id = failure.book_id
 		LEFT JOIN LATERAL (
@@ -353,7 +364,7 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 			            THEN COALESCE(failure.stage, '') ELSE '' END AS stage,
 			       CASE WHEN job.state IN ('discarded', 'cancelled') AND job.id = latest.id
 			            THEN COALESCE(failure.code, '') ELSE '' END AS code,
-			       job.created_at
+			       job.created_at, job.finalized_at, job.attempt
 			FROM river_job job
 			JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'
 			LEFT JOIN LATERAL (
@@ -370,10 +381,10 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 			      AND failure.reading_unit_key IS NULL
 			WHERE job.kind = 'epub_acquisition' AND job.args->>'owner_id' = $1::text
 		)
-		SELECT id, book_id, title, state, stage, code, created_at
+		SELECT id, book_id, title, state, stage, code, created_at, finalized_at, attempt
 		FROM history
 		UNION ALL
-		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at
+		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at, failure.failed_at, 0
 		FROM book_preparation_failures failure
 		JOIN books book ON book.owner_id = failure.owner_id AND book.id = failure.book_id
 		LEFT JOIN LATERAL (
