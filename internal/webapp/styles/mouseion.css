@@ -1451,60 +1451,6 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
 /* The identity link spans the cover and text columns as a subgrid, so the
    cover can run down beside both the title and the actions while the actions
    follow the author directly instead of waiting below the cover. */
-.study-overview {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.study-overview__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--mouseion-space-2) var(--mouseion-space-4);
-  min-height: 2.75rem;
-  padding: var(--mouseion-space-3) 0;
-}
-.study-overview__row + .study-overview__row {
-  border-top: 1px solid var(--line);
-}
-.study-overview__paused {
-  border-top: 1px solid var(--line);
-  padding: var(--mouseion-space-3) 0;
-}
-.study-overview__paused + .study-overview__row {
-  border-top: 1px solid var(--line);
-}
-.study-overview__paused summary {
-  min-height: 2.75rem;
-  color: var(--muted);
-  cursor: pointer;
-}
-.study-overview__link {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--mouseion-space-2) var(--mouseion-space-4);
-  color: var(--ink);
-  text-decoration: none;
-}
-.study-overview__language {
-  font-weight: 600;
-}
-.study-overview__due,
-.study-overview__batches {
-  color: var(--muted);
-}
-.study-overview__status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mouseion-space-2);
-  margin-top: var(--mouseion-space-2);
-}
-
 .library-book__evidence {
   color: var(--muted);
 }

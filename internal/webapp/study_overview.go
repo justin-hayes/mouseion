@@ -1,9 +1,11 @@
 package webapp
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -192,4 +194,59 @@ func studyOverviewDue(row studyOverviewRow) string {
 func studyOverviewLabel(option activeStudyLanguageOption) string {
 	option.HasBooks, option.NewArrival = true, false
 	return activeStudyLanguageLabel(option)
+}
+
+// studyOverviewBadge is the language code as the card's badge spells it, at
+// most two letters: "De" for "de", "Gr" for "grc".
+func studyOverviewBadge(language string) string {
+	if language == "" {
+		return ""
+	}
+	if len(language) > 2 {
+		language = language[:2]
+	}
+	return strings.ToUpper(language[:1]) + language[1:]
+}
+
+// studyOverviewStatusID is the element that says what a status means on a
+// language's card, so the switch can point at the one that applies.
+func studyOverviewStatusID(language string, status domain.StudyStatus) string {
+	return studyOverviewRowID(language) + "-" + string(status)
+}
+
+// studyOverviewMeaning is what a Study status does, in the glossary's terms
+// (CONTEXT.md, Study status).
+func studyOverviewMeaning(status domain.StudyStatus) string {
+	switch status {
+	case domain.StudyStatusMaintaining:
+		return "Reviews and Fluency, no new words."
+	case domain.StudyStatusPaused:
+		return "No new words, and left out of the counts across languages. Its reviews still fall due."
+	default:
+		return "Today offers New-word batches after the reviews."
+	}
+}
+
+// studyOverviewAllDone is whether nothing is left to study in any language
+// Study serves: no review due (a Paused language's reviews still count), none
+// unreadable, and no New-word batch on offer. A page with no served language
+// is not done, it has nothing to study.
+func studyOverviewAllDone(rows []studyOverviewRow) bool {
+	served := false
+	for _, row := range rows {
+		if !row.Available {
+			continue
+		}
+		served = true
+		if row.Due > 0 || row.DueUnavailable || (row.Status == domain.StudyStatusAcquiring && row.BatchesLeft > 0) {
+			return false
+		}
+	}
+	return served
+}
+
+// studyOverviewDoneMessage names when the next reviews start: the Study day's
+// own start hour.
+func studyOverviewDoneMessage() string {
+	return fmt.Sprintf("No reviews are due. Your next ones start with the next Study day, at %d:00.", domain.StudyDayStartHour)
 }

@@ -114,6 +114,7 @@ All questions below were resolved with the owner on Dec 3, 2026.
 - [x] **Restart while still running:** a job past the threshold whose River job is still alive shows the "Taking longer than usual" hint with no action. The job timeout ends a truly hung job, which then becomes a Retry state. A cancel-and-restart path is out of scope.
 - [x] **Study modes:** use the glossary definitions (`CONTEXT.md`, Study status). **Acquiring:** Today offers New-word batches after the reviews. **Maintaining:** reviews and Fluency, no new words. **Paused:** no new words and left out of the cross-language counts; its reviews still fall due. Call the control "Study status", not "mode".
 - [x] **Study day:** 5:00 is right, but it is Study's own fixed boundary (`StudyDayStartHour` in `internal/domain/study_day.go`), not the reading-day setting.
+- [x] **Fluency layout:** Fluency moves into the Study session's focus layout (grades at the bottom on compact widths) as its own PR after step 7.
 - [x] **Credentials dialog:** confirmed; a Device or Calibre password is shown only once, right after creation (`doc/features/devices.md`).
 - [x] **Content unavailable:** keep the "Couldn't prepare · Retry" fallback without a dedicated design rather than proving the state unreachable.
 - [x] **Reading status:** the domain has **On hold** (ADR 0153), set from KOReader and shown as its own Reading section. Show it as a Fine-group status labelled "On hold" (never "Paused"), beside Started, To Read and Read.

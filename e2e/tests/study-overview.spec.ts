@@ -11,7 +11,7 @@ test.describe('Study tab opens the Study overview', () => {
     await expect(page.locator('#study-overview .study-overview__row[data-language="de"]')).toHaveCount(1);
     await expect(page.locator('#study-overview .study-overview__row[data-language="it"]')).toHaveCount(1);
 
-    await page.locator('.study-overview__row[data-language="it"] a').click();
+    await page.locator('.study-overview__row[data-language="it"] .study-overview__link').click();
     await expect(page).toHaveURL(/\/it\/study$/);
     await expect(navigation.getByRole('link', { name: 'Study', exact: true })).toHaveAttribute('href', '/study');
     await expect(navigation.getByRole('link', { name: 'Study', exact: true })).toHaveAttribute('aria-current', 'page');

@@ -61,6 +61,7 @@ markup.
 | Quote card | One passage from a Book with what it is about beside it (Lesepult) | Lookup (word beside the passage, marked text) or Highlight (passage, note, chapter) | Book page Lookups and Highlights |
 | Word table | A Book's words by Study state with a state filter; one-line rows that expand on compact screens (Lesepult) | All states or one state; collapsed or expanded row | Book page |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button (Lesepult) | Closed or open; destructive items as red text | Reading rows |
+| Study overview card | One language's review and New-word figures with its Study status switch (Lesepult) | Acquiring, Maintaining or Paused; done and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
 
 ### Vocabulary Browse controls
@@ -1086,6 +1087,64 @@ optional enhancements in `static/book.js`. Design:
   a job runs, green once analysed; recovery, updates and the CoNLL-U download;
   codes and UTC times only behind **Technical details**). On compact screens
   the side column follows the main column.
+
+### Study overview (Lesepult)
+
+**Answers:** What is due in each language today, how many New-word batches are
+left, and how is each language being studied?
+
+Templates: `internal/webapp/study_overview.templ` (`StudyOverviewPage`,
+`studyOverviewItem`), helpers in `study_overview.go`, styles in
+`internal/webapp/styles/study.css` (`study-overview__*`). Design:
+`doc/design/redesign/designs/Study.dc.html` and `StudyMobile.dc.html`; the
+empty states are `EmptyStates.dc.html`. The card flow is the Study session.
+
+- **Header.** "Study" and "Your languages and what's due in each today."
+  **Start all** is the one primary action (48px, with a play icon; full width
+  on compact screens), in a form that posts to `/study/run`, shown only when a
+  language has work left.
+- **Language card.** One `<li class="study-overview__row">` per language on
+  `--surface` with a `--line` border and 20px radius: a two-letter badge
+  ("De") and the language name as an `h2` (Literata 26px), the **Reviews**
+  figure ("Done" with a check in `--mature`, "N reviews due", or "Reviews due
+  unavailable"), the **New words** figure ("N batches left", "None today", or
+  "No new words (Maintaining)" for a language that is not Acquiring), and
+  **Continue**, an outline link to that language's Today named "Continue
+  Deutsch". A language Study does not serve has its name and "Study not
+  available yet" only. All figures are real.
+- **Study status switch.** Under the figures, on `--subtle`: the label "Study
+  status for Deutsch" and a segmented control of three submit buttons
+  (Acquiring, Maintaining, Paused) in a form that posts to `/study/status`. It
+  needs no JavaScript. The chosen status is raised on `--surface`, disabled and
+  `aria-pressed="true"` at full strength (the base layer dims disabled buttons,
+  so the rule uses `!important`); the group is named "Deutsch Study status:
+  Acquiring" and described by the chosen status's meaning. The control is
+  called "Study status", never "mode". Buttons are 44px; on compact screens the
+  switch spans the card in three equal columns.
+- **What each status means.** Three cards, the chosen one outlined in
+  `--ink-blue`, from the glossary: Acquiring "Today offers New-word batches
+  after the reviews."; Maintaining "Reviews and Fluency, no new words."; Paused
+  "No new words, and left out of the counts across languages. Its reviews
+  still fall due." On compact screens only the chosen status's meaning shows.
+- **Card footer.** The **Reported words** link (named "Reported words in
+  Deutsch") and the Move up / Move down buttons of Study priority, each in its
+  own form and hidden where no move applies. Paused cards stay in the
+  collapsed "N paused" group after the others; a language Study does not
+  serve comes last. A dashed note links to the Catalog to study another
+  language.
+- **Done state.** When no language Study serves has a review due (a Paused
+  language's reviews count), none is unreadable and no Acquiring language has a
+  batch left, `EmptyState` "You're done for today" says "No reviews are due.
+  Your next ones start with the next Study day, at 5:00." (the hour is
+  `domain.StudyDayStartHour`) with an outline **Back to reading** link. It sits
+  above the cards, which stay so a status can be changed back.
+- **No languages.** `EmptyState` "Nothing to study yet" ("Study picks words
+  from the books you read. Add a book first, then come back here.") with a
+  primary **Browse the Catalog** link.
+- **Not built.** The mobile artboard's dark hero card, "Learn 10 new words"
+  button, the "Reading: <book>" line and the "N more new words are ready"
+  line, and the Discarded words link, are left out: the first two have no
+  real source on this page, and the rest repeat figures Today shows.
 
 ### Row actions menu
 

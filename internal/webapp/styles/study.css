@@ -945,3 +945,316 @@ a.study-action--primary:hover {
     width: 100%;
   }
 }
+
+/* Study overview (doc/design/redesign/designs/Study*.dc.html): one card per
+ * language with its figures, the Study status switch and what each status
+ * means. Every colour is a token. */
+.study-overview {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-overview__start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  gap: var(--space-2);
+  padding-inline: var(--space-6);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.study-overview__row {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.study-overview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-6) var(--space-8);
+}
+
+.study-overview__badge {
+  display: flex;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+
+.study-overview__language {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+
+.study-overview__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-10);
+  margin: 0;
+}
+
+.study-overview__figures div {
+  display: grid;
+  gap: 2px;
+}
+
+.study-overview__figures dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.study-overview__figures dd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.study-overview__figures .study-overview__due--done {
+  color: var(--mature);
+}
+
+.study-overview__link {
+  min-height: 46px;
+  padding-inline: var(--space-6);
+}
+
+.study-overview__controls {
+  display: grid;
+  gap: var(--space-4);
+  border-top: 1px solid var(--track);
+  padding: var(--space-6) var(--space-8) var(--space-8);
+  background: var(--subtle);
+}
+
+.study-overview__status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.study-overview__status-label {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* The status switch: three submit buttons in a form, the chosen one raised
+ * and disabled. It works without JavaScript. */
+.study-overview__switch {
+  display: inline-flex;
+  gap: 4px;
+  border-radius: var(--radius-md);
+  padding: 3px;
+  background: var(--fill);
+}
+
+.study-overview__option {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-4);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.study-overview__option:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+button.study-overview__option:disabled,
+button.study-overview__option[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+  /* The base layer dims every disabled button; the chosen status is the one
+   * to read, so it keeps full strength. */
+  cursor: default !important;
+  opacity: 1 !important;
+}
+
+.study-overview__meanings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-overview__meaning {
+  display: grid;
+  margin: 0;
+  align-content: start;
+  gap: 6px;
+  border: 1px solid var(--track);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.study-overview__meaning strong {
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.study-overview__meaning[data-current] {
+  border-color: var(--ink-blue);
+}
+
+.study-overview__more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.study-overview__reported {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.study-overview__order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.study-overview__paused {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+
+.study-overview__paused summary {
+  min-height: 2.75rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.study-overview__paused .study-overview {
+  margin-top: var(--space-3);
+}
+
+.study-overview__more {
+  margin: var(--space-6) 0 0;
+  border: 1px dashed var(--field-line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-6);
+  color: var(--text-2);
+}
+
+#study-overview-done {
+  margin-bottom: var(--space-6);
+}
+
+/* Compact: the card stacks, the switch spans the width and only the chosen
+ * status's meaning shows (StudyMobile). */
+@media (max-width: 47.99rem) {
+  .study-overview__head {
+    gap: var(--space-4);
+    padding: var(--space-4);
+  }
+
+  .study-overview__badge {
+    width: 48px;
+    height: 48px;
+    font-size: 1.25rem;
+  }
+
+  .study-overview__language {
+    flex-basis: 0;
+    min-width: 8rem;
+  }
+
+  .study-overview__figures,
+  .study-overview__link {
+    flex: 1 1 100%;
+  }
+
+  .study-overview__link {
+    min-height: 50px;
+  }
+
+  .study-overview__start {
+    width: 100%;
+  }
+
+  .study-overview__controls {
+    padding: var(--space-4);
+  }
+
+  .study-overview__status,
+  .study-overview__switch {
+    display: grid;
+    justify-items: stretch;
+  }
+
+  .study-overview__switch {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .study-overview__option {
+    padding-inline: var(--space-1);
+  }
+
+  .study-overview__meanings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .study-overview__meaning:not([data-current]) {
+    display: none;
+  }
+
+  .study-overview__meaning {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .study-overview__meaning strong {
+    display: none;
+  }
+
+  .study-overview__order {
+    width: 100%;
+  }
+
+  .study-overview__order > * {
+    flex: 1 1 0;
+  }
+}

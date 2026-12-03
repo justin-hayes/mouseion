@@ -82,7 +82,7 @@ test.describe('Study', () => {
     await page.goto('/study');
     await expect(page).toHaveURL(url => url.pathname === "/study");
     await expect(page.locator('#study-overview')).toBeVisible();
-    await page.getByRole('link', { name: /Deutsch/ }).click();
+    await page.getByRole('link', { name: 'Continue Deutsch' }).click();
     await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Study' })).toBeVisible();
   });

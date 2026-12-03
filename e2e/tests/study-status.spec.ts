@@ -8,7 +8,7 @@ test.describe('A Maintaining language offers no New-word batch', () => {
     await row.getByRole('button', { name: 'Maintaining' }).click();
     await expect(row.locator('.study-overview__batches')).toHaveText('No new words (Maintaining)');
 
-    await row.locator('a').click();
+    await row.locator('.study-overview__link').click();
     await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.locator('#study-status-line')).toContainText('Maintaining');
     await expect(page.locator('#study-status-line a')).toHaveAttribute('href', '/study');
