@@ -158,7 +158,7 @@ func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
 	assert.Contains(t, page, "Back to reading")
 }
 
-func TestStudyFluencyStaysOnTheOrdinaryTodayWithItsShortcuts(t *testing.T) {
+func TestStudyFluencyIsInTheFocusLayoutWithItsShortcuts(t *testing.T) {
 	t.Parallel()
 	view := studyPageView{
 		Language: "de", LanguageLabel: "Deutsch", Available: true, Finished: true, FluencyUnlocked: true,
@@ -166,9 +166,28 @@ func TestStudyFluencyStaysOnTheOrdinaryTodayWithItsShortcuts(t *testing.T) {
 	}
 	page := renderStudyPage(t, view)
 
-	assert.Contains(t, page, `aria-label="Primary navigation"`)
+	assert.NotContains(t, page, `aria-label="Primary navigation"`)
+	assert.Contains(t, page, `class="study-session-header__end" href="/study"`)
+	assert.Contains(t, page, `<p class="study-session-header__label">Fluency</p>`)
+	assert.Contains(t, page, `<main id="main-content" class="study-session"`)
 	assert.Contains(t, page, `role="group" aria-label="Did you recognise it?"`)
 	assert.Contains(t, page, `data-study-key="1"`)
 	assert.Contains(t, page, `data-study-key="2"`)
 	assert.Contains(t, page, `src="/static/study.js"`)
+	assert.NotContains(t, page, "study-batch-heading", "no offer, no batch section")
+}
+
+func TestStudyFluencyKeepsTheOfferAndStatusInTheFocusLayout(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "Deutsch", Available: true, Finished: true, FluencyUnlocked: true,
+		Status: domain.StudyStatusMaintaining, Offer: 3, Repeating: 1,
+		Fluency: &fluencyCardView{ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: "."},
+	}
+	page := renderStudyPage(t, view)
+
+	assert.Contains(t, page, `id="study-status-line"`)
+	assert.Contains(t, page, `id="study-offer"`)
+	assert.Contains(t, page, `id="study-repeating"`)
+	assert.Contains(t, page, `name="answer" value="1"`, "Show answer stays a form")
 }

@@ -134,12 +134,12 @@ keyboard-operable without JavaScript.
 
 ## Study session
 
-Today's card flow (`/{language}/study` while a card, the card just reported or
-the batch summary is shown) is the **Study session**, in a focus layout
+Today's card flow (`/{language}/study` while a card, a Fluency card, the card
+just reported or the batch summary is shown) is the **Study session**, in a focus layout
 (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer (waiting, the
-New-word offer, Fluency, the Study run handoff) keeps the ordinary page, with
+New-word offer, the Study run handoff, Fluency with no card yet) keeps the ordinary page, with
 the tab bar on compact screens; the New-word offer's **Take these words** and
 **Not today** sit side by side, as two equal-width buttons on compact screens.
 
@@ -160,7 +160,11 @@ the tab bar on compact screens; the New-word offer's **Take these words** and
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
   **Again** (danger outline), **Got it** (primary) and, on an introduction,
   **Already known** (mature outline), each with a short hint. Fluency uses the
-  same buttons for its two responses on the ordinary page. Every control is a
+  same buttons for its two responses (**Didn't recognise it** 1, **Recognised** 2),
+  and Fluency is in the focus layout like any card: its header says "Fluency"
+  where the batch progress would be, the answer bar sits at the foot on compact
+  widths, and a New-word offer or Study status line that applies sits under the
+  card. Every control is a
   CSRF form that works without JavaScript.
 - **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
   is Show answer and 1–3 are the grades, from each button's `data-study-key`.
