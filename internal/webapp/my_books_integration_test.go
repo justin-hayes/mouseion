@@ -37,7 +37,7 @@ func classicalBooksByPosition(t *testing.T, ctx context.Context, store *persiste
 }
 
 func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "my-books-ordinary", "learner-password")
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
@@ -158,7 +158,7 @@ func TestChooserRendersTheSelectedToReadBookInline(t *testing.T) {
 }
 
 func TestMyBooksSingleBookWorkStaysOrdinaryWithPosition(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "my-books-single-work", "learner-password")
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
@@ -181,7 +181,7 @@ func TestMyBooksSingleBookWorkStaysOrdinaryWithPosition(t *testing.T) {
 }
 
 func TestMyBooksWholeWorkUnitStaysOrdinaryWithoutPosition(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "my-books-whole-work", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -198,7 +198,7 @@ func TestMyBooksWholeWorkUnitStaysOrdinaryWithoutPosition(t *testing.T) {
 }
 
 func TestMyBooksSearchMatchesAuthorEnglishAndOriginalTitlesButNotATrailingBookNumber(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "my-books-work-search", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -225,7 +225,7 @@ func TestMyBooksSearchMatchesAuthorEnglishAndOriginalTitlesButNotATrailingBookNu
 }
 
 func TestMyBooksNonClassicalRowsKeepTheirSearchFiltersAndPaging(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, _, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "my-books-ordinary-unchanged", "learner-password")
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")

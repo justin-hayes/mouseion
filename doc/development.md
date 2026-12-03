@@ -154,16 +154,25 @@ build tag is not analysed.
   "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1`, the same switch a developer uses to reproduce
   a race failure locally.
-- **Parallel tests** — every top-level test in an integration file
-  (`internal/webapp`, `internal/persistence`, `internal/analysis`, and
-  `internal/calibrepush`) and in any `internal/webapp` test file calls
-  `t.Parallel()`; its subtests may still walk one shared harness in order. A
-  test that changes process-wide state stays sequential and says why in a
-  `// Not parallel:` comment as its first line. That covers `t.Setenv`,
-  `http.DefaultTransport`, `log.SetOutput`, `cardpolicy.OverrideStudyForTest`,
-  and wall-clock budget assertions that concurrent tests would distort. The web
-  handler takes `MOUSEION_SECRET` in `Services.Secret` rather than reading the
-  environment, so tests need no `t.Setenv` for it.
+- **Wall-clock budget tests** — `make test-budget` runs the tests that hold a
+  page request or query to an elapsed-time budget. Their files carry both the
+  `integration` and `budget` build tags, so `make test-integration`,
+  `make test-integration-shared`, `make coverage` and CI's race-detector
+  integration run do not build them. The target passes both tags, runs one
+  package at a time (`-p 1`) with `-count=1`, and uses neither coverage nor the
+  race detector, which would distort the measurements. It derives the packages
+  and the `-run` pattern from the files carrying the `budget` build constraint,
+  so only the budget tests run, and a new budget test cannot be left out. CI
+  runs it on Go changes.
+- **Parallel tests** — every top-level test in a `_integration_test.go` file
+  and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
+  still walk one shared harness in order. The `paralleltest` linter enforces the
+  rule in `make lint-go`; unit tests outside that scope are not checked. A test
+  in scope that must stay sequential, because it changes process-wide state
+  such as `log.SetOutput` or holds a wall-clock budget, opts out with
+  `//nolint:paralleltest // <reason>` above the function. The web handler takes
+  `MOUSEION_SECRET` in `Services.Secret` rather than reading the environment,
+  so tests need no `t.Setenv` for it.
 - **Targeted runs** — `make test-go PACKAGES='./internal/webapp ./internal/foo'`
   or `make test-go-integration PACKAGES='./internal/persistence'`. Both put Go
   build temporary files in a per-run directory under `.tmp/go-test`. If a

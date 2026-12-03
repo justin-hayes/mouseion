@@ -48,6 +48,7 @@ linters:
     - intrange # integer range loops where they fit
     - perfsprint # cheaper alternatives to fmt.Sprintf
     # Tests.
+    - paralleltest # top-level tests in scope call t.Parallel, or explain why not
     - testifylint # testify assertion correctness and consistent style
     - thelper # test helpers call t.Helper and name testing parameters consistently
     - usetesting # t.Context, t.TempDir, and t.Setenv over manual setup
@@ -76,7 +77,6 @@ linters:
   # Evaluated and rejected; do not re-add without revisiting the reason here:
   # - contextcheck: false positives on templ-generated code.
   # - wrapcheck, err113, goconst, inamedparam, revive: high volume, mostly noise.
-  # - paralleltest: no test uses t.Parallel, so it has nothing to check.
   # - dupword: false positives on German test data.
 
   settings:
@@ -233,6 +233,11 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    paralleltest:
+      # Subtests often walk one shared harness in order, so only top-level
+      # tests must call t.Parallel. This keeps those subtests unflagged while
+      # still requiring the top-level test itself to be parallel or opted out.
+      ignore-missing-subtests: true
     staticcheck:
       checks:
         - all
@@ -266,6 +271,13 @@ linters:
         linters:
           - tparallel
         text: "subtests should call t.Parallel"
+      # The parallel-tests rule applies only to integration files and
+      # internal/webapp tests: every other test keeps its existing style and is
+      # not asked to call t.Parallel. A sequential test in scope opts out with
+      # //nolint:paralleltest // <reason>.
+      - path-except: (_integration_test\.go|^internal/webapp/.*_test\.go)$
+        linters:
+          - paralleltest
 
 issues:
   max-issues-per-linter: 0
@@ -278,6 +290,7 @@ run:
   modules-download-mode: readonly
   build-tags:
     - integration
+    - budget
   tests: true
 
 formatters:

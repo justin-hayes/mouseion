@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -17,7 +18,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -157,6 +157,16 @@ func newStudyHarness(t *testing.T) *studyHarness {
 	return newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
 }
 
+// newStudyHarnessWithout is a German harness on which Study does not serve the
+// named languages; every other language is served.
+func newStudyHarnessWithout(t *testing.T, unserved ...string) *studyHarness {
+	t.Helper()
+	return newStudyHarnessWith(t, studyHarnessOptions{
+		capabilities:   readyGerman(),
+		studyAvailable: func(language string) bool { return !slices.Contains(unserved, language) },
+	})
+}
+
 // studyHarnessOptions say what a Study harness serves beyond German.
 type studyHarnessOptions struct {
 	capabilities staticCapabilities
@@ -171,6 +181,9 @@ type studyHarnessOptions struct {
 	// idioms is the Idiom avoidance the material and Fluency workers get; nil
 	// is every language's idiom switch off. See germanIdiomAvoidance.
 	idioms *study.IdiomAvoidance
+	// studyAvailable reports whether Study serves a language; nil is
+	// study.Available, every study language in production.
+	studyAvailable func(language string) bool
 }
 
 func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarness {
@@ -207,6 +220,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), Capabilities: options.capabilities, Dictionary: options.dictionary,
 		Study: studyService, StudyScheduler: study.NewScheduler(), Clock: clock.Func(), SessionLifetime: time.Hour,
+		StudyAvailable: options.studyAvailable,
 	})
 	owner := createAccount(t, ctx, store, "study-learner", "study-password")
 	cookies, _ := loginCookies(t, h, owner.Username, "study-password")
@@ -344,12 +358,10 @@ func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
 	assert.Contains(t, page.Body.String(), "2 words were skipped")
 }
 
-// A language whose Study switch is off gets the plain page and no preparation.
-// Every language is on in production, so Latin's switch is forced off here.
+// A language Study does not serve gets the plain page and no preparation.
 func TestStudyIsNotAvailableForALanguageWithItsSwitchOff(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "la")
 	s.seedBook("german", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	for _, language := range []string{"la"} {
 		_, err := s.store.CreateBook(s.ctx, domain.Book{OwnerID: s.owner.ID, Title: "Book in " + language, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
@@ -521,9 +533,8 @@ func (s *studyHarness) currentCard() domain.StudyProgress {
 }
 
 func TestStudyActionsAreProtected(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "la")
 	s.prepared()
 
 	forged := perform(t, s.h, http.MethodPost, "/study/batches/take", url.Values{"csrf_token": {"forged"}, "language": {"de"}}, s.cookies)
@@ -560,17 +571,16 @@ func TestStudyMaterialIsReadyAfterBrowseCountRebuildWithoutOpeningStudy(t *testi
 }
 
 func TestStudyPlanningIsNotQueuedForUnavailableLanguages(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
+	t.Parallel()
 	s := newStudyHarness(t)
-	for _, language := range []string{"la", ""} {
-		tx, err := s.store.Pool().Begin(s.ctx)
-		require.NoError(t, err)
-		require.NoError(t, study.EnqueuePlanningTx(s.ctx, tx, s.owner.ID, language))
-		require.NoError(t, tx.Commit(s.ctx))
-	}
-	assert.Zero(t, s.planJobs())
+	// The empty language is the one Study never serves; every study language's
+	// switch is on in production.
 	tx, err := s.store.Pool().Begin(s.ctx)
+	require.NoError(t, err)
+	require.NoError(t, study.EnqueuePlanningTx(s.ctx, tx, s.owner.ID, ""))
+	require.NoError(t, tx.Commit(s.ctx))
+	assert.Zero(t, s.planJobs())
+	tx, err = s.store.Pool().Begin(s.ctx)
 	require.NoError(t, err)
 	require.NoError(t, study.EnqueuePlanningTx(s.ctx, tx, s.owner.ID, "de"))
 	require.NoError(t, tx.Rollback(s.ctx))

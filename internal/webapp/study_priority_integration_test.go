@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -19,7 +18,13 @@ import (
 // threeLanguages is a harness listing Deutsch, fr (fr) and Italiano.
 func threeLanguages(t *testing.T) *studyHarness {
 	t.Helper()
-	s := newStudyHarness(t)
+	return seedThreeStudyLanguages(t, newStudyHarness(t))
+}
+
+// seedThreeStudyLanguages prepares the harness and seeds French and Italian
+// into it, on top of the German it starts with.
+func seedThreeStudyLanguages(t *testing.T, s *studyHarness) *studyHarness {
+	t.Helper()
 	s.prepared()
 	s.seedWord("fr", "maison", "review", berlinTime(t, 27, 8, 0), nil)
 	s.seedWord("it", "casa", "review", berlinTime(t, 27, 8, 0), nil)
@@ -119,10 +124,9 @@ func TestStudyMoveRefusesPastTheEndsWithAMessageAndNoChange(t *testing.T) {
 }
 
 func TestStudyMoveRefusesForgedRequests(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := threeLanguages(t)
+	t.Parallel()
+	s := seedThreeStudyLanguages(t, newStudyHarnessWithout(t, "xx"))
 	form := url.Values{"language": {"it"}, "direction": {"up"}}
-	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 	t.Run("a missing CSRF token", func(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, perform(t, s.h, http.MethodPost, "/study/priority", form, s.cookies).Code)
@@ -146,9 +150,8 @@ func TestStudyMoveRefusesForgedRequests(t *testing.T) {
 }
 
 func TestStudyMoveIsOfferedOnlyForServedLanguages(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := threeLanguages(t)
-	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
+	t.Parallel()
+	s := seedThreeStudyLanguages(t, newStudyHarnessWithout(t, "xx"))
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 	_, rows := s.overviewRows()
 	assert.NotContains(t, rows["xx"], "Move")

@@ -8,7 +8,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
 )
 
 // setStudyStatus records the Study status the learner chose for a study
@@ -22,7 +21,7 @@ func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language := canonicalization.NormalizeLanguage(r.FormValue("language"))
 	status, valid := domain.ParseStudyStatus(r.FormValue("status"))
-	if language == "" || !study.Available(language) {
+	if language == "" || !h.services.StudyAvailable(language) {
 		http.NotFound(w, r)
 		return
 	}

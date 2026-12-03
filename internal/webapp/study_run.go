@@ -11,7 +11,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
 )
 
 // The Study run is Start all (spec #2966): the learner's languages' Today pages
@@ -59,7 +58,7 @@ func studyRunOf(values url.Values, shell *shellView, language string) studyRun {
 	run := studyRun{On: true}
 	for _, value := range values[studyRunSkipParam] {
 		skip := canonicalization.NormalizeLanguage(value)
-		if skip == "" || skip == language || !study.Available(skip) || !shell.hasLanguage(skip) || slices.Contains(run.Skips, skip) {
+		if skip == "" || skip == language || !shell.studyAvailable(skip) || !shell.hasLanguage(skip) || slices.Contains(run.Skips, skip) {
 			continue
 		}
 		run.Skips = append(run.Skips, skip)
@@ -212,7 +211,7 @@ func (h *Handler) studyRunPlanFor(r *http.Request, owner string, now time.Time) 
 		return studyRunPlan{}, err
 	}
 	plan := studyRunPlan{
-		Ordered:  domain.OrderStudyPriority(studyPriorityLanguages(shell.Options, statuses, positions)),
+		Ordered:  domain.OrderStudyPriority(studyPriorityLanguages(shell.Options, statuses, positions, shell.studyAvailable)),
 		Due:      due,
 		DueErr:   dueErr,
 		WorkLeft: map[string]bool{},
@@ -297,7 +296,7 @@ func (h *Handler) startStudyRun(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) continueStudyRun(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	from := canonicalization.NormalizeLanguage(r.URL.Query().Get(studyRunFromParam))
-	if from == "" || !study.Available(from) || !shell.hasLanguage(from) {
+	if from == "" || !h.services.StudyAvailable(from) || !shell.hasLanguage(from) {
 		http.NotFound(w, r)
 		return
 	}

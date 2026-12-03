@@ -639,8 +639,9 @@ func TestClassicalPreparationLegacyRowsCodeAppearsOnJobsSurface(t *testing.T) {
 
 // TestClassicalPreparationLogsCarryNoGreek runs one failure with the global
 // logger captured and asserts the operator log carries the stable code only.
+//
+//nolint:paralleltest // it captures the process-wide log output.
 func TestClassicalPreparationLogsCarryNoGreek(t *testing.T) {
-	// Not parallel: it captures the process-wide log output.
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	h.layer.set([]byte("different bytes\n"), http.StatusOK)
 	learner, _, _ := h.learner("classical-failure-log")

@@ -24,8 +24,7 @@ import (
 // studyPageView is what the Study page renders for one study language.
 type studyPageView struct {
 	Language, LanguageLabel string
-	// Available is false for a language whose card policy has no contextual
-	// Gloss to anchor a learned meaning (Latin and Ancient Greek).
+	// Available is whether Study serves the language.
 	Available bool
 	// SourceNotices are a source-evidence language's imported-source notices,
 	// each with its pin and licence (ADR 0138 §3).
@@ -193,7 +192,7 @@ type studyCardView struct {
 func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
-	view := studyPageView{Language: language, LanguageLabel: label, Available: study.Available(language)}
+	view := studyPageView{Language: language, LanguageLabel: label, Available: h.services.StudyAvailable(language)}
 	// A run on a language Study does not serve ends there, on the plain page.
 	if view.Available {
 		view.Run = studyRunOf(r.URL.Query(), shellViewFromContext(r.Context()), language)
@@ -817,7 +816,7 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		return "", "", false
 	}
 	language = canonicalization.NormalizeLanguage(r.FormValue("language"))
-	if language == "" || !study.Available(language) {
+	if language == "" || !h.services.StudyAvailable(language) {
 		http.NotFound(w, r)
 		return "", "", false
 	}

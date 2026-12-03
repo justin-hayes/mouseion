@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
@@ -126,10 +125,10 @@ func languageOption(language string) activeStudyLanguageOption {
 }
 
 func TestShellDueTotalSumsServedLanguages(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
+	t.Parallel()
 	view := &shellView{
-		Options: []activeStudyLanguageOption{languageOption("de"), languageOption("it"), languageOption("xx")},
+		Options:   []activeStudyLanguageOption{languageOption("de"), languageOption("it"), languageOption("xx")},
+		available: func(language string) bool { return language != "xx" },
 		due: dueRead{load: func(context.Context, time.Time) (map[string]int, error) {
 			return map[string]int{"de": 5, "it": 2, "xx": 9}, nil
 		}},

@@ -14,6 +14,7 @@ import (
 )
 
 func TestCoverageEndToEndOwnerIsolationAndLegacyReanalysis(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

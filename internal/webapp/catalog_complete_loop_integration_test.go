@@ -21,7 +21,7 @@ import (
 // moves it to the Read tab, and Reading exposes exactly the To Read and Read
 // tabs.
 func TestCatalogCompleteLoop(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "catalog-loop-learner", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
