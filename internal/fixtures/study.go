@@ -318,9 +318,10 @@ func (s *Store) DeleteStudyRefresh(_ context.Context, owner, id string) error {
 
 // CompleteStudyRefreshes moves each word whose refreshed material is ready onto
 // it: the earlier material is superseded, the refresh becomes ordinary current
-// material, and the Learned meaning takes the new Gloss and citations. The FSRS
-// state, introduction and correction time are untouched (ADR 0154).
-func (s *Store) CompleteStudyRefreshes(_ context.Context, owner, language string) error {
+// material, and the Learned meaning takes the new Gloss and citations. A Gloss
+// that differs from the earlier Learned meaning records when it changed. The
+// FSRS state, introduction and correction time are untouched (ADR 0154).
+func (s *Store) CompleteStudyRefreshes(_ context.Context, owner, language string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.studyProgress {
@@ -337,12 +338,20 @@ func (s *Store) CompleteStudyRefreshes(_ context.Context, owner, language string
 				s.studySuperseded = map[string]bool{}
 			}
 			s.studySuperseded[refresh.RefreshOfID] = true
+			noteMeaningRefresh(word, refresh.Gloss, now)
 			word.MaterialID, word.LearnedMeaning, word.LearnedCitations = refresh.ID, refresh.Gloss, refresh.Cited.Clone()
-			word.UpdatedAt = time.Now().UTC()
+			word.UpdatedAt = now.UTC()
 			refresh.RefreshOfID = ""
 		}
 	}
 	return nil
+}
+
+// noteMeaningRefresh records when a refresh changed a word's Learned meaning.
+func noteMeaningRefresh(word *domain.StudyProgress, gloss string, now time.Time) {
+	if word.LearnedMeaning != gloss {
+		word.MeaningRefreshedAt = now.UTC()
+	}
 }
 
 // RecordStudyMaterialReady stores a pending word's prepared material.
@@ -478,7 +487,7 @@ func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language stri
 // currentStudyMaterial applies ready refreshes and starts the ones an Analysis
 // update calls for, then returns the material still current.
 func (s Study) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, error) {
-	if err := s.Store.CompleteStudyRefreshes(ctx, owner, language); err != nil {
+	if err := s.Store.CompleteStudyRefreshes(ctx, owner, language, time.Now().UTC()); err != nil {
 		return nil, err
 	}
 	material, err := s.Store.ListCurrentStudyMaterial(ctx, owner, language)
@@ -644,7 +653,7 @@ func (s Study) applyFixtureRefresh(ctx context.Context, owner, language string, 
 	if err := s.Store.RecordStudyMaterialReady(ctx, owner, id, s.Store.fixtureRefreshContent(owner, identity, changed)); err != nil {
 		return err
 	}
-	return s.Store.CompleteStudyRefreshes(ctx, owner, language)
+	return s.Store.CompleteStudyRefreshes(ctx, owner, language, time.Now().UTC())
 }
 
 // fixtureRefreshContent is the material a refreshed word shows: its whole new

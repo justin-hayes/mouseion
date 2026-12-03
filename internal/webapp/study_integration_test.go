@@ -55,6 +55,9 @@ type studyProvider struct {
 	// idiomSentenceAnswers override them for one sentence.
 	idiomSentenceAnswers map[string]idiomAnswer
 	idiom                []enrichment.TranslationRequest
+	// glosses override a normal word's Gloss for one sentence, so a refresh
+	// can change its Learned meaning.
+	glosses map[string]string
 }
 
 // passRequests are the evidence-assisted pass requests received so far.
@@ -79,6 +82,17 @@ func (p *studyProvider) omit(lemma string, omitted bool) {
 		p.omitted = map[string]bool{}
 	}
 	p.omitted[lemma] = omitted
+}
+
+// answerGloss makes the provider return gloss for the sentence, so a refresh
+// can change a word's Learned meaning.
+func (p *studyProvider) answerGloss(sentence, gloss string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.glosses == nil {
+		p.glosses = map[string]string{}
+	}
+	p.glosses[sentence] = gloss
 }
 
 func (p *studyProvider) Translate(ctx context.Context, request enrichment.TranslationRequest) (enrichment.TranslationResponse, error) {
@@ -130,6 +144,12 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 	if request.CanonicalLemma == "hund" || omitted {
 		response.Gloss, response.Translation = "", ""
 		response.UnresolvedKind, response.UnresolvedReason = enrichment.ContextualGlossUnresolvedAmbiguous, "no sense fits"
+	}
+	p.mu.Lock()
+	gloss, overridden := p.glosses[request.ExampleSentence]
+	p.mu.Unlock()
+	if overridden {
+		response.Gloss = gloss
 	}
 	return response, nil
 }

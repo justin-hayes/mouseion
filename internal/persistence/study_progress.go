@@ -413,11 +413,14 @@ func studyProgressFromRow(row sqlcgen.StudyProgress) domain.StudyProgress {
 	if row.LastReview.Valid {
 		memory.LastReview = row.LastReview.Time
 	}
-	var corrected time.Time
+	var corrected, meaningRefreshed time.Time
 	if row.CorrectedAt.Valid {
 		corrected = row.CorrectedAt.Time
 	}
-	return domain.StudyProgress{CorrectedAt: corrected,
+	if row.MeaningRefreshedAt.Valid {
+		meaningRefreshed = row.MeaningRefreshedAt.Time
+	}
+	return domain.StudyProgress{CorrectedAt: corrected, MeaningRefreshedAt: meaningRefreshed,
 		ID: row.ID, OwnerID: row.OwnerID,
 		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
 		MaterialID: row.MaterialID, IntroducedAt: row.IntroducedAt, LearnedMeaning: row.LearnedMeaning,

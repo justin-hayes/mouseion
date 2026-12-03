@@ -50,8 +50,8 @@ func (h *contractHarness) DeleteStudyRefresh(owner, id string) error {
 	return h.store.DeleteStudyRefresh(context.Background(), owner, id)
 }
 
-func (h *contractHarness) CompleteStudyRefreshes(owner, language string) error {
-	return h.store.CompleteStudyRefreshes(context.Background(), owner, language)
+func (h *contractHarness) CompleteStudyRefreshes(owner, language string, now time.Time) error {
+	return h.store.CompleteStudyRefreshes(context.Background(), owner, language, now)
 }
 
 func (h *contractHarness) RelocateStudyMaterial(owner, materialID string, ref domain.StudyOccurrenceRef) error {

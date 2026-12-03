@@ -52,7 +52,7 @@ type StudyCorrectionsStore interface { //nolint:interfacebloat // one seam over 
 	ReserveStudyRefresh(owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error)
 	ListStudyRefreshes(owner, language string) ([]domain.StudyRefresh, error)
 	DeleteStudyRefresh(owner, id string) error
-	CompleteStudyRefreshes(owner, language string) error
+	CompleteStudyRefreshes(owner, language string, now time.Time) error
 }
 
 func studyCorrectionsScenarios() []Scenario {
@@ -421,7 +421,7 @@ func studyCorrectionsScenarios() []Scenario {
 			refreshContent.Gloss = "the whole way"
 			refreshContent.Cited = domain.StudyCitations{SenseIDs: []string{"s1"}, EntryIDs: []string{"e1"}, DictionaryPin: "pin-1"}
 			require.NoError(t, material.RecordStudyMaterialReady(owner, refresh, refreshContent))
-			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language))
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, now.Add(time.Hour)))
 
 			listed, err = progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
@@ -431,6 +431,8 @@ func studyCorrectionsScenarios() []Scenario {
 			assert.Equal(t, "the whole way", refreshed.LearnedMeaning, "the new Gloss is the Learned meaning")
 			assert.Equal(t, refreshContent.Cited, refreshed.LearnedCitations, "with its cited senses, entries and pin")
 			assert.False(t, refreshed.Reintroducing)
+			assert.True(t, now.Add(time.Hour).Equal(refreshed.MeaningRefreshedAt), "a changed Gloss notes when the meaning changed, got %v", refreshed.MeaningRefreshedAt)
+			assert.True(t, refreshed.MeaningChanged(), "the note shows on the next card")
 			assert.False(t, refreshed.Corrected(), "a refresh is not a correction")
 			assert.True(t, refreshed.CorrectedAt.IsZero(), "the correction time is untouched")
 			assert.Equal(t, word.IntroducedAt, refreshed.IntroducedAt)
@@ -449,6 +451,39 @@ func studyCorrectionsScenarios() []Scenario {
 			refreshes, err = corrections.ListStudyRefreshes(owner, Language)
 			require.NoError(t, err)
 			assert.Empty(t, refreshes, "nothing is left in flight")
+
+			// Another Analysis update refreshes the sentence again, but the Gloss
+			// stays the Learned meaning: no meaning note is due.
+			const wholeAgain = "Die Zeitgenossen des Wegs sind heute wieder da."
+			h.Seeds().SeedStudySentenceChange(t, owner, bookID, moved.Occurrence.SentenceOrdinal, wholeAgain)
+			movedAgain, err := corrections.StudyOccurrenceSentence(owner, moved.Occurrence)
+			require.NoError(t, err)
+			second, created, err := corrections.ReserveStudyRefresh(owner, weg, refresh, movedAgain.Occurrence)
+			require.NoError(t, err)
+			require.True(t, created)
+			secondContent := studyReadyContent()
+			secondContent.BookID, secondContent.AnalysisRunID, secondContent.CorpusID = movedAgain.Occurrence.BookID, movedAgain.Occurrence.AnalysisRunID, movedAgain.Occurrence.CorpusID
+			secondContent.SentenceOrdinal, secondContent.TokenOrdinal, secondContent.Sentence = movedAgain.Occurrence.SentenceOrdinal, movedAgain.Occurrence.TokenOrdinal, wholeAgain
+			secondContent.Gloss = "the whole way"
+			require.NoError(t, material.RecordStudyMaterialReady(owner, second, secondContent))
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, now.Add(2*time.Hour)))
+			listed, err = progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.Equal(t, second, listed[0].MaterialID)
+			assert.True(t, now.Add(time.Hour).Equal(listed[0].MeaningRefreshedAt), "an unchanged meaning leaves the note time alone, got %v", listed[0].MeaningRefreshedAt)
+
+			// An Unsuitable-context report saves the meaning-refresh time and Undo
+			// restores it with the word's other progress fields.
+			report, err := h.StudyReports().CreateStudyReport(owner, reportRecord(listed[0], domain.StudyReportUnsuitableContext, ""))
+			require.NoError(t, err)
+			assert.True(t, listed[0].MeaningRefreshedAt.Equal(report.PreviousMeaningRefreshedAt), "the report saves the meaning-refresh time")
+			require.NoError(t, h.StudyReports().UndoStudyReport(owner, report.ID, now.Add(3*time.Hour)))
+			restored, err := progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, restored, 1)
+			assert.True(t, listed[0].MeaningRefreshedAt.Equal(restored[0].MeaningRefreshedAt), "Undo restores the meaning-refresh time")
+			assert.Equal(t, second, restored[0].MaterialID, "and the material it had")
 		}},
 		{Name: "a failed refresh leaves the earlier material current and can be discarded", Run: func(t *testing.T, h Harness) {
 			owner, material, progressStore, corrections := h.Seeds().Owner(), h.Study(), h.StudyProgress(), h.StudyCorrections()
@@ -470,7 +505,7 @@ func studyCorrectionsScenarios() []Scenario {
 			require.True(t, created)
 			require.NoError(t, corrections.SetStudyMaterialEvidence(owner, refresh, "fingerprint-1"))
 			require.NoError(t, material.RecordStudyMaterialUnpreparable(owner, refresh, domain.StudyOmissionMeaning))
-			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language))
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, now.Add(time.Hour)))
 
 			current, err := material.ListCurrentStudyMaterial(owner, Language)
 			require.NoError(t, err)
@@ -524,7 +559,7 @@ func studyCorrectionsScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Empty(t, refreshes, "the reported sentence is discarded, refresh included")
 
-			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language))
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, now.Add(time.Hour)))
 			listed, err = progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			require.Len(t, listed, 1)

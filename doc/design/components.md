@@ -188,6 +188,13 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   discard's Undo) sit above the card, and the rest of Today (preparation,
   Boosts, Reported words, withdrawn words, source notices) at the foot of the
   session, below the card.
+- A card note sits directly under the card's kind heading, as quiet pencil-tone
+  text in the established `study-card__note` style. A correction's note says
+  "Corrected: a new sentence for a word already in study." A refresh whose new
+  Gloss changed the Learned meaning says "Updated: this word's sentence changed,
+  and so did its meaning." until the learner answers. The two are mutually
+  exclusive: a refresh never shows the Corrected mark, and a correction is the
+  more recent event when both would apply.
 
 ## Study report controls
 

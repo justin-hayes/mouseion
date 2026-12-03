@@ -445,7 +445,8 @@ func (s *PostgresStore) StudyReportUndoable(ctx context.Context, owner, id strin
 
 // restoreReportedMaterial returns the word to the material it was reported in:
 // any replacement is itself replaced, the reported record is current again and
-// the word's learned meaning and correction time are as they were.
+// the word's learned meaning, correction time and meaning-refresh time are as
+// they were.
 func restoreReportedMaterial(ctx context.Context, q *sqlcgen.Queries, owner string, report domain.StudyReport, progress domain.StudyProgress) error {
 	if report.PreviousMaterialID == "" || progress.ID == "" {
 		return nil
@@ -458,6 +459,7 @@ func restoreReportedMaterial(ctx context.Context, q *sqlcgen.Queries, owner stri
 		LearnedSenseIds: nonNilStrings(report.PreviousLearnedCitations.SenseIDs), LearnedEntryIds: nonNilStrings(report.PreviousLearnedCitations.EntryIDs),
 		LearnedDictionaryPin: report.PreviousLearnedCitations.DictionaryPin,
 		CorrectedAt:          pgtype.Timestamptz{Time: report.PreviousCorrectedAt.UTC(), Valid: !report.PreviousCorrectedAt.IsZero()},
+		MeaningRefreshedAt:   pgtype.Timestamptz{Time: report.PreviousMeaningRefreshedAt.UTC(), Valid: !report.PreviousMeaningRefreshedAt.IsZero()},
 	}); err != nil {
 		return fmt.Errorf("restore study progress: %w", err)
 	}
@@ -536,6 +538,9 @@ func studyReportFromRow(row sqlcgen.StudyReport) domain.StudyReport {
 	}
 	if row.PreviousCorrectedAt.Valid {
 		report.PreviousCorrectedAt = row.PreviousCorrectedAt.Time
+	}
+	if row.PreviousMeaningRefreshedAt.Valid {
+		report.PreviousMeaningRefreshedAt = row.PreviousMeaningRefreshedAt.Time
 	}
 	report.PreviousLearnedMeaning = row.PreviousLearnedMeaning.String
 	report.PreviousLearnedCitations = domain.StudyCitations{

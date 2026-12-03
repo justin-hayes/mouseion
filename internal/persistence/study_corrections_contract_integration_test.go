@@ -51,8 +51,8 @@ func (h *postgresHarness) DeleteStudyRefresh(owner, id string) error {
 	return h.store.DeleteStudyRefresh(h.ctx, owner, id)
 }
 
-func (h *postgresHarness) CompleteStudyRefreshes(owner, language string) error {
-	return h.store.CompleteStudyRefreshes(h.ctx, owner, language)
+func (h *postgresHarness) CompleteStudyRefreshes(owner, language string, now time.Time) error {
+	return h.store.CompleteStudyRefreshes(h.ctx, owner, language, now)
 }
 
 func (h *postgresHarness) RelocateStudyMaterial(owner, materialID string, ref domain.StudyOccurrenceRef) error {

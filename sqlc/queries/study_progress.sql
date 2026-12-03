@@ -197,9 +197,13 @@ UPDATE study_progress p
 -- Moves each word onto its ready refresh after an Analysis update changed its
 -- sentence: the new Gloss becomes the learned meaning, with its cited senses,
 -- entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
--- and correction time are untouched: a refresh is not a correction.
+-- and correction time are untouched: a refresh is not a correction. When the
+-- new Gloss differs from the earlier Learned meaning, meaning_refreshed_at
+-- records when, so the card can note the change until the next answer.
 UPDATE study_progress p
    SET material_id = r.id, learned_meaning = r.gloss,
+       meaning_refreshed_at = CASE WHEN p.learned_meaning IS DISTINCT FROM r.gloss
+                                   THEN sqlc.arg('now')::timestamptz ELSE p.meaning_refreshed_at END,
        learned_sense_ids = r.cited_sense_ids, learned_entry_ids = r.cited_entry_ids,
        learned_dictionary_pin = r.dictionary_pin, updated_at = now()
   FROM study_material r, study_material old

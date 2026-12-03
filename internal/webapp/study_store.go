@@ -115,7 +115,7 @@ type StudyCorrectionsStore interface {
 	// CompleteStudyRefreshes moves each word onto its ready refresh after an
 	// Analysis update changed its sentence, keeping its schedule and correction
 	// time. A refresh whose preparation failed is not applied (ADR 0154).
-	CompleteStudyRefreshes(ctx context.Context, owner, language string) error
+	CompleteStudyRefreshes(ctx context.Context, owner, language string, now time.Time) error
 	// StudyOccurrenceLocator completes an occurrence with the unit and token
 	// span an Analysis update carries decisions across runs by, and
 	// RelocateStudyMaterial names where a word's material now comes from when an

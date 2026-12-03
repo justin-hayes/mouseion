@@ -273,7 +273,7 @@ func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language s
 	if err := ReconcileReports(ctx, s.store, owner, language, s.now()); err != nil {
 		return err
 	}
-	return s.store.CompleteStudyRefreshes(ctx, owner, language)
+	return s.store.CompleteStudyRefreshes(ctx, owner, language, s.now())
 }
 
 // unofferedIdentities names the items a New-word batch passes over without a
