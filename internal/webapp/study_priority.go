@@ -46,7 +46,7 @@ func (h *Handler) setStudyPriority(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	ordered := domain.OrderStudyPriority(studyPriorityLanguages(shell.Options, statuses, positions))
+	ordered := domain.OrderStudyPriority(studyPriorityLanguages(shell.Options, statuses, positions, shell.studyAvailable))
 	result, err := domain.MoveStudyPriority(ordered, language, direction)
 	outcome := studyPriorityMoved
 	switch {

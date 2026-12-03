@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
 )
 
 // studyOverviewRow is one language on the Study overview.
@@ -86,13 +85,13 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 // studyPriorityLanguages is every listed language as the ordering rule sees it.
-func studyPriorityLanguages(options []activeStudyLanguageOption, statuses map[string]domain.StudyStatus, positions map[string]int) []domain.StudyPriorityLanguage {
+func studyPriorityLanguages(options []activeStudyLanguageOption, statuses map[string]domain.StudyStatus, positions map[string]int, available func(language string) bool) []domain.StudyPriorityLanguage {
 	languages := make([]domain.StudyPriorityLanguage, 0, len(options))
 	for _, option := range options {
 		languages = append(languages, domain.StudyPriorityLanguage{
 			Language: option.Language,
 			Name:     studyOverviewLabel(option),
-			Served:   study.Available(option.Language),
+			Served:   available(option.Language),
 			Status:   domain.StudyStatusOf(statuses, option.Language),
 			Position: positions[option.Language],
 		})
