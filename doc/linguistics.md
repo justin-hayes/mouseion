@@ -70,7 +70,11 @@ few similar), the sentences are one. A real sentence end after a number is
 tokenized `14` `.` and is never merged ("Es waren 14. Dann kam der Winter."
 stays two sentences). Evidence: with the pinned German tokenizer, "des 14.
 Jahrhunderts" was the only split among a probe of dates, regnal numbers and
-true ends; the other probes were already whole. Limits: the follower list is
+true ends, and only when its sentence opened a paragraph; the same sentence in
+running text, and the other probes (*am 3. Mai 1348*, *Karl IV. starb*), were
+already whole. Merging moves tokens only: the sentence text and every token's
+source span stay exact (the ordinal's span is `14.`), while its lexical
+surface drops the edge period like any other token's (`14`). Limits: the follower list is
 closed, so an ordinal before another capitalised noun (*der 5. Straße*,
 *Karl IV. Sein Sohn*) is cut where the tokenizer cuts it, and an ordinal that
 truly ends a sentence before a month or listed noun is wrongly joined. Italian

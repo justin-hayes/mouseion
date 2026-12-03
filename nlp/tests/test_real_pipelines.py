@@ -122,19 +122,42 @@ def test_greek_lemma_classifier_pronoun_with_sym_tagged_dash_does_not_fail() -> 
 
 @requires_provisioned_models
 def test_german_ordinal_stays_inside_its_sentence() -> None:
+    # The pinned tokenizer cuts after "14." only when the sentence opens a
+    # paragraph, so the first sentence stands alone; the rest are already whole.
+    first = "Er war einer der Zeitgenossen des 14. Jahrhunderts, der den Spiegel sah."
     text = (
-        "Er war einer der Zeitgenossen des 14. Jahrhunderts, der den Spiegel sah. "
-        "Am 3. Mai 1348 starb er. Es waren 14. Dann kam der Winter."
+        f"{first}\n\n"
+        "Am 3. Mai 1348 starb er. Karl IV. starb im Jahr 1378. Es waren 14. Dann kam der Winter."
     )
     with offline_pipeline("de") as producer:
         artifact = producer.analyze(text, "de")
 
-    sentences = [" ".join(token.surface for token in item.tokens) for item in artifact.sentences]
-    assert sentences[0].startswith("Er war einer der Zeitgenossen des 14. Jahrhunderts")
-    assert sentences[0].endswith("Spiegel sah .")
-    assert sentences[1].startswith("Am 3. Mai 1348")
-    assert sentences[2].endswith("14 .")
-    assert len(sentences) == 4
+    assert [sentence.text for sentence in artifact.sentences] == [
+        first,
+        "Am 3. Mai 1348 starb er.",
+        "Karl IV. starb im Jahr 1378.",
+        "Es waren 14.",
+        "Dann kam der Winter.",
+    ]
+    for sentence in artifact.sentences:
+        location = sentence.location
+        assert text[location.start_offset : location.end_offset] == sentence.text
+        for token in sentence.tokens:
+            assert token.location.start_offset >= location.start_offset
+            assert token.location.end_offset <= location.end_offset
+
+    def spans(index: int) -> list[str]:
+        return [
+            text[token.location.start_offset : token.location.end_offset]
+            for token in artifact.sentences[index].tokens
+        ]
+
+    assert spans(0)[6:8] == ["14.", "Jahrhunderts"]
+    # A lexical surface drops its edge punctuation; the span keeps the source.
+    assert artifact.sentences[0].tokens[6].surface == "14"
+    assert "3." in spans(1)
+    assert spans(2)[:2] == ["Karl", "IV."]
+    assert spans(3)[-2:] == ["14", "."]
 
 
 @pytest.mark.parametrize(
