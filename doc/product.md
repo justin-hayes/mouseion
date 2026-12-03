@@ -40,7 +40,7 @@ See the [Reading workflow specification](features/reading-workflow.md) and
 historical and documents the retired Goal/ordered-Journey model.
 
 Catalogue synchronization status is part of the learner-owned Catalog surface
-at `/catalogs`, with detailed work under `/jobs`.
+at `/catalogs`, with detailed work on the Activity page (`/activity`, formerly `/jobs`).
 
 Study languages are derived from the distinct normalized language tags of the
 learner's active chosen-language Books; there is no study-language preference or
