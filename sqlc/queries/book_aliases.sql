@@ -69,7 +69,7 @@ VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT(owner_id, namespace, value) DO NOTHING
 RETURNING id::text;
 
--- name: GetUnscopedAliasBookForUpdate :one
+-- name: GetAliasBookForUpdate :one
 SELECT (COALESCE(book_id::text, ''))::text AS book_id
 FROM book_aliases
 WHERE owner_id = $1 AND namespace = $2 AND value = $3
@@ -94,7 +94,7 @@ UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2;
 SELECT title, author, language_state, COALESCE(language_tag, '') AS language_tag
 FROM books WHERE owner_id = $1 AND id = $2;
 
--- name: GetBookByUnscopedAliasForUpdate :one
+-- name: GetBookByAliasForUpdate :one
 SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b.language_state,
        COALESCE(b.language_tag, '') AS language_tag, b.created_at, b.updated_at
 FROM books b

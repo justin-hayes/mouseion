@@ -91,15 +91,17 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 		assert.Equal(t, 1, strong)
 		assert.Equal(t, 1, calibre)
 	})
-	t.Run("connection_id and the retired alias type are gone", func(t *testing.T) {
+	t.Run("connection_id is gone", func(t *testing.T) {
 		var columns int
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT count(*) FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = 'book_aliases' AND column_name = 'connection_id'`).Scan(&columns))
-		assert.Zero(t, columns)
+		require.Zero(t, columns)
+	})
+	t.Run("the connection contract is gone", func(t *testing.T) {
 		var contract bool
 		require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'book_aliases_connection_contract')`).Scan(&contract))
-		assert.False(t, contract)
+		require.False(t, contract)
 	})
 	t.Run("the plain identity index rejects a duplicate tuple", func(t *testing.T) {
 		_, err := pool.Exec(ctx, `

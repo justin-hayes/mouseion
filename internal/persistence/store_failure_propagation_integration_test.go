@@ -41,7 +41,7 @@ func TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures(t *testi
 		require.NotErrorIs(t, err, ErrAliasConflict)
 	})
 
-	t.Run("the unscoped alias lookup fails", func(t *testing.T) {
+	t.Run("the alias lookup fails", func(t *testing.T) {
 		err := run(t, `DROP TABLE book_aliases CASCADE`)
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrNotFound)

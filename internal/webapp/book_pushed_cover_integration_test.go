@@ -61,9 +61,11 @@ func TestACopiedCoverIsServedAndAPushReplacesOrKeepsIt(t *testing.T) {
 		assert.Equal(t, []byte("copied cover"), served.Body.Bytes())
 		assert.Equal(t, "image/png", served.Header().Get("Content-Type"))
 		assert.Equal(t, `"copied-v1"`, served.Header().Get("ETag"))
+	})
+	t.Run("the detail reports the copied cover", func(t *testing.T) {
 		detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
 		require.NoError(t, err)
-		assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 2, Height: 3}, detail.Cover)
+		require.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 2, Height: 3}, detail.Cover)
 	})
 	t.Run("a push without a cover keeps it", func(t *testing.T) {
 		push(nil)
@@ -79,13 +81,15 @@ func TestACopiedCoverIsServedAndAPushReplacesOrKeepsIt(t *testing.T) {
 		assert.Equal(t, []byte("pushed cover"), served.Body.Bytes())
 		assert.Equal(t, "image/jpeg", served.Header().Get("Content-Type"))
 		assert.Equal(t, `"pushed-v1"`, served.Header().Get("ETag"))
+	})
+	t.Run("the detail and Book list report the pushed cover", func(t *testing.T) {
 		detail, err := store.GetBookDetail(ctx, alice.ID, book.ID)
 		require.NoError(t, err)
-		assert.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 40, Height: 60}, detail.Cover)
+		require.Equal(t, domain.BookCover{State: domain.BookCoverAvailable, Width: 40, Height: 60}, detail.Cover)
 		books, err := store.ListMyBooksWithEvidence(ctx, alice.ID)
 		require.NoError(t, err)
 		require.Len(t, books, 1)
-		assert.Equal(t, detail.Cover, books[0].Cover)
+		require.Equal(t, detail.Cover, books[0].Cover)
 	})
 	t.Run("another learner cannot read it", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, bobCookies).Code)

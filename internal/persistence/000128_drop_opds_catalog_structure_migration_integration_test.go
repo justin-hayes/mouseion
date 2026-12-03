@@ -81,13 +81,13 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 
 	moveApplicationMigrationsTo(t, databaseURL, dropOPDSCatalogStructureMigration)
 
-	t.Run("the connection, Catalog index and sync status tables are gone", func(t *testing.T) {
-		for _, table := range []string{"opds_connections", "catalogue_entries", "catalogue_sync_status"} {
+	for _, table := range []string{"opds_connections", "catalogue_entries", "catalogue_sync_status"} {
+		t.Run(table+" is gone", func(t *testing.T) {
 			var regclass string
 			require.NoError(t, pool.QueryRow(ctx, `SELECT COALESCE(to_regclass('public.`+table+`')::text, '')`).Scan(&regclass))
 			require.Empty(t, regclass, table+" still exists")
-		}
-	})
+		})
+	}
 	t.Run("Books, aliases, preparation failures, membership, Study progress and covers are unchanged", func(t *testing.T) {
 		require.Equal(t, before, fingerprint())
 		coverAfter, err := store.GetBookCover(ctx, owner.ID, book.ID)
@@ -126,9 +126,11 @@ func TestDropOPDSCatalogStructureRefusesSurvivingRows(t *testing.T) {
 		require.ErrorContains(t, err, want, "the guard refuses to drop a table that still has rows")
 
 		for _, table := range []string{"opds_connections", "catalogue_entries", "catalogue_sync_status"} {
-			var regclass string
-			require.NoError(t, pool.QueryRow(ctx, `SELECT COALESCE(to_regclass('public.`+table+`')::text, '')`).Scan(&regclass))
-			require.NotEmpty(t, regclass, table+" was dropped by the failed migration")
+			t.Run(table+" was not dropped", func(t *testing.T) {
+				var regclass string
+				require.NoError(t, pool.QueryRow(ctx, `SELECT COALESCE(to_regclass('public.`+table+`')::text, '')`).Scan(&regclass))
+				require.NotEmpty(t, regclass, table+" was dropped by the failed migration")
+			})
 		}
 		verify(pool, owner.ID, connection)
 	}

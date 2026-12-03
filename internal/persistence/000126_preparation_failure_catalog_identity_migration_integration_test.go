@@ -8,7 +8,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -40,19 +39,22 @@ func TestPreparationFailureCatalogIdentityDropKeepsStageAndCode(t *testing.T) {
 
 	moveApplicationMigrationsTo(t, databaseURL, preparationFailureCatalogIdentityMigration)
 
-	var stage, code string
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT stage, code FROM book_preparation_failures
-		WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID).Scan(&stage, &code))
-	assert.Equal(t, string(domain.BookPreparationStageEntry), stage)
-	assert.Equal(t, string(domain.BookPreparationCodeCatalogEntryMissing), code)
-
-	var columns int
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT count(*) FROM information_schema.columns
-		WHERE table_schema = 'public' AND table_name = 'book_preparation_failures'
-		  AND column_name IN ('connection_id', 'entry_identifier')`).Scan(&columns))
-	assert.Zero(t, columns, "the Catalog identity columns are gone")
+	t.Run("the stage and code are kept", func(t *testing.T) {
+		var stage, code string
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT stage, code FROM book_preparation_failures
+			WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID).Scan(&stage, &code))
+		require.Equal(t, string(domain.BookPreparationStageEntry), stage)
+		require.Equal(t, string(domain.BookPreparationCodeCatalogEntryMissing), code)
+	})
+	t.Run("the Catalog identity columns are gone", func(t *testing.T) {
+		var columns int
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT count(*) FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name = 'book_preparation_failures'
+			  AND column_name IN ('connection_id', 'entry_identifier')`).Scan(&columns))
+		require.Zero(t, columns)
+	})
 }
 
 // TestPreparationFailureCatalogIdentityDropRefusesRowsThatStillNameOne proves
@@ -83,16 +85,19 @@ func TestPreparationFailureCatalogIdentityDropRefusesRowsThatStillNameOne(t *tes
 	err = migrateApplicationTo(databaseURL, preparationFailureCatalogIdentityMigration)
 	require.Error(t, err, "the guard refuses to drop a named identity")
 
-	var entryIdentifier string
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT COALESCE(entry_identifier, '') FROM book_preparation_failures
-		WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID).Scan(&entryIdentifier))
-	assert.Equal(t, "entry-1", entryIdentifier, "the failed migration changed no row")
-
-	var columns int
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT count(*) FROM information_schema.columns
-		WHERE table_schema = 'public' AND table_name = 'book_preparation_failures'
-		  AND column_name IN ('connection_id', 'entry_identifier')`).Scan(&columns))
-	assert.Equal(t, 2, columns, "the failed migration changed no column")
+	t.Run("the failed migration changed no row", func(t *testing.T) {
+		var entryIdentifier string
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT COALESCE(entry_identifier, '') FROM book_preparation_failures
+			WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID).Scan(&entryIdentifier))
+		require.Equal(t, "entry-1", entryIdentifier)
+	})
+	t.Run("the failed migration changed no column", func(t *testing.T) {
+		var columns int
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT count(*) FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name = 'book_preparation_failures'
+			  AND column_name IN ('connection_id', 'entry_identifier')`).Scan(&columns))
+		require.Equal(t, 2, columns)
+	})
 }

@@ -655,7 +655,7 @@ func (s *PostgresStore) AddBookAlias(ctx context.Context, owner, bookID, aliasTy
 	_, err = sqlcgen.New(tx).InsertBookAlias(ctx, sqlcgen.InsertBookAliasParams{OwnerID: owner, BookID: bookID, AliasType: aliasType, Namespace: alias.Namespace, Value: alias.Value})
 	if errors.Is(err, pgx.ErrNoRows) {
 		var existingBook string
-		existingBook, err = sqlcgen.New(tx).GetUnscopedAliasBookForUpdate(ctx, sqlcgen.GetUnscopedAliasBookForUpdateParams{OwnerID: owner, Namespace: alias.Namespace, Value: alias.Value})
+		existingBook, err = sqlcgen.New(tx).GetAliasBookForUpdate(ctx, sqlcgen.GetAliasBookForUpdateParams{OwnerID: owner, Namespace: alias.Namespace, Value: alias.Value})
 		if err != nil {
 			return err
 		}
@@ -764,7 +764,7 @@ func confirmAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, 
 	if linkedBook != "" && linkedBook != requestedBookID {
 		return ErrSourceBookConflict
 	}
-	aliasedBook, err := q.GetUnscopedAliasBookForUpdate(ctx, sqlcgen.GetUnscopedAliasBookForUpdateParams{OwnerID: owner, Namespace: domain.NamespaceSourceIdentifier, Value: sourceIdentifier})
+	aliasedBook, err := q.GetAliasBookForUpdate(ctx, sqlcgen.GetAliasBookForUpdateParams{OwnerID: owner, Namespace: domain.NamespaceSourceIdentifier, Value: sourceIdentifier})
 	if errors.Is(err, pgx.ErrNoRows) {
 		aliasedBook = ""
 	} else if err != nil {
@@ -795,7 +795,7 @@ func matchAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, ow
 		}
 		return linkedBook, nil
 	}
-	bookRow, err := q.GetBookByUnscopedAliasForUpdate(ctx, sqlcgen.GetBookByUnscopedAliasForUpdateParams{OwnerID: owner, Namespace: domain.NamespaceSourceIdentifier, Value: sourceIdentifier})
+	bookRow, err := q.GetBookByAliasForUpdate(ctx, sqlcgen.GetBookByAliasForUpdateParams{OwnerID: owner, Namespace: domain.NamespaceSourceIdentifier, Value: sourceIdentifier})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

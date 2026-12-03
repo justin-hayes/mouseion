@@ -164,7 +164,7 @@ func TestValidateEPUBAcquisitionFailure(t *testing.T) {
 		entry := valid
 		entry.Stage = domain.BookPreparationStageEntry
 		entry.Code = domain.BookPreparationCodeCatalogEntryMissing
-		assert.NoError(t, validateEPUBAcquisitionFailure(entry))
+		require.NoError(t, validateEPUBAcquisitionFailure(entry))
 	})
 }
 
