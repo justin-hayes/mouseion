@@ -1,11 +1,7 @@
 {
   "setup": [
     {
-      "catalogue_book": "first",
-      "uuid": "11111111-2222-3333-4444-555555555555"
-    },
-    {
-      "catalogue_book": "second",
+      "catalogue_book": "calibre-web",
       "uuid": "11111111-2222-3333-4444-555555555555"
     }
   ],
@@ -23,8 +19,8 @@
     },
     "epub": "a"
   },
-  "status": 422,
+  "status": 200,
   "answer": {
-    "reason": "ambiguous_book"
+    "result": "new_file"
   }
 }

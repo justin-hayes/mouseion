@@ -75,7 +75,7 @@ func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
 				case step.Remove:
 					require.NoError(t, f.store.RemoveBookFromMyBooks(t.Context(), f.alice.ID, bookID))
 				case step.CatalogueBook != "":
-					f.addCatalogueBook(t, f.alice.ID, step.CatalogueBook, "urn:uuid:"+step.UUID)
+					f.addAliasedBook(t, f.alice.ID, step.UUID)
 				default:
 					response := f.push(t, f.aliceShelf, f.contractRequest(t, step))
 					require.Equal(t, http.StatusOK, response.Code, response.Body.String())

@@ -37,7 +37,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
-	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -232,14 +231,12 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 		assert.Equal(t, f.aliceShelf.Library.ID, libraryID)
 	})
 
-	t.Run("names the Book by a Calibre-book alias with no connection", func(t *testing.T) {
+	t.Run("names the Book by a Calibre-book alias", func(t *testing.T) {
 		var aliasType, value string
-		var connection *string
 		require.NoError(t, f.store.Pool().QueryRow(ctx,
-			`SELECT alias_type, value, connection_id::text FROM book_aliases WHERE owner_id = $1 AND book_id = $2`, f.alice.ID, answer.BookID).Scan(&aliasType, &value, &connection))
+			`SELECT alias_type, value FROM book_aliases WHERE owner_id = $1 AND book_id = $2`, f.alice.ID, answer.BookID).Scan(&aliasType, &value))
 		assert.Equal(t, domain.AliasCalibreBook, aliasType)
 		assert.Equal(t, uuidOne, value)
-		assert.Nil(t, connection)
 	})
 
 	t.Run("a second push of the same Calibre book and file is the same Book, not a duplicate", func(t *testing.T) {
@@ -978,25 +975,21 @@ func TestARemovedBookSentAsReadByAnOldPluginIsRestoredAsToRead(t *testing.T) {
 	assert.Zero(t, f.previouslyRead(t, first.BookID))
 }
 
-// addCatalogueBook seeds the owner's To Read Book as an OPDS Add left it before
-// catalog connections were retired (ADR 0147): it carries a catalog-entry alias
-// whose identifier is entryID, on a new connection. The rows are written
-// directly because nothing creates them any more.
-func (f *pushFixture) addCatalogueBook(t *testing.T, owner, name, entryID string) string {
+// addAliasedBook seeds the owner's To Read Book with the Calibre book alias a
+// push records (ADR 0144): alias_type 'calibre_book', namespace
+// 'calibre_uuid', no connection. The rows are written directly because the
+// push writes the alias itself only for a Book it creates.
+func (f *pushFixture) addAliasedBook(t *testing.T, owner, uuid string) string {
 	t.Helper()
 	ctx := context.Background()
-	var connectionID string
-	require.NoError(t, f.store.Pool().QueryRow(ctx,
-		`INSERT INTO opds_connections(owner_id, name, url, language) VALUES($1, $2, $3, '') RETURNING id::text`,
-		owner, name, "https://"+name+".example/opds").Scan(&connectionID))
 	book, err := f.store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: "Old title", Author: "Old author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
 		LanguageState: domain.LanguageChosen, LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	_, err = f.store.Pool().Exec(ctx,
-		`INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value) VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', $4)`,
-		owner, book.ID, connectionID, entryID)
+		`INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value) VALUES ($1, $2, 'calibre_book', 'calibre_uuid', $3)`,
+		owner, book.ID, uuid)
 	require.NoError(t, err)
 	return book.ID
 }
@@ -1009,11 +1002,11 @@ func (f *pushFixture) aliasCount(t *testing.T) (calibre, books int) {
 	return calibre, books
 }
 
-func TestAPushReachesTheBookAddedFromACalibreWebCatalogEntryByUUID(t *testing.T) {
+func TestAPushReachesTheBookThatAlreadyCarriesItsCalibreBookAlias(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	bookID := f.addAliasedBook(t, f.alice.ID, uuidOne)
 	require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, bookID))
 	before, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
@@ -1023,7 +1016,7 @@ func TestAPushReachesTheBookAddedFromACalibreWebCatalogEntryByUUID(t *testing.T)
 	assert.Equal(t, "new_file", answer.Result)
 	assert.Equal(t, bookID, answer.BookID)
 	calibre, books := f.aliasCount(t)
-	assert.Equal(t, 1, calibre, "the Calibre-book alias is added to the matched Book")
+	assert.Equal(t, 1, calibre, "the seed alias is the only one")
 	assert.Equal(t, 1, books, "no second Book")
 	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
@@ -1032,60 +1025,20 @@ func TestAPushReachesTheBookAddedFromACalibreWebCatalogEntryByUUID(t *testing.T)
 	require.NoError(t, err)
 	assert.Equal(t, before.WorkflowBucket(), after.WorkflowBucket())
 	assert.Equal(t, "Faust", after.Book.Title, "Calibre's metadata is the Book's")
+	provenance, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
+	require.NoError(t, err)
+	assert.True(t, pushed, "the push records provenance")
+	assert.NotEmpty(t, provenance.LibraryName)
 
 	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	assert.Equal(t, "unchanged", again.Result, "the next push finds the Calibre-book alias")
 	assert.Equal(t, bookID, again.BookID)
 }
 
-func TestTheCatalogEntryUUIDMatchIsCaseInsensitive(t *testing.T) {
+func TestAnotherLearnersCalibreBookIsNeverFound(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+strings.ToUpper(uuidOne))
-
-	assert.Equal(t, bookID, f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne)).BookID)
-}
-
-func TestAUUIDOnTwoBooksThroughDifferentConnectionsIsAmbiguousAndChangesNothing(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	f.addCatalogueBook(t, f.alice.ID, "first", "urn:uuid:"+uuidOne)
-	f.addCatalogueBook(t, f.alice.ID, "second", "urn:uuid:"+uuidOne)
-	_, booksBefore := f.aliasCount(t)
-
-	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
-
-	require.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
-	assert.Equal(t, "ambiguous_book", decode(t, response).Reason)
-	calibre, books := f.aliasCount(t)
-	assert.Zero(t, calibre)
-	assert.Equal(t, booksBefore, books)
-	revisions, files := f.counts(t)
-	assert.Zero(t, revisions)
-	assert.Zero(t, files)
-	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir), "the refused file is not kept")
-}
-
-func TestAConnectionThatSeesTheSameBookTwiceIsNotAmbiguous(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	bookID := f.addCatalogueBook(t, f.alice.ID, "first", "urn:uuid:"+uuidOne)
-	var secondID string
-	require.NoError(t, f.store.Pool().QueryRow(ctx,
-		`INSERT INTO opds_connections(owner_id, name, url, language) VALUES($1, 'second', 'https://second.example/opds', '') RETURNING id::text`, f.alice.ID).Scan(&secondID))
-	_, err := f.store.Pool().Exec(ctx,
-		`INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value) VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', $4)`,
-		f.alice.ID, bookID, secondID, "urn:uuid:"+uuidOne)
-	require.NoError(t, err)
-
-	assert.Equal(t, bookID, f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne)).BookID)
-}
-
-func TestAnotherLearnersCatalogBookIsNeverFoundByUUID(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	bobBook := f.addCatalogueBook(t, f.bob.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	bobBook := f.addAliasedBook(t, f.bob.ID, uuidOne)
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 
@@ -1095,11 +1048,11 @@ func TestAnotherLearnersCatalogBookIsNeverFoundByUUID(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrNotFound, "the other learner's Book is untouched")
 }
 
-func TestAPushForARemovedCalibreWebBookRestoresItAndKeepsTheFile(t *testing.T) {
+func TestAPushForARemovedAliasedBookRestoresItAndKeepsTheFile(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	bookID := f.addAliasedBook(t, f.alice.ID, uuidOne)
 	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, bookID))
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -1111,11 +1064,11 @@ func TestAPushForARemovedCalibreWebBookRestoresItAndKeepsTheFile(t *testing.T) {
 	assert.Len(t, f.jobs.submitted, 1, "preparation is submitted")
 }
 
-func TestAPushForACalibreWebBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *testing.T) {
+func TestAPushForAnAliasedBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
+	bookID := f.addAliasedBook(t, f.alice.ID, uuidOne)
 	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -1226,43 +1179,4 @@ func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
 	var answer pushAnswer
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&answer))
 	assert.Equal(t, "file_too_large", answer.Reason)
-}
-
-// A Book added from a Calibre-Web entry before the Calibre book aliases
-// existed is converted by migration 105; the next push reaches it, takes over
-// its metadata and records provenance, and creates no second Book.
-func TestAPushReachesABookConvertedByTheCalibreAliasMigration(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	bookID := f.addCatalogueBook(t, f.alice.ID, "calibre-web", "urn:uuid:"+uuidOne)
-	script, err := migrations.FS.ReadFile("000105_calibre_book_aliases_from_catalogue_uuids.up.sql")
-	require.NoError(t, err)
-	_, err = f.store.Pool().Exec(ctx, string(script))
-	require.NoError(t, err)
-	calibre, books := f.aliasCount(t)
-	require.Equal(t, 1, calibre, "the migration added the alias")
-	_, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
-	require.NoError(t, err)
-	require.False(t, pushed, "the converted Book is not marked pushed")
-
-	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-
-	t.Run("the push reaches the converted Book and creates no second one", func(t *testing.T) {
-		require.Equal(t, bookID, answer.BookID)
-		calibre, booksAfter := f.aliasCount(t)
-		require.Equal(t, 1, calibre)
-		require.Equal(t, books, booksAfter)
-	})
-	t.Run("the push records provenance", func(t *testing.T) {
-		provenance, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
-		require.NoError(t, err)
-		require.True(t, pushed)
-		require.NotEmpty(t, provenance.LibraryName)
-	})
-	t.Run("Calibre's metadata becomes the Book's", func(t *testing.T) {
-		book, err := f.store.GetBook(ctx, f.alice.ID, bookID)
-		require.NoError(t, err)
-		require.Equal(t, "Faust", book.Title)
-	})
 }

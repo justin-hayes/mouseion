@@ -9,18 +9,6 @@ SELECT book_id::text AS book_id
    AND value = sqlc.arg('uuid')
  FOR UPDATE;
 
--- name: ListCatalogueUUIDAliasBooksForUpdate :many
--- The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
--- connection, locked. A Book appears once per connection that names it.
-SELECT book_id::text AS book_id
-  FROM book_aliases
- WHERE owner_id = sqlc.arg('owner')
-   AND alias_type = 'catalog_entry'
-   AND namespace = 'source_identifier'
-   AND lower(value) = 'urn:uuid:' || sqlc.arg('uuid')::text
- ORDER BY book_id
- FOR UPDATE;
-
 -- name: InsertCalibreBookAlias :exec
 INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'calibre_book', sqlc.arg('namespace'), sqlc.arg('uuid'));

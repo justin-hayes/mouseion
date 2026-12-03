@@ -38,7 +38,7 @@ func newCoverStoreFixture(t *testing.T, ownerName string) *coverStoreFixture {
 func (f *coverStoreFixture) bookWithSelectedCover(name, body string) string {
 	f.t.Helper()
 	connection := insertTestConnection(f.t, f.ctx, f.store.Pool(), f.owner, name)
-	book, err := seedCatalogueBook(f.t, f.ctx, f.store, f.owner, connection.ID, "entry", "Title "+name, "", "de")
+	book, err := seedAliasedBook(f.t, f.ctx, f.store, f.owner, "entry", "Title "+name, "", "de")
 	require.NoError(f.t, err)
 	_, err = f.store.Pool().Exec(f.ctx, `
 		INSERT INTO catalog_entry_covers(owner_id, connection_id, entry_identifier, state, advertised_at, media_type, width, height, content_hash, bytes)
