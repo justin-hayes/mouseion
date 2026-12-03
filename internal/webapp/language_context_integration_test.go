@@ -123,6 +123,7 @@ func TestMyBooksWithoutAStudyLanguageIsTheUnprefixedEmptyState(t *testing.T) {
 	page := getAs(t, h, "/reading", cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.Contains(t, page.Body.String(), "Browse the Catalog")
+	assert.Contains(t, page.Body.String(), `id="onboarding-title"`, "a learner with no Book and no language gets the new-user checklist")
 	assert.NotContains(t, page.Body.String(), `id="active-study-language"`)
 
 	prefixed := getAs(t, h, "/de/reading", cookies)

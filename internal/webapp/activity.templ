@@ -30,11 +30,11 @@ templ ActivityPage(user domain.User, csrf string, view activityView, message, pa
 				@activityCatalogNotice(view.CatalogCode)
 			}
 			if view.Empty() {
-				<section class="activity-empty" aria-labelledby="activity-empty-heading">
-					<h2 id="activity-empty-heading">Nothing in the background</h2>
-					<p>When you add a Book to Reading, getting its file and analysing its text show here.</p>
-					<a class="button--outline" href="/reading">Go to Reading</a>
-				</section>
+				<div id="activity-empty">
+					@EmptyStateWithIcon(EmptyIconPulse, "All quiet", "Nothing is being prepared right now. Books you add show their progress here and on the book itself.") {
+						<a class="button button--outline" href="/catalogs">Browse the Catalog</a>
+					}
+				</div>
 			}
 			if len(view.Attention) > 0 {
 				<section id="activity-attention" class="activity-section activity-section--attention" aria-labelledby="activity-attention-heading">

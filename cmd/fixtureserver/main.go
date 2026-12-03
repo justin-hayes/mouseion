@@ -63,6 +63,7 @@ func main() {
 	seedDueReviewsIfRequested(store)
 	seedRunLanguagesIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
+	removeAllBooksIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -578,6 +579,16 @@ func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
 		if err := store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID); err != nil {
 			log.Fatalf("remove Book needing action %q: %v", book.Book.ID, err)
 		}
+	}
+}
+
+// removeAllBooksIfRequested leaves the learner with no Book, job or word in
+// study when the browser spec asks (MOUSEION_FIXTURE_EMPTY_LEARNER), so the
+// new-user checklist and the empty states can be seen. Every other spec keeps
+// the seeded Books.
+func removeAllBooksIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_EMPTY_LEARNER") == "1" {
+		store.StartAsNewLearner()
 	}
 }
 

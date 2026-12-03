@@ -164,7 +164,7 @@ func TestActivityPageRendersEmptyAndCatalogStates(t *testing.T) {
 		return output.String()
 	}
 	empty := render(activityView{})
-	requireMarkup(t, empty, `<h2 id="activity-empty-heading">Nothing in the background</h2>`, `href="/reading">Go to Reading</a>`)
+	requireMarkup(t, empty, `<h2>All quiet</h2>`, `href="/catalogs">Browse the Catalog</a>`)
 	// Activity is a sub-page of Reading: the compact header leads back there.
 	requireMarkup(t, empty, `<a class="site-header__back" href="/reading" aria-label="Back to Reading">`)
 	assert.NotContains(t, empty, `id="activity-done"`)

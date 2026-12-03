@@ -352,3 +352,17 @@ func completedAtLabel(value *time.Time) string {
 	}
 	return value.UTC().Format("2006-01-02 15:04:05 UTC")
 }
+
+// EmptyIcon is the SVG path data of an Empty state's line icon, drawn on a
+// 24-unit grid.
+type EmptyIcon string
+
+// The icons of the Empty states pattern (doc/design/redesign/designs/EmptyStates.dc.html).
+const (
+	EmptyIconBook   EmptyIcon = "M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"
+	EmptyIconCheck  EmptyIcon = "m5 12.5 4.5 4.5L19 7.5"
+	EmptyIconSearch EmptyIcon = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"
+	EmptyIconList   EmptyIcon = "M4 6h16M7 12h10M10 18h4"
+	EmptyIconDevice EmptyIcon = "M7 2.5h10a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM10 18h4"
+	EmptyIconPulse  EmptyIcon = "M3 12h4l3-7 4 14 3-7h4"
+)

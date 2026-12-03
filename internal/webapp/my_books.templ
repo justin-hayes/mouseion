@@ -266,7 +266,11 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 	<section id="library-results" tabindex="-1" aria-label="Reading results" data-focus-id="library-results">
 		if browse.Filter == myBooksFilterNeedsAction {
 			if browse.States.Counts.NeedsAction == 0 {
-				<p { myBooksResultAnnouncementAttributes()... }>No Books in { myBooksLanguageName(browse) } need action.</p>
+				<div { myBooksResultAnnouncementAttributes()... }>
+					@EmptyStateWithIcon(EmptyIconList, "No books need action", "Everything in Reading is up to date. Show all books to see your whole shelf.") {
+						<a class="button button--outline" data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksFilterURL(browse, myBooksFilterAll)) } hx-get={ myBooksFilterURL(browse, myBooksFilterAll) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">Show all books</a>
+					}
+				</div>
 			} else {
 				<section class="library-section" aria-labelledby="reading-needs-action-heading">
 					<h2 id="reading-needs-action-heading" class="library-section__heading">{ myBooksNeedsActionPlaceholder(browse) }</h2>
@@ -308,12 +312,14 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 
 templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message, pageError string, browse MyBooksBrowseState) {
 	@ShellLayout("Reading", &user, csrf, NavigationReading, shellStyleReadingList) {
-		<section class="library-masthead" aria-labelledby="library-page-title">
-			<h1 id="library-page-title">Reading</h1>
-			if browse.Language != "" {
-				<p class="library-language-context">{ myBooksLanguageName(browse) } collection</p>
-			}
-		</section>
+		if browse.Onboarding == nil {
+			<section class="library-masthead" aria-labelledby="library-page-title">
+				<h1 id="library-page-title">Reading</h1>
+				if browse.Language != "" {
+					<p class="library-language-context">{ myBooksLanguageName(browse) } collection</p>
+				}
+			</section>
+		}
 		if message != "" {
 			@Feedback(FeedbackSuccess, "", message)
 		}
@@ -323,15 +329,19 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.CurrentReading != nil {
 			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
 		}
-		if len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {
-			@EmptyState("Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
-				<a role="button" href="/catalogs">Browse the Catalog</a>
+		if browse.Onboarding != nil {
+			@OnboardingChecklist(*browse.Onboarding)
+		} else if len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {
+			@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
+				<a class="button" href="/catalogs">Browse the Catalog</a>
 			}
 		}
 		if browse.Enabled && browse.Language == "" {
 			if browse.AllCount == 0 {
-				@EmptyState("Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
-					<a role="button" href="/catalogs">Browse the Catalog</a>
+				if browse.Onboarding == nil {
+					@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
+						<a class="button" href="/catalogs">Browse the Catalog</a>
+					}
 				}
 			} else {
 				@EmptyState("Choose a study language", "Choose a language in the shell before browsing its Books.") {}

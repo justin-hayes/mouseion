@@ -50,8 +50,8 @@ func TestConcordanceWithoutALearnerLanguageRendersTheInvitation(t *testing.T) {
 	response = perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
-	t.Run("offers the no-study-language empty state", func(t *testing.T) {
-		assert.Contains(t, body, "Find your first Book")
+	t.Run("offers the new-user checklist", func(t *testing.T) {
+		assert.Contains(t, body, `id="onboarding-title"`)
 	})
 	t.Run("renders no results", func(t *testing.T) {
 		assert.NotContains(t, body, `id="concordance-results"`)

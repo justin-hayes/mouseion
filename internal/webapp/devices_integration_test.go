@@ -42,7 +42,7 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.Contains(t, page.Body.String(), `<a class="account-menu__item" href="/devices">`)
-		assert.Contains(t, page.Body.String(), "Nothing connected yet")
+		assert.Contains(t, page.Body.String(), "No e-reader connected")
 	})
 
 	var password, username string
@@ -75,7 +75,7 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 	t.Run("another owner never sees the Device", func(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices", nil, bobCookies)
 		assert.NotContains(t, page.Body.String(), username)
-		assert.Contains(t, page.Body.String(), "Nothing connected yet")
+		assert.Contains(t, page.Body.String(), "No e-reader connected")
 		added := perform(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {bobCSRF}, "name": {"Palma"}}, bobCookies)
 		require.Equal(t, http.StatusOK, added.Code)
 		again := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)

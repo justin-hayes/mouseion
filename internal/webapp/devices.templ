@@ -94,7 +94,9 @@ templ DevicesConnected(view DevicesView, csrf string) {
 	<section id="connected" class="devices__section" aria-labelledby="connected-heading">
 		<h2 id="connected-heading">Connected</h2>
 		if len(cards) == 0 {
-			@EmptyState("Nothing connected yet", "Add an e-reader or a Calibre library to get a username and password for it.")
+			@EmptyStateWithIcon(EmptyIconDevice, "No e-reader connected", "Connect KOReader to sync your reading position, reading time and the words you look up.") {
+				<a class="button" href="#connect-ereader">Connect e-reader</a>
+			}
 		}
 		<div class="device-grid">
 			for _, card := range cards {

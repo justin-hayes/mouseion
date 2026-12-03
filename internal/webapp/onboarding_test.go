@@ -1,0 +1,220 @@
+package webapp
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func renderOnboarding(t *testing.T, view onboardingView) string {
+	t.Helper()
+	var output bytes.Buffer
+	require.NoError(t, OnboardingChecklist(view).Render(context.Background(), &output))
+	return output.String()
+}
+
+func TestOnboardingIsVisibleOnlyWithoutABook(t *testing.T) {
+	t.Parallel()
+	assert.True(t, onboardingVisible(false))
+	assert.False(t, onboardingVisible(true))
+}
+
+func TestOnboardingStepsFollowTheLearnersState(t *testing.T) {
+	t.Parallel()
+	state := func(view onboardingView) []string {
+		var states []string
+		for _, step := range view.steps() {
+			states = append(states, onboardingStepState(step))
+		}
+		return states
+	}
+	tests := []struct {
+		name    string
+		view    onboardingView
+		want    []string
+		current int
+	}{
+		{name: "a new learner", view: onboardingView{}, want: []string{"todo", "todo", "locked"}, current: 1},
+		{name: "a connected e-reader", view: onboardingView{HasConnection: true}, want: []string{"todo", "done", "locked"}, current: 1},
+		{name: "a Book", view: onboardingView{HasBook: true}, want: []string{"done", "todo", "todo"}, current: 2},
+		{name: "a Book and an e-reader", view: onboardingView{HasBook: true, HasConnection: true}, want: []string{"done", "done", "todo"}, current: 3},
+		{name: "everything", view: onboardingView{HasBook: true, HasConnection: true, HasWords: true}, want: []string{"done", "done", "done"}, current: 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.want, state(test.view))
+			assert.Equal(t, test.current, test.view.current())
+		})
+	}
+}
+
+func TestOnboardingChecklistRendersEachStepWithItsAction(t *testing.T) {
+	t.Parallel()
+	html := renderOnboarding(t, onboardingView{Username: "justin"})
+	for _, want := range []string{
+		"Welcome, justin",
+		"Let's set up your reading desk",
+		`aria-label="Setup steps"`,
+		`id="onboarding-book" class="onboarding-step onboarding-step--todo onboarding-step--current" data-step-state="todo" aria-current="step"`,
+		`href="/catalogs">Browse the Catalog</a>`,
+		`href="/devices#connect-calibre">Connect Calibre</a>`,
+		`href="/devices#connect-ereader">Connect e-reader</a>`,
+		`id="onboarding-words" class="onboarding-step onboarding-step--locked" data-step-state="locked"`,
+		"After step 1",
+		"Optional",
+		"How Mouseion works",
+	} {
+		assert.Contains(t, html, want)
+	}
+	assert.NotContains(t, html, "Open Study", "learning words waits for a Book")
+}
+
+func TestOnboardingChecklistMarksDoneStepsWithoutActions(t *testing.T) {
+	t.Parallel()
+	html := renderOnboarding(t, onboardingView{Username: "justin", HasBook: true, HasConnection: true})
+	assert.Contains(t, html, `id="onboarding-book" class="onboarding-step onboarding-step--done"`)
+	assert.Contains(t, html, `id="onboarding-device" class="onboarding-step onboarding-step--done"`)
+	assert.Contains(t, html, "Connected")
+	assert.Contains(t, html, `<span class="sr-only">Done</span>`)
+	assert.NotContains(t, html, "Browse the Catalog")
+	assert.NotContains(t, html, "Connect e-reader")
+	assert.Contains(t, html, `href="/study">Open Study</a>`, "the step to take next links to Study")
+	assert.Contains(t, html, `id="onboarding-words" class="onboarding-step onboarding-step--todo onboarding-step--current"`)
+}
+
+type failingOnboardingDevices struct {
+	*auth.DeviceService
+}
+
+func (failingOnboardingDevices) ListDevices(context.Context, string) ([]domain.Device, error) {
+	return nil, errors.New("device store unavailable")
+}
+
+type failingOnboardingCalibre struct {
+	*auth.CalibreService
+}
+
+func (failingOnboardingCalibre) ListCalibreLibraries(context.Context, string) ([]domain.CalibreLibrary, error) {
+	return nil, errors.New("calibre store unavailable")
+}
+
+type failingOnboardingShell struct {
+	ShellStore
+}
+
+func (failingOnboardingShell) ListStudyProgressLanguages(context.Context, string) ([]domain.StudyLanguage, error) {
+	return nil, errors.New("study store unavailable")
+}
+
+func TestOnboardingForLeavesAStepUndoneWhenItsReadFails(t *testing.T) {
+	t.Parallel()
+	h, _, _, _ := readingFixtureSessionWith(t, func(s *Services) {
+		s.Store.Devices = auth.NewDeviceService(fixtures.NewDeviceStore())
+		s.Store.CalibreLibraries = failingOnboardingCalibre{auth.NewCalibreService(fixtures.NewCalibreLibraryStore())}
+		s.Store.Shell = failingOnboardingShell{s.Store.Shell}
+	})
+	view := requireHandler(t, h).onboardingFor(context.Background(), domain.User{ID: fixtures.OwnerID, Username: "justin"}, false)
+	require.NotNil(t, view)
+	assert.False(t, view.HasConnection)
+	assert.False(t, view.HasWords)
+}
+
+func TestReadingShowsTheChecklistToALearnerWithoutBooks(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := readingFixtureSession(t)
+	store.StartAsNewLearner()
+
+	page := getAs(t, h, "/reading", cookies)
+	require.Equal(t, http.StatusOK, page.Code, page.Header().Get("Location"))
+	body := page.Body.String()
+	assert.Contains(t, body, `id="onboarding-title"`)
+	assert.Contains(t, body, `id="onboarding-book" class="onboarding-step onboarding-step--todo`)
+	assert.Contains(t, body, `id="onboarding-device" class="onboarding-step onboarding-step--todo`)
+	assert.Contains(t, body, `id="onboarding-words" class="onboarding-step onboarding-step--locked`)
+	assert.NotContains(t, body, "Find your first Book", "the checklist replaces the empty state")
+	assert.NotContains(t, body, `id="library-page-title"`)
+}
+
+func TestReadingHidesTheChecklistOnceThereIsABook(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+
+	for _, path := range []string{"/de/reading", "/it/reading"} {
+		page := getAs(t, h, path, cookies)
+		require.Equal(t, http.StatusOK, page.Code, page.Header().Get("Location"))
+		assert.NotContains(t, page.Body.String(), "onboarding-title", path)
+	}
+}
+
+func TestOnboardingForHidesWithABookAndSurvivesAFailedDevicesRead(t *testing.T) {
+	t.Parallel()
+	h, _, _, _ := readingFixtureSessionWith(t, func(s *Services) {
+		s.Store.Devices = failingOnboardingDevices{auth.NewDeviceService(fixtures.NewDeviceStore())}
+		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore())
+	})
+	handler := requireHandler(t, h)
+	user := domain.User{ID: fixtures.OwnerID, Username: "justin"}
+
+	assert.Nil(t, handler.onboardingFor(context.Background(), user, true), "a Book hides the checklist")
+
+	view := handler.onboardingFor(context.Background(), user, false)
+	require.NotNil(t, view)
+	assert.Equal(t, "justin", view.Username)
+	assert.False(t, view.HasConnection, "a failed Devices read leaves the step undone")
+}
+
+func TestOnboardingForCountsADeviceACalibreLibraryAndStudyProgress(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	user := domain.User{ID: fixtures.OwnerID, Username: "justin"}
+	build := func(t *testing.T) (*Handler, *fixtures.DeviceStore, *fixtures.CalibreLibraryStore, *fixtures.Store) {
+		t.Helper()
+		devices, calibre := fixtures.NewDeviceStore(), fixtures.NewCalibreLibraryStore()
+		h, _, _, store := readingFixtureSessionWith(t, func(s *Services) {
+			s.Store.Devices = auth.NewDeviceService(devices)
+			s.Store.CalibreLibraries = auth.NewCalibreService(calibre)
+		})
+		return requireHandler(t, h), devices, calibre, store
+	}
+
+	t.Run("nothing yet", func(t *testing.T) {
+		t.Parallel()
+		handler, _, _, store := build(t)
+		store.StartAsNewLearner()
+		view := handler.onboardingFor(ctx, user, false)
+		require.NotNil(t, view)
+		assert.False(t, view.HasConnection)
+		assert.False(t, view.HasWords)
+		assert.False(t, view.HasBook)
+	})
+	t.Run("a Device", func(t *testing.T) {
+		t.Parallel()
+		handler, devices, _, _ := build(t)
+		_, err := devices.CreateDevice(ctx, fixtures.OwnerID, "Palma", "palma", "hash")
+		require.NoError(t, err)
+		assert.True(t, handler.onboardingFor(ctx, user, false).HasConnection)
+	})
+	t.Run("a Calibre library", func(t *testing.T) {
+		t.Parallel()
+		handler, _, calibre, _ := build(t)
+		_, err := calibre.CreateCalibreLibrary(ctx, fixtures.OwnerID, "Library", "library", "hash")
+		require.NoError(t, err)
+		assert.True(t, handler.onboardingFor(ctx, user, false).HasConnection)
+	})
+	t.Run("a word in Study", func(t *testing.T) {
+		t.Parallel()
+		handler, _, _, store := build(t)
+		assert.True(t, handler.onboardingFor(ctx, user, false).HasWords, "the fixture learner has a word in Study")
+		store.StartAsNewLearner()
+		assert.False(t, handler.onboardingFor(ctx, user, false).HasWords)
+	})
+}

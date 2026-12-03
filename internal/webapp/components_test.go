@@ -228,6 +228,23 @@ func TestEmptyStatePattern(t *testing.T) {
 	)
 }
 
+func TestEmptyStateWithIconPattern(t *testing.T) {
+	t.Parallel()
+	full := renderPattern(t, EmptyStateWithIcon(EmptyIconBook, "Nothing to study yet", "Add a book first."), `<a class="button" href="/catalogs">Browse the Catalog</a>`)
+	requireMarkup(t, full,
+		`class="empty-state"`,
+		`<span class="empty-state__icon" aria-hidden="true">`,
+		`<path d="`+string(EmptyIconBook)+`">`,
+		`<h2>Nothing to study yet</h2>`,
+		`<p>Add a book first.</p>`,
+		`<a class="button" href="/catalogs">Browse the Catalog</a>`,
+	)
+
+	sentence := renderPattern(t, EmptyStateWithIcon(EmptyIconList, "", "Every document is linked."), "")
+	requireMarkup(t, sentence, `<p>Every document is linked.</p>`)
+	assert.NotContains(t, sentence, "<h2", "an empty title leaves the heading out")
+}
+
 func TestActionAndConfirmationPatterns(t *testing.T) {
 	t.Parallel()
 	actions := renderPattern(t, ActionGroup(), `<button>Retry</button><button>Cancel</button>`)

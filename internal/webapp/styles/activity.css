@@ -469,21 +469,6 @@
   margin: 0;
 }
 
-.activity-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  border: 1px dashed var(--field-line);
-  border-radius: var(--radius-lg);
-  padding: var(--space-6);
-}
-
-.activity-empty h2,
-.activity-empty p {
-  margin: 0;
-}
-
 /* The ready notice: bottom left, inverted against the page in either theme. */
 .ready-notices {
   position: fixed;
