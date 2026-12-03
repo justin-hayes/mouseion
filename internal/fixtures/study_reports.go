@@ -331,18 +331,37 @@ func (s *Store) contextReportedAtLocked(owner, progressID string) time.Time {
 	return latest
 }
 
-// withoutRetiredFluencyContextsLocked leaves out the contexts in a sentence the
-// learner retired as the word's context. The caller holds s.mu.
-func (s *Store) withoutRetiredFluencyContextsLocked(owner string, contexts []domain.FluencyContext) []domain.FluencyContext {
+// visibleFluencyContextsLocked leaves out the contexts in a sentence the
+// learner retired as the word's context, and those whose sentence an Analysis
+// update changed (ADR 0154 §6). The caller holds s.mu.
+func (s *Store) visibleFluencyContextsLocked(owner string, contexts []domain.FluencyContext) []domain.FluencyContext {
 	kept := contexts[:0:0]
 	for _, item := range contexts {
 		retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.ProgressID == item.ProgressID })
 		ref := domain.StudyOccurrenceRef{BookID: item.BookID, AnalysisRunID: item.AnalysisRunID, CorpusID: item.CorpusID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}
-		if !domain.RetiredStudyOccurrence(retired, ref) {
+		if !domain.RetiredStudyOccurrence(retired, ref) && !s.fluencyContextSentenceChangedLocked(owner, item) {
 			kept = append(kept, item)
 		}
 	}
 	return kept
+}
+
+// fluencyContextSentenceChangedLocked reports whether the context's stored
+// sentence differs from the sentence holding the same token in the Book's
+// current analysis. The caller holds s.mu.
+func (s *Store) fluencyContextSentenceChangedLocked(owner string, item domain.FluencyContext) bool {
+	ref := domain.StudyOccurrenceRef{BookID: item.BookID, AnalysisRunID: item.AnalysisRunID, CorpusID: item.CorpusID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}
+	located, err := s.studyLocatorLocked(owner, ref)
+	if err != nil {
+		return false
+	}
+	current, err := s.studyOccurrenceSentenceLocked(owner, located)
+	if err != nil {
+		return false
+	}
+	return domain.FluencyContextNeedsRefresh(domain.StudySentenceEvidence{
+		Source: located, Current: current.Occurrence, Sentence: item.Sentence, CurrentSentence: current.Text,
+	})
 }
 
 func (s *Store) openReportIndexLocked(owner, id string) int {

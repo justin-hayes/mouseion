@@ -209,7 +209,7 @@ func (q *Queries) InsertStudyFluencyContext(ctx context.Context, arg InsertStudy
 }
 
 const listAgreeingStudyFluencyContextSourcesOfWord = `-- name: ListAgreeingStudyFluencyContextSourcesOfWord :many
-SELECT book_id::text AS book_id, analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id, sentence_ordinal, token_ordinal
+SELECT book_id::text AS book_id, analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id, sentence_ordinal, token_ordinal, sentence
   FROM study_fluency_context
  WHERE owner_id = $1 AND progress_id = $2 AND agreement = 'agrees'
 `
@@ -225,10 +225,11 @@ type ListAgreeingStudyFluencyContextSourcesOfWordRow struct {
 	CorpusID        string
 	SentenceOrdinal int64
 	TokenOrdinal    int64
+	Sentence        string
 }
 
-// The occurrences of one word's agreeing contexts, to count those a retired
-// sentence hides.
+// The occurrences of one word's agreeing contexts with their stored sentence,
+// to count those a retired or changed sentence hides.
 func (q *Queries) ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error) {
 	rows, err := q.db.Query(ctx, listAgreeingStudyFluencyContextSourcesOfWord, arg.Owner, arg.Progress)
 	if err != nil {
@@ -244,6 +245,7 @@ func (q *Queries) ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Conte
 			&i.CorpusID,
 			&i.SentenceOrdinal,
 			&i.TokenOrdinal,
+			&i.Sentence,
 		); err != nil {
 			return nil, err
 		}

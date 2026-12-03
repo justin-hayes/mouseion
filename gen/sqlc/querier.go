@@ -532,8 +532,8 @@ type Querier interface {
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
-	// The occurrences of one word's agreeing contexts, to count those a retired
-	// sentence hides.
+	// The occurrences of one word's agreeing contexts with their stored sentence,
+	// to count those a retired or changed sentence hides.
 	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
 	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
 	// digest that two or more of the owner's Books carry in a content revision,

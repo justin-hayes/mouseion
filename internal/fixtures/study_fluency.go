@@ -32,8 +32,9 @@ func (s *Store) GetStudyProgress(_ context.Context, owner, id string) (domain.St
 	return domain.StudyProgress{}, errNotFound
 }
 
-// ListStudyFluencyContexts returns every Fluency context of the learner's words
-// in the study language, with when each was last answered.
+// ListStudyFluencyContexts returns every shown Fluency context of the learner's
+// words in the study language, with when each was last answered. A context in a
+// retired sentence, or whose sentence an Analysis update changed, is left out.
 func (s *Store) ListStudyFluencyContexts(_ context.Context, owner, language string) ([]domain.FluencyContext, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -53,7 +54,7 @@ func (s *Store) ListStudyFluencyContexts(_ context.Context, owner, language stri
 		s.attachFluencyResponsesLocked(owner, &item)
 		contexts = append(contexts, item)
 	}
-	return s.withoutRetiredFluencyContextsLocked(owner, contexts), nil
+	return s.visibleFluencyContextsLocked(owner, contexts), nil
 }
 
 // RecordStudyFluencyContext stores one assessed occurrence of a mature word.
@@ -93,10 +94,10 @@ func (s *Store) RecordStudyFluencyContext(_ context.Context, owner string, recor
 // leaves the word within its limit. The caller holds s.mu.
 func (s *Store) fluencyContextFitsLocked(owner string, record domain.FluencyContextRecord) bool {
 	agreeing := 0
-	// A context in a retired sentence is hidden and does not count towards the
-	// word's limit.
+	// A context in a retired or changed sentence is hidden and does not count
+	// towards the word's limit.
 	visible := map[string]bool{}
-	for _, item := range s.withoutRetiredFluencyContextsLocked(owner, s.studyFluencyContexts) {
+	for _, item := range s.visibleFluencyContextsLocked(owner, s.studyFluencyContexts) {
 		visible[item.ID] = true
 	}
 	for _, item := range s.studyFluencyContexts {

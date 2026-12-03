@@ -127,7 +127,12 @@ type Store struct {
 	// lemma review, keyed by lemmaOccurrenceKey. Decisions validate
 	// against them.
 	lemmaOccurrences map[string][]domain.LemmaReviewOccurrence
-	browseScenario   string
+	// studyLocatorAliases keeps the locator of an occurrence an Analysis
+	// update moved to another run, keyed by studyLocatorKey. The fixture keeps
+	// only the current run's occurrences, but a stored Study material or
+	// Fluency context still names the run it was prepared in.
+	studyLocatorAliases map[string]domain.StudyOccurrenceRef
+	browseScenario      string
 	// studyMaterial is every Study material record, current and superseded,
 	// keyed by owner and record ID order of creation.
 	studyMaterial []domain.StudyMaterial

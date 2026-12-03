@@ -5,6 +5,7 @@ package fixtures
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -146,7 +147,18 @@ func (s *Store) studyLocatorLocked(owner string, ref domain.StudyOccurrenceRef) 
 			}
 		}
 	}
+	// The fixture keeps only the current run's occurrences, so an occurrence an
+	// Analysis update moved to another run is found by the locator recorded
+	// when it moved.
+	if alias, ok := s.studyLocatorAliases[studyLocatorKey(owner, ref.AnalysisRunID, ref.CorpusID, ref.SentenceOrdinal, ref.TokenOrdinal)]; ok {
+		return alias, nil
+	}
 	return domain.StudyOccurrenceRef{}, errNotFound
+}
+
+// studyLocatorKey identifies one stored occurrence's place in its run.
+func studyLocatorKey(owner, run, corpus string, sentence, token int64) string {
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%d", owner, run, corpus, sentence, token)
 }
 
 // StudyOccurrenceSentence returns the token at an occurrence's locator with the
@@ -154,6 +166,12 @@ func (s *Store) studyLocatorLocked(owner string, ref domain.StudyOccurrenceRef) 
 func (s *Store) StudyOccurrenceSentence(_ context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.studyOccurrenceSentenceLocked(owner, ref)
+}
+
+// studyOccurrenceSentenceLocked returns the token at an occurrence's locator
+// with the sentence holding it. The caller holds s.mu.
+func (s *Store) studyOccurrenceSentenceLocked(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
 	for key, occurrences := range s.lemmaOccurrences {
 		if !strings.HasPrefix(key, owner+"\x00") {
 			continue
