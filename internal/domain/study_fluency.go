@@ -174,6 +174,16 @@ func fluencyCandidateBefore(a, b FluencyCandidate, seenKeys, seenSurfaces map[st
 	return a.Key < b.Key
 }
 
+// FluencyContextNeedsRefresh reports whether a stored Fluency context's sentence
+// differs from the sentence that holds the same token in the Book's current
+// analysis. Such a context is hidden and its slot freed, so Fluency prepares a
+// new one in its place (ADR 0154 §6). An occurrence the current analysis does
+// not hold, or one whose token moved, is left to the correction check.
+func FluencyContextNeedsRefresh(e StudySentenceEvidence) bool {
+	_, action := ReviewStudySentence(e)
+	return action == StudyRefreshRefresh
+}
+
 // FluencyContext is one stored Fluency context of a mature word: another
 // sentence where the word has its learned meaning.
 type FluencyContext struct {
