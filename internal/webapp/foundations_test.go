@@ -31,6 +31,9 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 		assert.Contains(t, html, want, "layout missing bundled asset %q", want)
 	}
 	assert.NotContains(t, html, "cdn.jsdelivr.net", "layout must not depend on the jsDelivr CDN")
+	// The page is drawn under the notch and home indicator; the CSS gutters
+	// and the tab bar pad for the safe-area insets.
+	assert.Contains(t, html, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`)
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/app.css", nil)
 	response := httptest.NewRecorder()

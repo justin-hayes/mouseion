@@ -23,7 +23,7 @@ body.focus-shell {
   min-height: 64px;
   gap: var(--space-6);
   margin: 0 auto;
-  padding: var(--space-2) var(--space-8);
+  padding: var(--space-2) max(var(--space-8), var(--safe-right)) var(--space-2) max(var(--space-8), var(--safe-left));
 }
 
 .study-session-header__end {
@@ -104,7 +104,7 @@ body.focus-shell {
   flex-direction: column;
   gap: var(--space-6);
   margin: 0 auto;
-  padding: var(--space-12) var(--space-8) 4rem;
+  padding: var(--space-12) max(var(--space-8), var(--safe-right)) 4rem max(var(--space-8), var(--safe-left));
 }
 
 #main-content.study-session > section {
@@ -760,7 +760,7 @@ a.study-action--primary:hover {
   .study-session-header__inner {
     min-height: 0;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-3) max(var(--space-4), var(--safe-right)) var(--space-3) max(var(--space-4), var(--safe-left));
   }
 
   .study-session-header__end {
@@ -802,7 +802,7 @@ a.study-action--primary:hover {
   /* Room under the content for the fixed answer bar. */
   #main-content.study-session {
     gap: var(--space-4);
-    padding: 1.25rem var(--space-4) calc(6.5rem + env(safe-area-inset-bottom, 0px));
+    padding: 1.25rem max(var(--space-4), var(--safe-right)) calc(6.5rem + env(safe-area-inset-bottom, 0px)) max(var(--space-4), var(--safe-left));
   }
 
   .study-card {
@@ -852,7 +852,7 @@ a.study-action--primary:hover {
     bottom: 0;
     left: 0;
     border-top: 1px solid var(--line);
-    padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    padding: var(--space-3) max(var(--space-4), var(--safe-right)) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), var(--safe-left));
     background: var(--surface);
   }
 

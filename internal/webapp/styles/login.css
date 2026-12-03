@@ -25,6 +25,8 @@ body.login-shell {
   min-height: 20rem;
   box-sizing: border-box;
   padding: clamp(var(--space-6), 5vw, 3.5rem);
+  padding-right: max(clamp(var(--space-6), 5vw, 3.5rem), var(--safe-right));
+  padding-left: max(clamp(var(--space-6), 5vw, 3.5rem), var(--safe-left));
   background: var(--focus);
   color: var(--on-focus);
 }
@@ -90,7 +92,7 @@ body.login-shell {
   justify-content: center;
   min-width: 0;
   box-sizing: border-box;
-  padding: clamp(var(--space-8), 6vw, 3.5rem) var(--space-8);
+  padding: clamp(var(--space-8), 6vw, 3.5rem) max(var(--space-8), var(--safe-right)) clamp(var(--space-8), 6vw, 3.5rem) max(var(--space-8), var(--safe-left));
 }
 
 .login-form {
@@ -180,7 +182,7 @@ body.login-shell {
     flex: 1 1 100%;
     min-height: 0;
     gap: var(--space-3);
-    padding: var(--space-4) var(--space-6);
+    padding: var(--space-4) max(var(--space-6), var(--safe-right)) var(--space-4) max(var(--space-6), var(--safe-left));
   }
 
   .login-brand__tagline {
@@ -196,6 +198,6 @@ body.login-shell {
   .login-panel {
     flex-basis: 100%;
     align-items: flex-start;
-    padding: var(--space-8) var(--space-6);
+    padding: var(--space-8) max(var(--space-6), var(--safe-right)) var(--space-8) max(var(--space-6), var(--safe-left));
   }
 }
