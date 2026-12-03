@@ -21,28 +21,20 @@ func TestOrderStudyStream(t *testing.T) {
 		{
 			name: "frequency across Books in Reading decides, whatever the Current reading is",
 			input: []StudyCandidate{
-				{StudyItem: studyID("alpha"), ReadingOccurrences: 90},
-				{StudyItem: studyID("beta"), ReadingOccurrences: 100},
-				{StudyItem: studyID("gamma"), ReadingOccurrences: 8},
-				{StudyItem: studyID("delta"), ReadingOccurrences: 120},
+				{StudyItem: studyID("alpha"), Occurrences: 90},
+				{StudyItem: studyID("beta"), Occurrences: 100},
+				{StudyItem: studyID("gamma"), Occurrences: 8},
+				{StudyItem: studyID("delta"), Occurrences: 120},
 			},
 			want: []string{"delta/NOUN/", "beta/NOUN/", "alpha/NOUN/", "gamma/NOUN/"},
 		},
 		{
-			name: "a word only Read Books contain adds no priority",
-			input: []StudyCandidate{
-				{StudyItem: studyID("read-only"), PersonalOccurrences: 500},
-				{StudyItem: studyID("to-read"), PersonalOccurrences: 2, ReadingOccurrences: 2},
-			},
-			want: []string{"to-read/NOUN/", "read-only/NOUN/"},
-		},
-		{
 			name: "ties break by lemma, part of speech then discriminator",
 			input: []StudyCandidate{
-				{Language: "de", CanonicalLemma: "b", UPOS: "NOUN", ReadingOccurrences: 5},
-				{Language: "de", CanonicalLemma: "a", UPOS: "VERB", ReadingOccurrences: 5},
-				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", ReadingOccurrences: 5},
-				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", LexicalDiscriminator: "x:2", ReadingOccurrences: 5},
+				{Language: "de", CanonicalLemma: "b", UPOS: "NOUN", Occurrences: 5},
+				{Language: "de", CanonicalLemma: "a", UPOS: "VERB", Occurrences: 5},
+				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", Occurrences: 5},
+				{Language: "de", CanonicalLemma: "a", UPOS: "ADJ", LexicalDiscriminator: "x:2", Occurrences: 5},
 			},
 			want: []string{"a/ADJ/", "a/ADJ/x:2", "a/VERB/", "b/NOUN/"},
 		},
@@ -143,10 +135,10 @@ func TestStudyMaterialRetriesANoDictionaryEntryOmissionOnlyAgainstAnotherDiction
 
 func TestOrderStudyStreamRanksWordsAndIdiomsTogether(t *testing.T) {
 	idiom := func(headword string, count int64) StudyCandidate {
-		return StudyCandidate{StudyItem: IdiomItem("de", headword), PersonalOccurrences: count}
+		return StudyCandidate{StudyItem: IdiomItem("de", headword), Occurrences: count}
 	}
 	word := func(lemma string, count int64) StudyCandidate {
-		return StudyCandidate{StudyItem: studyID(lemma), ReadingOccurrences: count}
+		return StudyCandidate{StudyItem: studyID(lemma), Occurrences: count}
 	}
 	candidates := []StudyCandidate{
 		idiom("zz tie", 5),
@@ -172,7 +164,7 @@ func TestIdiomStudyCandidatesCarryTheirCorpusCount(t *testing.T) {
 		{Headword: "gone", Candidates: 0},
 	})
 	require.Len(t, candidates, 1, "a headword with no candidates is not one")
-	assert.Equal(t, StudyCandidate{StudyItem: IdiomItem("de", "mit dem haus"), PersonalOccurrences: 4}, candidates[0])
+	assert.Equal(t, StudyCandidate{StudyItem: IdiomItem("de", "mit dem haus"), Occurrences: 4}, candidates[0])
 }
 
 func TestStudyPreparationTargetsCountIdiomsInTheWindow(t *testing.T) {

@@ -44,10 +44,7 @@ func main() {
 			SentenceOrdinal: int64(2 + i), TokenOrdinal: 1, Surface: lemma, RawLemma: lemma,
 			CanonicalLemma: lemma, UPOS: "NOUN", SentenceText: "Hier steht " + lemma + " im Satz.",
 		})
-		store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
-			Language: "de", CanonicalLemma: lemma, UPOS: "NOUN",
-			PersonalOccurrences: int64(10 - i), ReadingOccurrences: int64(10 - i),
-		})
+		seedStudyCandidate(store, "de", lemma, i)
 	}
 	seedUnlinkedDocuments(store)
 	seedBookLookups(store)
@@ -209,6 +206,15 @@ func seedDueReviewsIfRequested(store *fixtures.Store) {
 	}
 }
 
+// seedStudyCandidate gives the language one new word, ranked by its position in
+// the fixture's word list.
+func seedStudyCandidate(store *fixtures.Store, language, lemma string, rank int) {
+	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
+		Language: language, CanonicalLemma: lemma, UPOS: "NOUN",
+		Occurrences: int64(10 - rank),
+	})
+}
+
 // seedRunLanguagesIfRequested gives Italian new words when the Study run spec
 // asks for them (MOUSEION_FIXTURE_STUDY_RUN), so German and Italian each have a
 // batch to answer and every other spec keeps Italian with no work left.
@@ -217,10 +223,7 @@ func seedRunLanguagesIfRequested(store *fixtures.Store) {
 		return
 	}
 	for i, lemma := range []string{"casa", "cane"} {
-		store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
-			Language: "it", CanonicalLemma: lemma, UPOS: "NOUN",
-			PersonalOccurrences: int64(10 - i), ReadingOccurrences: int64(10 - i),
-		})
+		seedStudyCandidate(store, "it", lemma, i)
 	}
 }
 

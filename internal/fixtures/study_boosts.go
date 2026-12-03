@@ -38,7 +38,7 @@ func (s *Store) StartStudyBoost(_ context.Context, owner, bookID, _ string, now 
 	s.tallyStudyBookLocked(tallies, owner, language, bookID)
 	candidates := make([]domain.BoostCandidate, 0, len(tallies))
 	for identity, tally := range tallies {
-		candidates = append(candidates, domain.BoostCandidate{StudyItem: identity, Occurrences: tally.PersonalOccurrences})
+		candidates = append(candidates, domain.BoostCandidate{StudyItem: identity, Occurrences: tally.Occurrences})
 	}
 	items := domain.SelectBoostItems(candidates, s.boostUnavailableLocked(owner, language, bookID))
 	if len(items) == 0 {
