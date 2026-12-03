@@ -92,8 +92,7 @@ func renderCard(t *testing.T, language string, view *studyCardView, notices []st
 }
 
 func TestSourceCardMarksCitedSensesWhenThePinMatches(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("grc", true))
+	t.Parallel()
 	passage := domain.StudyPassage{Text: "He halted his chariot.", Citation: "1.2.17", TranslationPin: brownsonPin}
 	view := newStudyCardView("grc", greekCard(cardLSJPinOne, passage), true)
 	attachSourceEvidence(t.Context(), lsjCardLexicon{pin: cardLSJPinOne}, "grc", greekCard(cardLSJPinOne, passage), view)
