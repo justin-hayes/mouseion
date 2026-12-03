@@ -7,14 +7,15 @@ import (
 )
 
 // EPUB acquisition failure labels name the reason Reading shows. They never
-// carry a stable code or a raw error.
+// carry a stable code or a raw error. A dead end names what is wrong with the
+// pushed file and that a new push from Calibre fixes it.
 const (
 	epubAcquisitionInProgressLabel     = classicalAnalysisIncompleteLabel
 	epubAcquisitionEntryMissingLabel   = "Push this Book from Calibre to prepare it."
 	epubAcquisitionDownloadFailedLabel = "The EPUB could not be downloaded."
-	epubAcquisitionFileMissingLabel    = "The pushed file is no longer on this server."
-	epubAcquisitionOversizeLabel       = "The EPUB is too large to store."
-	epubAcquisitionFormatLabel         = "The catalog file is not a usable EPUB."
+	epubAcquisitionFileMissingLabel    = "The pushed file is no longer on this server. Push it again from Calibre."
+	epubAcquisitionOversizeLabel       = "The pushed file is over the 100 MB limit. Push a smaller edition from Calibre."
+	epubAcquisitionFormatLabel         = "The pushed file isn't a usable EPUB: it's damaged, copy-protected (DRM) or has no readable text. Push a DRM-free copy from Calibre."
 	epubAcquisitionImportFailedLabel   = "The EPUB could not be imported."
 
 	epubAcquisitionRetryLabel = "Retry"
