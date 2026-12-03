@@ -16,39 +16,33 @@ templ CurrentReadingSection(currentReading *readingBookView, csrf string, messag
 	</section>
 }
 
+// CurrentReadingCoverage is the hero's comprehension block: how much of the
+// Book the learner can read, as the Comprehension bar and its figures. Counts
+// that are not ready read as a word, never as 0%, and draw no bar.
 templ CurrentReadingCoverage(item readingBookView) {
 	{{ view := currentReadingCoverageFor(item) }}
-	<div class="current-hero__figures" role="group" aria-label="Coverage of this Book">
-		<p class="current-hero__stat">
-			if view.Ready {
-				<span class="current-hero__figure numeric" data-current-reading-mature>{ view.MatureText }</span>
-			} else {
-				<span class="current-hero__figure current-hero__figure--word">{ view.Word }</span>
+	<div class="current-hero__comprehension" role="group" aria-labelledby="current-reading-comprehension-heading">
+		<div class="current-hero__comprehension-head">
+			<h3 id="current-reading-comprehension-heading" class="current-hero__comprehension-heading">How much of this book you can read</h3>
+			if view.Bar.Ready {
+				<span class="current-hero__occurrences numeric">{ readingCoverageCount(view.Bar.Occurrences) } word occurrences</span>
 			}
-			<span class="current-hero__caption">Mature</span>
-		</p>
-		<p class="current-hero__stat">
-			if view.Ready {
-				<span class="current-hero__figure current-hero__figure--study numeric" data-current-reading-in-study>{ view.InStudyText }</span>
-			} else {
-				<span class="current-hero__figure current-hero__figure--word">{ view.Word }</span>
-			}
-			<span class="current-hero__caption">With words in study</span>
-		</p>
-	</div>
-	if view.Ready {
-		@CoverageBar(view.BarLabel, view.MaturePct, view.ExtraPct)
-		<p class="current-hero__detail numeric">{ view.Occurrences }</p>
-	} else {
-		<p class="current-hero__detail">Coverage returns when the counts are ready.</p>
-	}
-}
-
-// CoverageBar is a two-segment bar, Mature then the further share in study. A
-// native meter shows one value, so the bar is an image named with both.
-templ CoverageBar(label string, maturePct, extraPct float64) {
-	<div class="coverage-bar" role="img" aria-label={ label }>
-		<span class="coverage-bar__mature" aria-hidden="true" style={ coverageBarWidth(maturePct) }></span>
-		<span class="coverage-bar__study" aria-hidden="true" style={ coverageBarWidth(extraPct) }></span>
+		</div>
+		if view.Bar.Ready {
+			@ComprehensionBar(view.Bar)
+			@ComprehensionFigures(view.Bar)
+		} else {
+			<div class="comprehension-figures">
+				<p class="comprehension-figures__stat">
+					<span class="comprehension-figures__caption">Mature</span>
+					<span class="comprehension-figures__figure comprehension-figures__figure--word">{ view.Word }</span>
+				</p>
+				<p class="comprehension-figures__stat">
+					<span class="comprehension-figures__caption">In study</span>
+					<span class="comprehension-figures__figure comprehension-figures__figure--word">{ view.Word }</span>
+				</p>
+			</div>
+			<p class="current-hero__detail">Coverage returns when the counts are ready.</p>
+		}
 	</div>
 }

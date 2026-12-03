@@ -786,19 +786,20 @@ body.reading-shell .scope-unit label > :not(input) {
   }
 }
 
-/* The Current reading hero: a raised card led by a large cover. Wide, the cover
-   sits left of the Book's identity, coverage and actions; compact, a small
+/* The Current reading hero (Lesepult): a card led by a large cover, then the
+   Book's identity, any action it needs, its Comprehension bar, the actions and
+   the Reading position. Wide, the cover sits left of the rest; compact, a small
    cover sits beside the identity and the rest runs full width below. */
 body:is(.reading-shell, .reading-list-shell) .current-hero {
   display: grid;
-  grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
-  gap: var(--mouseion-space-6);
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 36px;
   align-items: start;
   min-width: 0;
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: var(--mouseion-radius);
-  padding: var(--mouseion-space-6);
+  border-radius: var(--radius-lg);
+  padding: var(--space-8);
   background: var(--surface);
   color: var(--ink);
 }
@@ -807,12 +808,19 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   color: inherit;
 }
 
+.current-hero__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .current-hero__cover a {
   display: block;
 }
 
 .current-hero .book-cover-media {
-  border-radius: 2px;
+  border-radius: 4px 8px 8px 4px;
   box-shadow: var(--shadow-cover);
 }
 
@@ -827,18 +835,19 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 .current-hero__label {
   margin: 0;
   color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .current-hero__title {
-  margin: var(--mouseion-space-2) 0 var(--mouseion-space-1);
+  margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(2rem, 4.5vw, 3.25rem);
-  font-weight: 520;
-  line-height: 1.08;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -855,125 +864,122 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   margin: 0;
   color: var(--muted);
   font-family: var(--font-serif);
-  font-size: var(--mouseion-font-size-section-title);
+  font-size: 1.125rem;
 }
 
-.current-hero__author {
+.current-hero__byline {
   margin: 0;
-  color: var(--muted);
+  color: var(--text-2);
   font-family: var(--font-serif);
-  font-size: var(--mouseion-font-size-section-title);
-  font-style: italic;
+  font-size: 1.125rem;
 }
 
 .current-hero__since {
-  margin: var(--mouseion-space-2) 0 0;
   color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: var(--mouseion-font-size-metadata);
+  font-size: 0.9375rem;
   font-style: italic;
 }
 
+/* A status line is the one thing the reader must act on: a tinted note, not a
+   coloured side border. */
 .current-hero__status {
-  margin: var(--mouseion-space-3) 0 0;
-  border-left: 3px solid var(--in-study-text);
-  padding: var(--mouseion-space-2) var(--mouseion-space-3);
-  background: color-mix(in srgb, var(--in-study-text) 10%, transparent);
-  font-size: var(--mouseion-font-size-metadata);
+  margin: var(--space-3) 0 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink);
+  background: var(--in-study-tint);
+  font-size: 0.875rem;
 }
 
 .current-hero__status strong {
   color: var(--in-study-text);
 }
 
-.current-hero__details {
-  margin-top: var(--mouseion-space-2);
+.current-hero__comprehension {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
 }
 
-.current-hero__coverage {
-  margin-top: var(--mouseion-space-5);
-}
-
-.current-hero__figures {
+.current-hero__comprehension-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--mouseion-space-2) var(--mouseion-space-6);
-  margin-bottom: var(--mouseion-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
 }
 
-.current-hero__stat {
-  display: grid;
+.current-hero__comprehension-heading {
   margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
-.current-hero__figure {
-  color: var(--mature);
-  font-family: var(--font-serif);
-  font-size: var(--mouseion-font-size-hero-stat);
-  font-weight: 500;
-  line-height: 1;
-}
-
-.current-hero__figure--study {
-  color: var(--ink-blue);
-}
-
-.current-hero__figure--word {
+.current-hero__occurrences {
   color: var(--muted);
-  font-size: calc(var(--mouseion-font-size-hero-stat) * 0.7);
-  font-style: italic;
-}
-
-.current-hero__caption {
-  margin-top: var(--mouseion-space-1);
-  color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
+  font-size: 0.8125rem;
 }
 
 .current-hero__detail {
-  margin: var(--mouseion-space-2) 0 0;
+  margin: 0;
   color: var(--muted);
 }
 
-.coverage-bar {
-  display: flex;
-  height: 0.5rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--fill);
-}
-
-.coverage-bar__mature {
-  background: var(--mature);
-}
-
-.coverage-bar__study {
-  background: color-mix(in srgb, var(--ink-blue) 55%, transparent);
-}
-
-.current-hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  gap: var(--mouseion-space-3) var(--mouseion-space-4);
-  margin-top: var(--mouseion-space-5);
-}
-
 .current-hero__boosts {
-  margin: var(--mouseion-space-3) 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
   color: var(--muted);
 }
 
+.current-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: 14px;
+}
+
+.current-hero__actions form {
+  margin: 0;
+}
+
+body:is(.reading-shell, .reading-list-shell) .current-hero__actions :is(a.button, button.button--outline) {
+  gap: var(--space-2);
+  min-height: 46px;
+  border-radius: var(--radius-md);
+  padding: 0 22px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.button--outline {
+  padding-inline: 20px;
+}
+
+.current-hero__boost-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 .current-hero__position {
-  margin-top: var(--mouseion-space-5);
   min-width: 0;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  color: var(--text-2);
+  font-size: 0.875rem;
 }
 
 .current-hero__position-heading {
   margin: 0;
-  font-size: var(--mouseion-font-size-metadata);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 @media (max-width: 40rem) {
@@ -981,8 +987,8 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
     /* The cover yields at the narrowest widths, where enlarged text would
        otherwise leave no room beside it. */
     grid-template-columns: min(6.5rem, 28vw) minmax(0, 1fr);
-    gap: var(--mouseion-space-2) var(--mouseion-space-4);
-    padding: var(--mouseion-space-4);
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-4);
   }
 
   .current-hero__body {
@@ -994,37 +1000,23 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   }
 
   .current-hero__cover {
-    grid-row: 1 / span 5;
+    grid-row: 1 / span 4;
   }
 
-  .current-hero__body > :is(.current-hero__label, .current-hero__title, .current-hero__original, .current-hero__author, .current-hero__since) {
+  .current-hero__body > :is(.current-hero__label, .current-hero__title, .current-hero__original, .current-hero__byline) {
     grid-column: 2;
   }
 
   .current-hero__title {
-    margin-top: 0;
     font-size: 1.625rem;
   }
 
-  .current-hero__author {
+  .current-hero__byline {
     font-size: 1rem;
   }
 
-  .current-hero__coverage {
-    margin-top: var(--mouseion-space-3);
-  }
-
-  body:is(.reading-shell, .reading-list-shell) .current-hero {
-    --mouseion-font-size-hero-stat: 1.75rem;
-  }
-
-  .current-hero__figures {
-    column-gap: var(--mouseion-space-6);
-    margin-bottom: var(--mouseion-space-2);
-  }
-
-  .current-hero__detail {
-    margin-top: var(--mouseion-space-1);
+  .current-hero .comprehension-figures__figure {
+    font-size: 1.375rem;
   }
 
   .current-hero .title-plate__title {

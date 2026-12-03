@@ -321,7 +321,7 @@ async function analysisState(page: Page, book: ManifestBook): Promise<string> {
   const item = chooserItem(page, book);
   if ((await item.count()) === 0) return 'not listed in My Books';
   const text = (await item.innerText()).replace(/\s+/g, ' ').trim();
-  if (/(\d+(?:\.\d+)?)% of running words Mature/.test(text)) return 'ready';
+  if (/(\d+(?:\.\d+)?)% Mature · /.test(text)) return 'ready';
   return `not ready: ${text.slice(0, 160)}`;
 }
 
@@ -355,7 +355,7 @@ async function measureCoverage(page: Page, book: ManifestBook): Promise<number> 
       await page.goto('/de/library?disposition=to_read');
       const item = chooserItem(page, book);
       if ((await item.count()) === 0) return false;
-      const match = /(\d+(?:\.\d+)?)% of running words Mature/.exec((await item.innerText()).replace(/\s+/g, ' '));
+      const match = /(\d+(?:\.\d+)?)% Mature · /.exec((await item.innerText()).replace(/\s+/g, ' '));
       if (!match) return false;
       percent = Number(match[1]);
       return true;

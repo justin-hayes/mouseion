@@ -22,9 +22,9 @@ test.describe('Reading collection browsing', () => {
     await expect(retryAnalysis.locator('xpath=..')).toHaveAttribute('action', '/reading/books/fixture-failed/reanalyze');
     await expect(failedRow.locator('.library-book__evidence')).not.toContainText(/0%|coverage|ready/i);
     const analyzedRow = page.locator('#book-row-fixture-book');
-    await expect(analyzedRow.locator('.library-book__evidence')).toContainText('97.4% of running words Mature');
-    await expect(analyzedRow.locator('.library-book__evidence')).toContainText('16 more words to reach 99%');
-    await expect(analyzedRow.locator('.library-book__evidence')).not.toContainText('Deck');
+    await expect(analyzedRow.locator('.library-book__coverage')).toHaveText('97.4% Mature · 0.0% in study');
+    await expect(analyzedRow.locator('.library-book__gap')).toHaveText('16 more words to reach 99%');
+    await expect(analyzedRow.locator('.library-book__evidence')).toHaveCount(0);
     await expect(analyzedRow.locator('.library-book__membership')).toContainText('Started');
     await expect(page.locator('#book-row-fixture-failed .library-book__evidence')).not.toContainText('Deck');
     await expect(page.locator('#book-row-fixture-running .library-book__evidence')).toHaveText(/^Analysis running for 1[2-9] min\.$/);
@@ -83,22 +83,14 @@ test.describe('Reading collection browsing', () => {
     expect(openCue).not.toBe(closedCue);
 
     await page.goto('/de/reading');
-    const badge = page.locator('.library-book__membership .status-badge').first();
+    const badge = page.locator('.library-book__membership .status-pill').first();
     await expect(badge).toBeVisible();
     await expect(badge).toContainText(/Started|On hold|To Read|Read/);
-    const shape = badge.locator('[aria-hidden="true"]');
-    await expect(shape).toBeVisible();
-    await expect(shape).toHaveAttribute('aria-hidden', 'true');
-    const shapeStyle = await shape.evaluate(element => ({
-      className: element.className,
-      background: getComputedStyle(element).backgroundColor,
-      border: getComputedStyle(element).borderColor,
-    }));
-    if (shapeStyle.className.includes('shape--ring')) {
-      expect(shapeStyle.border).not.toBe('rgba(0, 0, 0, 0)');
-    } else {
-      expect(shapeStyle.background).not.toBe('rgba(0, 0, 0, 0)');
-    }
+    const dot = badge.locator('.status-pill__dot');
+    await expect(dot).toBeVisible();
+    await expect(dot).toHaveAttribute('aria-hidden', 'true');
+    expect(await dot.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    expect(await badge.evaluate(element => getComputedStyle(element).borderRadius)).toBe('999px');
     expect((await badge.innerText()).trim().length).toBeGreaterThan(0);
   });
 
@@ -172,7 +164,7 @@ test.describe('Reading collection browsing', () => {
     expect(visibleIdentity.cover, `Book cover/placeholder should intersect ${viewport.width}x${viewport.height}`).toBe(true);
   });
 
-  test('aligns identity and actions in the text column with status in the margin', async ({ page }) => {
+  test('lays out a row as identity, status, coverage and its menu, stacking them at compact width', async ({ page }) => {
     await signIn(page);
     // The project's viewport covers desktop or compact; 900px is the explicit
     // mid-width breakpoint contract and is not provided by any project.
@@ -184,27 +176,34 @@ test.describe('Reading collection browsing', () => {
       const title = row.locator('.bibliographic-title');
       const author = row.locator('.library-book__author');
       const cover = row.locator('.book-cover-media');
+      const state = row.locator('.library-book__state');
       const notes = row.locator('.library-book__notes');
       const actions = row.locator('.library-book__actions');
-      const geometry = await Promise.all([title, author, cover, notes, actions].map(locator => locator.boundingBox()));
-      const [titleBox, authorBox, coverBox, notesBox, actionsBox] = geometry;
-      expect(titleBox && authorBox && coverBox && notesBox && actionsBox).toBeTruthy();
+      const geometry = await Promise.all([title, author, cover, state, notes, actions].map(locator => locator.boundingBox()));
+      const [titleBox, authorBox, coverBox, stateBox, notesBox, actionsBox] = geometry;
+      expect(titleBox && authorBox && coverBox && stateBox && notesBox && actionsBox).toBeTruthy();
       expect(Math.abs(titleBox!.x - authorBox!.x)).toBeLessThanOrEqual(1);
-      expect(coverBox!.x).toBeLessThan(titleBox!.x);
-      expect(Math.abs(titleBox!.x - actionsBox!.x)).toBeLessThanOrEqual(1);
-      expect(await notes.evaluate(element => getComputedStyle(element).borderLeftWidth)).not.toBe('0px');
+      expect(coverBox!.x + coverBox!.width).toBeLessThanOrEqual(titleBox!.x);
+      expect(coverBox!.width).toBeCloseTo(52, 0);
+      const menu = actions.locator('summary');
+      const menuBox = (await menu.boundingBox())!;
+      expect(menuBox.width).toBeGreaterThanOrEqual(44);
+      expect(menuBox.height).toBeGreaterThanOrEqual(44);
       if (viewport.width <= 640) {
-        expect(notesBox!.y).toBeGreaterThanOrEqual(authorBox!.y + authorBox!.height);
-        expect(actionsBox!.y).toBeGreaterThanOrEqual(notesBox!.y + notesBox!.height);
+        expect(stateBox!.y).toBeGreaterThanOrEqual(authorBox!.y + authorBox!.height);
+        expect(notesBox!.y).toBeGreaterThanOrEqual(stateBox!.y + stateBox!.height);
+        expect(actionsBox!.y).toBeGreaterThanOrEqual(notesBox!.y);
       } else {
-        expect(notesBox!.x).toBeGreaterThan(titleBox!.x);
-        expect(actionsBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
+        expect(stateBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width - 1);
+        expect(notesBox!.x).toBeGreaterThan(stateBox!.x);
+        expect(actionsBox!.x).toBeGreaterThan(notesBox!.x);
+        expect(Math.abs(stateBox!.y - titleBox!.y)).toBeLessThanOrEqual(24);
       }
     }
     await page.emulateMedia({ forcedColors: 'active' });
-    const marginEdge = page.locator('.library-book__notes').first();
-    await expect(marginEdge).toBeVisible();
-    expect(await marginEdge.evaluate(element => getComputedStyle(element).borderLeftColor)).not.toBe('rgba(0, 0, 0, 0)');
+    const pill = page.locator('.library-book__membership .status-pill').first();
+    await expect(pill).toBeVisible();
+    expect(await pill.evaluate(element => getComputedStyle(element).borderTopStyle)).toBe('solid');
   });
 
   test('wraps long multilingual Book identity at compact width and 200% text size', async ({ page }) => {
@@ -229,7 +228,7 @@ test.describe('Reading collection browsing', () => {
     await expect(author).toHaveText(longGermanAuthor);
     expect(await title.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await title.evaluate(element => element.clientWidth));
     expect(await author.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await author.evaluate(element => element.clientWidth));
-    await expect(book.getByText('More actions', { exact: true })).toBeVisible();
+    await expect(book.locator('summary', { hasText: 'More actions' })).toBeVisible();
   });
 
   test('browses and searches only the active study language', async ({ page }) => {
@@ -256,12 +255,12 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('#library-results')).toBeFocused();
     await page.goto('/de/reading');
     const firstBook = page.locator('.library-books .library-book').first();
-    await firstBook.getByText('More actions', { exact: true }).click();
+    await firstBook.locator('summary', { hasText: 'More actions' }).click();
     await expect(firstBook.getByText('Set aside', { exact: true })).toHaveCount(0);
 
     await page.getByLabel('Search Reading').fill('Der lange');
     await page.getByRole('button', { name: 'Search' }).click();
-    await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause')).toBeVisible();
+    await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
     await expect(page.locator('#primary-goal-section')).toBeVisible();
 
     await page.getByLabel('Search Reading').fill('no-local-book-matches-this-term');
@@ -303,7 +302,7 @@ test.describe('Reading collection browsing', () => {
       await page.goto('/de/reading?q=Fehlgeschlagene');
       const book = page.locator('.library-books .library-book').filter({ hasText: 'Fehlgeschlagene Analyse' });
       await expect(book).toBeVisible();
-      await book.getByText('More actions', { exact: true }).click();
+      await book.locator('summary', { hasText: 'More actions' }).click();
       await expect(book.getByRole('button', { name: 'Remove from Reading', exact: true })).toBeVisible();
       await expect(book.getByText('Set aside', { exact: true })).toHaveCount(0);
       await expect(book.getByRole('button', { name: 'Confirm set aside' })).toHaveCount(0);
@@ -328,7 +327,7 @@ test.describe('Reading collection browsing', () => {
     await page.goBack();
     const response = await historyResponse;
     expect(await response.text()).toContain('<!doctype html>');
-    await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause')).toBeVisible();
+    await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
   });
 
   test('navigates to a complete corrected page after enhanced browse redirects', async ({ page }) => {
@@ -360,13 +359,13 @@ test.describe('Reading collection browsing', () => {
       expect(await destination?.text()).toContain('<!doctype html>');
       await expect(page).toHaveURL(correctedPath);
       await expect(page.locator('#library-results')).toBeVisible();
-      await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause')).toBeVisible();
+      await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
       if (correctedPath === '/de/reading?q=Der') {
         await page.goBack();
         await expect(page).toHaveURL('/de/reading');
         await page.goForward();
         await expect(page).toHaveURL(correctedPath);
-        await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause')).toBeVisible();
+        await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
       }
     }
   });
@@ -391,13 +390,13 @@ test.describe('Reading collection browsing', () => {
     await signIn(page);
     await page.goto('/de/reading');
     const currentResults = page.locator('#library-results');
-    await expect(currentResults.getByText('Der lange Weg nach Hause')).toBeVisible();
+    await expect(currentResults.getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
     await page.route('**/reading*', route => route.abort());
     await page.getByLabel('Search Reading').fill('network-error-check');
     const failedRequest = page.waitForEvent('requestfailed', request => new URL(request.url()).searchParams.get('q') === 'network-error-check');
     await page.getByRole('button', { name: 'Search' }).click();
     await failedRequest;
-    await expect(currentResults.getByText('Der lange Weg nach Hause')).toBeVisible();
+    await expect(currentResults.getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     const alert = page.locator('#library-recovery [role="alert"]');
     await expect(alert).toContainText('connection failed');

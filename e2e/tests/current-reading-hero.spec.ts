@@ -19,20 +19,22 @@ test.describe.configure({ mode: 'serial' });
 
 test.describe('the Current reading hero', () => {
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`shows both figures and the two-segment bar compact and wide, ${colorScheme}`, async ({ page }) => {
+    test(`shows the Comprehension bar and its figures compact and wide, ${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await signIn(page);
       await page.goto('/de/reading');
       const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
-      const mature = hero.locator('[data-current-reading-mature]');
-      const inStudy = hero.locator('[data-current-reading-in-study]');
-      const bar = hero.getByRole('img', { name: 'Mature 37.0%; with words in study 42.1%' });
+      const mature = hero.locator('[data-comprehension-mature]');
+      const inStudy = hero.locator('[data-comprehension-in-study]');
+      const bar = hero.getByRole('img', { name: '37.0% Mature, 5.1% in study, 57.9% not yet studied' });
 
       for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         await page.setViewportSize(viewport);
         await expect(mature).toHaveText('37.0%');
-        await expect(inStudy).toHaveText('42.1%');
-        await expect(hero.getByText('45,678 of 123,456 word occurrences are Mature.')).toBeVisible();
+        await expect(inStudy).toHaveText('5.1%');
+        await expect(hero.getByText('How much of this book you can read', { exact: true })).toBeVisible();
+        await expect(hero.getByText('123,456 word occurrences', { exact: true })).toBeVisible();
+        await expect(hero.locator('[data-comprehension-gap]')).toHaveText('71,606 words');
         await expect(bar).toBeVisible();
         const widths = await bar.locator('span').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
         const total = await bar.evaluate((node) => node.getBoundingClientRect().width);
@@ -56,9 +58,9 @@ test.describe('the Current reading hero', () => {
       const parts = {
         cover: hero.locator('.current-hero__cover'),
         title: hero.getByRole('heading', { level: 2 }),
-        mature: hero.locator('[data-current-reading-mature]'),
-        inStudy: hero.locator('[data-current-reading-in-study]'),
-        open: hero.getByRole('link', { name: 'Open Book' }),
+        mature: hero.locator('[data-comprehension-mature]'),
+        inStudy: hero.locator('[data-comprehension-in-study]'),
+        open: hero.getByRole('link', { name: 'Book details' }),
       };
       await expect(hero.getByText('Mark reading finished', { exact: true })).toHaveCount(0);
       await expect(hero.getByText('End current reading', { exact: true })).toHaveCount(0);
@@ -130,6 +132,7 @@ test.describe('the Current reading hero', () => {
     const row = page.locator('.library-books .library-book').filter({ hasText: 'Route differs: new German' });
     await expect(row).toContainText('Coverage updating.');
     await expect(row).not.toContainText('0.0%');
+    await expect(row.locator('[data-coverage], .comprehension-bar')).toHaveCount(0);
   });
 
   test('shows a Classical Work once, as To Read, with its Work title and original title', async ({ page }) => {

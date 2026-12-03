@@ -89,7 +89,7 @@ func TestAncientGreekImportPreparesBook(t *testing.T) {
 	library := perform(t, h, "GET", "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code, "library body=%s", library.Body.String())
 	assert.NotContains(t, library.Body.String(), notPreparedYetNote)
-	assert.Contains(t, library.Body.String(), "0.0% of running words Mature")
+	assert.Contains(t, library.Body.String(), `<strong class="library-book__mature">0.0%</strong> Mature`)
 
 	// Re-import with the same pin and version changes nothing.
 	again, err := importGreekSource(ctx, greekImportRequest{

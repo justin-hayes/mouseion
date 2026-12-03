@@ -9,30 +9,48 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// MyBookRow is one Book in Reading. Now is the time a queued or running job's
-// elapsed time counts to.
+// MyBookRow is one Book in Reading: its cover and identity, its Reading status
+// as a Status pill, how far it is read, its coverage or evidence, and a menu of
+// the less common actions. Now is the time a queued or running job's elapsed
+// time counts to.
 templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time) {
+	{{ margin := myBookMarginFor(book, now) }}
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
-			<div class="library-book__identity-link">
-				@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
-				<div class="library-book__text">
-					<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title"><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
-					if author := strings.TrimSpace(book.Book.Author); author != "" {
-						<span class="library-book__author">By { author }</span>
-					}
-					@MyBookIdentityDetails(book)
-				</div>
+		<div class="library-book__identity-link">
+			@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
+			<div class="library-book__text">
+				<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title"><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
+				if author := strings.TrimSpace(book.Book.Author); author != "" {
+					<span class="library-book__author">{ author }</span>
+				}
+				@MyBookIdentityDetails(book)
 			</div>
-		<div class="library-book__notes">
-			<p class="library-book__membership">@StatusBadge(myBookWorkflowLabel(book), myBookWorkflowTone(book))</p>
+		</div>
+		<div class="library-book__state">
+			if label := myBookWorkflowLabel(book); label != "" {
+				<p class="library-book__membership">@StatusPill(label, readingStatusPillTone(book.WorkflowBucket()))</p>
+			}
 			if book.ReadingPosition != nil {
-				<p class="metadata library-book__reading-position" data-reading-position={ fmt.Sprint(book.ReadingPosition.Percent()) }><strong>{ fmt.Sprint(book.ReadingPosition.Percent()) }%</strong> read</p>
+				<div class="library-book__progress">
+					<p class="metadata library-book__reading-position" data-reading-position={ fmt.Sprint(book.ReadingPosition.Percent()) }><strong>{ fmt.Sprint(book.ReadingPosition.Percent()) }%</strong> read</p>
+					<span class="simple-progress" aria-hidden="true"><span class="simple-progress__fill" style={ percentWidth(float64(book.ReadingPosition.Percent())) }></span></span>
+				</div>
+			}
+		</div>
+		<div class="library-book__notes">
+			if margin.Coverage.Ready {
+				<p class="library-book__coverage numeric" data-coverage><strong class="library-book__mature">{ margin.Coverage.MatureText }</strong> Mature · <strong class="library-book__in-study">{ margin.Coverage.InStudyText }</strong> in study</p>
+				if gap := comprehensionGapText(margin.Coverage); gap != "" {
+					<p class="library-book__gap numeric">{ gap }</p>
+				}
 			}
 			if status, needs := myBookNeedsAction(book, now); needs {
 				<p class="library-book__status" data-needs-action><strong>{ status }</strong></p>
 			}
-			if evidence := myBookMarginEvidence(book, now); evidence != "" {
-				<p class="library-book__evidence">{ evidence }</p>
+			if margin.Evidence != "" {
+				<p class="library-book__evidence">{ margin.Evidence }</p>
+			}
+			if margin.Evidence != "" || margin.Coverage.Ready {
 				@MyBookEvidenceRecovery(book, csrf, "")
 			}
 			@AnalysisUpdateNotice(book, csrf, "", "btn btn-outline")
@@ -43,9 +61,12 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time)
 			}
 		</div>
 		<div class="library-book__actions">
-			<details class="more-actions">
-				<summary>More actions</summary>
-				<div class="more-actions__body">
+			<details class="more-actions row-menu">
+				<summary class="row-menu__trigger">
+					@iconMore()
+					<span class="sr-only">More actions for { myBookDisplayTitle(book) }</span>
+				</summary>
+				<div class="more-actions__body row-menu__panel">
 					if book.CanMarkPreviouslyRead() {
 						@Confirmation("Mark as previously read", "This records one completion from before Mouseion and moves the Book to Read.", StatusNeutral) {
 							<form method="post" action={ templ.SafeURL("/library/books/"+url.PathEscape(book.Book.ID)+"/previously-read") }><input type="hidden" name="csrf_token" value={ csrf }/><button type="submit" class="btn btn-outline">Confirm previously read</button></form>
@@ -54,12 +75,16 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time)
 					<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
 						<input type="hidden" name="csrf_token" value={ csrf }/>
 						<input type="hidden" name="return_to" value={ returnTo }/>
-						<button type="submit" class="btn btn-outline">Remove from Reading</button>
+						<button type="submit" class="button--danger-text">Remove from Reading</button>
 					</form>
 				</div>
 			</details>
 		</div>
 	</li>
+}
+
+templ iconMore() {
+	<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
 }
 
 // MyBookEvidenceRecovery is the Book's retry: the one action that queues its
@@ -155,7 +180,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 		for _, section := range sections {
 			if len(section.Books) > 0 {
 				<section id={ section.ID } class="library-section" aria-labelledby={ section.ID + "-heading" }>
-					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ fmt.Sprintf("%s (%d)", section.Label, len(section.Books)) }</h2>
+					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ section.Label } <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.Books)) }</span></h2>
 					<ul class="library-books" role="list">
 						for _, book := range section.Books {
 							@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now)

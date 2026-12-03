@@ -184,10 +184,13 @@ Color never carries state alone; pair it with visible text or an accessible name
 
 Shared buttons use the default primary treatment, `.button--outline` or
 `.button--quiet` for secondary actions, and `.button--danger` for destructive
-actions. Controls use the 14px interface size at a medium (550) weight and a
-6px radius, so Book identity rather than chrome carries a page's emphasis. A
+actions; on Lesepult surfaces (Reading) a destructive action is a red text
+button, `.button--danger-text`, never a red fill. Controls use the 14px
+interface size at a medium (550) weight and a 6px radius, so Book identity
+rather than chrome carries a page's emphasis; Lesepult surfaces (Reading) use
+`--radius-md` (10px) for buttons and `--radius-lg` (16px) for cards. A
 quiet action is borderless annotation-blue text that keeps a 44px target; use
-it for in-place secondary moves such as **Open Book**. Native disabled state remains authoritative and is visually distinct;
+it for in-place secondary moves. Native disabled state remains authoritative and is visually distinct;
 busy controls expose `aria-busy` and retain visible status text. Invalid inputs
 use the danger boundary, while read-only fields use the quiet surface without
 losing their meaningful control boundary.
@@ -199,7 +202,7 @@ losing their meaningful control boundary.
 | `--font-sans` | Navigation, controls, forms, and explanatory UI                                |
 | `--font-serif`     | Book titles, quotations, and sustained source-text samples                     |
 | `--mouseion-font-size-stat`   | Comparable coverage and threshold values; supporting evidence, not page heroes |
-| `--mouseion-font-size-hero-stat` | The Current reading hero's two coverage figures only (`components.md`, Hero figure) |
+| Comprehension figures (28px, 600, tabular) | The Current reading hero's coverage figures only (`components.md`, `ComprehensionBar`) |
 | `.bibliographic-title`        | Bibliographic titles; serif, restrained, and visually textual                  |
 | `.reading-text`               | Source passages or reading samples with a 60–75-character measure and 1.65 line height |
 | `.metadata`                   | Dates, language, media type, provenance summary, and secondary labels          |

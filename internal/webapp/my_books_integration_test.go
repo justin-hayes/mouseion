@@ -65,7 +65,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		require.Contains(t, toReadBody, `id="book-row-`+byPosition[1].Book.ID+`"`)
 		require.Contains(t, toReadBody, "Iliad, Book 1")
 		require.Contains(t, toReadBody, "Book 1 of 24")
-		require.Contains(t, toReadBody, "By Homer")
+		require.Contains(t, toReadBody, `<span class="library-book__author">Homer</span>`)
 		require.Contains(t, toReadBody, "Classical catalog")
 		require.Contains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove")
 		require.Contains(t, readBody, `id="book-row-`+byPosition[2].Book.ID+`"`)
@@ -80,7 +80,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		}
 	})
 	t.Run("sections count Books", func(t *testing.T) {
-		for _, want := range []string{"To Read (1)", "Read (1)"} {
+		for _, want := range []string{`>To Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`, `>Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`} {
 			require.Contains(t, toReadBody, want, "section count missing %q", want)
 		}
 		require.NotContains(t, toReadBody, "All (")

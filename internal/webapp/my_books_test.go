@@ -221,7 +221,7 @@ func TestMyBooksReadingActionHidesAddForExistingMember(t *testing.T) {
 	html := output.String()
 	assert.False(t, strings.Contains(html, `action="/reading/books/journey-book/to-read"`) || strings.Contains(html, "Move to To Read"), "existing To Read book still exposed add action: %s", html)
 	assert.Contains(t, html, "To Read")
-	assert.Contains(t, html, `<span class="status-badge status-badge--neutral"><span class="status-badge__shape status-badge__shape--ring" aria-hidden="true"></span>To Read</span>`)
+	assert.Contains(t, html, `<span class="status-pill status-pill--neutral"><span class="status-pill__dot" aria-hidden="true"></span>To Read</span>`)
 	assert.NotContains(t, html, `<span aria-hidden="true">●</span>`)
 	assert.NotContains(t, html, "View in Reading", "Reading is not a page")
 	assert.NotContains(t, html, `href="/reading?`)
@@ -240,7 +240,7 @@ func TestMyBooksReadingActionHidesAddForCurrentReading(t *testing.T) {
 	html := output.String()
 	assert.False(t, strings.Contains(html, `action="/reading/books/goal-book/to-read"`) || strings.Contains(html, "Move to To Read"), "current reading still exposed add action: %s", html)
 	assert.Contains(t, html, "Started")
-	assert.Contains(t, html, `<span class="status-badge status-badge--info"><span class="status-badge__shape status-badge__shape--ring" aria-hidden="true"></span>Started</span>`)
+	assert.Contains(t, html, `<span class="status-pill status-pill--blue"><span class="status-pill__dot" aria-hidden="true"></span>Started</span>`)
 	assert.NotContains(t, html, `href="/reading?`)
 	assert.NotContains(t, html, `href="/reading/`)
 	assert.NotContains(t, html, "To Read")
@@ -294,7 +294,7 @@ func TestMyBooksRowRendersCanonicalBookTitle(t *testing.T) {
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, "Refreshed catalogue title", "Reading omitted canonical Book title: %s", html)
-	assert.Contains(t, html, "By Catalogue author")
+	assert.Contains(t, html, `<span class="library-book__author">Catalogue author</span>`)
 	assert.NotContains(t, html, "Acquisition-internal title", "Reading rendered acquisition-internal title: %s", html)
 }
 
@@ -368,13 +368,13 @@ func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 	end := strings.Index(html[start:], "</li>")
 	require.Positive(t, end)
 	item := html[start : start+end]
-	for _, content := range []string{`<div class="library-book__identity-link"`, "A very long title that remains fully visible", "By An author", "To Read", "More actions"} {
+	for _, content := range []string{`<div class="library-book__identity-link"`, "A very long title that remains fully visible", "An author with a name", "To Read", "More actions for A very long title"} {
 		assert.Contains(t, item, content)
 	}
 	assert.Equal(t, 1, strings.Count(item, `class="library-book__identity-link"`), "cover and title must share one identity link")
 	assert.Less(t, strings.Index(item, `class="book-cover-media"`), strings.Index(item, "A very long title"))
-	assert.Less(t, strings.Index(item, "A very long title"), strings.Index(item, "By An author"))
-	assert.Less(t, strings.Index(item, "By An author"), strings.Index(item, "To Read"))
+	assert.Less(t, strings.Index(item, "A very long title"), strings.Index(item, "An author with a name"))
+	assert.Less(t, strings.Index(item, "An author with a name"), strings.Index(item, "To Read"))
 	assert.NotContains(t, item, "View in Reading", "Reading is not a page")
 }
 
@@ -403,21 +403,23 @@ func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T
 	assert.Contains(t, output.String(), "No Books in German match")
 }
 
-func TestMyBooksRowsShowCanonicalBucketStatusInSharedBadgeFormat(t *testing.T) {
+func TestMyBooksRowsShowCanonicalBucketStatusAsAStatusPill(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "current", OwnerID: "owner", Title: "Current"}, ReadingBucket: domain.ReadingBucketStarted, IsCurrentReading: true},
 		{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To Read"}, ReadingBucket: domain.ReadingBucketToRead},
+		{Book: domain.Book{ID: "on-hold", OwnerID: "owner", Title: "On hold"}, ReadingBucket: domain.ReadingBucketOnHold},
 		{Book: domain.Book{ID: "read", OwnerID: "owner", Title: "Read"}, ReadingBucket: domain.ReadingBucketRead, CompletionCount: 1},
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
-	for _, label := range []string{"Started", "To Read", "Read"} {
-		assert.Contains(t, html, ">"+label+"</span>")
+	for label, tone := range map[string]PillTone{"Started": PillBlue, "To Read": PillNeutral, "On hold": PillNeutral, "Read": PillGreen} {
+		assert.Contains(t, html, `<span class="status-pill status-pill--`+string(tone)+`"><span class="status-pill__dot" aria-hidden="true"></span>`+label+`</span>`)
 	}
 	assert.NotContains(t, html, "Set Aside")
-	assert.Contains(t, html, `status-badge__shape--ring`)
+	assert.NotContains(t, html, "Paused", "On hold is never called Paused")
+	assert.NotContains(t, html, "status-badge", "the row's state is a Status pill")
 	assert.NotContains(t, html, "Disposition:")
 	assert.NotContains(t, html, `<span aria-hidden="true">●</span>`)
 }
@@ -535,7 +537,7 @@ func TestMyBookRowRendersRegisteredEditionAndPreparation(t *testing.T) {
 	var output bytes.Buffer
 	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}).Render(context.Background(), &output))
 	html := output.String()
-	for _, want := range []string{"Anabasis", "By Xenophon", "Marchant 1904", notPreparedYetNote} {
+	for _, want := range []string{"Anabasis", ">Xenophon</span>", "Marchant 1904", notPreparedYetNote} {
 		assert.Contains(t, html, want, "registered Reading row missing %q: %s", want, html)
 	}
 }
@@ -599,4 +601,75 @@ func TestMyBooksNeedsActionFilterListsOnlyBooksWithAStatusLine(t *testing.T) {
 
 	refused := catalogPage(t, h, cookies, "/de/reading?needs=other")
 	assert.Equal(t, http.StatusNotFound, refused.Code)
+}
+
+func TestMyBookRowShowsReadyCoverageAsFigures(t *testing.T) {
+	t.Parallel()
+	book := domain.MyBook{
+		Book:                  domain.Book{ID: "ready", OwnerID: "owner", Title: "Ready", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Acquired:              &domain.SourceMaterialSummary{Signals: testAnalyzed},
+		ReadingBucket:         domain.ReadingBucketStarted,
+		CoverageMatureTokens:  974,
+		CoverageInStudyTokens: 981,
+		CoverageTotalTokens:   1000,
+	}
+	var output bytes.Buffer
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}).Render(context.Background(), &output))
+	html := output.String()
+	requireInOrder(t, html,
+		`status-pill--blue`,
+		`<p class="library-book__coverage numeric" data-coverage><strong class="library-book__mature">97.4%</strong> Mature · <strong class="library-book__in-study">0.7%</strong> in study</p>`,
+		`<p class="library-book__gap numeric">16 more words to reach 99%</p>`,
+	)
+	assert.NotContains(t, html, "library-book__evidence", "ready coverage is figures, not an evidence sentence")
+	assert.NotContains(t, html, "of running words Mature")
+	assert.Equal(t, "97.4% of running words Mature. 16 more words to reach 99%. 98.1% with words in study.", myBookMarginEvidence(book, time.Time{}), "Book detail keeps the sentence")
+}
+
+func TestMyBookRowWithoutCoverageShowsNoFigures(t *testing.T) {
+	t.Parallel()
+	book := domain.MyBook{
+		Book:          domain.Book{ID: "updating", OwnerID: "owner", Title: "Updating", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Acquired:      &domain.SourceMaterialSummary{Signals: testAnalyzed},
+		ReadingBucket: domain.ReadingBucketToRead,
+	}
+	var output bytes.Buffer
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}).Render(context.Background(), &output))
+	html := output.String()
+	assert.Contains(t, html, `<p class="library-book__evidence">Coverage updating.</p>`)
+	assert.NotContains(t, html, "data-coverage")
+	assert.NotContains(t, html, "0.0%", "missing counts are never drawn as zero")
+	assert.NotContains(t, html, "comprehension-bar")
+}
+
+func TestMyBookRowShowsHowFarItIsRead(t *testing.T) {
+	t.Parallel()
+	book := domain.MyBook{
+		Book:            domain.Book{ID: "reading", OwnerID: "owner", Title: "Reading"},
+		ReadingBucket:   domain.ReadingBucketStarted,
+		ReadingPosition: &domain.ReadingPosition{Fraction: 0.42},
+	}
+	var output bytes.Buffer
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}).Render(context.Background(), &output))
+	html := output.String()
+	requireInOrder(t, html,
+		`data-reading-position="42"><strong>42%</strong> read</p>`,
+		`<span class="simple-progress" aria-hidden="true"><span class="simple-progress__fill" style="width:42.000%;"></span></span>`,
+	)
+}
+
+func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
+	t.Parallel()
+	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book"}, ReadingBucket: domain.ReadingBucketToRead}
+	var output bytes.Buffer
+	require.NoError(t, MyBookRow("csrf", book, "/de/reading", time.Time{}).Render(context.Background(), &output))
+	html := output.String()
+	requireInOrder(t, html,
+		`<details class="more-actions row-menu"><summary class="row-menu__trigger">`,
+		`<span class="sr-only">More actions for Menu book</span></summary>`,
+		`<div class="more-actions__body row-menu__panel">`,
+		`<button type="submit" class="button--danger-text">Remove from Reading</button>`,
+	)
+	assert.NotContains(t, html, `role="menu"`, "a native disclosure, not an ARIA menu without its keyboard pattern")
+	assert.NotContains(t, html, "button--danger\"", "a destructive action is red text, never a red fill")
 }

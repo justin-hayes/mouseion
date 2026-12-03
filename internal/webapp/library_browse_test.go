@@ -41,10 +41,10 @@ func TestMyBooksPageShowsEverySectionInOrder(t *testing.T) {
 
 	for _, want := range []string{
 		`id="library-results"`, `data-focus-id="library-results"`,
-		`id="reading-started"`, `Started (1)`,
-		`id="reading-on-hold"`, `On hold (1)`,
-		`id="reading-to-read"`, `To Read (1)`,
-		`id="reading-read"`, `Read (1)`,
+		`id="reading-started"`, `>Started <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
+		`id="reading-on-hold"`, `>On hold <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
+		`id="reading-to-read"`, `>To Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
+		`id="reading-read"`, `>Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
 		`href="/books/started"`, `href="/books/on-hold"`,
 	} {
 		assert.Contains(t, html, want, "browse markup missing %q: %s", want, html)

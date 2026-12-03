@@ -50,10 +50,10 @@ func TestCurrentReadingHeroShowsEveryElementInOrder(t *testing.T) {
 		`class="book-cover-media__image"`,
 		`Currently reading`,
 		`<h2 id="current-reading-title" class="current-hero__title"><a href="/books/goal">Der lange Weg nach Hause</a></h2>`,
-		`<p class="current-hero__author">A. Reader</p>`,
-		`Reading since <time datetime="2026-01-03">January 3, 2026</time>`,
-		`data-current-reading-mature`,
-		`>Open Book</a>`,
+		`<span class="current-hero__author">A. Reader</span>`,
+		`· reading since <time datetime="2026-01-03">January 3, 2026</time>`,
+		`data-comprehension-mature`,
+		`Book details</a>`,
 	)
 	assert.NotContains(t, html, "Mark reading finished", "Finish is retired")
 	assert.NotContains(t, html, "End current reading", "End is retired")
@@ -67,7 +67,7 @@ func TestCurrentReadingHeroIsAbsentWithoutACurrentReading(t *testing.T) {
 	t.Parallel()
 	html := renderCurrentReadingSection(t, nil, "", "", "")
 	assert.NotContains(t, html, "current-hero")
-	assert.NotContains(t, html, "Open Book")
+	assert.NotContains(t, html, "Book details")
 	assert.Contains(t, html, "No current Book yet")
 }
 
@@ -79,7 +79,7 @@ func TestCurrentReadingHeroKeepsItsShapeWithoutACover(t *testing.T) {
 	assert.Contains(t, html, `class="book-cover-media__placeholder"`)
 	assert.Contains(t, html, `class="title-plate__title">Der lange Weg nach Hause</span>`)
 	assert.NotContains(t, html, "book-cover-media__image")
-	requireInOrder(t, html, "current-hero__cover", "Currently reading", "current-hero__title", "Open Book")
+	requireInOrder(t, html, "current-hero__cover", "Currently reading", "current-hero__title", "Book details")
 }
 
 func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testing.T) {
@@ -130,7 +130,8 @@ func TestCurrentReadingHeroLinksTheTitleToBookDetailEvenWithoutReadyAnalysis(t *
 	t.Parallel()
 	html := renderHero(t, testReadingBook("goal", "Not yet", testNoContent))
 	assert.Contains(t, html, `<h2 id="current-reading-title" class="current-hero__title"><a href="/books/goal">Not yet</a></h2>`)
-	assert.Contains(t, html, `>Open Book</a>`)
+	assert.Contains(t, html, `Book details</a>`)
+	assert.NotContains(t, html, "Open Book", "there is no in-app reader to open")
 }
 
 func TestCurrentReadingHeroShowsAClassicalWorkOnce(t *testing.T) {
@@ -166,25 +167,36 @@ func TestCurrentReadingHeroStatusLineForClassicalPreparation(t *testing.T) {
 	assert.Contains(t, failed, "<strong>"+classicalAssessmentUnavailable+".</strong>")
 }
 
-func TestCurrentReadingHeroShowsReadyCoverageAsFiguresAndABar(t *testing.T) {
+func TestCurrentReadingHeroShowsReadyCoverageAsTheComprehensionBar(t *testing.T) {
 	t.Parallel()
 	html := renderHero(t, heroTestBook())
 	requireInOrder(t, html,
-		`<span class="current-hero__figure numeric" data-current-reading-mature>92.5%</span>`,
-		`Mature</span>`,
-		`data-current-reading-in-study>95.0%</span>`,
-		`With words in study</span>`,
-		`role="img" aria-label="Mature 92.5%; with words in study 95.0%"`,
+		`How much of this book you can read`,
+		`1,000 word occurrences`,
+		`class="comprehension-bar" role="img" aria-label="92.5% Mature, 2.5% in study, 5.0% not yet studied"`,
 		`style="width:92.500%;"`,
 		`style="width:2.500%;"`,
-		`925 of 1,000 word occurrences are Mature.`,
+		`Mature</span>`,
+		`data-comprehension-mature>92.5%</span>`,
+		`In study</span>`,
+		`data-comprehension-in-study>2.5%</span>`,
+		`To reach 95%`,
+		`data-comprehension-gap>25 <span class="comprehension-figures__unit">words</span>`,
 		`current-hero__actions`,
 	)
-	assert.Contains(t, html, `<span class="coverage-bar__mature" aria-hidden="true"`)
 	assert.NotContains(t, html, "Coverage returns when the counts are ready.")
-	assert.NotContains(t, html, "Mature coverage:")
 	assert.NotContains(t, html, "Target coverage")
-	assert.NotContains(t, html, "more words to reach")
+	assert.NotContains(t, html, "coverage-bar", "the Comprehension bar replaces the old coverage bar")
+}
+
+func TestCurrentReadingHeroLeavesOutTheGapAtTheTopBand(t *testing.T) {
+	t.Parallel()
+	item := heroTestBook()
+	item.Coverage = &domain.AnalysisCoverage{AnalyzableTokenCount: 1000, MatureTokenCount: 995, InStudyTokenCount: 1000}
+	html := renderHero(t, item)
+	assert.Contains(t, html, "data-comprehension-mature>99.5%</span>")
+	assert.NotContains(t, html, "To reach")
+	assert.NotContains(t, html, "data-comprehension-gap")
 }
 
 func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing.T) {
@@ -204,10 +216,11 @@ func TestCurrentReadingHeroShowsUpdatingAndUnavailableCoverageAsWords(t *testing
 			test.edit(&item)
 			html := renderHero(t, item)
 			assert.Equal(t, 2, strings.Count(html, ">"+test.word+"</span>"), "both figures read %q", test.word)
+			assert.Contains(t, html, "How much of this book you can read")
 			assert.Contains(t, html, "Coverage returns when the counts are ready.")
 			assert.NotContains(t, html, "0.0%")
-			assert.NotContains(t, html, "coverage-bar")
-			assert.NotContains(t, html, "word occurrences are Mature")
+			assert.NotContains(t, html, "comprehension-bar", "no coverage, no bar")
+			assert.NotContains(t, html, "word occurrences")
 			assert.NotContains(t, html, "data-needs-action", "words in place of figures are not a status line")
 		})
 	}
@@ -229,7 +242,9 @@ func TestCurrentReadingHeroOffersBoostAndListsActiveBoostProgress(t *testing.T) 
 	assert.Equal(t, 2, strings.Count(html, "data-current-reading-boost"))
 	assert.Contains(t, html, "3 of 30")
 	assert.Contains(t, html, "30 of 30")
-	requireInOrder(t, html, "data-current-reading-mature", "data-current-reading-boost", "current-hero__actions", "data-boost-book")
+	requireInOrder(t, html, "data-comprehension-mature", "data-current-reading-boost", "current-hero__actions", "data-boost-book")
+	assert.Contains(t, html, `aria-describedby="current-reading-boost-hint"`)
+	assert.Contains(t, html, "Boost studies this book's most frequent new words first.")
 }
 
 func TestCurrentReadingBoostIsOfferedOnlyWhereTheServerWouldAcceptIt(t *testing.T) {

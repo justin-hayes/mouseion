@@ -38,36 +38,57 @@ func myBookEditionLabel(book domain.MyBook) string {
 // myBookMarginEvidence summarizes facts for the current source analysis only.
 // Empty evidence stays empty; it is never converted into a failure or 0%.
 // A queued or running job says how long it has been waiting or running at now.
+// Ready coverage is spelled out as a sentence after the other notes.
 func myBookMarginEvidence(book domain.MyBook, now time.Time) string {
+	margin := myBookMarginFor(book, now)
+	if !margin.Coverage.Ready {
+		return margin.Evidence
+	}
+	return strings.TrimSpace(margin.Evidence + " " + myBookCoverageMarginNote(book))
+}
+
+// myBookMargin is a Reading row's margin: the evidence notes, and the coverage
+// of an analysed Book once its counts are ready, which the row shows as figures
+// instead of a sentence.
+type myBookMargin struct {
+	Evidence string
+	Coverage comprehensionView
+}
+
+// myBookMarginFor is the Book's margin at now. Only an analysed Book whose
+// counts are ready has coverage; every other Book keeps a note instead.
+func myBookMarginFor(book domain.MyBook, now time.Time) myBookMargin {
 	if acquisition, ok := pendingLibraryFileAcquisitionFor(book); ok {
 		// A Read Book's new pushed file presents its failure ahead of the
 		// finished date, so its Retry has a reason beside it.
-		return acquisition.note(now)
+		return myBookMargin{Evidence: acquisition.note(now)}
 	}
 	if book.WorkflowBucket() == domain.MyBookBucketRead && book.LatestCompletionAt != nil {
-		return "Finished " + myBooksCompletionDateLabel(book.LatestCompletionAt) + "."
+		return myBookMargin{Evidence: "Finished " + myBooksCompletionDateLabel(book.LatestCompletionAt) + "."}
 	}
 	if preparation, ok := classicalPreparationFor(book); ok {
-		return preparation.note(now)
+		return myBookMargin{Evidence: preparation.note(now)}
 	}
 	if acquisition, ok := epubAcquisitionFor(book); ok {
-		return acquisition.note(now)
+		return myBookMargin{Evidence: acquisition.note(now)}
 	}
 	if book.AwaitingPreparation() {
-		return notPreparedYetNote
+		return myBookMargin{Evidence: notPreparedYetNote}
 	}
 	if book.Acquired == nil {
-		return ""
+		return myBookMargin{}
 	}
-	notes := myBookAnalysisMarginNotes(book, now)
-	return strings.Join(notes, " ")
+	notes, coverage := myBookAnalysisMarginNotes(book, now)
+	return myBookMargin{Evidence: strings.Join(notes, " "), Coverage: coverage}
 }
 
 // myBookAnalysisMarginNotes describes the current analysis. It names the
-// re-analysis in flight first, then the published evidence it shadows.
-func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) []string {
+// re-analysis in flight first, then the published evidence it shadows. An
+// analysed Book whose counts are ready returns its coverage instead of a note.
+func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) ([]string, comprehensionView) {
 	classification := book.Classification()
 	var notes []string
+	var coverage comprehensionView
 	if note := reanalysisMarginNote(classification, now); note != "" {
 		notes = append(notes, note)
 	}
@@ -85,8 +106,10 @@ func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) []string {
 	case classification.Phase == domain.PhaseStale:
 		notes = append(notes, "Analysis out of date.")
 	case classification.Phase == domain.PhaseAnalyzed:
-		if note := myBookCoverageMarginNote(book); note != "" {
-			notes = append(notes, note)
+		coverage = myBookComprehension(book)
+		if !coverage.Ready {
+			// Counts that are not ready read Updating rather than 0%.
+			notes = append(notes, "Coverage updating.")
 		}
 	case classification.Phase == domain.PhaseNotAnalyzed:
 		if classification.Evidence == domain.BookUnavailable {
@@ -95,17 +118,19 @@ func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) []string {
 			notes = append(notes, "Not analysed yet.")
 		}
 	}
-	return notes
+	return notes, coverage
 }
 
-// myBookCoverageMarginNote reports the running-word coverage the current
-// analysis published: the share Mature, then the lighter share that also counts
-// words in study (ADR 0136 §3). A Book whose counts are not ready reports
-// Updating rather than 0%.
+// myBookComprehension is the running-word coverage the current analysis
+// published (ADR 0136 §3), or no coverage while its counts are not ready.
+func myBookComprehension(book domain.MyBook) comprehensionView {
+	return newComprehensionView(book.CoverageMatureTokens, book.CoverageInStudyTokens, book.CoverageTotalTokens)
+}
+
+// myBookCoverageMarginNote spells ready coverage as a sentence: the share
+// Mature, the words missing to the next band, then the lighter share that also
+// counts words in study. The caller has checked that the counts are ready.
 func myBookCoverageMarginNote(book domain.MyBook) string {
-	if book.CoverageTotalTokens <= 0 {
-		return "Coverage updating."
-	}
 	mature := max(min(book.CoverageMatureTokens, book.CoverageTotalTokens), 0)
 	inStudy := max(min(book.CoverageInStudyTokens, book.CoverageTotalTokens), mature)
 	percent := float64(mature) * 100 / float64(book.CoverageTotalTokens)
