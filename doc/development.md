@@ -160,7 +160,10 @@ build tag is not analysed.
   `make test-integration-shared`, `make coverage` and CI's race-detector
   integration run do not build them. The target passes both tags, runs one
   package at a time (`-p 1`) with `-count=1`, and uses neither coverage nor the
-  race detector, which would distort the measurements. CI runs it on Go changes.
+  race detector, which would distort the measurements. Because the budget files
+  share the integration harness, the target also rebuilds those packages' other
+  integration tests; it does not filter by test name, so a new budget test
+  cannot be left out. CI runs it on Go changes.
 - **Parallel tests** — every top-level test in an integration file
   (`internal/webapp`, `internal/persistence`, `internal/analysis`, and
   `internal/calibrepush`) and in any `internal/webapp` test file calls

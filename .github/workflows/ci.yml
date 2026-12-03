@@ -329,8 +329,10 @@ jobs:
 
       # The wall-clock budget tests are excluded from the race-detector run
       # above: concurrency and instrumentation distort elapsed time. They run
-      # one package at a time against the same PostgreSQL.
+      # one package at a time against the same PostgreSQL, and still run when
+      # the race-detector step failed, so a budget regression is not masked.
       - name: Go wall-clock budget tests
+        if: ${{ !cancelled() }}
         run: make test-budget
 
   govulncheck:
