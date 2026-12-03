@@ -303,7 +303,7 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 				classical.CatalogWork{Key: "iliad", Title: "Iliad", Author: "Homer", OriginalTitle: "Ἰλιάς", Language: "grc"},
 				classical.CatalogUnit{Key: "iliad-unit", EditionLabel: "Monro 1902"},
 				classicalCatalogView{AddAvailable: true})), ""),
-			want: []string{`class="title-plate__title">Iliad</span>`, `class="title-plate__greek" lang="grc">Ἰλιάς</span>`, `class="catalog-entry__detail">Monro 1902</p>`},
+			want: []string{`class="generated-cover__title" lang="grc">Ἰλιάς</span>`, `class="generated-cover__author">Homer</span>`, `class="catalog-entry__detail">Monro 1902</span>`, `<p class="sr-only" lang="grc">Ἰλιάς</p>`},
 		},
 		{
 			name: "Reading row",
@@ -333,4 +333,44 @@ func TestTitlePlateRendersTheOriginalTitleInTheDefinitionLanguage(t *testing.T) 
 	plate := newTitlePlate("Aeneid", "Aeneis", "la", "Virgil")
 	html := renderPattern(t, BookCoverMedia("book-1", plate, domain.BookCover{}), "")
 	requireMarkup(t, html, `class="title-plate__greek" lang="la">Aeneis</span>`)
+}
+
+func TestGeneratedCoverShowsTheOriginalTitleOnTheLanguageSurface(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name                                     string
+		language, title, original, author        string
+		wantTone, wantLabel, wantTitle, wantLang string
+		wantSize                                 string
+	}{
+		{"Greek", "grc", "Crito", "Κρίτων", "Plato", "greek", "Greek", "Κρίτων", "grc", ""},
+		{"Latin", "la", "Against Catiline", "In L. Catilinam", "Cicero", "latin", "Latin", "In L. Catilinam", "la", ""},
+		{"long Latin title", "la", "On Old Age", "Cato Maior De Senectute", "Cicero", "latin", "Latin", "Cato Maior De Senectute", "la", "long"},
+		{"repeated original title shows the English title once", "la", "Germania", "germania", "Tacitus", "latin", "Latin", "Germania", "en", ""},
+		{"long Greek title is set smaller", "grc", "Apology", "Ἀπολογία Σωκράτους πρὸς τοὺς δικαστὰς καὶ τὴν πόλιν", "Plato", "greek", "Greek", "Ἀπολογία Σωκράτους πρὸς τοὺς δικαστὰς καὶ τὴν πόλιν", "grc", "longer"},
+		{"another language falls back to its code", "de", "Faust", "", "", "greek", "DE", "Faust", "en", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cover := newGeneratedCover(tt.language, tt.title, tt.original, tt.author)
+			assert.Equal(t, tt.wantTone, cover.Tone)
+			assert.Equal(t, tt.wantLabel, cover.LanguageLabel)
+			assert.Equal(t, tt.wantTitle, cover.Title)
+			assert.Equal(t, tt.wantLang, cover.TitleLang)
+			assert.Equal(t, tt.wantSize, cover.Size)
+
+			html := renderPattern(t, GeneratedCover(cover), "")
+			requireMarkup(t, html, `aria-hidden="true"`, `generated-cover--`+tt.wantTone, `lang="`+tt.wantLang+`">`+tt.wantTitle+`</span>`)
+			if tt.wantSize != "" {
+				assert.Contains(t, html, `generated-cover--`+tt.wantSize)
+			} else {
+				assert.NotContains(t, html, `generated-cover--long`)
+			}
+			if tt.author == "" {
+				assert.NotContains(t, html, "generated-cover__author")
+			} else {
+				assert.Contains(t, html, `class="generated-cover__author">`+tt.author+`</span>`)
+			}
+		})
+	}
 }

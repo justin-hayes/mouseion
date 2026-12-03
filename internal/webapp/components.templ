@@ -47,6 +47,25 @@ templ BookCoverMedia(bookID string, plate titlePlate, cover domain.BookCover) {
 	</div>
 }
 
+// GeneratedCover is the cover drawn for a text without a cover image: its
+// language, original title and author on a Greek or Latin surface. It is
+// decoration beside the visible title text, so it is hidden from assistive
+// technology, and it scales its title to fit any thumbnail size.
+templ GeneratedCover(cover generatedCover) {
+	<div class={ "generated-cover", "generated-cover--" + cover.Tone, templ.KV("generated-cover--"+cover.Size, cover.Size != "") } aria-hidden="true">
+		<div class="generated-cover__face">
+			<span class="generated-cover__language">{ cover.LanguageLabel }</span>
+			<div class="generated-cover__body">
+				<span class="generated-cover__title" lang={ cover.TitleLang }>{ cover.Title }</span>
+				if cover.Author != "" {
+					<span class="generated-cover__rule"></span>
+					<span class="generated-cover__author">{ cover.Author }</span>
+				}
+			</div>
+		</div>
+	</div>
+}
+
 templ Breadcrumb(href, label string) {
 	<nav class="breadcrumb" aria-label="Breadcrumb">
 		<a href={ templ.SafeURL(href) }>← { label }</a>

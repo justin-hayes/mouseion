@@ -262,3 +262,100 @@ button.button--danger-text:hover:not(:disabled) {
     background: GrayText;
   }
 }
+
+/* Generated cover (GeneratedCover): the language, original title and author on
+ * a Greek or Latin surface for a text without a cover image. The cover is its
+ * own size container, so the title scales with the width it is drawn at and a
+ * long title is set smaller and clamped to whole lines instead of overflowing. */
+.generated-cover {
+  --generated-cover-surface: var(--cover-greek);
+  container-type: inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 3px 8px 8px 3px;
+  background-color: var(--generated-cover-surface);
+  box-shadow: var(--shadow-cover);
+  color: var(--on-cover);
+}
+
+.generated-cover--latin {
+  --generated-cover-surface: var(--cover-latin);
+}
+
+.generated-cover__face {
+  box-sizing: border-box;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 9cqw 8cqw;
+}
+
+.generated-cover__language {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: clamp(0.625rem, 6cqw, 0.6875rem);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.generated-cover__body {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.generated-cover__title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: clamp(0.8125rem, 11cqw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+.generated-cover--long .generated-cover__title {
+  font-size: clamp(0.75rem, 9cqw, 1.125rem);
+}
+
+.generated-cover--longer .generated-cover__title {
+  font-size: clamp(0.6875rem, 7.5cqw, 1rem);
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+
+.generated-cover__rule {
+  width: 28px;
+  height: 1px;
+  background: var(--on-cover);
+}
+
+.generated-cover__author {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: clamp(0.6875rem, 7.5cqw, 0.875rem);
+  font-style: italic;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* A thumbnail has room for the language and the title only. */
+@container (max-width: 7.5rem) {
+  .generated-cover__rule,
+  .generated-cover__author {
+    display: none;
+  }
+}

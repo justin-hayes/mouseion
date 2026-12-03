@@ -96,6 +96,14 @@
     min-width: 0;
   }
 
+  /* The Catalog filter bar's field fills its row; the icon sits in the left padding. */
+  .catalog-filter__text .input {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding-inline: 42px 14px;
+  }
+
   .input:user-invalid {
     border-color: var(--danger);
   }

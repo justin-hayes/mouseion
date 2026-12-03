@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -100,6 +101,68 @@ func newTitlePlate(title, originalTitle, originalLang, author string) titlePlate
 		OriginalLang:  strings.TrimSpace(originalLang),
 		Author:        strings.TrimSpace(author),
 	}
+}
+
+// generatedCover is the cover the Catalog draws for a text that has no cover
+// image: the language, the text's original title and its author on a tinted
+// surface. It is decoration beside the real title text, never stored.
+type generatedCover struct {
+	// Tone is "greek" or "latin" and selects the cover colour token.
+	Tone string
+	// LanguageLabel is the short language name printed at the top.
+	LanguageLabel string
+	// Title is the title the cover shows: the original title when the text has
+	// a distinct one, otherwise the English title.
+	Title string
+	// TitleLang is the language tag of Title.
+	TitleLang string
+	Author    string
+	// Size is "", "long" or "longer"; a longer title is set smaller so it fits.
+	Size string
+}
+
+// generatedCoverLongTitle and generatedCoverLongerTitle are the rune counts
+// from which a title is set smaller.
+const (
+	generatedCoverLongTitle   = 22
+	generatedCoverLongerTitle = 44
+)
+
+// newGeneratedCover builds the cover for a text in a language (a Definition
+// language tag such as "grc" or "la"). An original title that only repeats the
+// English title is dropped (ADR 0132), so the cover shows one title.
+func newGeneratedCover(language, title, originalTitle, author string) generatedCover {
+	cover := generatedCover{
+		Tone:          "greek",
+		LanguageLabel: generatedCoverLanguageLabel(language),
+		Title:         strings.TrimSpace(title),
+		TitleLang:     "en",
+		Author:        strings.TrimSpace(author),
+	}
+	if language == "la" {
+		cover.Tone = "latin"
+	}
+	if original := distinctOriginalTitle(title, originalTitle); original != "" {
+		cover.Title = original
+		cover.TitleLang = strings.TrimSpace(language)
+	}
+	switch length := utf8.RuneCountInString(cover.Title); {
+	case length > generatedCoverLongerTitle:
+		cover.Size = "longer"
+	case length > generatedCoverLongTitle:
+		cover.Size = "long"
+	}
+	return cover
+}
+
+func generatedCoverLanguageLabel(language string) string {
+	switch language {
+	case "grc":
+		return "Greek"
+	case "la":
+		return "Latin"
+	}
+	return strings.ToUpper(strings.TrimSpace(language))
 }
 
 // readingUnitOriginalTitle is the trimmed original title of a Book's Reading unit, or

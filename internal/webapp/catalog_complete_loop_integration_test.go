@@ -32,12 +32,12 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	assert.Contains(t, search.Body.String(), "Iliad", "one search finds the classical entry")
 	assert.NotContains(t, search.Body.String(), "/catalogs/sources", "the Catalog offers no source management")
 
-	// The Classical section is an ordinary card section with Title plates for
+	// The Classical section is an ordinary card section with generated covers for
 	// Ancient Greek, hidden for German, and the retired index URL redirects.
 	grcCatalog := perform(t, h, http.MethodGet, "/catalogs?language=grc", nil, cookies)
 	require.Equal(t, http.StatusOK, grcCatalog.Code, grcCatalog.Body.String())
 	assert.Contains(t, grcCatalog.Body.String(), `id="catalog-source-classical"`, "Ancient Greek shows the Classical section")
-	assert.Contains(t, grcCatalog.Body.String(), "title-plate__title", "Classical cards show Title plates")
+	assert.Contains(t, grcCatalog.Body.String(), "generated-cover__title", "Classical cards show generated covers")
 	assert.Contains(t, grcCatalog.Body.String(), "I've read this", "Classical cards offer I've read this")
 	deCatalog := perform(t, h, http.MethodGet, "/catalogs?language=de", nil, cookies)
 	require.Equal(t, http.StatusOK, deCatalog.Code, deCatalog.Body.String())

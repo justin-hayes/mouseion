@@ -61,16 +61,13 @@ func sortCatalogCards(cards []catalogCard) {
 // classicalCatalogCard is one Reading unit, a Work in one Edition, as a card.
 // Its title opens the Work page; its detail line is the Edition label.
 func classicalCatalogCard(work classical.CatalogWork, unit classical.CatalogUnit, view classicalCatalogView) catalogCard {
-	original := distinctOriginalTitle(work.Title, work.OriginalTitle)
 	card := catalogCard{
-		ID:            "classical-" + unit.Key,
-		Title:         work.Title,
-		OriginalTitle: original,
-		OriginalLang:  work.Language,
-		Author:        work.Author,
-		Detail:        unit.EditionLabel,
-		TitleURL:      classicalWorkURL(work.Key),
-		Plate:         newTitlePlate(work.Title, original, work.Language, work.Author),
+		ID:       "classical-" + unit.Key,
+		Title:    work.Title,
+		Author:   work.Author,
+		Detail:   unit.EditionLabel,
+		TitleURL: classicalWorkURL(work.Key),
+		Cover:    newGeneratedCover(work.Language, work.Title, work.OriginalTitle, work.Author),
 	}
 	if bookID := view.OwnedUnits[unit.Key]; bookID != "" {
 		card.OwnedURL = classicalBookInMyBooksURL(bookID)

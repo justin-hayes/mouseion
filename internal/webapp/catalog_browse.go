@@ -74,19 +74,16 @@ type catalogSection struct {
 	Notice string
 }
 
-// catalogCard is one Catalog text: one Classical Reading unit. Plate is the
-// image slot.
+// catalogCard is one Catalog text: one Classical Reading unit. Cover is the
+// generated cover drawn in the image slot.
 type catalogCard struct {
-	ID            string
-	Title         string
-	OriginalTitle string
-	// OriginalLang is the Definition language the original title is set in.
-	OriginalLang string
-	Author       string
+	ID     string
+	Title  string
+	Author string
 	// Detail is the one detail line, the Edition label for a Classical unit.
 	Detail   string
 	TitleURL string
-	Plate    titlePlate
+	Cover    generatedCover
 	// OwnedURL opens the owned Book. When empty the card offers Add and I've
 	// read this at AddURL and ReadURL, both unavailable when AddURL is empty.
 	OwnedURL string
@@ -223,7 +220,7 @@ func catalogLanguageOptions(requested string, classicalLanguages []string) []cat
 	for _, language := range languages {
 		label := language
 		if slices.Contains(classicalLanguages, language) {
-			label = classical.DisplayName(language)
+			label = generatedCoverLanguageLabel(language)
 		}
 		options = append(options, catalogLanguageOption{Value: language, Label: label, Selected: language == requested})
 	}
@@ -254,13 +251,6 @@ func catalogPageCount(total int) int {
 	return (total + catalogSectionPageSize - 1) / catalogSectionPageSize
 }
 
-func catalogCountLabel(count int, singular, plural string) string {
-	if count == 1 {
-		return "1 " + singular
-	}
-	return strconv.Itoa(count) + " " + plural
-}
-
 func catalogBookInMyBooksURL(bookID string) string {
 	return "/catalogs/books/" + url.PathEscape(bookID) + "/in-my-books"
 }
@@ -270,9 +260,9 @@ func catalogResultSummary(total int) string {
 	case 0:
 		return ""
 	case 1:
-		return "1 result from 1 source."
+		return "1 text from 1 source"
 	}
-	return fmt.Sprintf("%d results from 1 source.", total)
+	return fmt.Sprintf("%d texts from 1 source", total)
 }
 
 // calibreLibrarySettingsURL is where the learner manages Calibre libraries.

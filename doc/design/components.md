@@ -258,7 +258,7 @@ one-pattern/one-Templ-component implementation.
 | `EvidenceDelta` | State a current, prior, conditional, or lower-bound value and its exact unit/basis without relying on sign, color, or position alone. | Actual change, unchanged current value, future conditional effect, lower bound, stale/unavailable evidence | Journey books |
 | `OutcomeSummary` | Identify the completed Book, report exact newly-Known and already-Known counts, and return to the neutral chooser without implying mastery or selecting another Book. | Non-empty snapshot, empty snapshot, zero counts, retry/idempotent completion | Reading completion receipt |
 | `ClassicalWorkPage` | Show one Work's Editions, each with its Opening, length, one Add and one I've read this, above a read-only contents list. | Owned or not owned; Work with or without constituent books; compact reflow | Classical work page |
-| `CatalogSourceSection` | Group Catalog results under the Classical catalog, with one search and the Language filter above it; it uses the one `CatalogEntryCard`. | Classical section; paged; no match, nothing in this language, each beside the Calibre pointer; owned or unowned entry; unowned entry offering Add and I've read this; Title plate; compact reflow | Catalog |
+| `CatalogSourceSection` | Group Catalog results under the Classical catalog, with one search and the Language filter above it; it uses the one `CatalogEntryCard`. | Classical section; paged; no match, nothing in this language, each beside the Calibre pointer; owned or unowned entry; unowned entry offering Add and I've read this; generated cover; compact reflow | Catalog |
 
 The patterns above should compose mostly through typography, ordered lists,
 definition lists, actions, disclosures, and fine rules. They are not permission
@@ -300,34 +300,48 @@ Canonical surface: Classical work page.
 **Answers:** Which sources offer something for my search in this language, and
 what does each one hold?
 
-The Catalog has one search field and one language filter above the Classical catalog.
-The filter defaults to the Last study language and offers **All languages**;
-a learner with no study language starts on all languages. Both controls and any
-per-source page are ordinary GET parameters carried in real links and forms, so
-the surface works without JavaScript. The Language filter is the Catalog's only
-language control: it always offers Ancient Greek, and the shell language picker is
-not shown here. The Classical section is shown only when the filter is Ancient
-Greek or all languages.
+The Catalog has one **filter bar** above the Classical catalog (Lesepult,
+`doc/design/redesign/designs/Catalog.dc.html`): a search field, the language as
+a segmented group of toggle buttons (**All languages**, **Greek**, **Latin**,
+the Classical languages present; the pressed one is raised and carries
+`aria-pressed`), and **Search**, in one bordered card that wraps. On compact
+screens the search field takes its own row, the toggle spans the width in equal
+columns and Search fills the last row; only chips ever scroll sideways. The
+bar is one GET form, so the surface works without JavaScript and its state
+lives in the URL: every submit control posts the `language` value (a language
+button its own; Search and Enter, through a visually hidden first submit
+button, the current one), so a typed query and the language always travel
+together. The filter defaults to the Last study language when the catalog has
+it and otherwise to **All languages**; the old `?language=` and `?q=` links
+keep working. The bar is the Catalog's only language control; the shell
+language picker is not shown here. The Classical section is shown only when the
+filter is a Classical language or all languages. Paging is an ordinary GET
+parameter carried in real links.
 
-The Classical section uses one `CatalogEntryCard`: image, title, author, one
-detail line, ownership, **Add** and **I've read this**. A Classical card is one
-Reading unit (a Work in one Edition) with its Greek title and Edition label, and
-its title opens the Work page. The section is a grid ordered by title then author
-and paged 12 at a time. A
-search matches author, English title and Greek title through the Go search key. The
-image slot shows the Title plate (see `BookCoverMedia`). An entry linked to an active Book
-shows **In My Books** as a link to that Book's My Books row. An unowned entry
-offers **Add**, whose copy says "Adding prepares the text for reading."; Add creates or restores the Book as To Read and starts the same
-preparation as a Calibre push. The confirmation names
-the Book, links to My Books, and receives focus after the ordinary POST
-redirect. Entries never show a bucket, analysis or preparation state.
+The Classical section uses one `CatalogEntryCard`: a generated cover (see
+`GeneratedCover` below), title (Literata), one line with the author and Edition
+label, ownership, **Add** and **I've read this**. A Classical card is one
+Reading unit (a Work in one Edition); its title and cover open the Work page.
+The section is a grid (`minmax(180px, 1fr)` columns; two columns on compact
+screens) ordered by title then author and paged 12 at a time. A search matches
+author, English title and original title through the Go search key. An entry
+linked to an active Book shows **In Reading** as a link to that Book. An
+unowned entry offers **Add**, whose copy says "Adding prepares the text for
+reading."; Add creates or restores the Book as To Read and starts the same
+preparation as a Calibre push. The confirmation names the Book, links to
+Reading, and receives focus after the ordinary POST redirect. Entries never
+show a bucket, analysis or preparation state.
 
-There is one result-summary live region, which announces the number of results
-and sources after every search, filter or page change. Distinct empty states
+The Work page repeats the generated cover (150px, 120px on compact) beside the
+title, original title, author, opening and length strip, then shows one card per
+Edition with its Add, I've read this and the read-only contents table.
+
+There is one result-summary live region, in the section header ("5 texts from 1
+source"), which announces the number of results after every search, filter or
+page change. Distinct empty states
 explain no match for the query and nothing in this language; each says whether
 to rephrase or change the filter, and the Catalog points to **Calibre library
-settings** for the learner's own books. The cover grid reflows to one column on compact screens
-without horizontal scrolling, and search, filter, paging, source controls and
+settings** for the learner's own books. The cover grid never scrolls sideways, and search, filter, paging and
 ownership links follow document order with a 44px target.
 
 Canonical surface: Catalog.
@@ -352,8 +366,9 @@ continues showing the prior validated image.
 Real images use empty alternative text when title text is adjacent. Where no image
 is retained, the frame shows the **Title plate** (ADR 0130): the text's own title,
 its Greek title when it has one, and its author, composed on a tinted surface. It
-is presentation only, never stored or called a cover, and the Catalog, My Books
-and Reading use it alike, including for every Classical Reading unit. Plates are
+is presentation only, never stored or called a cover, and My Books and Reading
+use it alike, including for every Classical Reading unit; the Catalog draws a
+`GeneratedCover` instead. Plates are
 hidden from the accessibility tree because the adjacent visible title and author
 identify the text. Keep the visible pending, unavailable, or no-cover state label
 where the surface shows one. A cover and title that navigate
@@ -361,6 +376,28 @@ to the same Reading Journey anchor form one link and one focus stop; when no
 anchor exists, cover media does not become an implicit control. Reserve intrinsic
 space, lazy-load below-viewport images, preserve visible focus on the containing
 link, and never make cover content or actions hover-only.
+
+### `GeneratedCover`
+
+**Answers:** What does this text look like when it has no cover image?
+
+A 2:3 cover drawn for a text without an image, in the Lesepult style
+(`doc/design/redesign/designs/Components.dc.html`, "catalog, generated"): the
+language ("GREEK", "LATIN"; tracked capitals), the text's **original title** in
+Literata 600 with its `lang`, a short rule and the author in Literata italic, on
+`--cover-greek` or `--cover-latin` with `--on-cover` text and `--shadow-cover`,
+with a 3px/8px asymmetric radius for the spine. The English title is used when
+the text has no distinct original title (ADR 0132). `newGeneratedCover` builds
+it; the Catalog and the Classical Work page use it, and Activity and others may
+adopt it.
+
+The cover is its own size container: the title scales with the width it is drawn
+at (`cqw`), a longer title (over 22 and over 44 characters) is set smaller, and
+the title is clamped to whole lines with `overflow: hidden`, so a long polytonic
+Greek title never overflows at any thumbnail size. Below 120px wide the author
+and rule are dropped. The cover is decoration beside the visible title, so it is
+`aria-hidden`, and its text meets 4.5:1 on both surfaces in light and dark
+themes (the dark theme has its own surface tokens).
 
 ### `AnnotatedBookRow`
 

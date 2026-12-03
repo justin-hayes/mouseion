@@ -25,7 +25,6 @@ templ ClassicalCatalogAttribution(attributions []classical.SourceAttribution) {
 templ ClassicalWorkPage(user domain.User, csrf string, work classical.CatalogWork, view classicalCatalogView, axis int, confirmation classicalAddConfirmation, pageError string) {
 	@ShellLayout(work.Title+" · Classical catalog", &user, csrf, NavigationCatalogs, shellStyleCatalogs) {
 		@Breadcrumb(classicalCatalogURLIn(work.Language), "Classical catalog")
-		@PageHeader(work.Title, "Each edition is added as one Book. Word counts are length facts, not coverage or difficulty.", nil)
 		if confirmation.Message != "" {
 			@ClassicalAddFeedback(confirmation)
 		}
@@ -35,19 +34,30 @@ templ ClassicalWorkPage(user domain.User, csrf string, work classical.CatalogWor
 		if !view.AddAvailable {
 			@Feedback(FeedbackError, "Add is unavailable", view.AddUnavailableReason)
 		}
-		if distinctOriginalTitle(work.Title, work.OriginalTitle) != "" {
-			<p class="classical-work-page__greek" lang={ work.Language }>{ work.OriginalTitle }</p>
-		}
-		<p class="classical-work-page__summary">{ classicalWorkSizeLabel(work) } · { fmt.Sprintf("%d", work.Words) } words · { classicalTranslationLabel(work.TranslationAvailable) }</p>
-		<p class="classical-opening" lang={ work.Language }><span class="classical-opening__citation" lang="en"><span class="sr-only">Begins at </span>{ classicalWorkOpeningCitation(work) }</span>{ work.Opening }</p>
-		<p class="classical-length-caption">{ classicalWorkLengthCaption(work) }</p>
-		<div class="classical-length" aria-hidden="true">
-			<span class={ classicalLengthSegmentClass(work, view) } style={ classicalLengthWidth(work.Words, axis) }></span>
+		<div class="classical-work">
+			<div class="classical-work__cover">@GeneratedCover(newGeneratedCover(work.Language, work.Title, work.OriginalTitle, work.Author))</div>
+			<div class="classical-work__main">
+				@PageHeader(work.Title, "Each edition is added as one Book. Word counts are length facts, not coverage or difficulty.", nil)
+				if distinctOriginalTitle(work.Title, work.OriginalTitle) != "" {
+					<p class="classical-work-page__greek" lang={ work.Language }>{ work.OriginalTitle }</p>
+				}
+				if work.Author != "" {
+					<p class="classical-work-page__author">{ work.Author }</p>
+				}
+				<p class="classical-work-page__summary">{ classicalWorkSizeLabel(work) } · { fmt.Sprintf("%d", work.Words) } words · { classicalTranslationLabel(work.TranslationAvailable) }</p>
+				<p class="classical-opening" lang={ work.Language }><span class="classical-opening__citation" lang="en"><span class="sr-only">Begins at </span>{ classicalWorkOpeningCitation(work) }</span>{ work.Opening }</p>
+				<p class="classical-length-caption">{ classicalWorkLengthCaption(work) }</p>
+				<div class="classical-length" aria-hidden="true">
+					<span class={ classicalLengthSegmentClass(work, view) } style={ classicalLengthWidth(work.Words, axis) }></span>
+				</div>
+			</div>
 		</div>
 		for _, unit := range work.Units {
 			<section class="classical-work-page__edition" aria-label={ unit.EditionLabel }>
-				<h2>{ unit.EditionLabel }</h2>
-				<p class="numeric">Passage { classicalRange(unit.CitationStart, unit.CitationEnd) }</p>
+				<header class="classical-work-page__edition-head">
+					<h2>{ unit.EditionLabel }</h2>
+					<p class="numeric">Passage { classicalRange(unit.CitationStart, unit.CitationEnd) }</p>
+				</header>
 				if bookID := view.OwnedUnits[unit.Key]; bookID != "" {
 					<a class="button button--outline" href={ templ.SafeURL(classicalBookInMyBooksURL(bookID)) }>In Reading</a>
 				} else if view.AddAvailable {
@@ -91,7 +101,7 @@ templ ClassicalAddFeedback(confirmation classicalAddConfirmation) {
 templ ClassicalReadForm(csrf, action string) {
 	<form class="inline-action" method="post" action={ templ.SafeURL(action) }>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<button class="button button--outline" type="submit">I've read this</button>
+		<button class="button button--quiet" type="submit">I've read this</button>
 	</form>
 }
 
