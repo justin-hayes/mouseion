@@ -213,13 +213,13 @@ func TestDevicesPageListsOnlyTheFirstDocumentsUntilShowAll(t *testing.T) {
 func TestDevicesPageRendersAmbiguousRowsWithTheirRemedy(t *testing.T) {
 	t.Parallel()
 	byTitles := AmbiguousDocumentRow{
-		UnlinkedDocumentRow: UnlinkedDocumentRow{Digest: strings.Repeat("a", 32), Heading: "Erlöste und Verdammte", ShortDigest: "aaaaaaaa"},
-		TitleAmbiguous:      true, Titles: []string{"Tyll", "Erlöste und Verdammte"},
+		Digest: strings.Repeat("a", 32), Heading: "Erlöste und Verdammte", ShortDigest: "aaaaaaaa",
+		TitleAmbiguous: true, Titles: []string{"Tyll", "Erlöste und Verdammte"},
 		Candidates: []UnlinkedBookOption{{ID: "b1", Title: "Der ferne Spiegel"}},
 	}
 	byBooks := AmbiguousDocumentRow{
-		UnlinkedDocumentRow: UnlinkedDocumentRow{Digest: strings.Repeat("b", 32), Heading: "Zwei", ShortDigest: "bbbbbbbb"},
-		Candidates:          []UnlinkedBookOption{{ID: "b1", Title: "Eins"}, {ID: "b2", Title: "Zwei"}, {ID: "b3", Title: "Drei"}},
+		Digest: strings.Repeat("b", 32), Heading: "Zwei", ShortDigest: "bbbbbbbb",
+		Candidates: []UnlinkedBookOption{{ID: "b1", Title: "Eins"}, {ID: "b2", Title: "Zwei"}, {ID: "b3", Title: "Drei"}},
 	}
 	page := renderDevicesView(t, DevicesView{DocumentsTab: documentsTabAmbiguous, Ambiguous: AmbiguousDocumentsView{Rows: []AmbiguousDocumentRow{byTitles, byBooks}}})
 
