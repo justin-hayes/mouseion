@@ -193,8 +193,8 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   "Corrected: a new sentence for a word already in study." A refresh whose new
   Gloss changed the Learned meaning says "Updated: this word's sentence changed,
   and so did its meaning." until the learner answers. The two are mutually
-  exclusive: a refresh never shows the Corrected mark, and a correction is the
-  more recent event when both would apply.
+  exclusive: a refresh never shows the Corrected mark, and when both would
+  apply the Corrected mark takes precedence.
 
 ## Study report controls
 

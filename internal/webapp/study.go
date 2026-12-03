@@ -193,7 +193,7 @@ type studyCardView struct {
 	Corrected bool
 	// MeaningChanged marks a refreshed word whose Learned meaning changed and
 	// that the learner has not answered since. It is never shown together with
-	// the Corrected mark: a correction is the more recent event.
+	// the Corrected mark: a correction takes precedence.
 	MeaningChanged bool
 	// Idiom marks the card of an Idiom, whose Report offers Unsuitable context
 	// only.
@@ -802,8 +802,8 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		Introduction: memory.State == domain.StudyStateNew || memory.State == domain.StudyStateLearning,
 		AlreadyKnown: domain.StudyAlreadyKnownOffered(card.Progress),
 		Corrected:    corrected,
-		// A correction outranks the note of a refresh it followed; the two are
-		// never shown together.
+		// A correction outranks the note of a refresh; the two are never shown
+		// together.
 		MeaningChanged: !corrected && card.Progress.MeaningChanged(),
 		Idiom:          card.Progress.IsIdiom(),
 		DiscardLabel:   studyDiscardLabel(language, card.Progress),
