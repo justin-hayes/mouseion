@@ -2,6 +2,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "./tokens.css" layer(components);
 @import "./fonts.css" layer(components);
 @import "./mouseion.css" layer(components);
 @import "./login.css" layer(components);
@@ -15,22 +16,22 @@
 }
 
 @theme inline {
-  --color-surface: var(--mouseion-color-surface);
-  --color-surface-raised: var(--mouseion-color-surface-raised);
-  --color-surface-quiet: var(--mouseion-color-surface-quiet);
-  --color-text: var(--mouseion-color-text);
-  --color-text-muted: var(--mouseion-color-text-muted);
-  --color-divider: var(--mouseion-color-border);
-  --color-control-border: var(--mouseion-color-control-border);
-  --color-accent: var(--mouseion-color-accent);
-  --color-accent-hover: var(--mouseion-color-accent-hover);
-  --color-focus: var(--mouseion-color-focus);
-  --color-info: var(--mouseion-color-info);
-  --color-success: var(--mouseion-color-success);
-  --color-warning: var(--mouseion-color-warning);
-  --color-danger: var(--mouseion-color-danger);
-  --font-application: var(--mouseion-font-application);
-  --font-reading: var(--mouseion-font-reading);
+  --color-surface: var(--ground);
+  --color-surface-raised: var(--surface);
+  --color-surface-quiet: var(--fill);
+  --color-text: var(--ink);
+  --color-text-muted: var(--muted);
+  --color-divider: var(--line);
+  --color-control-border: var(--control-line);
+  --color-accent: var(--ink-blue);
+  --color-accent-hover: var(--ink-blue-hover);
+  --color-focus: var(--ink-blue);
+  --color-info: var(--ink-blue);
+  --color-success: var(--mature);
+  --color-warning: var(--in-study-text);
+  --color-danger: var(--danger);
+  --font-application: var(--font-sans);
+  --font-reading: var(--font-serif);
 }
 
 /* Scan only authored class sources. Generated templates, tests, and dependencies
@@ -44,10 +45,10 @@
 @layer utilities {
   .input {
     min-height: 48px;
-    border-color: var(--mouseion-color-control-border);
+    border-color: var(--control-line);
     border-radius: var(--mouseion-radius);
-    color: var(--mouseion-color-text);
-    background-color: var(--mouseion-color-surface-raised);
+    color: var(--ink);
+    background-color: var(--surface);
   }
 
   .btn {
@@ -60,15 +61,15 @@
 
   /* Outline actions share the native outline button's boundary and ink. */
   .btn-outline {
-    border-color: var(--mouseion-color-control-border);
-    color: var(--mouseion-color-text);
-    background-color: var(--mouseion-color-surface-raised);
+    border-color: var(--control-line);
+    color: var(--ink);
+    background-color: var(--surface);
   }
 
   .btn-outline:hover {
-    border-color: var(--mouseion-color-text);
-    color: var(--mouseion-color-text);
-    background-color: var(--mouseion-color-surface-raised);
+    border-color: var(--ink);
+    color: var(--ink);
+    background-color: var(--surface);
   }
 
   /* Concordance fields fill their bounded grid tracks, as My Books search does. */
@@ -80,9 +81,9 @@
   /* Keep primary button foreground, fill, and boundary on Mouseion's active
    * palette; daisyUI's root aliases otherwise retain their initial light tone. */
   .btn-primary {
-    color: var(--mouseion-color-surface);
-    border-color: var(--mouseion-color-accent);
-    background-color: var(--mouseion-color-accent);
+    color: var(--ground);
+    border-color: var(--ink-blue);
+    background-color: var(--ink-blue);
   }
 
   /* daisyUI caps .input at 20rem; the My Books grid needs its field to fill its track. */
@@ -92,7 +93,7 @@
   }
 
   .input:user-invalid {
-    border-color: var(--mouseion-color-danger);
+    border-color: var(--danger);
   }
 
   :where(button, input, select, textarea):disabled {
@@ -101,7 +102,7 @@
   }
 
   :where(input:read-only, textarea:read-only) {
-    background-color: var(--mouseion-color-surface-quiet);
+    background-color: var(--fill);
   }
 
   [aria-busy="true"] {
@@ -109,12 +110,12 @@
   }
 
   button.button--danger {
-    border-color: var(--mouseion-color-danger);
-    color: var(--mouseion-color-surface-raised);
-    background: var(--mouseion-color-danger);
+    border-color: var(--danger);
+    color: var(--ground);
+    background: var(--danger);
   }
 
   button.button--danger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--mouseion-color-danger) 85%, black);
+    background: color-mix(in srgb, var(--danger) 85%, black);
   }
 }

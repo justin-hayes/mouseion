@@ -127,41 +127,54 @@ request target, while network failures leave existing content intact.
 
 ## Semantic color tokens
 
-Application CSS and components use Mouseion semantic tokens directly.
+Application CSS and components use the Lesepult design tokens directly. The
+source is `internal/webapp/styles/tokens.css`, authored from
+`doc/design/redesign/tokens.json` plus `--control-line`, which the redesign
+source lacks (see below). Light values are the defaults; dark values apply
+under `prefers-color-scheme: dark` and an explicit `data-theme="dark"`, and
+`data-theme="light"` forces light.
 
-| Token                             | Purpose                                                 |
-| --------------------------------- | ------------------------------------------------------- |
-| `--mouseion-color-surface`        | Page background                                         |
-| `--mouseion-color-surface-raised` | Raised article and sticky-summary surface               |
-| `--mouseion-color-surface-quiet`  | Navigation margin, notes, and low-emphasis working areas |
-| `--mouseion-color-text`           | Primary text                                            |
-| `--mouseion-color-text-muted`     | Supporting metadata                                     |
-| `--mouseion-color-border`         | Neutral separation and status background                |
-| `--mouseion-color-control-border` | Meaningful enabled-control boundaries (minimum 3:1)     |
-| `--mouseion-color-accent`         | Primary action, link, and current-context emphasis      |
-| `--mouseion-color-accent-hover`   | Hover state for accent actions                          |
-| `--mouseion-color-focus`          | Keyboard focus indication                               |
-| `--mouseion-color-info`           | Neutral processing or explanatory state                 |
-| `--mouseion-color-success`        | Successful or ready state                               |
-| `--mouseion-color-warning`        | Non-blocking risk or degraded quality                   |
-| `--mouseion-color-danger`         | Error, failure, or destructive consequence              |
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `--ground` | `#F5F6F3` | `#12181E` | Page background; also the foreground on `--ink-blue` and `--danger` fills |
+| `--surface` | `#FFFFFF` | `#1A222A` | Cards, panels, inputs, sticky surfaces |
+| `--subtle` | `#F9FAF8` | `#161D24` | Barely-there section background |
+| `--fill` | `#EEF1EC` | `#26303A` | Notes, navigation margin, low-emphasis working areas |
+| `--track` | `#E6E9E4` | `#2C3640` | Progress and bar tracks |
+| `--line` | `#DCE0DC` | `#2C3640` | Neutral dividers and card borders |
+| `--field-line` | `#CDD3CE` | `#3A4652` | Decorative field edges only (about 1.4:1, not a control boundary) |
+| `--control-line` | `#76838D` | `#74828E` | Meaningful enabled-control boundaries (at least 3:1 on ground, surface and fill) |
+| `--ink` | `#16202A` | `#E8ECEA` | Primary text |
+| `--text-2` | `#3A4650` | `#C3CBD1` | Secondary text |
+| `--muted` | `#4E5B66` | `#9AA6AF` | Supporting metadata |
+| `--ink-blue` | `#1F4E9E` | `#7FA6E8` | Primary action, link, current-context emphasis, and the keyboard focus ring |
+| `--ink-blue-hover` | `#163A78` | `#A7C2F0` | Hover state for accent actions |
+| `--blue-tint` | `#E8EEF8` | `#1F2E45` | Quiet accent background |
+| `--blue-soft` | `#9FB3D6` | `#4D6A9C` | Non-text accent marks |
+| `--mature` | `#0F5E54` | `#5CC2AC` | Mature or ready state, also success |
+| `--mature-tint` | `#E3F0EC` | `#17332E` | Mature background |
+| `--in-study` | `#D08A2E` | `#D99A45` | In-study marks and fills; never text |
+| `--in-study-text` | `#8A520A` | `#E0A65A` | In-study text, also warning |
+| `--in-study-tint` | `#FBF1E2` | `#33281A` | In-study background |
+| `--danger` | `#A3302A` | `#F0877F` | Error, failure, or destructive consequence |
+| `--danger-tint` | `#FDF1EF` | `#3A1F1D` | Error background |
+| `--cover-greek`, `--cover-latin`, `--on-cover` | | | Generated cover plates and their text |
+| `--focus` | `#16202A` | `#26323E` | Background of the one focus card per page; **not** a focus-ring colour |
 
-Mouseion owns the active palette so native controls and Mouseion components
-share one theme:
+Rules that follow from the table:
 
-- light surfaces use porcelain `#f3f6f7`, leaf `#fcfdfb`, and quiet blue-grey
-  `#e3ebf0`, with carbon `#17232d`, pencil `#586873`, and annotation blue
-  `#2457b2`;
-- dark surfaces use blue-black `#111a22`, raised slate `#192630`, and quiet
-  slate `#233441`, with `#edf3f5` text and pale-blue `#8fb4ff` emphasis;
-- danger uses proof red `#a03631` in light mode and `#ffaaa4` in dark mode;
-- meaningful control boundaries use a separate, higher-contrast token from
-  subtle dividers, and input boundaries are measured against their actual
-  adjacent surface in both appearances;
-- warning has an explicit semantic role:
-
-- light: `#7a4d00` against porcelain;
-- dark: `#f0c26b` against blue-black.
+- Focus rings and outlines use `--ink-blue`, never `--focus`.
+- Meaningful control boundaries use `--control-line`; `--field-line` and
+  `--line` are decorative and below the 3:1 boundary requirement.
+- Foreground on an `--ink-blue` or `--danger` fill is `--ground`, which keeps
+  at least 6:1 in both themes (7.3:1 on `--ink-blue`).
+- Info states use `--ink-blue`, success uses `--mature`, warning uses
+  `--in-study-text`, and error uses `--danger`. Text tokens (`--ink`,
+  `--text-2`, `--muted`, `--ink-blue`, `--mature`, `--in-study-text`,
+  `--danger`) reach 4.5:1 on `--ground`, `--surface` and `--fill` in both
+  themes. `--in-study` is never used as text.
+- Blue left-border stripes are not used on cards or panels; state variants
+  such as feedback may keep a state-coloured stripe.
 
 The browser regression suite measures semantic foregrounds against the live
 surface token in both themes (4.5:1 for normal text) and meaningful input
@@ -183,8 +196,8 @@ losing their meaningful control boundary.
 
 | Role or token                 | Intended content                                                               |
 | ----------------------------- | ------------------------------------------------------------------------------ |
-| `--mouseion-font-application` | Navigation, controls, forms, and explanatory UI                                |
-| `--mouseion-font-reading`     | Book titles, quotations, and sustained source-text samples                     |
+| `--font-sans` | Navigation, controls, forms, and explanatory UI                                |
+| `--font-serif`     | Book titles, quotations, and sustained source-text samples                     |
 | `--mouseion-font-size-stat`   | Comparable coverage and threshold values; supporting evidence, not page heroes |
 | `--mouseion-font-size-hero-stat` | The Current reading hero's two coverage figures only (`components.md`, Hero figure) |
 | `.bibliographic-title`        | Bibliographic titles; serif, restrained, and visually textual                  |
@@ -218,11 +231,8 @@ while status and evidence sit beside the item they describe as quiet pencil-tone
 margin notes. Sign-in and other task forms use the same compact, left-aligned
 hierarchy rather than display-sized application titles.
 
-The palette remains the cool-paper identity above: porcelain `#f3f6f7`, raised
-leaf `#fcfdfb`, quiet blue-grey `#e3ebf0`, carbon `#17232d`, pencil `#586873`,
-and annotation blue `#2457b2`; dark pencil metadata is `#a9b8c2` beside
-blue-black `#111a22`, raised slate `#192630`, quiet slate `#233441`, text
-`#edf3f5`, and pale annotation blue `#8fb4ff`.
+The palette is the Lesepult token set above: warm paper grounds, ink text,
+and a single ink-blue accent in both themes. Pencil-tone metadata uses `--muted`.
 Semantic status and control-boundary tokens remain authoritative; pencil color
 is not a status cue by itself.
 
@@ -384,7 +394,7 @@ overflow.
 - Use native landmarks, headings, links, buttons, labels, fieldsets, legends,
   tables, and progress elements before custom semantics.
 - Preserve a coherent server-rendered state before HTMX or custom JavaScript.
-- Keep a visible focus treatment mapped through `--mouseion-color-focus`.
+- Keep a visible focus treatment mapped through `--ink-blue`.
 - Keep same-page skip links and return anchors native: fragment navigation must
   retain focus on its target, not trigger an application reload. Enhanced results
   still restore server-rendered content when Back or Forward changes the applied query.

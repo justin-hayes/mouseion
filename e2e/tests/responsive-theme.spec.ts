@@ -451,7 +451,7 @@ test.describe('responsive and theme regression coverage', () => {
     const colors = await page.locator('.site-header').evaluate((node) => {
       const style = getComputedStyle(node);
       const probe = document.createElement('span');
-      probe.style.backgroundColor = 'var(--mouseion-color-surface-raised)';
+      probe.style.backgroundColor = 'var(--surface)';
       document.body.append(probe);
       const tokenBackground = getComputedStyle(probe).backgroundColor;
       probe.remove();
@@ -645,7 +645,7 @@ test.describe('responsive and theme regression coverage', () => {
       const root = getComputedStyle(document.documentElement);
       return {
         colorScheme: root.colorScheme,
-        surface: root.getPropertyValue('--mouseion-color-surface').trim(),
+        surface: root.getPropertyValue('--ground').trim(),
         border: style.borderTopColor,
         background: style.backgroundColor,
       };
@@ -670,20 +670,20 @@ test.describe('responsive and theme regression coverage', () => {
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
     rendered = await appearance();
     expect(rendered.colorScheme).toBe('dark');
-    expect(rendered.surface).not.toBe('#f3f6f7');
+    expect(rendered.surface).not.toBe('#F5F6F3');
     expect(ratio(rendered.border, rendered.background)).toBeGreaterThanOrEqual(3);
     await page.locator('html').evaluate((node) => node.removeAttribute('data-theme'));
 
     await page.emulateMedia({ colorScheme: 'dark' });
     rendered = await appearance();
     expect(rendered.colorScheme).toBe('dark');
-    expect(rendered.surface).not.toBe('#f3f6f7');
+    expect(rendered.surface).not.toBe('#F5F6F3');
     expect(ratio(rendered.border, rendered.background)).toBeGreaterThanOrEqual(3);
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'light'));
     rendered = await appearance();
     expect(rendered.colorScheme).toBe('light');
-    expect(rendered.surface).toBe('#f3f6f7');
+    expect(rendered.surface).toBe('#F5F6F3');
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
     rendered = await appearance();
@@ -903,20 +903,20 @@ test.describe('responsive and theme regression coverage', () => {
     expect(measure.token).toBe('42rem');
     if (measure.width !== null) expect(measure.width).toBeLessThanOrEqual(42 * measure.rootFontSize + 1);
 
-    const contrastTokens = ['--mouseion-color-text', '--mouseion-color-text-muted', '--mouseion-color-info', '--mouseion-color-success', '--mouseion-color-warning', '--mouseion-color-danger', '--mouseion-color-focus'];
+    const contrastTokens = ['--ink', '--muted', '--ink-blue', '--mature', '--in-study-text', '--danger', '--control-line'];
     await page.evaluate((tokens) => {
       for (const token of tokens) {
         const probe = document.createElement('span');
         probe.dataset.contrastToken = token;
         probe.style.color = `var(${token})`;
-        probe.style.backgroundColor = 'var(--mouseion-color-surface)';
+        probe.style.backgroundColor = 'var(--ground)';
         probe.textContent = token;
         document.body.append(probe);
       }
     }, contrastTokens);
     for (const token of contrastTokens) {
       const value = await page.locator(`[data-contrast-token="${token}"]`).evaluate(renderedTextContrast);
-      expect(value, token).toBeGreaterThanOrEqual(token === '--mouseion-color-focus' ? 3 : 4.5);
+      expect(value, token).toBeGreaterThanOrEqual(token === '--control-line' ? 3 : 4.5);
     }
     await page.locator('[data-contrast-token]').evaluateAll(nodes => nodes.forEach(node => node.remove()));
   });

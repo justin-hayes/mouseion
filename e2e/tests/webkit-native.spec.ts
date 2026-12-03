@@ -175,13 +175,13 @@ test.describe('native WebKit smoke journey', () => {
     await expect(page.locator('.library-language-context')).toContainText(/italian/i);
     await expect(page.getByLabel('Study language')).toHaveValue('it');
 
-    const themeTokens = ['--mouseion-color-text', '--mouseion-color-text-muted'];
+    const themeTokens = ['--ink', '--muted'];
     await page.evaluate(tokens => {
       for (const token of tokens) {
         const probe = document.createElement('span');
         probe.dataset.contrastToken = token;
         probe.style.color = `var(${token})`;
-        probe.style.backgroundColor = 'var(--mouseion-color-surface)';
+        probe.style.backgroundColor = 'var(--ground)';
         probe.textContent = token;
         document.body.append(probe);
       }
@@ -289,7 +289,7 @@ test.describe('native WebKit smoke journey', () => {
     // The current destination carries an inset accent rule rather than an underline.
     expect(measurements.every(item => item.currentMarker.includes('inset'))).toBe(true);
     expect(new Set(measurements.map(item => item.currentBackground)).size, JSON.stringify(measurements)).toBe(1);
-    expect(measurements.every(item => item.currentBackground !== 'rgb(36, 87, 178)')).toBe(true);
+    expect(measurements.every(item => item.currentBackground !== 'rgb(31, 78, 158)')).toBe(true);
     await expectNoHorizontalOverflow(page);
   });
 

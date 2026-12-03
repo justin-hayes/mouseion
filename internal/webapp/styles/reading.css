@@ -22,7 +22,7 @@ body:is(.reading-shell, .reading-list-shell) #primary-goal-section {
 }
 
 body:is(.reading-shell, .reading-list-shell) .journey-goal {
-  color: var(--mouseion-color-text);
+  color: var(--ink);
 }
 
 body:is(.reading-shell, .reading-list-shell) .journey-book__identity,
@@ -63,10 +63,10 @@ body.reading-shell form.focused-deck-form {
   display: grid;
   gap: var(--mouseion-space-4);
   max-width: var(--mouseion-width-form);
-  border: 1px solid var(--mouseion-color-border);
-  border-top: var(--mouseion-space-1) solid var(--mouseion-color-accent);
+  border: 1px solid var(--line);
+  border-top: var(--mouseion-space-1) solid var(--ink-blue);
   padding: var(--mouseion-space-5);
-  background: var(--mouseion-color-surface-raised);
+  background: var(--surface);
 }
 
 body:is(.reading-shell, .reading-list-shell) .focused-deck-form > :last-child {
@@ -188,7 +188,7 @@ body.reading-shell .scope-unit label > :not(input) {
 	min-width: 0;
   margin: 0;
   border: 0;
-  border-bottom: 1px solid var(--mouseion-color-border);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   padding: var(--mouseion-space-5) var(--mouseion-space-4);
   background: transparent;
@@ -206,7 +206,7 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-list > li + li {
-  border-top: 1px solid var(--mouseion-color-border);
+  border-top: 1px solid var(--line);
 }
 
 /* At thumbnail size the adjacent title identifies a missing cover. */
@@ -234,14 +234,14 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-book--provisional .journey-book__identity-link {
-  color: var(--mouseion-color-text);
+  color: var(--ink);
   text-decoration: none;
 }
 
 .journey-book--provisional .journey-book__identity-link:hover,
 .journey-book--provisional .journey-book__identity-link:focus-visible {
   text-decoration: underline;
-  text-decoration-color: var(--mouseion-color-accent);
+  text-decoration-color: var(--ink-blue);
   text-underline-offset: 0.15em;
 }
 
@@ -253,17 +253,17 @@ body.reading-shell .scope-unit label > :not(input) {
   grid-column: 3;
   grid-row: 1 / span 2;
   align-self: stretch;
-  border-left: 2px solid var(--mouseion-color-surface-quiet);
+  border-left: 2px solid var(--fill);
   padding-left: var(--mouseion-space-4);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   overflow-wrap: anywhere;
 }
 
 .journey-book--provisional .journey-book__margin h4 {
   margin: 0 0 var(--mouseion-space-1);
-  color: var(--mouseion-color-text-muted);
-  font: 550 var(--mouseion-font-size-metadata)/1.4 var(--mouseion-font-application);
+  color: var(--muted);
+  font: 550 var(--mouseion-font-size-metadata)/1.4 var(--font-sans);
   letter-spacing: 0;
 }
 
@@ -300,7 +300,7 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-book h3 {
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: clamp(1.3rem, 2.4vw, 1.7rem);
 }
 
@@ -328,7 +328,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .journey-book__author {
   margin: calc(var(--mouseion-space-2) * -1) 0 var(--mouseion-space-3);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
@@ -383,7 +383,7 @@ body.reading-shell .scope-unit label > :not(input) {
   display: flex;
   min-height: 44px;
   align-items: center;
-  color: var(--mouseion-color-accent);
+  color: var(--ink-blue);
   cursor: pointer;
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 550;
@@ -422,7 +422,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .journey-book--goal .journey-book__author {
   margin: 0;
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: var(--mouseion-font-size-section-title);
   line-height: 1.4;
 }
@@ -448,7 +448,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .journey-book__title {
   margin: 0 0 var(--mouseion-space-2);
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: clamp(2.4375rem, 4vw, 3.0625rem);
   font-weight: 520;
   letter-spacing: -0.005em;
@@ -458,7 +458,7 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-book--goal .journey-book__title a {
-  color: var(--mouseion-color-text);
+  color: var(--ink);
   text-decoration: none;
   text-decoration-thickness: 0.08em;
   text-underline-offset: 0.12em;
@@ -475,8 +475,8 @@ body.reading-shell .scope-unit label > :not(input) {
   align-items: baseline;
   gap: var(--mouseion-space-1);
   margin: 0 0 var(--mouseion-space-2);
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-application);
+  color: var(--muted);
+  font-family: var(--font-sans);
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 400;
   line-height: 1.4;
@@ -485,7 +485,7 @@ body.reading-shell .scope-unit label > :not(input) {
 .journey-book--goal .journey-book__evidence {
   grid-column: 3;
   max-width: 18rem;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
@@ -496,7 +496,7 @@ body.reading-shell .scope-unit label > :not(input) {
 /* Apparatus notes are labelled like a definition list, not as page sections. */
 .journey-book--goal .reading-note h2 {
   margin-bottom: var(--mouseion-space-1);
-  color: var(--mouseion-color-text);
+  color: var(--ink);
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 650;
   letter-spacing: 0;
@@ -548,9 +548,9 @@ body.reading-shell .scope-unit label > :not(input) {
   gap: var(--mouseion-space-4);
   padding: var(--mouseion-space-3) var(--mouseion-space-4);
   margin-bottom: var(--mouseion-space-4);
-  border: 1px solid var(--mouseion-color-accent);
+  border: 1px solid var(--ink-blue);
   border-left-width: var(--mouseion-space-1);
-  background: var(--mouseion-color-surface-quiet);
+  background: var(--fill);
 }
 
 .scope-units {
@@ -560,9 +560,9 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .scope-unit {
   margin: 0;
-  border: 1px solid var(--mouseion-color-border);
+  border: 1px solid var(--line);
   border-radius: var(--mouseion-radius);
-  background: var(--mouseion-color-surface-raised);
+  background: var(--surface);
   box-shadow: none;
 }
 
@@ -583,8 +583,6 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .scope-warning {
-  border-left: var(--mouseion-space-1) solid var(--mouseion-color-info);
-  padding-left: var(--mouseion-space-3);
 }
 
 @media (max-width: 40rem) {
@@ -683,7 +681,7 @@ body.reading-shell .scope-unit label > :not(input) {
   grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 18rem);
   align-items: start;
   gap: var(--mouseion-space-4);
-  border-bottom: 1px solid var(--mouseion-color-border);
+  border-bottom: 1px solid var(--line);
   padding-block: var(--mouseion-space-5);
 }
 
@@ -707,7 +705,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .reading-chooser-entry__identity > p {
   margin-bottom: var(--mouseion-space-3);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 .reading-chooser-entry__actions {
@@ -735,10 +733,10 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .reading-chooser-entry__evidence {
   min-width: 0;
-  border-left: 2px solid var(--mouseion-color-border);
+  border-left: 2px solid var(--line);
   padding: var(--mouseion-space-3);
-  background: var(--mouseion-color-surface-quiet);
-  color: var(--mouseion-color-text-muted);
+  background: var(--fill);
+  color: var(--muted);
   font-size: 0.9375rem;
 }
 
@@ -765,7 +763,7 @@ body.reading-shell .scope-unit label > :not(input) {
  * native disclosure on compact ones. */
 .reading-browse {
   margin-block-start: var(--mouseion-space-8);
-  border-block-start: 1px solid var(--mouseion-color-border);
+  border-block-start: 1px solid var(--line);
   padding-block-start: var(--mouseion-space-6);
 }
 
@@ -798,11 +796,11 @@ body:is(.reading-shell, .reading-list-shell) .current-hero {
   align-items: start;
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--mouseion-color-border);
+  border: 1px solid var(--line);
   border-radius: var(--mouseion-radius);
   padding: var(--mouseion-space-6);
-  background: var(--mouseion-color-surface-raised);
-  color: var(--mouseion-color-text);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
@@ -815,7 +813,7 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 
 .current-hero .book-cover-media {
   border-radius: 2px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 24px rgb(0 0 0 / 0.14);
+  box-shadow: var(--shadow-cover);
 }
 
 .current-hero .book-cover-media__label {
@@ -828,7 +826,7 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 
 .current-hero__label {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -837,7 +835,7 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 
 .current-hero__title {
   margin: var(--mouseion-space-2) 0 var(--mouseion-space-1);
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: clamp(2rem, 4.5vw, 3.25rem);
   font-weight: 520;
   line-height: 1.08;
@@ -855,37 +853,37 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 
 .current-hero__original {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-reading);
+  color: var(--muted);
+  font-family: var(--font-serif);
   font-size: var(--mouseion-font-size-section-title);
 }
 
 .current-hero__author {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-reading);
+  color: var(--muted);
+  font-family: var(--font-serif);
   font-size: var(--mouseion-font-size-section-title);
   font-style: italic;
 }
 
 .current-hero__since {
   margin: var(--mouseion-space-2) 0 0;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-reading);
+  color: var(--muted);
+  font-family: var(--font-serif);
   font-size: var(--mouseion-font-size-metadata);
   font-style: italic;
 }
 
 .current-hero__status {
   margin: var(--mouseion-space-3) 0 0;
-  border-left: 3px solid var(--mouseion-color-warning);
+  border-left: 3px solid var(--in-study-text);
   padding: var(--mouseion-space-2) var(--mouseion-space-3);
-  background: color-mix(in srgb, var(--mouseion-color-warning) 10%, transparent);
+  background: color-mix(in srgb, var(--in-study-text) 10%, transparent);
   font-size: var(--mouseion-font-size-metadata);
 }
 
 .current-hero__status strong {
-  color: var(--mouseion-color-warning);
+  color: var(--in-study-text);
 }
 
 .current-hero__details {
@@ -909,32 +907,32 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 }
 
 .current-hero__figure {
-  color: var(--mouseion-color-success);
-  font-family: var(--mouseion-font-reading);
+  color: var(--mature);
+  font-family: var(--font-serif);
   font-size: var(--mouseion-font-size-hero-stat);
   font-weight: 500;
   line-height: 1;
 }
 
 .current-hero__figure--study {
-  color: var(--mouseion-color-accent);
+  color: var(--ink-blue);
 }
 
 .current-hero__figure--word {
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: calc(var(--mouseion-font-size-hero-stat) * 0.7);
   font-style: italic;
 }
 
 .current-hero__caption {
   margin-top: var(--mouseion-space-1);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
 .current-hero__detail {
   margin: var(--mouseion-space-2) 0 0;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 .coverage-bar {
@@ -942,15 +940,15 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   height: 0.5rem;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--mouseion-color-surface-quiet);
+  background: var(--fill);
 }
 
 .coverage-bar__mature {
-  background: var(--mouseion-color-success);
+  background: var(--mature);
 }
 
 .coverage-bar__study {
-  background: color-mix(in srgb, var(--mouseion-color-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--ink-blue) 55%, transparent);
 }
 
 .current-hero__actions {
@@ -965,7 +963,7 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   margin: var(--mouseion-space-3) 0 0;
   padding: 0;
   list-style: none;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 .current-hero__position {
@@ -1049,5 +1047,5 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   margin: 0 0 var(--mouseion-space-1);
   overflow-wrap: anywhere;
   padding-inline-start: var(--mouseion-space-3);
-  border-inline-start: 3px solid var(--mouseion-color-border);
+  border-inline-start: 3px solid var(--line);
 }

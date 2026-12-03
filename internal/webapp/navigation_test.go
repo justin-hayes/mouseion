@@ -122,7 +122,7 @@ func TestAuthenticatedShellCompactClassContract(t *testing.T) {
 		"grid-template-columns: auto minmax(0, 1fr)",
 		"@media (max-width: 40rem)",
 		".site-nav__link--current",
-		"box-shadow: inset 0 -2px 0 var(--mouseion-color-accent)",
+		"box-shadow: inset 0 -2px 0 var(--ink-blue)",
 		".site-header__language select",
 		"min-height: 44px",
 		".site-header a:focus-visible",

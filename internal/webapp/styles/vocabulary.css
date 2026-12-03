@@ -11,7 +11,7 @@ body:is(.corpus-shell, .reading-shell) :is(.vocabulary-action-link, .vocabulary-
  * shared daisyUI button/input classes or documented native controls. */
 body:is(.corpus-shell, .reading-shell) .vocabulary-language {
   margin-block: var(--mouseion-space-2);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
@@ -22,7 +22,7 @@ body:is(.corpus-shell, .reading-shell) > #main-content > .vocabulary-page-header
   flex-wrap: wrap;
   gap: var(--mouseion-space-2) var(--mouseion-space-5);
   margin-block: 0 var(--mouseion-space-4);
-  border-bottom: 1px solid var(--mouseion-color-border);
+  border-bottom: 1px solid var(--line);
   padding-block: 0 var(--mouseion-space-2);
 }
 
@@ -36,9 +36,8 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-page-header h1 {
 body:is(.corpus-shell, .reading-shell) .vocabulary-scope {
   max-width: var(--mouseion-width-data);
   margin-block: var(--mouseion-space-3);
-  border-inline-start: 3px solid var(--mouseion-color-accent);
   padding: var(--mouseion-space-2) var(--mouseion-space-3);
-  background: var(--mouseion-color-surface-raised);
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 
@@ -48,7 +47,7 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-filter {
   align-items: end;
   gap: var(--mouseion-space-2) var(--mouseion-space-4);
   margin-block: var(--mouseion-space-4);
-  border-block: 1px solid var(--mouseion-color-border);
+  border-block: 1px solid var(--line);
   padding-block: var(--mouseion-space-3);
 }
 
@@ -71,18 +70,18 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .input {
 body:is(.corpus-shell, .reading-shell) .vocabulary-filter > p {
   grid-column: 1 / -1;
   margin: 0;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
 body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .vocabulary-exclusions {
   max-width: 72ch;
-  color: var(--mouseion-color-text);
+  color: var(--ink);
 }
 
 body:is(.corpus-shell, .reading-shell) .vocabulary-applied-query {
   margin-block: var(--mouseion-space-2);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
@@ -104,7 +103,7 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-filter input[type="checkbox"]
   height: 1.25rem;
   margin: 0;
   padding: 0;
-  accent-color: var(--mouseion-color-accent);
+  accent-color: var(--ink-blue);
 }
 
 body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .btn {
@@ -180,17 +179,17 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-callout {
 }
 
 body:is(.corpus-shell, .reading-shell) .vocabulary-action-link {
-  border: 1px solid var(--mouseion-color-border);
+  border: 1px solid var(--line);
   border-radius: var(--mouseion-radius);
   padding: var(--mouseion-space-2) var(--mouseion-space-3);
-  color: var(--mouseion-color-text);
-  background: var(--mouseion-color-surface-raised);
+  color: var(--ink);
+  background: var(--surface);
   font-weight: 600;
   text-decoration: none;
 }
 
 body:is(.corpus-shell, .reading-shell) .vocabulary-action-link:hover {
-  background: var(--mouseion-color-surface-quiet);
+  background: var(--fill);
 }
 
 body:is(.corpus-shell, .reading-shell) .vocabulary-lemma-link {
@@ -272,21 +271,21 @@ body.corpus-shell .sentence-study-line-row + .sentence-study-line-row {
 }
 
 body.corpus-shell .concordance-line-break {
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-weight: 400;
 }
 
 body.corpus-shell .concordance-attribution,
 body.corpus-shell .sentence-study-attribution {
   margin: 0 0 var(--mouseion-space-2);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   font-variant: small-caps;
   letter-spacing: 0.04em;
 }
 
 body.corpus-shell .sentence-study-line-end {
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 body.corpus-shell .sentence-study-unit {
@@ -371,7 +370,7 @@ body.corpus-shell .construction-extent {
 }
 
 body.corpus-shell .construction-muted {
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-weight: 400;
 }
 
@@ -389,7 +388,7 @@ body.corpus-shell .sentence-study-token-constructions {
 
 body.corpus-shell .sentence-study-token-constructions {
   display: block;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 /* A token's Native tag uses the metadata typography role (mouseion.css), so
@@ -400,13 +399,13 @@ body.corpus-shell .sentence-study-token-constructions {
    accent edge and visible text; the others are not dimmed. */
 body.corpus-shell .sentence-study-construction--focused {
   padding-inline-start: var(--mouseion-space-3);
-  border-inline-start: 4px solid var(--mouseion-color-accent);
+  border-inline-start: 4px solid var(--ink-blue);
 }
 
 body.corpus-shell .sentence-study-construction-from {
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 400;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 body.corpus-shell .sentence-study-construction-parallels,
@@ -417,7 +416,7 @@ body.corpus-shell .concordance-unsearched {
 
 /* The Books a parallels lookup could not search: one quiet line. */
 body.corpus-shell .concordance-unsearched {
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 body.corpus-shell .sentence-study-construction-parallels a {
@@ -457,7 +456,7 @@ body.corpus-shell #concordance-results nav a {
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--mouseion-color-border);
+  border: 1px solid var(--line);
   padding-inline: var(--mouseion-space-3);
 }
 
@@ -528,7 +527,7 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
 
 .concordance-encounter {
   overflow-wrap: anywhere;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
@@ -564,14 +563,14 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
   align-content: center;
   margin: 0;
   padding: 0;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 .concordance-source-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-style: italic;
   font-size: var(--mouseion-font-size-metadata);
   line-height: 1.4;
@@ -612,7 +611,7 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
   column-gap: 0;
   min-height: 44px;
   padding-block: 0.55rem;
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: var(--mouseion-font-size-reading);
   line-height: 1.5;
   max-width: 100%;
@@ -623,7 +622,7 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
 .concordance-row summary::before {
   align-self: center;
   margin: 0;
-  color: var(--mouseion-color-accent);
+  color: var(--ink-blue);
 }
 
 .concordance-before,
@@ -648,8 +647,8 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
 
 .concordance-surface,
 .concordance-observed-target {
-  color: var(--mouseion-color-accent);
-  font-family: var(--mouseion-font-reading);
+  color: var(--ink-blue);
+  font-family: var(--font-serif);
   font-weight: 650;
   overflow-wrap: anywhere;
 }
@@ -666,7 +665,7 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
 
 .concordance-location {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -676,7 +675,7 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
    beside the Citation and the Study link. */
 .concordance-last-met {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   white-space: nowrap;
 }
@@ -696,7 +695,7 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
    It is static metadata, not a disabled control. */
 .concordance-speaker-label {
   align-self: center;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   line-height: 1.3;
   text-align: center;
@@ -705,7 +704,7 @@ body.corpus-shell .concordance-query .concordance-query-filter input {
 .concordance-context {
   max-width: calc(var(--mouseion-width-reading) + 1.25rem);
   padding: 0 0 var(--mouseion-space-4) 1.25rem;
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
 }
 
 .concordance-context p {
