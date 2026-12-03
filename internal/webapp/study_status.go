@@ -21,7 +21,7 @@ func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language := canonicalization.NormalizeLanguage(r.FormValue("language"))
 	status, valid := domain.ParseStudyStatus(r.FormValue("status"))
-	if language == "" || !h.studyAvailable(language) {
+	if language == "" || !h.services.StudyAvailable(language) {
 		http.NotFound(w, r)
 		return
 	}

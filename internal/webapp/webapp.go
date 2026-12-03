@@ -294,9 +294,6 @@ const defaultInteractiveReadTimeout = 8 * time.Second
 // now returns the current time from the injected clock.
 func (h *Handler) now() time.Time { return h.services.Clock() }
 
-// studyAvailable reports whether Study serves a study language.
-func (h *Handler) studyAvailable(language string) bool { return h.services.StudyAvailable(language) }
-
 func (h *Handler) interactiveReadTimeout() time.Duration {
 	if h.services.InteractiveReadTimeout > 0 {
 		return h.services.InteractiveReadTimeout

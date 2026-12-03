@@ -192,7 +192,7 @@ type studyCardView struct {
 func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
-	view := studyPageView{Language: language, LanguageLabel: label, Available: h.studyAvailable(language)}
+	view := studyPageView{Language: language, LanguageLabel: label, Available: h.services.StudyAvailable(language)}
 	// A run on a language Study does not serve ends there, on the plain page.
 	if view.Available {
 		view.Run = studyRunOf(r.URL.Query(), shellViewFromContext(r.Context()), language)
@@ -816,7 +816,7 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		return "", "", false
 	}
 	language = canonicalization.NormalizeLanguage(r.FormValue("language"))
-	if language == "" || !h.studyAvailable(language) {
+	if language == "" || !h.services.StudyAvailable(language) {
 		http.NotFound(w, r)
 		return "", "", false
 	}
