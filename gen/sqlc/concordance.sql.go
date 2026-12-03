@@ -1149,6 +1149,13 @@ matched AS MATERIALIZED (
   SELECT c.analysis_run_id, c.corpus_id, c.sentence_ordinal, c.token_ordinal,
          c.book_id, c.source_material_id, c.snapshot_id, c.book_title,
          c.unit_id, u.unit_order,
+         -- A unit the EPUB's own landmarks name as its table of contents holds
+         -- navigation, not prose: its matches are counted, never listed. The
+         -- test is hasLandmark's in Go (trimmed, case-insensitive).
+         -- A unit stored without landmarks holds JSON null, not an array.
+         CASE WHEN jsonb_typeof(u.landmark_types) = 'array' THEN EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(u.landmark_types) AS lt(value)
+                 WHERE lower(btrim(lt.value)) = 'toc') ELSE false END AS in_toc,
          d.canonical_lemma AS decision_lemma, d.excluded AS decision_excluded,
          -- A written token holding several matching words is one match: its
          -- words rank by ordinal and only the first stays (#3051).
@@ -1188,14 +1195,24 @@ matched AS MATERIALIZED (
          || chr(31) || c.end_offset::text
      ) = ANY($9::text[]))
 ),
+scoped AS MATERIALIZED (
+  -- One row per match, with how many of the whole matched set sit in a table
+  -- of contents, computed before those rows are dropped and the page is cut.
+  SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
+         x.book_id, x.source_material_id, x.snapshot_id, x.book_title,
+         x.unit_id, x.unit_order, x.in_toc, x.decision_lemma, x.decision_excluded,
+         count(*) FILTER (WHERE x.in_toc) OVER () AS toc_hidden
+    FROM matched x
+   WHERE x.word_rank = 1
+),
 ranked AS MATERIALIZED (
   SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
          x.book_id, x.source_material_id, x.snapshot_id, x.book_title,
-         x.unit_id, x.unit_order, x.decision_lemma, x.decision_excluded,
-         -- Computed over the whole matched set, before paging.
+         x.unit_id, x.unit_order, x.decision_lemma, x.decision_excluded, x.toc_hidden,
+         -- Computed over the whole visible set, before paging.
          COALESCE(bool_or(x.book_id::text = $1::text) OVER (), false) AS priority_matched
-    FROM matched x
-   WHERE x.word_rank = 1
+    FROM scoped x
+   WHERE NOT x.in_toc
    ORDER BY (x.book_id::text = $1::text) DESC,
             lower(x.book_title), x.book_title, x.book_id::text,
             x.unit_order, x.sentence_ordinal, x.token_ordinal
@@ -1240,7 +1257,8 @@ SELECT t.surface,
        COALESCE(r.decision_lemma, t.canonical_lemma)::text AS effective_lemma,
        (r.decision_lemma IS NOT NULL AND NOT COALESCE(r.decision_excluded, false))::boolean AS corrected,
        COALESCE(r.decision_excluded, false)::boolean AS excluded,
-       r.priority_matched::boolean AS priority_matched
+       r.priority_matched::boolean AS priority_matched,
+       r.toc_hidden::bigint AS toc_hidden
   FROM ranked r
   JOIN corpus_tokens t ON t.analysis_run_id = r.analysis_run_id
     AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
@@ -1306,6 +1324,7 @@ type ListVocabularyConcordanceRow struct {
 	Corrected               bool
 	Excluded                bool
 	PriorityMatched         bool
+	TocHidden               int64
 }
 
 // One page of the concordance_occurrences model, read selectively (#2595).
@@ -1324,7 +1343,9 @@ type ListVocabularyConcordanceRow struct {
 //	current     candidates in an eligible analysis, with their Book.
 //	matched     the candidate's current-snapshot unit and occurrence
 //	            decision, the filter, and one word per written token.
-//	ranked      the order and page of matched, as narrow rows.
+//	scoped      one row per match, with how many sit in a table of contents.
+//	ranked      the order and page of the matches outside a table of contents,
+//	            as narrow rows.
 //	(final)     the page's at most 27 rows fetch the wide text.
 //
 // Each stage joins one relation to the previous stage. Later stages restrict
@@ -1394,6 +1415,7 @@ func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabul
 			&i.Corrected,
 			&i.Excluded,
 			&i.PriorityMatched,
+			&i.TocHidden,
 		); err != nil {
 			return nil, err
 		}

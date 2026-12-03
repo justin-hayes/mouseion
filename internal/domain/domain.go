@@ -442,6 +442,10 @@ type ConcordanceResult struct {
 	// Continued is true when the first page-local Book group began on an
 	// earlier page.
 	Continued bool
+	// TocHidden is how many matches of the whole lookup sit in a Book's table of
+	// contents and are left out of Occurrences. It is read from the page's rows,
+	// so it is zero when the page has none.
+	TocHidden int64
 	// InvalidOrigin reports a construction lookup whose origin occurrence is
 	// missing, unowned, outside the captured Book, or has no Reading unit.
 	InvalidOrigin bool

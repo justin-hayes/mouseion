@@ -99,7 +99,7 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 	if err != nil {
 		return domain.ConcordanceResult{}, err
 	}
-	result.HasNext, result.Continued = page.hasNext, page.continued
+	result.HasNext, result.Continued, result.TocHidden = page.hasNext, page.continued, page.tocHidden
 	result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, page.priorityMatched)
 	result.Occurrences = projectConcordanceOccurrences(page.rows, structures)
 	attachConcordanceEncounters(&result, language, page)
@@ -435,6 +435,10 @@ func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, l
 type concordanceRowPage struct {
 	rows            []sqlcgen.ListVocabularyConcordanceRow
 	priorityMatched bool
+	// tocHidden is how many matches of the whole lookup sit in a table of
+	// contents and were left out; every row carries it, so it is zero only
+	// when the page has no rows.
+	tocHidden int64
 	hasNext         bool
 	continued       bool
 	// encounters and lookups are the page identities' reading history, read in
@@ -452,6 +456,9 @@ type concordanceRowPage struct {
 // row beyond the page size proves a next page without inventing a total.
 func trimConcordanceRows(rows []sqlcgen.ListVocabularyConcordanceRow, page int) concordanceRowPage {
 	pageRows := concordanceRowPage{priorityMatched: len(rows) > 0 && rows[0].PriorityMatched}
+	if len(rows) > 0 {
+		pageRows.tocHidden = rows[0].TocHidden
+	}
 	var previousBookID string
 	if page > 1 && len(rows) > 0 {
 		previousBookID, rows = rows[0].BookID, rows[1:]
