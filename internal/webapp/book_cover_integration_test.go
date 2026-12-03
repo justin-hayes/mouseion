@@ -28,8 +28,8 @@ func TestBookCoverEndpointRequiresActiveMyBooksMembership(t *testing.T) {
 
 	alice := createAccount(t, ctx, store, "cover-alice", "alice-password")
 	bob := createAccount(t, ctx, store, "cover-bob", "bob-password")
-	book := seedWebappSelectedCover(t, ctx, store, alice.ID, "Retained cover", "cover-v1", []byte("cover bytes"))
-	unavailable := seedWebappSelectedCover(t, ctx, store, alice.ID, "Unavailable cover", "", nil)
+	book := seedWebappCover(t, ctx, store, alice.ID, "Retained cover", "cover-v1", []byte("cover bytes"))
+	unavailable := seedWebappCover(t, ctx, store, alice.ID, "Unavailable cover", "", nil)
 
 	authService := auth.New(store, time.Hour)
 	h := New(Services{

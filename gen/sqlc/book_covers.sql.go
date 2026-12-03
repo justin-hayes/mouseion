@@ -10,27 +10,10 @@ import (
 )
 
 const getActiveBookCoverResource = `-- name: GetActiveBookCoverResource :one
-SELECT owner_id, book_id, media_type, content_hash, width, height, bytes
-FROM (
-    SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, p.media_type::text AS media_type,
-           p.content_hash::text AS content_hash, p.width::int4 AS width, p.height::int4 AS height, p.bytes AS bytes, 0 AS priority
-    FROM book_pushed_covers p
-    JOIN book_membership m ON m.owner_id = p.owner_id AND m.book_id = p.book_id AND m.state = 'active'
-    WHERE p.owner_id = $1 AND p.book_id = $2
-    UNION ALL
-    SELECT bc.owner_id::text, bc.book_id::text, c.media_type, c.content_hash, c.width, c.height, c.bytes, 1
-    FROM book_covers bc
-    JOIN book_membership m ON m.owner_id = bc.owner_id AND m.book_id = bc.book_id AND m.state = 'active'
-    JOIN catalog_entry_covers c
-      ON c.owner_id = bc.owner_id
-     AND c.connection_id = bc.selected_connection_id
-     AND c.entry_identifier = bc.selected_source_identifier
-     AND c.state = 'available'
-    WHERE bc.owner_id = $1 AND bc.book_id = $2
-      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
-) AS covers
-ORDER BY priority
-LIMIT 1
+SELECT pc.owner_id, pc.book_id, pc.media_type, pc.content_hash, pc.width, pc.height, pc.bytes
+FROM book_pushed_covers pc
+JOIN book_membership m ON m.owner_id = pc.owner_id AND m.book_id = pc.book_id AND m.state = 'active'
+WHERE pc.owner_id = $1 AND pc.book_id = $2
 `
 
 type GetActiveBookCoverResourceParams struct {
@@ -43,8 +26,8 @@ type GetActiveBookCoverResourceRow struct {
 	BookID      string
 	MediaType   string
 	ContentHash string
-	Width       int32
-	Height      int32
+	Width       int
+	Height      int
 	Bytes       []byte
 }
 
@@ -82,10 +65,10 @@ type GetBookCoverRow struct {
 	Height int
 }
 
-// A Book's cover resolves through the Catalog entry it selected (ADR 0130).
-// book_covers is only the selection pointer; the image and its retrieval state
-// live in catalog_entry_covers. Cover bytes are read only by the authenticated
-// cover endpoint; every other projection is byte-free.
+// A Book's cover lives on the Book in book_pushed_covers: the image a push
+// gave it, or the image migration 124 copied from the Catalog entry it selected
+// before OPDS catalog connections were retired (ADR 0147). Cover bytes are read
+// only by the authenticated cover endpoint; every other projection is byte-free.
 func (q *Queries) GetBookCover(ctx context.Context, arg GetBookCoverParams) (GetBookCoverRow, error) {
 	row := q.db.QueryRow(ctx, getBookCover, arg.Owner, arg.Book)
 	var i GetBookCoverRow
@@ -95,24 +78,8 @@ func (q *Queries) GetBookCover(ctx context.Context, arg GetBookCoverParams) (Get
 
 const getBookCoverResource = `-- name: GetBookCoverResource :one
 SELECT owner_id, book_id, media_type, content_hash, width, height, bytes
-FROM (
-    SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, p.media_type::text AS media_type,
-           p.content_hash::text AS content_hash, p.width::int4 AS width, p.height::int4 AS height, p.bytes AS bytes, 0 AS priority
-    FROM book_pushed_covers p
-    WHERE p.owner_id = $1 AND p.book_id = $2
-    UNION ALL
-    SELECT bc.owner_id::text, bc.book_id::text, c.media_type, c.content_hash, c.width, c.height, c.bytes, 1
-    FROM book_covers bc
-    JOIN catalog_entry_covers c
-      ON c.owner_id = bc.owner_id
-     AND c.connection_id = bc.selected_connection_id
-     AND c.entry_identifier = bc.selected_source_identifier
-     AND c.state = 'available'
-    WHERE bc.owner_id = $1 AND bc.book_id = $2
-      AND NOT EXISTS (SELECT 1 FROM book_push_provenance pp WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
-) AS covers
-ORDER BY priority
-LIMIT 1
+FROM book_pushed_covers
+WHERE owner_id = $1 AND book_id = $2
 `
 
 type GetBookCoverResourceParams struct {
@@ -125,13 +92,13 @@ type GetBookCoverResourceRow struct {
 	BookID      string
 	MediaType   string
 	ContentHash string
-	Width       int32
-	Height      int32
+	Width       int
+	Height      int
 	Bytes       []byte
 }
 
-// A pushed cover is preferred over the selected Catalog entry's image; a pushed
-// Book never reads a Catalog entry's image (ADR 0144).
+// The Book's own cover row: a pushed image, or the image copied from the
+// Catalog entry it selected (ADR 0147). No Catalog-entry lookup remains.
 func (q *Queries) GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error) {
 	row := q.db.QueryRow(ctx, getBookCoverResource, arg.Owner, arg.Book)
 	var i GetBookCoverResourceRow
