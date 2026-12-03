@@ -63,9 +63,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				@StudyRunHandoff(view)
 			} else {
 				@StudyStatusLine(view)
-				if view.Fluency != nil {
-					@FluencyCard(csrf, view)
-				}
 				if view.NothingMature {
 					<p id="study-nothing-mature" class="study-status">Nothing is mature yet. A word is mature once its review interval reaches 21 days.</p>
 				}
@@ -88,9 +85,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				}
 			}
 			@studyTodayDetails(csrf, view)
-			if view.Fluency != nil {
-				@studyShortcutsScript()
-			}
 		}
 	}
 }

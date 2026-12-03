@@ -140,11 +140,11 @@ func studyAnswerBack(back string, progress []domain.StudyProgress, progressID st
 	return back
 }
 
-// studyFocused reports whether Today is the Study session: a card, the card
-// just reported, or the batch summary, in the focus layout without the main
-// navigation. Fluency and Today with no card keep the ordinary page.
+// studyFocused reports whether Today is the Study session: a card, a Fluency
+// card, the card just reported, or the batch summary, in the focus layout
+// without the main navigation. Today with no card keeps the ordinary page.
 func studyFocused(view studyPageView) bool {
-	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil)
+	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil || view.Fluency != nil)
 }
 
 // studySessionLabel is the label of the header's segmented progress: "Done"
