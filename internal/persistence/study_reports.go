@@ -77,6 +77,11 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 		if _, err := q.SupersedeStudyMaterial(ctx, sqlcgen.SupersedeStudyMaterialParams{Owner: owner, ID: created.MaterialID}); err != nil {
 			return domain.StudyReport{}, fmt.Errorf("supersede reported study material: %w", err)
 		}
+	}
+	if record.Kind == domain.StudyReportUnsuitableContext || record.Kind == domain.StudyReportWrongWord {
+		// A report holds the word. A refresh already preparing the reported
+		// material is discarded: it must not overtake the report's
+		// reconciliation (ADR 0154 §3–4).
 		if err := q.DeleteStudyRefreshesOfMaterial(ctx, sqlcgen.DeleteStudyRefreshesOfMaterialParams{Owner: owner, Material: created.MaterialID}); err != nil {
 			return domain.StudyReport{}, fmt.Errorf("discard refreshed study material: %w", err)
 		}

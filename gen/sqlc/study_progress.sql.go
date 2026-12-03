@@ -55,6 +55,15 @@ UPDATE study_progress p
    AND r.canonical_lemma = p.canonical_lemma AND r.upos = p.upos
    AND r.lexical_discriminator = p.lexical_discriminator
    AND r.refresh_of_id = old.id AND r.state = 'ready' AND r.superseded_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM study_report w
+                    WHERE w.owner_id = p.owner_id AND w.item_kind = p.item_kind AND w.language = p.language
+                      AND w.canonical_lemma = p.canonical_lemma AND w.upos = p.upos
+                      AND w.lexical_discriminator = p.lexical_discriminator
+                      AND w.kind = 'wrong_word' AND w.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language
+                      AND d.canonical_lemma = p.canonical_lemma AND d.upos = p.upos
+                      AND d.lexical_discriminator = p.lexical_discriminator)
 `
 
 type CompleteStudyRefreshesParams struct {

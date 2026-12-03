@@ -129,6 +129,40 @@ func TestStudyFailedRefreshLeavesTheEarlierCardAndIsNotRetriedOnTheSameEvidence(
 	assert.Equal(t, haus.Memory, refreshed.Memory)
 }
 
+func TestStudyOpenWrongWordReportHoldsTheWordAndStartsNoRefresh(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.twoReviewsDue()
+	haus := s.word("haus")
+	original := s.material(haus.MaterialID)
+	require.Equal(t, http.StatusSeeOther, s.report(haus, "wrong_word", "").Code)
+	require.True(t, s.word("haus").Held)
+	calls := s.provider.Calls()
+
+	// An Analysis update changes the held word's sentence and moves it to a new
+	// run. The report still reconciles the word it was made against, and no
+	// refresh overtakes it.
+	newRun := s.republish(bookID, "")
+	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
+	s.page()
+	testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) {
+		return s.planJobs() == 0, "planning jobs remain"
+	})
+
+	held := s.word("haus")
+	assert.True(t, held.Held)
+	assert.Equal(t, haus.MaterialID, held.MaterialID, "the held word keeps the material the report names")
+	assert.Equal(t, original.Sentence, s.material(held.MaterialID).Sentence)
+	assert.Equal(t, calls, s.provider.Calls(), "no provider is asked for a held word")
+	refreshes, err := s.store.ListStudyRefreshes(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, refreshes)
+	reports := s.openReports()
+	require.Len(t, reports, 1)
+	assert.Equal(t, original.ID, reports[0].MaterialID, "the report still names the material it was made against")
+}
+
 func TestLatinStudyRefreshStillCitesADictionarySense(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{

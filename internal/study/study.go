@@ -411,7 +411,7 @@ func (s *Service) refreshStudyMaterial(ctx context.Context, owner, language stri
 
 // refreshWordMaterial starts, re-enqueues or discards one word's refresh.
 func (s *Service) refreshWordMaterial(ctx context.Context, owner string, word domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, inFlight map[string]domain.StudyRefresh, pin string) error {
-	if word.Withdrawn || word.IsIdiom() {
+	if word.Withdrawn || word.Held || word.IsIdiom() {
 		return nil
 	}
 	existing, ok := current[word.StudyItem]

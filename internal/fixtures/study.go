@@ -325,7 +325,7 @@ func (s *Store) CompleteStudyRefreshes(_ context.Context, owner, language string
 	defer s.mu.Unlock()
 	for i := range s.studyProgress {
 		word := &s.studyProgress[i]
-		if word.OwnerID != owner || word.Language != language || word.Withdrawn {
+		if word.OwnerID != owner || word.Language != language || word.Withdrawn || s.studyHeldLocked(owner, word.StudyItem) {
 			continue
 		}
 		for j := range s.studyMaterial {
