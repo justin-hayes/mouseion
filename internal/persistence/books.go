@@ -644,9 +644,6 @@ func (s *PostgresStore) AddBookAlias(ctx context.Context, owner, bookID, aliasTy
 	if err := alias.Validate(); err != nil {
 		return err
 	}
-	if aliasType == domain.AliasCatalogEntry {
-		return errors.New("persistence: catalogue entry alias requires a connection")
-	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err

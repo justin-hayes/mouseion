@@ -237,13 +237,6 @@ func NewStore() *Store {
 		},
 		jobs:      fixtureJobs(),
 		supported: []domain.SupportedLanguage{{Language: "de", DisplayName: "German"}, {Language: "it", DisplayName: "Italian"}},
-		aliases: []domain.BookAlias{
-			{ID: "fixture-metadata-only-alias", OwnerID: OwnerID, BookID: "fixture-metadata-only", ConnectionID: "fixture-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-entry"},
-			{ID: "fixture-browser-sync-alias", OwnerID: OwnerID, BookID: BrowserSyncBookID, ConnectionID: "fixture-browser-sync-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-browser-sync-entry"},
-			{ID: "fixture-catalog-owned-alias", OwnerID: OwnerID, BookID: BookID, ConnectionID: "fixture-browser-sync-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-browser-second"},
-			{ID: "fixture-catalogue-restore-alias", OwnerID: OwnerID, BookID: catalogueRestoreBookID, ConnectionID: "fixture-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-sommer"},
-			{ID: "fixture-catalogue-restore-second-alias", OwnerID: OwnerID, BookID: catalogueRestoreSecond, ConnectionID: "fixture-connection", AliasType: domain.AliasCatalogEntry, Namespace: domain.NamespaceSourceIdentifier, Value: "fixture-gedicht"},
-		},
 		// French has Study progress and no Book, so the language stays
 		// selectable as "(no books)".
 		studyProgress: []domain.StudyProgress{{

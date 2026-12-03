@@ -20,11 +20,9 @@ import (
 // contractStep is one push (or a setup action) in a shared contract fixture.
 // The Calibre plugin's tests check the same files: calibre-plugin/contract.
 type contractStep struct {
-	Metadata      map[string]any `json:"metadata"`
-	EPUB          string         `json:"epub"`
-	Remove        bool           `json:"remove"`
-	CatalogueBook string         `json:"catalogue_book"`
-	UUID          string         `json:"uuid"`
+	Metadata map[string]any `json:"metadata"`
+	EPUB     string         `json:"epub"`
+	Remove   bool           `json:"remove"`
 }
 
 type contractCase struct {
@@ -74,8 +72,6 @@ func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
 				switch {
 				case step.Remove:
 					require.NoError(t, f.store.RemoveBookFromMyBooks(t.Context(), f.alice.ID, bookID))
-				case step.CatalogueBook != "":
-					f.addCatalogueBook(t, f.alice.ID, step.CatalogueBook, "urn:uuid:"+step.UUID)
 				default:
 					response := f.push(t, f.aliceShelf, f.contractRequest(t, step))
 					require.Equal(t, http.StatusOK, response.Code, response.Body.String())

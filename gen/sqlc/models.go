@@ -84,14 +84,13 @@ type Book struct {
 }
 
 type BookAlias struct {
-	ID           string
-	OwnerID      string
-	BookID       string
-	AliasType    string
-	Namespace    string
-	Value        string
-	CreatedAt    time.Time
-	ConnectionID pgtype.UUID
+	ID        string
+	OwnerID   string
+	BookID    string
+	AliasType string
+	Namespace string
+	Value     string
+	CreatedAt time.Time
 }
 
 type BookCover struct {

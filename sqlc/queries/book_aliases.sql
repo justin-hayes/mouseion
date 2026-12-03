@@ -66,13 +66,13 @@ WHERE a.owner_id = $1 AND a.namespace = $2 AND a.value = $3;
 -- name: InsertBookAlias :one
 INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT(owner_id, namespace, value) WHERE connection_id IS NULL DO NOTHING
+ON CONFLICT(owner_id, namespace, value) DO NOTHING
 RETURNING id::text;
 
 -- name: GetUnscopedAliasBookForUpdate :one
 SELECT (COALESCE(book_id::text, ''))::text AS book_id
 FROM book_aliases
-WHERE owner_id = $1 AND namespace = $2 AND value = $3 AND connection_id IS NULL
+WHERE owner_id = $1 AND namespace = $2 AND value = $3
 FOR UPDATE;
 
 -- name: GetSourceMaterialBookForUpdate :one
@@ -99,5 +99,5 @@ SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b
        COALESCE(b.language_tag, '') AS language_tag, b.created_at, b.updated_at
 FROM books b
 JOIN book_aliases a ON a.owner_id = b.owner_id AND a.book_id = b.id
-WHERE a.owner_id = $1 AND a.namespace = $2 AND a.value = $3 AND a.connection_id IS NULL
+WHERE a.owner_id = $1 AND a.namespace = $2 AND a.value = $3
 FOR UPDATE OF b, a;

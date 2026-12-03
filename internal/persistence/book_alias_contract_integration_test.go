@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBookAliasConnectionContract(t *testing.T) {
+func TestBookAliasTypeContract(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
@@ -24,9 +24,9 @@ func TestBookAliasConnectionContract(t *testing.T) {
 	require.NoError(t, err)
 	err = store.AddBookAlias(ctx, owner.ID, book.ID, domain.AliasStrongBibliographic, "isbn", "978-contract")
 	require.NoError(t, err)
-	t.Run("connectionless catalogue alias is rejected", func(t *testing.T) {
-		err := store.AddBookAlias(ctx, owner.ID, book.ID, domain.AliasCatalogEntry, domain.NamespaceSourceIdentifier, "connection-required")
-		require.Error(t, err, "connectionless catalogue alias was accepted")
+	t.Run("the retired catalog-entry alias type is rejected", func(t *testing.T) {
+		err := store.AddBookAlias(ctx, owner.ID, book.ID, "catalog_entry", domain.NamespaceSourceIdentifier, "retired")
+		require.Error(t, err, "the retired catalog-entry alias type was accepted")
 	})
 	var aliasCount int
 	err = store.Pool().QueryRow(ctx, `SELECT count(*) FROM book_aliases WHERE owner_id=$1`, owner.ID).Scan(&aliasCount)

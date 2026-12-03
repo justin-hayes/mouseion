@@ -20,16 +20,20 @@ const connectionContractValidationMigration uint = 54
 
 // TestBookAliasesConnectionContractMigrationValidatesExistingAliases exercises
 // the forward-only validation over rows that predate it: the constraint is
-// NOT VALID beforehand, both alias kinds are seeded, and the migration must
-// leave the constraint validated.
+// NOT VALID beforehand, both alias kinds are seeded, and migration 54 must
+// leave the constraint validated. It builds before migration 125, which drops
+// the retired catalog-entry alias type, and stops at 54, so it tests its own
+// era and keeps passing after 125.
 func TestBookAliasesConnectionContractMigrationValidatesExistingAliases(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
+		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
+	})
 	store := openIntegrationStore(t, ctx, databaseURL)
 
 	require.True(t, bookAliasesConnectionContractValidated(ctx, t, pool),
-		"a fresh database must report the constraint validated")
+		"a database before 125 must report the constraint validated")
 
 	// Rewind to the migration that precedes the validation so the check runs
 	// against an existing alias population instead of a freshly created schema.
@@ -51,10 +55,12 @@ func TestBookAliasesConnectionContractMigrationValidatesExistingAliases(t *testi
 INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value)
 VALUES ($1, $2, $3, 'catalog_entry', 'source_identifier', 'catalog-entry-1')`, owner.ID, book.ID, connection.ID)
 	require.NoError(t, err)
-	err = store.AddBookAlias(ctx, owner.ID, book.ID, domain.AliasStrongBibliographic, "isbn", "978-3-16-148410-0")
+	_, err = pool.Exec(ctx, `
+INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
+VALUES ($1, $2, 'strong_bibliographic', 'isbn', '978-3-16-148410-0')`, owner.ID, book.ID)
 	require.NoError(t, err)
 
-	migrateApplicationMigrationsToLatest(t, databaseURL)
+	moveApplicationMigrationsTo(t, databaseURL, connectionContractValidationMigration)
 
 	assert.True(t, bookAliasesConnectionContractValidated(ctx, t, pool))
 }
