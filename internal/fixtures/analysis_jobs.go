@@ -93,12 +93,13 @@ func (s *Store) analysisJobState(id int64) (string, bool) {
 	return "", false
 }
 
-// cancelFixtureAnalysisJob reports whether a running fixture job was cancelled.
+// cancelFixtureAnalysisJob reports whether a queued or running fixture job was
+// cancelled.
 func (s *Store) cancelFixtureAnalysisJob(id int64) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.jobs {
-		if s.jobs[i].ID == id && s.jobs[i].Lifecycle == domain.JobLifecycleRunning {
+		if s.jobs[i].ID == id && s.jobs[i].Lifecycle.Active() {
 			s.jobs[i].Lifecycle = domain.JobLifecycleCancelled
 			return true
 		}
