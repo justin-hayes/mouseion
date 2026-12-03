@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -19,12 +18,14 @@ type AuthStore struct {
 	sessions map[string]domain.User
 }
 
+// passwordHash is Password hashed with argon2id at test-only parameters
+// (8 KiB, one iteration, one lane; see testutil.PasswordHash). auth.VerifyPassword
+// reads the parameters from the hash, so fixture logins exercise the real
+// verification without production's 64 MiB cost on every store and login.
+const passwordHash = "$argon2id$v=19$m=8,t=1,p=1$uDljBP1D0P1q8PfIFXyipw$J4afz7kn7spDJtt5KmLtCBZv/IjkvHTUXdvjb+w9M6I" //nolint:gosec // G101: the published fixture password's test-only hash, not a credential.
+
 func NewAuthStore() *AuthStore {
-	h, err := auth.HashPassword(Password)
-	if err != nil {
-		panic("fixture password hash failed: " + err.Error())
-	}
-	return &AuthStore{user: domain.User{ID: OwnerID, Username: Username}, hash: h, sessions: map[string]domain.User{}}
+	return &AuthStore{user: domain.User{ID: OwnerID, Username: Username}, hash: passwordHash, sessions: map[string]domain.User{}}
 }
 
 func (s *AuthStore) HasUsers(context.Context) (bool, error) { return true, nil }

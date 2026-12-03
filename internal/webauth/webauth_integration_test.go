@@ -63,12 +63,10 @@ func TestAuthenticationAndAuthorizationAgainstPostgres(t *testing.T) {
 		w := request(t, h, "POST", path, `{}`, nil)
 		assert.Equal(t, http.StatusNotFound, w.Code, "removed route %s status=%d", path, w.Code)
 	}
-	aliceHash, err := auth.HashPassword("alice-password")
+	aliceHash := testutil.PasswordHash("alice-password")
+	_, err := store.CreateUserWithPassword(ctx, "alice", aliceHash, false)
 	require.NoError(t, err)
-	_, err = store.CreateUserWithPassword(ctx, "alice", aliceHash, false)
-	require.NoError(t, err)
-	bobHash, err := auth.HashPassword("bob-password")
-	require.NoError(t, err)
+	bobHash := testutil.PasswordHash("bob-password")
 	bob, err := store.CreateUserWithPassword(ctx, "bob", bobHash, false)
 	require.NoError(t, err)
 	t.Run("wrong password is rejected", func(t *testing.T) {

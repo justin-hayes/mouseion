@@ -39,8 +39,7 @@ func newBookStatusesSetup(t *testing.T) *bookStatusesSetup {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	hash, err := auth.HashPassword("book-statuses-password")
-	require.NoError(t, err)
+	hash := testutil.PasswordHash("book-statuses-password")
 	user, err := store.CreateUserWithPassword(ctx, "book-statuses-alice", hash, false)
 	require.NoError(t, err)
 	const key = "book-statuses-device-key"
