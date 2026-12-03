@@ -168,27 +168,27 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     const switcher = page.getByLabel('Study language');
     if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
-    await page.goto('/jobs');
-    const region = page.getByRole('region', { name: 'Book preparations' });
+    await page.goto('/activity');
+    const card = page.locator('#activity-book-fixture-book');
+    await card.getByText('Technical details', { exact: true }).click();
+    const region = card.getByRole('region', { name: 'Jobs for Der lange Weg nach Hause' });
     await expect(region).toHaveAttribute('tabindex', '0');
-    await expect(region).toHaveAttribute('aria-label', 'Book preparations');
     await region.focus();
     await expect(region).toBeFocused();
   });
 
   test('failed analysis exposes keyboard-operable recovery and intentional error focus pattern', async ({ page }) => {
     await signIn(page);
-    await page.goto('/jobs/43');
-    const error = page.getByRole('alert').filter({ hasText: 'Analysis needs attention' });
-    await expect(error).toBeVisible();
-    const retry = page.getByRole('button', { name: 'Retry analysis' });
-    await expect(retry).toHaveClass(/\bbutton\b/);
+    await page.goto('/activity');
+    const card = page.locator('#activity-book-fixture-failed');
+    await expect(card.locator('.status-pill')).toHaveText('Failed');
+    const retry = card.getByRole('button', { name: 'Retry analysis' });
     await expect(retry.locator('xpath=ancestor::form')).toHaveAttribute('method', 'post');
-    await expect(retry.locator('xpath=ancestor::form')).toHaveAttribute('action', '/jobs/43/retry');
+    await expect(retry.locator('xpath=ancestor::form')).toHaveAttribute('action', '/reading/books/fixture-failed/reanalyze');
     await expect(retry).toBeVisible();
     await retry.focus();
     await expect(retry).toBeFocused();
     await retry.press('Enter');
-    await expect(page).toHaveURL(/\/jobs\/43\?message=/);
+    await expect(page).toHaveURL(/\/activity\?message=/);
   });
 });

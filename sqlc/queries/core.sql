@@ -91,13 +91,16 @@ SELECT j.river_job_id,
        (COALESCE(r.failure_code, attempt.failure_code, ''))::text AS failure_code,
        j.progress,
        j.created_at,
-       j.updated_at
+       j.updated_at,
+       (COALESCE(attempt.attempt_number, r.attempt_count, 0))::int AS attempt,
+       attempt.finalized_at AS attempt_finalized_at,
+       r.completed_at AS run_completed_at
 FROM analysis_jobs j
 LEFT JOIN source_materials sm ON sm.owner_id = j.owner_id AND sm.id = j.source_material_id
 LEFT JOIN books b ON b.owner_id = sm.owner_id AND b.id = sm.book_id
 LEFT JOIN analysis_runs r ON r.owner_id = j.owner_id AND r.id = j.analysis_run_id
 LEFT JOIN LATERAL (
-    SELECT state, failure_code
+    SELECT state, failure_code, attempt_number, finalized_at
     FROM analysis_run_attempts
     WHERE run_id = r.id
     ORDER BY attempt_number DESC

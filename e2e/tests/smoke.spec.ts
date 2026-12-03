@@ -865,18 +865,18 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await page.goto('/settings');
     await expect(page).toHaveURL(/\/reading/);
     await page.goto('/jobs');
-    await expect(page.getByRole('region', { name: 'Book preparations' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Analysis #1', exact: true })).toHaveAttribute('href', '/jobs/42');
-    await expect(page.locator('a[href="/catalogs/books/fixture-book/in-my-books"]').first()).toBeVisible();
+    await expect(page).toHaveURL(/\/activity$/);
+    await expect(page.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible();
+    await expect(page.locator('#activity-book-fixture-book a[href="/books/fixture-book"]')).toBeVisible();
   });
 
   test('a running analysis job can be cancelled in the fixture server', async ({ page }) => {
-    await page.goto('/jobs/59');
-    await expect(page.getByRole('heading', { name: 'Analysis job #19' })).toBeVisible();
-    await page.getByRole('button', { name: 'Cancel analysis' }).click();
-    await expect(page.getByRole('button', { name: 'Cancel analysis' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
-    await expect(page.getByText('Analysis cancelled. Retry the EPUB snapshot when you are ready.')).toBeVisible();
+    await page.goto('/activity');
+    const card = page.locator('#activity-book-fixture-running');
+    await card.getByRole('button', { name: 'Cancel analysis of Analyse läuft' }).click();
+    await expect(page).toHaveURL(/\/activity\?message=/);
+    await expect(page.getByText('Analysis cancelled.', { exact: true })).toBeVisible();
+    await expect(page.locator('#activity-book-fixture-running').getByRole('button', { name: /^Cancel analysis/ })).toHaveCount(0);
   });
 
   test('retires the known-vocabulary import surface', async ({ page }) => {

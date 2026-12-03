@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -199,5 +202,30 @@ func TestSeedReadSpanDevices(t *testing.T) {
 		list, err := devices.ListDevices(context.Background(), fixtures.OwnerID)
 		require.NoError(t, err)
 		require.Empty(t, list)
+	})
+}
+
+func TestFixtureScenarioRoutes(t *testing.T) {
+	store := fixtures.NewStore()
+	mux := http.NewServeMux()
+	handleFixtureScenarios(mux, store)
+	post := func(path, body string) int {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		return response.Code
+	}
+	t.Run("finishing the running analysis publishes it once", func(t *testing.T) {
+		require.Equal(t, http.StatusNoContent, post("/fixture/finish-preparation", "book_id=fixture-running"))
+		require.Equal(t, http.StatusNotFound, post("/fixture/finish-preparation", "book_id=fixture-running"))
+	})
+	t.Run("a malformed form is refused", func(t *testing.T) {
+		require.Equal(t, http.StatusBadRequest, post("/fixture/finish-preparation", "%zz"))
+		require.Equal(t, http.StatusBadRequest, post("/fixture/vocabulary-browse-scenario", "%zz"))
+	})
+	t.Run("a browse scenario is selected or refused", func(t *testing.T) {
+		require.Equal(t, http.StatusBadRequest, post("/fixture/vocabulary-browse-scenario", "scenario=no-such-scenario"))
+		require.Equal(t, http.StatusNoContent, post("/fixture/vocabulary-browse-scenario", "scenario="))
 	})
 }

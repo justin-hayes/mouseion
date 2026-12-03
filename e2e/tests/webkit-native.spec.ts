@@ -217,12 +217,11 @@ test.describe('native WebKit smoke journey', () => {
     const page = await context.newPage();
     try {
       await signIn(page);
-      await page.goto('/jobs/43');
-      const retry = page.getByRole('button', { name: 'Retry analysis' });
-      await expect(retry).toHaveClass(/\bbutton\b/);
+      await page.goto('/activity');
+      const retry = page.locator('#activity-book-fixture-failed').getByRole('button', { name: 'Retry analysis' });
       const retryForm = retry.locator('xpath=ancestor::form');
       await expect(retryForm).toHaveAttribute('method', 'post');
-      await expect(retryForm).toHaveAttribute('action', '/jobs/43/retry');
+      await expect(retryForm).toHaveAttribute('action', '/reading/books/fixture-failed/reanalyze');
       await expect(retry).toBeEnabled();
       await expectNoHorizontalOverflow(page);
     } finally {

@@ -257,22 +257,6 @@ func TestDataDisplayPatterns(t *testing.T) {
 	)
 }
 
-func TestAsyncStatusPattern(t *testing.T) {
-	t.Parallel()
-	html := renderPattern(t, AsyncStatus(nil, "analysis-progress", "Analysis running", "42% complete", 42, 100, true, nil), `<button>Cancel analysis</button>`)
-	requireMarkup(t, html,
-		`id="analysis-progress"`,
-		`class="async-status"`,
-		`role="status"`,
-		`aria-live="polite"`,
-		`aria-busy="true"`,
-		`aria-label="Analysis running progress"`,
-		`value="42"`,
-		`max="100"`,
-		`class="async-status__actions"`,
-	)
-}
-
 func TestComponentStylesAvailable(t *testing.T) {
 	t.Parallel()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/app.css", nil)

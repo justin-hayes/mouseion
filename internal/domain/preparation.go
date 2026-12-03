@@ -132,6 +132,13 @@ type BookPreparationJob struct {
 	// Library file (ADR 0149). The row reports it as its result line.
 	TextUnchanged bool
 	CreatedAt     time.Time
+	// FinishedAt is when the job settled (completed, failed or cancelled). It
+	// is nil while the job is queued or running, and when no time was
+	// recorded.
+	FinishedAt *time.Time
+	// Attempt is the job's latest attempt, counted from 1; zero when the
+	// job has not run or the source does not record attempts.
+	Attempt int
 }
 
 // EPUBAcquisitionOutput is the result an EPUB acquisition records on its River

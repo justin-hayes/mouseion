@@ -53,12 +53,15 @@ func fixtureReadingHistoryKey(owner, language string, sequence int) string {
 }
 
 type Store struct {
-	mu        sync.Mutex
-	books     []domain.SourceMaterialSummary
-	jobs      []domain.AnalysisJob
-	supported []domain.SupportedLanguage
-	aliases   []domain.BookAlias
-	myBooks   []domain.MyBook
+	mu    sync.Mutex
+	books []domain.SourceMaterialSummary
+	jobs  []domain.AnalysisJob
+	// preparationJobs are the canned EPUB acquisition rows Activity lists
+	// beside the analysis jobs.
+	preparationJobs []domain.BookPreparationJob
+	supported       []domain.SupportedLanguage
+	aliases         []domain.BookAlias
+	myBooks         []domain.MyBook
 	// unchosen holds legacy active members with no chosen workflow role, keyed
 	// by fixtureBookKey. My Books neither lists nor counts them.
 	unchosen map[string]bool
@@ -317,6 +320,7 @@ func NewStore() *Store {
 		classicalDefinitions:     fixtureClassicalDefinitionsByKey(),
 	}
 	store.startRunningFixtureJobs(time.Now())
+	store.stampFixtureJobs(time.Now())
 	// Their entries stay browsable and offer Add.
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreSecond)] = struct{}{}

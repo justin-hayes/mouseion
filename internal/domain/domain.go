@@ -674,6 +674,12 @@ type AnalysisJob struct {
 	FailureCode          BookPreparationCode
 	Progress             int
 	CreatedAt, UpdatedAt time.Time
+	// Attempt is the run's latest attempt, counted from 1; zero for a legacy
+	// job with no run.
+	Attempt int
+	// FinishedAt is when the run settled (completed, failed or cancelled),
+	// nil while it is queued or running or when no time was recorded.
+	FinishedAt *time.Time
 }
 type CorpusSelectedUnit struct {
 	UnitID, SourceHref, ResolvedHref, Title string

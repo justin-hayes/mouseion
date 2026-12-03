@@ -195,6 +195,6 @@ the point at which a Book with an older whole-book result adopts main-text
 selection. When the run completes, it replaces the book's
 single current learner-facing analysis. Earlier immutable analyses and corpora
 remain owner- and source-material-scoped operational audit records available
-through `/jobs`, not learner-facing result history. Internal source and
+through Activity (`/activity`), not learner-facing result history. Internal source and
 extracted-unit provenance remains available for audit and compatibility without
 exposing a learner-facing scope-confirmation step.

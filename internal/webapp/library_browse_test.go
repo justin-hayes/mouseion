@@ -101,7 +101,8 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 			for _, want := range tc.wants {
 				assert.Contains(t, html, want, "no-match markup missing %q: %s", want, html)
 			}
-			assert.Equal(t, 1, strings.Count(html, `role="status"`), "no-match state should have one scoped live region: %s", html)
+			main := html[strings.Index(html, `<main`):strings.Index(html, `</main>`)]
+			assert.Equal(t, 1, strings.Count(main, `role="status"`), "no-match state should have one scoped live region: %s", html)
 		})
 	}
 }

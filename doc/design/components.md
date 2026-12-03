@@ -437,32 +437,60 @@ consequential copy without requiring JavaScript. Scope checkboxes and radios
 remain native small controls inside generously clickable labels rather than
 being enlarged into distorted glyphs.
 
-### Operational jobs
+### Activity (operational jobs)
 
-Job retry/cancellation and recovery use the shared `.button`,
-`.button--outline`, and native `disabled` contracts. Disabled appearance must remain distinct from
-an enabled primary action in both themes; its contrast is not measured as an
-enabled-control requirement. Asynchronous status remains a text-backed live region.
+`/activity` (`doc/design/redesign/designs/Activity.dc.html`,
+`ActivityMobile.dc.html`) replaces the former Jobs table and analysis detail
+page. It lists the learner's Books, grouped by Book, in three sections, each
+headed by an uppercase label, Needs your attention and In progress with their
+counts:
 
-Job history remains semantic table markup inside a labeled, keyboard-focusable
-overflow region. Job detail and recovery keep `AsyncStatus`, its native progress
-element, polite live updates, and ordinary retry/cancellation forms. Native
-`details`/`summary` confirmations retain their visible disclosure affordance,
-consequences, and submission behavior without JavaScript.
+- **Needs your attention · N**: every Book whose state needs action
+  (`domain.ClassifyBookState`; Retry, Dead end, Stopped, Maybe stuck), the same
+  Books and count as the header pill. A card shows the cover, the linked title
+  and author, the attention Status pill with the state phrase ("Failed · Analysis
+  failed"), the sentence Reading explains, "Found <local time>" from the
+  newest settled job, Step progress for a job running longer than usual, and
+  the Book's main actions through `BookStateActions`, the partial Reading's
+  attention rows use: the recovery (Retry, Restart, Start again), **How to push
+  again** for a dead end only a new file fixes, and **Remove** or **Details**.
+  The recovery and Remove return to Activity.
+- **In progress · N**: every Book in the Wait group, and a readable Book with
+  a live job. A card shows "Usually takes …" for its job kind, **Step
+  progress**, its timeline, "You can leave this page. We'll show a notice when
+  <Title> is ready to read.", **Start now** for a Book with no job, and **Cancel
+  analysis** (the job's own `POST /jobs/{id}/cancel`) while an analysis runs.
+- **Done**: every other Book with a job, newest first, and Books that left
+  Reading with their history ("no longer in Reading", no link). A segmented
+  control chooses **Last 7 days** (default) or **All** (`?done=all`); older
+  Books are offered as "Show N older Books". A Book in Reading shows the green
+  "Ready to read" chip and "ready since <local time>".
 
-Book preparations are the operational table on `/jobs`: one table carries
-Classical preparation, EPUB acquisition and analysis rows with the same columns
-(kind, Book, status, stage, code, progress where known, created). A preparation row links to its Book only while
-that Book is still a current My Books member, and a failed row keeps the raw
-stage and code with the learner reason My Books explains for that Book as quiet
-text beneath the code. Analysis detail keeps the Book title distinct from the
-operational job number; detail keeps task state, progress, and recovery
-together, with Book identity, creation/finish timestamps, attempt,
-and provenance in an adjacent definition-list margin note. Focused Book deck
-preparation uses the same compact page heading and an intentionally spaced
-bounded form; Book and analysis identity, eligibility, external-translation
-consent, artifact state, download, cancellation/retry, and re-prepare
-consequences remain explicit.
+**Step progress** is three steps, Get book file, Analyse text, Finish up, each a
+6 px bar and a line. The step the Book's job belongs to runs: an EPUB
+acquisition or Classical preparation is step 1, an analysis step 2, and a
+result being published step 3. The steps before it are done (green, "Done ·
+<time the file arrived>" where a job records it) and the ones after wait. A
+running analysis fills its bar to its real percent and reads "62% · running ·
+18 min"; every other running step shows the soft blue bar with no percent. The
+time is how long the job has been queued or running.
+
+The **timeline** lists a Book's five latest jobs, oldest first, in learner words
+("Book file received", "Text analysed · Took 1 h 20 min · succeeded on the 2nd
+try", "Couldn't get the book file" with the reason Reading explains), with a
+dot in the outcome's colour and Europe/Berlin times; older jobs are left to
+Technical details. **Technical details** is a native `details` disclosure per
+Book holding the operational table (kind, status, stage, code, attempt,
+created and finished in UTC) inside a labelled, keyboard-focusable overflow
+region. Codes, stages and UTC appear nowhere else. A blocked Classical catalog
+shows as its own attention card with its code behind the same disclosure.
+
+Compact screens (≤ 40rem) keep one column with 36 px covers, the timeline
+under the title, and the card's actions as equal-width buttons side by side.
+Focused Book deck preparation uses the same compact page heading and an
+intentionally spaced bounded form; Book and analysis identity, eligibility,
+external-translation consent, artifact state, download, cancellation/retry,
+and re-prepare consequences remain explicit.
 
 ## Shared rules
 
@@ -748,7 +776,7 @@ ARIA `menu`: its `summary` shows the learner's initial in an `--ink-blue` circle
 followed by a chevron, has the accessible name “Account: <username>” and a 44px
 target. Its panel holds, in order: the learner's username and, when a study
 language is active, “Studying <language>”; **Devices & sync** (`/devices`);
-**Activity** (`/jobs`); **Reported words** (the active language's
+**Activity** (`/activity`); **Reported words** (the active language's
 `/{language}/study/reports`, absent without a study language); then **Log out**,
 a red text button in its own CSRF `POST /logout` form. Every item is a plain
 link or button with a decorative inline icon (`aria-hidden`, `currentColor`).
@@ -758,12 +786,13 @@ and so does a click elsewhere.
 
 **Activity pill.** While some of the learner's Books have a queued or running
 Classical preparation, EPUB acquisition or analysis job, the header shows a
-pill linking to `/jobs`: a spinner icon and “Preparing N book(s)”, named
+pill linking to `/activity`: a spinner icon and “Preparing N book(s)”, named
 “Background activity: preparing N book(s)”. Compact screens show the icon and
 the number only. The count is distinct Books, read once per page on the
 server; when nothing runs the pill is absent (an empty, hidden placeholder).
 While it shows, htmx refreshes it every five seconds from `GET
-/shell/activity`, which returns the pill or the placeholder, so polling stops
+/shell/activity?preparing=<id>…`, which names the Books in preparation when
+the pill rendered and returns the pill or the placeholder, so polling stops
 when the work does; work that starts after that shows on the next page load. A failed read hides the pill on a page and leaves it as it
 was on a refresh; it is not a live region.
 
@@ -771,11 +800,21 @@ While some of the learner's Books need action in any language (Retry, Dead
 end, Stopped or Maybe stuck, `domain.ClassifyBookState`), the pill shows its
 error variant instead: a circled exclamation icon and “N book(s) need(s)
 attention” in `--danger` on `--danger-tint`, named “Background activity: N
-book(s) need(s) attention”, still linking to `/jobs`. It polls only while Books
+book(s) need(s) attention”, still linking to `/activity`. It polls only while Books
 are also in preparation. The attention count comes from the same evidence read
-Reading uses; on Reading the page's own read primes it, elsewhere the header
-reads it once per page. A notice when a Book becomes ready is left to the
-Activity page work.
+Reading uses; on Reading and Activity the page's own read primes it, elsewhere
+the header reads it once per page.
+
+**Ready notice.** Every signed-in page with the site header ends with an empty
+polite live region (`#book-ready-notices`, `role="status"`), fixed bottom left.
+When the pill's poll finds a Book it named has left preparation and is now
+ready to read (in Reading, neither preparing nor needing action), the response
+appends a notice to the region out of band: a check icon, “<Title> is ready to
+read · View”, the View link (named “View <Title>”) to the Book page, and an
+icon-only **Dismiss** button (`static/ready-notice.js` removes the notice). The
+poll reads only the Books that left the set, at most 50; a page load never
+shows a notice, and without JavaScript nothing polls. The notice is inverted
+against the page in both themes (`--ink` ground, `--ground` text).
 
 **Study due chip.** The Study tab alone carries a count: the reviews still due
 today across every listed language Study serves that is not Paused, the sum

@@ -7,7 +7,7 @@ import { expect, signIn, test } from '../support/test';
 test.describe('Study tab due chip', () => {
   test('shows the due count on every page with the destination and count as its name', async ({ page }) => {
     await signIn(page);
-    for (const path of ['/de/reading', '/de/corpus', '/jobs', '/catalogs']) {
+    for (const path of ['/de/reading', '/de/corpus', '/activity', '/catalogs']) {
       await page.goto(path);
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
       const study = navigation.getByRole('link', { name: 'Study, 17 reviews due', exact: true });

@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,9 +22,22 @@ const activityIndicatorPath = "/shell/activity"
 
 // headerActivity is what the header's activity pill reports: the learner's
 // Books in preparation, and their Books that need action in every language.
+// A poll also reports the Books that finished preparing since the poll
+// before it.
 type headerActivity struct {
-	Preparing      int
+	// PreparingBooks are the ids of the Books in preparation, in id order.
+	PreparingBooks []string
 	NeedsAttention int
+	// Ready are the Books that became ready to read since the last poll.
+	Ready []readyBook
+}
+
+// Preparing is how many Books are in preparation.
+func (a headerActivity) Preparing() int { return len(a.PreparingBooks) }
+
+// readyBook is a Book the ready notice names and links.
+type readyBook struct {
+	ID, Title string
 }
 
 // activityRead is the header's activity, read at most once per render on
@@ -31,7 +46,7 @@ type headerActivity struct {
 // is logged and hides that part of the pill: the shell degrades, the page
 // keeps serving.
 type activityRead struct {
-	preparing func(ctx context.Context) (int, error)
+	preparing func(ctx context.Context) ([]string, error)
 	attention func(ctx context.Context) (int, error)
 	primed    *int
 	done      bool
@@ -64,19 +79,19 @@ func (v *shellView) primeNeedsAttention(books []domain.MyBook, now time.Time) {
 
 // readHeaderActivity runs the pill's two reads; a primed attention count
 // replaces the second.
-func readHeaderActivity(ctx context.Context, preparing, attention func(context.Context) (int, error), primed *int) headerActivity {
+func readHeaderActivity(ctx context.Context, preparing func(context.Context) ([]string, error), attention func(context.Context) (int, error), primed *int) headerActivity {
 	var activity headerActivity
-	count, err := preparing(ctx)
+	ids, err := preparing(ctx)
 	if err != nil {
-		log.Printf("mouseion: count Books in preparation: %v", err)
+		log.Printf("mouseion: list Books in preparation: %v", err)
 	} else {
-		activity.Preparing = count
+		activity.PreparingBooks = ids
 	}
 	switch {
 	case primed != nil:
 		activity.NeedsAttention = *primed
 	case attention != nil:
-		count, err = attention(ctx)
+		count, err := attention(ctx)
 		if err != nil {
 			log.Printf("mouseion: count Books that need attention: %v", err)
 		} else {
@@ -86,11 +101,11 @@ func readHeaderActivity(ctx context.Context, preparing, attention func(context.C
 	return activity
 }
 
-// booksInPreparationLoader reads the activity pill's preparation count for
-// one learner.
-func (h *Handler) booksInPreparationLoader(owner string) func(context.Context) (int, error) {
-	return func(ctx context.Context) (int, error) {
-		return h.services.Store.Jobs.CountBooksInPreparation(ctx, owner)
+// booksInPreparationLoader reads the ids of one learner's Books in
+// preparation for the activity pill.
+func (h *Handler) booksInPreparationLoader(owner string) func(context.Context) ([]string, error) {
+	return func(ctx context.Context) ([]string, error) {
+		return h.services.Store.Jobs.BooksInPreparation(ctx, owner)
 	}
 }
 
@@ -111,37 +126,98 @@ func (h *Handler) booksNeedingAttentionLoader(owner string) func(context.Context
 }
 
 // activityIndicator serves the activity pill fragment the header polls while
-// Books are in preparation. It reads only the pill's counts, not the shell.
-// A failed preparation read answers 500, which the pill ignores, so it keeps
-// its last state and polls again.
+// Books are in preparation. It reads only the pill's counts, not the shell:
+// the Books in preparation, and the learner's Books with their evidence, which
+// give the attention count. The poll names the Books that were in preparation
+// when it was rendered; a Book that has left that set since and is now ready
+// to read gets the ready notice, appended to the page's notices out of band,
+// from the same evidence read. A failed preparation read answers 500, which
+// the pill ignores, so it keeps its last state and polls again.
 func (h *Handler) activityIndicator(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
-	preparing, err := h.services.Store.Jobs.CountBooksInPreparation(r.Context(), owner)
+	ids, err := h.services.Store.Jobs.BooksInPreparation(r.Context(), owner)
 	if err != nil {
-		log.Printf("mouseion: count Books in preparation: %v", err)
+		log.Printf("mouseion: list Books in preparation: %v", err)
 		http.Error(w, "background activity unavailable", http.StatusInternalServerError)
 		return
 	}
-	activity := readHeaderActivity(r.Context(), func(context.Context) (int, error) { return preparing, nil }, h.booksNeedingAttentionLoader(owner), nil)
+	now := h.now()
+	var books []domain.MyBook
+	var booksErr error
+	if h.services.Store.Reading != nil {
+		books, booksErr = h.services.Store.Reading.ListMyBooksWithEvidence(r.Context(), owner)
+	}
+	attention := func(context.Context) (int, error) {
+		return domain.CountBookStates(books, now).NeedsAction, booksErr
+	}
+	activity := readHeaderActivity(r.Context(), func(context.Context) ([]string, error) { return ids, nil }, attention, nil)
+	if booksErr == nil {
+		activity.Ready = readyBooks(books, finishedPreparing(r.URL.Query()[activityPollParam], ids), now)
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	render(w, r, ActivityIndicator(activity))
+	render(w, r, ActivityIndicatorPoll(activity))
+}
+
+// activityPollParam names, on the pill's poll, each Book that was in
+// preparation when the pill was rendered.
+const activityPollParam = "preparing"
+
+// activityPollLimit caps how many Books one poll compares, so a forged poll
+// cannot make the server read many Books.
+const activityPollLimit = 50
+
+// finishedPreparing is the previously preparing Books that are no longer in
+// preparation, at most activityPollLimit of them.
+func finishedPreparing(previous, current []string) []string {
+	var finished []string
+	for _, id := range previous[:min(len(previous), activityPollLimit)] {
+		if id != "" && !slices.Contains(current, id) && !slices.Contains(finished, id) {
+			finished = append(finished, id)
+		}
+	}
+	return finished
+}
+
+// readyBooks are the finished Books that are now ready to read at now: still
+// in Reading, neither preparing again nor needing action, and with a completed
+// latest analysis run, so a cancelled re-analysis beside a published analysis
+// is not announced.
+func readyBooks(books []domain.MyBook, finished []string, now time.Time) []readyBook {
+	if len(finished) == 0 {
+		return nil
+	}
+	var ready []readyBook
+	for _, book := range books {
+		if !slices.Contains(finished, book.Book.ID) {
+			continue
+		}
+		state := domain.ClassifyBookState(book, now)
+		if state.NeedsAction() || state.Group.Preparing() || book.Classification().Run != domain.RunCompleted {
+			continue
+		}
+		ready = append(ready, readyBook{ID: book.Book.ID, Title: myBookDisplayTitle(book)})
+	}
+	return ready
 }
 
 // activityPollAttributes make the pill refresh itself every five seconds
-// while Books are in preparation; an error pill with nothing in preparation
-// stays still.
+// while Books are in preparation, naming those Books so the next poll can
+// tell which finished; an error pill with nothing in preparation stays still.
 func activityPollAttributes(activity headerActivity) templ.Attributes {
-	if activity.Preparing == 0 {
+	if activity.Preparing() == 0 {
 		return nil
 	}
 	return templ.Attributes{
-		"hx-get":        activityIndicatorPath,
+		"hx-get":        activityIndicatorPath + "?" + url.Values{activityPollParam: activity.PreparingBooks}.Encode(),
 		"hx-trigger":    "every 5s",
 		"hx-swap":       "outerHTML",
 		"hx-status:4xx": "swap:none",
 		"hx-status:5xx": "swap:none",
 	}
 }
+
+// readyNoticeLabel is the View link's accessible name.
+func readyNoticeLabel(book readyBook) string { return "View " + book.Title }
 
 // activityBooks is "1 book" or "N books".
 func activityBooks(count int) string {

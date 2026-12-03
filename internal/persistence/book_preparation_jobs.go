@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -51,6 +52,8 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 			Code:          job.FailureCode,
 			Progress:      &progress,
 			CreatedAt:     job.CreatedAt,
+			FinishedAt:    job.FinishedAt,
+			Attempt:       job.Attempt,
 		})
 	}
 	if err := s.markMyBooksMembership(ctx, owner, jobs); err != nil {
@@ -66,18 +69,18 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 	return jobs, nil
 }
 
-// CountBooksInPreparation is the number of the owner's Books with a queued or
-// running Classical preparation, EPUB acquisition or analysis job: the header's
-// background activity count, read in one query on every page load. An analysis
-// job is active by its run, the way /jobs reads it: the run is queued or
+// BooksInPreparation is the ids of the owner's Books with a queued or running
+// Classical preparation, EPUB acquisition or analysis job, in id order: the
+// header's background activity count, read in one query on every page load,
+// and the set its poll compares to notice a Book that finished. An analysis
+// job is active by its run, the way Activity reads it: the run is queued or
 // running, or it completed with a finalization attempt still live in River. A
 // legacy analysis job with no run is active while its River job is. A River
 // job is active in the states domain.JobLifecycleForRiverState reads as queued
 // or running.
-func (s *PostgresStore) CountBooksInPreparation(ctx context.Context, owner string) (int, error) {
-	var count int
-	err := s.pool.QueryRow(ctx, `
-		SELECT count(DISTINCT book.id)
+func (s *PostgresStore) BooksInPreparation(ctx context.Context, owner string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT book.id::text
 		FROM (
 			SELECT job.args->>'book_id' AS book_id
 			FROM river_job job
@@ -105,11 +108,16 @@ func (s *PostgresStore) CountBooksInPreparation(ctx context.Context, owner strin
 			           AND COALESCE(attempt_job.state::text, '') NOT IN ('discarded', 'cancelled'))
 			       OR (aj.analysis_run_id IS NULL AND legacy_job.state::text IN ('available', 'pending', 'retryable', 'scheduled', 'running')))
 		) active
-		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = active.book_id`, owner).Scan(&count)
+		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = active.book_id
+		ORDER BY 1`, owner)
 	if err != nil {
-		return 0, fmt.Errorf("count Books in preparation: %w", err)
+		return nil, fmt.Errorf("list Books in preparation: %w", err)
 	}
-	return count, nil
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read Books in preparation: %w", err)
+	}
+	return ids, nil
 }
 
 // bookPreparationJobBefore orders two Book preparation rows: newest first,
@@ -231,13 +239,17 @@ type preparationJobRow struct {
 	Stage     string
 	Code      string
 	CreatedAt time.Time
+	// FinishedAt is River's finalized_at, or the failure time of a failure
+	// record with no job.
+	FinishedAt *time.Time
+	Attempt    int
 }
 
 // preparationJobFromRow maps one River-sourced row onto the shared shape. The
 // stage and code are the recorded failure's own values, so a failed row states
 // the same evidence My Books explains for that Book.
 func preparationJobFromRow(row preparationJobRow, kind domain.BookPreparationKind) domain.BookPreparationJob {
-	return domain.BookPreparationJob{
+	job := domain.BookPreparationJob{
 		Kind:      kind,
 		JobID:     row.ID,
 		BookID:    row.BookID,
@@ -246,7 +258,12 @@ func preparationJobFromRow(row preparationJobRow, kind domain.BookPreparationKin
 		Stage:     domain.BookPreparationStage(row.Stage),
 		Code:      domain.BookPreparationCode(row.Code),
 		CreatedAt: row.CreatedAt,
+		Attempt:   row.Attempt,
 	}
+	if !job.Lifecycle.Active() {
+		job.FinishedAt = row.FinishedAt
+	}
+	return job
 }
 
 // queryPreparationJobs runs one River-sourced preparation query, newest first,
@@ -260,7 +277,7 @@ func (s *PostgresStore) queryPreparationJobs(ctx context.Context, kind domain.Bo
 	jobs := make([]domain.BookPreparationJob, 0)
 	for rows.Next() {
 		var row preparationJobRow
-		if err := rows.Scan(&row.ID, &row.BookID, &row.BookTitle, &row.State, &row.Stage, &row.Code, &row.CreatedAt); err != nil {
+		if err := rows.Scan(&row.ID, &row.BookID, &row.BookTitle, &row.State, &row.Stage, &row.Code, &row.CreatedAt, &row.FinishedAt, &row.Attempt); err != nil {
 			return nil, fmt.Errorf("scan %s: %w", label, err)
 		}
 		jobs = append(jobs, preparationJobFromRow(row, kind))
@@ -290,7 +307,7 @@ func (s *PostgresStore) listClassicalPreparationJobs(ctx context.Context, owner 
 			            THEN COALESCE(failure.stage, '') ELSE '' END AS stage,
 			       CASE WHEN job.state IN ('discarded', 'cancelled') AND job.id = latest.id
 			            THEN COALESCE(failure.code, '') ELSE '' END AS code,
-			       job.created_at
+			       job.created_at, job.finalized_at, job.attempt
 			FROM river_job job
 			JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'
 			LEFT JOIN LATERAL (
@@ -309,10 +326,10 @@ func (s *PostgresStore) listClassicalPreparationJobs(ctx context.Context, owner 
 			      AND COALESCE(job.args->>'definition_revision', '0') = failure.definition_revision::text
 			WHERE job.kind = 'classical_preparation' AND job.args->>'owner_id' = $1::text
 		)
-		SELECT id, book_id, title, state, stage, code, created_at
+		SELECT id, book_id, title, state, stage, code, created_at, finalized_at, attempt
 		FROM history
 		UNION ALL
-		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at
+		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at, failure.failed_at, 0
 		FROM book_preparation_failures failure
 		JOIN books book ON book.owner_id = failure.owner_id AND book.id = failure.book_id
 		LEFT JOIN LATERAL (
@@ -353,7 +370,7 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 			            THEN COALESCE(failure.stage, '') ELSE '' END AS stage,
 			       CASE WHEN job.state IN ('discarded', 'cancelled') AND job.id = latest.id
 			            THEN COALESCE(failure.code, '') ELSE '' END AS code,
-			       job.created_at
+			       job.created_at, job.finalized_at, job.attempt
 			FROM river_job job
 			JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'
 			LEFT JOIN LATERAL (
@@ -370,10 +387,10 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 			      AND failure.reading_unit_key IS NULL
 			WHERE job.kind = 'epub_acquisition' AND job.args->>'owner_id' = $1::text
 		)
-		SELECT id, book_id, title, state, stage, code, created_at
+		SELECT id, book_id, title, state, stage, code, created_at, finalized_at, attempt
 		FROM history
 		UNION ALL
-		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at
+		SELECT 0, book.id::text, book.title, 'failed', failure.stage, failure.code, failure.failed_at, failure.failed_at, 0
 		FROM book_preparation_failures failure
 		JOIN books book ON book.owner_id = failure.owner_id AND book.id = failure.book_id
 		LEFT JOIN LATERAL (

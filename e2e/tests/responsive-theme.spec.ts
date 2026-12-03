@@ -17,9 +17,8 @@ async function signIn(page: Page) {
 const representativePages: Array<[string, RegExp]> = [
   ['/de/reading', /Reading/],
   ['/books/fixture-book', /Der lange Weg nach Hause/],
-  ['/jobs/42', /Analysis job #1/],
   ['/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run', /Route tie A/],
-  ['/jobs', /Jobs/],
+  ['/activity', /^Activity$/],
   ['/catalogs', /Catalog/],
   ['/de/reading', /Reading/],
   ['/de/corpus', /Corpus/],
@@ -171,29 +170,29 @@ test.describe('responsive and theme regression coverage', () => {
     await page.evaluate(() => document.body.lastElementChild?.remove());
   });
 
-  test('Jobs uses owned styling for history, recovery, and asynchronous status', async ({ page }) => {
+  test('Activity uses owned styling for history and recovery', async ({ page }) => {
     await signIn(page);
 
     // Runs at the project's viewport; desktop and compact are separate projects.
-    await page.goto('/jobs');
-    await expect(page.locator('body')).toHaveClass('jobs-shell');
+    await page.goto('/activity');
+    await expect(page.locator('body')).toHaveClass('activity-shell');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
-    const preparations = page.getByRole('region', { name: 'Book preparations' });
-    await expect(preparations.getByRole('table')).toBeVisible();
-    await expect(preparations).toContainText('Completed');
-    await expect(preparations).toContainText('Failed');
-    await expect(page.getByRole('region', { name: 'Catalog sync' })).toHaveCount(0);
-    await expectNoPageOverflow(page);
-    await expect(preparations).toHaveCSS('overflow-x', 'auto');
-
-    await page.goto('/jobs/43');
-    await expect(page.locator('body')).toHaveClass('jobs-shell');
-    const retry = page.getByRole('button', { name: 'Retry analysis' });
+    // Focus before any click, so the focus ring shows as it does from the
+    // keyboard.
+    const retry = page.locator('#activity-book-fixture-failed').getByRole('button', { name: 'Retry analysis' });
     await expect(retry).toBeVisible();
     await retry.focus();
     await expect(retry).toBeFocused();
     expect(await retry.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
+
+    const book = page.locator('#activity-book-fixture-book');
+    await book.getByText('Technical details', { exact: true }).click();
+    const preparations = book.getByRole('region', { name: 'Jobs for Der lange Weg nach Hause' });
+    await expect(preparations.getByRole('table')).toBeVisible();
+    await expect(preparations).toContainText('Completed');
+    await expectNoPageOverflow(page);
+    await expect(preparations).toHaveCSS('overflow-x', 'auto');
     const retryBox = await retry.boundingBox();
     expect(retryBox?.width).toBeGreaterThanOrEqual(44);
     expect(retryBox?.height).toBeGreaterThanOrEqual(44);
@@ -499,7 +498,6 @@ test.describe('responsive and theme regression coverage', () => {
       ['/de/reading', 'Reading'],
       ['/de/corpus', 'Corpus'],
       ['/catalogs', 'Catalog'],
-      ['/jobs', 'Reading'],
     ] as const) {
       await page.goto(path);
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
@@ -758,13 +756,15 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('#book-detail-summary')).toBeVisible();
     await expect(page.getByText('Vocabulary investment', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Highest-impact unknown vocabulary', { exact: true })).toHaveCount(0);
-    await page.goto('/jobs');
-    await expect(page.getByRole('region', { name: 'Book preparations' }).locator('tbody tr')).toHaveCount(19);
+    await page.goto('/activity');
+    const history = page.locator('#activity-book-fixture-book');
+    await history.getByText('Technical details', { exact: true }).click();
+    await expect(history.getByRole('region', { name: 'Jobs for Der lange Weg nach Hause' }).locator('tbody tr')).toHaveCount(17);
     await page.goto('/books/fixture-book');
     await expect(page.getByRole('heading', { name: "This Book's vocabulary study" })).toHaveCount(0);
-    await page.goto('/jobs/43');
-    await expect(page.getByRole('alert')).toContainText(/Retry the analysis when you are ready/);
-    await expect(page.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
+    await page.goto('/activity');
+    await expect(page.locator('#activity-book-fixture-failed .activity-card__message')).toHaveText('Analysis failed.');
+    await expect(page.locator('#activity-book-fixture-failed').getByRole('button', { name: 'Retry analysis' })).toBeVisible();
 
     await page.goto('/de/corpus');
     await expect(page.getByRole('heading', { name: 'Corpus', exact: true })).toBeVisible();

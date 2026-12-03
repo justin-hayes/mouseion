@@ -31,31 +31,64 @@ templ siteHeader(user *domain.User, csrf string, context NavigationContext) {
 }
 
 // ActivityIndicator is the header's background activity pill, linking to
-// /jobs. It shows "N books need attention" while some of the learner's Books
+// Activity. It shows "N books need attention" while some of the learner's Books
 // need action, otherwise "Preparing N books" while some are in preparation,
 // and nothing else. While Books are in preparation it refreshes itself every
 // five seconds; a fragment with nothing in preparation stops polling. A
 // failed refresh keeps the pill as it was.
 templ ActivityIndicator(activity headerActivity) {
-	if activity.NeedsAttention > 0 || activity.Preparing > 0 {
+	if activity.NeedsAttention > 0 || activity.Preparing() > 0 {
 		<span id="site-header-activity" class="site-header__activity" { activityPollAttributes(activity)... }>
 			if activity.NeedsAttention > 0 {
-				<a class="activity-pill activity-pill--attention" href="/jobs" aria-label={ attentionPillLabel(activity.NeedsAttention) } data-activity="attention">
+				<a class="activity-pill activity-pill--attention" href={ templ.SafeURL(activityPath) } aria-label={ attentionPillLabel(activity.NeedsAttention) } data-activity="attention">
 					<svg class="activity-pill__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>
 					<span class="activity-pill__text">{ attentionPillText(activity.NeedsAttention) }</span>
 					<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.NeedsAttention) }</span>
 				</a>
 			} else {
-				<a class="activity-pill" href="/jobs" aria-label={ activityPillLabel(activity.Preparing) } data-activity="preparing">
+				<a class="activity-pill" href={ templ.SafeURL(activityPath) } aria-label={ activityPillLabel(activity.Preparing()) } data-activity="preparing">
 					<svg class="activity-pill__icon activity-pill__icon--spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-6.2-8.56"></path></svg>
-					<span class="activity-pill__text">{ activityPillText(activity.Preparing) }</span>
-					<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.Preparing) }</span>
+					<span class="activity-pill__text">{ activityPillText(activity.Preparing()) }</span>
+					<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.Preparing()) }</span>
 				</a>
 			}
 		</span>
 	} else {
 		<span id="site-header-activity" class="site-header__activity" hidden></span>
 	}
+}
+
+// ActivityIndicatorPoll is the pill's poll response: the pill, then a ready
+// notice for each Book that finished preparing since the last poll, appended
+// out of band to the page's notices.
+templ ActivityIndicatorPoll(activity headerActivity) {
+	@ActivityIndicator(activity)
+	if len(activity.Ready) > 0 {
+		<div hx-swap-oob="beforeend:#book-ready-notices">
+			for _, book := range activity.Ready {
+				@bookReadyNotice(book)
+			}
+		</div>
+	}
+}
+
+// bookReadyNotices is the page's polite live region for ready notices,
+// bottom left. It is empty on every page load: only the pill's poll fills
+// it, so a notice names a Book that finished while the page was open.
+templ bookReadyNotices() {
+	<div id="book-ready-notices" class="ready-notices" role="status" aria-live="polite"></div>
+}
+
+// bookReadyNotice is one short notice: "<Title> is ready to read · View",
+// with a Dismiss button.
+templ bookReadyNotice(book readyBook) {
+	<div class="ready-notice" data-ready-notice={ book.ID }>
+		<svg class="ready-notice__icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+		<p class="ready-notice__text"><strong class="ready-notice__title">{ book.Title }</strong> is ready to read <span aria-hidden="true">·</span> <a class="ready-notice__view" href={ templ.SafeURL(bookDetailURL(book.ID)) } aria-label={ readyNoticeLabel(book) }>View</a></p>
+		<button class="ready-notice__dismiss" type="button" aria-label="Dismiss" data-dismiss-ready-notice>
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+		</button>
+	</div>
 }
 
 // accountMenu is the account disclosure: a native details element whose summary
@@ -83,7 +116,7 @@ templ accountMenu(user *domain.User, csrf string, view *shellView) {
 					</a>
 				</li>
 				<li>
-					<a class="account-menu__item" href="/jobs">
+					<a class="account-menu__item" href={ templ.SafeURL(activityPath) }>
 						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
 						Activity
 					</a>
