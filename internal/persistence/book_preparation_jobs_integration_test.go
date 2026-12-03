@@ -670,3 +670,63 @@ func TestListBookPreparationJobsAttributesAJoinToItsJob(t *testing.T) {
 		require.False(t, byJob[runningJobID].TextUnchanged)
 	})
 }
+
+// TestCountBooksInPreparationCountsDistinctBooksWithLiveJobs proves the header
+// pill's count: each Book with a queued or running preparation, acquisition or
+// analysis job counts once, settled jobs never count, and an analysis job is
+// read by its run the way /jobs reads it.
+func TestCountBooksInPreparationCountsDistinctBooksWithLiveJobs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+	at := time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)
+	count := func(t *testing.T) int {
+		t.Helper()
+		n, err := f.store.CountBooksInPreparation(ctx, f.owner)
+		require.NoError(t, err)
+		return n
+	}
+
+	analysis := insertFailedAnalysisJob(t, ctx, f.pool, f.store, f.owner, "Analysis book", 0, at)
+	insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
+		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision}, "completed", at)
+	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "discarded", at)
+	assert.Zero(t, count(t), "settled jobs and a failed run do not count")
+
+	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "available", at.Add(time.Minute))
+	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "running", at.Add(2*time.Minute))
+	assert.Equal(t, 1, count(t), "two live jobs for one Book count once")
+
+	insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
+		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision}, "retryable", at.Add(time.Minute))
+	assert.Equal(t, 2, count(t), "a retryable Classical preparation is still waiting")
+
+	var runID string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM analysis_jobs WHERE river_job_id = $1`, analysis.jobID).Scan(&runID))
+	_, err := f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'running', failure_code = NULL WHERE id = $1`, runID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, count(t), "a running analysis run counts its Book")
+
+	t.Run("a completed run counts while its finalization is live in River", func(t *testing.T) {
+		_, err := f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'completed' WHERE id = $1`, runID)
+		require.NoError(t, err)
+		require.Equal(t, 2, count(t))
+		finalizeJobID := insertPreparationRiverJob(t, ctx, f.pool, "analysis", f.owner, analysis.bookID, nil, "running", at)
+		_, err = f.pool.Exec(ctx, `
+			INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state)
+			VALUES ($1, $2, $3, 1, $4, 'running')`, runID, f.owner, analysis.sourceID, finalizeJobID)
+		require.NoError(t, err)
+		assert.Equal(t, 3, count(t))
+		_, err = f.pool.Exec(ctx, `UPDATE river_job SET state = 'discarded', finalized_at = now() WHERE id = $1`, finalizeJobID)
+		require.NoError(t, err)
+		assert.Equal(t, 2, count(t), "River settled the finalization the attempt row still calls running")
+	})
+
+	t.Run("another owner counts none of them", func(t *testing.T) {
+		other, err := f.store.CreateUser(ctx, "preparation-count-other-owner", false)
+		require.NoError(t, err)
+		n, err := f.store.CountBooksInPreparation(ctx, other.ID)
+		require.NoError(t, err)
+		assert.Zero(t, n)
+	})
+}

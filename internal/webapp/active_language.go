@@ -43,6 +43,9 @@ type shellView struct {
 	// pageDue is the counts pages have already read and reconciled, by language.
 	// They replace the grouped count's figure for that language.
 	pageDue map[string]int
+	// activity is the header's count of Books in preparation, read once per
+	// render on first use.
+	activity activityRead
 }
 
 // dueRead is the grouped due count of one render: every language's count from
@@ -190,19 +193,25 @@ func (v *shellView) pageLanguageOrEmpty() string {
 
 type shellViewContextKey struct{}
 
-func activeStudyLanguageLabel(option activeStudyLanguageOption) string {
-	label := option.DisplayName + " (" + option.Language + ")"
+// studyLanguageName is a study language's name as the shell shows it: the
+// endonym for a deployment language, otherwise the display name and code.
+func studyLanguageName(option activeStudyLanguageOption) string {
 	switch option.Language {
 	case "de":
-		label = "Deutsch"
+		return "Deutsch"
 	case "it":
-		label = "Italiano"
+		return "Italiano"
 	case "el":
-		label = "Ελληνικά"
+		return "Ελληνικά"
 	case "grc", "la":
 		// The catalog records the curated display name; never append a code.
-		label = option.DisplayName
+		return option.DisplayName
 	}
+	return option.DisplayName + " (" + option.Language + ")"
+}
+
+func activeStudyLanguageLabel(option activeStudyLanguageOption) string {
+	label := studyLanguageName(option)
 	if !option.HasBooks {
 		label += " (no books)"
 	}

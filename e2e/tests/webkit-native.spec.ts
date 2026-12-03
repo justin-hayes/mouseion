@@ -85,12 +85,12 @@ test.describe('native WebKit smoke journey', () => {
       await signIn(page);
       const account = page.locator('.site-header__account');
       const accountSummary = account.locator('summary');
-      await expect(account.locator('.site-header__account-compact')).toBeVisible();
+      await expect(account.locator('.site-header__avatar')).toBeVisible();
       await expect(account.getByRole('button', { name: 'Log out' })).toBeHidden();
       await accountSummary.focus();
       await page.keyboard.press('Enter');
       await expect(account).toHaveAttribute('open', '');
-      await expect(account).toContainText('Signed in as fixture-learner');
+      await expect(account.locator('.account-menu__name')).toHaveText('fixture-learner');
       const logout = account.getByRole('button', { name: 'Log out' });
       await expect(logout).toBeVisible();
       await expect(logout).toHaveAttribute('type', 'submit');
@@ -286,9 +286,11 @@ test.describe('native WebKit smoke journey', () => {
     expect(new Set(measurements.map(item => item.selectRadius)).size).toBe(1);
     expect(measurements.every(item => item.labelDirection === 'row')).toBe(true);
     expect(measurements.every(item => item.selectHeight >= 44)).toBe(true);
-    // The current destination carries an inset accent rule rather than an underline.
-    expect(measurements.every(item => item.currentMarker.includes('inset'))).toBe(true);
+    // The current destination is a quiet filled tab: the same fill everywhere,
+    // never the primary-button blue and never an accent rule.
+    expect(measurements.every(item => item.currentMarker === 'none')).toBe(true);
     expect(new Set(measurements.map(item => item.currentBackground)).size, JSON.stringify(measurements)).toBe(1);
+    expect(measurements.every(item => item.currentBackground !== 'rgba(0, 0, 0, 0)')).toBe(true);
     expect(measurements.every(item => item.currentBackground !== 'rgb(31, 78, 158)')).toBe(true);
     await expectNoHorizontalOverflow(page);
   });

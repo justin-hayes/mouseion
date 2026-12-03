@@ -361,9 +361,10 @@ This is the default content-led layout. Auto-fit grids use available space while
 preserving minimum readable item widths. Do not add tablet-specific variants.
 
 The shared shell remains one top bar at every width. Its document and keyboard
-order is always wordmark, four primary destinations, study language, then
-account. On wide screens those items follow that same order visually, with the
-study-language switcher and account disclosure at the trailing end. The
+order is always wordmark, four primary destinations, study language, activity
+pill (only while Books are in preparation), then account. On wide screens those
+items follow that same order visually, with the study-language switcher,
+activity pill and account menu at the trailing end. The
 switcher appears only on per-language pages; job status, the Catalog, and
 Book-addressed pages carry the wordmark, destinations, and account alone. On compact
 screens the wordmark, active study language, and account disclosure share the
@@ -373,9 +374,7 @@ learner controls beside the wordmark without changing the single navigation
 landmark or keyboard sequence. Long labels and enlarged text may make the bar
 taller; destinations never become icon-only or move into a separate navigation
 system. The active study-language select retains the programmatic label “Study
-language”; visually hide that label on compact screens to keep the control
-beside the wordmark and account disclosure. Keep the short visible “Study
-language” label on wider screens. Name language options by their endonyms
+language”, visually hidden at every width. Name language options by their endonyms
 (Deutsch, Italiano, Ελληνικά), without appending language codes.
 
 ### Wide data — from `72rem`

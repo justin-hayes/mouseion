@@ -57,6 +57,22 @@ func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]doma
 	return jobs, nil
 }
 
+// CountBooksInPreparation counts the owner's My Books whose fixture analysis
+// job is queued or running, the same jobs ListBookPreparationJobs shows.
+func (s *Store) CountBooksInPreparation(ctx context.Context, owner string) (int, error) {
+	jobs, err := s.ListBookPreparationJobs(ctx, owner)
+	if err != nil {
+		return 0, err
+	}
+	books := map[string]bool{}
+	for _, job := range jobs {
+		if job.BookID != "" && job.Lifecycle.Active() {
+			books[job.BookID] = true
+		}
+	}
+	return len(books), nil
+}
+
 func (s *Store) analysisJobState(id int64) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

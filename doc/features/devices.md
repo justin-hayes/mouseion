@@ -11,7 +11,7 @@ accept instead (ADR 0143, spec #2868).
 
 ## Goals
 
-- Add a Device by name from **Devices** in the account panel.
+- Add a Device by name from **Devices & sync** in the account menu.
 - Show its generated username, its password and the `/kosync` server address
   once, right after adding it. The password is never shown again; a lost one
   means adding another Device.
