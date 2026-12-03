@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 import stanza
 from google.protobuf.json_format import MessageToDict
 from mouseion.v1 import normalized_corpus_pb2
@@ -13,7 +14,7 @@ from stanza.pipeline.core import DownloadMethod
 
 from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
-from mouseion_nlp.producer import merge_french_dialogue_sentences
+from mouseion_nlp.producer import merge_french_dialogue_sentences, merge_german_ordinal_sentences
 
 
 def word(  # noqa: PLR0913 - mirrors the Stanza Word fields the fake token exposes
@@ -330,7 +331,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "10"
+    assert artifact.normalization_profile.version == "11"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -561,7 +562,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "10"
+    assert artifact.normalization_profile.version == "11"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -760,7 +761,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "10"
+    assert artifact.normalization_profile.version == "11"
 
 
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
@@ -990,6 +991,7 @@ def test_default_languages_build_the_pipeline_without_pretrain_paths() -> None:
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
         "processors": "tokenize,mwt,pos,lemma,depparse,ner",
         "package": {"ner": "germeval2014"},
+        "tokenize_postprocessor": merge_german_ordinal_sentences,
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
@@ -3036,7 +3038,7 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "10"
+    assert producer.normalization_identity("de")[1] == "11"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")
@@ -3240,3 +3242,75 @@ def test_unknown_entity_label_maps_to_other_and_warns(caplog) -> None:
     assert artifact.sentences[0].named_entities[0].type == "other"
     assert list(artifact.analysis.named_entity_labels) == ["NORP"]
     assert "unknown named-entity label" in caplog.text
+
+
+def test_german_ordinal_merger_keeps_a_century_ordinal_in_its_sentence() -> None:
+    sentences = [
+        ["einer", "der", "Zeitgenossen", "des", "14."],
+        ["Jahrhunderts", ",", "der", "den", "Spiegel", "sah", "."],
+    ]
+
+    assert merge_german_ordinal_sentences(sentences) == [
+        [
+            "einer",
+            "der",
+            "Zeitgenossen",
+            "des",
+            "14.",
+            "Jahrhunderts",
+            ",",
+            "der",
+            "den",
+            "Spiegel",
+            "sah",
+            ".",
+        ]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("ordinal", "follower"),
+    [
+        ("3.", "Mai"),
+        ("24.", "Dezember"),
+        ("2.", "Weltkrieg"),
+        ("IV.", "starb"),
+        ("14.", "Jahrhunderts"),
+    ],
+)
+def test_german_ordinal_merger_rejoins_dates_and_regnal_numbers(
+    ordinal: str, follower: str
+) -> None:
+    sentences = [["Am", ordinal], [follower, "kam", "es", "."]]
+
+    assert merge_german_ordinal_sentences(sentences) == [
+        ["Am", ordinal, follower, "kam", "es", "."]
+    ]
+
+
+def test_german_ordinal_merger_leaves_a_sentence_that_ends_on_a_number() -> None:
+    sentences = [["Es", "waren", "14", "."], ["Dann", "kam", "der", "Winter", "."]]
+
+    assert merge_german_ordinal_sentences(sentences) == sentences
+
+
+def test_german_ordinal_merger_leaves_an_unlisted_capital_after_an_ordinal() -> None:
+    sentences = [["Er", "war", "der", "14."], ["Dann", "kam", "der", "Winter", "."]]
+
+    assert merge_german_ordinal_sentences(sentences) == sentences
+
+
+def test_german_ordinal_merger_ignores_empty_and_non_word_followers() -> None:
+    sentences = [["Er", "ist", "der", "14."], ["»", "Ja", "«"], ["Ende", "."]]
+
+    assert merge_german_ordinal_sentences(sentences) == sentences
+    assert merge_german_ordinal_sentences([]) == []
+    assert merge_german_ordinal_sentences([["14."], []]) == [["14."], []]
+
+
+def test_german_ordinal_merger_unwraps_multiword_tokens() -> None:
+    sentences = [["am", "3."], [("zum", ("zu", "dem")), "Mai"]]
+
+    assert merge_german_ordinal_sentences(sentences) == [
+        ["am", "3.", ("zum", ("zu", "dem")), "Mai"]
+    ]
