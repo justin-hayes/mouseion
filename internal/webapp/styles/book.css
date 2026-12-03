@@ -32,6 +32,11 @@
   white-space: nowrap;
 }
 
+/* The compact header's More actions: hidden where the actions are in place. */
+.book-more {
+  display: none;
+}
+
 /* Title page */
 
 .book-hero {
@@ -941,6 +946,33 @@ button.book-words__apply {
   /* The shell's back link to Reading replaces the breadcrumb. */
   .book-breadcrumb {
     display: none;
+  }
+
+  .book-more {
+    display: block;
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  .book-more > summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    padding: 0 var(--space-3);
+    font-weight: 600;
+  }
+
+  .book-more__body {
+    display: grid;
+    gap: var(--space-2);
+    border-top: 1px solid var(--line);
+    padding: var(--space-2);
+  }
+
+  .book-more__body form {
+    margin: 0;
   }
 
   .book-hero {
