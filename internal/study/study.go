@@ -291,9 +291,9 @@ func (s *Service) unofferedIdentities(ctx context.Context, owner, language strin
 	return domain.StudyUnofferedIdentities(reports, discards), nil
 }
 
-// currentStudyMaterial reads the learner's current material and replaces that of
-// a word not yet introduced whose sentence an Analysis update changed, so it is
-// prepared again from current evidence (ADR 0154).
+// currentStudyMaterial reads the learner's current material, replacing that of a
+// word not yet introduced whose sentence an Analysis update changed, and starts
+// a refresh for a word in study whose sentence changed (ADR 0154).
 func (s *Service) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, error) {
 	material, err := s.store.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
@@ -310,8 +310,8 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 
 // refreshNotIntroducedMaterial supersedes the current material of a word not
 // yet in study whose sentence an Analysis update changed, so it is prepared
-// again like a new word. A word in study keeps its material here: its refresh
-// is a later ticket (ADR 0154 §3). An occurrence the stored material cannot
+// again like a new word. A word in study keeps its material here and is
+// refreshed separately (ADR 0154 §3). An occurrence the stored material cannot
 // locate, or one the current analysis no longer holds, is left to the
 // correction check. It returns the material that is still current. Its two
 // reads per ready material are bounded by the preparation window.
