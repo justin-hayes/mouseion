@@ -291,10 +291,16 @@ func TestClassifyBookEvidenceReproducesPresentationStates(t *testing.T) {
 			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryNone,
 		},
 		{
-			name:    "published analysis under a newer run awaiting publication is not yet eligible",
+			name:    "published analysis under a newer run awaiting publication stays in effect",
 			signals: with(PublishedCurrent, RunPublicationPending),
 			toRead:  true, language: "de",
-			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingNoCompletedAnalysis, recovery: RecoveryNone,
+			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryNone,
+		},
+		{
+			name:    "published analysis under a newer run whose publication failed stays in effect and offers retry",
+			signals: with(PublishedCurrent, RunPublicationFailed),
+			toRead:  true, language: "de",
+			evidence: BookAnalyzed, phase: PhaseAnalyzed, eligibility: CurrentReadingEligible, recovery: RecoveryRetryAnalysis,
 		},
 		{
 			name:    "eligible",
@@ -343,9 +349,10 @@ func TestClassifyBookEvidenceHoldsForEverySignalCombination(t *testing.T) {
 						got := ClassifyBookEvidence(signals, toRead, language)
 
 						// A published analysis stays in effect under a newer run that is
-						// queued, running, failed, or cancelled; only a completed run or
-						// such a shadowed run makes the analysis usable for Reading.
-						newerShadowed := published == PublishedCurrent && (run == RunQueued || run == RunRunning || run == RunFailed || run == RunCancelled)
+						// queued, running, failed, cancelled, or awaiting or failing
+						// publication; only a completed run or such a shadowed run makes
+						// the analysis usable for Reading.
+						newerShadowed := published == PublishedCurrent && run != RunNone && run != RunCompleted
 						analyzed := got.Phase == PhaseAnalyzed && (run == RunCompleted || newerShadowed)
 						ready := content.IsCurrentContent() && analyzed && toRead && language != ""
 						assert.Equal(t, ready, got.Eligibility == CurrentReadingEligible, "eligibility for %+v %v %q", signals, toRead, language)
@@ -360,7 +367,7 @@ func TestClassifyBookEvidenceHoldsForEverySignalCombination(t *testing.T) {
 						}
 
 						shadowedRetry := published == PublishedCurrent && (run == RunFailed || run == RunCancelled)
-						publicationFailed := run == RunPublicationFailed && published != PublishedCurrent
+						publicationFailed := run == RunPublicationFailed
 						retryAnalysis := got.Phase == PhaseFailed || got.Phase == PhaseStale || shadowedRetry || publicationFailed
 						if content != ContentNotAcquired {
 							assert.Equal(t, retryAnalysis, got.Recovery == RecoveryRetryAnalysis, "recovery for %+v", signals)
@@ -451,6 +458,16 @@ func TestBookEvidenceClassificationPublicationFailed(t *testing.T) {
 			name:    "stale publication whose work is gone",
 			signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedStale, LatestRun: RunPublicationPending, RunWorkGone: true},
 			run:     RunPublicationFailed, failed: true, phase: PhaseStale, recovery: RecoveryRetryAnalysis,
+		},
+		{
+			name:    "newer run whose work is gone beside a published analysis",
+			signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunPublicationPending, RunWorkGone: true},
+			run:     RunPublicationFailed, failed: true, phase: PhaseAnalyzed, recovery: RecoveryRetryAnalysis,
+		},
+		{
+			name:    "newer run awaiting publication beside a published analysis",
+			signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunPublicationPending},
+			run:     RunPublicationPending, phase: PhaseAnalyzed, recovery: RecoveryNone,
 		},
 		{
 			name:    "a completed run is never a failed publication",

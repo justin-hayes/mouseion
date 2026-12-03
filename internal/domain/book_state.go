@@ -223,11 +223,11 @@ func analysisState(book MyBook, classification BookEvidenceClassification, now t
 	}
 	if classification.ReAnalysisShadowed() {
 		switch classification.Run {
-		case RunQueued, RunRunning:
+		case RunQueued, RunRunning, RunPublicationPending:
 			return BookState{BookStateWait, ConditionReanalysing}
 		case RunFailed:
 			return BookState{BookStateRetry, ConditionReanalysisFailed}
-		case RunNone, RunPublicationPending, RunPublicationFailed, RunCancelled, RunCompleted:
+		case RunNone, RunPublicationFailed, RunCancelled, RunCompleted:
 			// A cancelled re-analysis leaves the published analysis in effect.
 		}
 	}

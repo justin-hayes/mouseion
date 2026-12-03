@@ -10,7 +10,10 @@ import (
 
 // populateAnalysisRunActivity attaches when each Book's latest analysis run was
 // queued or started running, and whether its River work is gone; for a
-// completed run awaiting publication, only the latter. The latest
+// completed run awaiting publication, only the latter. A Book whose published
+// analysis matches its content reads as completed in the evidence view even
+// when its latest run is a newer one that completed but was never published;
+// that run is read here as awaiting publication. The latest
 // run is the one the evidence view reads: the source's newest analysis job. A
 // queued run counts from its newest attempt's creation, so a requeued run
 // starts counting again; a running run counts from when that attempt started.
@@ -29,17 +32,18 @@ func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner s
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT s.id::text,
+		       run.id::text,
 		       CASE WHEN run.state = 'running'
 		            THEN COALESCE(attempt.started_at, run.started_at)
 		            ELSE COALESCE(attempt.created_at, run.updated_at)
 		       END,
-		       -- A completed run can only be a failed publication while it
+		       -- A completed run can only await publication while it
 		       -- analysed the source's current revision and snapshot; an older
 		       -- completed run is the stale analysis's own, settled run.
-		       (run.state <> 'completed'
+		       run.state <> 'completed'
 		        OR (run.content_revision_id = s.current_content_revision_id
-		            AND run.snapshot_id = s.current_snapshot_id))
-		       AND NOT EXISTS (
+		            AND run.snapshot_id = s.current_snapshot_id),
+		       NOT EXISTS (
 		           SELECT 1 FROM river_job job
 		           WHERE job.kind = 'analyze_corpus'
 		             AND job.args->>'owner_id' = run.owner_id::text
@@ -69,14 +73,14 @@ func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner s
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var sourceID string
+		var sourceID, runID string
 		var since *time.Time
-		var gone bool
-		if err := rows.Scan(&sourceID, &since, &gone); err != nil {
+		var publishable, noLiveWork bool
+		if err := rows.Scan(&sourceID, &runID, &since, &publishable, &noLiveWork); err != nil {
 			return fmt.Errorf("scan analysis run activity: %w", err)
 		}
 		if book := bySource[sourceID]; book != nil {
-			applyAnalysisRunActivity(&book.Acquired.Signals, since, gone)
+			applyAnalysisRunActivity(book.Acquired, runID, since, publishable, noLiveWork)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -87,7 +91,8 @@ func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner s
 
 // analysisRunActivitySources clears each acquired Book's run activity and
 // returns, keyed by source, the Books whose latest run is queued, running, or
-// awaiting publication: the only runs whose activity is read.
+// awaiting publication, and the Books with a published analysis whose latest
+// run may be a newer, unpublished one: the only runs whose activity is read.
 func analysisRunActivitySources(books []*domain.MyBook) ([]string, map[string]*domain.MyBook) {
 	ids := make([]string, 0, len(books))
 	bySource := make(map[string]*domain.MyBook, len(books))
@@ -101,17 +106,33 @@ func analysisRunActivitySources(books []*domain.MyBook) ([]string, map[string]*d
 		case domain.RunQueued, domain.RunRunning, domain.RunPublicationPending:
 			ids = append(ids, book.Acquired.Source.ID)
 			bySource[book.Acquired.Source.ID] = book
+		case domain.RunCompleted:
+			if book.Acquired.AnalysisRunID != "" {
+				ids = append(ids, book.Acquired.Source.ID)
+				bySource[book.Acquired.Source.ID] = book
+			}
 		case domain.RunNone, domain.RunPublicationFailed,
-			domain.RunFailed, domain.RunCancelled, domain.RunCompleted:
+			domain.RunFailed, domain.RunCancelled:
 		}
 	}
 	return ids, bySource
 }
 
 // applyAnalysisRunActivity records whether the run's River work is gone and,
-// for a queued or running run, when it entered that state.
-func applyAnalysisRunActivity(signals *domain.AnalysisSignals, since *time.Time, gone bool) {
-	signals.RunWorkGone = gone
+// for a queued or running run, when it entered that state. A completed run can
+// await publication only while it is the current revision's run (publishable);
+// its work is gone once no River job for it is live. A completed latest run of
+// the current revision other than the published one is a newer run awaiting
+// publication beside the published analysis.
+func applyAnalysisRunActivity(acquired *domain.SourceMaterialSummary, runID string, since *time.Time, publishable, noLiveWork bool) {
+	signals := &acquired.Signals
+	if signals.LatestRun == domain.RunCompleted {
+		if runID == acquired.AnalysisRunID || !publishable {
+			return
+		}
+		signals.LatestRun = domain.RunPublicationPending
+	}
+	signals.RunWorkGone = publishable && noLiveWork
 	if signals.LatestRun != domain.RunPublicationPending {
 		signals.RunSince = timeOrZero(since)
 	}

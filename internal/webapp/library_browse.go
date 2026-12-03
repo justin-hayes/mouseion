@@ -152,7 +152,10 @@ func reanalysisMarginNote(classification domain.BookEvidenceClassification, now 
 		return "Re-analysis failed."
 	case domain.RunCancelled:
 		return "Re-analysis cancelled."
-	case domain.RunNone, domain.RunPublicationPending, domain.RunPublicationFailed, domain.RunCompleted:
+	case domain.RunPublicationPending:
+		return "Re-analysis in progress."
+	case domain.RunNone, domain.RunPublicationFailed, domain.RunCompleted:
+		// A failed publication is the Book's own note.
 	}
 	return ""
 }

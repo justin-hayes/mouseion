@@ -76,6 +76,7 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		{"queued for hours is still waiting", with(stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunQueued)), func(b *MyBook) { b.Acquired.Signals.RunSince = bookStateNow.Add(-5 * time.Hour) }), BookState{BookStateWait, ConditionQueued}},
 		{"publication pending", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunPublicationPending)), BookState{BookStateWait, ConditionPublishing}},
 		{"re-analysis running", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunRunning)), BookState{BookStateWait, ConditionReanalysing}},
+		{"re-analysis awaiting publication", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunPublicationPending)), BookState{BookStateWait, ConditionReanalysing}},
 		{"not analysed yet", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunNone)), BookState{BookStateWait, ConditionNotStarted}},
 		{"acquisition running", with(stateBook(ReadingBucketToRead, nil), func(b *MyBook) {
 			b.EPUBAcquisition = &EPUBAcquisitionStatus{State: JobLifecycleRunning, Since: bookStateNow.Add(-time.Minute)}
@@ -108,6 +109,9 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		}), BookState{BookStateMaybeStuck, ConditionOrphaned}},
 		{"analysis interrupted", failedRun(BookPreparationCodeAnalysisInterrupted), BookState{BookStateMaybeStuck, ConditionInterrupted}},
 		{"publication failed", with(stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunPublicationPending)), func(b *MyBook) {
+			b.Acquired.Signals.RunWorkGone = true
+		}), BookState{BookStateMaybeStuck, ConditionPublicationFailed}},
+		{"re-analysis publication failed beside the published analysis", with(stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunPublicationPending)), func(b *MyBook) {
 			b.Acquired.Signals.RunWorkGone = true
 		}), BookState{BookStateMaybeStuck, ConditionPublicationFailed}},
 
