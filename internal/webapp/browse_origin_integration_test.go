@@ -94,7 +94,7 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 
 	exact := get(concordanceHref)
 	require.Equal(t, http.StatusOK, exact.Code)
-	assert.Contains(t, exact.Body.String(), ">Forms of wort26 · noun</h2>")
+	assert.Equal(t, "Forms of wort26 · noun", concordanceHeadingText(exact.Body.String()))
 	back := link(originBackPattern, exact.Body.String())
 	assert.Contains(t, exact.Body.String(), "Back to book vocabulary")
 
@@ -141,7 +141,7 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 		missingOccurrence := get(returnWithFocus(t, strings.SplitN(link(originReturnPattern, get(link(originStudyPattern, exact.Body.String())).Body.String()), "#", 2)[0], "occurrence-gone"))
 		require.Equal(t, http.StatusOK, missingOccurrence.Code)
 		assert.Contains(t, missingOccurrence.Body.String(), "concordance-focus-missing")
-		assert.Regexp(t, `<h2 id="concordance-summary" tabindex="-1" autofocus`, missingOccurrence.Body.String())
+		assert.Regexp(t, `<h2 id="concordance-summary" class="corpus-lemma__heading" tabindex="-1" autofocus`, missingOccurrence.Body.String())
 	})
 
 	t.Run("malformed and out-of-range paging explain First page instead of clamping", func(t *testing.T) {

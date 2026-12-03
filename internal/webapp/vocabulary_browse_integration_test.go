@@ -201,7 +201,7 @@ func TestVocabularyBrowseServesOwnerScopedCurrentEvidenceOverHTTP(t *testing.T) 
 		"as": {"lemma"}, "term": {"haus"}, "upos": {"NOUN"},
 	}.Encode(), nil, cookies)
 	require.Equal(t, http.StatusOK, handoff.Code)
-	assert.Contains(t, handoff.Body.String(), ">Forms of haus · noun</h2>")
+	assert.Equal(t, "Forms of haus · noun", concordanceHeadingText(handoff.Body.String()))
 	assert.Contains(t, handoff.Body.String(), "Results 1–")
 	assert.NotContains(t, response.Body.String(), "Browse selection")
 	assert.NotContains(t, response.Body.String(), "Custom deck")

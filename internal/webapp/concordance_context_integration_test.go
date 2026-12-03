@@ -83,7 +83,7 @@ func TestConcordanceDropsAnOriginBookInAnotherStudyLanguage(t *testing.T) {
 	response := perform(t, h, http.MethodGet, "/de/corpus/concordance?term=gehen&from_book="+italian.ID+"&from_snap=snapshot", nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
-	require.Contains(t, body, ">Forms of gehen</h2>", "the lookup still renders")
+	require.Equal(t, "Forms of gehen", concordanceHeadingText(body), "the lookup still renders")
 	t.Run("drops the origin pointer", func(t *testing.T) {
 		assert.NotContains(t, body, "Back to book vocabulary")
 	})

@@ -94,7 +94,7 @@ func importConstructionBook(t *testing.T, ctx context.Context, store *persistenc
 
 var (
 	constructionPageRowPattern  = regexp.MustCompile(`<h3 class="concordance-tier" id="concordance-tier-([a-z_]+)">([^<]*)</h3>|<details class="concordance-row" name="concordance-occurrences" id="occurrence-([0-9a-f-]{36})-(\d+)-(\d+)"`)
-	constructionHrefPattern     = regexp.MustCompile(`<a class="button button--outline" href="([^"]+)"[^>]*>(Previous|Next)</a>`)
+	constructionHrefPattern     = regexp.MustCompile(`<a class="button button--outline" href="([^"]+)"[^>]*>(Previous|Next) 25</a>`)
 	constructionStudyHrefRegexp = regexp.MustCompile(`class="concordance-study-link"[^>]*href="([^"]+)"`)
 )
 
@@ -203,7 +203,7 @@ func TestConcordanceConstructionParallelsOverHTTP(t *testing.T) {
 		// 25 rows on the page plus the three tier headings.
 		assert.Equal(t, expected[:28], page)
 		assert.NotContains(t, page, row("xen-anab-b3", 0), "the origin occurrence is left out")
-		assert.Contains(t, first.body, `<h2 id="concordance-summary" tabindex="-1">Parallels of Indirect statement</h2>`)
+		assert.Contains(t, first.body, `<h2 id="concordance-summary" class="corpus-lemma__heading" tabindex="-1">Parallels of Indirect statement</h2>`)
 		assert.Contains(t, first.body, `Results 1–25 on page 1; more results are available.`)
 	})
 	t.Run("the heading links back to the origin sentence", func(t *testing.T) {
@@ -419,7 +419,7 @@ func TestConcordanceConstructionParallelsOverHTTP(t *testing.T) {
 		response := get("/grc/corpus/concordance?as=form&term=" + url.QueryEscape("ὅτι"))
 		assert.Equal(t, http.StatusOK, response.code)
 		assert.NotContains(t, response.body, "concordance-tier")
-		assert.Contains(t, response.body, "Word form ὅτι")
+		assert.Equal(t, "Word form ὅτι", concordanceHeadingText(response.body))
 	})
 }
 
