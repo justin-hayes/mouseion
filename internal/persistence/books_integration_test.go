@@ -47,7 +47,7 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 		legacyIDs = append(legacyIDs, id)
 	}
 	for i, source := range legacySources {
-		_, err = seedAliasedBook(t, ctx, store, source.owner, source.identifier, source.title, "", source.language)
+		err = seedAliasedBook(t, ctx, store, source.owner, source.identifier, source.title, "", source.language)
 		require.NoError(t, err)
 		var bookID string
 		err = pool.QueryRow(ctx, `SELECT book_id::text FROM book_aliases WHERE owner_id=$1 AND value=$2`, source.owner, source.identifier).Scan(&bookID)

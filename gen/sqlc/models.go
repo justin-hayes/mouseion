@@ -185,29 +185,6 @@ type CalibreLibrary struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
-type CatalogueEntry struct {
-	ConnectionID    string
-	EntryIdentifier string
-	Title           string
-	Author          string
-	LanguageTag     string
-	CoverHref       string
-	CoverMediaType  string
-	EpubHref        string
-	LastSeenSync    time.Time
-}
-
-type CatalogueSyncStatus struct {
-	OwnerID      string
-	ConnectionID string
-	State        string
-	LastSyncedAt pgtype.Timestamptz
-	// Books added or updated by the most recent successful sync; zero means the collection was already current.
-	LastUpsertedCount int
-	LastError         string
-	UpdatedAt         time.Time
-}
-
 type ClassicalPreparedDefinition struct {
 	OwnerID               string
 	BookID                string
@@ -700,19 +677,6 @@ type OccurrenceLemmaCorrection struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	Excluded             bool
-}
-
-type OpdsConnection struct {
-	ID       string
-	Name     string
-	Url      string
-	Username string
-	// AES-256-GCM ciphertext (nonce prefixed), encrypted by MOUSEION_SECRET
-	PasswordEncrypted []byte
-	Language          string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	OwnerID           pgtype.UUID
 }
 
 type PageVisit struct {

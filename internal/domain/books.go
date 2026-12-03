@@ -278,6 +278,8 @@ func (b Book) Validate() error {
 		return errors.New("domain: book metadata provenance is required")
 	}
 	switch b.MetadataProvenance {
+	// catalog_sync is kept only for Books added before ADR 0147 retired the
+	// Catalog; nothing writes it now.
 	case MetadataProvenanceCatalogueSync, MetadataProvenanceAcquisition, MetadataProvenanceBackfill, MetadataProvenanceOperatorRegistration:
 	default:
 		return errors.New("domain: invalid book metadata provenance")
