@@ -373,6 +373,7 @@ func (s *Store) RecordStudyMaterialReady(_ context.Context, owner, id string, co
 		item.SentenceTranslation = content.SentenceTranslation
 		item.SentenceTranslationTargets = append([]string{}, content.SentenceTranslationTargets...)
 		item.Cited, item.Passage = content.Cited.Clone(), content.Passage
+		item.MatchedTokenOrdinals = append([]int{}, content.MatchedTokenOrdinals...)
 		item.UpdatedAt = time.Now().UTC()
 		return nil
 	}
@@ -434,6 +435,7 @@ func (s *Store) ReopenStudyMaterialNoDictionaryEntry(_ context.Context, owner, i
 func cloneStudyMaterial(item domain.StudyMaterial) domain.StudyMaterial {
 	item.SentenceTranslationTargets = append([]string{}, item.SentenceTranslationTargets...)
 	item.Cited = item.Cited.Clone()
+	item.MatchedTokenOrdinals = append([]int{}, item.MatchedTokenOrdinals...)
 	return item
 }
 

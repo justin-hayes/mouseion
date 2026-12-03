@@ -25,6 +25,11 @@ type idiomReviewStore interface {
 	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
 	SetStudyWordWithdrawn(ctx context.Context, owner, progressID string, withdrawn bool, now time.Time) error
 	ListStudyIdiomSentenceRefs(ctx context.Context, owner, language, headword string, words []string) ([]persistence.StudyIdiomSentenceRef, error)
+	// StudyOccurrenceLocator completes a stored occurrence with the locator an
+	// Analysis update carries across runs; StudyOccurrenceSentence finds the
+	// same token, and the sentence holding it, in the Book's current analysis.
+	StudyOccurrenceLocator(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error)
+	StudyOccurrenceSentence(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error)
 	RestoreStudyMaterial(ctx context.Context, owner string, word domain.StudyProgress) error
 }
 
@@ -142,44 +147,50 @@ func returnIdiom(ctx context.Context, store idiomReviewStore, avoidance *IdiomAv
 	return true, ignoreMissing(store.SupersedeStudyMaterial(ctx, owner, current.ID))
 }
 
-// introducingSentenceMatches reports whether the Idiom's introducing sentence,
-// read with the effective lemmas, still holds a candidate of its headword. A
-// sentence that is no longer in a current analysis does not.
+// introducingSentenceMatches reports whether the Idiom's introducing token still
+// holds a candidate of its headword in the Book's current analysis. The token is
+// found by its locator, as a word's is, so an Analysis update that re-published
+// the sentence leaves the material alone, and a changed sentence is refreshed
+// from the same token instead of re-introducing the Idiom (ADR 0154 §7). A
+// token the current analysis no longer holds does not match.
 func introducingSentenceMatches(ctx context.Context, store idiomReviewStore, avoidance *IdiomAvoidance, owner string, word domain.StudyProgress, material domain.StudyMaterial) (bool, error) {
-	source := material.Source()
-	tokens, err := store.ListStudyEffectiveTokens(ctx, owner, source.BookID, source.AnalysisRunID, source.CorpusID, []int64{source.SentenceOrdinal})
+	located, err := store.StudyOccurrenceLocator(ctx, owner, material.Source())
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	sentence := tokens[source.SentenceOrdinal]
+	current, err := store.StudyOccurrenceSentence(ctx, owner, located)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	tokens, err := store.ListStudyEffectiveTokens(ctx, owner, current.Occurrence.BookID, current.Occurrence.AnalysisRunID, current.Occurrence.CorpusID, []int64{current.Occurrence.SentenceOrdinal})
+	if err != nil {
+		return false, err
+	}
+	sentence := tokens[current.Occurrence.SentenceOrdinal]
 	if len(sentence) == 0 {
 		return false, nil
 	}
 	headword, _ := word.Headword()
 	reader := &idiomReader{avoidance: avoidance, index: idiom.NewCachedIndex(avoidance.Index), language: canonicalization.NormalizeLanguage(word.Language)}
-	entry, found, err := reader.entry(ctx, headword)
+	_, found, err := reader.entry(ctx, headword)
 	if err != nil || !found {
 		// A refresh dropped the headword: its Corpus counts say so once they
 		// are rebuilt, and the Idiom is withdrawn then. Until then there is
 		// no sentence to compare it with.
 		return true, err
 	}
-	// The sentence must still be in a current analysis of a Book in My Books.
-	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
-	if err != nil {
-		return false, err
-	}
-	if !slices.ContainsFunc(refs, func(ref persistence.StudyIdiomSentenceRef) bool {
-		return ref.BookID == source.BookID && ref.AnalysisRunID == source.AnalysisRunID && ref.SentenceOrdinal == source.SentenceOrdinal
-	}) {
-		return false, nil
-	}
 	candidates, err := idiom.CandidatesInSentence(ctx, reader.index, avoidance.Parameters, reader.language, sentence)
 	if err != nil {
 		return false, fmt.Errorf("study: idiom candidates: %w", err)
 	}
 	for _, candidate := range candidates {
-		if strings.EqualFold(candidate.Entry.Headword, headword) {
+		if strings.EqualFold(candidate.Entry.Headword, headword) && slices.Contains(candidate.MatchedTokenOrdinals, int(current.Occurrence.TokenOrdinal)) {
 			return true, nil
 		}
 	}

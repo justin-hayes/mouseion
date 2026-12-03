@@ -45,6 +45,10 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// refresh is prepared from the same token instead of choosing a new
 	// Representative sentence.
 	GetStudyPinnedOccurrence(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error)
+	// ListStudyEffectiveTokens returns a sentence's tokens with the learner's
+	// decisions applied, so an Idiom's refresh re-matches its words on the same
+	// tokens (ADR 0154 §7).
+	ListStudyEffectiveTokens(ctx context.Context, owner, book, run, corpus string, ordinals []int64) (map[int64][]analyzer.Token, error)
 	idiomSentenceStore
 }
 

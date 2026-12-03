@@ -308,11 +308,12 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 	return material, nil
 }
 
-// refreshNotIntroducedMaterial supersedes the current material of a word not
+// refreshNotIntroducedMaterial supersedes the current material of an item not
 // yet in study whose sentence an Analysis update changed, so it is prepared
-// again like a new word. A word in study keeps its material here and is
-// refreshed separately (ADR 0154 §3). An occurrence the stored material cannot
-// locate, or one the current analysis no longer holds, is left to the
+// again like a new item. An item in study keeps its material here and is
+// refreshed separately (ADR 0154 §3); an Idiom is left as it is while its
+// language's switch is off (ADR 0154 §7). An occurrence the stored material
+// cannot locate, or one the current analysis no longer holds, is left to the
 // correction check. It returns the material that is still current. Its two
 // reads per ready material are bounded by the preparation window.
 func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
@@ -322,7 +323,7 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 	}
 	kept := make([]domain.StudyMaterial, 0, len(material))
 	for _, item := range material {
-		if _, studied := inStudy[item.StudyItem]; studied || item.IsIdiom() {
+		if _, studied := inStudy[item.StudyItem]; studied || !s.refreshActive(item.StudyItem) {
 			kept = append(kept, item)
 			continue
 		}
@@ -379,6 +380,14 @@ func (s *Service) studySentenceChange(ctx context.Context, owner string, materia
 	return ref, action, nil
 }
 
+// refreshActive reports whether an item may be refreshed after an Analysis
+// update: always for a word, and for an Idiom only while its language's idiom
+// switch is on (ADR 0154 §7). With the switch off an Idiom keeps its material
+// as it is, as no replacement could be prepared.
+func (s *Service) refreshActive(item domain.StudyItem) bool {
+	return !item.IsIdiom() || s.idioms.active(item.Language)
+}
+
 // refreshStudyMaterial starts a refresh for each word in study whose sentence an
 // Analysis update changed, and leaves the earlier material current until the
 // replacement is ready (ADR 0154 §3–4). A sentence the learner retired as an
@@ -409,9 +418,11 @@ func (s *Service) refreshStudyMaterial(ctx context.Context, owner, language stri
 	return nil
 }
 
-// refreshWordMaterial starts, re-enqueues or discards one word's refresh.
+// refreshWordMaterial starts, re-enqueues or discards one word's refresh. An
+// Idiom is refreshed from the same matched tokens in its new sentence, while
+// its language's switch is on (ADR 0154 §7).
 func (s *Service) refreshWordMaterial(ctx context.Context, owner string, word domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, inFlight map[string]domain.StudyRefresh, pin string) error {
-	if word.Withdrawn || word.Held || word.IsIdiom() {
+	if word.Withdrawn || word.Held || !s.refreshActive(word.StudyItem) {
 		return nil
 	}
 	existing, ok := current[word.StudyItem]
