@@ -13,7 +13,7 @@ import (
 // as a Status pill (or, while it is being prepared, its preparation state), how
 // far it is read, its coverage or evidence, and a menu of the less common
 // actions. Now is the time a queued or running job's elapsed time counts to.
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time) {
+templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob) {
 	{{ state := domain.ClassifyBookState(book, now) }}
 	{{ margin := myBookRowMargin(book, state, now) }}
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
@@ -31,6 +31,9 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time)
 			if state.Group.Preparing() {
 				{{ pill := waitStatePill(state.Condition) }}
 				<p class="library-book__membership">@StatusPill(pill.Label, pill.Tone)</p>
+				if progress := myBookPreparationProgress(book, state, jobs, now); progress != "" {
+					<p class="metadata library-book__preparation numeric" data-preparation-progress>{ progress }</p>
+				}
 			} else if label := myBookWorkflowLabel(book); label != "" {
 				<p class="library-book__membership">@StatusPill(label, readingStatusPillTone(book.WorkflowBucket()))</p>
 			}
@@ -301,7 +304,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ section.Label } <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.Books)) }</span></h2>
 					<ul class="library-books" role="list">
 						for _, book := range section.Books {
-							@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now)
+							@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
 						}
 					</ul>
 				</section>
@@ -378,7 +381,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(browse.Language), browse.Now)
+						@MyBookRow(csrf, book, readingPath(browse.Language), browse.Now, browse.Jobs[book.Book.ID])
 					}
 				</ul>
 			</section>

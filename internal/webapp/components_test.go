@@ -324,7 +324,7 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 		},
 		{
 			name: "Reading row",
-			html: renderPattern(t, MyBookRow("csrf", book, "", time.Time{}), ""),
+			html: renderPattern(t, MyBookRow("csrf", book, "", time.Time{}, nil), ""),
 			want: []string{`class="title-plate__title">Iliad</span>`, `class="title-plate__greek" lang="grc">Ἰλιάς</span>`, `class="title-plate__author">Homer</span>`},
 		},
 		{

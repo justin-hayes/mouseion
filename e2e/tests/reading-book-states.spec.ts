@@ -64,6 +64,7 @@ test.describe('Book states on Reading', () => {
     await expect(preparing.locator('.library-section__heading')).toContainText('Preparing');
     await expect(preparing.locator('#book-row-fixture-running .status-pill')).toHaveText('Analysing text');
     await expect(preparing.locator('#book-row-fixture-running .library-book__evidence')).toHaveText(/^Analysis running for \d+ min\.$/);
+    await expect(preparing.locator('#book-row-fixture-running [data-preparation-progress]')).toHaveText(/^Step 2 of 3( · \d+%)? · (under a minute|\d+ min)$/);
     await expect(preparing.locator('#book-row-fixture-not-analyzed .status-pill')).toHaveText('Waiting to start');
     await expect(preparing.getByRole('button', { name: 'Start now' })).toBeVisible();
     const headings = await page.locator('#library-results .library-section__heading').allInnerTexts();

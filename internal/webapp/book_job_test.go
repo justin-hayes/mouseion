@@ -114,7 +114,7 @@ func TestReadingAndBookDetailRenderTheJobsElapsedTime(t *testing.T) {
 	want := "Analysis running for 21 min. Taking longer than usual · Usually takes about 10 minutes."
 
 	var row bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", bookJobNow).Render(context.Background(), &row))
+	require.NoError(t, MyBookRow("csrf", book, "", bookJobNow, nil).Render(context.Background(), &row))
 	assert.Contains(t, row.String(), want)
 
 	var detail bytes.Buffer
@@ -154,9 +154,24 @@ func TestOrphanedRunOffersRestartOnReadingAndBookDetail(t *testing.T) {
 			assert.Equal(t, analysisRestartLabel, myBookEvidenceRecovery(book))
 
 			var row bytes.Buffer
-			require.NoError(t, MyBookRow("csrf", book, "", bookJobNow).Render(context.Background(), &row))
+			require.NoError(t, MyBookRow("csrf", book, "", bookJobNow, nil).Render(context.Background(), &row))
 			assert.Contains(t, row.String(), ">"+analysisRestartLabel+"</button>")
 			assert.Contains(t, row.String(), `action="/reading/books/book/reanalyze"`)
 		})
 	}
+}
+
+func TestReadingPreparingRowShowsStepPercentAndElapsed(t *testing.T) {
+	t.Parallel()
+	book := jobBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunSince: bookJobNow.Add(-18 * time.Minute)})
+	state := domain.ClassifyBookState(book, bookJobNow)
+	progress := 62
+	jobs := []domain.BookPreparationJob{{
+		Kind: domain.BookPreparationKindAnalysis, Lifecycle: domain.JobLifecycleRunning,
+		Stage: domain.BookPreparationStageAnalysis, Progress: &progress, CreatedAt: bookJobNow.Add(-18 * time.Minute),
+	}}
+
+	assert.Equal(t, "Step 2 of 3 · 62% · 18 min", myBookPreparationProgress(book, state, jobs, bookJobNow))
+	// Without a reported progress value, no percent is invented.
+	assert.Equal(t, "Step 2 of 3 · 18 min", myBookPreparationProgress(book, state, nil, bookJobNow))
 }
