@@ -1,0 +1,87 @@
+package webapp
+
+import "time"
+
+// DevicesDocuments is the worklist of the documents the learner's e-readers
+// reported: tabs for those not linked, those matching several Books and those
+// linked. The tabs are links, so they work without JavaScript; only the chosen
+// tab's rows are rendered.
+templ DevicesDocuments(view DevicesView, csrf string) {
+	{{ tab := view.DocumentsTab }}
+	<section id="documents" class="documents" aria-labelledby="documents-heading">
+		<div class="documents__head">
+			<div class="documents__intro">
+				<h2 id="documents-heading">Documents from your e-reader</h2>
+				<p>KOReader reported these files. Link each to a Book in Reading to see its position and Lookups there, or dismiss it if you don't study with it.</p>
+			</div>
+			if view.documentsNeedAttention() > 0 {
+				<span class="documents__attention">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 8v5M12 16.5v.5"></path><circle cx="12" cy="12" r="9.5"></circle></svg>{ documentsAttentionLabel(view.documentsNeedAttention()) }
+				</span>
+			}
+		</div>
+		<nav class="documents-tabs" aria-label="Document state">
+			for _, t := range documentsTabs {
+				<a class={ documentsTabClass(t.Key, tab) } href={ templ.SafeURL(documentsTabURL(t.Key)) } aria-current?={ t.Key == tab } data-documents-tab={ t.Key }>
+					{ t.Label }
+					<span class={ documentsCountClass(t.Key) }>{ view.documentsTabCountText(t.Key) }</span>
+				</a>
+			}
+		</nav>
+		switch tab {
+			case documentsTabAmbiguous:
+				@AmbiguousDocumentsPanel(view.Ambiguous, view.DocumentsShowAll, csrf)
+			case documentsTabLinked:
+				@ConfirmedLinksPanel(view.Confirmed, view.DocumentsShowAll, csrf)
+			default:
+				@UnlinkedDocumentsPanel(view.Unlinked, view.DocumentsShowAll, csrf)
+		}
+	</section>
+}
+
+// documentsMore is the footer of a tab: how many rows it shows, and the link
+// to list them all.
+templ documentsMore(tab string, total int, showAll bool) {
+	if total > documentsPageSize {
+		<div class="documents__more">
+			<span>{ documentsShowing(total, showAll) }</span>
+			if !showAll {
+				<a class="documents__show-all" href={ templ.SafeURL(documentsShowAllURL(tab)) }>{ documentsShowAllLabel(total) }</a>
+			}
+		</div>
+	}
+}
+
+// documentsEmpty is what a tab with no documents says.
+templ documentsEmpty(text string) {
+	<p class="documents__empty">{ text }</p>
+}
+
+// documentToggle is the compact layout's expander: a native disclosure that
+// shows the row's actions. It is hidden on wide screens, where the actions are
+// always shown.
+templ documentToggle(title string) {
+	<details class="doc-row__toggle" data-doc-toggle>
+		<summary aria-label={ "Show actions for " + title }>
+			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg>
+		</summary>
+	</details>
+}
+
+// documentMeta is the one line under a document's title: authors, the
+// document's digest when it has no title, and the last position pushed.
+templ documentMeta(row UnlinkedDocumentRow) {
+	<p class="doc-row__meta">
+		if row.Authors != "" {
+			<span>{ row.Authors }</span>
+		}
+		if row.Untitled {
+			<span>Document <code>{ row.ShortDigest }</code></span>
+		}
+		if row.HasPosition {
+			<span>{ row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ localTitle(row.PushedAt) }>{ row.Age }</time></span>
+		} else {
+			<span>No position yet</span>
+		}
+	</p>
+}

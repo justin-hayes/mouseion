@@ -55,6 +55,7 @@ func main() {
 	seedBookEncounters(store)
 	seedDeviceCompletion(store)
 	seedReadSpanDevices(store, deviceStore)
+	seedSeenDevices(deviceStore)
 	seedChapterPosition(store)
 	seedReadingPositionBook(store)
 	seedNeedsTextPosition(store)
@@ -131,6 +132,25 @@ func fixtureSecret() string {
 // readSpanFixtureDocument is the Document digest the Read span Device fixtures
 // read.
 const readSpanFixtureDocument = "99999999999999999999999999999999"
+
+// seedSeenDevices gives the Devices page two Devices last seen at fixed UTC
+// times, one in winter and one in summer, when the browser spec asks, so it can
+// check the Europe/Berlin offset in both seasons.
+func seedSeenDevices(devices *fixtures.DeviceStore) {
+	if os.Getenv("MOUSEION_FIXTURE_DEVICE_SEEN") != "1" {
+		return
+	}
+	for username, seen := range map[string]time.Time{
+		"fixture-seen-winter": time.Date(2026, time.January, 15, 18, 30, 0, 0, time.UTC),
+		"fixture-seen-summer": time.Date(2026, time.July, 15, 18, 30, 0, 0, time.UTC),
+	} {
+		device, err := devices.CreateDevice(context.Background(), fixtures.OwnerID, username, username, "fixture-seen-key")
+		if err != nil {
+			log.Fatalf("seed seen Device %q: %v", username, err)
+		}
+		devices.SeedLastSeen(device.ID, seen)
+	}
+}
 
 // seedReadSpanDevices gives the Devices page one Device that reads without
 // sending Read spans and one that sends both, when the browser spec asks, so

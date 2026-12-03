@@ -149,7 +149,7 @@ func TestDevicesPageStillRendersWhenTheReadSpanCheckFails(t *testing.T) {
 
 	t.Run("renders the page", func(t *testing.T) {
 		require.Equal(t, http.StatusOK, page.Code)
-		require.Contains(t, body, `id="add-device"`)
+		require.Contains(t, body, `id="connect-ereader"`)
 	})
 	t.Run("shows no update notice", func(t *testing.T) {
 		require.NotContains(t, body, "Update the Mouseion plugin")
@@ -187,7 +187,7 @@ func TestDevicesPageLinksTheCalibrePluginAndItsVersion(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.Contains(t, page.Body.String(), `href="/devices/calibre-plugin.zip"`)
-	assert.Contains(t, page.Body.String(), "version "+webauth.CalibrePluginVersion)
+	assert.Contains(t, page.Body.String(), "v"+webauth.CalibrePluginVersion)
 }
 
 func TestKoreaderPluginZipDownloadNeedsASession(t *testing.T) {
@@ -225,7 +225,7 @@ func TestDevicesPageLinksTheKoreaderPluginAndItsVersion(t *testing.T) {
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.Contains(t, page.Body.String(), `id="koreader-plugin"`)
 	assert.Contains(t, page.Body.String(), `href="/devices/koreader-plugin.zip"`)
-	assert.Contains(t, page.Body.String(), "version "+webauth.KoreaderPluginVersion)
+	assert.Contains(t, page.Body.String(), "v"+webauth.KoreaderPluginVersion)
 	assert.Contains(t, page.Body.String(), "koreader/plugins/")
 }
 
@@ -239,7 +239,7 @@ func TestDevicesPageShowsTheReadingFeedAddressAndKOReaderSteps(t *testing.T) {
 	body := page.Body.String()
 	for name, want := range map[string]string{
 		"names the Reading feed section":      "Reading feed",
-		"shows the feed address":              `<code id="reading-feed-address">http://example.com/opds</code>`,
+		"shows the feed address":              `id="reading-feed-address" class="input" readonly value="http://example.com/opds"`,
 		"tells KOReader's OPDS catalog step":  "OPDS catalog",
 		"describes Books with a Library file": "the Books in Reading that have a Library file in Mouseion",
 		"says Books download when you Sync":   "when you choose Sync",

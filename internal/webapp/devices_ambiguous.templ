@@ -1,70 +1,82 @@
 package webapp
 
-import "time"
+import "strconv"
 
-// AmbiguousDocumentsSection lists the pushed documents that several of the
+// AmbiguousDocumentsPanel lists the pushed documents that several of the
 // learner's Books match, or that KOReader's statistics record under several
-// titles. Nothing is shown when there are none.
-templ AmbiguousDocumentsSection(view AmbiguousDocumentsView, csrf string) {
-	if len(view.Rows) > 0 {
-		<section id="ambiguous-documents" aria-labelledby="ambiguous-documents-heading">
-			<h2 id="ambiguous-documents-heading">Ambiguous documents</h2>
-			<div class="catalog-list">
-				for _, row := range view.Rows {
+// titles.
+templ AmbiguousDocumentsPanel(view AmbiguousDocumentsView, showAll bool, csrf string) {
+	<div id="ambiguous-documents" class="documents__panel">
+		if len(view.Rows) == 0 {
+			@documentsEmpty("No document matches several of your Books.")
+		} else {
+			<h3 class="sr-only">Documents that match several Books</h3>
+			<ul class="doc-list">
+				for _, row := range view.Rows[:documentsShown(len(view.Rows), showAll)] {
 					@AmbiguousDocumentRowView(row, csrf)
 				}
-			</div>
-		</section>
-	}
+			</ul>
+			@documentsMore(documentsTabAmbiguous, len(view.Rows), showAll)
+		}
+	</div>
 }
 
 // AmbiguousDocumentRowView is one ambiguous document: the notice, the Books
 // that match or the titles it is recorded under, the remedy, and the form that
 // links it to the Book chosen.
 templ AmbiguousDocumentRowView(row AmbiguousDocumentRow, csrf string) {
-	<article class="catalog-record" id={ "ambiguous-" + row.Digest } data-ambiguous-document={ row.Digest } aria-labelledby={ "ambiguous-title-" + row.Digest }>
-		<header><h3 id={ "ambiguous-title-" + row.Digest }>{ row.Heading }</h3></header>
-		<div class="catalog-record__details">
+	<li class="doc-row doc-row--ambiguous" id={ "ambiguous-" + row.Digest } data-ambiguous-document={ row.Digest } aria-labelledby={ "ambiguous-title-" + row.Digest }>
+		<div class="doc-row__main">
+			<h4 class="doc-row__title" id={ "ambiguous-title-" + row.Digest }>{ row.Heading }</h4>
+			@documentMeta(row.UnlinkedDocumentRow)
+			<p class="doc-row__pill">{ ambiguousDocumentPill(row) }</p>
+		</div>
+		@documentToggle(row.Heading)
+		<div class="doc-row__actions doc-row__actions--ambiguous">
 			<p>{ ambiguousDocumentNotice }.</p>
-			if row.Authors != "" {
-				<p>Authors: { row.Authors }</p>
-			}
-			if row.Untitled {
-				<p>Document: <code>{ row.ShortDigest }</code></p>
-			}
-			if row.HasPosition {
-				<p>Last pushed: { row.Percent } from { row.DeviceName }, <time datetime={ row.PushedAt.UTC().Format(time.RFC3339) } title={ row.PushedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
-			} else {
-				<p>No position yet</p>
-			}
 			if row.TitleAmbiguous {
-				<p>KOReader recorded it under these titles:</p>
-				<ul data-ambiguous-titles>
+				<p class="doc-row__label">KOReader recorded it under these titles:</p>
+				<ul class="doc-row__chips" data-ambiguous-titles>
 					for _, title := range row.Titles {
 						<li>{ title }</li>
 					}
 				</ul>
 			} else {
-				<p>Matching Books:</p>
-				<ul>
+				<p class="doc-row__label">Matching Books:</p>
+				<ul class="doc-row__chips">
 					for _, book := range row.Candidates {
 						<li>{ book.Title }</li>
 					}
 				</ul>
 			}
-			<p>To stop this document matching several Books, { ambiguousDocumentRemedy }. Or choose the Book it belongs to:</p>
-			<form class="device-form" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/resolve") }>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<label for={ "ambiguous-book-" + row.Digest }>Book to link { row.Heading } to</label>
-				<select class="input" id={ "ambiguous-book-" + row.Digest } name="book_id" required>
-					<option value="" selected disabled>Choose a Book</option>
-					for _, book := range row.Candidates {
-						<option value={ book.ID }>{ book.Title }</option>
-					}
-				</select>
-				<button class="button" type="submit">Link<span class="sr-only"> { row.Heading }</span></button>
-			</form>
+			<div class="doc-row__fix">
+				<p class="doc-row__label">Fix it on the e-reader</p>
+				<p>To stop this document matching several Books, { ambiguousDocumentRemedy }.</p>
+			</div>
+			<div class="doc-row__fix">
+				<p class="doc-row__label">Or choose the right book here</p>
+				<form class="doc-row__link" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/resolve") }>
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<label class="sr-only" for={ "ambiguous-book-" + row.Digest }>Book to link { row.Heading } to</label>
+					<select class="input" id={ "ambiguous-book-" + row.Digest } name="book_id" required>
+						<option value="" selected disabled>Link to a book…</option>
+						for _, book := range row.Candidates {
+							<option value={ book.ID }>{ book.Title }</option>
+						}
+					</select>
+					<button class="doc-row__button" type="submit">Link<span class="sr-only">{ " " + row.Heading }</span></button>
+				</form>
+			</div>
 			@UnlinkedDocumentDismissForm(row.UnlinkedDocumentRow, csrf)
 		</div>
-	</article>
+	</li>
+}
+
+// ambiguousDocumentPill says how many Books or titles make the document
+// ambiguous.
+func ambiguousDocumentPill(row AmbiguousDocumentRow) string {
+	if row.TitleAmbiguous {
+		return "Saved under " + strconv.Itoa(len(row.Titles)) + " titles"
+	}
+	return "Matches " + strconv.Itoa(len(row.Candidates)) + " books"
 }

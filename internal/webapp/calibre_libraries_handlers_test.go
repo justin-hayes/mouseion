@@ -58,7 +58,7 @@ func TestCalibreLibraryAddShowsTheCredentialOnceAndNeverRedirects(t *testing.T) 
 	t.Parallel()
 	h, cookies, csrf := calibreFixtureSession(t, fixtures.NewCalibreLibraryStore())
 	empty := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
-	assert.Contains(t, empty.Body.String(), "No Calibre libraries yet")
+	assert.Contains(t, empty.Body.String(), "Nothing connected yet")
 
 	added := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {csrf}, "name": {"  Latin Shelf "}}, cookies)
 	require.Equal(t, http.StatusOK, added.Code)
@@ -66,7 +66,7 @@ func TestCalibreLibraryAddShowsTheCredentialOnceAndNeverRedirects(t *testing.T) 
 	assert.Empty(t, added.Header().Get("Location"))
 	body := added.Body.String()
 	assert.Contains(t, body, "This password will not be shown again")
-	assert.Contains(t, body, `id="calibre-credential" role="status"`)
+	assert.Contains(t, body, `id="calibre-credential"`)
 	assert.Contains(t, body, `id="calibre-address">http://example.com<`)
 	username := regexp.MustCompile(`id="calibre-username">([^<]+)<`).FindStringSubmatch(body)[1]
 	password := regexp.MustCompile(`id="calibre-password">([^<]+)<`).FindStringSubmatch(body)[1]
@@ -76,7 +76,7 @@ func TestCalibreLibraryAddShowsTheCredentialOnceAndNeverRedirects(t *testing.T) 
 	later := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
 	assert.Equal(t, "no-store", later.Header().Get("Cache-Control"))
 	assert.Contains(t, later.Body.String(), username)
-	assert.Contains(t, later.Body.String(), "Last push: Never")
+	assert.Contains(t, later.Body.String(), `Last push</dt><dd class="device-card__last">Never</dd>`)
 	assert.Contains(t, later.Body.String(), "Active")
 	assert.NotContains(t, later.Body.String(), password)
 	assert.NotContains(t, later.Body.String(), "will not be shown again")
@@ -95,7 +95,7 @@ func TestCalibreLibraryAddRefusesBadInput(t *testing.T) {
 		assert.Contains(t, response.Body.String(), calibreLibraryNameError)
 		assert.NotContains(t, response.Body.String(), "will not be shown again")
 	}
-	assert.Contains(t, performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies).Body.String(), "No Calibre libraries yet")
+	assert.Contains(t, performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies).Body.String(), "Nothing connected yet")
 }
 
 func TestCalibreLibraryStoreFailuresAreServerErrors(t *testing.T) {

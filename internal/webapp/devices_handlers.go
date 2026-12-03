@@ -9,7 +9,6 @@ import (
 
 	calibreplugin "github.com/justin-hayes/mouseion/calibre-plugin"
 	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 	koreaderplugin "github.com/justin-hayes/mouseion/koreader"
 )
@@ -42,6 +41,8 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 		view.Notice = documentDismissedNotice
 	}
 	view.ErrorMessage = devicesRefusalCopy[r.URL.Query().Get("error")]
+	view.DocumentsTab = r.URL.Query().Get("documents")
+	view.DocumentsShowAll = r.URL.Query().Get("show") == "all"
 	h.renderDevices(w, r, http.StatusOK, view)
 }
 
@@ -97,7 +98,7 @@ func (h *Handler) addDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: kosyncAddress(r)})
+	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: kosyncAddress(r), MouseionAddress: mouseionAddress(r)})
 }
 
 // addCalibreLibrary issues a Calibre library credential and renders it in the
@@ -183,6 +184,7 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 	view.Devices = devices
+	view.Now = h.now()
 	if h.services.Store.DeviceReadSpans != nil {
 		ids, err := h.services.Store.DeviceReadSpans.DevicesWithoutReadSpans(r.Context(), u.ID, h.now().Add(-deviceReadSpanNoticeWindow))
 		if err != nil {
@@ -212,23 +214,10 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 		fail(w, err)
 		return
 	}
+	view.DocumentsTab = view.resolveDocumentsTab(view.DocumentsTab)
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {
 		w.WriteHeader(status)
 	}
 	render(w, r, DevicesPage(u, h.csrf(w, r), view))
-}
-
-func deviceLastSeen(device domain.Device) string {
-	if device.LastSeenAt == nil || device.LastSeenAt.IsZero() {
-		return "Never"
-	}
-	return completedAtLabel(device.LastSeenAt)
-}
-
-func calibreLibraryLastPush(library domain.CalibreLibrary) string {
-	if library.LastPushAt == nil || library.LastPushAt.IsZero() {
-		return "Never"
-	}
-	return completedAtLabel(library.LastPushAt)
 }
