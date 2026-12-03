@@ -168,13 +168,17 @@ func TestStudyIdiomRefreshDoesNotRunWhileTheSwitchIsOff(t *testing.T) {
 	h.clock.Set(berlinTime(t, 26, 9, 0))
 	original := h.material(h.word("mit dem haus").MaterialID)
 	calls := len(h.provider.idiomRequests())
+	haus := h.word("haus").MaterialID
 
 	h.on.Store(false)
 	h.publishChangedIdiomSentence(original.Sentence)
-	h.page()
-	testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) {
+	// The word "haus" shares the Idiom's sentence and is refreshed whatever
+	// the switch says. Its refresh is reserved by the same planning that would
+	// start the Idiom's, so once the word has moved onto its refresh that
+	// planning has run.
+	testutil.Eventually(t, 60*time.Second, "the word sharing the sentence to be refreshed", func() (bool, string) {
 		h.page()
-		return h.settled()
+		return h.word("haus").MaterialID != haus, "haus still has its earlier material"
 	})
 
 	kept := h.material(h.word("mit dem haus").MaterialID)
@@ -183,7 +187,9 @@ func TestStudyIdiomRefreshDoesNotRunWhileTheSwitchIsOff(t *testing.T) {
 	assert.Len(t, h.provider.idiomRequests(), calls, "no provider is asked")
 	refreshes, err := h.store.ListStudyRefreshes(h.ctx, h.owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, refreshes, "no refresh starts while the switch is off")
+	for _, refresh := range refreshes {
+		assert.NotEqual(t, original.ID, refresh.MaterialID, "no refresh starts for the Idiom while the switch is off")
+	}
 }
 
 func TestStudyAnalysisUpdateThatKeepsAnIdiomsSentenceLeavesItAlone(t *testing.T) {
