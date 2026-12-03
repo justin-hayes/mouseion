@@ -185,6 +185,17 @@ func TestPopulateAnalysisRunActivityDetectsFailedPublication(t *testing.T) {
 
 	publishing := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Publishing", "completed", queuedAt, &startedAt, "running")
 	failed := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Publication failed", "completed", queuedAt, &startedAt, "discarded")
+	// The stale Book's latest run analysed an older revision and settled long
+	// ago; its finished River job is not a failed publication.
+	stale := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Stale", "completed", queuedAt, &startedAt, "completed")
+	for _, run := range []seededAnalysisRun{publishing, failed} {
+		_, err := f.pool.Exec(ctx, `UPDATE analysis_runs r SET content_revision_id=s.current_content_revision_id, snapshot_id=s.current_snapshot_id
+			FROM source_materials s WHERE s.id=r.source_material_id AND r.id=$1`, run.runID)
+		require.NoError(t, err)
+	}
+	staleBook := activityBook(stale, domain.RunPublicationPending)
+	staleBook.Acquired.Signals.Content = domain.ContentCurrentEPUB
+	staleBook.Acquired.Signals.Published = domain.PublishedStale
 	books := []*domain.MyBook{activityBook(publishing, domain.RunPublicationPending), activityBook(failed, domain.RunPublicationPending)}
 	for _, book := range books {
 		book.Acquired.Signals.Content = domain.ContentCurrentEPUB
@@ -198,4 +209,9 @@ func TestPopulateAnalysisRunActivityDetectsFailedPublication(t *testing.T) {
 	for _, book := range books {
 		assert.True(t, book.Acquired.Signals.RunSince.IsZero(), "a completed run has no queued or running clock")
 	}
+
+	require.NoError(t, f.store.populateAnalysisRunActivity(ctx, f.owner, []*domain.MyBook{staleBook}))
+	assert.False(t, staleBook.Acquired.Signals.RunWorkGone, "an older revision's settled run is not a failed publication")
+	assert.False(t, staleBook.Classification().PublicationFailed())
+	assert.Equal(t, domain.PhaseStale, staleBook.Classification().Phase, "the Book stays out of date")
 }

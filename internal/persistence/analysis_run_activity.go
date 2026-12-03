@@ -15,7 +15,11 @@ import (
 // queued run counts from its newest attempt's creation, so a requeued run
 // starts counting again; a running run counts from when that attempt started.
 // The work is gone when no River job for the run is in a live state, the rule
-// the analysis service's reconcile and retry use (liveJobIDTx). The query reads
+// the analysis service's reconcile and retry use (liveJobIDTx). A completed run
+// counts as gone only while it is the current revision's run, which is when
+// the analysis service would still publish it (analysisNeedsPublication).
+// Resubmission (ensureAttemptTx) also requires an open attempt; a live River
+// job whose attempt already settled is rare and reads here as not orphaned. The query reads
 // River's own table, which sqlc's schema does not include, so it is written
 // here like the other River-backed status reads.
 func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner string, books []*domain.MyBook) error {
@@ -29,7 +33,13 @@ func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner s
 		            THEN COALESCE(attempt.started_at, run.started_at)
 		            ELSE COALESCE(attempt.created_at, run.updated_at)
 		       END,
-		       NOT EXISTS (
+		       -- A completed run can only be a failed publication while it
+		       -- analysed the source's current revision and snapshot; an older
+		       -- completed run is the stale analysis's own, settled run.
+		       (run.state <> 'completed'
+		        OR (run.content_revision_id = s.current_content_revision_id
+		            AND run.snapshot_id = s.current_snapshot_id))
+		       AND NOT EXISTS (
 		           SELECT 1 FROM river_job job
 		           WHERE job.kind = 'analyze_corpus'
 		             AND job.args->>'owner_id' = run.owner_id::text
