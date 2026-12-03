@@ -692,7 +692,7 @@ the number only. The count is distinct Books, read once per page on the
 server; when nothing runs the pill is absent (an empty, hidden placeholder).
 While it shows, htmx refreshes it every five seconds from `GET
 /shell/activity`, which returns the pill or the placeholder, so polling stops
-when the work does. A failed read hides the pill on a page and leaves it as it
+when the work does; work that starts after that shows on the next page load. A failed read hides the pill on a page and leaves it as it
 was on a refresh; it is not a live region. The failed “N books need attention”
 variant waits for the Book-state groups.
 

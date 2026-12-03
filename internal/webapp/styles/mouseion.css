@@ -585,6 +585,8 @@ textarea {
   display: none;
 }
 
+/* The artboard's lighter pill border (#BFCDE6) has no token; --blue-soft is
+ * the nearest one. */
 .activity-pill {
   box-sizing: border-box;
   display: inline-flex;
