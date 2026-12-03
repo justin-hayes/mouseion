@@ -8,6 +8,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/study"
 )
 
 type activeStudyLanguageOption struct {
@@ -36,8 +37,8 @@ type shellView struct {
 	// status is the Study status of each language, read at most once per render:
 	// the chip leaves out Paused languages.
 	status statusRead
-	// available reports whether Study serves a language. A nil value serves
-	// every language, so a shell built directly in a test need not supply one.
+	// available reports whether Study serves a language. A nil value uses
+	// study.Available, the same default as a Handler without a StudyAvailable.
 	available func(language string) bool
 	// pageDue is the counts pages have already read and reconciled, by language.
 	// They replace the grouped count's figure for that language.
@@ -82,10 +83,10 @@ func (v *shellView) statuses(ctx context.Context) (map[string]domain.StudyStatus
 func (v *shellView) failed() bool { return v.due.err != nil }
 
 // studyAvailable reports whether Study serves a language. A shell without one
-// serves every language.
+// uses study.Available, like a Handler without a StudyAvailable.
 func (v *shellView) studyAvailable(language string) bool {
 	if v == nil || v.available == nil {
-		return true
+		return study.Available(language)
 	}
 	return v.available(language)
 }
@@ -272,7 +273,7 @@ func (h *Handler) loadShellView(ctx context.Context, owner string) (*shellView, 
 	}
 	view := &shellView{
 		LastLanguage: active,
-		available:    h.studyAvailable,
+		available:    h.services.StudyAvailable,
 	}
 	for _, language := range studyLanguages {
 		view.Options = append(view.Options, activeStudyLanguageOption{

@@ -37,7 +37,7 @@ func (h *Handler) studyReports(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view := studyReportsView{Language: language}
-	if h.studyAvailable(language) {
+	if h.services.StudyAvailable(language) {
 		reports, err := h.services.Store.Study.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
 		if err != nil {
 			fail(w, err)

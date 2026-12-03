@@ -135,9 +135,11 @@ test-integration-shared: go-tmp
 # so concurrency and instrumentation would distort them: they run one package at
 # a time, with no race detector and no coverage, against the same PostgreSQL as
 # the integration tests. Their files carry both build tags, so every other Go
-# target, which passes only `integration`, leaves them out.
+# target, which passes only `integration`, leaves them out. The runner derives
+# the packages and test names from those files, so only the budget tests run and
+# a new one cannot be left out.
 test-budget: go-tmp
-	go test -count=1 -p 1 -timeout=$(INTEGRATION_TIMEOUT) -tags='integration budget' ./cmd/... ./internal/...
+	tools/test-budget.sh $(INTEGRATION_TIMEOUT)
 
 # Python and Go coverage reports in .tmp/coverage (gitignored). The Calibre
 # plugin's tests need only the standard library and their stubs, so they run

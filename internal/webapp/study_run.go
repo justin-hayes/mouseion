@@ -296,7 +296,7 @@ func (h *Handler) startStudyRun(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) continueStudyRun(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	from := canonicalization.NormalizeLanguage(r.URL.Query().Get(studyRunFromParam))
-	if from == "" || !h.studyAvailable(from) || !shell.hasLanguage(from) {
+	if from == "" || !h.services.StudyAvailable(from) || !shell.hasLanguage(from) {
 		http.NotFound(w, r)
 		return
 	}
