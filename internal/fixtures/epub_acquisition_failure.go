@@ -20,8 +20,6 @@ func (s *Store) RecordEPUBAcquisitionFailure(_ context.Context, record domain.EP
 		return errors.New("fixtures: EPUB acquisition failure stage is invalid")
 	case record.Code == "":
 		return errors.New("fixtures: EPUB acquisition failure code is required")
-	case (record.ConnectionID == "") != (record.EntryIdentifier == ""):
-		return errors.New("fixtures: EPUB acquisition failure connection and entry are recorded together")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

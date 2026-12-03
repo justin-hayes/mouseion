@@ -3,17 +3,14 @@ package domain
 import "time"
 
 // EPUBAcquisitionFailureRecord is the durable per-Book evidence of the latest
-// failed EPUB acquisition. ConnectionID and EntryIdentifier are empty when the
-// failing attempt could not resolve the catalog entry. It never carries source
+// failed EPUB acquisition: its stage and stable code. It never carries source
 // text.
 type EPUBAcquisitionFailureRecord struct {
-	OwnerID         string
-	BookID          string
-	ConnectionID    string
-	EntryIdentifier string
-	Stage           BookPreparationStage
-	Code            BookPreparationCode
-	FailedAt        time.Time
+	OwnerID  string
+	BookID   string
+	Stage    BookPreparationStage
+	Code     BookPreparationCode
+	FailedAt time.Time
 }
 
 // EPUBAcquisitionStatus is the acquisition projection read onto a Book. It
