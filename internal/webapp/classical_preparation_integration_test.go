@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -206,6 +207,29 @@ func sourceMaterialFor(t *testing.T, pool *pgxpool.Pool, owner, bookID string) (
 	return identifier, content, fullText
 }
 
+// heldWriter holds the first classical publication until the test opens it,
+// so a test observes a running preparation before it can complete.
+type heldWriter struct {
+	next     ancientgreek.ImportWriter
+	entered  chan struct{}
+	release  chan struct{}
+	enter    sync.Once
+	released sync.Once
+}
+
+func (w *heldWriter) WriteImportedAnalysis(ctx context.Context, request ancientgreek.ImportWriteRequest) (ancientgreek.ImportWriteResult, error) {
+	w.enter.Do(func() { close(w.entered) })
+	select {
+	case <-w.release:
+	case <-ctx.Done():
+		return ancientgreek.ImportWriteResult{}, ctx.Err()
+	}
+	return w.next.WriteImportedAnalysis(ctx, request)
+}
+
+// open releases the held publication; it is safe to call more than once.
+func (w *heldWriter) open() { w.released.Do(func() { close(w.release) }) }
+
 func waitForPreparedBooks(t *testing.T, pool *pgxpool.Pool, owner string, want int) {
 	t.Helper()
 	require.Eventually(t, func() bool {
@@ -224,7 +248,11 @@ func waitForPreparedBooks(t *testing.T, pool *pgxpool.Pool, owner string, want i
 // no whole-work file stored per Book.
 func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	t.Parallel()
-	ctx, store, pool, h, service, client, layerRequests, fixture := preparationHarness(t)
+	held := &heldWriter{entered: make(chan struct{}), release: make(chan struct{})}
+	ctx, store, pool, h, service, client, layerRequests, fixture := preparationHarnessForSource(t, preparationSource{
+		file: "oga-src-book1.conllu", firstStart: "1.1.1", firstEnd: "1.1.2", firstWords: 4, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
+		wrapWriter: func(next ancientgreek.ImportWriter) ancientgreek.ImportWriter { held.next = next; return held },
+	}, nil)
 	learner := createAccount(t, ctx, store, "classical-prep-one", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
 
@@ -263,17 +291,28 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical preparation client", client.Stop)
-	waitForPreparedBooks(t, pool, learner.ID, 2)
-	assert.Equal(t, int64(1), layerRequests.source.Load(), "the work file downloads once for both Books")
+	// Cleanups run last-registered first: a failed assertion releases the held
+	// job before the client stop waits for it.
+	t.Cleanup(held.open)
 
-	// The jobs surface shows the kind, Book and state in the one preparations
-	// table, and each row links to its Book.
+	// The Activity page shows the kind, Book and state of a running preparation,
+	// held at its publication so the in-progress state cannot finish first, and
+	// each card links to its Book.
+	select {
+	case <-held.entered:
+	case <-ctx.Done():
+		require.FailNow(t, "the classical preparation never reached its publication")
+	}
 	jobsPage := perform(t, h, http.MethodGet, "/activity", nil, cookies)
 	require.Equal(t, http.StatusOK, jobsPage.Code, jobsPage.Body.String())
 	for _, want := range []string{"Preparing the text", "Classical preparation", "Synthetic Work"} {
 		assert.Contains(t, jobsPage.Body.String(), want)
 	}
 	assert.Regexp(t, `<a href="/books/[^"]+">Synthetic Work</a>`, jobsPage.Body.String(), "a Book card links to its Book")
+
+	held.open()
+	waitForPreparedBooks(t, pool, learner.ID, 2)
+	assert.Equal(t, int64(1), layerRequests.source.Load(), "the work file downloads once for both Books")
 
 	// The store reuses and reports the installation-wide source, and an unknown
 	// Book is not a preparation target.
