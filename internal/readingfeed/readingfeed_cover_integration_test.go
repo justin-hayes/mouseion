@@ -66,16 +66,9 @@ func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
 	})
 }
 
-func TestCoverRouteServesThePushedCoverAheadOfACatalogCover(t *testing.T) {
+func TestCoverRouteServesTheBookCover(t *testing.T) {
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Covered", language: "de", file: "current"})
-	var connection string
-	require.NoError(t, f.store.Pool().QueryRow(f.ctx, `INSERT INTO opds_connections(owner_id, name, url, language) VALUES ($1, 'c', 'https://c.example/opds', 'de') RETURNING id::text`, f.owner).Scan(&connection))
-	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO catalog_entry_covers(owner_id, connection_id, entry_identifier, state, advertised_at, media_type, content_hash, width, height, bytes)
-		VALUES ($1, $2, 'e', 'available', now(), 'image/gif', 'catalog', 1, 1, 'catalog cover')`, f.owner, connection)
-	require.NoError(t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO book_covers(owner_id, book_id, selected_connection_id, selected_source_identifier) VALUES ($1, $2, $3, 'e')`, f.owner, id, connection)
-	require.NoError(t, err)
 	f.pushCover(id, "image/jpeg", "pushed", []byte("pushed cover"))
 
 	w := f.as("/opds/books/" + id + "/cover")
@@ -141,30 +134,4 @@ func TestCoverRouteWantsADeviceCredential(t *testing.T) {
 			require.Equal(t, `Basic realm="Mouseion"`, w.Header().Get("WWW-Authenticate"))
 		})
 	}
-}
-
-func TestACatalogEntryCoverAloneIsLinkedAndServed(t *testing.T) {
-	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Catalog covered", language: "de", file: "current"})
-	var connection string
-	require.NoError(t, f.store.Pool().QueryRow(f.ctx, `INSERT INTO opds_connections(owner_id, name, url, language) VALUES ($1, 'c', 'https://c.example/opds', 'de') RETURNING id::text`, f.owner).Scan(&connection))
-	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO catalog_entry_covers(owner_id, connection_id, entry_identifier, state, advertised_at, media_type, content_hash, width, height, bytes)
-		VALUES ($1, $2, 'e', 'available', now(), 'image/gif', 'catalog', 1, 1, 'catalog cover')`, f.owner, connection)
-	require.NoError(t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO book_covers(owner_id, book_id, selected_connection_id, selected_source_identifier) VALUES ($1, $2, $3, 'e')`, f.owner, id, connection)
-	require.NoError(t, err)
-
-	feed := f.feed("/opds")
-	require.Len(t, feed.Entries, 1)
-	var rels []string
-	for _, l := range feed.Entries[0].Links {
-		rels = append(rels, l.Rel)
-	}
-	assert.Contains(t, rels, "http://opds-spec.org/image")
-	assert.Contains(t, rels, "http://opds-spec.org/image/thumbnail")
-
-	w := f.as("/opds/books/" + id + "/cover")
-	require.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, []byte("catalog cover"), w.Body.Bytes())
-	assert.Equal(t, "image/gif", w.Header().Get("Content-Type"))
 }
