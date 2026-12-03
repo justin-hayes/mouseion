@@ -353,3 +353,27 @@ func TestLookupHeadWordFallsBackToTheMarkedText(t *testing.T) {
 	assert.Equal(t, "Wörter", lookupHeadWord(domain.BookLookup{Selection: "Wörter"}))
 	assert.Equal(t, "unknown", bookWordStateLabel("unknown"), "a value outside the filter is shown as it is")
 }
+
+func TestBookAnalysisTechnicalDetailsNameAnOrphanedRun(t *testing.T) {
+	t.Parallel()
+	signals := testRunning
+	signals.RunWorkGone = true
+	signals.RunSince = time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
+	details := map[string]string{}
+	for _, detail := range bookAnalysisTechnicalDetails(domain.MyBook{Acquired: &domain.SourceMaterialSummary{Signals: signals}}) {
+		details[detail.Term] = detail.Value
+	}
+	assert.Equal(t, "orphaned: no live River job", details["Job runner"])
+}
+
+func TestBookReadingShareRecentKeepsTheNewestUnits(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	var share bookReadingShareView
+	for i := range 5 {
+		share.Units = append(share.Units, bookReadingShareUnit{Title: string(rune('A' + i)), Share: 10, LastRead: now.Add(time.Duration(i) * time.Hour)})
+	}
+	recent := bookReadingShareRecent(share, 3)
+	require.Len(t, recent, 3)
+	assert.Equal(t, []string{"E", "D", "C"}, []string{recent[0].Title, recent[1].Title, recent[2].Title})
+}
