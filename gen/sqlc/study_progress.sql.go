@@ -43,6 +43,37 @@ func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyRevie
 	return err
 }
 
+const completeStudyRefreshes = `-- name: CompleteStudyRefreshes :execrows
+UPDATE study_progress p
+   SET material_id = r.id, learned_meaning = r.gloss,
+       learned_sense_ids = r.cited_sense_ids, learned_entry_ids = r.cited_entry_ids,
+       learned_dictionary_pin = r.dictionary_pin, updated_at = now()
+  FROM study_material r, study_material old
+ WHERE p.owner_id = $1 AND p.language = $2 AND p.withdrawn_at IS NULL
+   AND old.owner_id = p.owner_id AND old.id = p.material_id AND old.superseded_at IS NULL
+   AND r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language
+   AND r.canonical_lemma = p.canonical_lemma AND r.upos = p.upos
+   AND r.lexical_discriminator = p.lexical_discriminator
+   AND r.refresh_of_id = old.id AND r.state = 'ready' AND r.superseded_at IS NULL
+`
+
+type CompleteStudyRefreshesParams struct {
+	Owner    string
+	Language string
+}
+
+// Moves each word onto its ready refresh after an Analysis update changed its
+// sentence: the new Gloss becomes the learned meaning, with its cited senses,
+// entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
+// and correction time are untouched: a refresh is not a correction.
+func (q *Queries) CompleteStudyRefreshes(ctx context.Context, arg CompleteStudyRefreshesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeStudyRefreshes, arg.Owner, arg.Language)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const completeStudyReintroductions = `-- name: CompleteStudyReintroductions :execrows
 UPDATE study_progress p
    SET material_id = m.id, learned_meaning = m.gloss, learned_sense_ids = m.cited_sense_ids,
@@ -54,6 +85,7 @@ UPDATE study_progress p
    AND old.owner_id = p.owner_id AND old.id = p.material_id
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'ready' AND m.id <> p.material_id
 `
 
@@ -575,6 +607,56 @@ func (q *Queries) SetStudyProgressWithdrawn(ctx context.Context, arg SetStudyPro
 	return result.RowsAffected(), nil
 }
 
+const settleStudyRefreshes = `-- name: SettleStudyRefreshes :execrows
+UPDATE study_material r
+   SET refresh_of_id = NULL, updated_at = now()
+ WHERE r.owner_id = $1 AND r.language = $2
+   AND r.refresh_of_id IS NOT NULL AND r.state = 'ready' AND r.superseded_at IS NULL
+   AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id)
+`
+
+type SettleStudyRefreshesParams struct {
+	Owner    string
+	Language string
+}
+
+// A completed refresh becomes the word's ordinary current material: it no
+// longer points at what it replaced, so a later Analysis update can refresh it
+// again.
+func (q *Queries) SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleStudyRefreshes, arg.Owner, arg.Language)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const supersedeRefreshedStudyMaterial = `-- name: SupersedeRefreshedStudyMaterial :execrows
+UPDATE study_material old
+   SET superseded_at = now(), updated_at = now()
+  FROM study_material r
+ WHERE old.owner_id = $1 AND old.language = $2
+   AND r.owner_id = old.owner_id AND r.language = old.language AND r.refresh_of_id = old.id
+   AND r.state = 'ready' AND r.superseded_at IS NULL AND old.superseded_at IS NULL
+   AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id)
+`
+
+type SupersedeRefreshedStudyMaterialParams struct {
+	Owner    string
+	Language string
+}
+
+// The earlier material of a completed refresh is replaced, kept for the review
+// log. It is superseded before the refresh's reference is cleared, so the one
+// current-material index never sees both.
+func (q *Queries) SupersedeRefreshedStudyMaterial(ctx context.Context, arg SupersedeRefreshedStudyMaterialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, supersedeRefreshedStudyMaterial, arg.Owner, arg.Language)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const supersedeStudyMaterial = `-- name: SupersedeStudyMaterial :execrows
 UPDATE study_material
    SET superseded_at = now(), updated_at = now()
@@ -746,6 +828,7 @@ UPDATE study_progress p
  WHERE p.owner_id = $2 AND p.language = $3 AND p.withdrawn_at IS NULL
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id
 `
 

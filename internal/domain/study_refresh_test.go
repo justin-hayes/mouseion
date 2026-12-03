@@ -33,6 +33,11 @@ func TestReviewStudySentence(t *testing.T) {
 			moved, StudyRefreshRefresh,
 		},
 		{
+			"a relocation that left the old sentence stored needs a refresh",
+			StudySentenceEvidence{Source: source, Current: source, Sentence: "a", CurrentSentence: "a b"},
+			source, StudyRefreshRefresh,
+		},
+		{
 			"whitespace around the sentence does not change it",
 			StudySentenceEvidence{Source: source, Current: moved, Sentence: " a b ", CurrentSentence: "a b"},
 			moved, StudyRefreshRelocate,

@@ -182,7 +182,7 @@ func (s *Store) ListCurrentStudyMaterial(_ context.Context, owner, language stri
 	defer s.mu.Unlock()
 	material := make([]domain.StudyMaterial, 0, len(s.studyMaterial))
 	for _, item := range s.studyMaterial {
-		if item.OwnerID == owner && item.Language == language && !s.studySuperseded[item.ID] {
+		if item.OwnerID == owner && item.Language == language && !s.studySuperseded[item.ID] && !item.IsRefresh() {
 			material = append(material, cloneStudyMaterial(item))
 		}
 	}
@@ -207,7 +207,7 @@ func (s *Store) CountStudyMaterial(_ context.Context, owner, language string) (d
 	defer s.mu.Unlock()
 	var counts domain.StudyMaterialCounts
 	for _, item := range s.studyMaterial {
-		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] {
+		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() {
 			continue
 		}
 		switch item.State {
@@ -235,7 +235,7 @@ func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity d
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, item := range s.studyMaterial {
-		if item.OwnerID == owner && item.StudyItem == identity && !s.studySuperseded[item.ID] {
+		if item.OwnerID == owner && item.StudyItem == identity && !s.studySuperseded[item.ID] && !item.IsRefresh() {
 			return "", false, nil
 		}
 	}
@@ -243,6 +243,106 @@ func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity d
 	now := time.Now().UTC()
 	s.studyMaterial = append(s.studyMaterial, domain.StudyMaterial{ID: id, OwnerID: owner, StudyItem: identity, State: domain.StudyMaterialPending, CreatedAt: now, UpdatedAt: now})
 	return id, true, nil
+}
+
+// ReserveStudyRefresh starts a replacement for a word's current material,
+// reporting false when one is already in flight (ADR 0154).
+func (s *Store) ReserveStudyRefresh(_ context.Context, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
+	identity.CanonicalLemma = strings.TrimSpace(identity.CanonicalLemma)
+	identity.UPOS = strings.ToUpper(strings.TrimSpace(identity.UPOS))
+	identity.LexicalDiscriminator = strings.TrimSpace(identity.LexicalDiscriminator)
+	identity.Language = strings.ToLower(strings.TrimSpace(identity.Language))
+	if identity.Language == "" || identity.CanonicalLemma == "" || (identity.UPOS == "") != identity.IsIdiom() || (identity.IsIdiom() && identity.LexicalDiscriminator != "") {
+		return "", false, domain.ErrInvalidStudyMaterial
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := false
+	for _, item := range s.studyMaterial {
+		if item.OwnerID != owner || item.ID != refreshOf || s.studySuperseded[item.ID] || item.IsRefresh() {
+			continue
+		}
+		found = true
+	}
+	if !found {
+		return "", false, errNotFound
+	}
+	for _, item := range s.studyMaterial {
+		if item.OwnerID == owner && item.RefreshOfID == refreshOf && !s.studySuperseded[item.ID] {
+			return "", false, nil
+		}
+	}
+	id := fmt.Sprintf("fixture-study-material-%d", len(s.studyMaterial)+1)
+	now := time.Now().UTC()
+	s.studyMaterial = append(s.studyMaterial, domain.StudyMaterial{
+		ID: id, OwnerID: owner, StudyItem: identity, State: domain.StudyMaterialPending,
+		RefreshOfID: refreshOf, BookID: ref.BookID, AnalysisRunID: ref.AnalysisRunID, CorpusID: ref.CorpusID,
+		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal, CreatedAt: now, UpdatedAt: now,
+	})
+	return id, true, nil
+}
+
+// ListStudyRefreshes returns the in-flight replacements of the learner's Study
+// material in the language.
+func (s *Store) ListStudyRefreshes(_ context.Context, owner, language string) ([]domain.StudyRefresh, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var refreshes []domain.StudyRefresh
+	for _, item := range s.studyMaterial {
+		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || !item.IsRefresh() {
+			continue
+		}
+		refreshes = append(refreshes, domain.StudyRefresh{
+			ID: item.ID, MaterialID: item.RefreshOfID, State: item.State, EvidenceFingerprint: item.EvidenceFingerprint,
+			OmissionReason: item.OmissionReason, OmissionDictionaryPin: item.OmissionDictionaryPin,
+		})
+	}
+	return refreshes, nil
+}
+
+// DeleteStudyRefresh discards an in-flight replacement that can never be used.
+func (s *Store) DeleteStudyRefresh(_ context.Context, owner, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, item := range s.studyMaterial {
+		if item.OwnerID == owner && item.ID == id && item.IsRefresh() && !s.studySuperseded[item.ID] {
+			if s.studySuperseded == nil {
+				s.studySuperseded = map[string]bool{}
+			}
+			s.studySuperseded[item.ID] = true
+			return nil
+		}
+	}
+	return errNotFound
+}
+
+// CompleteStudyRefreshes moves each word whose refreshed material is ready onto
+// it: the earlier material is superseded, the refresh becomes ordinary current
+// material, and the Learned meaning takes the new Gloss and citations. The FSRS
+// state, introduction and correction time are untouched (ADR 0154).
+func (s *Store) CompleteStudyRefreshes(_ context.Context, owner, language string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		word := &s.studyProgress[i]
+		if word.OwnerID != owner || word.Language != language || word.Withdrawn {
+			continue
+		}
+		for j := range s.studyMaterial {
+			refresh := &s.studyMaterial[j]
+			if refresh.OwnerID != owner || refresh.RefreshOfID != word.MaterialID || refresh.State != domain.StudyMaterialReady || s.studySuperseded[refresh.ID] {
+				continue
+			}
+			if s.studySuperseded == nil {
+				s.studySuperseded = map[string]bool{}
+			}
+			s.studySuperseded[refresh.RefreshOfID] = true
+			word.MaterialID, word.LearnedMeaning, word.LearnedCitations = refresh.ID, refresh.Gloss, refresh.Cited.Clone()
+			word.UpdatedAt = time.Now().UTC()
+			refresh.RefreshOfID = ""
+		}
+	}
+	return nil
 }
 
 // RecordStudyMaterialReady stores a pending word's prepared material.
@@ -344,11 +444,7 @@ func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language stri
 	if err != nil {
 		return err
 	}
-	material, err := s.Store.ListCurrentStudyMaterial(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material)
+	material, err := s.currentStudyMaterial(ctx, owner, language, progress)
 	if err != nil {
 		return err
 	}
@@ -377,6 +473,25 @@ func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language stri
 		}
 	}
 	return s.prepareReintroductions(ctx, owner, progress)
+}
+
+// currentStudyMaterial applies ready refreshes and starts the ones an Analysis
+// update calls for, then returns the material still current.
+func (s Study) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, error) {
+	if err := s.Store.CompleteStudyRefreshes(ctx, owner, language); err != nil {
+		return nil, err
+	}
+	material, err := s.Store.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material); err != nil {
+		return nil, err
+	}
+	if err := s.refreshStudyMaterial(ctx, owner, language, progress); err != nil {
+		return nil, err
+	}
+	return material, nil
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of a word not
@@ -435,6 +550,122 @@ func (s Study) refreshMaterialIfSentenceChanged(ctx context.Context, owner strin
 		return false, err
 	}
 	return true, nil
+}
+
+// refreshStudyMaterial replaces the material of a word in study whose sentence
+// an Analysis update changed, from the same occurrence in its new sentence
+// (ADR 0154). The fixture server binds no provider or River, so it prepares the
+// replacement at once and completes it; the earlier card is current throughout
+// in the real job flow.
+func (s Study) refreshStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) error {
+	if len(progress) == 0 {
+		return nil
+	}
+	material, err := s.Store.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	current := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
+	for _, item := range material {
+		current[item.StudyItem] = item
+	}
+	refreshes, err := s.Store.ListStudyRefreshes(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	inFlight := make(map[string]bool, len(refreshes))
+	for _, refresh := range refreshes {
+		inFlight[refresh.MaterialID] = true
+	}
+	for _, word := range progress {
+		if err := s.refreshOneWord(ctx, owner, language, word, current, inFlight); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refreshOneWord starts a fixture refresh for one word in study if its sentence
+// changed and none is in flight.
+func (s Study) refreshOneWord(ctx context.Context, owner, language string, word domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, inFlight map[string]bool) error {
+	if word.Withdrawn || word.IsIdiom() {
+		return nil
+	}
+	existing, ok := current[word.StudyItem]
+	if !ok || existing.State != domain.StudyMaterialReady || existing.BookID == "" || inFlight[existing.ID] {
+		return nil
+	}
+	changed, refresh, err := s.fixtureRefreshTarget(ctx, owner, word.StudyItem, existing)
+	if err != nil || !refresh {
+		return err
+	}
+	return s.applyFixtureRefresh(ctx, owner, language, word.StudyItem, existing, changed)
+}
+
+// fixtureRefreshTarget reports the changed sentence a word's material needs a
+// refresh from, unless its sentence is unchanged or the learner retired it.
+func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity domain.StudyItem, existing domain.StudyMaterial) (domain.StudySentence, bool, error) {
+	located, err := s.Store.StudyOccurrenceLocator(ctx, owner, existing.Source())
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.StudySentence{}, false, nil
+	}
+	if err != nil {
+		return domain.StudySentence{}, false, err
+	}
+	changed, err := s.Store.StudyOccurrenceSentence(ctx, owner, located)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.StudySentence{}, false, nil
+	}
+	if err != nil {
+		return domain.StudySentence{}, false, err
+	}
+	_, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
+		Source: located, Current: changed.Occurrence, Sentence: existing.Sentence, CurrentSentence: changed.Text,
+	})
+	if action != domain.StudyRefreshRefresh {
+		return domain.StudySentence{}, false, nil
+	}
+	retired, err := s.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, identity)
+	if err != nil {
+		return domain.StudySentence{}, false, err
+	}
+	if domain.RetiredStudyOccurrence(retired, changed.Occurrence) {
+		return domain.StudySentence{}, false, nil
+	}
+	return changed, true, nil
+}
+
+// applyFixtureRefresh reserves, prepares at once and completes one refresh.
+func (s Study) applyFixtureRefresh(ctx context.Context, owner, language string, identity domain.StudyItem, existing domain.StudyMaterial, changed domain.StudySentence) error {
+	id, created, err := s.Store.ReserveStudyRefresh(ctx, owner, identity, existing.ID, changed.Occurrence)
+	if err != nil || !created {
+		return err
+	}
+	if err := s.Store.RecordStudyMaterialReady(ctx, owner, id, s.Store.fixtureRefreshContent(owner, identity, changed)); err != nil {
+		return err
+	}
+	return s.Store.CompleteStudyRefreshes(ctx, owner, language)
+}
+
+// fixtureRefreshContent is the material a refreshed word shows: its whole new
+// sentence around the same occurrence.
+func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, changed domain.StudySentence) domain.StudyMaterialReadyContent {
+	target := identity.CanonicalLemma
+	s.mu.Lock()
+	for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, changed.Occurrence.BookID)] {
+		if occurrence.AnalysisRunID == changed.Occurrence.AnalysisRunID && occurrence.CorpusID == changed.Occurrence.CorpusID &&
+			occurrence.SentenceOrdinal == changed.Occurrence.SentenceOrdinal && occurrence.TokenOrdinal == changed.Occurrence.TokenOrdinal {
+			target = occurrence.Surface
+		}
+	}
+	s.mu.Unlock()
+	return domain.StudyMaterialReadyContent{
+		BookID: changed.Occurrence.BookID, AnalysisRunID: changed.Occurrence.AnalysisRunID, CorpusID: changed.Occurrence.CorpusID,
+		SentenceOrdinal: changed.Occurrence.SentenceOrdinal, TokenOrdinal: changed.Occurrence.TokenOrdinal,
+		Sentence: strings.TrimSpace(changed.Text), TargetWord: target,
+		Gloss: "the meaning of " + identity.CanonicalLemma, SentenceTranslation: "Here " + identity.CanonicalLemma + " stands in the whole sentence.",
+		SentenceTranslationTargets: []string{identity.CanonicalLemma},
+	}
 }
 
 // EnqueueFluencyPreparation prepares nothing: the fixture server seeds a mature

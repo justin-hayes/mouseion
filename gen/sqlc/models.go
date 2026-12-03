@@ -1132,6 +1132,7 @@ type StudyMaterial struct {
 	ItemKind string
 	// Idiom material: the sentence token ordinals the headword matched, in sentence order; empty for a word
 	MatchedTokenOrdinals []int
+	RefreshOfID          pgtype.UUID
 }
 
 type StudyProgress struct {

@@ -44,6 +44,15 @@ type StudyCorrectionsStore interface { //nolint:interfacebloat // one seam over 
 	// only for a different pin; anything else is domain.ErrNotFound.
 	RecordStudyMaterialNoDictionaryEntry(owner, materialID, pin string) error
 	ReopenStudyMaterialNoDictionaryEntry(owner, materialID, pin string) error
+	// ReserveStudyRefresh starts a replacement for a word's current material,
+	// pinned to the occurrence it is prepared from, and reports false when one
+	// is already in flight. ListStudyRefreshes reads the in-flight replacements,
+	// DeleteStudyRefresh discards one, and CompleteStudyRefreshes moves each
+	// word onto its ready replacement keeping its schedule (ADR 0154).
+	ReserveStudyRefresh(owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error)
+	ListStudyRefreshes(owner, language string) ([]domain.StudyRefresh, error)
+	DeleteStudyRefresh(owner, id string) error
+	CompleteStudyRefreshes(owner, language string) error
 }
 
 func studyCorrectionsScenarios() []Scenario {
@@ -344,6 +353,183 @@ func studyCorrectionsScenarios() []Scenario {
 			require.ErrorIs(t, err, domain.ErrNotFound, "a token the current analysis does not hold is not found")
 			_, err = corrections.StudyOccurrenceSentence(h.Seeds().OtherOwner(), source)
 			require.ErrorIs(t, err, domain.ErrNotFound, "occurrences belong to their learner")
+		}},
+		{Name: "a refresh replaces a word's material after an Analysis update and keeps its schedule", Run: func(t *testing.T, h Harness) {
+			owner, material, progressStore, corrections := h.Seeds().Owner(), h.Study(), h.StudyProgress(), h.StudyCorrections()
+			bookID := seedReviewBook(t, h)
+			weg := studyNoun("weg")
+			occurrences, err := corrections.ListStudyOccurrences(owner, weg)
+			require.NoError(t, err)
+			require.Len(t, occurrences, 2)
+			held, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
+			require.NoError(t, err)
+
+			id, created, err := material.ReserveStudyMaterial(owner, weg)
+			require.NoError(t, err)
+			require.True(t, created)
+			content := studyReadyContent()
+			content.BookID, content.AnalysisRunID, content.CorpusID = occurrences[0].BookID, occurrences[0].AnalysisRunID, occurrences[0].CorpusID
+			content.SentenceOrdinal, content.TokenOrdinal, content.Sentence, content.Gloss = occurrences[0].SentenceOrdinal, occurrences[0].TokenOrdinal, held.Text, "a way"
+			require.NoError(t, material.RecordStudyMaterialReady(owner, id, content))
+
+			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
+			require.NoError(t, err)
+			kept := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(72 * time.Hour), Stability: 4.2, Difficulty: 5.1, ScheduledDays: 3, Reps: 2, Lapses: 1, LastReview: now}
+			listed, err := progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: listed[0].ID, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: kept}))
+			word := listed[0]
+			require.True(t, word.CorrectedAt.IsZero())
+
+			// An Analysis update changes the sentence holding the same token.
+			const whole = "Die Zeitgenossen des Wegs sind heute da."
+			h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, whole)
+			moved, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
+			require.NoError(t, err)
+			require.Equal(t, whole, moved.Text)
+
+			refresh, created, err := corrections.ReserveStudyRefresh(owner, weg, id, moved.Occurrence)
+			require.NoError(t, err)
+			require.True(t, created, "a refresh is reserved from the pinned occurrence")
+			again, created, err := corrections.ReserveStudyRefresh(owner, weg, id, moved.Occurrence)
+			require.NoError(t, err)
+			assert.False(t, created, "at most one refresh per material")
+			assert.Empty(t, again)
+
+			refreshes, err := corrections.ListStudyRefreshes(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, refreshes, 1)
+			assert.Equal(t, refresh, refreshes[0].ID)
+			assert.Equal(t, id, refreshes[0].MaterialID)
+			assert.Equal(t, domain.StudyMaterialPending, refreshes[0].State)
+
+			// Until the refresh is ready the earlier material stays in use and is
+			// the only current material counted.
+			current, err := material.ListCurrentStudyMaterial(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, current, 1)
+			assert.Equal(t, id, current[0].ID)
+			counts, err := material.CountStudyMaterial(owner, Language)
+			require.NoError(t, err)
+			assert.Equal(t, domain.StudyMaterialCounts{Ready: 1}, counts, "a refresh is not a word being prepared")
+
+			refreshContent := studyReadyContent()
+			refreshContent.BookID, refreshContent.AnalysisRunID, refreshContent.CorpusID = moved.Occurrence.BookID, moved.Occurrence.AnalysisRunID, moved.Occurrence.CorpusID
+			refreshContent.SentenceOrdinal, refreshContent.TokenOrdinal, refreshContent.Sentence = moved.Occurrence.SentenceOrdinal, moved.Occurrence.TokenOrdinal, whole
+			refreshContent.Gloss = "the whole way"
+			refreshContent.Cited = domain.StudyCitations{SenseIDs: []string{"s1"}, EntryIDs: []string{"e1"}, DictionaryPin: "pin-1"}
+			require.NoError(t, material.RecordStudyMaterialReady(owner, refresh, refreshContent))
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language))
+
+			listed, err = progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			refreshed := listed[0]
+			assert.Equal(t, refresh, refreshed.MaterialID, "the word moves onto the refresh")
+			assert.Equal(t, "the whole way", refreshed.LearnedMeaning, "the new Gloss is the Learned meaning")
+			assert.Equal(t, refreshContent.Cited, refreshed.LearnedCitations, "with its cited senses, entries and pin")
+			assert.False(t, refreshed.Reintroducing)
+			assert.False(t, refreshed.Corrected(), "a refresh is not a correction")
+			assert.True(t, refreshed.CorrectedAt.IsZero(), "the correction time is untouched")
+			assert.Equal(t, word.IntroducedAt, refreshed.IntroducedAt)
+			assert.True(t, kept.Due.Equal(refreshed.Memory.Due), "the FSRS state is kept")
+			assert.Equal(t, kept.State, refreshed.Memory.State)
+			assert.InDelta(t, kept.Stability, refreshed.Memory.Stability, 1e-9)
+			assert.InDelta(t, kept.Difficulty, refreshed.Memory.Difficulty, 1e-9)
+			assert.Equal(t, kept.Reps, refreshed.Memory.Reps)
+			assert.Equal(t, kept.Lapses, refreshed.Memory.Lapses)
+
+			current, err = material.ListCurrentStudyMaterial(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, current, 1)
+			assert.Equal(t, refresh, current[0].ID, "the refresh is the word's one current material")
+			assert.Empty(t, current[0].RefreshOfID, "a completed refresh is ordinary material again")
+			refreshes, err = corrections.ListStudyRefreshes(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, refreshes, "nothing is left in flight")
+		}},
+		{Name: "a failed refresh leaves the earlier material current and can be discarded", Run: func(t *testing.T, h Harness) {
+			owner, material, progressStore, corrections := h.Seeds().Owner(), h.Study(), h.StudyProgress(), h.StudyCorrections()
+			bookID := seedReviewBook(t, h)
+			weg := studyNoun("weg")
+			occurrences, err := corrections.ListStudyOccurrences(owner, weg)
+			require.NoError(t, err)
+			require.NotEmpty(t, occurrences)
+			id := studyCorrectionMaterial(t, material, owner, weg, occurrences[0])
+			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
+			require.NoError(t, err)
+
+			h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, "Die Zeitgenossen des Wegs sind heute da.")
+			moved, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
+			require.NoError(t, err)
+			refresh, created, err := corrections.ReserveStudyRefresh(owner, weg, id, moved.Occurrence)
+			require.NoError(t, err)
+			require.True(t, created)
+			require.NoError(t, corrections.SetStudyMaterialEvidence(owner, refresh, "fingerprint-1"))
+			require.NoError(t, material.RecordStudyMaterialUnpreparable(owner, refresh, domain.StudyOmissionMeaning))
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language))
+
+			current, err := material.ListCurrentStudyMaterial(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, current, 1)
+			assert.Equal(t, id, current[0].ID, "a failed refresh leaves the earlier card current")
+			listed, err := progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.Equal(t, id, listed[0].MaterialID)
+			assert.False(t, listed[0].Reintroducing, "a failed refresh never holds the word")
+
+			refreshes, err := corrections.ListStudyRefreshes(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, refreshes, 1)
+			assert.Equal(t, domain.StudyMaterialUnpreparable, refreshes[0].State)
+			assert.Equal(t, "fingerprint-1", refreshes[0].EvidenceFingerprint)
+			require.NoError(t, corrections.DeleteStudyRefresh(owner, refresh))
+			refreshes, err = corrections.ListStudyRefreshes(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, refreshes, "a failed refresh is discarded so different evidence may start another")
+			_, created, err = corrections.ReserveStudyRefresh(owner, weg, id, moved.Occurrence)
+			require.NoError(t, err)
+			assert.True(t, created)
+		}},
+		{Name: "an Unsuitable-context report discards a refresh already preparing its sentence", Run: func(t *testing.T, h Harness) {
+			owner, material, progressStore, corrections, reports := h.Seeds().Owner(), h.Study(), h.StudyProgress(), h.StudyCorrections(), h.StudyReports()
+			bookID := seedReviewBook(t, h)
+			weg := studyNoun("weg")
+			occurrences, err := corrections.ListStudyOccurrences(owner, weg)
+			require.NoError(t, err)
+			require.NotEmpty(t, occurrences)
+			id := studyCorrectionMaterial(t, material, owner, weg, occurrences[0])
+			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
+			require.NoError(t, err)
+			listed, err := progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			word := listed[0]
+
+			h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, "Die Zeitgenossen des Wegs sind heute da.")
+			moved, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
+			require.NoError(t, err)
+			_, created, err := corrections.ReserveStudyRefresh(owner, weg, id, moved.Occurrence)
+			require.NoError(t, err)
+			require.True(t, created)
+
+			_, err = reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
+			require.NoError(t, err)
+			refreshes, err := corrections.ListStudyRefreshes(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, refreshes, "the reported sentence is discarded, refresh included")
+
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language))
+			listed, err = progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.Equal(t, id, listed[0].MaterialID)
+			assert.True(t, listed[0].Reintroducing, "the word waits for material from another context")
 		}},
 		{Name: "a no-dictionary-entry omission records its pin and is reopened only by a different pin", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

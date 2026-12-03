@@ -52,6 +52,14 @@ type fakeStore struct {
 	batches []int
 	// boostBook is the Book of the item's most recent active Boost; "" for none.
 	boostBook string
+	// pinned is the occurrence a refresh is prepared from.
+	pinned domain.ConcordanceResultOccurrence
+	// pinnedErr fails reading the pinned occurrence.
+	pinnedErr error
+}
+
+func (s *fakeStore) GetStudyPinnedOccurrence(context.Context, string, string, domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error) {
+	return s.pinned, s.pinnedErr
 }
 
 func (s *fakeStore) GetStudyBoostBook(context.Context, string, domain.StudyItem) (string, error) {

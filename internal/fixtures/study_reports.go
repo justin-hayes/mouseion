@@ -132,6 +132,11 @@ func (s *Store) supersedeReportedLocked(kind domain.StudyReportKind, materialID 
 		s.studySuperseded = map[string]bool{}
 	}
 	s.studySuperseded[materialID] = true
+	for _, item := range s.studyMaterial {
+		if item.RefreshOfID == materialID && !s.studySuperseded[item.ID] {
+			s.studySuperseded[item.ID] = true
+		}
+	}
 }
 
 // repeatedStudyReportLocked finds the open report a new report would repeat: a

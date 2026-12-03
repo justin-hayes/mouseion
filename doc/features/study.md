@@ -298,11 +298,21 @@ word.
   prepared for a word not yet introduced is prepared again from current
   evidence, so the word is never introduced from a sentence the update fixed.
   Material whose sentence is unchanged is left as it is.
+- A word already in study is **refreshed** instead: the replacement is prepared
+  from the same occurrence in its new sentence, with a new Gloss and
+  translation, while the earlier card stays in use. Its Study progress, FSRS
+  state, due time and correction time are kept. A refresh never shows the
+  Corrected mark; it is not a correction. A sentence the learner retired with an
+  Unsuitable-context report starts no refresh, and a refresh whose preparation
+  fails leaves the earlier card in place and is not tried again until its
+  evidence or dictionary changes.
 
 ### Learned meaning
 
 The Gloss the learner sees when a word is introduced becomes its **Learned
-meaning**. Later study keeps to that meaning.
+meaning**. Later study keeps to that meaning. When an Analysis update refreshes
+the word, the new Gloss becomes the Learned meaning, with its cited senses,
+entries and dictionary pin; only a correction marks the card as corrected.
 
 ### After a correction
 
