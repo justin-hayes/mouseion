@@ -8,8 +8,8 @@ import "fmt"
 templ ComprehensionBar(view comprehensionView) {
 	if view.Ready {
 		<div class="comprehension-bar" role="img" aria-label={ view.Label }>
-			<span class="comprehension-bar__mature" aria-hidden="true" style={ comprehensionSegmentWidth(view.MaturePct) }></span>
-			<span class="comprehension-bar__study" aria-hidden="true" style={ comprehensionSegmentWidth(view.InStudyPct) }></span>
+			<span class="comprehension-bar__mature" aria-hidden="true" style={ percentWidth(view.MaturePct) }></span>
+			<span class="comprehension-bar__study" aria-hidden="true" style={ percentWidth(view.InStudyPct) }></span>
 		</div>
 	}
 }

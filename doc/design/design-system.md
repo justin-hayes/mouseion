@@ -185,8 +185,10 @@ Color never carries state alone; pair it with visible text or an accessible name
 Shared buttons use the default primary treatment, `.button--outline` or
 `.button--quiet` for secondary actions, and `.button--danger` for destructive
 actions; on Lesepult surfaces (Reading) a destructive action is a red text
-button, `.button--danger-text`, never a red fill. Controls use the 14px interface size at a medium (550) weight and a
-6px radius, so Book identity rather than chrome carries a page's emphasis. A
+button, `.button--danger-text`, never a red fill. Controls use the 14px
+interface size at a medium (550) weight and a 6px radius, so Book identity
+rather than chrome carries a page's emphasis; Lesepult surfaces (Reading) use
+`--radius-md` (10px) for buttons and `--radius-lg` (16px) for cards. A
 quiet action is borderless annotation-blue text that keeps a 44px target; use
 it for in-place secondary moves. Native disabled state remains authoritative and is visually distinct;
 busy controls expose `aria-busy` and retain visible status text. Invalid inputs

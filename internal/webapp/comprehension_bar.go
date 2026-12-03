@@ -68,6 +68,7 @@ func comprehensionGapText(view comprehensionView) string {
 	return fmt.Sprintf("%s more words to reach %d%%", readingCoverageCount(view.Gap), view.GapTarget)
 }
 
-func comprehensionSegmentWidth(percent float64) string {
+// percentWidth is an inline width for a bar segment of percent.
+func percentWidth(percent float64) string {
 	return fmt.Sprintf("width:%.3f%%", percent)
 }

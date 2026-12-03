@@ -114,7 +114,7 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   flex: 0 0 52px;
   width: 52px;
   max-width: 52px;
-  box-shadow: 0 4px 10px -4px rgba(22, 32, 42, 0.4);
+  box-shadow: var(--shadow-cover);
 }
 
 .library-book__text {

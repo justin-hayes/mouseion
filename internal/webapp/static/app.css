@@ -2667,7 +2667,7 @@
     flex: 0 0 52px;
     width: 52px;
     max-width: 52px;
-    box-shadow: 0 4px 10px -4px rgba(22, 32, 42, 0.4);
+    box-shadow: var(--shadow-cover);
   }
   .library-book__text {
     display: flex;
@@ -3836,7 +3836,7 @@
   }
   .current-hero .book-cover-media {
     border-radius: 4px 8px 8px 4px;
-    box-shadow: 0 1px 2px rgba(22, 32, 42, 0.12), var(--shadow-cover);
+    box-shadow: var(--shadow-cover);
   }
   .current-hero .book-cover-media__label {
     display: block;
