@@ -14,7 +14,7 @@
     },
     "epub": "a"
   },
-  "status": 422,
+  "status": 413,
   "answer": {
     "reason": "file_too_large"
   },

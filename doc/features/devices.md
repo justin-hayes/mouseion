@@ -88,6 +88,14 @@ embedded in the server so it always matches the version the server expects.
    and reports that it connected, that Mouseion refused the credential, or that
    Mouseion could not be reached.
 
+### Pushed files
+
+The KOReader plugin never uploads Book files, so it has no size check. The
+Calibre plugin does (see [calibre-push.md](calibre-push.md)): a pushed file may
+be at most 100 MiB, the same limit the server keeps files to, and the server
+refuses a larger one with `413` and `{"reason": "file_too_large"}`, creating no
+Book.
+
 ### Updating the plugin
 
 The Devices page shows the plugin version beside the download. The plugin
