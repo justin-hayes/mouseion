@@ -531,6 +531,90 @@ func studyCorrectionsScenarios() []Scenario {
 			assert.Equal(t, id, listed[0].MaterialID)
 			assert.True(t, listed[0].Reintroducing, "the word waits for material from another context")
 		}},
+		{Name: "a refresh replaces an Idiom's material from the same matched tokens and keeps its schedule", Run: func(t *testing.T, h Harness) {
+			owner, material, progressStore, corrections := h.Seeds().Owner(), h.Study(), h.StudyProgress(), h.StudyCorrections()
+			bookID := seedReviewBook(t, h)
+			// Any current occurrence can pin the Idiom's refresh: the store does
+			// not re-match its words, the preparation job does.
+			occurrences, err := corrections.ListStudyOccurrences(owner, studyNoun("weg"))
+			require.NoError(t, err)
+			require.NotEmpty(t, occurrences)
+			held, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
+			require.NoError(t, err)
+
+			idiom := domain.IdiomItem(Language, "mit dem haus")
+			id, created, err := material.ReserveStudyMaterial(owner, idiom)
+			require.NoError(t, err)
+			require.True(t, created)
+			content := studyReadyContent()
+			content.BookID, content.AnalysisRunID, content.CorpusID = occurrences[0].BookID, occurrences[0].AnalysisRunID, occurrences[0].CorpusID
+			content.SentenceOrdinal, content.TokenOrdinal, content.Sentence = occurrences[0].SentenceOrdinal, occurrences[0].TokenOrdinal, held.Text
+			content.TargetWord, content.Gloss = "mit dem haus", "at home"
+			content.MatchedTokenOrdinals = []int{3, 4, 5}
+			require.NoError(t, material.RecordStudyMaterialReady(owner, id, content))
+
+			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: idiom, MaterialID: id}})
+			require.NoError(t, err)
+			kept := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(72 * time.Hour), Stability: 4.2, Difficulty: 5.1, ScheduledDays: 3, Reps: 2, Lapses: 1, LastReview: now}
+			listed, err := progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: listed[0].ID, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: kept}))
+			introduced := listed[0]
+			require.True(t, introduced.IsIdiom())
+			require.True(t, introduced.CorrectedAt.IsZero())
+
+			const whole = "Gestern war Anna nicht mit dem haus da."
+			h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, whole)
+			moved, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
+			require.NoError(t, err)
+			require.Equal(t, whole, moved.Text)
+
+			refresh, created, err := corrections.ReserveStudyRefresh(owner, idiom, id, moved.Occurrence)
+			require.NoError(t, err)
+			require.True(t, created)
+			_, created, err = corrections.ReserveStudyRefresh(owner, idiom, id, moved.Occurrence)
+			require.NoError(t, err)
+			assert.False(t, created, "at most one refresh per material")
+
+			// The earlier Idiom card stays in use until the refresh is ready.
+			current, err := material.ListCurrentStudyMaterial(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, current, 1)
+			assert.Equal(t, id, current[0].ID)
+
+			refreshContent := studyReadyContent()
+			refreshContent.BookID, refreshContent.AnalysisRunID, refreshContent.CorpusID = moved.Occurrence.BookID, moved.Occurrence.AnalysisRunID, moved.Occurrence.CorpusID
+			refreshContent.SentenceOrdinal, refreshContent.TokenOrdinal, refreshContent.Sentence = moved.Occurrence.SentenceOrdinal, moved.Occurrence.TokenOrdinal, whole
+			refreshContent.TargetWord, refreshContent.Gloss = "mit dem haus", "at home, now whole"
+			refreshContent.MatchedTokenOrdinals = []int{3, 4, 5}
+			refreshContent.Cited = domain.StudyCitations{SenseIDs: []string{"s1"}, EntryIDs: []string{"e1"}, DictionaryPin: "pin-1"}
+			require.NoError(t, material.RecordStudyMaterialReady(owner, refresh, refreshContent))
+			require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language))
+
+			listed, err = progressStore.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			refreshed := listed[0]
+			assert.Equal(t, refresh, refreshed.MaterialID, "the Idiom moves onto its refresh")
+			assert.Equal(t, refreshContent.Gloss, refreshed.LearnedMeaning, "the new Gloss is the Learned meaning")
+			assert.Equal(t, refreshContent.Cited, refreshed.LearnedCitations, "with its cited senses, entries and pin")
+			assert.False(t, refreshed.Reintroducing)
+			assert.False(t, refreshed.Corrected(), "a refresh is not a correction")
+			assert.True(t, refreshed.CorrectedAt.IsZero())
+			assert.Equal(t, introduced.IntroducedAt, refreshed.IntroducedAt)
+			assert.True(t, kept.Due.Equal(refreshed.Memory.Due), "the FSRS state is kept")
+			assert.InDelta(t, kept.Stability, refreshed.Memory.Stability, 1e-9)
+
+			current, err = material.ListCurrentStudyMaterial(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, current, 1)
+			assert.Equal(t, refresh, current[0].ID, "the refresh is the Idiom's one current material")
+			assert.True(t, current[0].IsIdiom())
+			assert.Equal(t, []int{3, 4, 5}, current[0].MatchedTokenOrdinals, "the same matched words name the new sentence")
+			assert.Empty(t, current[0].RefreshOfID, "a completed refresh is ordinary material again")
+		}},
 		{Name: "a no-dictionary-entry omission records its pin and is reopened only by a different pin", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			material, corrections := h.Study(), h.StudyCorrections()

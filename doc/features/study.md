@@ -306,13 +306,19 @@ word.
   Unsuitable-context report starts no refresh, and a refresh whose preparation
   fails leaves the earlier card in place and is not tried again until its
   evidence or dictionary changes.
+- An Idiom follows the same rule while its language's idiom switch is on: it is
+  refreshed from the same matched words of its new sentence, and its new Gloss
+  and cited senses become its Learned meaning. With the switch off it keeps its
+  material as it is, and an Idiom not yet introduced is prepared again like a
+  new word only while the switch is on.
 
 ### Learned meaning
 
 The Gloss the learner sees when a word is introduced becomes its **Learned
 meaning**. Later study keeps to that meaning. When an Analysis update refreshes
-the word, the new Gloss becomes the Learned meaning, with its cited senses,
-entries and dictionary pin; only a correction marks the card as corrected.
+the word or Idiom, the new Gloss becomes the Learned meaning, with its cited
+senses, entries and dictionary pin; only a correction marks the card as
+corrected.
 
 ### After a correction
 
