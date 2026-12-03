@@ -84,7 +84,9 @@ func shellBodyClass(options []shellOption) string {
 		return "activity-shell"
 	case shellStyleFocus:
 		return "focus-shell"
-	case shellStyleDefault, shellStyleLogin:
+	case shellStyleLogin:
+		return "login-shell"
+	case shellStyleDefault:
 		return ""
 	}
 	return ""
