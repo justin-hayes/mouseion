@@ -88,6 +88,22 @@ BEGIN
     IF copied <> eligible THEN
         RAISE EXCEPTION 'migration 124: copied % Book covers from % eligible selections', copied, eligible;
     END IF;
+    -- The final state, independent of the counts above: every available
+    -- selection of a never-pushed Book now has a Book cover row.
+    SELECT count(*) INTO remaining
+      FROM public.book_covers bc
+      JOIN public.catalog_entry_covers sc
+        ON sc.owner_id = bc.owner_id
+       AND sc.connection_id = bc.selected_connection_id
+       AND sc.entry_identifier = bc.selected_source_identifier
+     WHERE sc.state = 'available'
+       AND NOT EXISTS (SELECT 1 FROM public.book_push_provenance pp
+                        WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
+       AND NOT EXISTS (SELECT 1 FROM public.book_pushed_covers pc
+                        WHERE pc.owner_id = bc.owner_id AND pc.book_id = bc.book_id);
+    IF remaining <> 0 THEN
+        RAISE EXCEPTION 'migration 124: % available selections of never-pushed Books still have no Book cover', remaining;
+    END IF;
     SELECT count(*) INTO remaining FROM public.book_pushed_covers;
     IF remaining <> covers_before + eligible THEN
         RAISE EXCEPTION 'migration 124: book_pushed_covers went from % to %, expected %',
