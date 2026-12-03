@@ -1186,14 +1186,6 @@ button.book-words__apply {
     color: var(--muted);
   }
 
-  .book-word__toggle > summary::before {
-    content: none;
-  }
-
-  .book-word__toggle[open] > summary svg {
-    transform: rotate(180deg);
-  }
-
   /* Expanded: the state, part of speech and counts follow the lemma line. */
   .book-word:has(details[open]) > .book-word__state {
     display: flex;
@@ -1233,11 +1225,5 @@ button.book-words__apply {
 
   .book-side-card {
     padding: 18px;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .book-word__toggle > summary svg {
-    transition: transform 120ms ease;
   }
 }

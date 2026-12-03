@@ -6153,9 +6153,6 @@
     background: transparent;
     text-decoration: underline;
   }
-  summary.study-quiet::before {
-    display: none;
-  }
   .study-report[open] {
     display: flex;
     flex: 1 0 100%;
@@ -7753,12 +7750,6 @@
       justify-content: center;
       color: var(--muted);
     }
-    .book-word__toggle > summary::before {
-      content: none;
-    }
-    .book-word__toggle[open] > summary svg {
-      transform: rotate(180deg);
-    }
     .book-word:has(details[open]) > .book-word__state {
       display: flex;
       flex-wrap: wrap;
@@ -7791,11 +7782,6 @@
     }
     .book-side-card {
       padding: 18px;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .book-word__toggle > summary svg {
-      transition: transform 120ms ease;
     }
   }
 }
@@ -9189,9 +9175,6 @@
     }
     .doc-row__toggle > summary::-webkit-details-marker {
       display: none;
-    }
-    .doc-row__toggle[open] > summary svg {
-      transform: rotate(180deg);
     }
     .doc-row__actions, .doc-row--ambiguous .doc-row__actions {
       display: none;

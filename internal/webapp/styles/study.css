@@ -493,10 +493,6 @@ summary.study-quiet:hover {
   text-decoration: underline;
 }
 
-summary.study-quiet::before {
-  display: none;
-}
-
 .study-report[open] {
   display: flex;
   flex: 1 0 100%;

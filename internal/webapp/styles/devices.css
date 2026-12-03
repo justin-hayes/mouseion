@@ -1018,10 +1018,6 @@
     display: none;
   }
 
-  .doc-row__toggle[open] > summary svg {
-    transform: rotate(180deg);
-  }
-
   .doc-row__actions,
   .doc-row--ambiguous .doc-row__actions {
     display: none;
