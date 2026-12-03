@@ -135,7 +135,7 @@ func TestStudyRunIsKeptByEveryTodayForm(t *testing.T) {
 
 	card = s.currentCard()
 	reps = strconv.FormatInt(card.Memory.Reps, 10)
-	assert.Equal(t, "/de/study?run=1", s.runPost("/study/already-known", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {reps}}))
+	assert.Equal(t, "/de/study?run=1&batch=done", s.runPost("/study/already-known", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {reps}}), "the batch summary keeps the run")
 }
 
 func TestStudyRunIsKeptThroughReportsUndoAndNext(t *testing.T) {

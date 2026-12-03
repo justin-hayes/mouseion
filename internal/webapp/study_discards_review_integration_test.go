@@ -25,7 +25,7 @@ func TestStudyDiscardingAWordOnItsReviewHoldsItWithoutGrading(t *testing.T) {
 	assert.NotContains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), `id="study-discard"`, "Discard follows Show answer, as Report does")
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, `id="study-discard"`)
-	assert.Contains(t, page, "Discard "+lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)+" (noun) everywhere")
+	assert.Contains(t, page, `<span>Never study <strong lang="de">`+lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)+"</strong> (noun)")
 	assert.Contains(t, page, `id="study-report"`, "beside Report, not in its place")
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)

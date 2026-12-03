@@ -98,15 +98,70 @@ menu (see Application shell) is a native `details` disclosure whose summary is
 the learner's initial; keep its open state visible and all shell controls
 keyboard-operable without JavaScript.
 
+## Study session
+
+Today's card flow (`/{language}/study` while a card, the card just reported or
+the batch summary is shown) is the **Study session**, in a focus layout
+(`shellStyleFocus`) without the site header and main navigation
+(`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
+leads to `main#main-content`. Today with no card to answer (waiting, the
+New-word offer, Fluency, the Study run handoff) keeps the ordinary page.
+
+- **Header:** **End session**, a plain link to the Study overview (icon only,
+  with the same accessible name, on compact widths); the segmented progress of
+  the current New-word batch; and its label ("Word 4 of 10", "4 / 10" on
+  compact widths). The progress is a `role="progressbar"` with one segment per
+  word of the batch as taken, so a batch of three has three segments: answered
+  words in `--ink-blue`, the word on screen in `--blue-soft`, the rest in
+  `--track`. A review of an earlier day is in no batch, so its header shows the
+  reviews left today instead, and the summary shows every segment answered and
+  "Done". No figure is invented.
+- **Card:** the kind as a pill (New word, Review, Reported, Fluency), the
+  sentence large in Literata (`--font-serif`) with the studied word marked in
+  the In-study tint and underline, and, once revealed, the answer panel: the
+  headword in Literata with its part of speech, the Meaning, the sentence
+  translation in italic Literata, the encounter line and any source sections.
+- **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
+  **Again** (danger outline), **Got it** (primary) and, on an introduction,
+  **Already known** (mature outline), each with a short hint. Fluency uses the
+  same buttons for its two responses on the ordinary page. Every control is a
+  CSRF form that works without JavaScript.
+- **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
+  is Show answer and 1–3 are the grades, from each button's `data-study-key`.
+  The script sets `aria-keyshortcuts` and reveals the `kbd` key hints, which
+  then join the buttons' accessible names; without it neither shows. A shortcut
+  never fires while focus is in a text field or with a modifier held, and Space
+  leaves a focused link, button or summary to its native action.
+- **Compact widths:** the grades, or Show answer, are a bar fixed at the foot of
+  the screen within thumb reach (`StudySessionMobile`); the page keeps room
+  under its content for it, and while Report is open the grades step back into
+  the page so the bar never covers the form.
+- **Batch summary:** the answer that completes the current batch returns to
+  Today with `batch=done`, which shows the summary once: "Batch done", how many
+  words (and Idioms) the batch added to study, and each word's first answer
+  counted as Again, Got it or Already known, read from the review log (an
+  Already-known answer is never a grade, so a word answered with no grade logged
+  was answered Already known). **Continue** returns to Today, **Take another
+  batch** is shown while one is on offer, and **Back to reading** leaves.
+- The status lines of a card (the run, held words, waiting reviews, the
+  discard's Undo) sit above the card, and the rest of Today (preparation,
+  Boosts, Reported words, withdrawn words, source notices) at the foot of the
+  session, below the card.
+
 ## Study report controls
 
-The Report control is a native `details` disclosure on the answer side of a
-Study card, with a radio fieldset for the two report kinds, an optional note and
-one **Send report** button; the form carries the CSRF token, language, card,
-reps and material like a grade does. The reported card is a card face with
-**Undo** (outline) and **Next** (primary), each its own CSRF form, so neither is
-a bare link. Reported words entries reuse the Study card's sentence with its
-marked target and one **Dismiss** form. See
+The Report control is a quiet native `details` disclosure under the grades of a
+revealed Study card, its summary "Something wrong with this card?". It holds a
+radio fieldset "What's wrong?" with the two report kinds, each asked in the
+learner's words ("The highlighted word isn't *Haus*", "The sentence isn't good
+for learning this word") with what the report does beneath, an optional note,
+and **Send report**; **Cancel**, which closes the disclosure, is shown only once
+the shortcuts script runs, since the summary closes it without JavaScript. The
+form carries the CSRF token, language, card, reps and material like a grade
+does. The reported card is a card face with **Undo** (outline) and **Next**
+(primary), each its own CSRF form, so neither is a bare link. Reported words
+entries reuse the Study card's sentence with its marked target and one
+**Dismiss** form. See
 [`screen-inventory.md`](screen-inventory.md#study-reports).
 
 An Idiom's card (ADR 0137) offers one report kind only, **Unsuitable context**,
@@ -120,10 +175,10 @@ replacement material could not be prepared.
 Discard, Undo and Restore are one workflow for removing an item the learner
 will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discarding)):
 
-- **Discard** is an outline button beside Report on the answer side of a word's
-  or Idiom's introduction and review card, in its own CSRF form. Its label names
-  the item and its part of speech ("Discard *31er* (noun) everywhere"; an Idiom
-  is "(idiom)"). It is not offered on a card of an item already held.
+- **Discard** is a quiet button beside Report under the grades of a word's or
+  Idiom's introduction and review card, in its own CSRF form. Its label names
+  the item and its part of speech ("Never study **31er** (noun)"; an Idiom is
+  "(idiom)"). It is not offered on a card of an item already held.
 - **Undo** is a status line (`role="status"`) on the next card, naming the
   discarded item, with an outline **Undo** button. Any other Study action ends
   the offer. There is no confirmation.
@@ -138,7 +193,8 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
 ## Study run
 
 In run mode Today shows one status line, `study-status` with `role="status"`
-(polite), naming the current language and the next one. The handoff is a section
+(polite), naming the current language and the next one; in the Study session it
+sits above the card. The handoff is a section
 with a heading, one sentence and an `ActionGroup`: **Continue** is the primary
 link and comes first in document order, **Skip** and **Stop** are outline, and
 "Stay for Fluency in {language}" is a plain text link under them, since it
@@ -161,7 +217,9 @@ them by surface. The answer side swaps the target rows for a definition list:
 the headword with an **idiom** label, the Meaning, and the sentence translation
 with its aligned excerpts highlighted. Today's Idiom card and Fluency's Idiom
 card are the same markup (`cardFaceView`), and only the grades and responses
-below it differ.
+below it differ. The labels "Word" and "Translation" of a card's answer rows
+are visually hidden: the headword and translation read as themselves, as in the
+Study session design, and only "Meaning" is shown.
 
 ## Study source sections
 
@@ -178,7 +236,7 @@ the word stores a passage whose translation the register credits: its label
 states that it is not a translation of the sentence. A section with nothing to
 show is omitted, never shown empty. A modern-language card has neither. The
 imported-source notices, each with its pin and licence, sit at the foot of the
-Study page, whether or not a card is shown.
+Study page, and of the Study session, whether or not a card is shown.
 
 ## Canonical shipped patterns
 

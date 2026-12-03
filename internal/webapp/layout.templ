@@ -126,8 +126,15 @@ document.addEventListener('htmx:after:swap', function (evt) {
   });
 });
 	</script></head><body class={ shellBodyClass(shellStyles) }><a class="skip-link" href="#main-content">Skip to main content</a>
-	@siteHeader(user, csrf, context)
-	<main id="main-content" class="page-container" tabindex="-1">{ children... }</main></body></html>
+	if selectedShellStyle(shellStyles) == shellStyleFocus {
+		// A focus page brings its own header and its main#main-content, the
+		// skip link's target, in place of the site header and main navigation.
+		{ children... }
+	} else {
+		@siteHeader(user, csrf, context)
+		<main id="main-content" class="page-container" tabindex="-1">{ children... }</main>
+	}
+	</body></html>
 }
 
 templ LoginPage(csrf, message, next string, onboarding bool) {

@@ -25,7 +25,7 @@ func TestStudyDiscardingAnIdiomOnItsIntroductionLeavesItsMemberWordsAndIsNeverOf
 	// Discard is offered once the answer is shown, labelled with the headword.
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, `id="study-discard"`)
-	assert.Contains(t, page, "Discard mit dem haus (idiom) everywhere")
+	assert.Contains(t, page, `<span>Never study <strong lang="de">mit dem haus</strong> (idiom)`)
 	assert.Contains(t, page, `id="study-report"`, "beside Report, not in its place")
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
@@ -76,7 +76,7 @@ func TestStudyDiscardingAnIdiomOnItsReviewHoldsItAndRestoreMovesItsDue(t *testin
 	logs := len(s.reviewLog(card.ID))
 
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.Contains(t, page, "Discard mit dem haus (idiom) everywhere")
+	assert.Contains(t, page, `<span>Never study <strong lang="de">mit dem haus</strong> (idiom)`)
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
 	var discard domain.StudyDiscard
