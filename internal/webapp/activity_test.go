@@ -422,6 +422,55 @@ func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {
 	}
 }
 
+func TestActivityCoverGeneratesACoverForABookWithoutAnImage(t *testing.T) {
+	t.Parallel()
+	bare := activityBook{
+		Key:   fixtures.BookID,
+		Title: "Der lange Weg nach Hause",
+		Book: &domain.MyBook{
+			Book: domain.Book{ID: fixtures.BookID, Title: "Der lange Weg nach Hause", Author: "Ada Lovelace", LanguageTag: "de"},
+		},
+	}
+	html := renderPattern(t, activityCover(bare), "")
+	assert.Contains(t, html, `class="generated-cover generated-cover--greek generated-cover--long"`)
+	assert.Contains(t, html, `class="generated-cover__language">DE</span>`)
+	assert.Contains(t, html, `class="generated-cover__title" lang="en">Der lange Weg nach Hause</span>`)
+	assert.Contains(t, html, `class="generated-cover__author">Ada Lovelace</span>`)
+	assert.NotContains(t, html, "<img")
+	assert.NotContains(t, html, "activity-card__cover-blank")
+
+	classicalWork := activityBook{
+		Key:   "book-iliad",
+		Title: "Iliad",
+		Book: &domain.MyBook{
+			Book:        domain.Book{ID: "book-iliad", Title: "Iliad", Author: "Homer", LanguageTag: "grc"},
+			ReadingUnit: &domain.BookReadingUnit{WorkTitle: "Iliad", OriginalTitle: "Ἰλιάς"},
+		},
+	}
+	html = renderPattern(t, activityCover(classicalWork), "")
+	assert.Contains(t, html, `class="generated-cover__title" lang="grc">Ἰλιάς</span>`)
+
+	left := activityBook{Key: "Ausgelesener Roman", Title: "Ausgelesener Roman"}
+	html = renderPattern(t, activityCover(left), "")
+	assert.Contains(t, html, `class="generated-cover__title" lang="en">Ausgelesener Roman</span>`)
+	assert.NotContains(t, html, "generated-cover__author")
+}
+
+func TestActivityCoverKeepsTheCoverImageWhenThereIsOne(t *testing.T) {
+	t.Parallel()
+	withCover := activityBook{
+		Key:   fixtures.BookID,
+		Title: "Der lange Weg nach Hause",
+		Book: &domain.MyBook{
+			Book:  domain.Book{ID: fixtures.BookID, Title: "Der lange Weg nach Hause", LanguageTag: "de"},
+			Cover: domain.BookCover{State: domain.BookCoverAvailable, Width: 52, Height: 76},
+		},
+	}
+	html := renderPattern(t, activityCover(withCover), "")
+	assert.Contains(t, html, `class="book-cover-media__image"`)
+	assert.NotContains(t, html, "generated-cover")
+}
+
 func TestActivityStepsReadThePendingLibraryFileAndAReadableBook(t *testing.T) {
 	t.Parallel()
 	view, now := fixtureActivity(t, false)

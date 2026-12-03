@@ -52,6 +52,25 @@ test.describe('Activity', () => {
     }
   });
 
+  test('a Book without a cover image shows the generated cover, which fits its thumbnail', async ({ page }) => {
+    await openActivity(page);
+    const covers = page.locator('.activity-card__cover .generated-cover');
+    await expect(covers.first()).toBeVisible();
+    const count = await covers.count();
+    for (let index = 0; index < count; index++) {
+      const cover = covers.nth(index);
+      const thumbnail = (await cover.locator('xpath=..').boundingBox())!;
+      const box = (await cover.boundingBox())!;
+      // The cover stays inside its thumbnail box, at the compact width too.
+      expect(box.width).toBeLessThanOrEqual(thumbnail.width + 0.5);
+      // Its text is clipped to the cover, never spilling out of it.
+      const overflow = await cover.evaluate(element =>
+        [element, ...Array.from(element.querySelectorAll<HTMLElement>('*'))].filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className),
+      );
+      expect(overflow, 'overflowing generated cover parts').toEqual([]);
+    }
+  });
+
   test('Step progress shows the real percent and time elapsed, and no invented figures', async ({ page }) => {
     await openActivity(page);
     const running = page.locator('#activity-book-fixture-running');

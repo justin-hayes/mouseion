@@ -7905,17 +7905,12 @@
     flex: 0 0 52px;
     width: 52px;
   }
-  .activity-card__cover :is(img, .activity-card__cover-blank) {
+  .activity-card__cover :is(img, .generated-cover) {
     display: block;
     width: 100%;
     height: auto;
     border-radius: 2px 4px 4px 2px;
     box-shadow: var(--shadow-cover);
-  }
-  .activity-card__cover-blank {
-    aspect-ratio: 52 / 76;
-    border: 1px solid var(--line);
-    background: var(--fill);
   }
   .activity-card__text {
     display: flex;
