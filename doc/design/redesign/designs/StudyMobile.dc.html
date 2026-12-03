@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Study (mobile) · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.btn{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1100px; box-sizing: border-box; position: relative; overflow: hidden; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5">
+
+<header style="height: 60px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; background: #FFFFFF; border-bottom: 1px solid #DCE0DC">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 24px; font-weight: 600">Study</h1>
+<button class="btn" aria-label="Account: justin" style="width: 40px; height: 40px; border-radius: 999px; border: none; background: #1F4E9E; color: #FFFFFF; font-weight: 600">J</button>
+</header>
+
+<main style="padding: 18px 16px 120px; display: flex; flex-direction: column; gap: 16px">
+<section style="background: #16202A; color: #F5F6F3; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #B9C3CB">Deutsch</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #7FCBB9; font-weight: 600"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Reviews done</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 10px">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 44px; font-weight: 600; line-height: 1">3</span>
+<span style="font-size: 15px; color: #DDE3E7">new-word batches left</span>
+</div>
+<a href="StudySessionMobile.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 50px; border-radius: 12px; background: #F5F6F3; color: #16202A; font-weight: 600; text-decoration: none">Learn 10 new words</a>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 14px; font-weight: 600">Study mode for Deutsch</span>
+<div role="radiogroup" aria-label="Study mode" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; background: #E9ECE7; border-radius: 10px">
+<button class="btn" role="radio" aria-checked="true" style="min-height: 40px; border: none; border-radius: 8px; background: #FFFFFF; font-size: 14px; font-weight: 600; color: #16202A; box-shadow: 0 1px 2px rgba(22,32,42,0.12)">Acquiring</button>
+<button class="btn" role="radio" aria-checked="false" style="min-height: 40px; border: none; border-radius: 8px; background: transparent; font-size: 14px; color: #3A4650">Maintaining</button>
+<button class="btn" role="radio" aria-checked="false" style="min-height: 40px; border: none; border-radius: 8px; background: transparent; font-size: 14px; color: #3A4650">Paused</button>
+</div>
+<span style="font-size: 13px; color: #4E5B66">Reviews plus new words in small batches. [Confirm wording]</span>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; overflow: hidden">
+<a href="#" style="display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 18px; color: #16202A; text-decoration: none; font-size: 15px">Reported words<span style="display: flex; align-items: center; gap: 8px; color: #4E5B66; font-size: 13px">none<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></a>
+<a href="CorpusMobile.dc.html" style="display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 18px; border-top: 1px solid #EEF0EC; color: #16202A; text-decoration: none; font-size: 15px">Discarded words<span style="display: flex; align-items: center; gap: 8px; color: #4E5B66; font-size: 13px">none<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></a>
+</section>
+<p style="margin: 0; font-size: 13px; color: #4E5B66; text-align: center">32 more new words are ready · 8 are being prepared</p>
+</main>
+
+<nav aria-label="Primary navigation" style="position: absolute; left: 0; right: 0; bottom: 0; height: 76px; background: #FFFFFF; border-top: 1px solid #DCE0DC; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: 12px; box-sizing: border-box">
+<a href="ReadingMobile.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: #4E5B66; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>Reading</a>
+<a href="StudyMobile.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; color: #1F4E9E; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="14" height="15" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v13"/></svg>Study</a>
+<a href="CorpusMobile.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: #4E5B66; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Corpus</a>
+<a href="CatalogMobile.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: #4E5B66; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16M9 4v16M14 5l4 15"/></svg>Catalog</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corpus · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F3}
+a{color:#1F4E9E}a:hover{color:#163A78}
+.nav-link{text-decoration:none;color:#4E5B66}.nav-link:hover{color:#16202A}
+.btn{cursor:pointer;font-family:inherit}
+.kwic:hover{background:#FAFBF9}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5">
+
+<dc-import name="Header" active="corpus" activity="none" hint-size="100%,69px"></dc-import>
+
+<main id="main-content" style="max-width: 1240px; margin: 0 auto; padding: 48px 32px 80px; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 40px; font-weight: 600; letter-spacing: -0.015em">Corpus</h1>
+<p style="margin: 0; font-size: 16px; color: #4E5B66; max-width: 720px">See every place a word appears in your German books.</p>
+</div>
+
+<form role="search" style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 14px; background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px">
+<label style="position: relative; display: flex; align-items: center; flex: 1 1 320px">
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Lemma or word form</span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4E5B66" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="position: absolute; left: 14px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<input type="search" value="Krieg" placeholder="Lemma or word form" style="width: 100%; font-family: 'Literata', Georgia, serif; font-size: 17px; min-height: 46px; padding: 0 14px 0 42px; border: 1px solid #CDD3CE; border-radius: 10px; background: #FFFFFF; color: #16202A; box-sizing: border-box">
+</label>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px; font-size: 14px; color: #16202A">
+<input type="checkbox" style="width: 18px; height: 18px; accent-color: #1F4E9E">Only sentences I've read</label>
+<button type="submit" class="btn" style="min-height: 46px; padding: 0 24px; border: none; border-radius: 10px; background: {{accent}}; color: #FFFFFF; font-size: 15px; font-weight: 600">Find</button>
+</form>
+
+<section aria-labelledby="lemma" style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 24px 28px; display: flex; gap: 32px; flex-wrap: wrap; align-items: center">
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h2 id="lemma" lang="de" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 36px; font-weight: 600">Krieg</h2>
+<span style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #EEF1EC; color: #3A4650">NOUN</span>
+</div>
+<span style="font-size: 14px; color: #4E5B66">Met 1× in 1 book · first Dec 3, 2026 · last met 2 hours ago · looked up 0×</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4E5B66">Forms found</span>
+<div role="group" aria-label="Filter by form" style="display: flex; gap: 6px; flex-wrap: wrap">
+<button class="btn" aria-pressed="true" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #16202A; background: #16202A; color: #FFFFFF; font-size: 14px; font-weight: 600">All forms</button>
+<button class="btn" aria-pressed="false" lang="de" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-family: 'Literata', Georgia, serif; font-size: 15px">Krieg</button>
+<button class="btn" aria-pressed="false" lang="de" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-family: 'Literata', Georgia, serif; font-size: 15px">Krieges</button>
+<button class="btn" aria-pressed="false" lang="de" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-family: 'Literata', Georgia, serif; font-size: 15px">Kriege</button>
+</div>
+</div>
+<button class="btn" style="display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 10px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-size: 15px; font-weight: 600">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Study this word</button>
+</section>
+
+<section aria-labelledby="results" style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; overflow: hidden">
+<div style="padding: 18px 28px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid #E6E9E4">
+<div style="display: flex; align-items: center; gap: 14px">
+<div role="img" aria-label="Cover: Der ferne Spiegel" style="width: 30px; height: 44px; border-radius: 2px 3px 3px 2px; background: #7A2E2A"></div>
+<div style="display: flex; flex-direction: column">
+<h2 id="results" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 18px; font-weight: 600">Der ferne Spiegel</h2>
+<span style="font-size: 13px; color: #4E5B66">The book you're reading · results 1–25</span>
+</div>
+</div>
+<span style="font-size: 13px; color: #4E5B66">2 matches in the table of contents are hidden</span>
+</div>
+<ol style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{lines}}" as="k" hint-placeholder-count="12">
+<li class="kwic" lang="de" style="display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 132px; align-items: center; column-gap: 8px; padding: 10px 16px 10px 28px; border-top: 1px solid #F0F2EE; font-family: 'Literata', Georgia, serif; font-size: 16px">
+<span style="text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; color: #3A4650"><bdi>{{k.left}}</bdi></span>
+<span style="font-weight: 600; color: #1F4E9E; padding: 1px 6px; border-radius: 4px; background: #E8EEF8">{{k.hit}}</span>
+<span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #3A4650">{{k.right}}</span>
+<span style="display: flex; justify-content: flex-end; align-items: center; gap: 8px; font-family: 'Commissioner', sans-serif">
+<sc-if value="{{k.read}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: #0F5E54; font-weight: 600">read</span></sc-if>
+<button class="btn" aria-label="Study this sentence" style="width: 40px; height: 40px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: #4E5B66; display: flex; align-items: center; justify-content: center">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</span>
+</li>
+</sc-for>
+</ol>
+<div style="padding: 14px 28px; border-top: 1px solid #EEF0EC; display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #4E5B66">
+<span>Click a line to see the whole sentence</span>
+<button class="btn" style="min-height: 40px; padding: 0 16px; border: 1px solid #CDD3CE; border-radius: 10px; background: #FFFFFF; color: #16202A; font-size: 14px; font-weight: 600">Next 25</button>
+</div>
+</section>
+
+<section aria-labelledby="discarded" style="display: flex; align-items: center; gap: 16px; padding: 20px 24px; border: 1px dashed #CDD3CE; border-radius: 16px; flex-wrap: wrap">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4E5B66" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+<div style="flex: 1 1 300px; display: flex; flex-direction: column">
+<h2 id="discarded" style="margin: 0; font-size: 15px; font-weight: 600">Discarded</h2>
+<span style="font-size: 14px; color: #4E5B66">Nothing discarded. Words you discard in Study show up here, and you can restore them.</span>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1F4E9E","options":["#1F4E9E","#0F5E54","#7A2E2A","#16202A"]},"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const lines = [
+      ['es sind sieben geworden: Seuche,', 'Krieg', ', Steuern, Räuberei, Mißwirtschaft …', true],
+      ['… in seinem Buch über den Hundertjährigen', 'Krieg', ': »Bestimmte Reaktionen auf das Schicksal …', false],
+      ['… zu dem Mißverständnis geführt, den mittelalterlichen', 'Krieg', 'analog zum modernen Krieg zu sehen …', false],
+      ['Die Frauen waren in der Überzahl, weil die Männer im', 'Krieg', 'getötet wurden;', false],
+      ['… die er heiratete, während deren Mann im', 'Krieg', 'war und sie selbst …', false],
+      ['… als Berater im Frieden und als Kämpfer im', 'Krieg', '.', false],
+      ['… und Begeisterung für den Heiligen', 'Krieg', 'drückte sich nur noch in Lippenbekenntnissen aus.', false],
+      ['… was zum – bisher – längsten', 'Krieg', 'der westlichen Geschichte führte.', false],
+      ['Zu Beginn schien der', 'Krieg', 'keine ernsthafte Kraftprobe zwischen England …', false],
+      ['Werden die', 'Kriege', 'jemals enden?', false],
+      ['Der Ursprung des', 'Krieges', 'lag nämlich laut Honoré Bonet …', false],
+      ['Das Rittertum war mehr als ein bloßer Verhaltenskodex für Liebe und', 'Krieg', ', es war ein moralisches System …', false]
+    ].map(([left, hit, right, read]) => ({ left, hit, right, read }));
+    return { accent: this.props.accent ?? '#1F4E9E', lines };
+  }
+}
+</script>
+</body>
+</html>

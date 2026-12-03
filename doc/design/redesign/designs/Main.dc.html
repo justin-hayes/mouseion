@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F3}
+a{color:#1F4E9E}a:hover{color:#163A78}
+.nav-link{text-decoration:none;color:#4E5B66}.nav-link:hover{color:#16202A}
+.btn{cursor:pointer;font-family:inherit}
+.row:hover{background:#FAFBF9}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5">
+
+<dc-import name="Header" active="reading" activity="none" hint-size="100%,69px"></dc-import>
+
+<main id="main-content" style="max-width: 1240px; margin: 0 auto; padding: 40px 32px 80px; display: flex; flex-direction: column; gap: 40px">
+
+<div style="display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 34px; font-weight: 600; letter-spacing: -0.015em">Reading</h1>
+<span style="font-size: 14px; color: #4E5B66">German collection</span>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<section aria-labelledby="current-title" style="flex: 999 1 600px; min-width: 0; background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 32px; display: flex; gap: 36px; flex-wrap: wrap">
+<div aria-label="Cover: Der ferne Spiegel" role="img" style="width: 196px; height: 290px; flex: 0 0 auto; border-radius: 4px 8px 8px 4px; background: #7A2E2A; box-shadow: 0 1px 2px rgba(22,32,42,0.12), 0 14px 30px -12px rgba(22,32,42,0.45); display: flex; flex-direction: column; justify-content: space-between; padding: 22px 18px; box-sizing: border-box; color: #F6E7C8">
+<span style="font-size: 12px; letter-spacing: 0.04em">Barbara Tuchman</span>
+<span style="font-family: 'Literata', Georgia, serif; font-size: 26px; line-height: 1.08; font-weight: 600">Der ferne Spiegel</span>
+<span style="font-size: 11px; opacity: 0.8">Cover image</span>
+</div>
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #4E5B66">Currently reading</span>
+<h2 id="current-title" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 44px; line-height: 1.05; font-weight: 600; letter-spacing: -0.02em">Der ferne Spiegel</h2>
+<p style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 18px; color: #3A4650">Barbara Tuchman <span style="color: #6A7680; font-style: italic; font-size: 15px">· reading since December 3, 2026</span></p>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap">
+<span style="font-size: 14px; font-weight: 600">How much of this book you can read</span>
+<span style="font-size: 13px; color: #4E5B66">101,603 word occurrences</span>
+</div>
+<div role="img" aria-label="0.0% Mature, 0.0% in study, 100% not yet studied" style="height: 12px; border-radius: 999px; background: #E6E9E4; overflow: hidden; display: flex">
+<div style="width: {{matureW}}; background: #0F5E54"></div>
+<div style="width: {{studyW}}; background: #D08A2E"></div>
+</div>
+<div style="display: flex; gap: 28px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4E5B66"><span style="width: 10px; height: 10px; border-radius: 3px; background: #0F5E54"></span>Mature</span>
+<span style="font-size: 28px; font-weight: 600; color: #0F5E54; font-variant-numeric: tabular-nums">0.0%</span>
+</div>
+<div style="display: flex; flex-direction: column">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4E5B66"><span style="width: 10px; height: 10px; border-radius: 3px; background: #D08A2E"></span>In study</span>
+<span style="font-size: 28px; font-weight: 600; color: #8A520A; font-variant-numeric: tabular-nums">0.0%</span>
+</div>
+<div style="display: flex; flex-direction: column">
+<span style="font-size: 13px; color: #4E5B66">To reach 95%</span>
+<span style="font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums">96,523 <span style="font-size: 15px; font-weight: 500; color: #4E5B66">words</span></span>
+</div>
+</div>
+</div>
+
+<div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center">
+<a href="Book.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 22px; border-radius: 10px; background: {{accent}}; color: #FFFFFF; font-weight: 600; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>
+Book details</a>
+<button class="btn" style="display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 10px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-size: 15px; font-weight: 600">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+Boost</button>
+<span style="font-size: 13px; color: #4E5B66">Boost studies this book's most frequent new words first.</span>
+</div>
+
+<div style="display: flex; align-items: center; gap: 12px; padding-top: 18px; border-top: 1px solid #E6E9E4; font-size: 14px; color: #3A4650; flex-wrap: wrap">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4E5B66" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M10 18h4"/></svg>
+<span><strong style="font-weight: 600; color: #16202A">Reading position 0%</strong> · synced from Justin's Palma 2, 2 hours ago</span>
+</div>
+</div>
+</section>
+
+<aside aria-label="Today" style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section style="background: #16202A; color: #F5F6F3; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #B9C3CB">Study today</h2>
+<span style="font-size: 13px; color: #B9C3CB">Deutsch</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 10px">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 48px; font-weight: 600; line-height: 1">3</span>
+<span style="font-size: 15px; color: #DDE3E7">batches left</span>
+</div>
+<p style="margin: 0; font-size: 14px; color: #B9C3CB">Reviews are done for today. New words are waiting.</p>
+<a href="Study.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 10px; background: #F5F6F3; color: #16202A; font-weight: 600; text-decoration: none">Start studying
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Reading time</h2>
+<span style="font-size: 13px; color: #4E5B66">KOReader</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums">28 min</span>
+<span style="font-size: 14px; color: #4E5B66">on 4 days</span>
+</div>
+<div role="img" aria-label="Minutes read per day, Nov 28 to Dec 3" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; align-items: end; height: 92px">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end">
+<div style="width: 100%; max-width: 28px; height: {{d.h}}; border-radius: 4px; background: {{d.color}}"></div>
+<span style="font-size: 11px; color: #4E5B66">{{d.label}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+</aside>
+</div>
+
+<section aria-labelledby="recent-lookups" style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 id="recent-lookups" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Recent lookups</h2>
+<a href="Book.dc.html" style="font-size: 14px; font-weight: 600">All lookups</a>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px">
+<sc-for list="{{lookups}}" as="l" hint-placeholder-count="5">
+<div style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 20px; font-weight: 600">{{l.word}}</span>
+<span style="font-size: 13px; color: #4E5B66">{{l.ctx}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section aria-labelledby="library" style="display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+<h2 id="library" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Your books</h2>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+<label style="position: relative; display: flex; align-items: center">
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search reading</span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4E5B66" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="position: absolute; left: 12px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<input type="search" placeholder="Title, author, or Greek title" style="font-family: inherit; font-size: 14px; min-height: 42px; width: 280px; padding: 0 14px 0 38px; border: 1px solid #CDD3CE; border-radius: 10px; background: #FFFFFF; color: #16202A">
+</label>
+<div role="group" aria-label="Filter" style="display: flex; padding: 3px; background: #E9ECE7; border-radius: 10px">
+<button class="btn" aria-pressed="true" style="min-height: 36px; padding: 0 14px; border: none; border-radius: 8px; background: #FFFFFF; font-size: 14px; font-weight: 600; color: #16202A; box-shadow: 0 1px 2px rgba(22,32,42,0.12)">All</button>
+<button class="btn" aria-pressed="false" style="min-height: 36px; padding: 0 14px; border: none; border-radius: 8px; background: transparent; font-size: 14px; color: #3A4650">Needs action</button>
+</div>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #4E5B66">Sort
+<select style="font-family: inherit; font-size: 14px; min-height: 42px; padding: 0 12px; border: 1px solid #CDD3CE; border-radius: 10px; background: #FFFFFF; color: #16202A"><option>Most readable first</option><option>Recently read</option></select>
+</label>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; overflow: hidden">
+<div style="padding: 12px 24px; background: #F9FAF8; border-bottom: 1px solid #E6E9E4; font-size: 13px; font-weight: 600; color: #4E5B66">Started · 1</div>
+<div class="row" style="display: flex; align-items: center; gap: 20px; padding: 18px 24px; flex-wrap: wrap">
+<div role="img" aria-label="Cover: Der ferne Spiegel" style="width: 52px; height: 76px; flex: 0 0 auto; border-radius: 2px 4px 4px 2px; background: #7A2E2A; box-shadow: 0 4px 10px -4px rgba(22,32,42,0.4)"></div>
+<div style="flex: 2 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<a href="Book.dc.html" style="font-family: 'Literata', Georgia, serif; font-size: 19px; font-weight: 600; color: #16202A; text-decoration: none">Der ferne Spiegel</a>
+<span style="font-size: 14px; color: #4E5B66">Barbara Tuchman</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #E8EEF8; color: #1F4E9E; font-size: 13px; font-weight: 600">
+<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Started</span>
+<div style="flex: 1 1 140px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; color: #4E5B66"><strong style="color: #16202A">0%</strong> read</span>
+<div style="height: 6px; border-radius: 999px; background: #E6E9E4"></div>
+</div>
+<div style="flex: 2 1 220px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; color: #4E5B66"><strong style="color: #0F5E54">0.0%</strong> Mature · <strong style="color: #8A520A">0.0%</strong> in study</span>
+<span style="font-size: 13px; color: #4E5B66">96,523 more words to reach 95%</span>
+</div>
+<button class="btn" aria-label="More actions for Der ferne Spiegel" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: #4E5B66; display: flex; align-items: center; justify-content: center">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+</button>
+</div>
+</div>
+<p style="margin: 0; font-size: 14px; color: #4E5B66">Looking for something new? <a href="Catalog.dc.html" style="font-weight: 600">Browse the Catalog</a></p>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1F4E9E","options":["#1F4E9E","#0F5E54","#7A2E2A","#16202A"]},"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const raw = [['28.11.', 5], ['29.11.', 15], ['30.11.', 1], ['1.12.', 0], ['2.12.', 0], ['3.12.', 6]];
+    const max = 15;
+    const days = raw.map(([label, m]) => ({
+      label,
+      h: m === 0 ? '3px' : Math.max(6, Math.round((m / max) * 66)) + 'px',
+      color: m === 0 ? '#E6E9E4' : (label === '3.12.' ? '#1F4E9E' : '#9FB3D6')
+    }));
+    return {
+      accent: this.props.accent ?? '#1F4E9E',
+      matureW: '0%',
+      studyW: '0%',
+      days,
+      lookups: [
+        { word: 'abgreifen', ctx: 'Palma 2 · Dec 3' },
+        { word: 'Nachwehen', ctx: 'Palma 2 · Dec 3' },
+        { word: 'Mißwirtschaft', ctx: 'Palma 2 · Dec 3' },
+        { word: 'Widrigkeit', ctx: 'Palma 2 · Dec 3' },
+        { word: 'hinwegraffen', ctx: 'Palma 2 · Dec 3' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

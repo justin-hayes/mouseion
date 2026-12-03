@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book states · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.btn{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="width: 1440px; height: 2900px; box-sizing: border-box; padding: 56px 100px; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5; display: flex; flex-direction: column; gap: 36px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 44px; font-weight: 600; letter-spacing: -0.02em">Book states</h1>
+<p style="margin: 0; font-size: 16px; color: #3A4650; max-width: 900px">The core set for a fresh install, grouped by what the reader can do. Wait and Retry carry most of the work; dead ends share one pattern (“push a new file from Calibre”); updates arrive later and stay calm. <strong style="font-weight: 600">Needs action</strong> counts Retry, Dead end and Stopped.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{legend}}" as="g" hint-placeholder-count="7">
+<div style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: {{g.bg}}; color: {{g.fg}}; font-size: 12px; font-weight: 600"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{g.fg}}"></span>{{g.pill}}</span>
+<span style="font-size: 13px; font-weight: 600">{{g.name}} <span style="font-weight: 500; color: {{g.countColor}}">{{g.counts}}</span></span>
+<span style="font-size: 12px; color: #4E5B66">{{g.rule}}</span>
+</div>
+</sc-for>
+</div>
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="7">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap">
+<h2 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 24px; font-weight: 600">{{g.title}}</h2>
+<span style="font-size: 14px; color: #4E5B66">{{g.note}}</span>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; overflow: hidden">
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: 44px minmax(0, 1.1fr) minmax(0, 1.9fr) auto; gap: 18px; align-items: center; padding: 16px 24px; border-top: 1px solid #F0F2EE; background: {{r.rowBg}}">
+<div aria-hidden="true" style="width: 44px; height: 64px; border-radius: 2px 4px 4px 2px; background: {{r.cover}}; opacity: {{r.coverOpacity}}; display: flex; align-items: flex-end; padding: 4px; box-sizing: border-box; font-family: 'Literata', Georgia, serif; font-size: 8px; line-height: 1.1; color: #F2E6CC">{{r.plate}}</div>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.title}}</span>
+<span style="font-size: 13px; color: #4E5B66">{{r.author}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}}; font-size: 12px; font-weight: 600; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{r.fg}}"></span>{{r.pill}}</span>
+<span style="font-size: 13px; color: #4E5B66; font-variant-numeric: tabular-nums">{{r.meta}}</span>
+</div>
+<span style="font-size: 14px; color: #16202A">{{r.message}}</span>
+<sc-if value="{{r.hasBar}}" hint-placeholder-val="{{ false }}">
+<div style="height: 5px; border-radius: 999px; background: #E6E9E4; overflow: hidden; max-width: 320px"><div style="height: 100%; width: {{r.bar}}; background: {{r.fg}}"></div></div>
+</sc-if>
+<code style="font-size: 11px; color: #6A7680">{{r.code}}</code>
+</div>
+<div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap">
+<sc-if value="{{r.hasPrimary}}" hint-placeholder-val="{{ true }}">
+<button class="btn" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: {{r.pBorder}}; background: {{r.pBg}}; color: {{r.pFg}}; font-size: 14px; font-weight: 600; white-space: nowrap">{{r.primary}}</button>
+</sc-if>
+<sc-if value="{{r.hasSecondary}}" hint-placeholder-val="{{ false }}">
+<button class="btn" style="min-height: 40px; padding: 0 10px; border-radius: 9px; border: none; background: transparent; color: #3A4650; font-size: 14px; font-weight: 500; white-space: nowrap">{{r.secondary}}</button>
+</sc-if>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+
+<section style="display: flex; flex-direction: column; gap: 10px; padding: 20px 24px; border: 1.5px dashed #CDD3CE; border-radius: 16px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Not designed on purpose</h2>
+<p style="margin: 0; font-size: 14px; color: #3A4650">Legacy only, gone on a fresh install: not on the server (catalog_entry_missing), no book language, Classical catalog unavailable (classical_catalog_legacy_rows), old KOReader plugin. Rare edge cases reuse the Dead end pattern with their own sentence: pushed file missing on the server, language not supported (dependency_parsing_unavailable). Content unavailable (no current revision) falls back to “Couldn't prepare · Retry” until it's confirmed it can't happen any more.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const C = {
+      blue: { bg: '#E8EEF8', fg: '#1F4E9E' },
+      green: { bg: '#E3F0EC', fg: '#0F5E54' },
+      neutral: { bg: '#EEF1EC', fg: '#3A4650' },
+      amber: { bg: '#FBF1E2', fg: '#8A520A' },
+      red: { bg: '#FDF1EF', fg: '#A3302A' },
+      grey: { bg: '#F1F3EF', fg: '#4E5B66' }
+    };
+    const L = (pill, name, counts, rule, c, countColor) => Object.assign({ pill, name, counts, rule, countColor: countColor || '#4E5B66' }, c);
+    const legend = [
+      L('Started', 'Fine', '', 'Reading status only.', C.blue),
+      L('Analysing', 'Wait', '', 'Step, progress and time spent, always.', C.blue),
+      L('Taking long', 'Maybe stuck', '', 'Past the usual time: offer Restart.', C.amber),
+      L('Failed', 'Retry', '· needs action', 'Retry can fix it.', C.red, '#A3302A'),
+      L('Needs a new file', 'Dead end', '· needs action', 'Only a new Calibre push helps.', C.neutral, '#A3302A'),
+      L('Stopped', 'Stopped', '· needs action', 'Cancelled; start again or remove.', C.neutral, '#A3302A'),
+      L('Update', 'Updates', '· later', 'Optional. Calm, never an error.', C.blue)
+    ];
+    const blueBtn = { pBorder: 'none', pBg: '#1F4E9E', pFg: '#FFFFFF' };
+    const secBtn = { pBorder: '1px solid #CDD3CE', pBg: '#FFFFFF', pFg: '#16202A' };
+    const R = (title, author, cover, pill, meta, message, code, c, opts) => Object.assign({
+      title, author, cover, pill, meta, message, code, plate: '', coverOpacity: 1, rowBg: '#FFFFFF', hasBar: false, bar: '0%',
+      hasPrimary: false, primary: '', hasSecondary: false, secondary: ''
+    }, c, blueBtn, opts || {});
+    const RED = '#7A2E2A', LAT = '#6A3326', GRK = '#22384F', NONE = '#C9CFD3';
+    const groups = [
+      { title: 'Fine', note: 'Reading status only.', rows: [
+        R('Der ferne Spiegel', 'Barbara Tuchman', RED, 'Started', '0% read · synced 3 h ago', '0.0% Mature · 5.4% in study · 96,523 words to reach 95%.', 'status: started', C.blue),
+        R('Kairos', 'Jenny Erpenbeck', NONE, 'Not started', 'Added today', 'Ready to read. Open it on your e-reader to start.', 'status: to read', C.neutral, { plate: 'Kairos' }),
+        R('Germania', 'Tacitus', LAT, 'Finished', 'Finished Nov 30', 'Marked as read. Its words still count in Study.', 'status: finished', C.green)
+      ] },
+      { title: 'Wait', note: 'Queued and running look different, and both show how long. You can read the book meanwhile.', rows: [
+        R('Agricola', 'Tacitus', LAT, 'Queued', 'Waiting 4 min', 'Waiting for its turn; another book is being analysed.', 'analysis: queued', C.blue, { hasBar: true, bar: '3%' }),
+        R('Herkunft', 'Saša Stanišić', NONE, 'Analysing text', 'Step 2 of 3 · 62% · 18 min', 'Word counts appear when this is done.', 'analysis: running · acquisition/preparation incomplete', C.blue, { plate: 'Herkunft', hasBar: true, bar: '62%' }),
+        R('Papyrus', 'Irene Vallejo', NONE, 'Waiting to start', 'Added 2 days ago', 'Not analysed yet. It starts on its own, or start it now.', 'not analysed, no job', C.blue, Object.assign({ plate: 'Papyrus', hasPrimary: true, primary: 'Start now' }, secBtn))
+      ] },
+      { title: 'Maybe stuck', note: 'The biggest gap today. Past a threshold, “running” turns into a question instead of looking like progress forever.', rows: [
+        R('Das archaische Griechenland', '[Author]', NONE, 'Taking longer than usual', 'Running 3 h 12 min · usually [duration]', 'It may be stuck. Restart it, or keep waiting.', 'running, age > threshold', C.amber, { plate: 'Das archaische Griechenland', hasBar: true, bar: '62%', hasPrimary: true, primary: 'Restart', hasSecondary: true, secondary: 'Keep waiting' }),
+        R('Nel mare ci sono i coccodrilli', 'Fabio Geda', NONE, 'Stopped unexpectedly', 'After 40 min', 'The analysis job disappeared partway through.', 'orphaned job · analysis_interrupted', C.red, { plate: 'Nel mare', rowBg: '#FFFCFB', hasPrimary: true, primary: 'Retry' }),
+        R('Meno', 'Plato', GRK, "Couldn't save analysis", 'Failed today, 07:15', 'The analysis finished but publishing it failed. Today this shows “in progress” forever.', 'publication failed (new state, with Retry)', C.red, { rowBg: '#FFFCFB', hasPrimary: true, primary: 'Retry' })
+      ] },
+      { title: 'Retry', note: 'Says what failed and when. Nothing retries on its own, so Retry is the main action.', rows: [
+        R('Wenn du erzählst, erblüht die Wüste', 'Rafik Schami', NONE, 'Download failed', 'Failed today, 09:41', 'Getting the book file failed. This is often temporary.', 'acquisition failed (download | import)', C.red, { plate: 'Wenn du erzählst', rowBg: '#FFFCFB', hasPrimary: true, primary: 'Retry', hasSecondary: true, secondary: 'Remove' }),
+        R('Come Dio comanda', 'Niccolò Ammaniti', NONE, 'Analysis failed', 'Failed today, 08:02', 'The text analysis stopped with an error.', 'analysis_failed · classical preparation failed', C.red, { plate: 'Come Dio comanda', rowBg: '#FFFCFB', hasPrimary: true, primary: 'Retry', hasSecondary: true, secondary: 'Details' }),
+        R('Autour de la Lune', 'Jules Verne', NONE, 'Update failed', 'Failed Dec 2', 'Re-analysis failed. Nothing is lost: the previous analysis is still in use.', 're-analysis failed (warning; still readable)', C.amber, Object.assign({ plate: 'Autour de la Lune', hasPrimary: true, primary: 'Retry update' }, secBtn))
+      ] },
+      { title: 'Dead end', note: 'One pattern: say what’s wrong with the pushed file and that a new push from Calibre fixes it. Never Retry.', rows: [
+        R('Deutsche Hörer!', 'Thomas Mann', NONE, 'Needs a new file', 'Pushed Dec 3', 'The pushed file isn’t a usable EPUB: it’s damaged, copy-protected (DRM) or has no readable text. Push a DRM-free copy from Calibre.', 'AcquisitionSourceFormatUnknown · AcquisitionSourceRefused', C.neutral, Object.assign({ plate: 'Deutsche Hörer!', coverOpacity: 0.6, hasPrimary: true, primary: 'How to push again', hasSecondary: true, secondary: 'Remove' }, secBtn)),
+        R('Super Easy Greek for Beginners', '[Author]', NONE, 'Needs a new file', 'File is 180 MB', 'The file is over the 100 MB limit. Push a smaller edition from Calibre. (Better: Calibre refuses it at push.)', 'AcquisitionSourceOversize', C.neutral, Object.assign({ plate: 'Super Easy Greek', coverOpacity: 0.6, hasPrimary: true, primary: 'How to push again', hasSecondary: true, secondary: 'Remove' }, secBtn)),
+        R('Crito', 'Plato', GRK, 'Waiting for a catalog update', 'Classical', 'This text doesn’t match its reviewed source yet. It will be fixed in a catalog update.', 'PreparationSourceRefused', C.neutral, Object.assign({ coverOpacity: 0.6, hasPrimary: true, primary: 'Remove' }, secBtn))
+      ] },
+      { title: 'Stopped', note: 'Cancelled by someone. Not an error, but the book can’t be used until it’s started again.', rows: [
+        R('Die Scherben der Erde', 'Adrian Tchaikovsky', NONE, 'Analysis stopped', 'Cancelled Dec 2', 'Start it again when you want to read this book.', 'analysis cancelled (now counted as needs action)', C.neutral, { plate: 'Die Scherben der Erde', hasPrimary: true, primary: 'Start again', hasSecondary: true, secondary: 'Remove' })
+      ] },
+      { title: 'Updates', note: 'Appear only after app or catalog updates. Calm blue, a separate count, never in Needs action.', rows: [
+        R('Tyll', 'Daniel Kehlmann', NONE, 'Better analysis available', 'New pipeline', 'A newer analysis can re-read this book. Your progress is kept.', 'analysis update available', C.blue, Object.assign({ plate: 'Tyll', hasPrimary: true, primary: 'Re-analyse', hasSecondary: true, secondary: 'Not now' }, secBtn)),
+        R('Max Frisch: Tagebuch 1946–1949', 'Max Frisch', NONE, 'Main text update', 'Confirm to apply', 'A better choice of main text was found (skipping front matter). Confirming re-runs the analysis.', 'main-text selection update → PhaseStale', C.blue, Object.assign({ plate: 'Tagebuch', hasPrimary: true, primary: 'Review', hasSecondary: true, secondary: 'Not now' }, secBtn)),
+        R('Apology', 'Plato', GRK, 'Withdrawn from catalog', 'Still readable', 'This text is no longer offered. Your prepared copy stays readable.', 'PreparationWithdrawn', C.grey, {})
+      ] },
+      { title: 'Degraded', note: 'Readable. A quiet line, no pill on the real row, no count.', rows: [
+        R('Kairos', 'Jenny Erpenbeck', NONE, 'No cover', 'Title plate shown', 'Cover pending or unavailable: the row shows a plate with the title.', 'cover: pending | unavailable | none', C.grey, { plate: 'Kairos' }),
+        R('Der ferne Spiegel', 'Barbara Tuchman', RED, 'Counts unavailable', 'Coverage', 'Word counts can’t be read right now; they’ll come back on their own.', 'coverage: updating | unavailable', C.grey)
+      ] }
+    ];
+    return { legend, groups };
+  }
+}
+</script>
+</body>
+</html>

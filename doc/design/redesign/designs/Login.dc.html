@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F3}
+a{color:#1F4E9E}a:hover{color:#163A78}
+.btn{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5; background: #F5F6F3">
+
+<section aria-hidden="true" style="flex: 1 1 420px; min-height: 320px; background: #16202A; color: #F5F6F3; padding: 56px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 40px">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 26px; font-weight: 600">Mouseion</span>
+<span style="font-family: 'Literata', Georgia, serif; font-size: 15px; font-style: italic; color: #B9C3CB">Μουσεῖον</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; max-width: 520px">
+<p style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 44px; line-height: 1.12; font-weight: 600; letter-spacing: -0.015em">Learn a language one book at a time.</p>
+<div style="display: flex; gap: 6px; max-width: 360px" >
+<span style="flex: 5 1 0; height: 8px; border-radius: 999px; background: #3FA08F"></span>
+<span style="flex: 3 1 0; height: 8px; border-radius: 999px; background: #D08A2E"></span>
+<span style="flex: 2 1 0; height: 8px; border-radius: 999px; background: #3A4855"></span>
+</div>
+</div>
+<span style="font-size: 13px; color: #B9C3CB">Your reading desk</span>
+</section>
+
+<main id="main-content" style="flex: 1 1 420px; display: flex; align-items: center; justify-content: center; padding: 56px 32px; box-sizing: border-box">
+<form style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 34px; font-weight: 600">Sign in</h1>
+<p style="margin: 0; font-size: 16px; color: #4E5B66">Return to your reading desk.</p>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Username
+<input type="text" autocomplete="username" style="font-family: inherit; font-size: 16px; min-height: 48px; padding: 0 14px; border: 1px solid #CDD3CE; border-radius: 10px; background: #FFFFFF; color: #16202A">
+</label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Password
+<input type="password" autocomplete="current-password" style="font-family: inherit; font-size: 16px; min-height: 48px; padding: 0 14px; border: 1px solid #CDD3CE; border-radius: 10px; background: #FFFFFF; color: #16202A">
+</label>
+<button type="submit" class="btn" style="min-height: 50px; border: none; border-radius: 10px; background: {{accent}}; color: #FFFFFF; font-size: 16px; font-weight: 600">Sign in</button>
+</form>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1F4E9E","options":["#1F4E9E","#0F5E54","#7A2E2A","#16202A"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#1F4E9E' };
+  }
+}
+</script>
+</body>
+</html>

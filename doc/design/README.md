@@ -31,6 +31,10 @@ and surface a material conflict rather than silently choosing one.
 - [`experience-direction.md`](experience-direction.md) — desired product
   character: a digital scholarly reading desk.
 
+### Redesign
+
+- [`redesign/`](redesign/README.md) — the accepted "Lesepult" visual and UX redesign: handoff plan, design tokens, and per-screen design artboards.
+
 ### Product structure
 
 - [`information-architecture.md`](information-architecture.md) — shipped
