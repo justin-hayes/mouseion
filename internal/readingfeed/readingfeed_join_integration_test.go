@@ -44,6 +44,7 @@ func (f *fixture) push(uuid, title string) (string, domain.LibraryFile) {
 }
 
 func TestABookPushedFirstButPreparedLastListsAboveOneThatBecameCurrentFirst(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	first, firstFile := f.push("aa111111-2222-3333-4444-555555555555", "Pushed first")
 	second, secondFile := f.push("bb111111-2222-3333-4444-555555555555", "Pushed second")
@@ -57,6 +58,7 @@ func TestABookPushedFirstButPreparedLastListsAboveOneThatBecameCurrentFirst(t *t
 }
 
 func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	spec := func(title string) bookSpec {
 		return bookSpec{title: title, language: "de", file: "current"}
@@ -74,6 +76,7 @@ func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testin
 }
 
 func TestABookRestoredToReadingMovesToTheTopOfTheFeed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	const isbn = "978-feed-restore"
 	restored, _ := f.seed(f.owner, bookSpec{title: "Restored", language: "de", file: "current"})
