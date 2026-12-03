@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -109,7 +110,7 @@ func TestReadingSegmentedFilterKeepsItsChoiceInTheAddress(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	all := catalogPage(t, h, cookies, "/de/reading").Body.String()
-	assert.Contains(t, all, `<nav class="segmented" aria-label="Filter books" data-reading-filter>`)
+	assert.Contains(t, all, `<nav id="reading-filter" class="segmented" aria-label="Filter books" data-reading-filter>`)
 	assert.Contains(t, all, `href="/de/reading" data-filter="all" aria-current="page">All</a>`)
 	assert.Contains(t, all, `href="/de/reading?filter=needs-action" data-filter="needs-action">Needs action · 9</a>`)
 	assert.Contains(t, all, `href="/de/reading?filter=preparing" data-filter="preparing">Preparing · 3</a>`)
@@ -146,6 +147,32 @@ func TestReadingUpdatesNoticeCountsUpdatesApart(t *testing.T) {
 	assert.Contains(t, body, `<p class="reading-notice__text"><strong>1 update available:</strong> a new analysis for Veraltete Analyse. Your progress is kept.</p>`)
 	assert.Contains(t, body, `href="/de/reading#book-row-fixture-stale">Review updates</a>`)
 	assert.NotContains(t, attentionRowIDs(body), "fixture-stale", "an update never needs action")
+}
+
+func TestEnhancedSearchSwapsTheFilterSoItsLinksCarryTheSearch(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading?q=noch", nil)
+	request.Header.Set("Hx-Request", "true")
+	request.Header.Set("Hx-Request-Type", "partial")
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	assert.Contains(t, body, `id="reading-filter"`)
+	assert.Contains(t, body, `hx-swap-oob="true"`)
+	assert.Contains(t, body, `href="/de/reading?filter=preparing&amp;q=noch"`)
+	assert.NotContains(t, body, "<html", "the partial stays a fragment")
+}
+
+func TestNoLanguageRowOffersDetailsNotRemove(t *testing.T) {
+	t.Parallel()
+	state := domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}
+	assert.False(t, bookStateOffersRemove(state))
+	assert.True(t, bookStateOffersRemove(domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile}))
 }
 
 func TestAttentionSummaryNamesEachGroup(t *testing.T) {
@@ -191,7 +218,9 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 		assert.NotEmpty(t, bookStatePhrase(state.Condition), state)
 		assert.False(t, bookStateOffersRecovery(state) && state.Group == domain.BookStateDeadEnd, "a dead end never retries: %v", state)
 		offersSomething := bookStateOffersRecovery(state) || bookStateOffersPushAgain(state) || bookStateOffersRemove(state)
-		assert.Equal(t, state.Condition != domain.ConditionTakingLong, offersSomething, "only a job taking longer than usual offers no main action: %v", state)
+		// A Book with no language offers Details, where its language is chosen.
+		wantsAction := state.Condition != domain.ConditionTakingLong && state.Condition != domain.ConditionNoLanguage
+		assert.Equal(t, wantsAction, offersSomething, "only a job taking longer than usual offers no main action: %v", state)
 	}
 	assert.Empty(t, attentionStatePill(domain.BookState{Group: domain.BookStateFine}).Label)
 	assert.Empty(t, bookStatePhrase(domain.ConditionReadable))

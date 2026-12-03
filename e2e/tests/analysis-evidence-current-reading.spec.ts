@@ -17,10 +17,11 @@ test.describe('Re-analysis failure on a To Read Book', () => {
     await signIn(page);
     await page.goto('/de/reading');
 
-    const row = page.locator('#book-row-fixture-reanalysis-failed');
+    // A failed re-analysis is a Retry, listed under Needs your attention.
+    const row = page.locator('#reading-attention #book-row-fixture-reanalysis-failed');
     await expect(row).toBeVisible();
-    await expect(row.locator('.library-book__membership')).toContainText('To Read');
-    await expect(row.locator('.library-book__evidence')).toContainText('Re-analysis failed.');
+    await expect(row.locator('.attention-row__state')).toHaveText('· update failed');
+    await expect(row.locator('.attention-row__message')).toContainText('Re-analysis failed.');
     await expect(row.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
   });
 });

@@ -100,6 +100,12 @@ test.describe('Book states on Reading', () => {
     await expect(page).toHaveURL(/\/de\/reading$/);
     await expect(page.locator('#reading-started')).toBeVisible();
 
+    // An enhanced search swaps the filter too, so its links carry the search.
+    await page.getByLabel('Search Reading').fill('Noch');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL(/q=Noch/);
+    await expect(filter.getByRole('link', { name: /^Preparing/ })).toHaveAttribute('href', '/de/reading?filter=preparing&q=Noch');
+
     for (const segment of await filter.getByRole('link').all()) {
       const box = (await segment.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);

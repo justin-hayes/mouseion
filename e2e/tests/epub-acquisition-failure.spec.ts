@@ -12,12 +12,12 @@ test.describe('EPUB acquisition failure evidence', () => {
   test('Reading shows the recorded reason and Retry on a failed acquisition', async ({ page }) => {
     await signIn(page);
 
-    // The failed Book is an ordinary To Read Book in the collection.
+    // The failed Book needs action, so it is listed under Needs your attention.
     await page.goto('/de/reading?disposition=to_read');
-    const row = page.locator('#book-row-fixture-acquisition-failed');
+    const row = page.locator('#reading-attention #book-row-fixture-acquisition-failed');
     await expect(row).toHaveCount(1);
-    await expect(row.locator('.library-book__membership')).toContainText('To Read');
-    await expect(row.locator('.library-book__evidence')).toHaveText('The EPUB could not be downloaded.');
+    await expect(row.locator('.attention-row__state')).toHaveText('· download failed');
+    await expect(row.locator('.attention-row__message')).toHaveText('The EPUB could not be downloaded.');
 
     const retry = row.getByRole('button', { name: 'Retry', exact: true });
     await expect(retry).toBeVisible();

@@ -204,6 +204,11 @@ func bookStateOffersPushAgain(state domain.BookState) bool {
 // bookStateOffersRemove reports an attention row whose other action is Remove:
 // a dead end or a stopped analysis. Retry and Maybe stuck offer Details.
 func bookStateOffersRemove(state domain.BookState) bool {
+	if state.Condition == domain.ConditionNoLanguage {
+		// The Book's language is chosen on its detail page, so it offers
+		// Details instead.
+		return false
+	}
 	return state.Group == domain.BookStateDeadEnd || state.Group == domain.BookStateStopped
 }
 

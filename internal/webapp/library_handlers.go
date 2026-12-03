@@ -54,6 +54,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	browse.Now = now
 	browse.States = states
 	if isPartialHTMXRequest(r) {
+		browse.OutOfBandFilter = activeLanguage != ""
 		render(w, r, MyBooksSections(h.csrf(w, r), books, browse))
 		return
 	}

@@ -300,7 +300,8 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page).toHaveURL(/\/it\/reading$/);
     // Italian has no current Book, so its unassessed To Read titles are plain rows.
     await page.goto('/it/reading?disposition=to_read');
-    await expect(page.getByRole('heading', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ })).toBeVisible();
+    // The Book needs action, so its title links from the attention block.
+    await expect(page.locator('main').getByRole('link', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ }).first()).toBeVisible();
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
@@ -720,7 +721,7 @@ test.describe('responsive and theme regression coverage', () => {
       await expect(page).toHaveURL(/\/de\/reading$/);
     }
     await expect(page.locator('.library-books .library-book').filter({ hasText: 'Der lange Weg nach Hause' })).toBeVisible();
-    await expect(page.locator('.library-books a[href="/books/fixture-failed"]')).toHaveCount(1);
+    await expect(page.locator('#reading-attention a[href="/books/fixture-failed"]')).toHaveCount(2);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
     const libraryControls = page.locator('.library-books button:visible, .library-books a.library-book__journey-action:visible, .library-books > .library-book > details > summary:visible');
@@ -740,9 +741,9 @@ test.describe('responsive and theme regression coverage', () => {
       await page.goto('/de/reading');
       await page.getByLabel('Study language').selectOption('it');
       await expect(page).toHaveURL(/\/it\/reading$/);
-      // Italian has no current Book, so its unassessed titles are plain rows.
+      // Italian has no current Book; its long title links from its row or the attention block.
       await page.goto('/it/reading?disposition=to_read');
-      await expect(page.getByRole('heading', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ })).toBeVisible();
+      await expect(page.locator('main').getByRole('link', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ }).first()).toBeVisible();
       await expectNoPageOverflow(page);
     }
   });

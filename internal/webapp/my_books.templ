@@ -191,9 +191,10 @@ templ MyBooksUpdatesNotice(browse MyBooksBrowseState) {
 }
 
 // MyBooksFilter is the segmented filter: All, Needs action and Preparing with
-// their counts, as links that keep the choice in the address.
-templ MyBooksFilter(browse MyBooksBrowseState) {
-	<nav class="segmented" aria-label="Filter books" data-reading-filter>
+// their counts, as links that keep the choice in the address. An enhanced
+// search swaps it out of band, so its links carry the new search.
+templ MyBooksFilter(browse MyBooksBrowseState, outOfBand bool) {
+	<nav id="reading-filter" class="segmented" aria-label="Filter books" data-reading-filter { myBooksOutOfBandAttributes(outOfBand)... }>
 		for _, segment := range myBooksFilterSegments(browse) {
 			<a class="segmented__option" href={ templ.SafeURL(myBooksFilterURL(browse, segment.Filter)) } data-filter={ myBooksFilterName(segment.Filter) } { myBooksSelectedAttributes(browse.Filter == segment.Filter)... }>{ segment.Label }</a>
 		}
@@ -246,6 +247,9 @@ templ MyBooksFailurePage(user domain.User, csrf, message, retryURL string) {
 templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseState) {
 	{{ visible := myBooksBrowseBooks(browse, books) }}
 	{{ sections := myBooksSections(visible, browse) }}
+	if browse.OutOfBandFilter {
+		@MyBooksFilter(browse, true)
+	}
 	<section id="library-results" tabindex="-1" aria-label="Reading results" data-focus-id="library-results">
 		if browse.Filter == myBooksFilterNeedsAction {
 			if browse.States.Counts.NeedsAction == 0 {
@@ -324,7 +328,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 			@MyBooksUpdatesNotice(browse)
 			<div class="reading-books__head">
 				<h2 id="reading-books-heading" class="reading-books__heading">Your books</h2>
-				@MyBooksFilter(browse)
+				@MyBooksFilter(browse, false)
 			</div>
 			<section class="library-finder" aria-label="Find books">
 				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath(browse.Language)) } hx-get={ readingPath(browse.Language) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>

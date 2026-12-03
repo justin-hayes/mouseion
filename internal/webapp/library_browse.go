@@ -235,6 +235,18 @@ type MyBooksBrowseState struct {
 	// search: the attention block, the updates notice and the filter counts
 	// read them. They are set only on a full-page render.
 	States myBooksStates
+	// OutOfBandFilter makes an enhanced partial also replace the segmented
+	// filter, whose links carry the search.
+	OutOfBandFilter bool
+}
+
+// myBooksOutOfBandAttributes mark an element htmx swaps by its id beside the
+// response's target.
+func myBooksOutOfBandAttributes(outOfBand bool) templ.Attributes {
+	if !outOfBand {
+		return nil
+	}
+	return templ.Attributes{"hx-swap-oob": "true"}
 }
 
 // myBooksFilteredURL is the one place the Reading page's search and filter
