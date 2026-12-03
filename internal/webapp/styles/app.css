@@ -131,7 +131,7 @@
   }
 
   button.button--danger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--danger) 85%, black);
+    background: color-mix(in srgb, var(--danger) 85%, var(--ink));
   }
 
   /* Devices & sync confirms Revoke, Unlink and Dismiss with a red text button,

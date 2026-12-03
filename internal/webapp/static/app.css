@@ -539,6 +539,7 @@
     --focus: #16202A;
     --on-focus: #F5F6F3;
     --on-focus-muted: #B9C3CB;
+    --on-focus-accent: #9FB3D6;
     --on-focus-mature: #3FA08F;
     --on-focus-track: #3A4855;
     --space-1: 4px;
@@ -589,6 +590,7 @@
       --focus: #26323E;
       --on-focus: #E8ECEA;
       --on-focus-muted: #B9C3CB;
+      --on-focus-accent: #9FB3D6;
       --on-focus-mature: #5CC2AC;
       --on-focus-track: #3A4652;
       color-scheme: dark;
@@ -623,6 +625,7 @@
     --focus: #26323E;
     --on-focus: #E8ECEA;
     --on-focus-muted: #B9C3CB;
+    --on-focus-accent: #9FB3D6;
     --on-focus-mature: #5CC2AC;
     --on-focus-track: #3A4652;
     color-scheme: dark;
@@ -3389,8 +3392,6 @@
     min-width: 0;
     border-radius: var(--radius-lg);
     padding: var(--space-8) 28px;
-    --on-focus: #F5F6F3;
-    --on-focus-accent: #9FB3D6;
     background: var(--focus);
     color: var(--on-focus);
   }
@@ -6191,7 +6192,7 @@
   label.study-report__kind {
     display: flex;
     align-items: flex-start;
-    min-height: 36px;
+    min-height: 44px;
     gap: 0.625rem;
     font-size: 0.875rem;
   }
@@ -9136,7 +9137,7 @@
     }
     .documents-tab {
       margin-bottom: 0;
-      border: 1px solid var(--field-line);
+      border: 1px solid var(--control-line);
       border-radius: var(--radius-pill);
       padding: 0 var(--space-3);
       color: var(--ink);
@@ -9278,7 +9279,7 @@
   button.button--danger:hover:not(:disabled) {
     background: var(--danger);
     @supports (color: color-mix(in lab, red, red)) {
-      background: color-mix(in srgb, var(--danger) 85%, black);
+      background: color-mix(in srgb, var(--danger) 85%, var(--ink));
     }
   }
   .devices button.button--danger {

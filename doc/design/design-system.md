@@ -162,12 +162,16 @@ under `prefers-color-scheme: dark` and an explicit `data-theme="dark"`, and
 | `--focus` | `#16202A` | `#26323E` | Background of the one focus card per page; **not** a focus-ring colour |
 | `--on-focus` | `#F5F6F3` | `#E8ECEA` | Text on the `--focus` surface (sign-in brand panel, focus cards) |
 | `--on-focus-muted` | `#B9C3CB` | `#B9C3CB` | Secondary text on the `--focus` surface |
+| `--on-focus-accent` | `#9FB3D6` | `#9FB3D6` | Accent text and rules on the `--focus` surface (7.8:1 light, 6.2:1 dark) |
 | `--on-focus-mature` | `#3FA08F` | `#5CC2AC` | Mature segment on the `--focus` surface |
 | `--on-focus-track` | `#3A4855` | `#3A4652` | Empty track segment on the `--focus` surface (decorative) |
 
 Rules that follow from the table:
 
-- Focus rings and outlines use `--ink-blue`, never `--focus`.
+- Focus rings and outlines use `--ink-blue`, never `--focus`. The one exception
+  is a control inside a `--ink` surface (the Activity ready notice), where
+  `--ink-blue` is too close to the fill: its ring is `--ground`, the inverse
+  surface, at about 15:1 in both themes.
 - Meaningful control boundaries use `--control-line`; `--field-line` and
   `--line` are decorative and below the 3:1 boundary requirement.
 - Foreground on an `--ink-blue` or `--danger` fill is `--ground`, which keeps
