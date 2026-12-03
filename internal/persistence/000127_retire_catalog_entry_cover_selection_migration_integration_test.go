@@ -65,6 +65,8 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 		exec(`INSERT INTO book_pushed_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`, owner.ID, book, mediaType, width, height, hash, []byte(body))
 	}
+	library, err := store.CreateCalibreLibrary(ctx, owner.ID, "Shelf", "cover-selection-shelf", "key-hash")
+	require.NoError(t, err)
 
 	// A Book whose cover a push wrote.
 	pushed := newBook("Pushed cover")
@@ -74,6 +76,13 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 	entryCover("entry-copied", "available")
 	selectEntry(copied, "entry-copied")
 	pushedCover(copied, "image/png", "hash-entry-copied", "entry-copied bytes", 4, 6)
+	// A pushed Book that selected an available image: 000124 skips it, the Book
+	// has no per-Book row, and the guard's never-pushed condition does not
+	// count it.
+	pushedSelected := newBook("Pushed selection")
+	entryCover("entry-pushed", "available")
+	selectEntry(pushedSelected, "entry-pushed")
+	exec(`INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id) VALUES ($1, $2, $3)`, owner.ID, pushedSelected, library.ID)
 	// Selections with no image to show: pending, unavailable, and none at all.
 	pending := newBook("Pending selection")
 	entryCover("entry-pending", "pending")
@@ -90,11 +99,12 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 	}
 	before := map[string]formedCover{}
 	for book, want := range map[string]formedCover{
-		pushed:      {state: "available", mediaType: "image/gif", hash: "pushed-hash", width: 2, height: 3, bytes: []byte("pushed bytes")},
-		copied:      {state: "available", mediaType: "image/png", hash: "hash-entry-copied", width: 4, height: 6, bytes: []byte("entry-copied bytes")},
-		pending:     {state: "pending"},
-		unavailable: {state: "unavailable"},
-		noSelection: {state: "none"},
+		pushed:         {state: "available", mediaType: "image/gif", hash: "pushed-hash", width: 2, height: 3, bytes: []byte("pushed bytes")},
+		copied:         {state: "available", mediaType: "image/png", hash: "hash-entry-copied", width: 4, height: 6, bytes: []byte("entry-copied bytes")},
+		pushedSelected: {state: "none"},
+		pending:        {state: "pending"},
+		unavailable:    {state: "unavailable"},
+		noSelection:    {state: "none"},
 	} {
 		var state string
 		var width, height int
@@ -132,12 +142,21 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 			require.Equal(t, want.mediaType, resource.MediaType, book)
 			require.Equal(t, want.hash, resource.ContentHash, book)
 			require.Equal(t, want.bytes, resource.Bytes, book)
+			var state string
+			var width, height int
+			require.NoError(t, pool.QueryRow(ctx, `
+				SELECT book_cover_state, book_cover_width, book_cover_height
+				FROM my_books_evidence WHERE book_id = $1`, book).Scan(&state, &width, &height))
+			require.Equal(t, want.state, state, "my_books_evidence reads the replaced view")
+			require.Equal(t, want.width, width)
+			require.Equal(t, want.height, height)
 		}
 	})
 	t.Run("a selection with no image reports no cover", func(t *testing.T) {
-		// Pending and unavailable selections had no image; their Books show no
-		// cover, as the spec requires, now that nothing can resolve them.
-		for _, book := range []string{pending, unavailable, noSelection} {
+		// Pending and unavailable selections had no image, a pushed Book never
+		// reads them, and the spec requires those Books to show no cover now
+		// that nothing can resolve them.
+		for _, book := range []string{pushedSelected, pending, unavailable, noSelection} {
 			cover, err := store.GetBookCover(ctx, owner.ID, book)
 			require.NoError(t, err)
 			require.Equal(t, domain.BookCover{State: domain.BookCoverNone}, cover, book)
