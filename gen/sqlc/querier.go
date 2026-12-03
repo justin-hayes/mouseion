@@ -211,9 +211,10 @@ type Querier interface {
 	FindSourceMaterialForAcquisition(ctx context.Context, arg FindSourceMaterialForAcquisitionParams) (FindSourceMaterialForAcquisitionRow, error)
 	// As GetBookCoverResource, for an active member only.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
+	GetAliasBookForUpdate(ctx context.Context, arg GetAliasBookForUpdateParams) (string, error)
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
-	GetBookByUnscopedAliasForUpdate(ctx context.Context, arg GetBookByUnscopedAliasForUpdateParams) (GetBookByUnscopedAliasForUpdateRow, error)
+	GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAliasForUpdateParams) (GetBookByAliasForUpdateRow, error)
 	// A Book's cover lives on the Book in book_covers: the image a push gave it,
 	// or the image migration 124 copied from the Catalog entry it selected before
 	// OPDS catalog connections were retired (ADR 0147). Cover bytes are read only
@@ -411,7 +412,6 @@ type Querier interface {
 	// writes study_progress or study_review_log.
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
-	GetUnscopedAliasBookForUpdate(ctx context.Context, arg GetUnscopedAliasBookForUpdateParams) (string, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
 	GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error)
 	// Concordance occurrence queries read from the shared occurrence model.

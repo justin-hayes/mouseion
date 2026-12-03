@@ -98,50 +98,56 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 		bytes                  []byte
 	}
 	before := map[string]formedCover{}
-	for book, want := range map[string]formedCover{
-		pushed:         {state: "available", mediaType: "image/gif", hash: "pushed-hash", width: 2, height: 3, bytes: []byte("pushed bytes")},
-		copied:         {state: "available", mediaType: "image/png", hash: "hash-entry-copied", width: 4, height: 6, bytes: []byte("entry-copied bytes")},
-		pushedSelected: {state: "none"},
-		pending:        {state: "pending"},
-		unavailable:    {state: "unavailable"},
-		noSelection:    {state: "none"},
+	for _, tc := range []struct {
+		name string
+		book string
+		want formedCover
+	}{
+		{"a pushed cover", pushed, formedCover{state: "available", mediaType: "image/gif", hash: "pushed-hash", width: 2, height: 3, bytes: []byte("pushed bytes")}},
+		{"a copied cover", copied, formedCover{state: "available", mediaType: "image/png", hash: "hash-entry-copied", width: 4, height: 6, bytes: []byte("entry-copied bytes")}},
+		{"a pushed selection", pushedSelected, formedCover{state: "none"}},
+		{"a pending selection", pending, formedCover{state: "pending"}},
+		{"an unavailable selection", unavailable, formedCover{state: "unavailable"}},
+		{"no selection", noSelection, formedCover{state: "none"}},
 	} {
-		var state string
-		var width, height int
-		require.NoError(t, pool.QueryRow(ctx, `
-			SELECT state, width, height FROM book_cover_states
-			WHERE owner_id = $1 AND book_id = $2`, owner.ID, book).Scan(&state, &width, &height))
-		require.Equal(t, want.state, state, book)
-		if want.state == "available" {
-			require.Equal(t, want.width, width)
-			require.Equal(t, want.height, height)
-			var mediaType, hash string
-			var bytes []byte
+		t.Run(tc.name+" before the migration", func(t *testing.T) {
+			var state string
+			var width, height int
 			require.NoError(t, pool.QueryRow(ctx, `
-				SELECT media_type, content_hash, bytes FROM book_pushed_covers
-				WHERE owner_id = $1 AND book_id = $2`, owner.ID, book).Scan(&mediaType, &hash, &bytes))
-			require.Equal(t, want.mediaType, mediaType)
-			require.Equal(t, want.hash, hash)
-			require.Equal(t, want.bytes, bytes)
-		}
-		before[book] = want
+				SELECT state, width, height FROM book_cover_states
+				WHERE owner_id = $1 AND book_id = $2`, owner.ID, tc.book).Scan(&state, &width, &height))
+			require.Equal(t, tc.want.state, state)
+			if tc.want.state == "available" {
+				require.Equal(t, tc.want.width, width)
+				require.Equal(t, tc.want.height, height)
+				var mediaType, hash string
+				var bytes []byte
+				require.NoError(t, pool.QueryRow(ctx, `
+					SELECT media_type, content_hash, bytes FROM book_pushed_covers
+					WHERE owner_id = $1 AND book_id = $2`, owner.ID, tc.book).Scan(&mediaType, &hash, &bytes))
+				require.Equal(t, tc.want.mediaType, mediaType)
+				require.Equal(t, tc.want.hash, hash)
+				require.Equal(t, tc.want.bytes, bytes)
+			}
+			before[tc.book] = tc.want
+		})
 	}
 
 	moveApplicationMigrationsTo(t, databaseURL, catalogEntryCoverSelectionMigration)
 
-	t.Run("a Book with a cover keeps its state, size and bytes", func(t *testing.T) {
-		for _, book := range []string{pushed, copied} {
+	for name, book := range map[string]string{"a pushed cover": pushed, "a copied cover": copied} {
+		t.Run(name+" keeps its state, size and bytes", func(t *testing.T) {
 			want := before[book]
 			cover, err := store.GetBookCover(ctx, owner.ID, book)
 			require.NoError(t, err)
-			require.Equal(t, want.state, cover.State, book)
-			require.Equal(t, want.width, cover.Width, book)
-			require.Equal(t, want.height, cover.Height, book)
+			require.Equal(t, want.state, cover.State)
+			require.Equal(t, want.width, cover.Width)
+			require.Equal(t, want.height, cover.Height)
 			resource, err := store.GetBookCoverResource(ctx, owner.ID, book)
 			require.NoError(t, err)
-			require.Equal(t, want.mediaType, resource.MediaType, book)
-			require.Equal(t, want.hash, resource.ContentHash, book)
-			require.Equal(t, want.bytes, resource.Bytes, book)
+			require.Equal(t, want.mediaType, resource.MediaType)
+			require.Equal(t, want.hash, resource.ContentHash)
+			require.Equal(t, want.bytes, resource.Bytes)
 			var state string
 			var width, height int
 			require.NoError(t, pool.QueryRow(ctx, `
@@ -150,45 +156,55 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 			require.Equal(t, want.state, state, "my_books_evidence reads the replaced view")
 			require.Equal(t, want.width, width)
 			require.Equal(t, want.height, height)
-		}
-	})
-	t.Run("a selection with no image reports no cover", func(t *testing.T) {
-		// Pending and unavailable selections had no image, a pushed Book never
-		// reads them, and the spec requires those Books to show no cover now
-		// that nothing can resolve them.
-		for _, book := range []string{pushedSelected, pending, unavailable, noSelection} {
+		})
+	}
+	// Pending and unavailable selections had no image, a pushed Book never
+	// reads them, and the spec requires those Books to show no cover now that
+	// nothing can resolve them.
+	for name, book := range map[string]string{
+		"a pushed selection":       pushedSelected,
+		"a pending selection":      pending,
+		"an unavailable selection": unavailable,
+		"no selection":             noSelection,
+	} {
+		t.Run(name+" reports no cover", func(t *testing.T) {
 			cover, err := store.GetBookCover(ctx, owner.ID, book)
 			require.NoError(t, err)
-			require.Equal(t, domain.BookCover{State: domain.BookCoverNone}, cover, book)
+			require.Equal(t, domain.BookCover{State: domain.BookCoverNone}, cover)
 			_, err = store.GetBookCoverResource(ctx, owner.ID, book)
-			require.ErrorIs(t, err, ErrNotFound, book)
-		}
-	})
-	t.Run("the retired tables are gone and the per-Book columns remain", func(t *testing.T) {
+			require.ErrorIs(t, err, ErrNotFound)
+		})
+	}
+	t.Run("the retired tables are gone", func(t *testing.T) {
 		var retiredTables int
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT count(*) FROM pg_class c
 			JOIN pg_namespace n ON n.oid = c.relnamespace
 			WHERE n.nspname = 'public' AND c.relname IN ('book_pushed_covers', 'catalog_entry_covers')`).Scan(&retiredTables))
-		assert.Zero(t, retiredTables)
-
+		require.Zero(t, retiredTables)
+	})
+	t.Run("book_covers has the pushed cover shape", func(t *testing.T) {
 		var columns int
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT count(*) FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = 'book_covers'
 			  AND column_name IN ('owner_id', 'book_id', 'media_type', 'width', 'height', 'content_hash', 'bytes', 'updated_at')`).Scan(&columns))
-		assert.Equal(t, 8, columns, "book_covers has the pushed cover shape")
+		require.Equal(t, 8, columns)
+	})
+	t.Run("the selection pointer is gone", func(t *testing.T) {
+		var columns int
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT count(*) FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = 'book_covers'
 			  AND column_name IN ('selected_connection_id', 'selected_source_identifier')`).Scan(&columns))
-		assert.Zero(t, columns, "the selection pointer is gone")
-
+		require.Zero(t, columns)
+	})
+	t.Run("the renamed constraints match the new name", func(t *testing.T) {
 		var constraints int
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT count(*) FROM pg_constraint
 			WHERE conname IN ('book_covers_pkey', 'book_covers_book_fkey', 'book_covers_data_check')`).Scan(&constraints))
-		assert.Equal(t, 3, constraints, "the renamed constraints match the new name")
+		require.Equal(t, 3, constraints)
 	})
 	t.Run("a write through the store lands in book_covers and the view reports it", func(t *testing.T) {
 		book := newBook("Written after the drop")
@@ -237,14 +253,20 @@ func TestCatalogEntryCoverSelectionRetirementRefusesAnUncopiedCover(t *testing.T
 	err = migrateApplicationTo(databaseURL, catalogEntryCoverSelectionMigration)
 	require.Error(t, err, "the guard refuses to drop an uncopied available cover")
 
-	var selections int
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT count(*) FROM book_covers WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID).Scan(&selections))
-	assert.Equal(t, 1, selections, "the failed migration changed no selection")
-	var entryCovers int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM catalog_entry_covers WHERE owner_id = $1`, owner.ID).Scan(&entryCovers))
-	assert.Equal(t, 1, entryCovers, "the failed migration changed no entry image")
-	var pushedTable bool
-	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_pushed_covers') IS NOT NULL`).Scan(&pushedTable))
-	assert.True(t, pushedTable, "the failed migration renamed nothing")
+	t.Run("the failed migration changed no selection", func(t *testing.T) {
+		var selections int
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT count(*) FROM book_covers WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID).Scan(&selections))
+		require.Equal(t, 1, selections)
+	})
+	t.Run("the failed migration changed no entry image", func(t *testing.T) {
+		var entryCovers int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM catalog_entry_covers WHERE owner_id = $1`, owner.ID).Scan(&entryCovers))
+		require.Equal(t, 1, entryCovers)
+	})
+	t.Run("the failed migration renamed nothing", func(t *testing.T) {
+		var pushedTable bool
+		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_pushed_covers') IS NOT NULL`).Scan(&pushedTable))
+		require.True(t, pushedTable)
+	})
 }

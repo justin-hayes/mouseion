@@ -281,9 +281,9 @@ checked ([ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-de
 The `works`, `editions` and `reading_units` tables are the Classical catalog
 registry: the embedded manifest reconciles into them at startup, and a Book's
 `book_reading_units` association is immutable. The OPDS catalog connection
-tables (`opds_connections`, `catalogue_entries`, `catalogue_sync_status`) are
-retired: no code reads or writes them, their rows are deleted, and a follow-up
-drops the structure ([ADR 0147](doc/adr/0147-retire-opds-catalog-connections.md)).
+tables (`opds_connections`, `catalogue_entries`, `catalogue_sync_status`) were
+dropped in #3020; their rows were deleted first, and no code reads or writes
+them ([ADR 0147](doc/adr/0147-retire-opds-catalog-connections.md)).
 `classical_sources` keeps one
 verified copy of each pinned work file, `classical_prepared_definitions`
 records the definition revision and source pin a Book's published analysis came

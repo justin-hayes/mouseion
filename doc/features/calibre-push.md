@@ -50,15 +50,12 @@ Calibre library sends it, so a second Calibre library of the same learner
 reaches the same Book. The first push records a **Calibre-book alias** for the
 UUID.
 
-A Book added from a Calibre-Web Catalog entry before OPDS catalog connections
-were retired (ADR 0147) carries a catalog-entry alias whose identifier is
-`urn:uuid:<that UUID>`. That Book is the same Book: the push finds it by that
-match, ignoring the case of the UUID, adds the Calibre-book alias to it, and
-creates no duplicate. If the UUID names different Books through different
-connections, the push is refused as `ambiguous_book`. Migration 105 already
-converted such aliases to Calibre-book aliases, and Catalog entries can no
-longer be added, so this match is a fallback only. Another learner's Books are
-never matched.
+Catalog-entry aliases are retired (ADR 0147). Migration 105 converted the
+`urn:uuid:<that UUID>` alias of a Book added from a Calibre-Web Catalog entry
+before the retirement into the Calibre-book alias for the same UUID, and
+migration 125 removed the alias type. A push therefore matches only a
+Calibre-book alias; Catalog entries can no longer be added. Another learner's
+Books are never matched.
 
 ## Placement
 
@@ -94,8 +91,10 @@ prepared; a repeat push of an already-prepared Book starts no job.
 
 A push answers `422` with `{"reason"}` when it is refused; `reason` is
 `language_missing`, `language_multiple`, `language_english`,
-`language_not_ready`, `language_unknown`, `file_too_large`, `not_epub` or
-`ambiguous_book`. A refused push creates and
+`language_not_ready`, `language_unknown`, `file_too_large` or `not_epub`.
+`ambiguous_book` remains in the plugin's reason vocabulary but the server no
+longer sends it: only a Calibre-book alias can match, and an alias names one
+Book. A refused push creates and
 changes nothing: no Book, file, metadata or cover. When the EPUB is over the
 limit (512 MiB) the server discards the rest of the upload, up to a fixed
 bound, before answering, so the plugin reads the reason.

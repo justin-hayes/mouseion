@@ -286,15 +286,6 @@ func TestAPushAnswersServerErrorsWithoutLeavingItsFile(t *testing.T) {
 		assert.Equal(t, 1, f.store.referencedCalls, "the unreferenced file is discarded")
 		assert.Empty(t, keptFiles(t, f.files))
 	})
-
-	t.Run("an ambiguous Book", func(t *testing.T) {
-		f := newUnitFixture(t)
-		f.store.pushErr = domain.ErrCalibreBookAmbiguous
-
-		w := f.send(t, metadataPart(t, nil), epub)
-		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
-		assert.Equal(t, "ambiguous_book", decodeAnswer(t, w)["reason"])
-	})
 }
 
 func keptFiles(t *testing.T, root string) []string {

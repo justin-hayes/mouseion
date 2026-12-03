@@ -127,12 +127,12 @@ func TestCopySelectedCatalogCoversMigration(t *testing.T) {
 		require.Equal(t, "existing-hash", cover.contentHash)
 		require.Equal(t, []byte("existing cover"), cover.bytes)
 	})
-	t.Run("pending and unavailable selections are not copied", func(t *testing.T) {
-		for name, book := range map[string]string{"pending": pending, "unavailable": unavailable} {
+	for name, book := range map[string]string{"a pending selection is not copied": pending, "an unavailable selection is not copied": unavailable} {
+		t.Run(name, func(t *testing.T) {
 			_, ok := coverOf(book)
-			require.False(t, ok, name)
-		}
-	})
+			require.False(t, ok)
+		})
+	}
 	t.Run("selection pointers and Books are unchanged", func(t *testing.T) {
 		require.Equal(t, selectionsBefore, count(`SELECT count(*) FROM book_covers`))
 		require.Equal(t, 2, count(`SELECT count(*) FROM book_pushed_covers`), "only the copied row was added")
@@ -154,7 +154,7 @@ func TestCopySelectedCatalogCoversMigration(t *testing.T) {
 	config.OnNotice = func(_ *pgconn.PgConn, notice *pgconn.Notice) { notices = append(notices, notice.Message) }
 	conn, err := pgx.ConnectConfig(ctx, config)
 	require.NoError(t, err)
-	defer func() { require.NoError(t, conn.Close(ctx)) }()
+	testutil.Cleanup(t, "notice connection", func() error { return conn.Close(ctx) })
 	_, err = conn.Exec(ctx, string(script))
 	require.NoError(t, err)
 	t.Run("a rerun copies nothing and changes nothing", func(t *testing.T) {

@@ -25,6 +25,14 @@
 --   5. Verifies the result and raises, rolling everything back, if an old
 --      object remains or the renamed table is not in the pushed shape.
 --
+-- Compatibility boundary (ADR 0038): stop every old server and worker before
+-- the new binary's startup runs this migration, and never restart an old
+-- binary against the migrated schema. An old binary resolves covers through
+-- the book_covers selection pointer and writes cover bytes to
+-- book_pushed_covers; the first table loses its selection columns and the
+-- second is renamed to book_covers, so an old binary's reads and writes fail
+-- or target the wrong shape.
+--
 -- Ownership: the release operator, through the normal startup migration pass.
 -- Expected impact: two CREATE OR REPLACE VIEW statements and two DROP TABLEs
 -- (catalog_entry_covers holds no more rows than the entries a Book selected)

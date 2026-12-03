@@ -1027,7 +1027,7 @@ func TestAPushReachesTheBookThatAlreadyCarriesItsCalibreBookAlias(t *testing.T) 
 	assert.Equal(t, "Faust", after.Book.Title, "Calibre's metadata is the Book's")
 	provenance, pushed, err := f.store.BookPushProvenance(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
-	assert.True(t, pushed, "the push records provenance")
+	require.True(t, pushed, "the push records provenance")
 	assert.NotEmpty(t, provenance.LibraryName)
 
 	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
