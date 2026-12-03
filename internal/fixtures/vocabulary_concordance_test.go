@@ -206,3 +206,22 @@ func TestFixtureSyntaxPresentationServesANativeAGDTSentence(t *testing.T) {
 	require.Len(t, study.UnprintedNodes, 1)
 	assert.Equal(t, "e_1", study.UnprintedNodes[0].SourceID)
 }
+
+func TestFixtureConcordanceServesTheKriegLemmaWithItsForms(t *testing.T) {
+	t.Parallel()
+	store := NewStore()
+
+	all, err := store.ListVocabularyConcordance(t.Context(), OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "krieg"})
+	require.NoError(t, err)
+	assert.Len(t, all.Occurrences, 6)
+	assert.EqualValues(t, 2, all.TocHidden)
+	require.Len(t, all.Forms, 3)
+	assert.Equal(t, "Krieg", all.Forms[0].Surface)
+
+	narrowed, err := store.ListVocabularyConcordance(t.Context(), OwnerID, "de", domain.ConcordanceLookup{Language: "de", Term: "krieg", Form: "Krieges"})
+	require.NoError(t, err)
+	assert.Len(t, narrowed.Occurrences, 2)
+	for _, form := range narrowed.Forms {
+		assert.Equal(t, form.Surface == "Krieges", form.Applied)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -88,22 +89,40 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 	}
 	const maxConcordancePage = int((1<<31-1)/25 + 1)
 	if lookup.Page > maxConcordancePage {
-		if err := tx.Commit(ctx); err != nil {
-			return domain.ConcordanceResult{}, err
-		}
-		result.HasPrevious = true
-		result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, false)
-		return result, nil
+		return concordancePastTheLastPage(ctx, tx, result, priority)
 	}
 	page, structures, err := loadConcordancePage(ctx, tx, queries, owner, language, lookup.Page, interpretation, result.PriorityBookID, lookup.ReadByYou)
 	if err != nil {
 		return domain.ConcordanceResult{}, err
 	}
-	result.HasNext, result.Continued = page.hasNext, page.continued
 	result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, page.priorityMatched)
 	result.Occurrences = projectConcordanceOccurrences(page.rows, structures)
 	attachConcordanceEncounters(&result, language, page)
+	if err := applyConcordancePage(&result, language, page, interpretation); err != nil {
+		return domain.ConcordanceResult{}, err
+	}
 	return result, nil
+}
+
+// concordancePastTheLastPage is the result of a page number no lookup can reach:
+// no rows, and a way back.
+func concordancePastTheLastPage(ctx context.Context, tx pgx.Tx, result domain.ConcordanceResult, priority concordancePriority) (domain.ConcordanceResult, error) {
+	if err := tx.Commit(ctx); err != nil {
+		return domain.ConcordanceResult{}, err
+	}
+	result.HasPrevious = true
+	result.PriorityState = concordancePriorityState(result.PriorityBookID, priority.analyzed, false)
+	return result, nil
+}
+
+// applyConcordancePage copies what the page's rows said about the whole lookup
+// onto the result: whether it continues or has more, the matches a table of
+// contents hid, and the forms the lemma was found in.
+func applyConcordancePage(result *domain.ConcordanceResult, language string, page concordanceRowPage, interpretation concordanceInterpretation) error {
+	result.HasNext, result.Continued, result.TocHidden = page.hasNext, page.continued, page.tocHidden
+	forms, err := concordanceForms(language, page.forms, interpretation.form)
+	result.Forms = forms
+	return err
 }
 
 // concordanceReading is what the learner's reading gave a lookup before its
@@ -346,6 +365,8 @@ type concordanceInterpretation struct {
 	upos      string
 	term      string
 	formOnKey bool
+	// form is the key of the form a lemma lookup is narrowed to, or empty.
+	form string
 }
 
 // recognizeConcordanceMatch resolves the requested interpretation. An explicit
@@ -378,6 +399,12 @@ func recognizeConcordanceMatch(ctx context.Context, queries *sqlcgen.Queries, ow
 	interpretation.term = formTerm
 	if interpretation.match == domain.ConcordanceMatchLemma {
 		interpretation.term = lemmaTerm
+		if strings.TrimSpace(lookup.Form) != "" {
+			_, interpretation.form, err = concordanceTerms(language, lookup.Form)
+			if err != nil {
+				return concordanceInterpretation{}, err
+			}
+		}
 	}
 	return interpretation, nil
 }
@@ -425,7 +452,7 @@ func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, l
 	return queries.ListVocabularyConcordance(ctx, sqlcgen.ListVocabularyConcordanceParams{
 		Owner: owner, Language: language, Match: interpretation.match, Term: interpretation.term, Upos: interpretation.upos,
 		PriorityBook: priorityBook, FormOnKey: interpretation.formOnKey, Offset: offset,
-		ReadByYou: readByYou, ReadOccurrences: occurrenceKeys,
+		ReadByYou: readByYou, ReadOccurrences: occurrenceKeys, Form: interpretation.form,
 	})
 }
 
@@ -435,8 +462,13 @@ func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, l
 type concordanceRowPage struct {
 	rows            []sqlcgen.ListVocabularyConcordanceRow
 	priorityMatched bool
-	hasNext         bool
-	continued       bool
+	// tocHidden is how many matches of the whole lookup sit in a table of
+	// contents and were left out; every row carries it, so it is zero only
+	// when the page has no rows.
+	tocHidden int64
+	forms     []byte
+	hasNext   bool
+	continued bool
 	// encounters and lookups are the page identities' reading history, read in
 	// the page's snapshot. A lemma lookup's encounters cover every identity the
 	// whole lookup matches, and summaryOrder lists them deterministically;
@@ -452,6 +484,9 @@ type concordanceRowPage struct {
 // row beyond the page size proves a next page without inventing a total.
 func trimConcordanceRows(rows []sqlcgen.ListVocabularyConcordanceRow, page int) concordanceRowPage {
 	pageRows := concordanceRowPage{priorityMatched: len(rows) > 0 && rows[0].PriorityMatched}
+	if len(rows) > 0 {
+		pageRows.tocHidden, pageRows.forms = rows[0].TocHidden, rows[0].Forms
+	}
 	var previousBookID string
 	if page > 1 && len(rows) > 0 {
 		previousBookID, rows = rows[0].BookID, rows[1:]
@@ -721,4 +756,29 @@ func (s *PostgresStore) sentenceStudyUnprintedNodes(ctx context.Context, owner, 
 		})
 	}
 	return nodes, nil
+}
+
+// concordanceForms decodes the forms a lemma lookup was found in and marks the
+// one the lookup is narrowed to. A form is applied when it reads as the same key
+// the filter compares on.
+func concordanceForms(language string, raw []byte, applied string) ([]domain.ConcordanceForm, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var stored []struct {
+		Form  string `json:"form"`
+		Count int64  `json:"count"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return nil, fmt.Errorf("decode Concordance forms: %w", err)
+	}
+	forms := make([]domain.ConcordanceForm, 0, len(stored))
+	for _, form := range stored {
+		_, key, err := concordanceTerms(language, form.Form)
+		if err != nil {
+			return nil, err
+		}
+		forms = append(forms, domain.ConcordanceForm{Surface: form.Form, Count: form.Count, Applied: applied != "" && key == applied})
+	}
+	return forms, nil
 }

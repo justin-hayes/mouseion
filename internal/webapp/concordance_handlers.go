@@ -141,6 +141,10 @@ func concordanceRequestRejection(request concordanceRequest, lookup domain.Conco
 	switch {
 	case !request.pageValid:
 		return http.StatusBadRequest, concordanceNoticePage, true
+	case len(strings.Fields(lookup.Form)) > 1,
+		lookup.Form != "" && lookup.Match != "" && lookup.Match != domain.ConcordanceMatchLemma:
+		// The form filter narrows a lemma lookup; on any other it is a bad link.
+		return http.StatusBadRequest, concordanceNoticeState, true
 	case request.readInvalid,
 		lookup.Match == domain.ConcordanceMatchConstruction && lookup.ReadByYou:
 		return http.StatusBadRequest, concordanceNoticeState, true
@@ -245,7 +249,7 @@ func parseConcordanceRequest(r *http.Request) concordanceRequest {
 	request := concordanceRequest{
 		lookup: domain.ConcordanceLookup{
 			Term: strings.TrimSpace(query.Get("term")), Match: strings.TrimSpace(query.Get("as")),
-			UPOS: strings.TrimSpace(query.Get("upos")), Page: 1,
+			UPOS: strings.TrimSpace(query.Get("upos")), Form: strings.TrimSpace(query.Get("form")), Page: 1,
 			Revision:  strings.TrimSpace(query.Get("rev")),
 			Priority:  strings.TrimSpace(query.Get("priority")),
 			ReadByYou: read == concordanceReadFilterValue,
@@ -474,6 +478,10 @@ func safeConcordanceReturnKeys(values url.Values) bool {
 	for key := range values {
 		switch key {
 		case "term", "as", "upos", "priority", "rev", "page", "focus":
+		case "form":
+			if values.Get("as") != domain.ConcordanceMatchLemma {
+				return false
+			}
 		case "read":
 			// A construction lookup has no reading history to filter.
 			if values.Get("read") != concordanceReadFilterValue ||
@@ -512,6 +520,9 @@ func vocabularyConcordancePageURL(page int, lookup domain.ConcordanceLookup) str
 	if lookup.UPOS != "" {
 		values.Set("upos", lookup.UPOS)
 	}
+	if lookup.Form != "" && lookup.Match == domain.ConcordanceMatchLemma {
+		values.Set("form", lookup.Form)
+	}
 	if lookup.Priority != "" {
 		values.Set("priority", lookup.Priority)
 	}
@@ -522,25 +533,30 @@ func vocabularyConcordancePageURL(page int, lookup domain.ConcordanceLookup) str
 		values.Set("read", concordanceReadFilterValue)
 	}
 	if lookup.Match == domain.ConcordanceMatchConstruction {
-		if lookup.Subtype != "" {
-			values.Set("subtype", lookup.Subtype)
-		}
-		if lookup.Lemma != "" {
-			values.Set("lemma", lookup.Lemma)
-		}
-		if lookup.OriginLemma != "" {
-			values.Set("from_lemma", lookup.OriginLemma)
-		}
-		if origin := lookup.Origin; origin != nil {
-			values.Set("from_run", origin.RunID)
-			values.Set("from_sentence", strconv.Itoa(origin.Sentence))
-			values.Set("from_anchor", strconv.Itoa(origin.Anchor))
-		}
+		setConstructionQuery(values, lookup)
 	}
 	if page > 0 {
 		values.Set("page", strconv.Itoa(page))
 	}
 	return studyLanguagePath(pageKindConcordance, lookup.Language) + "?" + values.Encode()
+}
+
+// setConstructionQuery adds the keys only a parallels lookup carries.
+func setConstructionQuery(values url.Values, lookup domain.ConcordanceLookup) {
+	if lookup.Subtype != "" {
+		values.Set("subtype", lookup.Subtype)
+	}
+	if lookup.Lemma != "" {
+		values.Set("lemma", lookup.Lemma)
+	}
+	if lookup.OriginLemma != "" {
+		values.Set("from_lemma", lookup.OriginLemma)
+	}
+	if origin := lookup.Origin; origin != nil {
+		values.Set("from_run", origin.RunID)
+		values.Set("from_sentence", strconv.Itoa(origin.Sentence))
+		values.Set("from_anchor", strconv.Itoa(origin.Anchor))
+	}
 }
 
 // vocabularyConcordanceRestartURL starts the applied lookup over from page 1

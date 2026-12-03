@@ -326,7 +326,7 @@ func TestShellLayoutExposesAccessibleApplicationShell(t *testing.T) {
 func TestVocabularyHeaderHasNoPeerViews(t *testing.T) {
 	t.Parallel()
 	var output bytes.Buffer
-	require.NoError(t, VocabularyPageHeader().Render(context.Background(), &output))
+	require.NoError(t, VocabularyPageHeader("").Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, `<header class="vocabulary-page-header"><h1>Corpus</h1></header>`)
 	assert.NotContains(t, html, "<nav", "Concordance is the only Vocabulary view, so no peer navigation is rendered")

@@ -11,6 +11,7 @@
 @import "./catalog-ops.css" layer(components);
 @import "./reading.css" layer(components);
 @import "./vocabulary.css" layer(components);
+@import "./corpus.css" layer(components);
 @import "./study.css" layer(components);
 @import "./book.css" layer(components);
 @import "./activity.css" layer(components);

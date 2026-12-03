@@ -96,7 +96,7 @@ func TestAncientGreekConcordanceAndSentenceStudy(t *testing.T) {
 	t.Run("a proper name is findable and labelled", func(t *testing.T) {
 		properName := find(t, lemmaQuery("Κῦρος"))
 		require.Contains(t, properName, `<strong class="concordance-observed-target">Κῦρος</strong>`)
-		require.Contains(t, properName, "Forms of κῦρος · proper noun")
+		require.Equal(t, "Forms of κῦρος · proper noun", concordanceHeadingText(properName))
 	})
 
 	var run, corpus string

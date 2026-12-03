@@ -15,7 +15,7 @@ import (
 
 templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin, discards *studyDiscardsView, now time.Time) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader()
+		@VocabularyPageHeader(corpusSubtitle(language))
 		<p id="concordance-pending" class="htmx-indicator" role="status">Searching. The previous results remain under their previously applied lookup.</p>
 		<div id="concordance-workflow" hx-on:htmx:error="window.showConcordanceNetworkRecovery(ctx)">
 			if language == "" {
@@ -25,15 +25,19 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 			}
 			if language != "" {
 				@concordanceOriginReturn(origin, language)
-				<form method="get" action={ studyLanguagePath(pageKindConcordance, lookup.Language) } hx-get={ studyLanguagePath(pageKindConcordance, lookup.Language) } hx-target="#concordance-workflow" hx-select="#concordance-workflow" hx-swap="outerHTML" hx-push-url="true" hx-sync="#concordance-workflow:replace" hx-config="timeout:9s" hx-indicator="#concordance-pending" hx-status:409="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:4xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:5xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" class="concordance-query">
+				<form method="get" action={ studyLanguagePath(pageKindConcordance, lookup.Language) } hx-get={ studyLanguagePath(pageKindConcordance, lookup.Language) } hx-target="#concordance-workflow" hx-select="#concordance-workflow" hx-swap="outerHTML" hx-push-url="true" hx-sync="#concordance-workflow:replace" hx-config="timeout:9s" hx-indicator="#concordance-pending" hx-status:409="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:4xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:5xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" class="concordance-query" role="search">
 					@concordanceOriginFields(origin)
 					<div class="concordance-query-term">
-						<label for="concordance-term">Lemma or word form</label>
-						<div class="concordance-query-term-controls"><input class="input" id="concordance-term" type="search" name="term" value={ concordanceTermValue(lookup) } autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="concordance-term-help"/><button class="button" type="submit">Find</button></div>
-						<label class="concordance-query-filter" for="concordance-read-by-you"><input id="concordance-read-by-you" type="checkbox" name="read" value={ concordanceReadFilterValue } checked?={ lookup.ReadByYou }/>Read by you</label>
+						<label class="sr-only" for="concordance-term">Lemma or word form</label>
+						<span class="concordance-query-field">
+							@iconSearch()
+							<input class="input" id="concordance-term" type="search" name="term" value={ concordanceTermValue(lookup) } placeholder="Lemma or word form" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="concordance-term-help"/>
+						</span>
 					</div>
+					<label class="concordance-query-filter" for="concordance-read-by-you"><input id="concordance-read-by-you" type="checkbox" name="read" value={ concordanceReadFilterValue } checked?={ lookup.ReadByYou }/>Only sentences I've read</label>
+					<button class="button" type="submit">Find</button>
 				</form>
-				<p id="concordance-term-help" class="concordance-term-help">Searches every analyzed Book in this study language. An evidenced lemma finds its observed forms; any other word matches only that form. Read by you keeps only sentences you've read.</p>
+				<p id="concordance-term-help" class="concordance-term-help">Searches every analyzed Book in this study language. An evidenced lemma finds its observed forms; any other word matches only that form. Only sentences I've read keeps the sentences you've read.</p>
 				if message != "" {
 					<div id="concordance-recovery" aria-live="polite">
 						<p role="alert">{ message }</p>
@@ -45,73 +49,131 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 					<div id="concordance-recovery" aria-live="polite"></div>
 				}
 				if applied {
-					<section id="concordance-results" aria-labelledby="concordance-summary">
-						<h2 id="concordance-summary" tabindex="-1" autofocus?={ concordanceFocusFallsBackToSummary(result.Occurrences, focusTarget) }>{ concordanceAppliedSummary(lookup, result) }</h2>
-						if len(result.EncounterSummaries) > 0 {
-							<ul id="concordance-encounters" class="concordance-encounters" role="list" aria-label="Your reading history with this word">
-								for _, summary := range result.EncounterSummaries {
-									<li class="concordance-encounter" data-concordance-encounter>{ concordanceEncounterLine(lookup.Language, summary, now) }</li>
-								}
-							</ul>
-						}
-						<p class="concordance-results-summary">{ concordanceResultsSummary(lookup, result) }</p>
-						if concordanceConstruction(lookup) {
-							@concordanceParallelsNav(lookup, result, origin)
-							@concordanceUnsearchedBooksLine(result.UnsearchedBooks)
-						}
-						if concordanceFocusFallsBackToSummary(result.Occurrences, focusTarget) {
-							<p id="concordance-focus-missing" role="status">The sentence you came from is no longer on this page of results. Nothing else was substituted; these are the current results for the same lookup.</p>
-						}
-						if note := concordancePriorityNote(result); note != "" && !concordanceConstruction(lookup) && (len(result.Occurrences) > 0 || lookup.Page == 1) {
-							<p id="concordance-priority" class="concordance-priority">{ note }</p>
-						}
-						if readingChanged {
-							<p id="concordance-reading-changed" class="concordance-priority" role="status">
-								Your reading changed after this lookup, so these results keep their original order.
-								<a href={ templ.SafeURL(origin.Apply(vocabularyConcordanceRestartURL(concordanceAppliedLookup(lookup, result)))) }>Refresh results</a>
-							</p>
-						}
-						if len(result.Occurrences) == 0 && lookup.Page == 1 {
-							if concordanceConstruction(lookup) {
-								<p>{ concordanceNoParallelsText(lookup, language) }</p>
-							} else if lookup.ReadByYou {
-								<p>No sentences you've read match this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
-							} else {
-								<p>No analyzed occurrences of this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
-							}
-						}
-						if len(result.Occurrences) == 0 && lookup.Page > 1 {
-							<p>No results on this page. <a href={ templ.SafeURL(origin.Apply(vocabularyConcordancePageURL(1, concordanceAppliedLookup(lookup, result)))) }>Go to page 1</a></p>
-						}
-						if len(result.Occurrences) > 0 && concordanceConstruction(lookup) {
-							<div id="concordance-native-results">
-								for _, group := range concordanceTierGroups(result.Occurrences) {
-									<h3 class="concordance-tier" id={ "concordance-tier-" + group.Tier }>{ concordanceTierLabel(group.Tier) }</h3>
-									<ol class="concordance-results" role="list" aria-labelledby={ "concordance-tier-" + group.Tier }>
-										@concordanceResultItems(group.Occurrences, lookup, result, origin, focusTarget, now)
-									</ol>
+					<section id="concordance-results" class="corpus-results" aria-labelledby="concordance-summary">
+						@concordanceLemmaCard(lookup, result, origin, concordanceFocusFallsBackToSummary(result.Occurrences, focusTarget), now)
+						<div class="corpus-hits">
+							<div class="corpus-hits__head">
+								<p class="concordance-results-summary">{ concordanceResultsSummary(lookup, result) }</p>
+								if result.TocHidden > 0 {
+									<p class="corpus-toc-note" data-concordance-toc-hidden>{ concordanceTocHiddenText(result.TocHidden) }</p>
 								}
 							</div>
-						} else if len(result.Occurrences) > 0 {
-							<ol id="concordance-native-results" class="concordance-results" role="list">
-								@concordanceResultItems(result.Occurrences, lookup, result, origin, focusTarget, now)
-							</ol>
-						}
-						if result.HasPrevious || result.HasNext {
-							<nav aria-label="Concordance pages">
-								if result.HasPrevious {
-									<a class="button button--outline" href={ templ.SafeURL(origin.Apply(vocabularyConcordancePageURL(result.Page-1, concordanceAppliedLookup(lookup, result)))) } hx-get={ templ.SafeURL(origin.Apply(vocabularyConcordancePageURL(result.Page-1, concordanceAppliedLookup(lookup, result)))) } hx-target="#concordance-results" hx-select="#concordance-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#concordance-workflow:replace" hx-config="timeout:9s" hx-indicator="#concordance-pending" hx-status:409="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:4xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:5xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false">Previous</a>
+							if concordanceConstruction(lookup) {
+								@concordanceParallelsNav(lookup, result, origin)
+								@concordanceUnsearchedBooksLine(result.UnsearchedBooks)
+							}
+							if concordanceFocusFallsBackToSummary(result.Occurrences, focusTarget) {
+								<p id="concordance-focus-missing" class="corpus-note" role="status">The sentence you came from is no longer on this page of results. Nothing else was substituted; these are the current results for the same lookup.</p>
+							}
+							if note := concordancePriorityNote(result); note != "" && !concordanceConstruction(lookup) && (len(result.Occurrences) > 0 || lookup.Page == 1) {
+								<p id="concordance-priority" class="concordance-priority corpus-note">{ note }</p>
+							}
+							if readingChanged {
+								<p id="concordance-reading-changed" class="concordance-priority corpus-note" role="status">
+									Your reading changed after this lookup, so these results keep their original order.
+									<a href={ templ.SafeURL(origin.Apply(vocabularyConcordanceRestartURL(concordanceAppliedLookup(lookup, result)))) }>Refresh results</a>
+								</p>
+							}
+							if len(result.Occurrences) == 0 && lookup.Page == 1 {
+								if concordanceConstruction(lookup) {
+									<p class="corpus-empty">{ concordanceNoParallelsText(lookup, language) }</p>
+								} else if lookup.ReadByYou {
+									<p class="corpus-empty">No sentences you've read match this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
+								} else {
+									<p class="corpus-empty">No analyzed occurrences of this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
 								}
-								if result.HasNext {
-									<a class="button button--outline" href={ templ.SafeURL(origin.Apply(vocabularyConcordancePageURL(result.Page+1, concordanceAppliedLookup(lookup, result)))) } hx-get={ templ.SafeURL(origin.Apply(vocabularyConcordancePageURL(result.Page+1, concordanceAppliedLookup(lookup, result)))) } hx-target="#concordance-results" hx-select="#concordance-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#concordance-workflow:replace" hx-config="timeout:9s" hx-indicator="#concordance-pending" hx-status:409="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:4xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:5xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false">Next</a>
-								}
-							</nav>
-						}
+							}
+							if len(result.Occurrences) == 0 && lookup.Page > 1 {
+								<p class="corpus-empty">No results on this page. <a href={ templ.SafeURL(origin.Apply(vocabularyConcordancePageURL(1, concordanceAppliedLookup(lookup, result)))) }>Go to page 1</a></p>
+							}
+							if len(result.Occurrences) > 0 && concordanceConstruction(lookup) {
+								<div id="concordance-native-results">
+									for _, group := range concordanceTierGroups(result.Occurrences) {
+										<h3 class="concordance-tier" id={ "concordance-tier-" + group.Tier }>{ concordanceTierLabel(group.Tier) }</h3>
+										<ol class="concordance-results" role="list" aria-labelledby={ "concordance-tier-" + group.Tier }>
+											@concordanceResultItems(group.Occurrences, lookup, result, origin, focusTarget, now)
+										</ol>
+									}
+								</div>
+							} else if len(result.Occurrences) > 0 {
+								<ol id="concordance-native-results" class="concordance-results" role="list" lang={ lookup.Language }>
+									@concordanceResultItems(result.Occurrences, lookup, result, origin, focusTarget, now)
+								</ol>
+							}
+							if len(result.Occurrences) > 0 {
+								<div class="corpus-hits__foot">
+									<p class="corpus-hits__hint">Click a line to see the whole sentence</p>
+									if result.HasPrevious || result.HasNext {
+										<nav aria-label="Concordance pages">
+											if result.HasPrevious {
+												{{ previous := origin.Apply(vocabularyConcordancePageURL(result.Page-1, concordanceAppliedLookup(lookup, result))) }}
+												<a class="button button--outline" href={ templ.SafeURL(previous) } { concordanceSwapAttributes(previous)... }>Previous 25</a>
+											}
+											if result.HasNext {
+												{{ next := origin.Apply(vocabularyConcordancePageURL(result.Page+1, concordanceAppliedLookup(lookup, result))) }}
+												<a class="button button--outline" href={ templ.SafeURL(next) } { concordanceSwapAttributes(next)... }>Next 25</a>
+											}
+										</nav>
+									}
+								</div>
+							}
+						</div>
 					</section>
 				}
 				@studyDiscardsSection(csrf, language, discards)
 			}
 		</div>
+	}
+}
+
+// concordanceLemmaCard is the card above the hits: the applied lookup as its
+// heading (the lemma and its part of speech for a lemma lookup), the learner's
+// reading history with it, and the forms it was found in as a filter. The
+// heading keeps the id the focus handling in the layout looks for.
+templ concordanceLemmaCard(lookup domain.ConcordanceLookup, result domain.ConcordanceResult, origin browseOrigin, focusFallsBack bool, now time.Time) {
+	{{ heading := concordanceHeadingParts(lookup, result) }}
+	<section class="corpus-lemma" aria-label="Applied lookup">
+		<div class="corpus-lemma__main">
+			<h2 id="concordance-summary" class="corpus-lemma__heading" tabindex="-1" autofocus?={ focusFallsBack }>
+				if heading.Term == "" {
+					{ heading.Prefix }
+				} else {
+					<span class="sr-only">{ heading.Prefix }</span><span class="corpus-lemma__term" lang={ lookup.Language }>{ heading.Term }</span>
+					if heading.Part != "" {
+						<span class="sr-only">{ " · " }</span><span class="corpus-lemma__pos">{ heading.Part }</span>
+					}
+				}
+			</h2>
+			if len(result.EncounterSummaries) > 0 {
+				<ul id="concordance-encounters" class="concordance-encounters" role="list" aria-label="Your reading history with this word">
+					for _, summary := range result.EncounterSummaries {
+						<li class="concordance-encounter" data-concordance-encounter>{ concordanceEncounterLine(lookup.Language, summary, now) }</li>
+					}
+				</ul>
+			}
+		</div>
+		if len(result.Forms) > 0 || concordanceFormFiltered(lookup, result) {
+			<div class="corpus-forms">
+				<p class="corpus-forms__label">Forms found</p>
+				<div class="corpus-forms__list" role="group" aria-label="Filter by form">
+					@concordanceFormChip(lookup, result, origin, domain.ConcordanceForm{Applied: lookup.Form == ""}, "All forms")
+					for _, form := range result.Forms {
+						@concordanceFormChip(lookup, result, origin, form, form.Surface)
+					}
+				</div>
+			</div>
+		}
+	</section>
+}
+
+// concordanceFormChip links one form of the "Forms found" filter; the empty
+// form is "All forms". The current choice is marked with aria-current.
+templ concordanceFormChip(lookup domain.ConcordanceLookup, result domain.ConcordanceResult, origin browseOrigin, form domain.ConcordanceForm, label string) {
+	{{ href := origin.Apply(concordanceFormURL(lookup, result, form)) }}
+	if form.Surface == "" {
+		<a class="corpus-form corpus-form--all" href={ templ.SafeURL(href) } { concordanceFormChipAttributes(href, form.Applied)... }>{ label }</a>
+	} else {
+		<a class="corpus-form" lang={ lookup.Language } href={ templ.SafeURL(href) } { concordanceFormChipAttributes(href, form.Applied)... }>{ label }</a>
 	}
 }
 
@@ -134,9 +196,12 @@ templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, l
 				<summary>
 					if target != "" {
 						// One line: inline whitespace between these parts would add spaces to the sentence.
-						<span class="concordance-before"><span>@concordanceSummaryContext(before)</span></span><strong class="concordance-surface">{ target }</strong><span class="concordance-after">@concordanceSummaryContext(after)</span>
+						<span class="concordance-before"><span>@concordanceSummaryContext(concordanceSnippetBefore(before))</span></span><mark class="concordance-surface">{ target }</mark><span class="concordance-after">@concordanceSummaryContext(concordanceSnippetAfter(after))</span>
 					} else {
-						<span class="concordance-before"></span><strong class="concordance-surface">{ occurrence.Surface }</strong><span class="concordance-after">{ " " }@concordanceSummaryContext(occurrence.SentenceText)</span>
+						<span class="concordance-before"></span><mark class="concordance-surface">{ occurrence.Surface }</mark><span class="concordance-after">{ " " }@concordanceSummaryContext(concordanceSnippetAfter(occurrence.SentenceText))</span>
+					}
+					if !occurrence.LastMet.IsZero() {
+						<span class="concordance-read" data-concordance-last-met title={ "Last met " + localDateTime(occurrence.LastMet) }><span aria-hidden="true">read</span><span class="sr-only">last met <time datetime={ occurrence.LastMet.UTC().Format(time.RFC3339) }>{ positionAge(occurrence.LastMet, now) }</time></span></span>
 					}
 				</summary>
 				<div class="concordance-context">
@@ -156,9 +221,6 @@ templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, l
 				if citation := sentenceCitation(occurrence.Citations); citation != "" {
 					<p class="concordance-location">{ citation }</p>
 				}
-				if !occurrence.LastMet.IsZero() {
-					<p class="concordance-last-met" data-concordance-last-met>last met <time datetime={ occurrence.LastMet.UTC().Format(time.RFC3339) } title={ occurrence.LastMet.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(occurrence.LastMet, now) }</time></p>
-				}
 				if occurrence.StudyUnavailable {
 					// A sentence overlapping a speaker label is
 					// raw evidence, never study context. The
@@ -168,7 +230,7 @@ templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, l
 						<span class="concordance-speaker-label" aria-label="Speaker label evidence">Speaker label</span>
 					}
 				} else {
-					<a class="concordance-study-link" aria-label="Study this sentence" href={ templ.SafeURL(vocabularySentenceStudyURL(occurrence, concordanceAppliedLookup(lookup, result), origin)) }>Study</a>
+					<a class="concordance-study-link" href={ templ.SafeURL(vocabularySentenceStudyURL(occurrence, concordanceAppliedLookup(lookup, result), origin)) }>@iconPlus()<span class="concordance-study-link__text">Study this sentence</span></a>
 				}
 			</div>
 		</li>
@@ -180,7 +242,7 @@ templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, l
 // not study context (ADR 0103).
 templ VocabularySentenceStudyUnavailablePageView(user domain.User, csrf string, back string) {
 	@ShellLayout("Sentence study unavailable", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader()
+		@VocabularyPageHeader("")
 		@EmptyState("Not available as study context", "This sentence overlaps a speaker label, so Mouseion keeps it as Concordance evidence instead of study context. The source sentence is unchanged.") {
 			<a class="button button--outline" href={ templ.SafeURL(back) }>{ sentenceStudyReturnLabel(back) }</a>
 		}
@@ -601,27 +663,18 @@ func concordanceAppliedLookup(lookup domain.ConcordanceLookup, result domain.Con
 	return lookup
 }
 
-func concordanceAppliedSummary(lookup domain.ConcordanceLookup, result domain.ConcordanceResult) string {
-	if concordanceConstruction(lookup) {
-		return "Parallels of " + concordanceConstructionHeading(lookup)
-	}
+// concordanceHeadingTerm is the term the applied lookup is shown under: the
+// normalized lemma or form, or the citation headword an imported run stores
+// (a dedicated-profile language's canonical lemma is a key, not a headword).
+func concordanceHeadingTerm(lookup domain.ConcordanceLookup, result domain.ConcordanceResult) string {
 	term := lemmadisplay.Format(lookup.Language, result.Term, "")
 	if result.Term == "" {
 		term = lemmadisplay.Format(lookup.Language, lookup.Term, "")
 	}
-	// An imported occurrence stores a citation headword; a dedicated-profile
-	// language's canonical lemma is a key, so show the headword the view would
-	// show rather than the key.
 	if headword := concordanceOccurrenceHeadword(result); headword != "" {
 		term = headword
 	}
-	if result.Match == domain.ConcordanceMatchLemma {
-		if part := concordanceResultPartOfSpeech(lookup, result); part != "" {
-			return "Forms of " + term + " · " + part
-		}
-		return "Forms of " + term
-	}
-	return "Word form " + term
+	return term
 }
 
 // concordanceOccurrenceHeadword returns the shared citation headword of the
@@ -724,6 +777,9 @@ func concordanceResultsSummary(lookup domain.ConcordanceLookup, result domain.Co
 	scope := ""
 	if lookup.ReadByYou {
 		scope = "; read by you only"
+	}
+	if concordanceFormFiltered(lookup, result) {
+		scope += "; form " + lookup.Form + " only"
 	}
 	if len(result.Occurrences) == 0 {
 		return "No results on page " + fmt.Sprintf("%d", page) + scope + "."
@@ -930,7 +986,7 @@ func codePointByteOffset(text string, offset int64) (int, bool) {
 
 templ VocabularyConcordanceErrorPageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, timeout bool, origin browseOrigin) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader()
+		@VocabularyPageHeader("")
 		<p>Active study language: <code>{ language }</code>.</p>
 		@concordanceOriginReturn(origin, language)
 		@VocabularyConcordanceErrorRecovery(lookup, timeout, origin)
@@ -972,7 +1028,7 @@ templ VocabularyConcordanceErrorRecovery(lookup domain.ConcordanceLookup, timeou
 
 templ VocabularyConcordanceChangedPageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, origin browseOrigin) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader()
+		@VocabularyPageHeader("")
 		<p>Active study language: <code>{ language }</code>.</p>
 		@concordanceOriginReturn(origin, language)
 		@VocabularyConcordanceChangedRecovery(lookup, origin)
