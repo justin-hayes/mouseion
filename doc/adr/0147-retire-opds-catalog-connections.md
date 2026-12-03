@@ -75,6 +75,8 @@ push recognises it by (#2944), and pushing it later would create a duplicate.
 - Generic OPDS browsing, such as Standard Ebooks or Project Gutenberg, is no
   longer possible in Mouseion; such books go through Calibre and are pushed.
 - A never-pushed Book's metadata no longer changes until it is pushed.
+- The OPDS connection, Catalog index and sync status tables were dropped in
+  #3020; `catalog_sync` remains only on Books added before this ADR.
 
 ## Alternatives considered
 

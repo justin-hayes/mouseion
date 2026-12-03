@@ -13,9 +13,9 @@ import (
 
 // TestLegacyFailureCleanupDropsOldTablesAndErrorText pins the cleanup migration
 // (ADR 0121's final slice): the two old failure tables and the three analysis
-// error-text columns no longer exist at the latest schema, catalogue sync keeps
-// its own error text, and the evidence read models still classify analysis
-// through the run instead of stored sentences.
+// error-text columns no longer exist at the latest schema, and the evidence
+// read models still classify analysis through the run instead of stored
+// sentences.
 func TestLegacyFailureCleanupDropsOldTablesAndErrorText(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -60,14 +60,6 @@ func TestLegacyFailureCleanupDropsOldTablesAndErrorText(t *testing.T) {
 			    OR (table_name = 'analysis_runs' AND column_name = 'last_error')
 			    OR (table_name = 'analysis_run_attempts' AND column_name = 'error'))`).Scan(&dropped))
 		require.Zero(t, dropped, "analysis failure text is a code, not a stored sentence (ADR 0121)")
-	})
-	t.Run("catalogue sync keeps its error text", func(t *testing.T) {
-		var kept int
-		require.NoError(t, pool.QueryRow(ctx, `
-			SELECT count(*) FROM information_schema.columns
-			WHERE table_schema = 'public'
-			  AND table_name = 'catalogue_sync_status' AND column_name = 'last_error'`).Scan(&kept))
-		require.Equal(t, 1, kept, "catalogue sync is not Book preparation and keeps its error column")
 	})
 	// The failed-run step links the job this sequence inserts first, so both
 	// classifications stay in one dependent flow.
