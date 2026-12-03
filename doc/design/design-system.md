@@ -374,11 +374,10 @@ items follow that same order visually, with the study-language switcher,
 activity pill and account menu at the trailing end. The
 switcher appears only on per-language pages; job status, the Catalog, and
 Book-addressed pages carry the wordmark, destinations, and account alone. On compact
-screens the wordmark, active study language, and account disclosure share the
-first visual row, while all four destinations occupy the second visual row. This
-intentional compact visual reordering keeps the destinations together and the
-learner controls beside the wordmark without changing the single navigation
-landmark or keyboard sequence. Long labels and enlarged text may make the bar
+screens, below 768px, the wordmark, active study language, activity pill and
+account disclosure share the header row, and the four destinations move to a
+bottom tab bar fixed to the foot of the screen. The tab bar is the same `nav`
+landmark as the header, so the keyboard sequence is unchanged. Long labels and enlarged text may make the bar
 taller; destinations never become icon-only or move into a separate navigation
 system. The active study-language select retains the programmatic label “Study
 language”, visually hidden at every width. Name language options by their endonyms
@@ -503,7 +502,7 @@ The first rollout is complete and preserved as history in
 current My Books / Reading architecture.
 
 Current implementation adoption covers My Books (`/library`), Reading (`/reading`),
-Catalog (`/catalogs`), Book preparation and catalog-sync jobs, enrichment
+Catalog (`/catalogs`), Book preparation jobs on Activity, enrichment
 progress, focused deck preparation, Vocabulary Browse/selection/Concordance/
 sentence study, occurrence-level lemma review, and Custom decks. `/journey` is
 only a compatibility redirect and is not an adopted screen. Reading presents

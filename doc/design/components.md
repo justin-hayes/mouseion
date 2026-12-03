@@ -45,17 +45,17 @@ markup.
 | Pattern           | Purpose                                                                    | Variants or states                                | Adopted surfaces                                           |
 | ----------------- | -------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- |
 | Application shell | Consistent landmarks, primary navigation, and skip navigation              | Authenticated and anonymous                       | Every full page                                            |
-| `PageHeader`      | Establish the page goal, context, and highest-priority action              | Optional description, status, and actions         | My Books, Catalog, Jobs, Study, Vocabulary |
+| `PageHeader`      | Establish the page goal, context, and highest-priority action              | Optional description, status, and actions         | My Books, Catalog, Activity, Study, Vocabulary |
 | `Breadcrumb`      | Return from a nested resource to its parent context                        | One parent link in the focused-task/Job workflow | Catalog source management and Classical catalog work |
-| `StatusBadge`     | Compactly identify a resource state                                        | Neutral, information, success, warning, danger    | Book detail, Catalog, and Jobs                  |
+| `StatusBadge`     | Compactly identify a resource state                                        | Neutral, information, success, warning, danger    | Book detail, Catalog, and Activity              |
 | `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows and the Book page title (the Reading status) |
-| `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Jobs, Vocabulary         |
+| `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Activity, Vocabulary     |
 | `EmptyState`      | Explain why a collection is empty and the next useful action (Lesepult: dashed outline, line icon, one sentence, one action) | With or without a title or an action              | Reading, Study, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list |
 | `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state (Lesepult) | Step to do, done, locked; the step to take next is marked | Reading until all three steps are done or a Book is started |
 | `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | My Books' current Book (page markup using the `resource-card` class) |
-| `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
-| `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Classical catalog, Vocabulary, and Jobs (the Book page's word table follows the same rules in its own markup) |
-| `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis status on Jobs                  |
+| `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Activity, Catalog, and Classical catalog                 |
+| `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Classical catalog, Vocabulary, and Activity (the Book page's word table follows the same rules in its own markup) |
+| `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis status on Activity              |
 | `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books and analysis or source-structure updates |
 | `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading; the Book page's key figures reuse its Mature and In study shares |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip (Lesepult) | Present figures only; 2 × 2 on compact screens | Book page |
@@ -1108,7 +1108,7 @@ secondary and use `Confirmation` when the consequence is material.
 
 ### Metadata list (pattern)
 
-Use native `dl`, `dt`, and `dd` for stable term-value facts. Jobs renders it via
+Use native `dl`, `dt`, and `dd` for stable term-value facts. Activity renders it via
 `OperationalJobMetadata` (`.operational-metadata`). It is a markup pattern, not a
 shared component. Do not use it for a sequence of actions or for unrelated
 paragraph content.
