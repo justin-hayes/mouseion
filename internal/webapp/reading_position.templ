@@ -37,7 +37,7 @@ templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 
 // devicePositionAge is how long ago a device or statistics report was recorded.
 templ devicePositionAge(position *domain.ReadingPosition, now time.Time) {
-	<time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
+	<time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ localDateTime(position.RecordedAt) }>{ positionAge(position.RecordedAt, now) }</time>
 }
 
 // CurrentReadingPosition is the Reading position on the Current reading hero:

@@ -1,5 +1,7 @@
 package webapp
 
+import "time"
+
 // BookHighlights lists the Book's Highlights as quote cards: those found in the
 // Book's text in reading order, then the rest by time, each with the reason it
 // could not be found. Each is a passage the learner marked in KOReader for one
@@ -35,7 +37,7 @@ templ BookHighlights(view bookHighlightsView) {
 								·
 							}
 							{ highlight.DeviceName }
-							· <time datetime={ highlight.CreatedAt.UTC().Format("2006-01-02") } title={ localDateTime(highlight.CreatedAt) }>{ localShortDate(highlight.CreatedAt) }</time>
+							· <time datetime={ highlight.CreatedAt.UTC().Format(time.RFC3339) } title={ localDateTime(highlight.CreatedAt) }>{ localShortDate(highlight.CreatedAt) }</time>
 						</p>
 						if highlight.Study != nil && !highlight.Study.Unavailable && view.StudyLanguage != "" {
 							<p class="book-quote__action"><a data-highlight-study href={ templ.SafeURL(highlightStudyURL(view.StudyLanguage, view.BookID, view.Number, highlight.Resolution, *highlight.Study)) }>Study this sentence</a></p>
