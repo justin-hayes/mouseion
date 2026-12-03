@@ -146,8 +146,9 @@ build tag is not analysed.
 - **JavaScript unit tests** — `make test-js` (also run by `make test`) runs the
   tests under `internal/webapp/static/test/` with Node's built-in runner (Node 20
   or newer, no npm packages), using a hand-rolled fake DOM. `make coverage` also
-  writes `.tmp/coverage/js.lcov`, which SonarQube Cloud reads. List a new test
-  file in `JS_TESTS` in the Makefile.
+  writes `.tmp/coverage/js.lcov`, which SonarQube Cloud reads. CI's Build and
+  test job runs `make test-js` whenever a frontend file changes. List a new
+  test file in `JS_TESTS` in the Makefile.
 - **Integration tests** — `make test-integration` runs every package with the
   `integration` build tag and `-count=1`, so results are never cached. They use
   one named, reusable Testcontainers PostgreSQL instance; a template database is

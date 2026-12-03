@@ -79,6 +79,19 @@ jobs:
         if: needs.changes.outputs.frontend == 'true'
         run: make check-frontend-css
 
+      # First-party JavaScript runs under Node's built-in test runner, with no
+      # npm packages (doc/development.md). Node is pinned to the browser-smoke
+      # job's major version so both jobs read the scripts the same way.
+      - name: Set up Node
+        if: needs.changes.outputs.frontend == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+
+      - name: JavaScript unit tests
+        if: needs.changes.outputs.frontend == 'true'
+        run: make test-js
+
       # ------------------------------------------------------------------
       # Go
       # ------------------------------------------------------------------
