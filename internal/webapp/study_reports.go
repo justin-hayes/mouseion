@@ -11,7 +11,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
-	"github.com/justin-hayes/mouseion/internal/study"
 )
 
 // studyReportsView is the Reported words page of one study language.
@@ -38,7 +37,7 @@ func (h *Handler) studyReports(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view := studyReportsView{Language: language}
-	if study.Available(language) {
+	if h.studyAvailable(language) {
 		reports, err := h.services.Store.Study.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
 		if err != nil {
 			fail(w, err)

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -101,11 +100,10 @@ func TestStudyOverviewRecordsNoBatchOffer(t *testing.T) {
 }
 
 func TestStudyOverviewShowsNoBatchFigureForAnUnservedLanguage(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "xx")
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
-	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 	_, rows := s.overviewRows()
 	assert.NotContains(t, rows["xx"], "batches left")

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -119,9 +118,8 @@ func (s *studyHarness) reportedSentenceMark(card domain.StudyProgress) string {
 }
 
 func TestStudyReportIsRefusedForAStaleOrUnknownRequest(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "la")
 	s.prepared()
 	s.twoReviewsDue()
 	card := s.currentCard()

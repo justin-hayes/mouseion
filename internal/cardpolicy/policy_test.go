@@ -77,15 +77,6 @@ func TestStudySwitchIsOnForModernLanguagesGreekAndLatin(t *testing.T) {
 	}
 }
 
-func TestStudyOverrideForTestSwitchesOneLanguageAndRestores(t *testing.T) {
-	restore := OverrideStudyForTest("la", false)
-	assert.False(t, For("la").Study)
-	assert.False(t, For("LA").Study, "the override follows the language tag's normal form")
-	assert.True(t, For("grc").Study, "the override leaves the other languages as they are")
-	restore()
-	assert.True(t, For("la").Study)
-}
-
 func TestPassContractIsChosenByPolicy(t *testing.T) {
 	tests := []struct {
 		language string
