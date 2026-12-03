@@ -51,7 +51,7 @@ markup.
 | `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows and the Book page title (the Reading status) |
 | `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Jobs, Vocabulary         |
 | `EmptyState`      | Explain why a collection is empty and the next useful action (Lesepult: dashed outline, line icon, one sentence, one action) | With or without a title or an action              | Reading, Study, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list |
-| `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state (Lesepult) | Step to do, done, locked; the step to take next is marked | Reading while there is no Book |
+| `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state (Lesepult) | Step to do, done, locked; the step to take next is marked | Reading until all three steps are done or a Book is started |
 | `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | My Books' current Book (page markup using the `resource-card` class) |
 | `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
 | `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Classical catalog, Vocabulary, and Jobs (the Book page's word table follows the same rules in its own markup) |
@@ -1067,14 +1067,18 @@ Every fact comes from stores the page already has (My Books, Devices, Calibre
 libraries, Study progress languages); nothing is stored. A failed read of one of
 them is logged and leaves that step undone.
 
-**Visibility rule.** The checklist shows while the learner has no Book in
-Reading in any language, in place of the page's masthead and empty state, on
-`/{language}/reading` and on the language-less `/reading`. It goes away with the
-first Book, because a Book on the page carries its own progress and the hero,
-attention block and list take over. The artboard's Preparing and Ready variants,
-which keep the checklist beside a Book, are not built; "Skip for now" is not
-built either, as skipping would need stored state. Because the e-reader step is
-optional, a learner who never connects one is not nagged once they have a Book.
+**Visibility rule.** The checklist stays visible until all three steps are
+done, or until the learner has started a Book, whichever comes first. A Book
+counts as started when its Reading state is Started, On hold or Read (ADR 0153);
+a To Read Book, prepared or not, does not. While it shows, it takes the place of
+the page's masthead and empty state, on `/{language}/reading` and on the
+language-less `/reading`, and sits above the Book list, which appears with the
+first Book: step 1 is then done, the Book's own progress is in its row, and
+step 3 links to Study. The artboard's Preparing and Ready variants are covered
+by this, without a separate progress bar in step 1. "Skip for now" is not
+built, as skipping would need stored state; because the e-reader step is
+optional, a learner who never connects one still loses the checklist once they
+start a Book.
 
 ### `ResourceCard`
 
