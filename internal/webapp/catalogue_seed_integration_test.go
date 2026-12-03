@@ -32,7 +32,7 @@ func seedWebappCover(t *testing.T, ctx context.Context, store *persistence.Postg
 		return book
 	}
 	_, err := store.Pool().Exec(ctx, `
-		INSERT INTO book_pushed_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+		INSERT INTO book_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
 		VALUES($1, $2, 'image/png', 2, 3, $3, $4)`, owner, book.ID, contentHash, body)
 	require.NoError(t, err)
 	return book

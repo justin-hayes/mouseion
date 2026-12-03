@@ -15,7 +15,7 @@ import (
 
 func (f *fixture) pushCover(bookID, mediaType, hash string, bytes []byte) {
 	f.t.Helper()
-	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO book_pushed_covers (owner_id, book_id, media_type, width, height, content_hash, bytes)
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO book_covers (owner_id, book_id, media_type, width, height, content_hash, bytes)
 		VALUES ($1, $2, $3, 40, 60, $4, $5)
 		ON CONFLICT (owner_id, book_id) DO UPDATE SET media_type = EXCLUDED.media_type, content_hash = EXCLUDED.content_hash, bytes = EXCLUDED.bytes`,
 		f.ownerOf(bookID), bookID, mediaType, hash, bytes)

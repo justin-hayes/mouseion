@@ -94,11 +94,14 @@ type BookAlias struct {
 }
 
 type BookCover struct {
-	OwnerID                  string
-	BookID                   string
-	SelectedConnectionID     string
-	SelectedSourceIdentifier string
-	UpdatedAt                time.Time
+	OwnerID     string
+	BookID      string
+	MediaType   string
+	Width       int
+	Height      int
+	ContentHash string
+	Bytes       []byte
+	UpdatedAt   time.Time
 }
 
 type BookCoverState struct {
@@ -143,17 +146,6 @@ type BookPushProvenance struct {
 	PushedAt         time.Time
 }
 
-type BookPushedCover struct {
-	OwnerID     string
-	BookID      string
-	MediaType   string
-	Width       int
-	Height      int
-	ContentHash string
-	Bytes       []byte
-	UpdatedAt   time.Time
-}
-
 type BookReadingUnit struct {
 	OwnerID       string
 	BookID        string
@@ -191,22 +183,6 @@ type CalibreLibrary struct {
 	CreatedAt  time.Time
 	LastPushAt pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
-}
-
-type CatalogEntryCover struct {
-	OwnerID         string
-	ConnectionID    string
-	EntryIdentifier string
-	State           string
-	AdvertisedAt    time.Time
-	MediaType       pgtype.Text
-	Width           pgtype.Int4
-	Height          pgtype.Int4
-	ContentHash     pgtype.Text
-	Bytes           []byte
-	FetchedAt       pgtype.Timestamptz
-	FailureReason   pgtype.Text
-	UpdatedAt       time.Time
 }
 
 type ClassicalPreparedDefinition struct {

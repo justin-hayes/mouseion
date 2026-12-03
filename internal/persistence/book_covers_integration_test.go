@@ -43,26 +43,8 @@ func (f *coverStoreFixture) bookWithCover(name, body string) string {
 		return book.ID
 	}
 	_, err = f.store.Pool().Exec(f.ctx, `
-		INSERT INTO book_pushed_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+		INSERT INTO book_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
 		VALUES($1, $2, 'image/png', 4, 6, $3, $4)`, f.owner, book.ID, "hash-"+body, []byte(body))
-	require.NoError(f.t, err)
-	return book.ID
-}
-
-// bookWithSelectedCatalogCover seeds a To Read Book that selected an available
-// Catalog-entry image before the copy migration. A pushed Book never reads it.
-func (f *coverStoreFixture) bookWithSelectedCatalogCover(name, body string) string {
-	f.t.Helper()
-	connection := insertTestConnection(f.t, f.ctx, f.store.Pool(), f.owner, name)
-	book, err := seedAliasedBook(f.t, f.ctx, f.store, f.owner, "entry", "Title "+name, "", "de")
-	require.NoError(f.t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `
-		INSERT INTO catalog_entry_covers(owner_id, connection_id, entry_identifier, state, advertised_at, media_type, width, height, content_hash, bytes)
-		VALUES($1, $2, 'entry', 'available', now(), 'image/png', 4, 6, $3, $4)`, f.owner, connection.ID, "hash-"+body, []byte(body))
-	require.NoError(f.t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `
-		INSERT INTO book_covers(owner_id, book_id, selected_connection_id, selected_source_identifier)
-		VALUES($1, $2, $3, 'entry')`, f.owner, book.ID, connection.ID)
 	require.NoError(f.t, err)
 	return book.ID
 }
@@ -107,21 +89,19 @@ func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
 	assert.Equal(t, "image", f.bytes(bookID), "removal keeps the retained cover")
 }
 
-// A Book that selected a Catalog cover and is then pushed shows no Catalog
-// cover: not its state, not its image. Its own pushed cover is the only one it
-// shows (ADR 0144).
-func TestAPushedBookShowsNoCatalogCoverItSelectedBeforeThePush(t *testing.T) {
+// A Book shows only the cover on the Book. Push provenance no longer hides a
+// Catalog-entry cover: that branch went with the entry store (000127), and a
+// cover migration 124 copied from the Catalog is the Book's own image, so it
+// stays until a push replaces it.
+func TestAPushedBookShowsItsOwnCover(t *testing.T) {
 	t.Parallel()
 	f := newCoverStoreFixture(t, "pushed-after-cover-owner")
-	book := f.bookWithSelectedCatalogCover("Catalog first", "catalog-image")
+	book := f.bookWithCover("Own cover", "own-image")
 	require.Equal(t, "available", f.state(book))
 	f.pushed(book)
 
-	assert.Equal(t, "none", f.state(book), "a pushed Book with no pushed cover shows none")
-	_, err := f.store.GetBookCoverResource(f.ctx, f.owner, book)
-	require.ErrorIs(t, err, ErrNotFound)
-	_, err = f.store.GetActiveBookCoverResource(f.ctx, f.owner, book)
-	require.ErrorIs(t, err, ErrNotFound)
+	assert.Equal(t, "available", f.state(book), "push provenance does not hide the Book's own cover")
+	assert.Equal(t, "own-image", f.bytes(book))
 
 	require.NoError(t, savePushedCover(f.ctx, f.store.queries(), f.owner, book, &domain.PushedCover{MediaType: "image/png", ContentHash: "h", Bytes: []byte("pushed"), Width: 2, Height: 3}))
 	assert.Equal(t, "available", f.state(book))
