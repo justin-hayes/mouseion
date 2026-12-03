@@ -141,6 +141,29 @@ test('the keyboard reaches the header, then the tabs, then the tools, then the p
   expect(focused.y + focused.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
 });
 
+test('a control scrolled into view by keyboard focus stays clear of the tab bar', async ({ page }) => {
+  test.skip(!isCompact(), 'The tab bar is a compact layout.');
+  await signIn(page);
+  await page.goto('/de/reading');
+  const bar = (await tabBar(page).boundingBox())!;
+  // Tab forward until focus has moved below the first screen, then check each
+  // focused control is fully above the tab bar.
+  let checked = 0;
+  for (let step = 0; step < 60 && checked < 8; step += 1) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement;
+      if (!active.closest('#main-content')) return null;
+      const box = active.getBoundingClientRect();
+      return { bottom: box.bottom, scrolled: window.scrollY > 0, name: active.textContent?.trim().slice(0, 30) };
+    });
+    if (!focused || !focused.scrolled) continue;
+    expect(focused.bottom, focused.name).toBeLessThanOrEqual(bar.y);
+    checked += 1;
+  }
+  expect(checked).toBeGreaterThan(0);
+});
+
 test('the tab bar never covers the end of the page', async ({ page }) => {
   test.skip(!isCompact(), 'The tab bar is a compact layout.');
   await signIn(page);
@@ -214,12 +237,21 @@ test('the Classical work contents fit the card on compact screens', async ({ pag
   await page.goto('/catalogs/classical/works/fixture-odyssey');
   const contents = page.getByRole('region', { name: 'Contents of Odyssey, Fixture reviewed edition' });
   await expect(contents.getByRole('columnheader')).toHaveText(['Book', 'Passage', 'Words']);
-  const fits = await contents.evaluate(region => region.scrollWidth <= region.clientWidth);
-  expect(fits).toBe(true);
-  const words = contents.getByRole('columnheader', { name: 'Words' });
-  const region = (await contents.boundingBox())!;
-  const header = (await words.boundingBox())!;
-  expect(header.x + header.width).toBeLessThanOrEqual(region.x + region.width + 1);
+  const widths = isCompact() ? [360, 390] : [page.viewportSize()!.width];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 844 });
+    // Wide screens keep the shared table's minimum width, which enlarged
+    // text may scroll inside its labelled region.
+    for (const fontSize of isCompact() ? ['', '200%'] : ['']) {
+      await page.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+      const label = `${width}px ${fontSize || '100%'}`;
+      // The region would scroll sideways, hiding Words, if the table did not fit.
+      expect(await contents.evaluate(region => region.scrollWidth <= region.clientWidth), label).toBe(true);
+      const region = (await contents.boundingBox())!;
+      const header = (await contents.getByRole('columnheader', { name: 'Words' }).boundingBox())!;
+      expect(header.x + header.width, label).toBeLessThanOrEqual(region.x + region.width + 1);
+    }
+  }
 });
 
 // Last: it takes the fixture's one New-word batch.

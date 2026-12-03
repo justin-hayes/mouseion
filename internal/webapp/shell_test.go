@@ -77,6 +77,10 @@ func TestShellFocusLayoutHasNoHeaderOrTabBar(t *testing.T) {
 
 func TestShellOptionsPickTheFirstStyleAndParent(t *testing.T) {
 	t.Parallel()
+	// Both kinds are options; the marker method only seals the interface.
+	for _, option := range []shellOption{shellStyleReading, shellParent{Href: "/a", Label: "A"}} {
+		option.isShellOption()
+	}
 	assert.Equal(t, shellStyleDefault, selectedShellStyle(nil))
 	assert.Equal(t, shellStyleCorpus, selectedShellStyle([]shellOption{shellParent{Href: "/x", Label: "X"}, shellStyleCorpus, shellStyleFocus}))
 	_, ok := selectedShellParent([]shellOption{shellStyleCorpus})

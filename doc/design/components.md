@@ -116,7 +116,8 @@ header is one row (wordmark, active study language, activity pill as icon and
 count, account menu) and the four destinations become the bottom tab bar (see
 Application shell); the document and keyboard order stays the same, so it
 remains one navigation landmark. Long labels and enlarged text reflow without
-clipping; at enlarged text the header's tools wrap under the wordmark. The wordmark is
+clipping: the study language yields first, and at enlarged text the header's
+tools wrap under the wordmark. The wordmark is
 “Mouseion” in Literata with the italic Greek sub-mark “Μουσεῖον”, hidden from
 assistive technology (it repeats the name) and dropped on compact screens. Do
 not add icon-only destinations, counters, or a second navigation system. The
@@ -857,8 +858,13 @@ keeps its "Study, N reviews due" name. The tab bar is the same `nav` landmark
 as the header, not a second one, so the keyboard order is unchanged: skip
 link, wordmark or back link, the four tabs, study language, activity pill,
 account, then main. Main gets bottom padding for the tab bar's height plus the
-inset, and the ready notices sit just above it, so neither is ever covered;
-only the page scrolls, never sideways. The Study session's focus layout has no
+inset, the ready notices sit just above it, and the root's
+`scroll-padding-bottom` keeps a control scrolled into view by focus or a click
+above it, so nothing is ever covered; only the page scrolls, never sideways. The inset is 0 unless a browser draws
+the page under the home indicator (the viewport meta has no
+`viewport-fit=cover`, so Safari keeps the page above it); the padding is
+there for when it does. The tab bar stacks within the header (`z-index` 10),
+so the ready notices, the account panel and dialogs sit above it. The Study session's focus layout has no
 site header and therefore no tab bar.
 
 A **sub-page** passes a `shellParent` to `ShellLayout` (Book, Activity, Devices
@@ -871,7 +877,13 @@ breadcrumb, which compact screens hide instead. Sub-pages keep the tab bar (the
 `BookMobile` and `ActivityMobile` artboards show it; `DevicesMobile` omits it
 but reserves the same room) and the account menu, which the artboards leave
 out of a sub-page header; the page title stays the page's own `h1` rather than
-moving into the header.
+moving into the header. The back link shows the parent's name on every
+sub-page, as `BookMobile` does, where `ActivityMobile` and `DevicesMobile`
+show the arrow alone named "Back": the visible name tells where it leads. Only
+these three pages are sub-pages; deeper pages in a section (Study reports, a
+Classical work, Sentence study) keep the wordmark and their own breadcrumb or
+links, since their section's tab is current and no artboard gives them a back
+arrow.
 
 **Account menu.** The account control is a native `details` disclosure, not an
 ARIA `menu`: its `summary` shows the learner's initial in an `--ink-blue` circle

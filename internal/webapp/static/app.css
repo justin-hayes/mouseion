@@ -2245,14 +2245,15 @@
     .site-header__tools {
       flex: 1 1 0;
       min-width: min-content;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       justify-content: flex-end;
       margin-left: auto;
       gap: var(--space-2);
     }
     .site-header__language {
-      flex: 0 1 auto;
-      min-width: 0;
+      flex: 1 1 0;
+      min-width: min-content;
+      max-width: max-content;
     }
     .site-header__language label {
       gap: 0;
@@ -2326,6 +2327,9 @@
       color: var(--muted);
       background: var(--surface);
       font-size: 0.6875rem;
+    }
+    html:has(.site-header__navigation) {
+      scroll-padding-bottom: calc(var(--shell-tab-bar-height) + 1px + env(safe-area-inset-bottom, 0px) + var(--space-2));
     }
     body:has(.site-header__navigation) > #main-content {
       padding-bottom: calc(var(--shell-tab-bar-height) + 1px + env(safe-area-inset-bottom, 0px) + var(--space-6));

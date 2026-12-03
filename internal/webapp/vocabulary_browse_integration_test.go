@@ -190,6 +190,8 @@ func TestVocabularyBrowseServesOwnerScopedCurrentEvidenceOverHTTP(t *testing.T) 
 	assert.Contains(t, response.Body.String(), "Alice German")
 	assert.Contains(t, response.Body.String(), "haus")
 	assert.Contains(t, response.Body.String(), `<nav class="book-breadcrumb" aria-label="Breadcrumb">`)
+	// On compact screens the header's back link replaces the breadcrumb.
+	assert.Contains(t, response.Body.String(), `aria-label="Back to Reading"`)
 	assert.Contains(t, response.Body.String(), `data-study-state>Not yet introduced</span>`)
 	assert.Contains(t, response.Body.String(), browseCountsHTML(1, 2))
 	assert.Regexp(t, `href="/de/corpus/concordance\?as=lemma&amp;from_book=`+aliceBook.ID+`&amp;from_q=HA&amp;from_rev=[0-9a-f]+&amp;from_row=NOUN%3Ahaus`+`&amp;page=1&amp;term=haus&amp;upos=NOUN"`, response.Body.String(), "Browse hands the exact lemma and POS identity, plus its origin, to Concordance")

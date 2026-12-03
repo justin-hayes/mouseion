@@ -73,20 +73,22 @@
     text-underline-offset: 0.2em;
   }
 
-  /* The tools take the rest of the row; the study language yields first,
-   * and only when even its smallest size no longer fits do they wrap. */
+  /* The tools take the rest of the row and the study language yields first,
+   * down to 44px; only enlarged text that leaves no room even then wraps the
+   * tools onto further rows. */
   .site-header__tools {
     flex: 1 1 0;
     min-width: min-content;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: flex-end;
     margin-left: auto;
     gap: var(--space-2);
   }
 
   .site-header__language {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: min-content;
+    max-width: max-content;
   }
 
   .site-header__language label {
@@ -178,6 +180,12 @@
     color: var(--muted);
     background: var(--surface);
     font-size: 0.6875rem;
+  }
+
+  /* Scrolling a focused or targeted element into view stops above the tab
+   * bar, so it never hides what has focus. */
+  html:has(.site-header__navigation) {
+    scroll-padding-bottom: calc(var(--shell-tab-bar-height) + 1px + env(safe-area-inset-bottom, 0px) + var(--space-2));
   }
 
   /* Main and the ready notices keep clear of the tab bar. */
