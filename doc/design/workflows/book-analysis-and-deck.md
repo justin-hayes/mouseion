@@ -86,8 +86,8 @@ Books answer:
 - Is this the Book I want to add to the Reading Journey?
 
 Acquired-content and analysis state do not appear on the My Books grid. No generic
-Book detail page is offered. Analysis status and recovery live on the Jobs page
-and inline on Journey items. Reading Journey is the current evidence surface.
+Book detail page is offered. Analysis status and recovery live on the Activity
+page (`/activity`, which replaced `/jobs`) and inline on Journey items. Reading Journey is the current evidence surface.
 
 ### 2. Monitor analysis
 
@@ -115,7 +115,7 @@ they must not replace book identity and next-step guidance.
 
 The current completed analysis supports the Book anchor in Reading Journey. A
 newly completed reanalysis replaces the current analysis; earlier runs remain
-operational audit records in `/jobs`. The compatibility route
+operational audit records under the Activity page's Technical details. The compatibility route
 `/books/{book-id}/analyses/{analysis-run-id}` redirects to the Reading Journey
 anchor for members and returns 404 otherwise, rather than presenting a separate
 exact-result experience.
@@ -207,16 +207,17 @@ The interface must answer:
 
 ## Target status-to-result transition
 
-- keep `/jobs/{id}` for queued/running state, retry, cancellation, attempts, and
-  failure recovery;
+- show queued/running state, retry, cancellation and failure recovery on the
+  Book's Activity card, with attempts under Technical details (`/jobs/{id}`
+  redirects to `/activity`);
 - completed analysis jobs expose **View in Reading Journey**, opening the
   canonical `/journey#journey-book-{bookID}` anchor directly or through the
   language-selection handoff when the Book is outside the active language;
 - manual deck preparation is submitted from the focused task after the Book is
   reached in Reading; Reading-triggered preparation uses that exact frozen
   snapshot and the same required contextual-translation policy;
-- do not list analysis history on the Reading Journey page; `GET /jobs` remains the
-  operational history surface; and
+- do not list analysis history on the Reading Journey page; the Activity page
+  (`/activity`; `GET /jobs` redirects there) is the operational history surface; and
 - a newly completed rerun replaces the book's current learner-facing analysis
   while prior immutable analyses remain operational audit records.
 
