@@ -2653,6 +2653,12 @@
     background: var(--ground);
   }
   .login-screen {
+    --login-brand-bg: #16202A;
+    --login-brand-ink: #F5F6F3;
+    --login-brand-muted: #B9C3CB;
+    --login-brand-teal: #3FA08F;
+    --login-brand-amber: #D08A2E;
+    --login-brand-slate: #3A4855;
     display: flex;
     flex-wrap: wrap;
     min-height: 100vh;
@@ -2670,8 +2676,8 @@
     min-height: 20rem;
     box-sizing: border-box;
     padding: clamp(var(--space-6), 5vw, 3.5rem);
-    background: #16202A;
-    color: #F5F6F3;
+    background: var(--login-brand-bg);
+    color: var(--login-brand-ink);
   }
   .login-brand p {
     margin: 0;
@@ -2691,7 +2697,7 @@
     font-family: var(--font-serif);
     font-size: 0.9375rem;
     font-style: italic;
-    color: #B9C3CB;
+    color: var(--login-brand-muted);
   }
   .login-brand__tagline {
     max-width: 32rem;
@@ -2713,19 +2719,19 @@
   }
   .login-brand__bar span:nth-child(1) {
     flex: 5 1 0;
-    background: #3FA08F;
+    background: var(--login-brand-teal);
   }
   .login-brand__bar span:nth-child(2) {
     flex: 3 1 0;
-    background: #D08A2E;
+    background: var(--login-brand-amber);
   }
   .login-brand__bar span:nth-child(3) {
     flex: 2 1 0;
-    background: #3A4855;
+    background: var(--login-brand-slate);
   }
   .login-brand__foot {
     font-size: 0.8125rem;
-    color: #B9C3CB;
+    color: var(--login-brand-muted);
   }
   .login-panel {
     display: flex;
