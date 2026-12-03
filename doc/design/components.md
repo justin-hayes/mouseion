@@ -541,6 +541,9 @@ counts:
   control chooses **Last 7 days** (default) or **All** (`?done=all`); older
   Books are offered as "Show N older Books". A Book in Reading shows the green
   "Ready to read" chip and "ready since <local time>".
+- **Cover thumbnail**: a Book with a cover image shows it; a Book without one
+  shows the `GeneratedCover` partial (no original title), scaled to the 52 px or
+  36 px compact box, decorative and `aria-hidden`.
 
 **Step progress** is three steps, Get book file, Analyse text, Finish up, each a
 6 px bar and a line. The step the Book's job belongs to runs: an EPUB

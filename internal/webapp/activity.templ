@@ -72,15 +72,15 @@ templ activityCatalogNotice(code string) {
 	</section>
 }
 
-// activityCover is a Book's cover beside its card's title, or a plain block
-// where it has none: at this size a title plate cannot be read, and the
-// card's title names the Book.
+// activityCover is a Book's cover beside its card's title. Where the Book has
+// no cover image it is the generated cover: at this size a title plate cannot
+// be read, so the generated cover scales its title to the thumbnail instead.
 templ activityCover(entry activityBook) {
 	<div class="activity-card__cover" aria-hidden="true">
 		if entry.Book != nil && entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
 			@CoverImage(bookCoverURL(entry.Book.Book.ID), entry.Book.Cover.Width, entry.Book.Cover.Height)
 		} else {
-			<span class="activity-card__cover-blank"></span>
+			@GeneratedCover(newGeneratedCover(entry.Language(), entry.Title, "", entry.Author()))
 		}
 	</div>
 }
