@@ -856,8 +856,8 @@ those two figures may be large; the exception exists for that surface only.
 - Size comes from `--mouseion-font-size-hero-stat` (2.5rem; 1.75rem on compact
   screens), set in the reading serif. Other surfaces keep
   `--mouseion-font-size-stat` and no oversized metrics.
-- Exactly two figures: Mature in `--mouseion-color-success`, With words in study
-  in `--mouseion-color-accent`. Each has a caption beneath it. The other
+- Exactly two figures: Mature in `--mature`, With words in study
+  in `--ink-blue`. Each has a caption beneath it. The other
   counts, and the occurrences line, stay body-sized
   below the Coverage bar.
 - A figure never reads zero or a dash for coverage it does not have: "Updating"
@@ -874,10 +874,10 @@ has words in study?
 One two-segment bar under the hero figures. A native `<meter>` shows one value,
 so the bar is a `div` with `role="img"`.
 
-- Segments: Mature (`--mouseion-color-success`), then the share in study beyond
-  Mature (`--mouseion-color-accent` at 55% over the track). "With words in
+- Segments: Mature (`--mature`), then the share in study beyond
+  Mature (`--ink-blue` at 55% over the track). "With words in
   study" includes Mature, so the second segment is the difference, never the
-  figure itself. The track is `--mouseion-color-surface-quiet`. All three tokens
+  figure itself. The track is `--fill`. All three tokens
   have light and dark values in `mouseion.css`; segment widths are percentages
   of the analyzable word occurrences, capped at 100.
 - Accessible name: both percentages, for example "Mature 37.0%; with words in

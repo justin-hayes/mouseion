@@ -14,17 +14,17 @@
 .library-book__position,
 .library-book__greek {
   display: block;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .library-book__greek {
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
 }
 
 .library-book__provenance {
   display: inline-block;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   overflow-wrap: anywhere;
 }

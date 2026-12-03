@@ -36,7 +36,7 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 	response := httptest.NewRecorder()
 	StaticHandler().ServeHTTP(response, request)
 	assert.Equal(t, http.StatusOK, response.Code)
-	for _, want := range []string{"--mouseion-color-surface:", ".login-screen", ".library-search__controls", ".btn-primary", ".corpus-shell", "*::before"} {
+	for _, want := range []string{"--ground:", ".login-screen", ".library-search__controls", ".btn-primary", ".corpus-shell", "*::before"} {
 		assert.Contains(t, response.Body.String(), want, "unified asset is missing %q", want)
 	}
 	picoRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/vendor/pico-2.1.1.min.css", nil)
@@ -215,15 +215,15 @@ func TestAppStylesExposeMouseionFoundations(t *testing.T) {
 
 	css := response.Body.String()
 	for _, want := range []string{
-		"--mouseion-color-surface:",
-		"--mouseion-color-text-muted:",
-		"--mouseion-color-border:",
-		"--mouseion-color-accent:",
-		"--mouseion-color-success:",
-		"--mouseion-color-warning:",
-		"--mouseion-color-danger:",
-		"--mouseion-font-application:",
-		"--mouseion-font-reading:",
+		"--ground:",
+		"--muted:",
+		"--line:",
+		"--ink-blue:",
+		"--mature:",
+		"--in-study-text:",
+		"--danger:",
+		"--font-sans:",
+		"--font-serif:",
 		"--mouseion-space-1:",
 		"--mouseion-space-8:",
 		"--mouseion-width-reading:",

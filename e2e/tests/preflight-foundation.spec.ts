@@ -22,7 +22,7 @@ test('Preflight is bounded by Mouseion document and shared-control contracts', a
         <fieldset><legend>Native group</legend><input aria-label="Contract field"></fieldset>
       </section>`);
     const tokenProbe = document.createElement('div');
-    tokenProbe.style.borderColor = 'var(--mouseion-color-control-border)';
+    tokenProbe.style.borderColor = 'var(--control-line)';
     root.append(tokenProbe);
     const style = (selector: string) => getComputedStyle(root.querySelector(selector)!);
     return {

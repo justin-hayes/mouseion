@@ -516,7 +516,7 @@ test.describe('authenticated learner smoke', () => {
     await expect(firstRow.locator('.concordance-study-link')).toBeVisible();
     const accentUsesMouseionToken = await firstRow.locator('.concordance-surface').evaluate(element => {
       const probe = document.createElement('span');
-      probe.style.color = 'var(--mouseion-color-accent)';
+      probe.style.color = 'var(--ink-blue)';
       element.append(probe);
       const tokenColor = getComputedStyle(probe).color;
       probe.remove();

@@ -1,0 +1,111 @@
+/* Mouseion Lesepult design tokens. Source: doc/design/redesign/tokens.json,
+ * plus --control-line (not in the source), the 3:1 boundary colour for form
+ * controls because --field-line is only ~1.4:1 on the page ground. */
+:root {
+  color-scheme: light;
+  --ground: #F5F6F3;
+  --surface: #FFFFFF;
+  --subtle: #F9FAF8;
+  --fill: #EEF1EC;
+  --track: #E6E9E4;
+  --line: #DCE0DC;
+  --field-line: #CDD3CE;
+  --control-line: #76838D;
+  --ink: #16202A;
+  --text-2: #3A4650;
+  --muted: #4E5B66;
+  --ink-blue: #1F4E9E;
+  --ink-blue-hover: #163A78;
+  --blue-tint: #E8EEF8;
+  --blue-soft: #9FB3D6;
+  --mature: #0F5E54;
+  --mature-tint: #E3F0EC;
+  --in-study: #D08A2E;
+  --in-study-text: #8A520A;
+  --in-study-tint: #FBF1E2;
+  --danger: #A3302A;
+  --danger-tint: #FDF1EF;
+  --cover-greek: #22384F;
+  --cover-latin: #6A3326;
+  --on-cover: #F2E6CC;
+  --focus: #16202A;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+  --shadow-popover: 0 24px 60px -20px rgba(22,32,42,0.35);
+  --shadow-cover: 0 14px 30px -12px rgba(22,32,42,0.45);
+  --font-serif: "Literata Variable", "Literata", Georgia, serif;
+  --font-sans: "Commissioner Variable", "Commissioner", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #12181E;
+    --surface: #1A222A;
+    --subtle: #161D24;
+    --fill: #26303A;
+    --track: #2C3640;
+    --line: #2C3640;
+    --field-line: #3A4652;
+    --control-line: #74828E;
+    --ink: #E8ECEA;
+    --text-2: #C3CBD1;
+    --muted: #9AA6AF;
+    --ink-blue: #7FA6E8;
+    --ink-blue-hover: #A7C2F0;
+    --blue-tint: #1F2E45;
+    --blue-soft: #4D6A9C;
+    --mature: #5CC2AC;
+    --mature-tint: #17332E;
+    --in-study: #D99A45;
+    --in-study-text: #E0A65A;
+    --in-study-tint: #33281A;
+    --danger: #F0877F;
+    --danger-tint: #3A1F1D;
+    --cover-greek: #2A4562;
+    --cover-latin: #7A3D2E;
+    --on-cover: #F2E6CC;
+    --focus: #26323E;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground: #12181E;
+  --surface: #1A222A;
+  --subtle: #161D24;
+  --fill: #26303A;
+  --track: #2C3640;
+  --line: #2C3640;
+  --field-line: #3A4652;
+  --control-line: #74828E;
+  --ink: #E8ECEA;
+  --text-2: #C3CBD1;
+  --muted: #9AA6AF;
+  --ink-blue: #7FA6E8;
+  --ink-blue-hover: #A7C2F0;
+  --blue-tint: #1F2E45;
+  --blue-soft: #4D6A9C;
+  --mature: #5CC2AC;
+  --mature-tint: #17332E;
+  --in-study: #D99A45;
+  --in-study-text: #E0A65A;
+  --in-study-tint: #33281A;
+  --danger: #F0877F;
+  --danger-tint: #3A1F1D;
+  --cover-greek: #2A4562;
+  --cover-latin: #7A3D2E;
+  --on-cover: #F2E6CC;
+  --focus: #26323E;
+  color-scheme: dark;
+}
