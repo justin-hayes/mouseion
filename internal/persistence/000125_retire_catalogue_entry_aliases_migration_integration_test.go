@@ -59,18 +59,26 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 		INSERT INTO book_covers(owner_id, book_id, selected_connection_id, selected_source_identifier)
 		VALUES ($1, $2, $3, 'entry-retained')`, owner.ID, coverBook, connection.ID)
 	require.NoError(t, err)
+	// Migration 124 already ran, so it could not copy this selection: seed the
+	// state it leaves, the Book's own copy in book_pushed_covers. Cover reads
+	// use only that row now, and 125 must leave it in place.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO book_pushed_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+		VALUES ($1, $2, 'image/png', 4, 6, 'hash-retained', '\x696d616765')`, owner.ID, coverBook)
+	require.NoError(t, err)
 
-	counts := func() (books, aliases, failures, covers, entryCovers int) {
+	counts := func() (books, aliases, failures, covers, entryCovers, pushedCovers int) {
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT (SELECT count(*) FROM books WHERE owner_id = $1),
 			       (SELECT count(*) FROM book_aliases WHERE owner_id = $1),
 			       (SELECT count(*) FROM book_preparation_failures WHERE owner_id = $1),
 			       (SELECT count(*) FROM book_covers WHERE owner_id = $1),
-			       (SELECT count(*) FROM catalog_entry_covers WHERE owner_id = $1)`, owner.ID).
-			Scan(&books, &aliases, &failures, &covers, &entryCovers))
-		return books, aliases, failures, covers, entryCovers
+			       (SELECT count(*) FROM catalog_entry_covers WHERE owner_id = $1),
+			       (SELECT count(*) FROM book_pushed_covers WHERE owner_id = $1)`, owner.ID).
+			Scan(&books, &aliases, &failures, &covers, &entryCovers, &pushedCovers))
+		return books, aliases, failures, covers, entryCovers, pushedCovers
 	}
-	booksBefore, aliasesBefore, failuresBefore, coversBefore, entryCoversBefore := counts()
+	booksBefore, aliasesBefore, failuresBefore, coversBefore, entryCoversBefore, pushedCoversBefore := counts()
 
 	moveApplicationMigrationsTo(t, databaseURL, retireCatalogueEntryAliasesMigration)
 
@@ -106,12 +114,13 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 		require.Error(t, err, "catalog_entry alias was accepted")
 	})
 	t.Run("every Book, alias, failure and cover row survives", func(t *testing.T) {
-		books, aliases, failures, covers, entryCovers := counts()
+		books, aliases, failures, covers, entryCovers, pushedCovers := counts()
 		assert.Equal(t, booksBefore, books)
 		assert.Equal(t, aliasesBefore, aliases)
 		assert.Equal(t, failuresBefore, failures)
 		assert.Equal(t, coversBefore, covers)
 		assert.Equal(t, entryCoversBefore, entryCovers)
+		assert.Equal(t, pushedCoversBefore, pushedCovers)
 		cover, err := store.GetBookCover(ctx, owner.ID, coverBook)
 		require.NoError(t, err)
 		assert.Equal(t, domain.BookCoverAvailable, cover.State)
