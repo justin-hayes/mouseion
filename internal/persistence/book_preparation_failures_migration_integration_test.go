@@ -32,7 +32,6 @@ type bookPreparationFailureFixture struct {
 	readingUnitKey  string
 	revision        int
 	epubBookID      string
-	connectionID    string
 }
 
 // The structural migration that creates the shared failure record, and the
@@ -110,14 +109,12 @@ func newBookPreparationFailureFixture(t *testing.T, migrateDB func(string) error
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
-	connection := insertTestConnection(t, ctx, pool, owner.ID, "Catalog")
 	return bookPreparationFailureFixture{
 		pool: pool, store: store, databaseURL: databaseURL, owner: owner.ID,
 		classicalBookID: report.Books[0].BookID,
 		readingUnitKey:  readingUnitKey,
 		revision:        revision,
 		epubBookID:      epubBook.ID,
-		connectionID:    connection.ID,
 	}
 }
 
@@ -131,6 +128,9 @@ func TestBookPreparationFailuresBackfillCopiesBothKindsUnchanged(t *testing.T) {
 	// the cleanup migration leaves behind.
 	f := newBookPreparationFailureFixture(t, migrateApplicationMigrationsThroughBackfill)
 	ctx := context.Background()
+	// The old EPUB failure table names a Catalog connection. This database is
+	// capped before the drop, so the test still creates its own connection.
+	connection := insertTestConnection(t, ctx, f.pool, f.owner, "Catalog")
 
 	classicalFailedAt := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 	epubFailedAt := time.Date(2026, time.February, 3, 4, 5, 6, 0, time.UTC)
@@ -144,7 +144,7 @@ func TestBookPreparationFailuresBackfillCopiesBothKindsUnchanged(t *testing.T) {
 		INSERT INTO epub_acquisition_failures(
 			owner_id, book_id, connection_id, entry_identifier, stage, code, failed_at)
 		VALUES ($1, $2, $3, 'entry-1', 'fetch', 'source_download_failed', $4)`,
-		f.owner, f.epubBookID, f.connectionID, epubFailedAt)
+		f.owner, f.epubBookID, connection.ID, epubFailedAt)
 	require.NoError(t, err)
 
 	// The capped migrate built this database at the backfill's version, so
@@ -202,7 +202,7 @@ func TestBookPreparationFailuresBackfillCopiesBothKindsUnchanged(t *testing.T) {
 	t.Run("EPUB row is copied unchanged", func(t *testing.T) {
 		assert.Equal(t, failureRow{
 			owner: f.owner, book: f.epubBookID,
-			connection: f.connectionID, entry: "entry-1",
+			connection: connection.ID, entry: "entry-1",
 			stage: "fetch", code: "source_download_failed", failedAt: epubFailedAt,
 		}, byBook[f.epubBookID])
 	})
@@ -213,47 +213,52 @@ func TestBookPreparationFailuresBackfillCopiesBothKindsUnchanged(t *testing.T) {
 	})
 }
 
-// TestBookPreparationFailureConstraintsRejectProvenanceAmbiguity pins the
-// provenance rule: exactly one kind, and never both or neither.
-func TestBookPreparationFailureConstraintsRejectProvenanceAmbiguity(t *testing.T) {
+// TestBookPreparationFailureConstraintsPinTheStageAndCodeProvenance pins the
+// provenance rule after the Catalog identity columns are dropped: a Classical
+// row carries a Reading unit key and definition revision; every other row
+// carries neither and names a stage an EPUB or Library file preparation can
+// fail at.
+func TestBookPreparationFailureConstraintsPinTheStageAndCodeProvenance(t *testing.T) {
 	t.Parallel()
 	f := newBookPreparationFailureFixture(t, Migrate)
 	ctx := context.Background()
-	insert := func(stage, unitKey string, revision int, connection, entry, book string) error {
+	newBook := func(t *testing.T) string {
+		t.Helper()
+		book, err := f.store.CreateBook(ctx, domain.Book{
+			OwnerID:            f.owner,
+			Title:              "Provenance " + t.Name(),
+			MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
+			LanguageState:      domain.LanguageChosen,
+			LanguageTag:        "de",
+		})
+		require.NoError(t, err)
+		return book.ID
+	}
+	insert := func(book, stage, unitKey string, revision int) error {
 		_, err := f.pool.Exec(ctx, `
 			INSERT INTO book_preparation_failures(
-				owner_id, book_id, reading_unit_key, definition_revision,
-				connection_id, entry_identifier, stage, code)
-			VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, 0),
-			        NULLIF($5, '')::uuid, NULLIF($6, ''), $7, 'source_download_failed')`,
-			f.owner, book, unitKey, revision, connection, entry, stage)
+				owner_id, book_id, reading_unit_key, definition_revision, stage, code)
+			VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, 0), $5, 'source_download_failed')`,
+			f.owner, book, unitKey, revision, stage)
 		return err
 	}
 
 	cases := []struct {
-		name              string
-		stage, unitKey    string
-		revision          int
-		connection, entry string
-		book              string
-		wantErr           bool
+		name           string
+		stage, unitKey string
+		revision       int
+		wantErr        bool
 	}{
-		{name: "both kinds' provenance", stage: "source", unitKey: f.readingUnitKey, revision: f.revision,
-			connection: f.connectionID, entry: "entry-1", book: f.epubBookID, wantErr: true},
-		{name: "neither kind's provenance at a stage that needs a Catalog entry", stage: "catalog",
-			book: f.epubBookID, wantErr: true},
-		{name: "a Library file's failure, which has no Catalog entry", stage: "fetch",
-			book: f.classicalBookID},
-		{name: "an incomplete Classical provenance", stage: "source", unitKey: f.readingUnitKey,
-			book: f.classicalBookID, wantErr: true},
-		{name: "an entry without its connection", stage: "fetch", entry: "entry-1",
-			book: f.epubBookID, wantErr: true},
-		{name: "an unresolved entry-stage EPUB failure", stage: "entry",
-			book: f.epubBookID},
+		{name: "a Classical row carries its Reading unit and revision", stage: "fetch", unitKey: f.readingUnitKey, revision: f.revision},
+		{name: "a stage that needs a Catalog entry has no identity and is refused", stage: "catalog", wantErr: true},
+		{name: "a Library file's failure has no identity", stage: "fetch"},
+		{name: "an unresolved entry-stage EPUB failure has no identity", stage: "entry"},
+		{name: "a Classical row without its revision is refused", stage: "source", unitKey: f.readingUnitKey, wantErr: true},
+		{name: "a revision without its Reading unit is refused", stage: "source", revision: f.revision, wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := insert(tc.stage, tc.unitKey, tc.revision, tc.connection, tc.entry, tc.book)
+			err := insert(newBook(t), tc.stage, tc.unitKey, tc.revision)
 			if tc.wantErr {
 				require.Error(t, err)
 				return
@@ -278,7 +283,6 @@ func TestBookPreparationFailuresWriteOnlyTheNewTable(t *testing.T) {
 	}))
 	require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
 		OwnerID: f.owner, BookID: f.epubBookID,
-		ConnectionID: f.connectionID, EntryIdentifier: "entry-1",
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	}))
 
