@@ -536,7 +536,7 @@ summary.study-quiet:hover {
 label.study-report__kind {
   display: flex;
   align-items: flex-start;
-  min-height: 36px;
+  min-height: 44px;
   gap: 0.625rem;
   font-size: 0.875rem;
 }
