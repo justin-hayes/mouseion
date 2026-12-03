@@ -73,8 +73,10 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 // Classical preparation, EPUB acquisition or analysis job, in id order: the
 // header's background activity count, read in one query on every page load,
 // and the set its poll compares to notice a Book that finished. An analysis
-// job is active by its run, the way Activity reads it: the run is queued or
-// running, or it completed with a finalization attempt still live in River. A
+// job is active by its run: the run is queued or running, or it completed with
+// a finalization attempt still open, and a River job for the run is live. That
+// is the orphan rule the Book's evidence uses (populateAnalysisRunActivity), so
+// a run whose River work is gone is Maybe stuck, never in preparation. A
 // legacy analysis job with no run is active while its River job is. A River
 // job is active in the states domain.JobLifecycleForRiverState reads as queued
 // or running.
@@ -93,19 +95,23 @@ func (s *PostgresStore) BooksInPreparation(ctx context.Context, owner string) ([
 			JOIN source_materials source ON source.owner_id = aj.owner_id AND source.id = aj.source_material_id
 			LEFT JOIN analysis_runs run ON run.owner_id = aj.owner_id AND run.id = aj.analysis_run_id
 			LEFT JOIN LATERAL (
-			    SELECT state, river_job_id
+			    SELECT state
 			    FROM analysis_run_attempts
 			    WHERE run_id = run.id
 			    ORDER BY attempt_number DESC
 			    LIMIT 1
 			) attempt ON true
-			LEFT JOIN river_job attempt_job ON attempt_job.id = attempt.river_job_id
 			LEFT JOIN river_job legacy_job ON aj.analysis_run_id IS NULL AND legacy_job.id = aj.river_job_id
 			WHERE aj.owner_id = $1::uuid
 			  AND source.book_id IS NOT NULL
-			  AND (run.state IN ('queued', 'running')
-			       OR (run.state = 'completed' AND attempt.state IN ('queued', 'running')
-			           AND COALESCE(attempt_job.state::text, '') NOT IN ('discarded', 'cancelled'))
+			  AND (((run.state IN ('queued', 'running')
+			         OR (run.state = 'completed' AND attempt.state IN ('queued', 'running')))
+			        AND EXISTS (
+			            SELECT 1 FROM river_job live
+			            WHERE live.kind = 'analyze_corpus'
+			              AND live.args->>'owner_id' = run.owner_id::text
+			              AND live.args->>'run_id' = run.id::text
+			              AND live.state IN ('available', 'pending', 'running', 'retryable', 'scheduled')))
 			       OR (aj.analysis_run_id IS NULL AND legacy_job.state::text IN ('available', 'pending', 'retryable', 'scheduled', 'running')))
 		) active
 		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = active.book_id

@@ -672,10 +672,11 @@ func TestListBookPreparationJobsAttributesAJoinToItsJob(t *testing.T) {
 	})
 }
 
-// TestCountBooksInPreparationCountsDistinctBooksWithLiveJobs proves the header
+// TestBooksInPreparationListsDistinctBooksWithLiveJobs proves the header
 // pill's count: each Book with a queued or running preparation, acquisition or
 // analysis job counts once, settled jobs never count, and an analysis job is
-// read by its run the way /jobs reads it.
+// read by its run and counts only while a River job for that run is live, the
+// orphan rule the Book's evidence uses.
 func TestBooksInPreparationListsDistinctBooksWithLiveJobs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -711,13 +712,30 @@ func TestBooksInPreparationListsDistinctBooksWithLiveJobs(t *testing.T) {
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM analysis_jobs WHERE river_job_id = $1`, analysis.jobID).Scan(&runID))
 	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'running', failure_code = NULL WHERE id = $1`, runID)
 	require.NoError(t, err)
+	assert.Equal(t, 2, count(t), "an orphaned running run, with no live River job, is not in preparation")
+	runJobID := insertPreparationRiverJob(t, ctx, f.pool, "analyze_corpus", f.owner, analysis.bookID, map[string]any{"run_id": runID}, "running", at)
 	assert.Equal(t, 3, count(t), "a running analysis run counts its Book")
+	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'queued' WHERE id = $1`, runID)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `UPDATE river_job SET state = 'retryable' WHERE id = $1`, runJobID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, count(t), "a queued run whose River job will retry counts its Book")
+	_, err = f.pool.Exec(ctx, `UPDATE river_job SET state = 'discarded', finalized_at = now() WHERE id = $1`, runJobID)
+	require.NoError(t, err)
+	assert.Equal(t, 2, count(t), "a queued run whose River job was discarded is orphaned")
 
 	t.Run("a completed run counts while its finalization is live in River", func(t *testing.T) {
 		_, err := f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'completed' WHERE id = $1`, runID)
 		require.NoError(t, err)
 		require.Equal(t, 2, count(t))
-		finalizeJobID := insertPreparationRiverJob(t, ctx, f.pool, "analysis", f.owner, analysis.bookID, nil, "running", at)
+		_, err = f.pool.Exec(ctx, `
+			INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state)
+			VALUES ($1, $2, $3, 1, $4, 'running')`, runID, f.owner, analysis.sourceID, runJobID)
+		require.NoError(t, err)
+		assert.Equal(t, 2, count(t), "an open finalization attempt whose River job was discarded is orphaned")
+		_, err = f.pool.Exec(ctx, `DELETE FROM analysis_run_attempts WHERE run_id = $1`, runID)
+		require.NoError(t, err)
+		finalizeJobID := insertPreparationRiverJob(t, ctx, f.pool, "analyze_corpus", f.owner, analysis.bookID, map[string]any{"run_id": runID}, "running", at)
 		_, err = f.pool.Exec(ctx, `
 			INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state)
 			VALUES ($1, $2, $3, 1, $4, 'running')`, runID, f.owner, analysis.sourceID, finalizeJobID)
