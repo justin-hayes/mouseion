@@ -185,6 +185,10 @@ type BookEvidenceClassification struct {
 	// Acquisition is the EPUB acquisition state while no analysis is in
 	// effect. Presentation reads it instead of the raw failure.
 	Acquisition AcquisitionClassification
+	// Withdrawn reports that the Book's Reading unit is withdrawn from the
+	// Classical catalog. Unlike Preparation it holds whether or not an
+	// analysis is in effect: a readable Book can be withdrawn too.
+	Withdrawn bool
 	// Update is the Analysis update offer, which is independent of Evidence.
 	Update AnalysisUpdateOffer
 	// Job is the Book's queued or running job: its Classical preparation or
@@ -271,6 +275,7 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 	job := analysisJob(signals)
 	preparation := classifyPreparation(signals.ClassicalPreparation)
 	acquisition := classifyEPUBAcquisition(signals.EPUBAcquisition)
+	withdrawn := preparation.classification.State == PreparationWithdrawn
 	if preparation.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
 		evidence = preparation.evidence
 		phase = preparation.phase
@@ -297,6 +302,7 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 		Recovery:    recovery,
 		Preparation: preparation.classification,
 		Acquisition: acquisition.classification,
+		Withdrawn:   withdrawn,
 		Update:      analysisUpdateOffer(content, signals, toRead),
 		Job:         job,
 	}

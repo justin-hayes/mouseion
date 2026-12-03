@@ -623,6 +623,7 @@ func TestClassicalPreparationNeverOverridesAnalysisInEffect(t *testing.T) {
 			assert.Equal(t, PhaseAnalyzed, got.Phase)
 			assert.Equal(t, RecoveryNone, got.Recovery)
 			assert.True(t, got.AnalysisInEffect())
+			assert.Equal(t, tt.name == "withdrawn", got.Withdrawn, "a withdrawal is reported beside the analysis in effect")
 		})
 	}
 

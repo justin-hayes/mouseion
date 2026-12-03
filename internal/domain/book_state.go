@@ -227,8 +227,11 @@ func analysisState(book MyBook, classification BookEvidenceClassification, now t
 			return BookState{BookStateWait, ConditionReanalysing}
 		case RunFailed:
 			return BookState{BookStateRetry, ConditionReanalysisFailed}
-		case RunNone, RunPublicationFailed, RunCancelled, RunCompleted:
-			// A cancelled re-analysis leaves the published analysis in effect.
+		case RunCancelled:
+			// The published analysis stays readable, but the cancelled
+			// re-analysis only runs again when the learner starts it.
+			return BookState{BookStateStopped, ConditionCancelled}
+		case RunNone, RunPublicationFailed, RunCompleted:
 		}
 	}
 	if classification.Update != AnalysisUpdateNone && book.Acquired.AnalysisUpdate != nil {
@@ -236,6 +239,10 @@ func analysisState(book MyBook, classification BookEvidenceClassification, now t
 	}
 	if book.AcceptsAnalysisChange() && book.Acquired.SourceStructureUpdate != nil {
 		return BookState{BookStateUpdates, ConditionMainTextUpdate}
+	}
+	if classification.Withdrawn {
+		// A readable Book whose Reading unit left the Classical catalog.
+		return BookState{BookStateUpdates, ConditionWithdrawn}
 	}
 	return readableState(book, classification.Phase == PhaseAnalyzed)
 }
