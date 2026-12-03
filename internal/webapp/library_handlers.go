@@ -100,8 +100,9 @@ func (h *Handler) keptMyBooksFromPage(ctx context.Context, owner string, request
 		return nil, err
 	}
 	needing := make([]domain.MyBook, 0, len(books))
+	now := h.now()
 	for _, book := range books {
-		if _, needs := myBookNeedsAction(book); needs {
+		if _, needs := myBookNeedsAction(book, now); needs {
 			needing = append(needing, book)
 		}
 	}

@@ -28,7 +28,7 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time)
 			if book.ReadingPosition != nil {
 				<p class="metadata library-book__reading-position" data-reading-position={ fmt.Sprint(book.ReadingPosition.Percent()) }><strong>{ fmt.Sprint(book.ReadingPosition.Percent()) }%</strong> read</p>
 			}
-			if status, needs := myBookNeedsAction(book); needs {
+			if status, needs := myBookNeedsAction(book, now); needs {
 				<p class="library-book__status" data-needs-action><strong>{ status }</strong></p>
 			}
 			if evidence := myBookMarginEvidence(book, now); evidence != "" {

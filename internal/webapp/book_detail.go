@@ -41,7 +41,8 @@ type bookDetailView struct {
 	// ReadSpans is the Book's unplaced Read spans, by reason; empty when every
 	// span is placed.
 	ReadSpans bookReadSpansView
-	// Now is the time a device position's age counts from.
+	// Now is the time a device position's age and a job's running time count
+	// to.
 	Now time.Time
 }
 

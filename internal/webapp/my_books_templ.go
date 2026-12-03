@@ -184,7 +184,7 @@ func MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time) 
 				return templ_7745c5c3_Err
 			}
 		}
-		if status, needs := myBookNeedsAction(book); needs {
+		if status, needs := myBookNeedsAction(book, now); needs {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<p class=\"library-book__status\" data-needs-action><strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

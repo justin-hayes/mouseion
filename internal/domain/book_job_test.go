@@ -206,3 +206,25 @@ func TestActiveJobOfAnUnknownKindNeverTakesLong(t *testing.T) {
 	job := ActiveJob{Kind: BookJobKind("unknown"), State: JobLifecycleRunning, Since: jobClock.Add(-24 * time.Hour)}
 	assert.False(t, job.TakingLong(jobClock), "a kind without a threshold has no stuck verdict")
 }
+
+func TestActiveJobMaybeStuck(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		job  ActiveJob
+		want bool
+	}{
+		{"orphaned running run", ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: jobClock.Add(-time.Minute), Orphaned: true}, true},
+		{"orphaned queued run", ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleQueued, Orphaned: true}, true},
+		{"running past the threshold", ActiveJob{Kind: BookJobEPUBAcquisition, State: JobLifecycleRunning, Since: jobClock.Add(-2 * time.Minute)}, true},
+		{"running under the threshold", ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: jobClock.Add(-19 * time.Minute)}, false},
+		{"queued for hours", ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleQueued, Since: jobClock.Add(-3 * time.Hour)}, false},
+		{"no job", ActiveJob{Orphaned: true}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, tt.job.MaybeStuck(jobClock))
+		})
+	}
+}

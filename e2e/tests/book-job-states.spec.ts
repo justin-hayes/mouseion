@@ -17,27 +17,34 @@ test.describe('Book job states on Reading and the Book page', () => {
     const row = page.locator('#book-row-fixture-running');
     await expect(row.locator('.library-book__evidence')).toHaveText(/^Analysis running for 1[2-9] min\.$/);
     await expect(row.locator('.library-book__evidence')).not.toContainText('UTC');
+    await expect(row.locator('[data-needs-action]')).toHaveCount(0);
 
     await page.goto('/books/fixture-running');
     await expect(page.locator('#book-detail-analysis .library-book__evidence')).toHaveText(/^Analysis running for 1[2-9] min\.$/);
   });
 
-  test('a run past its threshold is taking longer than usual', async ({ page }) => {
+  test('a run past its threshold is taking longer than usual and needs action', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
     const row = page.locator('#book-row-fixture-reanalysis-running');
     await expect(row.locator('.library-book__evidence')).toContainText(
       /Re-analysis running for 2\d min\. Taking longer than usual · Usually takes about 10 minutes\./,
     );
+    await expect(row.locator('[data-needs-action]')).toHaveText('Taking longer than usual.');
+    await expect(row.getByRole('button', { name: /^(Retry|Restart) / })).toHaveCount(0);
+
+    await page.goto('/de/reading?needs=action');
+    await expect(page.locator('#book-row-fixture-reanalysis-running')).toHaveCount(1);
   });
 
-  test('an orphaned analysis stopped unexpectedly and offers Restart', async ({ page }) => {
+  test('an orphaned analysis stopped unexpectedly, needs action and offers Restart', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/de/reading?needs=action');
     const row = page.locator('#book-row-fixture-orphaned');
     await expect(row.locator('.library-book__evidence')).toHaveText(
       'Analysis stopped unexpectedly. The analysis job disappeared partway through.',
     );
+    await expect(row.locator('[data-needs-action]')).toHaveText('Analysis stopped unexpectedly.');
     const restart = row.getByRole('button', { name: 'Restart analysis', exact: true });
     await expect(restart).toBeVisible();
     await expect(restart.locator('xpath=..')).toHaveAttribute('action', '/reading/books/fixture-orphaned/reanalyze');

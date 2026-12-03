@@ -21,7 +21,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			@Feedback(FeedbackError, "Action needed", pageError)
 		}
 		<p class="reading-add-books"><a href={ templ.SafeURL(myBookSearchURL(view.Book)) }>Back to Reading</a></p>
-		@BookDetailSummary(view.Book, csrf, view.Pushed)
+		@BookDetailSummary(view.Book, csrf, view.Pushed, view.Now)
 		@ReadingPositionSection(view.Book, csrf, view.Now)
 		@BookReadingTime(view.ReadingTime)
 		@BookReadingShare(view.ReadingShare, view.Now)
@@ -41,7 +41,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 	}
 }
 
-templ BookDetailSummary(book domain.MyBook, csrf string, pushed *domain.BookPushProvenance) {
+templ BookDetailSummary(book domain.MyBook, csrf string, pushed *domain.BookPushProvenance, now time.Time) {
 	<section id="book-detail-summary" class="resource-card journey-book" aria-label="Book">
 		<div class="journey-book__title-page">
 			<div class="journey-book__cover">@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)</div>
@@ -55,7 +55,7 @@ templ BookDetailSummary(book domain.MyBook, csrf string, pushed *domain.BookPush
 				if pushed != nil {
 					<p class="metadata" data-book-pushed><strong>Pushed from</strong> { pushed.LibraryName }, <time datetime={ pushed.PushedAt.UTC().Format("2006-01-02") }>{ pushed.PushedAt.UTC().Format("January 2, 2006") }</time></p>
 				}
-				if status, needs := myBookNeedsAction(book); needs {
+				if status, needs := myBookNeedsAction(book, now); needs {
 					<p class="library-book__status" data-needs-action><strong>{ status }</strong></p>
 				}
 			</div>

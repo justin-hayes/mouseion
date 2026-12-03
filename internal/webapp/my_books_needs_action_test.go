@@ -3,10 +3,15 @@ package webapp
 import (
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 )
+
+// needsActionClock is the fixed now the needs-action table measures job
+// running times to.
+var needsActionClock = time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 
 func needsActionBook(signals domain.AnalysisSignals) domain.MyBook {
 	return domain.MyBook{
@@ -31,6 +36,10 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 	mainText := needsActionBook(testAnalyzed)
 	mainText.Acquired.SourceStructureUpdate = &domain.SourceStructureUpdateCandidate{}
 
+	runningAcquisition := needsActionBook(domain.AnalysisSignals{})
+	runningAcquisition.Acquired = nil
+	runningAcquisition.EPUBAcquisition = &domain.EPUBAcquisitionStatus{State: domain.JobLifecycleRunning, Since: needsActionClock.Add(-2 * time.Minute)}
+
 	reanalysisFailed := needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunFailed})
 
 	tests := []struct {
@@ -50,12 +59,16 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 		{"analysis cancelled", needsActionBook(testCancelled), "Analysis stopped."},
 		{"re-analysis cancelled over a current publication is not action", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), ""},
 		{"publication failed", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunPublicationPending, RunWorkGone: true}), "Couldn't save analysis."},
-		{"orphaned run is maybe stuck, not action", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunWorkGone: true}), ""},
+		{"orphaned run is maybe stuck", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunWorkGone: true}), "Analysis stopped unexpectedly."},
+		{"orphaned re-analysis over a current publication is maybe stuck", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunQueued, RunWorkGone: true}), "Analysis stopped unexpectedly."},
+		{"analysis running past its threshold is maybe stuck", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunSince: needsActionClock.Add(-20 * time.Minute)}), "Taking longer than usual."},
+		{"analysis running under its threshold is not action", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunSince: needsActionClock.Add(-19 * time.Minute)}), ""},
+		{"EPUB acquisition running past its threshold is maybe stuck", runningAcquisition, "Taking longer than usual."},
 		{"metadata only Book", domain.MyBook{Book: domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"}}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := myBookNeedsAction(tt.book)
+			got, ok := myBookNeedsAction(tt.book, needsActionClock)
 			assert.Equal(t, tt.want != "", ok)
 			assert.Equal(t, tt.want, got)
 		})

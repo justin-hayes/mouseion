@@ -17,6 +17,27 @@ const (
 	bookJobOrphanedQueuedReason  = "The analysis job disappeared before it started."
 )
 
+// bookJobStoppedUnexpectedlyLabel names an orphaned analysis run.
+const bookJobStoppedUnexpectedlyLabel = "Analysis stopped unexpectedly"
+
+// bookJobMaybeStuckStatus is the needs-action status of a Book job that may be
+// stuck at now: an orphaned run, which offers Restart, or a running job past
+// its kind's threshold, which offers no action. The label carries no closing
+// period; the description is a full sentence.
+func bookJobMaybeStuckStatus(job domain.ActiveJob, now time.Time) (label, description string, ok bool) {
+	if !job.MaybeStuck(now) {
+		return "", "", false
+	}
+	if job.Orphaned {
+		if job.Running() {
+			return bookJobStoppedUnexpectedlyLabel, bookJobOrphanedRunningReason, true
+		}
+		return bookJobStoppedUnexpectedlyLabel, bookJobOrphanedQueuedReason, true
+	}
+	duration, _ := job.Kind.Duration()
+	return bookJobTakingLongLabel, "Usually takes " + duration.Typical + ".", true
+}
+
 // bookJobActivityNote says how long the Book's job has been queued or running,
 // relative to now, and, once a running job reaches its kind's threshold, that
 // it is taking longer than usual and how long it usually takes. The subject

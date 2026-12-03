@@ -97,3 +97,10 @@ func (j ActiveJob) TakingLong(now time.Time) bool {
 	elapsed, known := j.Elapsed(now)
 	return known && elapsed >= duration.StuckAfter
 }
+
+// MaybeStuck reports an orphaned run or a job taking longer than usual at
+// now. Either needs the learner's action, though only an orphaned run offers
+// one (Restart).
+func (j ActiveJob) MaybeStuck(now time.Time) bool {
+	return (j.Active() && j.Orphaned) || j.TakingLong(now)
+}

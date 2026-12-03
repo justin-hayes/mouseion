@@ -495,14 +495,14 @@ func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []doma
 }
 
 // myBookNeedsAction is the status line of a Book that needs the learner's
-// action, derived only from evidence the Book already carries. A Book with
-// nothing to do has no status line and is never listed by the needs-action
-// filter. The first applicable state wins, most basic first.
-func myBookNeedsAction(book domain.MyBook) (string, bool) {
+// action at now, derived only from evidence the Book already carries. A Book
+// with nothing to do has no status line and is never listed by the
+// needs-action filter. The first applicable state wins, most basic first.
+func myBookNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
 	if book.Book.LanguageState != domain.LanguageChosen {
 		return "Choose a Book language.", true
 	}
-	if status, ok := myBookEvidenceNeedsAction(book); ok {
+	if status, ok := myBookEvidenceNeedsAction(book, now); ok {
 		return status, true
 	}
 	if _, candidate := myBookAnalysisUpdate(book); candidate != nil {
@@ -514,9 +514,10 @@ func myBookNeedsAction(book domain.MyBook) (string, bool) {
 	return "", false
 }
 
-// myBookEvidenceNeedsAction reports a failed acquisition or preparation, and a
-// failed or stale analysis.
-func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
+// myBookEvidenceNeedsAction reports a failed acquisition or preparation, a
+// Book job that may be stuck at now, and a failed, unpublished, cancelled or
+// stale analysis.
+func myBookEvidenceNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
 	classification := book.Classification()
 	switch classification.Acquisition.State {
 	case domain.AcquisitionNone, domain.AcquisitionInProgress:
@@ -528,6 +529,9 @@ func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
 		domain.PreparationWithdrawn, domain.PreparationCatalogUnavailable:
 		return "Preparation failed.", true
 	case domain.PreparationNone, domain.PreparationQueued, domain.PreparationRunning, domain.PreparationCleared:
+	}
+	if label, _, ok := bookJobMaybeStuckStatus(classification.Job, now); ok {
+		return label + ".", true
 	}
 	if book.Acquired == nil {
 		return "", false
