@@ -151,6 +151,9 @@ templ CatalogEntryCard(csrf string, card catalogCard) {
 					{ card.Title }
 				}
 			</h3>
+			if card.Cover.TitleLang != "en" {
+				<p class="sr-only" lang={ card.Cover.TitleLang }>{ card.Cover.Title }</p>
+			}
 			if card.Author != "" || card.Detail != "" {
 				<p class="catalog-entry__meta">
 					if card.Author != "" {

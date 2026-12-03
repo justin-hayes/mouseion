@@ -303,7 +303,7 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 				classical.CatalogWork{Key: "iliad", Title: "Iliad", Author: "Homer", OriginalTitle: "Ἰλιάς", Language: "grc"},
 				classical.CatalogUnit{Key: "iliad-unit", EditionLabel: "Monro 1902"},
 				classicalCatalogView{AddAvailable: true})), ""),
-			want: []string{`class="generated-cover__title" lang="grc">Ἰλιάς</span>`, `class="generated-cover__author">Homer</span>`, `class="catalog-entry__detail">Monro 1902</span>`},
+			want: []string{`class="generated-cover__title" lang="grc">Ἰλιάς</span>`, `class="generated-cover__author">Homer</span>`, `class="catalog-entry__detail">Monro 1902</span>`, `<p class="sr-only" lang="grc">Ἰλιάς</p>`},
 		},
 		{
 			name: "Reading row",
