@@ -1178,6 +1178,18 @@ before Today needs it, from current evidence with the learner's Lemma
 corrections and Occurrence exclusions applied.
 _Avoid_: card, deck.
 
+**Study material refresh**:
+Replacing a word's Study material, or a Fluency context, whose study context an
+Analysis update changed, such as a sentence that is now whole where it was cut
+before. The replacement comes from the same occurrence in the new analysis, and
+the word keeps its Study progress. Until the replacement is ready, the earlier
+material stays in use. The new Gloss becomes the Learned meaning; the learner is
+told only when that meaning changed. It is not a correction: a correction says
+the occurrence was a different word, a refresh says the same occurrence now has
+a different context. A sentence the learner retired with an Unsuitable-context
+report stays retired.
+_Avoid_: re-prepare, refreshed card, correction (for a refresh).
+
 **Learned meaning**:
 The Gloss a word showed when Today introduced it. Fluency contexts must agree
 with it. In a language that uses source-evidence cards, the Gloss comes from
