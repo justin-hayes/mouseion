@@ -34,6 +34,10 @@ func (h *contractHarness) StudyOccurrenceLocator(owner string, ref domain.StudyO
 	return h.store.StudyOccurrenceLocator(context.Background(), owner, ref)
 }
 
+func (h *contractHarness) StudyOccurrenceSentence(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	return h.store.StudyOccurrenceSentence(context.Background(), owner, ref)
+}
+
 func (h *contractHarness) RelocateStudyMaterial(owner, materialID string, ref domain.StudyOccurrenceRef) error {
 	return h.store.RelocateStudyMaterial(context.Background(), owner, materialID, ref)
 }

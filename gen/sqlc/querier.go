@@ -405,6 +405,13 @@ type Querier interface {
 	// Where an analyzed token sits in its Book's extracted unit: the locator an
 	// Analysis update carries decisions across runs by.
 	GetStudyOccurrenceLocator(ctx context.Context, arg GetStudyOccurrenceLocatorParams) (GetStudyOccurrenceLocatorRow, error)
+	// The sentence that holds a stored occurrence's token in the Book's current
+	// analysis, found by the locator an Analysis update carries decisions across
+	// runs by: the same unit and source span (ADR 0126). A token the current
+	// analysis does not hold returns no row. The sentence decides whether Study
+	// material needs a refresh (ADR 0154), so the current run and sentence text
+	// come back with the occurrence.
+	GetStudyOccurrenceSentence(ctx context.Context, arg GetStudyOccurrenceSentenceParams) (GetStudyOccurrenceSentenceRow, error)
 	// The token a retired occurrence names, with the locator and the surface and
 	// source lemma an Analysis update carries a decision across runs by (ADR 0126).
 	GetStudyOccurrenceToken(ctx context.Context, arg GetStudyOccurrenceTokenParams) (GetStudyOccurrenceTokenRow, error)

@@ -35,6 +35,10 @@ func (h *postgresHarness) StudyOccurrenceLocator(owner string, ref domain.StudyO
 	return h.store.StudyOccurrenceLocator(h.ctx, owner, ref)
 }
 
+func (h *postgresHarness) StudyOccurrenceSentence(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	return h.store.StudyOccurrenceSentence(h.ctx, owner, ref)
+}
+
 func (h *postgresHarness) RelocateStudyMaterial(owner, materialID string, ref domain.StudyOccurrenceRef) error {
 	return h.store.RelocateStudyMaterial(h.ctx, owner, materialID, ref)
 }
