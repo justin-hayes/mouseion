@@ -172,7 +172,7 @@ func StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavaila
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = EmptyState("Nothing to study yet", "Study picks words from the books you read. Add a book first, then come back here.").Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = EmptyStateWithIcon(EmptyIconBook, "Nothing to study yet", "Study picks words from the books you read. Add a book first, then come back here.").Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -217,7 +217,7 @@ func StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavaila
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = EmptyState("You're done for today", studyOverviewDoneMessage()).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = EmptyStateWithIcon(EmptyIconCheck, "You're done for today", studyOverviewDoneMessage()).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

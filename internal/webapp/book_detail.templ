@@ -445,21 +445,22 @@ templ bookWordsEmpty(view bookWordsView) {
 		<div class="book-words__notice">
 			switch {
 				case page.InventoryTotal == 0:
-					<p>No eligible vocabulary in this analysis.</p>
+					@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible vocabulary in this analysis.")
 				case page.ScopedInventoryTotal == 0:
-					<p>No eligible words are in this Book.</p>
+					@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible words are in this Book.")
 				case view.Prefix != "" && view.State != "":
-					<p>{ fmt.Sprintf("No %s words in this Book match this canonical-lemma prefix.", bookWordStateLabel(view.State)) } Clear or broaden a filter to see more.</p>
-					<p class="book-words__clear">
-						<a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
-						<a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
-					</p>
+					@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No %s words in this Book match this canonical-lemma prefix. Clear or broaden a filter to see more.", bookWordStateLabel(view.State))) {
+						<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
+						<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
+					}
 				case view.Prefix != "":
-					<p>No words in this Book match this canonical-lemma prefix. Clear or broaden the prefix to see more.</p>
-					<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a></p>
+					@EmptyStateWithIcon(EmptyIconSearch, "", "No words in this Book match this canonical-lemma prefix. Clear or broaden the prefix to see more.") {
+						<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
+					}
 				case view.State != "":
-					<p>{ fmt.Sprintf("No words in this Book are %s.", bookWordStateLabel(view.State)) }</p>
-					<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a></p>
+					@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No words in this Book are %s.", bookWordStateLabel(view.State))) {
+						<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
+					}
 			}
 		</div>
 	}

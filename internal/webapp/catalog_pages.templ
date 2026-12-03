@@ -70,9 +70,9 @@ templ CatalogResults(csrf string, browse catalogBrowseView) {
 	<div id="catalog-results" aria-labelledby="catalog-results-heading">
 		<h2 id="catalog-results-heading" class="sr-only">Catalog results</h2>
 		if browse.EmptyTitle != "" {
-			@EmptyState(browse.EmptyTitle, browse.EmptyMessage) {
+			@EmptyStateWithIcon(EmptyIconSearch, browse.EmptyTitle, browse.EmptyMessage) {
 				if browse.EmptyActionURL != "" {
-					<a href={ templ.SafeURL(browse.EmptyActionURL) }>{ browse.EmptyActionLabel }</a>
+					<a class="button button--outline" href={ templ.SafeURL(browse.EmptyActionURL) }>{ browse.EmptyActionLabel }</a>
 				}
 			}
 		}
@@ -87,8 +87,8 @@ templ CatalogResults(csrf string, browse catalogBrowseView) {
 // CatalogCalibrePointer is the one line the Catalog gives when it has nothing
 // to list: the learner's own books come from their Calibre libraries.
 templ CatalogCalibrePointer() {
-	@EmptyState("Your own books come from Calibre", "The Catalog shows only the Classical catalog. Add your own books by sending them from Calibre.") {
-		<a href={ templ.SafeURL(calibreLibrarySettingsURL) }>Calibre library settings</a>
+	@EmptyStateWithIcon(EmptyIconBook, "Your own books come from Calibre", "The Catalog shows only the Classical catalog. Add your own books by sending them from Calibre.") {
+		<a class="button button--outline" href={ templ.SafeURL(calibreLibrarySettingsURL) }>Calibre library settings</a>
 	}
 }
 

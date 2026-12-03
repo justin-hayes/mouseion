@@ -1612,14 +1612,46 @@
     border-left: var(--mouseion-space-1) solid var(--danger);
   }
   .empty-state {
-    max-width: var(--mouseion-width-reading);
-    border: 0;
-    border-block: 1px solid var(--line);
-    border-radius: 0;
-    padding: var(--mouseion-space-6) 0;
-    background: transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    border: 1.5px dashed var(--field-line);
+    border-radius: var(--radius-lg);
+    padding: var(--space-8) 28px;
+    background: var(--subtle);
     box-shadow: none;
-    text-align: left;
+    color: var(--text-2);
+    text-align: center;
+  }
+  .empty-state__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-lg);
+    background: var(--fill);
+    color: var(--text-2);
+  }
+  .empty-state h2 {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+  .empty-state p {
+    max-width: 26rem;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+  .empty-state__actions {
+    justify-content: center;
+    margin-top: var(--space-2);
+  }
+  .empty-state__actions a, .empty-state__actions button {
+    min-height: 44px;
   }
   .empty-state__actions, .action-group, .async-status__actions {
     display: flex;
@@ -7069,14 +7101,6 @@
     margin: 0;
     padding: 0 28px var(--space-4);
   }
-  .book-words__notice > p {
-    margin: 0 0 var(--space-2);
-  }
-  .book-words__clear {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4);
-  }
   .book-words__summary {
     margin: 0;
     padding: 0 28px var(--space-3);
@@ -7962,18 +7986,6 @@
   .activity-technical__list dd {
     margin: 0;
   }
-  .activity-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-    border: 1px dashed var(--field-line);
-    border-radius: var(--radius-lg);
-    padding: var(--space-6);
-  }
-  .activity-empty h2, .activity-empty p {
-    margin: 0;
-  }
   .ready-notices {
     position: fixed;
     bottom: var(--space-8);
@@ -8438,7 +8450,7 @@
     color: var(--in-study-text);
     background: var(--in-study-tint);
   }
-  .documents__empty, .documents__note {
+  .documents__note {
     margin: 0;
     padding: var(--space-6) 28px;
     color: var(--muted);
@@ -8929,7 +8941,7 @@
     .device-card, .setup-card {
       padding: var(--space-4);
     }
-    .documents__head, .documents__empty, .documents__note, .documents__more {
+    .documents__head, .documents__note, .documents__more {
       padding-inline: var(--space-4);
     }
     .documents__head {
@@ -9019,6 +9031,9 @@
     .credential-dialog__done {
       justify-content: center;
     }
+  }
+  .documents .empty-state {
+    margin: var(--space-4);
   }
 }
 @layer utilities {

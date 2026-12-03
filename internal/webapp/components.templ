@@ -88,9 +88,27 @@ templ Feedback(kind FeedbackKind, title, message string) {
 	</article>
 }
 
+// EmptyState is the shared empty pattern: a dashed outline, a small line icon,
+// one sentence and the one action that fills the page. The children are the
+// action link or button. It uses the neutral list icon; EmptyStateWithIcon
+// picks the page's own.
 templ EmptyState(title, message string) {
+	@EmptyStateWithIcon(EmptyIconList, title, message) {
+		{ children... }
+	}
+}
+
+// EmptyStateWithIcon is EmptyState with the icon that names the page. An empty
+// title leaves the heading out, for an empty tab or list that has only its one
+// sentence.
+templ EmptyStateWithIcon(icon EmptyIcon, title, message string) {
 	<article class="empty-state">
-		<h2>{ title }</h2>
+		<span class="empty-state__icon" aria-hidden="true">
+			<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d={ string(icon) }></path></svg>
+		</span>
+		if title != "" {
+			<h2>{ title }</h2>
+		}
 		if message != "" {
 			<p>{ message }</p>
 		}

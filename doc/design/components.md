@@ -50,7 +50,7 @@ markup.
 | `StatusBadge`     | Compactly identify a resource state                                        | Neutral, information, success, warning, danger    | Book detail, Catalog, and Jobs                  |
 | `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows and the Book page title (the Reading status) |
 | `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Jobs, Vocabulary         |
-| `EmptyState`      | Explain why a collection is empty and the next useful action               | With or without an action                         | My Books, Catalog, Jobs, Vocabulary                      |
+| `EmptyState`      | Explain why a collection is empty and the next useful action (Lesepult: dashed outline, line icon, one sentence, one action) | With or without a title or an action              | Reading, Study, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list |
 | `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | My Books' current Book (page markup using the `resource-card` class) |
 | `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
 | `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Classical catalog, Vocabulary, and Jobs (the Book page's word table follows the same rules in its own markup) |
@@ -1014,6 +1014,26 @@ adjacent link to the next surface, such as opening the Books an Add created.
 Name the absent collection or resource, explain why it matters, and offer one
 useful next action when one exists. Do not use an empty state when content is
 still loading or when an error prevented loading.
+
+The Lesepult look (`EmptyStates.dc.html`) is one pattern everywhere: a dashed
+outline (`--field-line`, 1.5 px, 16 px radius) on `--subtle`, a 56 px icon tile
+(`--fill`) holding a small line icon, a Literata title, one sentence of at most
+about 26 rem, and the one action as a 44 px high button: primary when the step
+fills the page (Browse the Catalog, Connect e-reader), outlined when it only
+leads back or widens a view (Show all books, Clear search). The action is
+always a real link or button to an existing route. Use `EmptyStateWithIcon`
+with one of the `EmptyIcon` constants (book, check, search, list, device,
+pulse); `EmptyState` uses the list icon. An empty title leaves the heading out
+for a tab or list that has only its sentence (the Devices documents tabs and
+the Book word list). The partial adds no live region: a result region that
+announces itself (the Reading filter) wraps it in its own `role="status"`.
+
+Where it is used: Reading (no Book in the language, no study language, a Needs
+action filter with nothing in it), Study (no Book yet, done for today),
+Activity (nothing running), Devices & sync (nothing connected, and each empty
+documents tab), Catalog (a search with no match, and the Calibre pointer) and
+the Book word list (no eligible word, a state or prefix that matches none).
+Corpus keeps its own states until its Lesepult pass.
 
 ### `ResourceCard`
 

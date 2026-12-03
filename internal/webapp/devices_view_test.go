@@ -283,5 +283,5 @@ func TestDevicesPageShowsNoCredentialWithoutAnIssue(t *testing.T) {
 	page := renderDevicesView(t, DevicesView{})
 	assert.NotContains(t, page, "<dialog")
 	assert.NotContains(t, page, "will not be shown again")
-	assert.Contains(t, page, "Nothing connected yet")
+	assert.Contains(t, page, "No e-reader connected")
 }

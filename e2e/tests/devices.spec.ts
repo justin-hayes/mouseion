@@ -16,7 +16,7 @@ test.describe('Devices', () => {
     await page.locator('.site-header__account > summary').click();
     await page.getByRole('link', { name: 'Devices & sync' }).click();
     await expect(page).toHaveURL(/\/devices$/);
-    await expect(page.getByText('Nothing connected yet')).toBeVisible();
+    await expect(page.getByText('No e-reader connected')).toBeVisible();
 
     await page.locator('#connect-ereader').getByLabel('Device name').fill('Palma');
     await page.getByRole('button', { name: 'Add device' }).click();

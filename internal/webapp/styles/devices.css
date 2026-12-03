@@ -372,7 +372,6 @@
   background: var(--in-study-tint);
 }
 
-.documents__empty,
 .documents__note {
   margin: 0;
   padding: var(--space-6) 28px;
@@ -952,7 +951,6 @@
   }
 
   .documents__head,
-  .documents__empty,
   .documents__note,
   .documents__more {
     padding-inline: var(--space-4);
@@ -1069,4 +1067,8 @@
   .credential-dialog__done {
     justify-content: center;
   }
+}
+
+.documents .empty-state {
+  margin: var(--space-4);
 }

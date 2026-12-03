@@ -615,16 +615,6 @@ button.book-words__apply {
   padding: 0 28px var(--space-4);
 }
 
-.book-words__notice > p {
-  margin: 0 0 var(--space-2);
-}
-
-.book-words__clear {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-
 .book-words__summary {
   margin: 0;
   padding: 0 28px var(--space-3);

@@ -137,7 +137,7 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	t.Run("another owner never sees the library", func(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices", nil, bobCookies)
 		assert.NotContains(t, page.Body.String(), username)
-		assert.Contains(t, page.Body.String(), "Nothing connected yet")
+		assert.Contains(t, page.Body.String(), "No e-reader connected")
 		bobAdded := perform(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {bobCSRF}, "name": {"Latin Shelf"}}, bobCookies)
 		require.Equal(t, http.StatusOK, bobAdded.Code)
 		again := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)

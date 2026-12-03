@@ -58,7 +58,7 @@ func TestCalibreLibraryAddShowsTheCredentialOnceAndNeverRedirects(t *testing.T) 
 	t.Parallel()
 	h, cookies, csrf := calibreFixtureSession(t, fixtures.NewCalibreLibraryStore())
 	empty := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
-	assert.Contains(t, empty.Body.String(), "Nothing connected yet")
+	assert.Contains(t, empty.Body.String(), "No e-reader connected")
 
 	added := performReadingRequest(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {csrf}, "name": {"  Latin Shelf "}}, cookies)
 	require.Equal(t, http.StatusOK, added.Code)
@@ -96,7 +96,7 @@ func TestCalibreLibraryAddRefusesBadInput(t *testing.T) {
 		assert.NotContains(t, response.Body.String(), "will not be shown again")
 	}
 	devices := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies).Body.String()
-	assert.Contains(t, devices, "Nothing connected yet")
+	assert.Contains(t, devices, "No e-reader connected")
 	// Devices & sync is a sub-page of Reading: the compact header leads back there.
 	assert.Contains(t, devices, `class="site-header__back"`)
 	assert.Contains(t, devices, `aria-label="Back to Reading"`)

@@ -26,14 +26,14 @@ templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavail
 		}
 		if len(rows) == 0 {
 			<div id="study-overview-empty">
-				@EmptyState("Nothing to study yet", "Study picks words from the books you read. Add a book first, then come back here.") {
+				@EmptyStateWithIcon(EmptyIconBook, "Nothing to study yet", "Study picks words from the books you read. Add a book first, then come back here.") {
 					<a class="button" href="/catalogs">Browse the Catalog</a>
 				}
 			</div>
 		} else {
 			if studyOverviewAllDone(rows) {
 				<div id="study-overview-done">
-					@EmptyState("You're done for today", studyOverviewDoneMessage()) {
+					@EmptyStateWithIcon(EmptyIconCheck, "You're done for today", studyOverviewDoneMessage()) {
 						<a class="button button--outline" href={ templ.SafeURL(shellNavigationPath(ctx, pageKindReading)) }>Back to reading</a>
 					}
 				</div>

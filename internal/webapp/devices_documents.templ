@@ -58,7 +58,7 @@ templ documentsMore(tab string, total int, showAll bool) {
 
 // documentsEmpty is what a tab with no documents says.
 templ documentsEmpty(text string) {
-	<p class="documents__empty">{ text }</p>
+	@EmptyStateWithIcon(EmptyIconList, "", text)
 }
 
 // documentToggle is the compact layout's expander: a native disclosure that
