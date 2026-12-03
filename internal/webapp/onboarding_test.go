@@ -155,7 +155,7 @@ func TestReadingHidesTheChecklistOnceThereIsABook(t *testing.T) {
 	}
 }
 
-func TestOnboardingForReadsDevicesCalibreAndStudy(t *testing.T) {
+func TestOnboardingForHidesWithABookAndSurvivesAFailedDevicesRead(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := readingFixtureSessionWith(t, func(s *Services) {
 		s.Store.Devices = failingOnboardingDevices{auth.NewDeviceService(fixtures.NewDeviceStore())}

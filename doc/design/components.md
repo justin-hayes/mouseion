@@ -1034,7 +1034,9 @@ action filter with nothing in it), Study (no Book yet, done for today),
 Activity (nothing running), Devices & sync (nothing connected, and each empty
 documents tab), Catalog (a search with no match, and the Calibre pointer) and
 the Book word list (no eligible word, a state or prefix that matches none).
-Corpus keeps its own states until its Lesepult pass.
+The Corpus pages share the restyled partial for their two Concordance
+states (no study languages, not available as study context); their templates
+and CSS are untouched and get their own Lesepult pass.
 
 ### `OnboardingChecklist`
 
