@@ -38,6 +38,10 @@ SELECT c.canonical_lemma::text AS canonical_lemma,
  GROUP BY c.canonical_lemma, c.upos, c.lexical_discriminator;
 
 -- name: ListCurrentStudyMaterial :many
+-- Every word's current material. An in-flight refresh (refresh_of_id is set)
+-- is not current yet: the earlier material stays in use until completion
+-- clears the reference (ADR 0154), so every reader that assumes one record per
+-- word keeps seeing exactly one.
 SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason,
        COALESCE(book_id::text, '')::text AS book_id,
        COALESCE(analysis_run_id::text, '')::text AS analysis_run_id,
@@ -46,9 +50,11 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
-       omission_dictionary_pin, matched_token_ordinals, created_at, updated_at
+       omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
+       created_at, updated_at
   FROM study_material
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language') AND superseded_at IS NULL
+   AND refresh_of_id IS NULL
  ORDER BY canonical_lemma, upos, lexical_discriminator;
 
 -- name: GetStudyMaterial :one
@@ -60,7 +66,8 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
-       omission_dictionary_pin, matched_token_ordinals, created_at, updated_at
+       omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
+       created_at, updated_at
   FROM study_material
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
@@ -68,6 +75,7 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
 SELECT state, count(*)::bigint AS total
   FROM study_material
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language') AND superseded_at IS NULL
+   AND refresh_of_id IS NULL
  GROUP BY state;
 
 -- name: ReserveStudyMaterial :one
@@ -75,8 +83,49 @@ SELECT state, count(*)::bigint AS total
 -- material returns no row.
 INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state)
 VALUES (sqlc.arg('owner'), sqlc.arg('item_kind'), sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'), sqlc.arg('lexical_discriminator'), 'pending')
-ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) WHERE superseded_at IS NULL DO NOTHING
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) WHERE superseded_at IS NULL AND refresh_of_id IS NULL DO NOTHING
 RETURNING id::text AS id;
+
+-- name: ReserveStudyRefresh :one
+-- Starts a replacement for a word's current material: the pending record points
+-- at the material it refreshes and carries the pinned occurrence it is prepared
+-- from (ADR 0154). A second refresh of the same material returns no row. The
+-- earlier material stays current until completion.
+INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state,
+                            refresh_of_id, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal)
+VALUES (sqlc.arg('owner'), sqlc.arg('item_kind'), sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'),
+        sqlc.arg('lexical_discriminator'), 'pending', sqlc.arg('refresh_of')::uuid, sqlc.arg('book')::uuid,
+        sqlc.arg('analysis_run')::uuid, sqlc.arg('corpus')::uuid, sqlc.arg('sentence_ordinal')::bigint,
+        sqlc.arg('token_ordinal')::bigint)
+ON CONFLICT (owner_id, refresh_of_id) WHERE refresh_of_id IS NOT NULL DO NOTHING
+RETURNING id::text AS id;
+
+-- name: ListStudyRefreshes :many
+-- The in-flight replacements of a word's Study material: pending or
+-- unpreparable records that point at the material they refresh. A ready one is
+-- waiting for completion; a completed one has cleared the reference and is the
+-- word's current material.
+SELECT id::text AS id, refresh_of_id::text AS refresh_of_id, state, evidence_fingerprint,
+       omission_reason, omission_dictionary_pin
+  FROM study_material
+ WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
+   AND refresh_of_id IS NOT NULL AND superseded_at IS NULL
+ ORDER BY refresh_of_id, created_at;
+
+-- name: DeleteStudyRefreshesOfMaterial :exec
+-- An Unsuitable-context report retired the sentence the material was taken
+-- from, so any refresh already preparing it is discarded: the learner judged
+-- that context and it must not come back (ADR 0154 §8, ADR 0135 §3).
+DELETE FROM study_material
+ WHERE owner_id = sqlc.arg('owner') AND refresh_of_id = sqlc.arg('material')::uuid AND superseded_at IS NULL;
+
+-- name: DeleteStudyRefresh :execrows
+-- Discards an in-flight replacement that can never be used: its preparation
+-- failed, or its sentence was retired. The earlier material stays current and a
+-- later attempt for different evidence may start again.
+DELETE FROM study_material
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')
+   AND refresh_of_id IS NOT NULL AND superseded_at IS NULL;
 
 -- name: MarkStudyMaterialReady :execrows
 UPDATE study_material
@@ -221,8 +270,12 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
        l.start_offset AS unit_start_offset,
        l.end_offset AS unit_end_offset,
        s.unit_id,
+       s.sentence_text,
+       s.citations AS sentence_citations,
        s.start_offset::bigint AS sentence_unit_start_offset,
        s.end_offset::bigint AS sentence_unit_end_offset,
+       (u.start_offset + l.start_offset)::bigint AS book_start_offset,
+       (u.start_offset + l.end_offset)::bigint AS book_end_offset,
        cr.book_id::text AS book_id,
        cr.source_material_id::text AS source_material_id,
        cr.snapshot_id::text AS snapshot_id,

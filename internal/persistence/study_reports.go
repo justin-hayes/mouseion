@@ -72,9 +72,18 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 	if record.Kind == domain.StudyReportUnsuitableContext {
 		// The word is re-introduced: its reported material is replaced, so new
 		// material is prepared from another context (ADR 0135 §3). Its FSRS state
-		// is untouched.
+		// is untouched. A refresh already preparing the reported sentence is
+		// discarded with it: the learner judged that context (ADR 0154 §8).
 		if _, err := q.SupersedeStudyMaterial(ctx, sqlcgen.SupersedeStudyMaterialParams{Owner: owner, ID: created.MaterialID}); err != nil {
 			return domain.StudyReport{}, fmt.Errorf("supersede reported study material: %w", err)
+		}
+	}
+	if record.Kind == domain.StudyReportUnsuitableContext || record.Kind == domain.StudyReportWrongWord {
+		// A report holds the word. A refresh already preparing the reported
+		// material is discarded: it must not overtake the report's
+		// reconciliation (ADR 0154 §3–4).
+		if err := q.DeleteStudyRefreshesOfMaterial(ctx, sqlcgen.DeleteStudyRefreshesOfMaterialParams{Owner: owner, Material: created.MaterialID}); err != nil {
+			return domain.StudyReport{}, fmt.Errorf("discard refreshed study material: %w", err)
 		}
 	}
 	return studyReportFromRow(created), nil

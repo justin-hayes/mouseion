@@ -125,13 +125,17 @@ func (s *Store) repeatedOrStaleReportLocked(owner string, progress *domain.Study
 // report: its reported material is replaced, so new material is prepared from
 // another context (ADR 0135 §3). The caller holds s.mu.
 func (s *Store) supersedeReportedLocked(kind domain.StudyReportKind, materialID string) {
-	if kind != domain.StudyReportUnsuitableContext {
-		return
-	}
 	if s.studySuperseded == nil {
 		s.studySuperseded = map[string]bool{}
 	}
-	s.studySuperseded[materialID] = true
+	if kind == domain.StudyReportUnsuitableContext {
+		s.studySuperseded[materialID] = true
+	}
+	for _, item := range s.studyMaterial {
+		if item.RefreshOfID == materialID && !s.studySuperseded[item.ID] {
+			s.studySuperseded[item.ID] = true
+		}
+	}
 }
 
 // repeatedStudyReportLocked finds the open report a new report would repeat: a

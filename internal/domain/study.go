@@ -264,7 +264,36 @@ type StudyMaterial struct {
 	// OmissionDictionaryPin is the dictionary pin a no-dictionary-entry omission
 	// was recorded against. It is empty for any other material.
 	OmissionDictionaryPin string
-	CreatedAt, UpdatedAt  time.Time
+	// RefreshOfID names the material this record replaces after an Analysis
+	// update changed its sentence (ADR 0154). It is empty on ordinary material
+	// and on a completed refresh, whose record is then simply current.
+	RefreshOfID          string
+	CreatedAt, UpdatedAt time.Time
+}
+
+// IsRefresh reports whether the record is an in-flight replacement of another
+// material: it is prepared from the same occurrence in its new sentence and is
+// not the word's current material until completion (ADR 0154).
+func (m StudyMaterial) IsRefresh() bool { return m.RefreshOfID != "" }
+
+// StudyRefresh is an in-flight replacement of a word's Study material: the
+// pending or unpreparable record that points at the material it refreshes,
+// with what a failed attempt saw and why it failed.
+type StudyRefresh struct {
+	ID, MaterialID        string
+	State                 StudyMaterialState
+	EvidenceFingerprint   string
+	OmissionReason        string
+	OmissionDictionaryPin string
+}
+
+// RetriesAgainstDictionary reports whether a no-dictionary-entry failure of a
+// refresh is worth trying again against the now-loaded dictionary, as
+// StudyMaterial.RetriesAgainstDictionary does for ordinary material.
+func (r StudyRefresh) RetriesAgainstDictionary(currentPin string) bool {
+	currentPin = strings.TrimSpace(currentPin)
+	return r.State == StudyMaterialUnpreparable && r.OmissionReason == StudyOmissionNoDictionaryEntry &&
+		currentPin != "" && r.OmissionDictionaryPin != currentPin
 }
 
 // RetriesAgainstDictionary reports whether a no-dictionary-entry omission is

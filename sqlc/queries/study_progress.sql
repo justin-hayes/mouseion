@@ -190,7 +190,56 @@ UPDATE study_progress p
    AND old.owner_id = p.owner_id AND old.id = p.material_id
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'ready' AND m.id <> p.material_id;
+
+-- name: CompleteStudyRefreshes :execrows
+-- Moves each word onto its ready refresh after an Analysis update changed its
+-- sentence: the new Gloss becomes the learned meaning, with its cited senses,
+-- entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
+-- and correction time are untouched: a refresh is not a correction.
+UPDATE study_progress p
+   SET material_id = r.id, learned_meaning = r.gloss,
+       learned_sense_ids = r.cited_sense_ids, learned_entry_ids = r.cited_entry_ids,
+       learned_dictionary_pin = r.dictionary_pin, updated_at = now()
+  FROM study_material r, study_material old
+ WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language') AND p.withdrawn_at IS NULL
+   AND old.owner_id = p.owner_id AND old.id = p.material_id AND old.superseded_at IS NULL
+   AND r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language
+   AND r.canonical_lemma = p.canonical_lemma AND r.upos = p.upos
+   AND r.lexical_discriminator = p.lexical_discriminator
+   AND r.refresh_of_id = old.id AND r.state = 'ready' AND r.superseded_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM study_report w
+                    WHERE w.owner_id = p.owner_id AND w.item_kind = p.item_kind AND w.language = p.language
+                      AND w.canonical_lemma = p.canonical_lemma AND w.upos = p.upos
+                      AND w.lexical_discriminator = p.lexical_discriminator
+                      AND w.kind = 'wrong_word' AND w.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language
+                      AND d.canonical_lemma = p.canonical_lemma AND d.upos = p.upos
+                      AND d.lexical_discriminator = p.lexical_discriminator);
+
+-- name: SupersedeRefreshedStudyMaterial :execrows
+-- The earlier material of a completed refresh is replaced, kept for the review
+-- log. It is superseded before the refresh's reference is cleared, so the one
+-- current-material index never sees both.
+UPDATE study_material old
+   SET superseded_at = now(), updated_at = now()
+  FROM study_material r
+ WHERE old.owner_id = sqlc.arg('owner') AND old.language = sqlc.arg('language')
+   AND r.owner_id = old.owner_id AND r.language = old.language AND r.refresh_of_id = old.id
+   AND r.state = 'ready' AND r.superseded_at IS NULL AND old.superseded_at IS NULL
+   AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id);
+
+-- name: SettleStudyRefreshes :execrows
+-- A completed refresh becomes the word's ordinary current material: it no
+-- longer points at what it replaced, so a later Analysis update can refresh it
+-- again.
+UPDATE study_material r
+   SET refresh_of_id = NULL, updated_at = now()
+ WHERE r.owner_id = sqlc.arg('owner') AND r.language = sqlc.arg('language')
+   AND r.refresh_of_id IS NOT NULL AND r.state = 'ready' AND r.superseded_at IS NULL
+   AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id);
 
 -- name: WithdrawUnpreparableStudyReintroductions :execrows
 -- A word whose replacement material cannot be prepared has no usable
@@ -208,6 +257,7 @@ UPDATE study_progress p
  WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language') AND p.withdrawn_at IS NULL
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id;
 
 -- name: InsertStudyAlreadyKnownEvent :exec

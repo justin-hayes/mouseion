@@ -176,6 +176,12 @@ func (s *studyHarness) progressForUnknownIdentity(lemma string) []domain.StudyPr
 // lemma of the tokens in the given source sentences changes to relemma.
 func (s *studyHarness) republish(bookID string, relemma string, sentences ...int64) string {
 	s.t.Helper()
+	return s.republishIn("de", bookID, relemma, sentences...)
+}
+
+// republishIn is republish for a Book in any language.
+func (s *studyHarness) republishIn(language, bookID string, relemma string, sentences ...int64) string {
+	s.t.Helper()
 	exec := func(query string, args ...any) {
 		_, err := s.store.Pool().Exec(s.ctx, query, args...)
 		require.NoError(s.t, err)
@@ -200,7 +206,7 @@ func (s *studyHarness) republish(bookID string, relemma string, sentences ...int
 	exec(`UPDATE book_current_analyses SET analysis_run_id=$3 WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, bookID, newRun)
 	tx, err := s.store.Pool().Begin(s.ctx)
 	require.NoError(s.t, err)
-	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, bookID, sourceID, newRun, newCorpus, "de"))
+	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, bookID, sourceID, newRun, newCorpus, language))
 	require.NoError(s.t, tx.Commit(s.ctx))
 	return newRun
 }

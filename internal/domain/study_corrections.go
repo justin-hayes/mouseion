@@ -69,19 +69,21 @@ type StudySentenceEvidence struct {
 }
 
 // ReviewStudySentence decides what an Analysis update leaves a stored sentence
-// needing. An occurrence still in its own run needs nothing. The same token in
-// another run keeps its material, which then names the new analysis, when the
-// sentence around it is unchanged, and needs a refresh when the sentence
-// changed. An occurrence the current analysis does not hold needs nothing here:
-// the correction check decides what an occurrence that left the library needs.
+// needing. An occurrence still in its own run with the sentence it stores needs
+// nothing. The same token keeps its material, which then names the current
+// analysis, when the sentence around it is unchanged, and needs a refresh when
+// the sentence changed. That includes an occurrence a relocation already moved
+// into its new run while the stored sentence stayed the one from the old run.
+// An occurrence the current analysis does not hold needs nothing here: the
+// correction check decides what an occurrence that left the library needs.
 func ReviewStudySentence(e StudySentenceEvidence) (StudyOccurrenceRef, StudyRefreshAction) {
-	if e.Current.BookID == "" || e.Source.sameRun(e.Current) {
-		return StudyOccurrenceRef{}, StudyRefreshNone
-	}
-	if !e.Source.sameToken(e.Current) {
+	if e.Current.BookID == "" || !e.Source.sameToken(e.Current) {
 		return StudyOccurrenceRef{}, StudyRefreshNone
 	}
 	if strings.TrimSpace(e.Sentence) == strings.TrimSpace(e.CurrentSentence) {
+		if e.Source.sameRun(e.Current) {
+			return StudyOccurrenceRef{}, StudyRefreshNone
+		}
 		return e.Current, StudyRefreshRelocate
 	}
 	return e.Current, StudyRefreshRefresh

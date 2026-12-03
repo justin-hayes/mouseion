@@ -88,38 +88,3 @@ func TestStudyAnalysisUpdateThatChangesTheSentenceRepreparesAWordNotYetIntroduce
 	assert.Contains(t, page, cardSentence(refreshed), "the New-word card shows the whole sentence")
 	assert.NotContains(t, page, original.Sentence, "the fragment is never shown")
 }
-
-// This pins ticket #3219's boundary: a word in study keeps its material when
-// its sentence changes. The in-study refresh (#3220) will change this test.
-func TestStudyAnalysisUpdateThatChangesTheSentenceLeavesAWordInStudyAlone(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(
-		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	s.introduceAllGotIt()
-	haus := s.word("haus")
-	original := s.material(haus.MaterialID)
-	calls := s.provider.Calls()
-
-	// The Analysis update changes the sentence the word was introduced from.
-	newRun := s.republish(bookID, "")
-	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
-	s.clock.Advance(24 * time.Hour)
-	s.page()
-	// The other word's review comes first; show the word whose sentence changed.
-	for s.currentCard().ID != haus.ID {
-		s.grade(s.currentCard(), "got-it")
-	}
-	page := s.page()
-
-	kept := s.word("haus")
-	assert.Equal(t, haus.MaterialID, kept.MaterialID, "the material of a word in study is kept")
-	assert.Equal(t, original.Sentence, s.material(kept.MaterialID).Sentence, "its sentence is not refreshed by this ticket")
-	assert.Equal(t, newRun, s.material(kept.MaterialID).AnalysisRunID, "the occurrence still names the new analysis")
-	assert.False(t, kept.Reintroducing)
-	assert.Equal(t, haus.Memory, kept.Memory)
-	assert.Equal(t, calls, s.provider.Calls(), "no provider is asked")
-	assert.Contains(t, page, cardSentence(original))
-	assert.NotContains(t, page, wholeSentence)
-}

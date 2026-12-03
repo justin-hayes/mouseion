@@ -151,14 +151,21 @@ func (s *PostgresStore) studySourceOccurrenceOf(ctx context.Context, owner strin
 	if err != nil {
 		return domain.ConcordanceResultOccurrence{}, err
 	}
-	return domain.ConcordanceResultOccurrence{
-		BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, UnitID: row.UnitID,
-		SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
-		UnitStartOffset: row.UnitStartOffset, UnitEndOffset: row.UnitEndOffset,
+	occurrence := domain.ConcordanceResultOccurrence{ //nolint:modernize // the embedded occurrence keeps its fields grouped below
+		RawLemma:         row.RawLemma,
 		Corrected:        row.DecisionLemma.Valid && !row.DecisionExcluded,
 		SpeakerLabel:     speakerLabelOverlap(structure, row.UnitID, row.UnitStartOffset, row.UnitEndOffset),
 		StudyUnavailable: speakerLabelOverlap(structure, row.UnitID, row.SentenceUnitStartOffset, row.SentenceUnitEndOffset),
-	}, nil
+	}
+	occurrence.ConcordanceOccurrence = domain.ConcordanceOccurrence{
+		Surface: row.Surface, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos,
+		SentenceText: row.SentenceText, BookStartOffset: row.BookStartOffset, BookEndOffset: row.BookEndOffset,
+		BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, UnitID: row.UnitID,
+		SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
+		UnitStartOffset: row.UnitStartOffset, UnitEndOffset: row.UnitEndOffset,
+		Citations: row.SentenceCitations,
+	}
+	return occurrence, nil
 }
 
 // studyOccurrencesOnPage keeps the page's occurrences that resolve to the
@@ -207,20 +214,27 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 
 // SupersedeStudyMaterial replaces a word's current Study material after a
 // correction: the record is kept for the review log, and the word has no
-// current material until new material is prepared. A record that is missing,
-// foreign or already superseded is ErrNotFound.
+// current material until new material is prepared. A refresh already preparing
+// the same sentence is discarded with it: the correction replaced its evidence.
+// A record that is missing, foreign or already superseded is ErrNotFound.
 func (s *PostgresStore) SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error {
 	if !validUUID(materialID) {
 		return ErrNotFound
 	}
-	updated, err := sqlcgen.New(s.pool).SupersedeStudyMaterial(ctx, sqlcgen.SupersedeStudyMaterialParams{Owner: owner, ID: materialID})
-	if err != nil {
-		return fmt.Errorf("supersede study material: %w", err)
-	}
-	if updated == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		updated, err := q.SupersedeStudyMaterial(ctx, sqlcgen.SupersedeStudyMaterialParams{Owner: owner, ID: materialID})
+		if err != nil {
+			return fmt.Errorf("supersede study material: %w", err)
+		}
+		if updated == 0 {
+			return ErrNotFound
+		}
+		if err := q.DeleteStudyRefreshesOfMaterial(ctx, sqlcgen.DeleteStudyRefreshesOfMaterialParams{Owner: owner, Material: materialID}); err != nil {
+			return fmt.Errorf("discard refreshed study material: %w", err)
+		}
+		return nil
+	})
 }
 
 // RestoreStudyMaterial returns a word whose material was replaced to that
@@ -385,6 +399,39 @@ func (s *PostgresStore) StudyOccurrenceSentence(ctx context.Context, owner strin
 		},
 		Text: row.SentenceText,
 	}, nil
+}
+
+// GetStudyPinnedOccurrence returns the occurrence a refresh's pinned source
+// names, in the Book's current analysis: the same token found by its locator,
+// with the sentence holding it, its book offset, citations and speaker-label
+// restrictions. A token the current analysis does not hold, or one no longer in
+// a Book in the language, is ErrNotFound. It is what the material preparation
+// job prepares a refresh from instead of choosing a Representative sentence
+// (ADR 0154).
+func (s *PostgresStore) GetStudyPinnedOccurrence(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error) {
+	located, err := s.StudyOccurrenceLocator(ctx, owner, source)
+	if err != nil {
+		return domain.ConcordanceResultOccurrence{}, err
+	}
+	if !validUUID(located.BookID) || located.UnitID == "" {
+		return domain.ConcordanceResultOccurrence{}, ErrNotFound
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	rows, err := sqlcgen.New(s.pool).ListStudySourceTokens(ctx, sqlcgen.ListStudySourceTokensParams{
+		Owner: owner, Language: language, Book: located.BookID, AnalysisRun: located.AnalysisRunID,
+		SentenceOrdinal: located.SentenceOrdinal, TokenOrdinal: located.TokenOrdinal,
+		UnitID: located.UnitID, StartOffset: located.StartOffset, EndOffset: located.EndOffset,
+	})
+	if err != nil {
+		return domain.ConcordanceResultOccurrence{}, fmt.Errorf("list study source tokens: %w", err)
+	}
+	for _, row := range rows {
+		if row.UnitID != located.UnitID || row.UnitStartOffset != located.StartOffset || row.UnitEndOffset != located.EndOffset {
+			continue
+		}
+		return s.studySourceOccurrenceOf(ctx, owner, row)
+	}
+	return domain.ConcordanceResultOccurrence{}, ErrNotFound
 }
 
 // RelocateStudyMaterial names the occurrence a word's ready, current material

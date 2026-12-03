@@ -65,6 +65,11 @@ func (s *Store) SupersedeStudyMaterial(_ context.Context, owner, materialID stri
 				s.studySuperseded = map[string]bool{}
 			}
 			s.studySuperseded[item.ID] = true
+			for _, refresh := range s.studyMaterial {
+				if refresh.RefreshOfID == materialID && !s.studySuperseded[refresh.ID] {
+					s.studySuperseded[refresh.ID] = true
+				}
+			}
 			return nil
 		}
 	}
@@ -98,7 +103,7 @@ func (s *Store) CompleteStudyReintroductions(_ context.Context, owner, language 
 			continue
 		}
 		for _, material := range s.studyMaterial {
-			if material.OwnerID != owner || material.StudyItem != item.StudyItem || s.studySuperseded[material.ID] || material.ID == item.MaterialID {
+			if material.OwnerID != owner || material.StudyItem != item.StudyItem || s.studySuperseded[material.ID] || material.ID == item.MaterialID || material.IsRefresh() {
 				continue
 			}
 			switch material.State {
