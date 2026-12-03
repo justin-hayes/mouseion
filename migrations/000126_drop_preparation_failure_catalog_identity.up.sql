@@ -16,6 +16,12 @@
 -- both NULL and a stage of entry, fetch, source or import. The revision, stage,
 -- code, unit-key, owner/Book and unit-key checks are untouched.
 --
+-- Compatibility boundary (ADR 0038): stop every old server and worker before
+-- the new binary's startup runs this migration, and never restart an old
+-- binary against the migrated schema. An old binary writes
+-- book_preparation_failures.connection_id and entry_identifier, both dropped
+-- here.
+--
 -- Owner: the release operator, through the normal startup migration pass.
 -- Impact: one catalog-only ALTER TABLE dropping two nullable columns and three
 -- constraints and re-adding one check. It rewrites no rows and holds ACCESS

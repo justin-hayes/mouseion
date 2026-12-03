@@ -27,6 +27,12 @@
 --   5. Verifies the result and raises, rolling everything back, if any removed
 --      object remains or the replacement index is missing.
 --
+-- Compatibility boundary (ADR 0038): stop every old server and worker before
+-- the new binary's startup runs this migration, and never restart an old
+-- binary against the migrated schema. An old binary writes
+-- book_aliases.connection_id and can insert the catalog_entry alias type, both
+-- of which this migration removes.
+--
 -- Ownership: the release operator, through the normal startup migration pass.
 -- Expected impact: DROP INDEX and ALTER TABLE take an ACCESS EXCLUSIVE lock on
 -- book_aliases for the length of this transaction; the table holds one alias

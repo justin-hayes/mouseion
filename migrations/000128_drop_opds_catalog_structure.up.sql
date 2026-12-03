@@ -18,6 +18,12 @@
 -- any of them, so no dependent view needs replacing. Finally it verifies the
 -- tables are gone and raises, rolling everything back, if one remains.
 --
+-- Compatibility boundary (ADR 0038): stop every old server and worker before
+-- the new binary's startup runs this migration, and never restart an old
+-- binary against the migrated schema. An old binary reads and writes
+-- opds_connections, catalogue_entries and catalogue_sync_status, all dropped
+-- here.
+--
 -- Owner: the release operator, through the normal startup migration pass.
 -- Impact: three DROP TABLE statements take ACCESS EXCLUSIVE locks on the three
 -- empty tables for the length of this transaction. It rewrites no other table.

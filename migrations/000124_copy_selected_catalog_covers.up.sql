@@ -1,8 +1,9 @@
 -- Copy selected Catalog-entry covers onto Books (ADR 0147 decisions 5 and 6,
--- spec #3020, ticket #3159). DATA ONLY: no table, column, constraint or index
--- changes (ADR 0038). "Data goes now, structure later": the Catalog-entry
--- cover table, the selection pointer and the view stay until a follow-up drops
--- them.
+-- spec #3020, ticket #3159). DATA ONLY: no persistent table, column, constraint
+-- or index changes (ADR 0038); one session-temporary table holds the eligible
+-- selections for the duration of the run and is dropped on commit. "Data goes
+-- now, structure later": the Catalog-entry cover table, the selection pointer
+-- and the view stay until a follow-up drops them.
 --
 -- What it does, in this order, in one transaction:
 --   1. Copies the image of every book_covers selection whose
@@ -27,10 +28,17 @@
 -- Catalog cover, so its first push without a cover silently lost the cover it
 -- had.
 --
+-- Compatibility boundary (ADR 0038): stop every old server and worker before
+-- the new binary's startup runs this migration, and do not restart an old
+-- binary against the migrated schema. An old binary still resolves covers
+-- through the retired selection pointer and writes book_pushed_covers, so it
+-- would keep a state the new code no longer maintains.
+--
 -- Ownership: the release operator, through the normal startup migration pass.
--- Expected impact: one INSERT ... SELECT over book_covers joined to
--- catalog_entry_covers, plus the subquery checks against book_push_provenance
--- and book_pushed_covers. Row locks only; no UPDATE or DELETE.
+-- Expected impact: one CREATE TEMP TABLE ... AS SELECT over book_covers joined
+-- to catalog_entry_covers, one INSERT ... SELECT from it, plus the subquery
+-- checks against book_push_provenance and book_pushed_covers. Row locks only;
+-- no UPDATE or DELETE.
 --
 -- Idempotent and safe to retry. The eligibility test excludes a Book that
 -- already has a book_pushed_covers row and the insert is ON CONFLICT DO
@@ -58,7 +66,11 @@ BEGIN
     SELECT count(*) INTO selections_before FROM public.book_covers;
     SELECT count(*) INTO covers_before FROM public.book_pushed_covers;
 
-    SELECT count(*) INTO eligible
+    -- One definition of the eligible selection, used by both the count and the
+    -- insert. A session-temporary table is enough; ON COMMIT DROP removes it
+    -- with the transaction, and it changes no persistent object.
+    CREATE TEMP TABLE eligible_covers ON COMMIT DROP AS
+    SELECT bc.owner_id, bc.book_id, sc.media_type, sc.width, sc.height, sc.content_hash, sc.bytes
       FROM public.book_covers bc
       JOIN public.catalog_entry_covers sc
         ON sc.owner_id = bc.owner_id
@@ -70,37 +82,23 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.book_pushed_covers pc
                         WHERE pc.owner_id = bc.owner_id AND pc.book_id = bc.book_id);
 
+    SELECT count(*) INTO eligible FROM eligible_covers;
+
     INSERT INTO public.book_pushed_covers (owner_id, book_id, media_type, width, height, content_hash, bytes, updated_at)
-    SELECT bc.owner_id, bc.book_id, sc.media_type, sc.width, sc.height, sc.content_hash, sc.bytes, now()
-      FROM public.book_covers bc
-      JOIN public.catalog_entry_covers sc
-        ON sc.owner_id = bc.owner_id
-       AND sc.connection_id = bc.selected_connection_id
-       AND sc.entry_identifier = bc.selected_source_identifier
-     WHERE sc.state = 'available'
-       AND NOT EXISTS (SELECT 1 FROM public.book_push_provenance pp
-                        WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
-       AND NOT EXISTS (SELECT 1 FROM public.book_pushed_covers pc
-                        WHERE pc.owner_id = bc.owner_id AND pc.book_id = bc.book_id)
+    SELECT owner_id, book_id, media_type, width, height, content_hash, bytes, now()
+      FROM eligible_covers
     ON CONFLICT (owner_id, book_id) DO NOTHING;
     GET DIAGNOSTICS copied = ROW_COUNT;
 
     IF copied <> eligible THEN
         RAISE EXCEPTION 'migration 124: copied % Book covers from % eligible selections', copied, eligible;
     END IF;
-    -- The final state, independent of the counts above: every available
-    -- selection of a never-pushed Book now has a Book cover row.
+    -- The final state, independent of the counts above: every eligible
+    -- selection now has a Book cover row.
     SELECT count(*) INTO remaining
-      FROM public.book_covers bc
-      JOIN public.catalog_entry_covers sc
-        ON sc.owner_id = bc.owner_id
-       AND sc.connection_id = bc.selected_connection_id
-       AND sc.entry_identifier = bc.selected_source_identifier
-     WHERE sc.state = 'available'
-       AND NOT EXISTS (SELECT 1 FROM public.book_push_provenance pp
-                        WHERE pp.owner_id = bc.owner_id AND pp.book_id = bc.book_id)
-       AND NOT EXISTS (SELECT 1 FROM public.book_pushed_covers pc
-                        WHERE pc.owner_id = bc.owner_id AND pc.book_id = bc.book_id);
+      FROM eligible_covers e
+     WHERE NOT EXISTS (SELECT 1 FROM public.book_pushed_covers pc
+                        WHERE pc.owner_id = e.owner_id AND pc.book_id = e.book_id);
     IF remaining <> 0 THEN
         RAISE EXCEPTION 'migration 124: % available selections of never-pushed Books still have no Book cover', remaining;
     END IF;
