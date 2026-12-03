@@ -129,9 +129,10 @@ document.addEventListener('htmx:after:swap', function (evt) {
   });
 });
 	</script></head><body class={ shellBodyClass(options) }><a class="skip-link" href="#main-content">Skip to main content</a>
-	if selectedShellStyle(options) == shellStyleFocus {
-		// A focus page brings its own header and its main#main-content, the
-		// skip link's target, in place of the site header and main navigation.
+	if selectedShellStyle(options) == shellStyleFocus || selectedShellStyle(options) == shellStyleLogin {
+		// A focus page and the sign-in page bring their own header or brand
+		// panel and their main#main-content, the skip link's target, in place
+		// of the site header and main navigation.
 		{ children... }
 	} else {
 		@siteHeader(user, csrf, context, options...)
@@ -144,19 +145,42 @@ document.addEventListener('htmx:after:swap', function (evt) {
 }
 
 templ LoginPage(csrf, message, next string, onboarding bool) {
-	@ShellLayout("Sign in", nil, csrf, navigationContextForTitle("Sign in"), shellStyleLogin) { <article class="narrow login-screen">
-	if onboarding {
-		<h1>Create your account</h1><p class="login-screen__intro">Set up the first learner account for this Mouseion installation.</p>
-	} else {
-		<h1>Sign in</h1><p class="login-screen__intro">Return to your reading desk.</p>
+	@ShellLayout("Sign in", nil, csrf, navigationContextForTitle("Sign in"), shellStyleLogin) {
+		<div class="login-screen">
+			<section class="login-brand" aria-hidden="true">
+				<p class="login-brand__mark"><span class="login-brand__wordmark">Mouseion</span><span class="login-brand__greek" lang="grc">Μουσεῖον</span></p>
+				<p class="login-brand__tagline">Learn a language one book at a time.</p>
+				<span class="login-brand__bar"><span></span><span></span><span></span></span>
+				<p class="login-brand__foot">Your reading desk</p>
+			</section>
+			<main id="main-content" class="login-panel" tabindex="-1">
+				if onboarding {
+					<form class="login-form" method="post" action="/onboarding">
+						<div class="login-form__head"><h1>Create your account</h1><p class="login-screen__intro">Set up the first learner account for this Mouseion installation.</p></div>
+						@loginError(message)
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<label class="login-field">Username<input name="username" required autocomplete="username"/></label>
+						<label class="login-field">Password<input type="password" name="password" minlength="8" required autocomplete="new-password"/><small>Use at least 8 characters.</small></label>
+						<button class="btn btn-primary" type="submit">Create account</button>
+					</form>
+				} else {
+					<form class="login-form" method="post" action="/login">
+						<div class="login-form__head"><h1>Sign in</h1><p class="login-screen__intro">Return to your reading desk.</p></div>
+						@loginError(message)
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<input type="hidden" name="next" value={ next }/>
+						<label class="login-field">Username<input name="username" required autocomplete="username"/></label>
+						<label class="login-field">Password<input type="password" name="password" required autocomplete="current-password"/></label>
+						<button class="btn btn-primary" type="submit">Sign in</button>
+					</form>
+				}
+			</main>
+		</div>
 	}
+}
+
+templ loginError(message string) {
 	if message != "" {
 		<p class="alert alert-error login-screen__error" role="alert">{ message }</p>
 	}
-	if onboarding {
-		<form class="login-form" method="post" action="/onboarding"><input type="hidden" name="csrf_token" value={ csrf }/><label class="login-field">Username<input name="username" required autocomplete="username"/></label><label class="login-field">Password<input type="password" name="password" minlength="8" required autocomplete="new-password"/><small>Use at least 8 characters.</small></label><button class="btn btn-primary" type="submit">Create account</button></form>
-	} else {
-		<form class="login-form" method="post" action="/login"><input type="hidden" name="csrf_token" value={ csrf }/><input type="hidden" name="next" value={ next }/><label class="login-field">Username<input name="username" required autocomplete="username"/></label><label class="login-field">Password<input type="password" name="password" required autocomplete="current-password"/></label><button class="btn btn-primary" type="submit">Sign in</button></form>
-	}
-	</article> }
 }

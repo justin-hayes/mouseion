@@ -183,16 +183,19 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 		message    string
 		onboarding bool
 		want       []string
+		avoid      []string
 	}{
 		{
 			name:    "invalid credentials",
 			message: "Invalid credentials",
-			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, `action="/login"`, `autocomplete="current-password"`, `name="next" value="/de/reading"`},
+			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, "Invalid credentials", `action="/login"`, `autocomplete="current-password"`, `name="next" value="/de/reading"`, `name="csrf_token" value="csrf"`, "Learn a language one book at a time.", "Μουσεῖον", `<main id="main-content"`, `class="login-shell"`, "<h1>Sign in</h1>"},
+			avoid:   []string{`class="site-header`, "Create your account", `action="/onboarding"`},
 		},
 		{
 			name:       "first account",
 			onboarding: true,
-			want:       []string{`action="/onboarding"`, `autocomplete="new-password"`, `minlength="8"`, "Use at least 8 characters."},
+			want:       []string{`action="/onboarding"`, `autocomplete="new-password"`, `minlength="8"`, "Use at least 8 characters.", "<h1>Create your account</h1>", "Set up the first learner account", "Learn a language one book at a time.", `<main id="main-content"`},
+			avoid:      []string{`role="alert"`, `action="/login"`, `name="next"`, "<h1>Sign in</h1>"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -200,6 +203,9 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 			require.NoError(t, LoginPage("csrf", test.message, "/de/reading", test.onboarding).Render(context.Background(), &output))
 			for _, want := range test.want {
 				assert.Contains(t, output.String(), want)
+			}
+			for _, avoid := range test.avoid {
+				assert.NotContains(t, output.String(), avoid)
 			}
 		})
 	}

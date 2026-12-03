@@ -1,67 +1,201 @@
-#main-content:has(.login-screen) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  min-width: 0;
-  width: 100%;
-  max-width: 100%;
-  padding-block: clamp(1.5rem, 8vh, 3rem);
+/* Sign in: a split screen. The brand panel carries the wordmark and tagline;
+ * the form panel holds the credentials. It stacks on compact widths, with the
+ * brand panel shrinking to a header band. */
+body.login-shell {
+  margin: 0;
+  background: var(--ground);
 }
 
-.narrow.login-screen {
-  width: min(100%, 32rem);
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  margin: 0 auto;
-  border: 0;
-  border-top: 0;
-  padding: clamp(1.5rem, 6vw, 3rem);
-  background: transparent;
-  box-shadow: none;
+.login-screen {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--ink);
 }
 
-.login-screen input {
-  box-sizing: border-box;
-  width: 100%;
+.login-brand {
+  display: flex;
+  flex: 1 1 26rem;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-10);
   min-width: 0;
+  min-height: 20rem;
+  box-sizing: border-box;
+  padding: clamp(var(--space-6), 5vw, 3.5rem);
+  background: var(--focus);
+  color: var(--on-focus);
+}
+
+.login-brand p {
+  margin: 0;
+}
+
+.login-brand__mark {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.login-brand__wordmark {
+  font-family: var(--font-serif);
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+
+.login-brand__greek {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--on-focus-muted);
+}
+
+.login-brand__tagline {
+  max-width: 32rem;
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.login-brand__bar {
+  display: flex;
+  gap: 6px;
+  max-width: 22.5rem;
+}
+
+.login-brand__bar span {
+  height: 8px;
+  border-radius: var(--radius-pill);
+}
+
+.login-brand__bar span:nth-child(1) { flex: 5 1 0; background: var(--on-focus-mature); }
+.login-brand__bar span:nth-child(2) { flex: 3 1 0; background: var(--in-study); }
+.login-brand__bar span:nth-child(3) { flex: 2 1 0; background: var(--on-focus-track); }
+
+.login-brand__foot {
+  font-size: 0.8125rem;
+  color: var(--on-focus-muted);
+}
+
+.login-panel {
+  display: flex;
+  flex: 1 1 26rem;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: clamp(var(--space-8), 6vw, 3.5rem) var(--space-8);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+  width: 100%;
+  max-width: 23.75rem;
+  min-width: 0;
+}
+
+.login-form__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .login-screen h1 {
-  margin-block: 0 var(--mouseion-space-2);
-  font-family: var(--font-sans);
-  font-size: var(--mouseion-font-size-page-title);
-  font-weight: 650;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 2.125rem;
+  font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.25;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .login-screen__intro {
-  margin-block: 0 var(--mouseion-space-5);
+  margin: 0;
+  font-size: 1rem;
   color: var(--muted);
 }
 
 .login-screen__error {
-  margin-block: 0 1.5rem;
+  margin: 0;
   border: 1px solid var(--danger);
   border-inline-start-width: 4px;
+  border-radius: var(--radius-sm);
   padding: 0.75rem 1rem;
   color: var(--ink);
-  background: var(--surface);
-}
-
-.login-form {
-  display: grid;
-  gap: var(--mouseion-space-4);
+  background: var(--danger-tint);
 }
 
 .login-field {
-  display: grid;
-  gap: var(--mouseion-space-2);
-  font-weight: 550;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .login-field small {
   color: var(--muted);
   font-weight: 400;
+}
+
+.login-screen input:not([type="hidden"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding-inline: 0.875rem;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.login-screen .btn-primary {
+  min-height: 3.125rem;
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.login-screen :is(input, button):focus-visible {
+  outline: 2px solid var(--ink-blue);
+  outline-offset: 2px;
+}
+
+@media (max-width: 40rem) {
+  /* Compact: the brand panel shrinks to a header band. */
+  .login-brand {
+    flex: 1 1 100%;
+    min-height: 0;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-6);
+  }
+
+  .login-brand__tagline {
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+
+  .login-brand__bar,
+  .login-brand__foot {
+    display: none;
+  }
+
+  .login-panel {
+    flex-basis: 100%;
+    align-items: flex-start;
+    padding: var(--space-8) var(--space-6);
+  }
 }
