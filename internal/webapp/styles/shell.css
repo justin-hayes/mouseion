@@ -1,7 +1,8 @@
 /* The application shell on compact screens (doc/design/redesign/designs/
  * *Mobile.dc.html, Header.dc.html): below 768px the four sections leave the
- * header for a bottom tab bar and the activity pill shrinks to its icon and
- * count. The tab bar is the header's own list of
+ * header for a bottom tab bar, the activity pill shrinks to its icon and
+ * count, and a sub-page (Book, Activity, Devices & sync) leads with a back
+ * link in place of the wordmark. The tab bar is the header's own list of
  * sections, fixed to the foot of the screen, so there is one "Primary
  * navigation" landmark and one keyboard order at every width. The Study
  * session's focus layout has no site header and so no tab bar. */
@@ -12,7 +13,8 @@
   --shell-tab-bar-height: 3.5rem;
 }
 
-.site-nav__icon {
+.site-nav__icon,
+.site-header__back {
   display: none;
 }
 
@@ -39,6 +41,36 @@
 
   .site-header__submark {
     display: none;
+  }
+
+  /* A sub-page: the back link to its parent replaces the wordmark. */
+  .site-header--subpage .site-header__brand {
+    display: none;
+  }
+
+  .site-header__back {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
+    gap: var(--space-1);
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 var(--space-2) 0 0;
+    color: var(--ink);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .site-header__back svg {
+    flex: 0 0 auto;
+  }
+
+  .site-header__back:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   /* The tools take the rest of the row; the study language yields first,

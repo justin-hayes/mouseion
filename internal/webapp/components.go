@@ -27,15 +27,51 @@ const (
 	shellStyleFocus
 )
 
-func selectedShellStyle(styles []shellStyle) shellStyle {
-	if len(styles) == 0 {
-		return shellStyleDefault
-	}
-	return styles[0]
+// shellOption configures ShellLayout: a shellStyle, a shellParent, or both.
+type shellOption interface {
+	isShellOption()
 }
 
-func shellBodyClass(styles []shellStyle) string {
-	switch selectedShellStyle(styles) {
+func (shellStyle) isShellOption() {}
+
+// shellParent marks a sub-page (Book, Activity, Devices & sync): on compact
+// screens the site header leads with a back link to the parent page in place
+// of the wordmark. Label is the parent page's visible name.
+type shellParent struct {
+	Href  string
+	Label string
+}
+
+func (shellParent) isShellOption() {}
+
+// shellParentReading is the parent of a sub-page whose logical parent is
+// Reading in the learner's last study language.
+func shellParentReading(ctx context.Context) shellParent {
+	return shellParent{Href: shellNavigationPath(ctx, pageKindReading), Label: "Reading"}
+}
+
+// selectedShellStyle is the first shellStyle among the options.
+func selectedShellStyle(options []shellOption) shellStyle {
+	for _, option := range options {
+		if style, ok := option.(shellStyle); ok {
+			return style
+		}
+	}
+	return shellStyleDefault
+}
+
+// selectedShellParent is the first shellParent among the options, if any.
+func selectedShellParent(options []shellOption) (shellParent, bool) {
+	for _, option := range options {
+		if parent, ok := option.(shellParent); ok && parent.Href != "" {
+			return parent, true
+		}
+	}
+	return shellParent{}, false
+}
+
+func shellBodyClass(options []shellOption) string {
+	switch selectedShellStyle(options) {
 	case shellStyleReadingList:
 		return "reading-list-shell"
 	case shellStyleReading:

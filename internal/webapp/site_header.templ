@@ -9,10 +9,18 @@ import (
 // siteHeader is the one header every page shares: the wordmark and, for a
 // signed-in learner, the four sections, the study language, the activity pill
 // and the account menu, in that document and keyboard order. Below 768px the
-// four sections become the bottom tab bar (one landmark at every width).
-templ siteHeader(user *domain.User, csrf string, context NavigationContext) {
-	<header class="page-container site-header">
+// four sections become the bottom tab bar (one landmark at every width), and a
+// sub-page given a shellParent leads with a back link in place of the wordmark.
+templ siteHeader(user *domain.User, csrf string, context NavigationContext, options ...shellOption) {
+	{{ parent, subpage := selectedShellParent(options) }}
+	<header class={ "page-container site-header", templ.KV("site-header--subpage", subpage && user != nil) }>
 		<nav class="site-header__nav" aria-label="Primary navigation" data-navigation-context={ string(context) }>
+			if subpage && user != nil {
+				<a class="site-header__back" href={ templ.SafeURL(parent.Href) } aria-label={ "Back to " + parent.Label }>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"></path></svg>
+					{ parent.Label }
+				</a>
+			}
 			<a class="site-header__brand" href="/"><span class="site-header__wordmark">Mouseion</span><span class="site-header__submark" lang="grc" aria-hidden="true">Μουσεῖον</span></a>
 			if user != nil {
 				<ul class="site-header__navigation">

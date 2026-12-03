@@ -851,11 +851,23 @@ destination keeps `aria-current="page"` and shows in `--ink-blue` at weight
 marks it). The Study due chip sits at the Study icon's top right and the link
 keeps its "Study, N reviews due" name. The tab bar is the same `nav` landmark
 as the header, not a second one, so the keyboard order is unchanged: skip
-link, wordmark, the four tabs, study language, activity pill,
+link, wordmark or back link, the four tabs, study language, activity pill,
 account, then main. Main gets bottom padding for the tab bar's height plus the
 inset, and the ready notices sit just above it, so neither is ever covered;
 only the page scrolls, never sideways. The Study session's focus layout has no
 site header and therefore no tab bar.
+
+A **sub-page** passes a `shellParent` to `ShellLayout` (Book, Activity, Devices
+& sync); on compact screens its header shows a **back link** in place of the
+wordmark: a chevron (`aria-hidden`) and the parent's name ("Reading"), named
+"Back to Reading", a 44px target linking to the parent (the Book's Reading
+search for its title; otherwise `shellParentReading`, Reading in the Last study
+language). On wide screens the link is hidden and the Book page keeps its
+breadcrumb, which compact screens hide instead. Sub-pages keep the tab bar (the
+`BookMobile` and `ActivityMobile` artboards show it; `DevicesMobile` omits it
+but reserves the same room) and the account menu, which the artboards leave
+out of a sub-page header; the page title stays the page's own `h1` rather than
+moving into the header.
 
 **Account menu.** The account control is a native `details` disclosure, not an
 ARIA `menu`: its `summary` shows the learner's initial in an `--ink-blue` circle
@@ -1165,8 +1177,8 @@ you've read, Analysis, word table), `book_lookups.templ`,
 optional enhancements in `static/book.js`. Design:
 `doc/design/redesign/designs/Book.dc.html` and `BookMobile.dc.html`.
 
-- **Breadcrumb.** "Reading / <title>"; on compact screens only a back arrow
-  and "Reading", a 44px target.
+- **Breadcrumb.** "Reading / <title>"; on compact screens the shell's back
+  link ("Back to Reading", to the same address) replaces it.
 - **Title page.** Cover, the Reading status `StatusPill` and the Book language
   by its English name in a neutral chip, the Literata title (52px, 30px
   compact) and author, then one muted line: "Pushed from <library> on <local
@@ -1322,8 +1334,8 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   text with a Copy button that appears only with JavaScript and a clipboard, the
   warning "This password will not be shown again.", a plugin download link and
   **Done**. Closing removes it and the password from the page.
-- **Not built.** The back arrow in the compact header belongs to the shell's
-  compact layout.
+- **Back link.** On compact screens the shell's header leads with "Back to
+  Reading" (see Application shell).
 
 ### Row actions menu
 

@@ -229,9 +229,13 @@ Below 768px (`doc/design/redesign/designs/*Mobile.dc.html`) the four
 destinations leave the header for a **bottom tab bar**, the same links in the
 same order with an icon above each label. The header keeps the wordmark, the
 study-language picker where the page has one, the activity pill (its icon and
-count) and the account menu. The tab bar shows on every signed-in page:
-Book marks Reading as current, as it does on wide screens; Activity and
-Devices & sync, which the account menu reaches, mark no destination. The Study session's focus layout has neither header nor
+count) and the account menu. Book (`/books/{id}`), Activity and Devices & sync
+are **sub-pages**: on compact screens their header leads with a back link to
+their logical parent in place of the wordmark, "Back to Reading" (the Book's
+Reading search for its title, otherwise the Last study language's Reading).
+The tab bar stays on sub-pages: Book marks Reading as current, as it does on
+wide screens; Activity and Devices & sync, which the account menu reaches,
+mark no destination. The Study session's focus layout has neither header nor
 tab bar while a card shows. There is no fifth tab and no hamburger menu.
 
 ## Route and screen hierarchy

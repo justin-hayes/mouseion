@@ -1,7 +1,8 @@
 import { expect, Page, signIn, test } from '../support/test';
 
 // The compact shell (doc/design/redesign/designs/*Mobile.dc.html): below 768px
-// the four sections are a bottom tab bar. The fixture store is file-scoped and the
+// the four sections are a bottom tab bar, and Book, Activity and Devices & sync
+// lead with a back link to Reading. The fixture store is file-scoped and the
 // last test takes the one New-word batch, so the file runs in order.
 test.describe.configure({ mode: 'serial' });
 
@@ -19,6 +20,12 @@ const mainPages = [
   '/catalogs/classical/works/fixture-odyssey',
   '/activity',
   '/devices',
+];
+
+const subPages = [
+  { path: '/books/fixture-book', parent: /^\/de\/reading/ },
+  { path: '/activity', parent: /^\/de\/reading$/ },
+  { path: '/devices', parent: /^\/de\/reading$/ },
 ];
 
 async function expectNoPageOverflow(page: Page, label: string) {
@@ -152,6 +159,39 @@ test('the tab bar never covers the end of the page', async ({ page }) => {
     });
     expect(lastContent, path).toBeLessThanOrEqual(bar.y);
   }
+});
+
+test('Book, Activity and Devices lead with a back link to Reading on compact screens', async ({ page }) => {
+  await signIn(page);
+  for (const { path, parent } of subPages) {
+    await page.goto(path);
+    const header = page.getByRole('banner');
+    const back = header.locator('a.site-header__back');
+    await expect(back, path).toHaveAttribute('aria-label', 'Back to Reading');
+    await expect(back, path).toHaveAttribute('href', parent);
+    if (isCompact()) {
+      await expect(back, path).toBeVisible();
+      await expect(back, path).toHaveText('Reading');
+      await expect(header.getByRole('link', { name: 'Mouseion', exact: true }), path).toBeHidden();
+      const box = (await back.boundingBox())!;
+      expect(box.height, path).toBeGreaterThanOrEqual(44);
+      // The account menu stays reachable on a sub-page.
+      await expect(header.locator('.site-header__account > summary'), path).toBeVisible();
+    } else {
+      await expect(back, path).toBeHidden();
+      await expect(header.getByRole('link', { name: 'Mouseion', exact: true }), path).toBeVisible();
+    }
+  }
+  // A top-level section has no back link.
+  for (const path of ['/de/reading', '/study', '/de/corpus', '/catalogs']) {
+    await page.goto(path);
+    await expect(page.getByRole('link', { name: /^Back to / }), path).toHaveCount(0);
+  }
+
+  test.skip(!isCompact(), 'The back link shows on compact screens only.');
+  await page.goto('/activity');
+  await page.getByRole('link', { name: 'Back to Reading' }).click();
+  await expect(page).toHaveURL(/\/de\/reading$/);
 });
 
 test('no main page scrolls sideways at 360 and 390 px, nor at 200% text', async ({ page }) => {

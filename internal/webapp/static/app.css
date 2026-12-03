@@ -2195,7 +2195,7 @@
   :root {
     --shell-tab-bar-height: 3.5rem;
   }
-  .site-nav__icon {
+  .site-nav__icon, .site-header__back {
     display: none;
   }
   @media (max-width: 47.99rem) {
@@ -2216,6 +2216,31 @@
     }
     .site-header__submark {
       display: none;
+    }
+    .site-header--subpage .site-header__brand {
+      display: none;
+    }
+    .site-header__back {
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      flex: 0 1 auto;
+      gap: var(--space-1);
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 var(--space-2) 0 0;
+      color: var(--ink);
+      font-size: 0.9375rem;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .site-header__back svg {
+      flex: 0 0 auto;
+    }
+    .site-header__back:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
     }
     .site-header__tools {
       flex: 1 1 0;
@@ -6367,9 +6392,6 @@
   .book-breadcrumb__parent:hover {
     text-decoration: underline;
   }
-  .book-breadcrumb__back {
-    display: none;
-  }
   .book-breadcrumb__current {
     min-width: 0;
     overflow: hidden;
@@ -7131,17 +7153,7 @@
   }
   @media (max-width: 767px) {
     .book-breadcrumb {
-      margin-bottom: var(--space-4);
-    }
-    .book-breadcrumb__back {
-      display: inline-block;
-    }
-    .book-breadcrumb__separator, .book-breadcrumb__current {
       display: none;
-    }
-    .book-breadcrumb__parent {
-      color: var(--ink);
-      font-size: 0.9375rem;
     }
     .book-hero {
       gap: var(--space-4);

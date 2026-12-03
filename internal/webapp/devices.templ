@@ -50,7 +50,7 @@ type DevicesView struct {
 // ones, works through the documents their e-readers reported, and shows how to
 // set each plugin up. It is linked from the account panel in the shell.
 templ DevicesPage(user domain.User, csrf string, view DevicesView) {
-	@ShellLayout("Devices & sync", &user, csrf, navigationContextForTitle("Devices")) {
+	@ShellLayout("Devices & sync", &user, csrf, navigationContextForTitle("Devices"), shellParentReading(ctx)) {
 		<div class="devices">
 			<header class="page-header devices__header">
 				<div class="page-header__content">
