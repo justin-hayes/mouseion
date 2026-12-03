@@ -439,11 +439,13 @@ func Scenarios() []Scenario {
 	return append(scenarios, bookStateScenarios()...)
 }
 
-// Run runs every scenario as a subtest, each against a fresh harness.
+// Run runs every scenario as a parallel subtest, each against a fresh harness,
+// so a harness must share no mutable state between the harnesses it creates.
 func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Helper()
 	for _, scenario := range Scenarios() {
 		t.Run(scenario.Name, func(t *testing.T) {
+			t.Parallel()
 			scenario.Run(t, newHarness(t))
 		})
 	}
