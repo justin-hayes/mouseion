@@ -102,6 +102,8 @@ type readingPageView struct {
 	Language       string
 	LanguageLabel  string
 	CurrentReading *readingBookView
+	// AllBooks is every Book in Reading in every language, with its evidence.
+	AllBooks []domain.MyBook
 }
 
 func (h *Handler) annotateMyBooksToRead(_ context.Context, _ string, books []domain.MyBook) error {
@@ -162,7 +164,7 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 		}
 	}
 
-	view := readingPageView{}
+	view := readingPageView{AllBooks: myBooks}
 	if currentReading.IsActive() {
 		book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, bookByID)
 		if bookErr != nil {

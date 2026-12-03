@@ -77,7 +77,7 @@ are not used here.
 The application shell is one top bar at every width, one shared partial
 (`siteHeader` in `internal/webapp/site_header.templ`) on every page. Its
 document and keyboard order is wordmark, four destinations, study language,
-activity pill (only while Books are in preparation), then account. Wide screens
+activity pill (only while Books are in preparation or need attention), then account. Wide screens
 show that same order on one horizontal bar when space permits, with the study
 language, activity pill and account at the trailing end. Compact screens
 intentionally use two visual rows: wordmark, active study language, activity
@@ -704,8 +704,17 @@ server; when nothing runs the pill is absent (an empty, hidden placeholder).
 While it shows, htmx refreshes it every five seconds from `GET
 /shell/activity`, which returns the pill or the placeholder, so polling stops
 when the work does; work that starts after that shows on the next page load. A failed read hides the pill on a page and leaves it as it
-was on a refresh; it is not a live region. The failed “N books need attention”
-variant waits for the Book-state groups.
+was on a refresh; it is not a live region.
+
+While some of the learner's Books need action in any language (Retry, Dead
+end, Stopped or Maybe stuck, `domain.ClassifyBookState`), the pill shows its
+error variant instead: a circled exclamation icon and “N book(s) need(s)
+attention” in `--danger` on `--danger-tint`, named “Background activity: N
+book(s) need(s) attention”, still linking to `/jobs`. It polls only while Books
+are also in preparation. The attention count comes from the same evidence read
+Reading uses; on Reading the page's own read primes it, elsewhere the header
+reads it once per page. A notice when a Book becomes ready is left to the
+Activity page work.
 
 **Study due chip.** The Study tab alone carries a count: the reviews still due
 today across every listed language Study serves that is not Paused, the sum
@@ -935,10 +944,28 @@ held to 4.5:1 in both themes by `TestBuildingBlockTextMeetsContrastInBothThemes`
 | Red | `--danger` on `--danger-tint` | Retry; Maybe stuck (stopped unexpectedly, couldn't save) |
 | Grey | `--muted` on `--subtle` | A withdrawn preparation |
 
-Today a Reading row's pill names its Reading status: Started is blue, Read
-green, To Read and On hold neutral. On hold is always "On hold", never
-"Paused". The evidence groups' pills arrive with the Book states on Reading.
+A Reading row's pill names its Reading status: Started is blue, Read green,
+To Read and On hold neutral. On hold is always "On hold", never "Paused". A
+Preparing row's pill names its Wait state instead, in blue: "Queued",
+"Analysing text" or "Waiting to start". An attention row leads with its
+group's short pill: "Failed" (red, amber for a failed re-analysis), "Taking
+long" (amber), "New file" or "Blocked" (neutral), "Stopped" (neutral).
 Degraded states (cover or coverage unavailable) get no pill.
+
+### Needs your attention, Updates notice and segmented filter
+
+**Answers:** Which Books must I act on, and what can I filter to?
+
+Partials in `internal/webapp/my_books.templ`: `MyBooksAttention` is one card
+listing each Book that needs action as a row of pill, title · state, sentence
+and actions (the primary filled for a failure, outlined for Stopped and a
+failed update; Details or Remove as a quiet text button), with a summary such
+as “1 to retry · 1 needs a new file · 1 stopped” and “Show only these”.
+`MyBooksUpdatesNotice` is one calm line on `--blue-tint` naming each update
+and “Review updates”. `MyBooksFilter` is a segmented control of links with
+`aria-current="page"` on the chosen one, 44px tall (the artboard's 36px grows
+to the touch target), on `--fill` with the chosen segment raised on
+`--surface`. Reference: `designs/ReadingAttention.dc.html`.
 
 ### Row actions menu
 

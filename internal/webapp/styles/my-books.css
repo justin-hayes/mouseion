@@ -229,3 +229,223 @@ body.reading-list-shell .library-search__controls :is(input, button) {
     flex-basis: 100%;
   }
 }
+
+/* Book states on Reading (doc/design/redesign/designs/ReadingAttention.dc.html):
+   the "Needs your attention" card, the calm updates notice, and the "Your
+   books" heading with its segmented filter. */
+.reading-attention {
+  margin-bottom: var(--space-6);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.reading-attention__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  padding: 20px 26px;
+}
+
+.reading-attention__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reading-attention__heading h2,
+.reading-books__heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.reading-attention__summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.reading-attention__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 14px 26px;
+}
+
+.attention-row + .attention-row {
+  border-top: 1px solid var(--line);
+}
+
+.attention-row__pill {
+  display: flex;
+  flex: 0 0 6rem;
+}
+
+.attention-row__pill .status-pill {
+  justify-content: center;
+  width: 100%;
+}
+
+.attention-row__text {
+  display: flex;
+  flex: 1 1 22.5rem;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.attention-row__identity,
+.attention-row__message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.attention-row__title {
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.attention-row__title:hover,
+.attention-row__title:focus-visible {
+  color: var(--ink-blue);
+  text-decoration: underline;
+}
+
+.attention-row__state {
+  color: var(--muted);
+}
+
+.attention-row__message {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.attention-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.attention-row__actions form {
+  margin: 0;
+}
+
+:is(a, button).attention-row__quiet,
+:is(a, button).attention-row__quiet:hover:not(:disabled) {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.reading-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+
+/* The artboard's notice fill (#F4F7FC) and border (#D5DFEF) have no tokens;
+ * the blue tint and a mix of the soft blue into it are the nearest. */
+.reading-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--space-3);
+  padding: var(--space-3) 18px;
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+.reading-notice--update {
+  border-color: color-mix(in srgb, var(--blue-soft) 50%, var(--blue-tint));
+  background: var(--blue-tint);
+}
+
+.reading-notice__icon {
+  flex: 0 0 auto;
+  color: var(--ink-blue);
+}
+
+.reading-notice__text {
+  flex: 1 1 18.75rem;
+  margin: 0;
+  color: var(--ink);
+}
+
+.reading-notice__text strong {
+  font-weight: 600;
+}
+
+.reading-notice__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.reading-books__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+/* Segmented control: one link per filter, the current one raised. The
+ * artboard's 36 px segments grow to the 44 px touch target. */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  padding: 3px;
+  background: var(--fill);
+}
+
+.segmented__option {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  padding: 0 14px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.segmented__option:hover {
+  text-decoration: underline;
+}
+
+.segmented__option[aria-current="page"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+  font-weight: 600;
+}
+
+@media (max-width: 40rem) {
+  .reading-attention__head,
+  .attention-row {
+    padding-inline: var(--space-4);
+  }
+}

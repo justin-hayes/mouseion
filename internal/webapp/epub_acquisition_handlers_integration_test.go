@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -162,8 +163,9 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 	}))
 	failed := myBooksBody()
 	assert.NotContains(t, failed, epubAcquisitionInProgressLabel+".", "the in-progress label leaves with the live job")
-	assert.Contains(t, failed, epubAcquisitionFileMissingLabel)
-	assert.Contains(t, failed, retryAction)
+	assert.Contains(t, failed, html.EscapeString(epubAcquisitionFileMissingLabel))
+	assert.Contains(t, failed, "How to push again", "a missing pushed file is a dead end on Reading")
+	assert.NotContains(t, failed, retryAction, "a dead end never offers Retry on Reading")
 
 	// The learner retries, and the later acquisition succeeds: the failure is
 	// cleared, the newest job completes, and the Book shows its analysis state
@@ -272,7 +274,8 @@ func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testi
 	}{
 		{name: "entry", stage: domain.BookPreparationStageEntry, code: domain.BookPreparationCodeCatalogEntryMissing, label: epubAcquisitionEntryMissingLabel},
 		{name: "fetch", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeSourceDownloadFailed, label: epubAcquisitionDownloadFailedLabel, wantRetry: true},
-		{name: "library file missing", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeLibraryFileMissing, label: epubAcquisitionFileMissingLabel, wantRetry: true},
+		// A missing pushed file is a dead end: Reading offers a new push, not Retry.
+		{name: "library file missing", stage: domain.BookPreparationStageFetch, code: domain.BookPreparationCodeLibraryFileMissing, label: epubAcquisitionFileMissingLabel},
 		{name: "oversize", stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceOversize, label: epubAcquisitionOversizeLabel},
 		{name: "format", stage: domain.BookPreparationStageSource, code: domain.BookPreparationCodeSourceFormatUnknown, label: epubAcquisitionFormatLabel},
 		{name: "import", stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeEPUBImportFailed, label: epubAcquisitionImportFailedLabel, wantRetry: true},
@@ -289,7 +292,7 @@ func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testi
 			page := perform(t, fixture.handler, http.MethodGet, "/reading?disposition=to_read", nil, fixture.cookies)
 			require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 			body := page.Body.String()
-			assert.Contains(t, body, tt.label)
+			assert.Contains(t, body, html.EscapeString(tt.label))
 			retryAction := `action="/reading/books/` + book.ID + `/reanalyze"`
 			if tt.wantRetry {
 				assert.Contains(t, body, retryAction)
@@ -300,31 +303,49 @@ func TestEPUBAcquisitionFailurePresentationOffersRetryOnlyWhenItCanHelp(t *testi
 	}
 }
 
-func TestMyBooksNeedsActionFilterAgainstPostgres(t *testing.T) {
+func TestReadingBookStatesAgainstPostgres(t *testing.T) {
 	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	ctx := context.Background()
 	failing := fixture.createToReadBook(t, "Failing Book")
+	unusable := fixture.createToReadBook(t, "Unusable Book")
 	healthy := fixture.createToReadBook(t, "Quiet Book")
 	require.NoError(t, fixture.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
 		OwnerID: fixture.owner.ID, BookID: failing.ID,
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	}))
+	require.NoError(t, fixture.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
+		OwnerID: fixture.owner.ID, BookID: unusable.ID,
+		Stage: domain.BookPreparationStageSource, Code: domain.BookPreparationCodeSourceFormatUnknown,
+	}))
 	require.NoError(t, fixture.store.SetActiveStudyLanguage(ctx, fixture.owner.ID, "de"))
 
 	all := perform(t, fixture.handler, http.MethodGet, "/de/reading?disposition=to_read", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, all.Code, all.Body.String())
-	assert.Contains(t, all.Body.String(), "Acquisition failed.")
-	assert.Contains(t, all.Body.String(), `id="book-row-`+healthy.ID+`"`)
+	body := all.Body.String()
+	assert.ElementsMatch(t, []string{failing.ID, unusable.ID}, attentionRowIDs(body))
+	assert.Equal(t, []string{healthy.ID}, listedRowIDs(body))
+	assert.Contains(t, body, "1 to retry · 1 needs a new file")
+	assert.Contains(t, myBookRowHTML(t, body, failing.ID), epubAcquisitionDownloadFailedLabel)
+	assert.Contains(t, myBookRowHTML(t, body, unusable.ID), "How to push again")
+	assert.Contains(t, body, `Needs action · 2</a>`)
+	assert.Contains(t, body, `aria-label="Background activity: 2 books need attention"`, "the header counts the same states")
 
-	filtered := perform(t, fixture.handler, http.MethodGet, "/de/reading?needs=action", nil, fixture.cookies)
+	jobs := perform(t, fixture.handler, http.MethodGet, "/jobs", nil, fixture.cookies)
+	require.Equal(t, http.StatusOK, jobs.Code)
+	assert.Contains(t, jobs.Body.String(), `aria-label="Background activity: 2 books need attention"`, "every page counts the Books that need action")
+
+	filtered := perform(t, fixture.handler, http.MethodGet, "/de/reading?filter=needs-action", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())
-	body := filtered.Body.String()
-	assert.Contains(t, body, `id="book-row-`+failing.ID+`"`)
-	assert.NotContains(t, body, `id="book-row-`+healthy.ID+`"`)
+	assert.Contains(t, filtered.Body.String(), "Needs action · 2 (listed above)")
+	assert.Empty(t, listedRowIDs(filtered.Body.String()))
 
-	searched := perform(t, fixture.handler, http.MethodGet, "/de/reading?needs=action&q=quiet", nil, fixture.cookies)
+	legacy := perform(t, fixture.handler, http.MethodGet, "/de/reading?needs=action&q=quiet", nil, fixture.cookies)
+	require.Equal(t, http.StatusSeeOther, legacy.Code)
+	assert.Equal(t, "/de/reading?filter=needs-action&q=quiet", legacy.Header().Get("Location"))
+
+	searched := perform(t, fixture.handler, http.MethodGet, "/de/reading?q=quiet", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, searched.Code)
-	assert.Contains(t, searched.Body.String(), "need action.")
-	assert.NotContains(t, searched.Body.String(), "match “quiet”")
+	assert.Equal(t, []string{healthy.ID}, listedRowIDs(searched.Body.String()))
+	assert.Len(t, attentionRowIDs(searched.Body.String()), 2, "the attention block does not follow the search")
 }

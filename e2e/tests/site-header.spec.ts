@@ -134,6 +134,8 @@ test.describe('site header', () => {
     expect(await contrast(account.locator('.account-menu__context'))).toBeGreaterThanOrEqual(4.5);
   });
 
+  // This spec's fixture starts with no Book that needs action, so the header
+  // shows its running pill (see e2e/support/test.ts).
   test('the activity pill shows while a Book is preparing and leaves once it stops', async ({ page }) => {
     // The pill polls every five seconds, so the test waits for one poll.
     test.setTimeout(30_000);

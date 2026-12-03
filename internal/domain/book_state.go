@@ -130,11 +130,11 @@ func ClassifyBookState(book MyBook, now time.Time) BookState {
 		return acquisitionState(classification.Acquisition.State, classification.Job, now)
 	}
 	if classification.Preparation.Applies() {
-		return preparationState(classification.Preparation.State, classification.Job, now)
+		return preparationState(book, classification.Preparation.State, classification.Job, now)
 	}
 	if book.Acquired == nil {
 		if book.AwaitingPreparation() {
-			return BookState{BookStateWait, ConditionNotStarted}
+			return notStartedState(book)
 		}
 		return readableState(book, false)
 	}
@@ -175,7 +175,7 @@ func acquisitionState(state AcquisitionState, job ActiveJob, now time.Time) Book
 	return BookState{BookStateFine, ConditionReadable}
 }
 
-func preparationState(state PreparationState, job ActiveJob, now time.Time) BookState {
+func preparationState(book MyBook, state PreparationState, job ActiveJob, now time.Time) BookState {
 	switch state {
 	case PreparationQueued, PreparationRunning:
 		return jobState(job, now)
@@ -190,7 +190,7 @@ func preparationState(state PreparationState, job ActiveJob, now time.Time) Book
 	case PreparationWithdrawn:
 		return BookState{BookStateUpdates, ConditionWithdrawn}
 	case PreparationCleared:
-		return BookState{BookStateWait, ConditionNotStarted}
+		return notStartedState(book)
 	case PreparationNone:
 	}
 	return BookState{BookStateFine, ConditionReadable}
@@ -219,7 +219,7 @@ func analysisState(book MyBook, classification BookEvidenceClassification, now t
 			// "Couldn't prepare · Retry".
 			return BookState{BookStateRetry, ConditionContentUnavailable}
 		}
-		return BookState{BookStateWait, ConditionNotStarted}
+		return notStartedState(book)
 	}
 	if classification.ReAnalysisShadowed() {
 		switch classification.Run {
@@ -238,6 +238,16 @@ func analysisState(book MyBook, classification BookEvidenceClassification, now t
 		return BookState{BookStateUpdates, ConditionMainTextUpdate}
 	}
 	return readableState(book, classification.Phase == PhaseAnalyzed)
+}
+
+// notStartedState is a Book with no preparation and no job. It waits to start
+// unless it is Read: a finished Book, such as one read before Mouseion, needs
+// no preparation.
+func notStartedState(book MyBook) BookState {
+	if book.WorkflowBucket() == MyBookBucketRead {
+		return readableState(book, false)
+	}
+	return BookState{BookStateWait, ConditionNotStarted}
 }
 
 // failedAnalysisState splits a failed analysis by its recorded code: an

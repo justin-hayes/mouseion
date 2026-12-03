@@ -792,12 +792,13 @@ _Avoid_: start, first read, new reading, text opening.
 **Reading**:
 The learner's chosen Books, on one page per study language at
 `/{language}/reading`: the Current reading hero at the top with its coverage,
-then Started, On hold, To Read and Read. It owns Mark as previously read and
-Remove from Reading, but not finding texts (Catalog). A Book that needs action
-shows a status line, and a filter shows only those Books. Needs action counts
-Retry (a failed analysis, acquisition or preparation, or an Analysis
-publication failure), Dead end, Stopped (a cancelled analysis) and Maybe stuck
-(an Orphaned analysis run, or work Taking longer than usual). To Read is in title
+then "Needs your attention" listing every Book that needs action with its one
+main action, a calm notice of Updates, and the Books grouped by Book state
+group: Preparing (the Wait group), then Started, On hold, To Read and Read. It
+owns Mark as previously read and Remove from Reading, but not finding texts
+(Catalog). A segmented filter (All, Needs action, Preparing) shows the counts and
+keeps its choice in the address. Needs action counts Retry, Dead end, Stopped
+and Maybe stuck (see Book state group). To Read is in title
 order unless the learner chooses the optional **most readable** sort by Mature
 coverage, which the address keeps. It was called My Books until the rename. A
 separate, earlier Reading page that held the Current reading was retired by ADR
@@ -806,6 +807,26 @@ name. A classical Book is a whole Work in one Edition, so it is read, finished
 and chosen as one unit; its Constituent books are locations within it, never
 entries of their own. Reading keeps no learner-authored order.
 _Avoid_: My Books, library queue, reading plan.
+
+**Book state group**:
+What the learner can do about a Book; every Book in Reading is in exactly one,
+classified by `domain.ClassifyBookState` at the page's time. **Fine**: readable,
+only its Reading status shows. **Wait**: preparation queued, running or not
+started yet (Reading's Preparing). **Maybe stuck**: an Orphaned analysis run,
+an interrupted analysis, an Analysis publication failure, or work Taking longer
+than usual. **Retry**: a failed download, analysis, Classical preparation or
+re-analysis, or content unavailable. **Dead end**: only a new push from Calibre,
+a catalog update or removing the Book helps (an unusable, oversize or missing
+pushed file, a language this server cannot analyse, a refused Classical source,
+and the legacy no-language, not-on-the-server and catalog-unavailable states).
+**Stopped**: a cancelled analysis. **Updates**: an Analysis update, a main-text
+selection update, an out-of-date analysis or a withdrawn catalog text; counted
+on their own and never needing action. **Degraded**: readable but missing its
+cover or its coverage counts; no pill and no count. **Needs action** is Retry,
+Dead end, Stopped and Maybe stuck together; the header's activity pill shows
+"N books need attention" for it across every language.
+_Avoid_: error (Updates and Stopped are not errors), status (the Reading status
+is a different thing).
 
 **Inbox** (retired):
 Retired by ADR 0117: a Book does not exist before the learner chooses it, so

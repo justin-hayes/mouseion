@@ -16,9 +16,10 @@ const (
 	// notPreparedYetNote is shown while a classical Book has no current
 	// analysis, and is the refusal To Read gives for it.
 	notPreparedYetNote = "Not prepared yet."
-	// myBooksNeedsActionValue is the value of the needs query parameter that
-	// shows only the Books with a status line.
-	myBooksNeedsActionValue = "action"
+	// myBooksLegacyNeedsActionValue is the value of the retired needs query
+	// parameter that showed only the Books needing action. An address that
+	// still carries it is redirected to the Needs action filter.
+	myBooksLegacyNeedsActionValue = "action"
 	// myBooksSortReadableValue is the value of the sort query parameter that
 	// orders the tab by Mature coverage, most readable first (ADR 0136 §3).
 	// Every other address, including no sort parameter at all, keeps the
@@ -55,16 +56,27 @@ type myBookMargin struct {
 	Coverage comprehensionView
 }
 
-// myBookMarginFor is the Book's margin at now. Only an analysed Book whose
-// counts are ready has coverage; every other Book keeps a note instead.
+// myBookMarginFor is the Book's margin at now. A Read Book shows when it was
+// finished instead of its evidence, unless its new pushed file failed or is
+// being prepared. Only an analysed Book whose counts are ready has coverage;
+// every other Book keeps a note instead.
 func myBookMarginFor(book domain.MyBook, now time.Time) myBookMargin {
+	if _, pending := pendingLibraryFileAcquisitionFor(book); !pending &&
+		book.WorkflowBucket() == domain.MyBookBucketRead && book.LatestCompletionAt != nil {
+		return myBookMargin{Evidence: "Finished " + myBooksCompletionDateLabel(book.LatestCompletionAt) + "."}
+	}
+	return myBookEvidenceMargin(book, now)
+}
+
+// myBookEvidenceMargin is the Book's evidence at now whatever its Reading
+// status: the note a Preparing row and the attention block show. The first
+// applicable source wins: a pushed file's preparation, classical preparation,
+// EPUB acquisition, then the analysis.
+func myBookEvidenceMargin(book domain.MyBook, now time.Time) myBookMargin {
 	if acquisition, ok := pendingLibraryFileAcquisitionFor(book); ok {
 		// A Read Book's new pushed file presents its failure ahead of the
 		// finished date, so its Retry has a reason beside it.
 		return myBookMargin{Evidence: acquisition.note(now)}
-	}
-	if book.WorkflowBucket() == domain.MyBookBucketRead && book.LatestCompletionAt != nil {
-		return myBookMargin{Evidence: "Finished " + myBooksCompletionDateLabel(book.LatestCompletionAt) + "."}
 	}
 	if preparation, ok := classicalPreparationFor(book); ok {
 		return myBookMargin{Evidence: preparation.note(now)}
@@ -203,9 +215,10 @@ func myBookEvidenceRecoveryURL(book domain.MyBook) string {
 // result state. Enabled deliberately distinguishes the new read model from
 // the zero-value legacy rendering used by lightweight stores.
 type MyBooksBrowseState struct {
-	Enabled       bool
-	Query         string
-	NeedsAction   bool
+	Enabled bool
+	Query   string
+	// Filter is the segmented filter's choice: All, Needs action or Preparing.
+	Filter        myBooksFilter
 	MostReadable  bool
 	Language      string
 	LanguageLabel string
@@ -218,15 +231,19 @@ type MyBooksBrowseState struct {
 	CurrentReading *readingBookView
 	// Now is the time a queued or running job's elapsed time counts to.
 	Now time.Time
+	// States are the language's Books grouped by state at Now, whatever the
+	// search: the attention block, the updates notice and the filter counts
+	// read them. They are set only on a full-page render.
+	States myBooksStates
 }
 
 // myBooksFilteredURL is the one place the Reading page's search and filter
 // controls are spelled. The page shows every bucket as its own section, so a
 // section is addressed by its anchor, never by a filter parameter.
-func myBooksFilteredURL(language, query string, needsAction, mostReadable bool) string {
+func myBooksFilteredURL(language, query string, filter myBooksFilter, mostReadable bool) string {
 	values := url.Values{}
-	if needsAction {
-		values.Set("needs", myBooksNeedsActionValue)
+	if filter != myBooksFilterAll {
+		values.Set(myBooksFilterParam, string(filter))
 	}
 	if mostReadable {
 		values.Set("sort", myBooksSortReadableValue)
@@ -271,14 +288,22 @@ func readingPathLanguage(path string) (language string, ok bool) {
 
 // parseMyBooksBrowseRequest reads the Reading request. The retired disposition
 // and read-history parameters are accepted and ignored, so an old bookmark
-// still opens the page instead of a not-found response.
+// still opens the page instead of a not-found response. The retired
+// needs=action filter reads as the Needs action filter and is marked legacy,
+// so the page can redirect it to the current address.
 func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 	values := rURL.Query()
 	request := myBooksLibraryRequest{query: strings.TrimSpace(values.Get("q"))}
+	filter, ok := parseMyBooksFilter(values.Get(myBooksFilterParam))
+	if !ok {
+		return myBooksLibraryRequest{}, false
+	}
+	request.filter = filter
 	switch values.Get("needs") {
 	case "":
-	case myBooksNeedsActionValue:
-		request.needsAction = true
+	case myBooksLegacyNeedsActionValue:
+		request.filter = myBooksFilterNeedsAction
+		request.legacyNeeds = true
 	default:
 		return myBooksLibraryRequest{}, false
 	}
@@ -319,34 +344,34 @@ func myBooksReturnURL(raw, language string) string {
 	if !ok {
 		return readingPath(language)
 	}
-	return myBooksFilteredURL(language, request.query, request.needsAction, request.mostReadable)
+	return myBooksFilteredURL(language, request.query, request.filter, request.mostReadable)
 }
 
 // myBookSearchURL searches the page for the Book's title.
 func myBookSearchURL(book domain.MyBook) string {
-	return myBooksFilteredURL(myBookStudyLanguage(book), book.Book.Title, false, false)
+	return myBooksFilteredURL(myBookStudyLanguage(book), book.Book.Title, myBooksFilterAll, false)
 }
 
 // myBooksResultsURL is the page's current search and filter state.
 func myBooksResultsURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, browse.NeedsAction, browse.MostReadable)
+	return myBooksFilteredURL(browse.Language, browse.Query, browse.Filter, browse.MostReadable)
 }
 
 // myBooksClearSearchURL keeps every control except the search text.
 func myBooksClearSearchURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, "", browse.NeedsAction, browse.MostReadable)
+	return myBooksFilteredURL(browse.Language, "", browse.Filter, browse.MostReadable)
 }
 
-// myBooksNeedsActionToggleURL turns the needs-action filter on or off and keeps
-// every other control.
-func myBooksNeedsActionToggleURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, !browse.NeedsAction, browse.MostReadable)
+// myBooksFilterURL picks one segment of the filter and keeps every other
+// control.
+func myBooksFilterURL(browse MyBooksBrowseState, filter myBooksFilter) string {
+	return myBooksFilteredURL(browse.Language, browse.Query, filter, browse.MostReadable)
 }
 
 // myBooksSortToggleURL switches between the neutral title order and the
 // most-readable order and keeps every other control.
 func myBooksSortToggleURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, browse.NeedsAction, !browse.MostReadable)
+	return myBooksFilteredURL(browse.Language, browse.Query, browse.Filter, !browse.MostReadable)
 }
 
 // myBookBucketURL names the section where a Book is listed.
@@ -439,7 +464,8 @@ func myBookOriginalTitle(book domain.MyBook) string {
 	return readingUnitOriginalTitle(book.ReadingUnit)
 }
 
-// myBooksSection is one bucket group on the Reading page.
+// myBooksSection is one group on the Reading page: Preparing, then one per
+// Reading status.
 type myBooksSection struct {
 	Bucket domain.MyBookBucket
 	ID     string
@@ -447,27 +473,58 @@ type myBooksSection struct {
 	Books  []domain.MyBook
 }
 
+// myBooksPreparingSectionID anchors the Preparing section.
+const myBooksPreparingSectionID = "reading-preparing"
+
 // myBooksSections groups the visible Books into the Reading page's order:
-// Started, On hold, To Read, Read. To Read keeps the optional most-readable
-// sort; every other section keeps the store's title order.
-func myBooksSections(books []domain.MyBook, mostReadable bool) []myBooksSection {
+// Preparing (the Wait group), then Started, On hold, To Read and Read for
+// every Book with nothing to wait for. Books that need action are listed in
+// the attention block instead, never here. The Preparing filter keeps only
+// Preparing, and the Needs action filter keeps none. To Read keeps the
+// optional most-readable sort; every other section keeps the store's title
+// order.
+func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooksSection {
+	preparing := myBooksSection{ID: myBooksPreparingSectionID, Label: "Preparing"}
 	sections := []myBooksSection{
 		{Bucket: domain.MyBookBucketStarted, ID: "reading-started", Label: domain.ReadingBucketStarted.Label()},
 		{Bucket: domain.MyBookBucketOnHold, ID: "reading-on-hold", Label: domain.ReadingBucketOnHold.Label()},
 		{Bucket: domain.MyBookBucketToRead, ID: "reading-to-read", Label: domain.ReadingBucketToRead.Label()},
 		{Bucket: domain.MyBookBucketRead, ID: "reading-read", Label: domain.ReadingBucketRead.Label()},
 	}
-	for i := range sections {
-		for _, book := range books {
-			if book.WorkflowBucket() == sections[i].Bucket {
-				sections[i].Books = append(sections[i].Books, book)
+	for _, book := range books {
+		state := domain.ClassifyBookState(book, browse.Now)
+		switch {
+		case state.NeedsAction():
+		case state.Group.Preparing():
+			preparing.Books = append(preparing.Books, book)
+		default:
+			for i := range sections {
+				if book.WorkflowBucket() == sections[i].Bucket {
+					sections[i].Books = append(sections[i].Books, book)
+				}
 			}
 		}
 	}
-	if mostReadable {
+	if browse.MostReadable {
 		domain.SortMyBooksMostReadableFirst(sections[2].Books)
 	}
-	return sections
+	switch browse.Filter {
+	case myBooksFilterNeedsAction:
+		return nil
+	case myBooksFilterPreparing:
+		return []myBooksSection{preparing}
+	case myBooksFilterAll:
+	}
+	return append([]myBooksSection{preparing}, sections...)
+}
+
+// myBooksListedCount is how many Books the sections list.
+func myBooksListedCount(sections []myBooksSection) int {
+	total := 0
+	for _, section := range sections {
+		total += len(section.Books)
+	}
+	return total
 }
 
 func myBooksSelectedAttributes(selected bool) templ.Attributes {
@@ -485,7 +542,7 @@ func myBooksResultCount(total int) string {
 }
 
 func myBooksHasActiveResultFilter(browse MyBooksBrowseState) bool {
-	return browse.Query != "" || browse.NeedsAction
+	return browse.Query != "" || browse.Filter != myBooksFilterAll
 }
 
 func myBooksResultAnnouncementAttributes() templ.Attributes {

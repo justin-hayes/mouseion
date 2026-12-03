@@ -107,10 +107,10 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 }
 
 // A GET form submit replaces its action's query string with the fields it
-// carries, so the needs-action filter and sort travel as hidden fields.
+// carries, so the segmented filter and sort travel as hidden fields.
 func TestMyBooksSearchFormCarriesFiltersWithoutJavaScript(t *testing.T) {
 	t.Parallel()
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, NeedsAction: true, MostReadable: true}
+	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, Filter: myBooksFilterNeedsAction, MostReadable: true}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
 	html := output.String()
@@ -119,7 +119,7 @@ func TestMyBooksSearchFormCarriesFiltersWithoutJavaScript(t *testing.T) {
 	form := html[start : start+strings.Index(html[start:], "</form>")]
 	assert.Contains(t, form, `action="/de/reading"`)
 	assert.Contains(t, form, `hx-get="/de/reading"`)
-	assert.Contains(t, form, `<input type="hidden" name="needs" value="action">`)
+	assert.Contains(t, form, `<input type="hidden" name="filter" value="needs-action">`)
 	assert.Contains(t, form, `<input type="hidden" name="sort" value="readable">`)
 	assert.NotContains(t, form, `name="disposition"`)
 	assert.NotContains(t, form, `name="history"`)
@@ -130,13 +130,14 @@ func TestMyBooksBrowseRequestKeepsOnlySearchAndFilters(t *testing.T) {
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "q=+title+&language=de&page=-4&disposition=to_read&history=read"})
 	require.True(t, ok)
 	assert.Equal(t, "title", request.query)
-	assert.False(t, request.needsAction)
+	assert.Equal(t, myBooksFilterAll, request.filter)
 	assert.False(t, request.mostReadable)
 
 	request, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "q=title&needs=action&sort=readable"})
 	require.True(t, ok)
 	assert.Equal(t, "title", request.query)
-	assert.True(t, request.needsAction)
+	assert.Equal(t, myBooksFilterNeedsAction, request.filter)
+	assert.True(t, request.legacyNeeds)
 	assert.True(t, request.mostReadable)
 
 	for _, raw := range []string{"needs=invalid", "sort=invalid"} {

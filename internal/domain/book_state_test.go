@@ -90,6 +90,8 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		{"classical preparation running", classical(&ClassicalPreparationStatus{State: ClassicalPreparationRunning, Since: bookStateNow.Add(-time.Minute)}), BookState{BookStateWait, ConditionRunning}},
 		{"classical preparation not started", classical(nil), BookState{BookStateWait, ConditionNotStarted}},
 		{"classical preparation cleared by a newer revision", classical(&ClassicalPreparationStatus{Cleared: true}), BookState{BookStateWait, ConditionNotStarted}},
+		{"a finished classical Book never prepared waits for nothing", with(classical(nil), func(b *MyBook) { b.ReadingBucket = ReadingBucketRead }), BookState{BookStateFine, ConditionReadable}},
+		{"a finished Book not analysed waits for nothing", stateBook(ReadingBucketRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunNone)), BookState{BookStateFine, ConditionReadable}},
 
 		// Maybe stuck.
 		{"analysis running past its threshold", running(20*time.Minute, false), BookState{BookStateMaybeStuck, ConditionTakingLong}},

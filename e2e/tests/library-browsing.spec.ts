@@ -15,21 +15,22 @@ test.describe('Reading collection browsing', () => {
   test('keeps failed-analysis recovery beside its neutral evidence note at desktop and compact widths', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
-    const failedRow = page.locator('#book-row-fixture-failed');
-    await expect(failedRow.locator('.library-book__evidence')).toHaveText('Analysis failed.');
+    // A failed analysis needs action, so it is listed in the attention block.
+    const failedRow = page.locator('#reading-attention #book-row-fixture-failed');
+    await expect(failedRow.locator('.attention-row__message')).toHaveText('Analysis failed.');
     const retryAnalysis = failedRow.getByRole('button', { name: 'Retry analysis' });
     await expect(retryAnalysis).toBeVisible();
     await expect(retryAnalysis.locator('xpath=..')).toHaveAttribute('action', '/reading/books/fixture-failed/reanalyze');
-    await expect(failedRow.locator('.library-book__evidence')).not.toContainText(/0%|coverage|ready/i);
+    await expect(failedRow.locator('.attention-row__message')).not.toContainText(/0%|coverage|ready/i);
     const analyzedRow = page.locator('#book-row-fixture-book');
     await expect(analyzedRow.locator('.library-book__coverage')).toHaveText('97.4% Mature · 0.0% in study');
     await expect(analyzedRow.locator('.library-book__gap')).toHaveText('16 more words to reach 99%');
     await expect(analyzedRow.locator('.library-book__evidence')).toHaveCount(0);
     await expect(analyzedRow.locator('.library-book__membership')).toContainText('Started');
-    await expect(page.locator('#book-row-fixture-failed .library-book__evidence')).not.toContainText('Deck');
+    await expect(page.locator('#book-row-fixture-failed .attention-row__message')).not.toContainText('Deck');
     await expect(page.locator('#book-row-fixture-running .library-book__evidence')).toHaveText(/^Analysis running for 1[2-9] min\.$/);
-    const unavailableRow = page.locator('#book-row-fixture-route-unavailable');
-    await expect(unavailableRow.locator('.library-book__evidence')).toHaveText('Content unavailable.');
+    const unavailableRow = page.locator('#reading-attention #book-row-fixture-route-unavailable');
+    await expect(unavailableRow.locator('.attention-row__message')).toHaveText('Content unavailable.');
     await expect(unavailableRow.getByRole('button', { name: 'Retry acquisition' })).toBeVisible();
     await expect(page.locator('#book-row-fixture-not-analyzed .library-book__evidence')).toHaveText('Not analysed yet.');
     await page.goto('/de/reading?history=read');
@@ -83,7 +84,7 @@ test.describe('Reading collection browsing', () => {
     expect(openCue).not.toBe(closedCue);
 
     await page.goto('/de/reading');
-    const badge = page.locator('.library-book__membership .status-pill').first();
+    const badge = page.locator('#reading-started .library-book__membership .status-pill').first();
     await expect(badge).toBeVisible();
     await expect(badge).toContainText(/Started|On hold|To Read|Read/);
     const dot = badge.locator('.status-pill__dot');
@@ -172,7 +173,7 @@ test.describe('Reading collection browsing', () => {
     for (const viewport of [projectViewport, { width: 900, height: 900 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/de/reading');
-      const row = page.locator('.library-books .library-book').filter({ has: page.locator('.library-book__author') }).first();
+      const row = page.locator('#reading-started .library-books .library-book').filter({ has: page.locator('.library-book__author') }).first();
       const title = row.locator('.bibliographic-title');
       const author = row.locator('.library-book__author');
       const cover = row.locator('.book-cover-media');
@@ -299,15 +300,15 @@ test.describe('Reading collection browsing', () => {
       await page.goto('/de/reading?q=Der%20lange');
       await expect(page.locator('ul.library-books')).toBeVisible();
       await expect(page.locator('.library-books .bibliographic-title', { hasText: 'Der lange Weg nach Hause' })).toBeVisible();
-      await page.goto('/de/reading?q=Fehlgeschlagene');
-      const book = page.locator('.library-books .library-book').filter({ hasText: 'Fehlgeschlagene Analyse' });
+      await page.goto('/de/reading?q=Veraltete');
+      const book = page.locator('.library-books .library-book').filter({ hasText: 'Veraltete Analyse' });
       await expect(book).toBeVisible();
       await book.locator('summary', { hasText: 'More actions' }).click();
       await expect(book.getByRole('button', { name: 'Remove from Reading', exact: true })).toBeVisible();
       await expect(book.getByText('Set aside', { exact: true })).toHaveCount(0);
       await expect(book.getByRole('button', { name: 'Confirm set aside' })).toHaveCount(0);
       await expect(page.getByRole('link', { name: /Set Aside/ })).toHaveCount(0);
-      await expect(page.locator('.library-books .bibliographic-title', { hasText: 'Fehlgeschlagene Analyse' })).toBeVisible();
+      await expect(page.locator('.library-books .bibliographic-title', { hasText: 'Veraltete Analyse' })).toBeVisible();
     } finally {
       await context.close();
     }
@@ -415,29 +416,5 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('.library-filters')).toHaveCount(0);
     await expect(page.locator('aside.library-needs-language')).toHaveCount(0);
     await expect(page.locator('.library-section__heading').first()).toBeVisible();
-  });
-});
-
-test.describe('Reading needs-action filter', () => {
-  test('shows a status line on Books that need action and filters to them, kept in the address', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/de/reading');
-    await expect(page.locator('#book-row-fixture-failed [data-needs-action]')).toContainText('Analysis failed.');
-    await expect(page.locator('#book-row-fixture-acquisition-failed [data-needs-action]')).toContainText('Acquisition failed.');
-    await expect(page.locator('#book-row-fixture-book [data-needs-action]')).toHaveCount(0);
-
-    await page.getByRole('link', { name: 'Show only Books that need action' }).click();
-    await expect(page).toHaveURL(/needs=action/);
-    await expect(page.locator('#book-row-fixture-failed')).toHaveCount(1);
-    await expect(page.locator('#book-row-fixture-book')).toHaveCount(0);
-
-    await page.reload();
-    await expect(page).toHaveURL(/needs=action/);
-    await expect(page.locator('#book-row-fixture-failed')).toHaveCount(1);
-    await expect(page.locator('#book-row-fixture-book')).toHaveCount(0);
-
-    await page.getByRole('link', { name: 'Show all Books' }).click();
-    await expect(page).not.toHaveURL(/needs=action/);
-    await expect(page.locator('#book-row-fixture-book')).toHaveCount(1);
   });
 });

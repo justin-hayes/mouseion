@@ -1,11 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// WebKit runs the native-controls journey and the Analysis evidence situations,
-// including the Current reading over a failed re-analysis; the remaining specs
-// run in Chromium only.
-const webkitSpecs = ['**/webkit-native.spec.ts', '**/analysis-evidence.spec.ts', '**/analysis-evidence-current-reading.spec.ts'];
-// The fixture always has a Book in preparation, so every signed-in page shows
-// the header's activity pill with its endlessly spinning icon. Headless WebKit
+// WebKit runs the native-controls journey, the Analysis evidence situations,
+// including the Current reading over a failed re-analysis, and the Book states
+// on Reading; the remaining specs run in Chromium only.
+const webkitSpecs = ['**/webkit-native.spec.ts', '**/analysis-evidence.spec.ts', '**/analysis-evidence-current-reading.spec.ts', '**/reading-book-states.spec.ts'];
+// The fixture always has a Book in preparation, so a signed-in page can show
+// the header's running pill with its endlessly spinning icon. Headless WebKit
 // repaints each frame of it into Playwright's trace and video screencasts,
 // which starves a CI runner and pushes these journeys past the test timeout.
 // The WebKit projects request reduced motion, which stops the spinner; they

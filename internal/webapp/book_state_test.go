@@ -1,0 +1,238 @@
+package webapp
+
+import (
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// listedRowIDs are the Book rows the "Your books" list shows, in order.
+func listedRowIDs(body string) []string {
+	var ids []string
+	for _, match := range regexp.MustCompile(`id="book-row-([^"]+)" class="library-book"`).FindAllStringSubmatch(body, -1) {
+		ids = append(ids, match[1])
+	}
+	return ids
+}
+
+// attentionRowIDs are the Book rows the attention block shows, in order.
+func attentionRowIDs(body string) []string {
+	var ids []string
+	for _, match := range regexp.MustCompile(`id="book-row-([^"]+)" class="attention-row"`).FindAllStringSubmatch(body, -1) {
+		ids = append(ids, match[1])
+	}
+	return ids
+}
+
+func TestReadingAttentionBlockListsEveryBookThatNeedsAction(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	response := catalogPage(t, h, cookies, "/de/reading")
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+
+	attention := attentionRowIDs(body)
+	assert.ElementsMatch(t, []string{
+		"fixture-cancelled", "fixture-failed", "fixture-publication-failed", "fixture-reanalysis-failed",
+		"fixture-reanalysis-running", "fixture-acquisition-failed", "fixture-route-unavailable",
+		"fixture-orphaned", "fixture-unusable-file",
+	}, attention)
+	assert.Contains(t, body, `<h2 id="reading-attention-heading">Needs your attention</h2>`)
+	assert.Contains(t, body, `<p class="reading-attention__summary">4 to retry · 3 may be stuck · 1 needs a new file · 1 stopped</p>`)
+	assert.Contains(t, body, `href="/de/reading?filter=needs-action">Show only these</a>`)
+	for _, id := range attention {
+		assert.NotContains(t, listedRowIDs(body), id, "a Book that needs action is listed only above")
+	}
+
+	failed := myBookRowHTML(t, body, "fixture-failed")
+	assert.Contains(t, failed, `data-book-state="retry"`)
+	assert.Contains(t, failed, `status-pill--red`)
+	assert.Contains(t, failed, `· analysis failed</span>`)
+	assert.Contains(t, failed, `action="/reading/books/fixture-failed/reanalyze"`)
+	assert.Contains(t, failed, `>Retry analysis</button>`)
+	assert.Contains(t, failed, `aria-label="Details for Fehlgeschlagene Analyse">Details</a>`)
+
+	stuck := myBookRowHTML(t, body, "fixture-reanalysis-running")
+	assert.Contains(t, stuck, `status-pill--amber`)
+	assert.Contains(t, stuck, `Taking long`)
+	assert.Contains(t, stuck, `Taking longer than usual · Usually takes about 10 minutes.`)
+	assert.NotContains(t, stuck, `<button`, "a job taking longer than usual offers no action")
+
+	deadEnd := myBookRowHTML(t, body, "fixture-unusable-file")
+	assert.Contains(t, deadEnd, `data-book-state="dead-end"`)
+	assert.Contains(t, deadEnd, `New file`)
+	assert.Contains(t, deadEnd, "The pushed file isn&#39;t a usable EPUB")
+	assert.NotContains(t, deadEnd, "catalog file")
+	assert.Contains(t, deadEnd, `href="/devices#calibre-plugin">How to push again</a>`)
+	assert.Contains(t, deadEnd, `action="/library/books/fixture-unusable-file/remove"`)
+	assert.NotContains(t, deadEnd, "Retry", "a dead end never offers Retry")
+
+	stopped := myBookRowHTML(t, body, "fixture-cancelled")
+	assert.Contains(t, stopped, `Stopped`)
+	assert.Contains(t, stopped, `>Start again</button>`)
+	assert.Contains(t, stopped, `>Remove</button>`)
+}
+
+func TestReadingListGroupsTheRemainingBooksByState(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	body := catalogPage(t, h, cookies, "/de/reading").Body.String()
+
+	_, preparing, found := strings.Cut(body, `id="reading-preparing"`)
+	require.True(t, found, "the Preparing section is missing")
+	preparing, _, _ = strings.Cut(preparing, "</section>")
+	assert.Contains(t, preparing, `Preparing <span aria-hidden="true">·</span> <span class="numeric">3</span>`)
+	for _, id := range []string{"fixture-running", "fixture-not-analyzed", "fixture-publication-pending"} {
+		assert.Contains(t, preparing, `id="book-row-`+id+`"`)
+	}
+	running := myBookRowHTML(t, body, "fixture-running")
+	assert.Contains(t, running, `Analysing text`)
+	assert.Contains(t, running, `Analysis running for`)
+	notStarted := myBookRowHTML(t, body, "fixture-not-analyzed")
+	assert.Contains(t, notStarted, `Waiting to start`)
+	assert.Contains(t, notStarted, `>Start now</button>`)
+	assert.Less(t, strings.Index(body, `id="reading-preparing"`), strings.Index(body, `id="reading-started"`), "Preparing comes first")
+
+	assert.Contains(t, myBookRowHTML(t, body, "fixture-book"), `data-book-state="fine"`)
+	assert.Contains(t, myBookRowHTML(t, body, "fixture-route-match"), `data-book-state="degraded"`, "coverage counts not ready")
+	assert.Contains(t, myBookRowHTML(t, body, "fixture-stale"), `data-book-state="updates"`)
+	assert.NotContains(t, body, "data-needs-action", "the list carries no needs-action status lines any more")
+}
+
+func TestReadingSegmentedFilterKeepsItsChoiceInTheAddress(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	all := catalogPage(t, h, cookies, "/de/reading").Body.String()
+	assert.Contains(t, all, `<nav class="segmented" aria-label="Filter books" data-reading-filter>`)
+	assert.Contains(t, all, `href="/de/reading" data-filter="all" aria-current="page">All</a>`)
+	assert.Contains(t, all, `href="/de/reading?filter=needs-action" data-filter="needs-action">Needs action · 9</a>`)
+	assert.Contains(t, all, `href="/de/reading?filter=preparing" data-filter="preparing">Preparing · 3</a>`)
+
+	needs := catalogPage(t, h, cookies, "/de/reading?filter=needs-action").Body.String()
+	assert.Contains(t, needs, `data-filter="needs-action" aria-current="page"`)
+	assert.Contains(t, needs, `Needs action · 9 (listed above)`)
+	assert.Empty(t, listedRowIDs(needs))
+	assert.Len(t, attentionRowIDs(needs), 9)
+	assert.NotContains(t, needs, "Show only these")
+	assert.Contains(t, needs, `<input type="hidden" name="filter" value="needs-action">`, "search keeps the filter")
+
+	preparing := catalogPage(t, h, cookies, "/de/reading?filter=preparing").Body.String()
+	assert.ElementsMatch(t, []string{"fixture-running", "fixture-not-analyzed", "fixture-publication-pending"}, listedRowIDs(preparing))
+	assert.Len(t, attentionRowIDs(preparing), 9, "the attention block stays")
+	assert.Contains(t, preparing, `3 books found`)
+
+	search := catalogPage(t, h, cookies, "/de/reading?filter=preparing&q=noch").Body.String()
+	assert.Equal(t, []string{"fixture-not-analyzed"}, listedRowIDs(search))
+	assert.Contains(t, search, `Preparing · 3</a>`, "the counts do not follow the search")
+
+	legacy := catalogPage(t, h, cookies, "/de/reading?needs=action&q=faust&sort=readable")
+	require.Equal(t, http.StatusSeeOther, legacy.Code)
+	assert.Equal(t, "/de/reading?filter=needs-action&q=faust&sort=readable", legacy.Header().Get("Location"))
+
+	assert.Equal(t, http.StatusNotFound, catalogPage(t, h, cookies, "/de/reading?filter=other").Code)
+	assert.Equal(t, http.StatusNotFound, catalogPage(t, h, cookies, "/de/reading?needs=other").Code)
+}
+
+func TestReadingUpdatesNoticeCountsUpdatesApart(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	body := catalogPage(t, h, cookies, "/de/reading").Body.String()
+	assert.Contains(t, body, `<p class="reading-notice__text"><strong>1 update available:</strong> a new analysis for Veraltete Analyse. Your progress is kept.</p>`)
+	assert.Contains(t, body, `href="/de/reading#book-row-fixture-stale">Review updates</a>`)
+	assert.NotContains(t, attentionRowIDs(body), "fixture-stale", "an update never needs action")
+}
+
+func TestAttentionSummaryNamesEachGroup(t *testing.T) {
+	t.Parallel()
+	stated := func(group domain.BookStateGroup, condition domain.BookCondition) myBooksStatedBook {
+		return myBooksStatedBook{State: domain.BookState{Group: group, Condition: condition}}
+	}
+	assert.Equal(t, "2 to retry · 1 may be stuck · 2 need a new file · 1 blocked · 1 stopped", attentionSummary([]myBooksStatedBook{
+		stated(domain.BookStateRetry, domain.ConditionAnalysisFailed),
+		stated(domain.BookStateRetry, domain.ConditionDownloadFailed),
+		stated(domain.BookStateMaybeStuck, domain.ConditionOrphaned),
+		stated(domain.BookStateDeadEnd, domain.ConditionUnusableFile),
+		stated(domain.BookStateDeadEnd, domain.ConditionOversizeFile),
+		stated(domain.BookStateDeadEnd, domain.ConditionAwaitingCatalogUpdate),
+		stated(domain.BookStateStopped, domain.ConditionCancelled),
+	}))
+	assert.Empty(t, attentionSummary(nil))
+}
+
+func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
+	t.Parallel()
+	states := []domain.BookState{
+		{Group: domain.BookStateMaybeStuck, Condition: domain.ConditionTakingLong},
+		{Group: domain.BookStateMaybeStuck, Condition: domain.ConditionOrphaned},
+		{Group: domain.BookStateMaybeStuck, Condition: domain.ConditionInterrupted},
+		{Group: domain.BookStateMaybeStuck, Condition: domain.ConditionPublicationFailed},
+		{Group: domain.BookStateRetry, Condition: domain.ConditionDownloadFailed},
+		{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed},
+		{Group: domain.BookStateRetry, Condition: domain.ConditionReanalysisFailed},
+		{Group: domain.BookStateRetry, Condition: domain.ConditionContentUnavailable},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionOversizeFile},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionPushedFileMissing},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionLanguageUnsupported},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionAwaitingCatalogUpdate},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNotOnServer},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage},
+		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionCatalogUnavailable},
+		{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled},
+	}
+	for _, state := range states {
+		assert.NotEmpty(t, attentionStatePill(state).Label, state)
+		assert.NotEmpty(t, bookStatePhrase(state.Condition), state)
+		assert.False(t, bookStateOffersRecovery(state) && state.Group == domain.BookStateDeadEnd, "a dead end never retries: %v", state)
+		offersSomething := bookStateOffersRecovery(state) || bookStateOffersPushAgain(state) || bookStateOffersRemove(state)
+		assert.Equal(t, state.Condition != domain.ConditionTakingLong, offersSomething, "only a job taking longer than usual offers no main action: %v", state)
+	}
+	assert.Empty(t, attentionStatePill(domain.BookState{Group: domain.BookStateFine}).Label)
+	assert.Empty(t, bookStatePhrase(domain.ConditionReadable))
+}
+
+func TestWaitPillsNameQueuedRunningAndNotStarted(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Queued", waitStatePill(domain.ConditionQueued).Label)
+	assert.Equal(t, "Analysing text", waitStatePill(domain.ConditionRunning).Label)
+	assert.Equal(t, "Analysing text", waitStatePill(domain.ConditionPublishing).Label)
+	assert.Equal(t, "Analysing text", waitStatePill(domain.ConditionReanalysing).Label)
+	assert.Equal(t, "Waiting to start", waitStatePill(domain.ConditionNotStarted).Label)
+}
+
+func TestUpdatesNoticeNamesEachUpdate(t *testing.T) {
+	t.Parallel()
+	book := func(title string, condition domain.BookCondition) myBooksStatedBook {
+		return myBooksStatedBook{Book: domain.MyBook{Book: domain.Book{ID: title, Title: title}}, State: domain.BookState{Group: domain.BookStateUpdates, Condition: condition}}
+	}
+	updates := []myBooksStatedBook{
+		book("Tyll", domain.ConditionAnalysisUpdate),
+		book("Tagebuch", domain.ConditionMainTextUpdate),
+		book("Apology", domain.ConditionWithdrawn),
+	}
+	assert.Equal(t, "3 updates available:", updatesNoticeLead(len(updates)))
+	assert.Equal(t, "a better analysis for Tyll, a new main-text choice for Tagebuch, Apology withdrawn from the Classical catalog. Your progress is kept.", updatesNoticeText(updates))
+	assert.Equal(t, "/de/reading#book-row-Tyll", updatesReviewURL(MyBooksBrowseState{Language: "de", States: myBooksStates{Updates: updates}}))
+	assert.Equal(t, "/de/reading", updatesReviewURL(MyBooksBrowseState{Language: "de"}))
+}
+
+func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
+	t.Parallel()
+	finished := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	book := domain.MyBook{
+		Book:               domain.Book{ID: "read", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Acquired:           &domain.SourceMaterialSummary{Signals: testFailed},
+		ReadingBucket:      domain.ReadingBucketRead,
+		LatestCompletionAt: &finished,
+	}
+	stated := myBooksStatedBook{Book: book, State: domain.ClassifyBookState(book, finished)}
+	assert.Equal(t, "Analysis failed.", bookStateMessage(stated, finished), "a Read Book's failure is explained, not its finished date")
+	assert.Equal(t, "Choose a Book language.", bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}}, finished))
+	assert.Equal(t, bookLanguageUnsupportedMessage, bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionLanguageUnsupported}}, finished))
+}

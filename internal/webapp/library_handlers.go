@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -30,7 +31,13 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	result, err := h.listMyBooksPage(r.Context(), u.ID, request, activeLanguage)
+	if request.legacyNeeds {
+		// The retired needs=action filter is now the Needs action segment.
+		redirectMyBooksBrowse(w, r, myBooksFilteredURL(activeLanguage, request.query, request.filter, request.mostReadable))
+		return
+	}
+	now := h.now()
+	result, states, err := h.listMyBooksPage(r.Context(), u.ID, request, activeLanguage, now)
 	if err != nil {
 		h.renderMyBooksFailure(w, r, u)
 		return
@@ -39,15 +46,13 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	if activeLanguage == "" {
 		books = nil
 		result.Total = 0
+		states = myBooksStates{}
 	}
 	browse := myBooksBrowseState(request.query, activeLanguage, activeLanguageLabel, result)
-	browse.NeedsAction = request.needsAction
+	browse.Filter = request.filter
 	browse.MostReadable = request.mostReadable
-	browse.Now = h.now()
-	if err = h.loadLibraryBrowsingExtras(r.Context(), u.ID, books); err != nil {
-		h.renderMyBooksFailure(w, r, u)
-		return
-	}
+	browse.Now = now
+	browse.States = states
 	if isPartialHTMXRequest(r) {
 		render(w, r, MyBooksSections(h.csrf(w, r), books, browse))
 		return
@@ -59,28 +64,58 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		browse.CurrentReading = readingView.CurrentReading
+		// The header counts the same evidence across every language, which
+		// the Reading view has already read.
+		shellViewFromContext(r.Context()).primeNeedsAttention(readingView.AllBooks, now)
 	}
 	render(w, r, MyBooksPage(u, h.csrf(w, r), books, r.URL.Query().Get("message"), r.URL.Query().Get("error"), browse))
 }
 
-// listMyBooksPage reads every matching Book in the language and applies the
-// needs-action filter, whose evidence the store pages cannot filter on. The
-// page shows one section per bucket, so it never pages.
-func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, language string) (domain.MyBooksBrowseResult, error) {
+// listMyBooksPage reads every Book in the language, decorates it, and groups
+// it by state at now; the groups do not depend on the search. With a search,
+// the listed Books are the language's Books that match it, decorated the same
+// way. The page shows one section per group, so it never pages.
+func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, language string, now time.Time) (domain.MyBooksBrowseResult, myBooksStates, error) {
+	all, err := h.listMyBooksMatching(ctx, owner, "", language)
+	if err != nil {
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, err
+	}
+	if err := h.loadLibraryBrowsingExtras(ctx, owner, all.Items); err != nil {
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, err
+	}
+	states := newMyBooksStates(all.Items, now)
+	if request.query == "" {
+		return all, states, nil
+	}
+	matched, err := h.listMyBooksMatching(ctx, owner, request.query, language)
+	if err != nil {
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, err
+	}
+	decorated := make(map[string]domain.MyBook, len(all.Items))
+	for _, book := range all.Items {
+		decorated[book.Book.ID] = book
+	}
+	for i, book := range matched.Items {
+		if found, ok := decorated[book.Book.ID]; ok {
+			matched.Items[i] = found
+		}
+	}
+	return matched, states, nil
+}
+
+// listMyBooksMatching reads every Book in the language that matches the
+// search, page by page.
+func (h *Handler) listMyBooksMatching(ctx context.Context, owner, query, language string) (domain.MyBooksBrowseResult, error) {
 	store := h.services.Store.MyBooks
 	var kept []domain.MyBook
 	var result domain.MyBooksBrowseResult
 	for offset := 0; ; offset += myBooksPageSize {
-		page, err := store.ListMyBooksBrowse(ctx, owner, request.query, language, "", false, offset, myBooksPageSize)
+		page, err := store.ListMyBooksBrowse(ctx, owner, query, language, "", false, offset, myBooksPageSize)
 		if err != nil {
 			return domain.MyBooksBrowseResult{}, err
 		}
 		result = page
-		pageKept, err := h.keptMyBooksFromPage(ctx, owner, request, page.Items)
-		if err != nil {
-			return domain.MyBooksBrowseResult{}, err
-		}
-		kept = append(kept, pageKept...)
+		kept = append(kept, page.Items...)
 		if len(page.Items) == 0 || offset+myBooksPageSize >= page.Total {
 			break
 		}
@@ -90,29 +125,13 @@ func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myB
 	return result, nil
 }
 
-// keptMyBooksFromPage keeps one browse page's Books: only those with a status
-// line when the needs-action filter is on, every one of them otherwise.
-func (h *Handler) keptMyBooksFromPage(ctx context.Context, owner string, request myBooksLibraryRequest, books []domain.MyBook) ([]domain.MyBook, error) {
-	if !request.needsAction {
-		return books, nil
-	}
-	if err := h.loadLibraryBrowsingExtras(ctx, owner, books); err != nil {
-		return nil, err
-	}
-	needing := make([]domain.MyBook, 0, len(books))
-	now := h.now()
-	for _, book := range books {
-		if _, needs := myBookNeedsAction(book, now); needs {
-			needing = append(needing, book)
-		}
-	}
-	return needing, nil
-}
-
-// myBooksLibraryRequest is the Reading browse state the /library query asks for.
+// myBooksLibraryRequest is the Reading browse state the query asks for.
+// legacyNeeds marks the retired needs=action spelling of the Needs action
+// filter.
 type myBooksLibraryRequest struct {
 	query        string
-	needsAction  bool
+	filter       myBooksFilter
+	legacyNeeds  bool
 	mostReadable bool
 }
 

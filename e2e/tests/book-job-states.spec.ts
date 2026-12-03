@@ -26,25 +26,25 @@ test.describe('Book job states on Reading and the Book page', () => {
   test('a run past its threshold is taking longer than usual and needs action', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
-    const row = page.locator('#book-row-fixture-reanalysis-running');
-    await expect(row.locator('.library-book__evidence')).toContainText(
+    const row = page.locator('#reading-attention #book-row-fixture-reanalysis-running');
+    await expect(row.locator('.attention-row__message')).toContainText(
       /Re-analysis running for 2\d min\. Taking longer than usual · Usually takes about 10 minutes\./,
     );
-    await expect(row.locator('[data-needs-action]')).toHaveText('Taking longer than usual.');
+    await expect(row.locator('.attention-row__state')).toHaveText('· taking longer than usual');
     await expect(row.getByRole('button', { name: /^(Retry|Restart) / })).toHaveCount(0);
 
-    await page.goto('/de/reading?needs=action');
+    await page.goto('/de/reading?filter=needs-action');
     await expect(page.locator('#book-row-fixture-reanalysis-running')).toHaveCount(1);
   });
 
   test('an orphaned analysis stopped unexpectedly, needs action and offers Restart', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading?needs=action');
-    const row = page.locator('#book-row-fixture-orphaned');
-    await expect(row.locator('.library-book__evidence')).toHaveText(
+    await page.goto('/de/reading?filter=needs-action');
+    const row = page.locator('#reading-attention #book-row-fixture-orphaned');
+    await expect(row.locator('.attention-row__message')).toHaveText(
       'Analysis stopped unexpectedly. The analysis job disappeared partway through.',
     );
-    await expect(row.locator('[data-needs-action]')).toHaveText('Analysis stopped unexpectedly.');
+    await expect(row.locator('.attention-row__state')).toHaveText('· stopped unexpectedly');
     const restart = row.getByRole('button', { name: 'Restart analysis', exact: true });
     await expect(restart).toBeVisible();
     await expect(restart.locator('xpath=..')).toHaveAttribute('action', '/reading/books/fixture-orphaned/reanalyze');
@@ -60,25 +60,25 @@ test.describe('Book job states on Reading and the Book page', () => {
   test('a failed publication is its own state with Retry and needs action', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
-    const row = page.locator('#book-row-fixture-publication-failed');
-    await expect(row.locator('.library-book__evidence')).toHaveText(
+    const row = page.locator('#reading-attention #book-row-fixture-publication-failed');
+    await expect(row.locator('.attention-row__message')).toHaveText(
       "Couldn't save analysis. The analysis finished but publishing it failed.",
     );
-    await expect(row.locator('[data-needs-action]')).toHaveText("Couldn't save analysis.");
+    await expect(row.locator('.attention-row__state')).toHaveText("· couldn't save analysis");
     const retry = row.getByRole('button', { name: 'Retry analysis', exact: true });
     await expect(retry).toBeVisible();
     await expect(retry.locator('xpath=..')).toHaveAttribute('action', '/reading/books/fixture-publication-failed/reanalyze');
 
-    await page.goto('/de/reading?needs=action');
+    await page.goto('/de/reading?filter=needs-action');
     await expect(page.locator('#book-row-fixture-publication-failed')).toHaveCount(1);
   });
 
   test('a cancelled analysis needs action and starts again', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading?needs=action');
-    const row = page.locator('#book-row-fixture-cancelled');
-    await expect(row.locator('[data-needs-action]')).toHaveText('Analysis stopped.');
-    await expect(row.locator('.library-book__evidence')).toHaveText(
+    await page.goto('/de/reading?filter=needs-action');
+    const row = page.locator('#reading-attention #book-row-fixture-cancelled');
+    await expect(row.locator('.attention-row__state')).toHaveText('· analysis cancelled');
+    await expect(row.locator('.attention-row__message')).toHaveText(
       'Analysis cancelled. Start it again when you want to read this book.',
     );
     const startAgain = row.getByRole('button', { name: 'Start again', exact: true });
