@@ -278,6 +278,7 @@ run:
   modules-download-mode: readonly
   build-tags:
     - integration
+    - budget
   tests: true
 
 formatters:

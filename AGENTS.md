@@ -23,6 +23,7 @@ make templ            # templ generate -> internal/webapp/*_templ.go (committed)
 make build            # go build ./... + python compileall
 make test             # go test ./... + pytest (PYTHONPATH=nlp/src:gen/python)
 make test-integration # go test -count=1 -tags=integration ./internal/...
+make test-budget      # wall-clock budget tests, sequential with no race detector or coverage
 make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate
 make lint-go          # pinned golangci-lint over the complete Go module
 make lint             # make lint-go + ruff check/format + mypy over the NLP source + the Calibre and KOReader plugin checks
