@@ -89,6 +89,8 @@ func TestStudyAnalysisUpdateThatChangesTheSentenceRepreparesAWordNotYetIntroduce
 	assert.NotContains(t, page, original.Sentence, "the fragment is never shown")
 }
 
+// This pins ticket #3219's boundary: a word in study keeps its material when
+// its sentence changes. The in-study refresh (#3220) will change this test.
 func TestStudyAnalysisUpdateThatChangesTheSentenceLeavesAWordInStudyAlone(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

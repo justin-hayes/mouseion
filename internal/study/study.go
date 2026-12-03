@@ -299,7 +299,8 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 // again like a new word. A word in study keeps its material here: its refresh
 // is a later ticket (ADR 0154 §3). An occurrence the stored material cannot
 // locate, or one the current analysis no longer holds, is left to the
-// correction check. It returns the material that is still current.
+// correction check. It returns the material that is still current. Its two
+// reads per ready material are bounded by the preparation window.
 func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
