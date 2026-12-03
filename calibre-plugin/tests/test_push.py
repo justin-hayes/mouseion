@@ -166,6 +166,40 @@ def test_a_refusal_is_read_from_the_422_body_and_not_retried(tmp_path):
     assert len(seen) == 1
 
 
+def test_a_413_refusal_is_read_from_the_body_and_not_retried(tmp_path):
+    urlopen, seen = _answering(_http_error(413, b'{"reason": "file_too_large"}'))
+
+    outcome = send_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "file_too_large"
+    assert len(seen) == 1
+
+
+def test_a_file_over_100_mib_is_not_sent_and_the_summary_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr("mouseion_push.push.MAX_EPUB_BYTES", 4)
+    book = _book(tmp_path)
+    book.epub_path.write_bytes(b"12345")
+    urlopen, seen = _answering()
+
+    outcome = send_book(SETTINGS, book, urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "file_too_large"
+    assert seen == []
+    assert "over 100 MiB and was not sent" in summarize([outcome])
+
+
+def test_a_file_of_exactly_the_limit_is_sent(tmp_path, monkeypatch):
+    monkeypatch.setattr("mouseion_push.push.MAX_EPUB_BYTES", 5)
+    book = _book(tmp_path)
+    book.epub_path.write_bytes(b"12345")
+    urlopen, seen = _answering({"result": "added"})
+
+    outcome = send_book(SETTINGS, book, urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "added"
+    assert len(seen) == 1
+
+
 def test_rejected_credentials_are_an_error_without_retry(tmp_path):
     urlopen, seen = _answering(_http_error(401))
 
