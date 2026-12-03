@@ -78,7 +78,14 @@ test('the Study state filter narrows the word list in place and keeps the addres
   const words = page.locator('#vocabulary-workflow');
   const form = words.locator('form[data-book-words-filter]');
   await form.evaluate(element => element.setAttribute('data-stable-filter', 'yes'));
-  await words.getByRole('combobox', { name: 'Study state' }).selectOption('mature');
+  // Choosing a state changes nothing until Search, so keyboard browsing of the options never moves focus.
+  const state = words.getByRole('combobox', { name: 'Study state' });
+  await state.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(state).toBeFocused();
+  await expect(page).toHaveURL(/\/books\/fixture-book$/);
+  await state.selectOption('mature');
+  await words.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/\/books\/fixture-book\?(q=&)?state=mature$/);
   await expect(words.locator('[data-study-state]')).toHaveText(['Mature']);
   await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in this Book · Mature');
@@ -192,20 +199,24 @@ test('the Book page keeps readable contrast in this colour scheme', async ({ pag
     page.locator('[data-comprehension-in-study]'),
     page.locator('.book-figure__sub').first(),
     page.locator('#book-detail-analysis .library-book__evidence'),
-    page.locator('.book-words__lede'),
+    page.locator('.book-words__lede').first(),
+    page.locator('.book-words__lede').last(),
     page.locator('.book-day__date').first(),
     page.locator('.book-document__meta').first(),
     page.getByRole('button', { name: 'Boost this Book' }),
   ];
   for (const sample of samples) {
     await sample.scrollIntoViewIfNeeded();
-    if (!(await sample.isVisible())) continue;
+    await expect(sample).toBeVisible();
     expect(await sample.evaluate(renderedTextContrast), await sample.evaluate(element => element.outerHTML.slice(0, 80))).toBeGreaterThanOrEqual(4.5);
   }
-  if (!isCompact(test.info().project.name)) {
-    const state = page.locator('[data-study-state]').first();
-    expect(await state.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
-  }
+  const pill = page.locator('#book-detail-summary .status-pill');
+  expect(await pill.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
+  const row = page.locator('tr[data-book-word]').first();
+  if (isCompact(test.info().project.name)) await row.locator('details[data-book-word-toggle] > summary').click();
+  const stateLabel = row.locator('[data-study-state]');
+  await expect(stateLabel).toBeVisible();
+  expect(await stateLabel.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
 
   await page.goto('/books/fixture-lemma-flag-book');
   for (const sample of [page.locator('.book-quote__meta').first(), page.locator('.book-quote__text mark').first(), page.locator('.book-progress__total')]) {

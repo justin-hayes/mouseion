@@ -325,6 +325,7 @@ templ BookWords(view bookWordsView) {
 				<h2 id="reading-browse-heading" class="book-card__title">Words in this book</h2>
 				if view.Problem == bookWordsReady && view.Page.ScopedInventoryTotal > 0 && !view.Page.BrowseCountsUpdating && !view.Page.BrowseCountsUnavailable {
 					<p class="book-words__lede numeric">{ readingCoverageCount(view.Page.ScopedInventoryTotal) } lemmas · Mature words count as known</p>
+					<p class="book-words__lede">Counts include every occurrence of the current analysis. To fix a wrong word, report it from its Study card.</p>
 				}
 			</div>
 			if view.Problem == bookWordsReady && len(view.Page.Books) > 0 && view.Page.Books[0].HasCurrentAnalysis {
@@ -377,8 +378,9 @@ templ BookWords(view bookWordsView) {
 }
 
 // bookWordsFilterForm is the word list's filter: a canonical-lemma prefix and
-// a Study state. It is a plain GET form, so it works without JavaScript; htmx
-// swaps only the results, pushes the address, and keeps the form in place.
+// a Study state, applied with Search. It is a plain GET form, so it works
+// without JavaScript; htmx swaps only the results, pushes the address, and
+// keeps the form in place.
 templ bookWordsFilterForm(view bookWordsView) {
 	<form method="get" action={ templ.SafeURL(bookDetailURL(view.BookID)) } class="book-words__filter" data-book-words-filter hx-get={ templ.SafeURL(bookDetailURL(view.BookID)) } hx-target="#vocabulary-browse-results" hx-select="#vocabulary-browse-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#vocabulary-workflow:replace" hx-config="timeout:9s" hx-indicator="#vocabulary-pending" hx-status:409="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:4xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:5xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false">
 		<label class="book-words__field" for="vocabulary-prefix">

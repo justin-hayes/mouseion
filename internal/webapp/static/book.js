@@ -1,16 +1,8 @@
 // Book detail enhancements. Everything here is optional: without JavaScript
-// the word filter applies with its Search button and each compact word row
-// opens with its own disclosure.
+// each compact word row opens with its own disclosure. The word filter applies
+// only with Search, so moving through the Study state options never moves
+// focus or sends a request.
 (function () {
-  // Choosing a Study state applies the filter at once, through the form's own
-  // submit, so htmx swaps the results exactly as Search does.
-  document.addEventListener('change', function (evt) {
-    var select = evt.target;
-    if (!select || select.id !== 'vocabulary-state') return;
-    var form = select.closest('form[data-book-words-filter]');
-    if (form && form.requestSubmit) form.requestSubmit();
-  });
-
   // On compact screens a word row is one line that expands on tap. A tap on
   // the row outside its links and controls toggles the row's disclosure, so
   // the whole row is the target, not only the chevron.

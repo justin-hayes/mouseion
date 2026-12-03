@@ -1072,8 +1072,8 @@ optional enhancements in `static/book.js`. Design:
   screens the word sits above the passage.
 - **Word table.** Columns Lemma, Part of speech, In this book, All books and
   Study state (a dot in the state's colour, the word beside it). The filter is
-  a plain GET form; choosing a state applies it at once with JavaScript, and
-  htmx swaps only the results, pushes the address and focuses the results
+  a plain GET form applied with Search (choosing a state alone sends nothing,
+  so keyboard browsing of the options never moves focus); htmx swaps only the results, pushes the address and focuses the results
   heading. Below 768px the table keeps its semantics through explicit ARIA
   roles while each row becomes one line (lemma, "N×", the state dot, a 44px
   chevron); a tap on the row, or its native disclosure without JavaScript,
