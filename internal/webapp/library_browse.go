@@ -586,9 +586,3 @@ func myBookNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
 	}
 	return bookStateStatusLine(state.Condition), true
 }
-
-// myBookEvidenceNeedsAction reports a Book whose state group needs action at
-// now: Retry, Dead end, Stopped or Maybe stuck.
-func myBookEvidenceNeedsAction(book domain.MyBook, now time.Time) bool {
-	return domain.ClassifyBookState(book, now).NeedsAction()
-}

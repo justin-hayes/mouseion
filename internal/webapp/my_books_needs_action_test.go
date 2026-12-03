@@ -85,8 +85,6 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 			got, ok := myBookNeedsAction(tt.book, needsActionClock)
 			assert.Equal(t, tt.want != "", ok)
 			assert.Equal(t, tt.want, got)
-			state := domain.ClassifyBookState(tt.book, needsActionClock)
-			assert.Equal(t, state.NeedsAction(), myBookEvidenceNeedsAction(tt.book, needsActionClock), "Book detail and Reading agree on needing action")
 		})
 	}
 }
