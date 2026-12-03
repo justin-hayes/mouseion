@@ -232,6 +232,35 @@ test('no main page scrolls sideways at 360 and 390 px, nor at 200% text', async 
   }
 });
 
+test('side safe-area insets shift the header, main and tab bar inward and never overflow', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/de/corpus');
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
+  const edges = () =>
+    page.evaluate(() => {
+      const left = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().left;
+      const first = (selector: string) =>
+        document.querySelector(selector)!.querySelector('a')!.getBoundingClientRect().left;
+      return {
+        main: parseFloat(getComputedStyle(document.querySelector('#main-content')!).paddingLeft),
+        header: parseFloat(getComputedStyle(document.querySelector('.site-header')!).paddingLeft),
+        tab: first('.site-header__navigation'),
+        tabBar: left('.site-header__navigation'),
+      };
+    });
+  const before = await edges();
+  // Playwright cannot emulate env(safe-area-inset-*); the stylesheet reads it
+  // through --safe-left/--safe-right, which a test can set.
+  await page.addStyleTag({ content: ':root { --safe-left: 47px; --safe-right: 47px; }' });
+  const after = await edges();
+  expect(after.main).toBe(Math.max(before.main, 47));
+  expect(after.header).toBe(Math.max(before.header, 47));
+  expect(after.tab).toBeGreaterThanOrEqual(47);
+  expect(after.tab).toBeGreaterThan(before.tab);
+  await expectNoPageOverflow(page, 'inset 47px');
+});
+
 test('the Classical work contents fit the card on compact screens', async ({ page }) => {
   await signIn(page);
   await page.goto('/catalogs/classical/works/fixture-odyssey');
