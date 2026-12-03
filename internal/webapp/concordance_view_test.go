@@ -63,12 +63,10 @@ func TestConcordanceHeadingPartsSeparateTheLemmaFromItsPartOfSpeech(t *testing.T
 	lemma := domain.ConcordanceLookup{Language: "de", Term: "krieg", UPOS: "NOUN"}
 	result := domain.ConcordanceResult{Match: domain.ConcordanceMatchLemma, Term: "krieg"}
 	assert.Equal(t, concordanceHeading{Prefix: "Forms of ", Term: "krieg", Part: "noun"}, concordanceHeadingParts(lemma, result))
-	assert.Equal(t, "Forms of krieg · noun", concordanceAppliedSummary(lemma, result))
 
 	assert.Equal(t, concordanceHeading{Prefix: "Forms of ", Term: "krieg"}, concordanceHeadingParts(domain.ConcordanceLookup{Language: "de", Term: "krieg"}, result))
 	form := domain.ConcordanceResult{Match: domain.ConcordanceMatchForm, Term: "krieges"}
 	assert.Equal(t, concordanceHeading{Prefix: "Word form ", Term: "krieges"}, concordanceHeadingParts(domain.ConcordanceLookup{Language: "de", Term: "Krieges"}, form))
-	assert.Equal(t, "Word form krieges", concordanceAppliedSummary(domain.ConcordanceLookup{Language: "de", Term: "Krieges"}, form))
 }
 
 func TestConcordanceFormURLNarrowsTheAppliedLemmaLookup(t *testing.T) {

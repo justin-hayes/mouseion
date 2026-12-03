@@ -533,25 +533,30 @@ func vocabularyConcordancePageURL(page int, lookup domain.ConcordanceLookup) str
 		values.Set("read", concordanceReadFilterValue)
 	}
 	if lookup.Match == domain.ConcordanceMatchConstruction {
-		if lookup.Subtype != "" {
-			values.Set("subtype", lookup.Subtype)
-		}
-		if lookup.Lemma != "" {
-			values.Set("lemma", lookup.Lemma)
-		}
-		if lookup.OriginLemma != "" {
-			values.Set("from_lemma", lookup.OriginLemma)
-		}
-		if origin := lookup.Origin; origin != nil {
-			values.Set("from_run", origin.RunID)
-			values.Set("from_sentence", strconv.Itoa(origin.Sentence))
-			values.Set("from_anchor", strconv.Itoa(origin.Anchor))
-		}
+		setConstructionQuery(values, lookup)
 	}
 	if page > 0 {
 		values.Set("page", strconv.Itoa(page))
 	}
 	return studyLanguagePath(pageKindConcordance, lookup.Language) + "?" + values.Encode()
+}
+
+// setConstructionQuery adds the keys only a parallels lookup carries.
+func setConstructionQuery(values url.Values, lookup domain.ConcordanceLookup) {
+	if lookup.Subtype != "" {
+		values.Set("subtype", lookup.Subtype)
+	}
+	if lookup.Lemma != "" {
+		values.Set("lemma", lookup.Lemma)
+	}
+	if lookup.OriginLemma != "" {
+		values.Set("from_lemma", lookup.OriginLemma)
+	}
+	if origin := lookup.Origin; origin != nil {
+		values.Set("from_run", origin.RunID)
+		values.Set("from_sentence", strconv.Itoa(origin.Sentence))
+		values.Set("from_anchor", strconv.Itoa(origin.Anchor))
+	}
 }
 
 // vocabularyConcordanceRestartURL starts the applied lookup over from page 1

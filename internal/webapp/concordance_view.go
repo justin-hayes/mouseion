@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -122,8 +123,8 @@ func concordanceSnippetAfter(text string) string {
 	runes := []rune(text)
 	head := runes[:concordanceSnippetRunes]
 	if !unicode.IsSpace(runes[concordanceSnippetRunes]) {
-		for cut := len(head) - 1; cut >= 0; cut-- {
-			if unicode.IsSpace(head[cut]) {
+		for cut, r := range slices.Backward(head) {
+			if unicode.IsSpace(r) {
 				head = head[:cut]
 				break
 			}

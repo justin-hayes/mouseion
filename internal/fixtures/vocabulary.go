@@ -837,7 +837,8 @@ func fixtureFormsConcordance(result domain.ConcordanceResult, query domain.Conco
 		if query.Form != "" && !strings.EqualFold(query.Form, r.surface) {
 			continue
 		}
-		start := int64(utf8.RuneCountInString(r.text[:strings.Index(r.text, r.surface)]))
+		at, _, _ := strings.Cut(r.text, r.surface)
+		start := int64(utf8.RuneCountInString(at))
 		occurrence := fixtureConcordanceOccurrence("krieg", false, false)
 		occurrence.Surface, occurrence.CanonicalLemma, occurrence.RawLemma = r.surface, "krieg", "krieg"
 		occurrence.SentenceText = r.text

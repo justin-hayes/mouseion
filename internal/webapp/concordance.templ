@@ -663,14 +663,6 @@ func concordanceAppliedLookup(lookup domain.ConcordanceLookup, result domain.Con
 	return lookup
 }
 
-func concordanceAppliedSummary(lookup domain.ConcordanceLookup, result domain.ConcordanceResult) string {
-	heading := concordanceHeadingParts(lookup, result)
-	if heading.Part != "" {
-		return heading.Prefix + heading.Term + " · " + heading.Part
-	}
-	return heading.Prefix + heading.Term
-}
-
 // concordanceHeadingTerm is the term the applied lookup is shown under: the
 // normalized lemma or form, or the citation headword an imported run stores
 // (a dedicated-profile language's canonical lemma is a key, not a headword).
