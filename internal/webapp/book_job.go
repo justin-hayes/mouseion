@@ -11,12 +11,25 @@ import (
 // threshold.
 const bookJobTakingLongLabel = "Taking longer than usual"
 
+// Orphaned analysis runs stopped unexpectedly: their River work is gone.
+const (
+	bookJobOrphanedRunningReason = "The analysis job disappeared partway through."
+	bookJobOrphanedQueuedReason  = "The analysis job disappeared before it started."
+)
+
 // bookJobActivityNote says how long the Book's job has been queued or running,
 // relative to now, and, once a running job reaches its kind's threshold, that
 // it is taking longer than usual and how long it usually takes. The subject
 // names the work, such as "Analysis". A job whose start was not read keeps the
-// plain state sentence.
+// plain state sentence. An orphaned run says it stopped unexpectedly instead.
 func bookJobActivityNote(subject string, job domain.ActiveJob, now time.Time) string {
+	if job.Orphaned {
+		reason := bookJobOrphanedQueuedReason
+		if job.Running() {
+			reason = bookJobOrphanedRunningReason
+		}
+		return subject + " stopped unexpectedly. " + reason
+	}
 	state := "queued"
 	if job.Running() {
 		state = "running"

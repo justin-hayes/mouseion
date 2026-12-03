@@ -622,6 +622,15 @@ the elapsed time and the typical duration, never as a failure.
 _Avoid_: stuck (as a settled verdict), hung, timed out (the job timeout is a
 separate, later limit).
 
+**Orphaned analysis run**:
+An analysis run that is still recorded as queued or running while no River job
+for it is in a live state: its job is gone, finalized, or discarded. Reading
+says it stopped unexpectedly and offers Restart, which fails the orphaned
+attempt with `analysis_interrupted` and queues the run again; the Jobs page
+reconciles it by the same rule. Only an analysis run can be orphaned: an EPUB
+acquisition's or Classical preparation's state is its River job's own state.
+_Avoid_: zombie job, lost job, stuck (it is not taking longer; it has stopped).
+
 **EPUB preparation**:
 The Book preparation of a Book added from a Catalog entry: it acquires the
 entry's Catalog file, then analyzes it. EPUB acquisition is its first stage, not

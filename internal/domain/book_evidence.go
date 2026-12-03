@@ -72,6 +72,11 @@ type AnalysisSignals struct {
 	// It is zero when the run is not queued or running, or when persistence did
 	// not read it.
 	RunSince time.Time
+	// RunWorkGone reports that no River job for the latest run is in a live
+	// state (available, pending, running, retryable or scheduled): the job is
+	// gone, finalized, or discarded. Persistence reads it for a queued or
+	// running run; the rule is the one the Jobs page reconciles with.
+	RunWorkGone bool
 	// FailureCode is the stable analysis failure code recorded on the latest
 	// run or its attempt. It is empty for a run that failed before codes were
 	// recorded, and presentation falls back to a generic sentence.
@@ -148,6 +153,9 @@ const (
 	RecoveryRetryAcquisition BookEvidenceRecovery = "retry-acquisition"
 	RecoveryRetryAnalysis    BookEvidenceRecovery = "retry-analysis"
 	RecoveryRetryPreparation BookEvidenceRecovery = "retry-preparation"
+	// RecoveryRestartAnalysis restarts an orphaned analysis run through the
+	// same retry path.
+	RecoveryRestartAnalysis BookEvidenceRecovery = "restart-analysis"
 )
 
 // BookEvidenceClassification is the domain's reading of a Book's signals,
@@ -278,9 +286,9 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 func analysisJob(signals AnalysisSignals) ActiveJob {
 	switch signals.LatestRun {
 	case RunQueued:
-		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleQueued, Since: signals.RunSince}
+		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleQueued, Since: signals.RunSince, Orphaned: signals.RunWorkGone}
 	case RunRunning:
-		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: signals.RunSince}
+		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: signals.RunSince, Orphaned: signals.RunWorkGone}
 	case RunNone, RunPublicationPending, RunPublicationFailed, RunFailed, RunCancelled, RunCompleted:
 	}
 	return ActiveJob{}
@@ -410,6 +418,9 @@ func eligibilityReason(content ContentSignal, signals AnalysisSignals, phase Ana
 func recoveryAction(content ContentSignal, signals AnalysisSignals, phase AnalysisPhase) BookEvidenceRecovery {
 	if content == ContentNotAcquired {
 		return RecoveryNone
+	}
+	if analysisJob(signals).Orphaned {
+		return RecoveryRestartAnalysis
 	}
 	if signals.Published == PublishedCurrent && retryableRun(signals.LatestRun) {
 		return RecoveryRetryAnalysis

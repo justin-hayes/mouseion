@@ -58,6 +58,10 @@ type ActiveJob struct {
 	// Since is when the job was queued, or when it started running. It is zero
 	// when persistence did not read it.
 	Since time.Time
+	// Orphaned reports an analysis run that is queued or running while its
+	// River work is gone: no River job for the run is in a live state. It can
+	// only be restarted.
+	Orphaned bool
 }
 
 // Active reports a queued or running Book job.
@@ -81,9 +85,9 @@ func (j ActiveJob) Elapsed(now time.Time) (time.Duration, bool) {
 
 // TakingLong reports a running job whose running time at now has reached its
 // kind's stuck threshold. A queued job never takes long by elapsed time
-// alone.
+// alone, and an orphaned run is reported as orphaned instead.
 func (j ActiveJob) TakingLong(now time.Time) bool {
-	if !j.Running() {
+	if !j.Running() || j.Orphaned {
 		return false
 	}
 	duration, ok := j.Kind.Duration()

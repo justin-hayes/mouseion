@@ -159,3 +159,44 @@ func TestPendingLibraryFileJob(t *testing.T) {
 	book.HasPendingLibraryFile = false
 	assert.Equal(t, ActiveJob{}, book.PendingLibraryFileJob())
 }
+
+func TestClassifyBookEvidenceDetectsOrphanedRuns(t *testing.T) {
+	t.Parallel()
+	since := jobClock.Add(-40 * time.Minute)
+	epub := AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedNone, RunSince: since, RunWorkGone: true}
+	published := AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, RunSince: since, RunWorkGone: true}
+	tests := []struct {
+		name     string
+		signals  AnalysisSignals
+		orphaned bool
+		phase    AnalysisPhase
+		recovery BookEvidenceRecovery
+	}{
+		{name: "running run without live work", signals: withLatestRun(epub, RunRunning), orphaned: true, phase: PhaseAnalyzing, recovery: RecoveryRestartAnalysis},
+		{name: "queued run without live work", signals: withLatestRun(epub, RunQueued), orphaned: true, phase: PhaseAnalyzing, recovery: RecoveryRestartAnalysis},
+		{name: "re-analysis without live work", signals: withLatestRun(published, RunRunning), orphaned: true, phase: PhaseAnalyzed, recovery: RecoveryRestartAnalysis},
+		{name: "running run with live work", signals: withLatestRun(AnalysisSignals{Content: ContentCurrentEPUB, RunSince: since}, RunRunning), orphaned: false, phase: PhaseAnalyzing, recovery: RecoveryNone},
+		{name: "a settled run is never orphaned", signals: withLatestRun(epub, RunFailed), orphaned: false, phase: PhaseFailed, recovery: RecoveryRetryAnalysis},
+		{name: "a run of content not acquired offers nothing", signals: AnalysisSignals{LatestRun: RunRunning, RunWorkGone: true}, orphaned: true, phase: PhaseAnalyzing, recovery: RecoveryNone},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := ClassifyBookEvidence(tt.signals, true, "de")
+			assert.Equal(t, tt.orphaned, got.Job.Orphaned)
+			assert.Equal(t, tt.phase, got.Phase)
+			assert.Equal(t, tt.recovery, got.Recovery)
+		})
+	}
+}
+
+func withLatestRun(signals AnalysisSignals, run LatestRunSignal) AnalysisSignals {
+	signals.LatestRun = run
+	return signals
+}
+
+func TestOrphanedRunNeverTakesLong(t *testing.T) {
+	t.Parallel()
+	job := ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: jobClock.Add(-3 * time.Hour), Orphaned: true}
+	assert.False(t, job.TakingLong(jobClock), "an orphaned run is reported as orphaned, not as taking long")
+}

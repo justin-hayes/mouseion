@@ -121,3 +121,42 @@ func TestReadingAndBookDetailRenderTheJobsElapsedTime(t *testing.T) {
 	require.NoError(t, BookDetailActions(book, "csrf", false, bookJobNow).Render(context.Background(), &detail))
 	assert.Contains(t, detail.String(), want)
 }
+
+func TestOrphanedRunOffersRestartOnReadingAndBookDetail(t *testing.T) {
+	t.Parallel()
+	since := bookJobNow.Add(-40 * time.Minute)
+	tests := []struct {
+		name    string
+		signals domain.AnalysisSignals
+		want    string
+	}{
+		{
+			name:    "running",
+			signals: domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunSince: since, RunWorkGone: true},
+			want:    "Analysis stopped unexpectedly. The analysis job disappeared partway through.",
+		},
+		{
+			name:    "queued",
+			signals: domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunQueued, RunSince: since, RunWorkGone: true},
+			want:    "Analysis stopped unexpectedly. The analysis job disappeared before it started.",
+		},
+		{
+			name:    "re-analysis beside a published analysis",
+			signals: domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunRunning, RunSince: since, RunWorkGone: true},
+			want:    "Re-analysis stopped unexpectedly. The analysis job disappeared partway through. Coverage updating.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			book := jobBook(tt.signals)
+			assert.Equal(t, tt.want, myBookMarginEvidence(book, bookJobNow))
+			assert.Equal(t, analysisRestartLabel, myBookEvidenceRecovery(book))
+
+			var row bytes.Buffer
+			require.NoError(t, MyBookRow("csrf", book, "", bookJobNow).Render(context.Background(), &row))
+			assert.Contains(t, row.String(), ">"+analysisRestartLabel+"</button>")
+			assert.Contains(t, row.String(), `action="/reading/books/book/reanalyze"`)
+		})
+	}
+}

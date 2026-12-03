@@ -84,6 +84,9 @@ func TestPopulateAnalysisRunActivityReadsWhenTheRunWasQueuedOrStarted(t *testing
 	assert.True(t, books[2].Acquired.Signals.RunSince.IsZero(), "a settled run has no clock")
 	assert.Nil(t, books[3].Acquired)
 
+	assert.False(t, books[0].Acquired.Signals.RunWorkGone, "a queued run with an available River job is live")
+	assert.False(t, books[1].Acquired.Signals.RunWorkGone, "a running run with a running River job is live")
+
 	t.Run("another owner reads nothing", func(t *testing.T) {
 		other := activityBook(running, domain.RunRunning)
 		require.NoError(t, f.store.populateAnalysisRunActivity(ctx, "00000000-0000-0000-0000-000000000000", []*domain.MyBook{other}))
@@ -127,4 +130,45 @@ func TestPopulatePreparationStatusesReadWhenTheLiveJobWasQueuedOrStarted(t *test
 	require.NoError(t, f.store.populateClassicalPreparationPointers(ctx, f.owner, []*domain.MyBook{classical}))
 	assert.Equal(t, domain.ClassicalPreparationRunning, classical.ClassicalPreparation.State)
 	assert.True(t, attemptedAt.Equal(classical.ClassicalPreparation.Since), "running counts from River's attempt: %v", classical.ClassicalPreparation.Since)
+}
+
+// TestPopulateAnalysisRunActivityDetectsOrphanedRuns proves the orphan rule: a
+// queued or running run whose River job is gone, finalized, or discarded has
+// no live work, while a scheduled or retryable job still counts as live.
+func TestPopulateAnalysisRunActivityDetectsOrphanedRuns(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+	queuedAt := time.Date(2026, time.December, 3, 10, 0, 0, 0, time.UTC)
+	startedAt := queuedAt.Add(time.Minute)
+	tests := []struct {
+		name, runState, riverState string
+		deleteJob, gone            bool
+	}{
+		{name: "running, job discarded", runState: "running", riverState: "discarded", gone: true},
+		{name: "running, job completed", runState: "running", riverState: "completed", gone: true},
+		{name: "running, job cancelled", runState: "running", riverState: "cancelled", gone: true},
+		{name: "running, job deleted", runState: "running", riverState: "running", deleteJob: true, gone: true},
+		{name: "queued, job deleted", runState: "queued", riverState: "available", deleteJob: true, gone: true},
+		{name: "queued, job retryable", runState: "queued", riverState: "retryable", gone: false},
+		{name: "queued, job scheduled", runState: "queued", riverState: "scheduled", gone: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var started *time.Time
+			latest := domain.RunQueued
+			if tt.runState == "running" {
+				started, latest = &startedAt, domain.RunRunning
+			}
+			run := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, tt.name, tt.runState, queuedAt, started, tt.riverState)
+			if tt.deleteJob {
+				_, err := f.pool.Exec(ctx, `DELETE FROM river_job WHERE id=$1`, run.riverJobID)
+				require.NoError(t, err)
+			}
+			book := activityBook(run, latest)
+			require.NoError(t, f.store.populateAnalysisRunActivity(ctx, f.owner, []*domain.MyBook{book}))
+			assert.Equal(t, tt.gone, book.Acquired.Signals.RunWorkGone)
+			assert.Equal(t, tt.gone, book.Classification().Job.Orphaned)
+		})
+	}
 }

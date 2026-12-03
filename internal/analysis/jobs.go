@@ -389,9 +389,7 @@ func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string
 	}
 	switch state {
 	case "queued", "running":
-		if err := s.resumeExistingRun(ctx, tx, args, runID, state); err != nil {
-			return Handle{}, false, err
-		}
+		return s.resumeOrRequeueExistingRun(ctx, tx, owner, args, runID, state, id, display)
 	case "completed":
 		retry, shouldRetry, retryErr := s.retryCompletedPublicationTx(ctx, tx, args, owner, runID, id, display)
 		if retryErr != nil {
@@ -406,13 +404,32 @@ func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string
 	return Handle{ID: id, JobID: id, DisplayNumber: display, RunID: runID}, true, nil
 }
 
+// resumeOrRequeueExistingRun resumes a queued or running run. A running run
+// whose River work was gone has failed its orphaned attempt; it is restarted
+// from that failed state, as Retry does.
+func (s *Service) resumeOrRequeueExistingRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs, runID, state string, id, display int64) (Handle, bool, error) {
+	resumed, err := s.resumeExistingRun(ctx, tx, args, runID, state)
+	if err != nil {
+		return Handle{}, false, err
+	}
+	if !resumed {
+		return s.requeueExistingRun(ctx, tx, owner, args, runID, "failed", id, display)
+	}
+	return Handle{ID: id, JobID: id, DisplayNumber: display, RunID: runID}, true, nil
+}
+
 // resumeExistingRun attaches the submission to a queued or running run. A
-// running run fails its orphaned attempt before a fresh one is enqueued, while a
-// queued run resumes in place.
-func (s *Service) resumeExistingRun(ctx context.Context, tx pgx.Tx, args JobArgs, runID, state string) error {
+// queued run resumes in place, with a fresh attempt when its River work is
+// gone. A running run with live River work keeps it; one whose work is gone
+// fails its orphaned attempt and reports resumed=false so the caller requeues
+// it.
+func (s *Service) resumeExistingRun(ctx context.Context, tx pgx.Tx, args JobArgs, runID, state string) (resumed bool, err error) {
 	args.RunID = runID
-	_, err := s.ensureAttemptTx(ctx, tx, args, runID, state == "running")
-	return err
+	jobID, err := s.ensureAttemptTx(ctx, tx, args, runID, state == "running")
+	if err != nil {
+		return false, err
+	}
+	return state != "running" || jobID != 0, nil
 }
 
 // requeueExistingRun resets a failed or cancelled run to queued, enqueues a
