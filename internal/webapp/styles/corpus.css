@@ -382,12 +382,17 @@ a.corpus-form[aria-current="true"] {
   line-height: 1.5;
   list-style: none;
   cursor: pointer;
+  position: relative;
 }
 
-.concordance-row > summary::-webkit-details-marker,
+/* The shared disclosure chevron (mouseion.css) sits in the row's start padding,
+   so it does not take a grid cell and the key-word column stays aligned. */
 .concordance-row > summary::before {
-  display: none;
-  content: none;
+  position: absolute;
+  inset-block-start: 1.1rem;
+  inset-inline-start: -20px;
+  margin: 0;
+  color: var(--ink-blue);
 }
 
 .concordance-row > summary:focus-visible {
@@ -675,6 +680,13 @@ body.corpus-shell #study-discards > p {
     display: block;
     padding: 14px 0 14px var(--space-4);
     color: var(--ink);
+  }
+
+  /* Compact rows have no start padding to spare, so the chevron is inline,
+     before the snippet, as in every other disclosure. */
+  .concordance-row > summary::before {
+    position: static;
+    margin-inline-end: var(--space-2);
   }
 
   .concordance-before,

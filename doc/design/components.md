@@ -92,7 +92,9 @@ A hit's key word is a `<mark>`. On wide screens it sits in its own column
 between the right-aligned left context and the right context, with “read” (the
 occurrence was met while reading) and a Study icon link at the row end. Each side
 is cut to a snippet of about 90 characters at a word boundary, marked with an
-ellipsis; the complete sentence is one disclosure away. Below 48rem the key word
+ellipsis; the complete sentence is one disclosure away, and the row keeps the
+shared disclosure chevron (in the row's start margin on wide screens, so the
+key-word column stays aligned; inline before the snippet on compact ones). Below 48rem the key word
 loses its column: the hit is a wrapped sentence snippet with the key word
 marked, and its Study link (“Study this sentence”, a 44px button) appears when
 the row is opened.

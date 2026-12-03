@@ -27,7 +27,9 @@ async function expectConcordanceScanSpace(page: Page, selector: string) {
     };
   });
   expect(scan.space).toBeGreaterThanOrEqual(140);
-  // The Lesepult page puts a search card and the lemma card above the hits.
+  // The Lesepult page puts the search card and the lemma card (heading, forms,
+  // encounters) above the hits, so at 1280x800 the first hit starts about 150px
+  // above the fold, which fits three rows: a deliberate layout, not a defect.
   expect(scan.visibleRows).toBeGreaterThanOrEqual(3);
 }
 

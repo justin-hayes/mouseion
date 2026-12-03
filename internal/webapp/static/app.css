@@ -4974,10 +4974,14 @@
     line-height: 1.5;
     list-style: none;
     cursor: pointer;
+    position: relative;
   }
-  .concordance-row > summary::-webkit-details-marker, .concordance-row > summary::before {
-    display: none;
-    content: none;
+  .concordance-row > summary::before {
+    position: absolute;
+    inset-block-start: 1.1rem;
+    inset-inline-start: -20px;
+    margin: 0;
+    color: var(--ink-blue);
   }
   .concordance-row > summary:focus-visible {
     outline-offset: -2px;
@@ -5203,6 +5207,10 @@
       display: block;
       padding: 14px 0 14px var(--space-4);
       color: var(--ink);
+    }
+    .concordance-row > summary::before {
+      position: static;
+      margin-inline-end: var(--space-2);
     }
     .concordance-before, .concordance-after {
       display: inline;
