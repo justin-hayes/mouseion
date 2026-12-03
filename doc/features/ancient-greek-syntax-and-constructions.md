@@ -522,8 +522,8 @@ Classical Analysis update. No new mechanism.
   unchanged in their new analyses."
 - **Carry-over** at publish, by exact token identity (same source document,
   offset span, surface and source lemma). See ADR 0126.
-- **`/jobs`** reports "N of M decisions carried over" on the update's result
-  line. No notice on the Book.
+- **Activity** (`/activity`, formerly `/jobs`) reports "N of M decisions
+  carried over" on the update job's timeline line. No notice on the Book.
 
 ## Grammar reference and concept notes
 
@@ -619,7 +619,7 @@ Part of the construction detector version
 | A17 | Revision guard changes on detector version or readiness change | integration |
 | A18 | Non-`grc` construction URLs get the safe-restart notice | handler unit |
 | A19 | Analysis update confirmation and Work-level copy, change note present and absent | templ unit |
-| A20 | Carry-over: matched decisions copied at publish, absorbed corrections counted, unmatched ones not copied, old run unchanged, `/jobs` "N of M" line; applies to NLP updates too, not to Source structure updates | integration |
+| A20 | Carry-over: matched decisions copied at publish, absorbed corrections counted, unmatched ones not copied, old run unchanged, Activity "N of M" line; applies to NLP updates too, not to Source structure updates | integration |
 | A21 | Release check: every shipped unit meets the bar on the reviewed file; conditional confirmed without the "whether" exclusion before it ships | `make` target output in the PR |
 | A22 | Prepared decks, deck notices and frozen Readings' parses are unchanged | existing characterization tests |
 

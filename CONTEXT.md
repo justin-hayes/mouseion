@@ -628,8 +628,8 @@ separate, later limit).
 An analysis run that is still recorded as queued or running while no River job
 for it is in a live state: its job is gone, finalized, or discarded. Reading
 says it stopped unexpectedly and offers Restart, which fails the orphaned
-attempt with `analysis_interrupted` and queues the run again; the Jobs page
-reconciles it by the same rule. It is Maybe stuck, so the Book needs action. Only an analysis run can be orphaned: an EPUB
+attempt with `analysis_interrupted` and queues the run again; Activity lists
+it under Needs your attention by the same rule. It is Maybe stuck, so the Book needs action. Only an analysis run can be orphaned: an EPUB
 acquisition's or Classical preparation's state is its River job's own state.
 _Avoid_: zombie job, lost job, stuck (it is not taking longer; it has stopped).
 
@@ -827,6 +827,16 @@ Dead end, Stopped and Maybe stuck together; the header's activity pill shows
 "N books need attention" for it across every language.
 _Avoid_: error (Updates and Stopped are not errors), status (the Reading status
 is a different thing).
+
+**Activity**:
+The page (`/activity`) that shows the background work behind each of the
+learner's Books, grouped by Book: **Needs your attention** (the Books whose
+Book state group needs action), **In progress** (the Wait group and any Book
+with a live job) and **Done**. Its **Step progress** is a preparing Book's
+three steps: get the book file, analyse the text, finish up. The header's
+activity pill links it, and its **ready notice** says a Book became ready to
+read while a page was open. It replaced the Jobs page (`/jobs`).
+_Avoid_: Jobs, job queue, background tasks.
 
 **Inbox** (retired):
 Retired by ADR 0117: a Book does not exist before the learner chooses it, so
