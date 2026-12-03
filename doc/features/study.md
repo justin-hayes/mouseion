@@ -51,7 +51,7 @@ introduced. The pilot runs for about eight weeks on German.
 ## The Study overview
 
 `/study` lists every study language the learner has, in language-name order for
-now, each a link to that language's Today at `/{language}/study`. A row shows the
+now, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the
 reviews still due today in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
 not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
