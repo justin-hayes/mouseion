@@ -90,8 +90,6 @@ func (q *Queries) GetClassicalPreparationFailure(ctx context.Context, arg GetCla
 const listEPUBAcquisitionFailures = `-- name: ListEPUBAcquisitionFailures :many
 SELECT owner_id::text AS owner_id,
        book_id::text AS book_id,
-       COALESCE(connection_id::text, ''::text)::text AS connection_id,
-       COALESCE(entry_identifier, '') AS entry_identifier,
        stage,
        code,
        failed_at
@@ -107,13 +105,11 @@ type ListEPUBAcquisitionFailuresParams struct {
 }
 
 type ListEPUBAcquisitionFailuresRow struct {
-	OwnerID         string
-	BookID          string
-	ConnectionID    string
-	EntryIdentifier string
-	Stage           string
-	Code            string
-	FailedAt        time.Time
+	OwnerID  string
+	BookID   string
+	Stage    string
+	Code     string
+	FailedAt time.Time
 }
 
 func (q *Queries) ListEPUBAcquisitionFailures(ctx context.Context, arg ListEPUBAcquisitionFailuresParams) ([]ListEPUBAcquisitionFailuresRow, error) {
@@ -128,8 +124,6 @@ func (q *Queries) ListEPUBAcquisitionFailures(ctx context.Context, arg ListEPUBA
 		if err := rows.Scan(
 			&i.OwnerID,
 			&i.BookID,
-			&i.ConnectionID,
-			&i.EntryIdentifier,
 			&i.Stage,
 			&i.Code,
 			&i.FailedAt,
@@ -154,8 +148,6 @@ VALUES (
 ON CONFLICT (owner_id, book_id) DO UPDATE SET
     reading_unit_key = EXCLUDED.reading_unit_key,
     definition_revision = EXCLUDED.definition_revision,
-    connection_id = NULL,
-    entry_identifier = NULL,
     stage = EXCLUDED.stage,
     code = EXCLUDED.code,
     failed_at = now()
@@ -188,35 +180,28 @@ func (q *Queries) PutClassicalPreparationFailure(ctx context.Context, arg PutCla
 
 const putEPUBAcquisitionFailure = `-- name: PutEPUBAcquisitionFailure :exec
 INSERT INTO book_preparation_failures(
-    owner_id, book_id, connection_id, entry_identifier, stage, code)
+    owner_id, book_id, stage, code)
 VALUES (
-    $1, $2, $3,
-    $4, $5, $6)
+    $1, $2, $3, $4)
 ON CONFLICT (owner_id, book_id) DO UPDATE SET
     reading_unit_key = NULL,
     definition_revision = NULL,
-    connection_id = EXCLUDED.connection_id,
-    entry_identifier = EXCLUDED.entry_identifier,
     stage = EXCLUDED.stage,
     code = EXCLUDED.code,
     failed_at = now()
 `
 
 type PutEPUBAcquisitionFailureParams struct {
-	OwnerID         string
-	BookID          string
-	ConnectionID    pgtype.UUID
-	EntryIdentifier pgtype.Text
-	Stage           string
-	Code            string
+	OwnerID string
+	BookID  string
+	Stage   string
+	Code    string
 }
 
 func (q *Queries) PutEPUBAcquisitionFailure(ctx context.Context, arg PutEPUBAcquisitionFailureParams) error {
 	_, err := q.db.Exec(ctx, putEPUBAcquisitionFailure,
 		arg.OwnerID,
 		arg.BookID,
-		arg.ConnectionID,
-		arg.EntryIdentifier,
 		arg.Stage,
 		arg.Code,
 	)

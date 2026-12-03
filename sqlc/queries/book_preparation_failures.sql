@@ -12,8 +12,6 @@ VALUES (
 ON CONFLICT (owner_id, book_id) DO UPDATE SET
     reading_unit_key = EXCLUDED.reading_unit_key,
     definition_revision = EXCLUDED.definition_revision,
-    connection_id = NULL,
-    entry_identifier = NULL,
     stage = EXCLUDED.stage,
     code = EXCLUDED.code,
     failed_at = now();
@@ -38,15 +36,12 @@ WHERE owner_id = sqlc.arg('owner_id')
 
 -- name: PutEPUBAcquisitionFailure :exec
 INSERT INTO book_preparation_failures(
-    owner_id, book_id, connection_id, entry_identifier, stage, code)
+    owner_id, book_id, stage, code)
 VALUES (
-    sqlc.arg('owner_id'), sqlc.arg('book_id'), sqlc.arg('connection_id'),
-    sqlc.arg('entry_identifier'), sqlc.arg('stage'), sqlc.arg('code'))
+    sqlc.arg('owner_id'), sqlc.arg('book_id'), sqlc.arg('stage'), sqlc.arg('code'))
 ON CONFLICT (owner_id, book_id) DO UPDATE SET
     reading_unit_key = NULL,
     definition_revision = NULL,
-    connection_id = EXCLUDED.connection_id,
-    entry_identifier = EXCLUDED.entry_identifier,
     stage = EXCLUDED.stage,
     code = EXCLUDED.code,
     failed_at = now();
@@ -60,8 +55,6 @@ WHERE owner_id = sqlc.arg('owner_id')
 -- name: ListEPUBAcquisitionFailures :many
 SELECT owner_id::text AS owner_id,
        book_id::text AS book_id,
-       COALESCE(connection_id::text, ''::text)::text AS connection_id,
-       COALESCE(entry_identifier, '') AS entry_identifier,
        stage,
        code,
        failed_at

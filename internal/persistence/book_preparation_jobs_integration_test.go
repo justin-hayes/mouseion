@@ -41,7 +41,7 @@ func TestListBookPreparationJobsReturnsEveryKindInOneShapeNewestFirst(t *testing
 		Code:               domain.BookPreparationCodeSourcePinMismatch,
 	}))
 	require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
-		OwnerID: f.owner, BookID: f.epubBookID, ConnectionID: f.connectionID, EntryIdentifier: "entry-1",
+		OwnerID: f.owner, BookID: f.epubBookID,
 		Stage: domain.BookPreparationStageFetch,
 		Code:  domain.BookPreparationCodeSourceDownloadFailed,
 	}))
@@ -126,14 +126,14 @@ func TestListBookPreparationJobsKeepsAcquisitionEvidenceHonest(t *testing.T) {
 	// is therefore superseded while the job runs.
 	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "running", time.Date(2026, time.November, 2, 9, 0, 0, 0, time.UTC))
 	require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
-		OwnerID: f.owner, BookID: f.epubBookID, ConnectionID: f.connectionID, EntryIdentifier: "entry-1",
+		OwnerID: f.owner, BookID: f.epubBookID,
 		Stage: domain.BookPreparationStageFetch,
 		Code:  domain.BookPreparationCodeSourceDownloadFailed,
 	}))
 	// A second EPUB Book failed inline, before acquisition became durable, so
 	// its failure record has no River job.
 	require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
-		OwnerID: f.owner, BookID: legacyBook.ID, ConnectionID: f.connectionID, EntryIdentifier: "entry-2",
+		OwnerID: f.owner, BookID: legacyBook.ID,
 		Stage: domain.BookPreparationStageImport,
 		Code:  domain.BookPreparationCodeEPUBImportFailed,
 	}))
@@ -227,9 +227,9 @@ func TestListBookPreparationJobsPlacesAcquisitionFailureOnTheLatestJob(t *testin
 		require.NoError(t, err)
 		return book.ID
 	}
-	recordFailure := func(bookID, entry string) {
+	recordFailure := func(bookID string) {
 		require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
-			OwnerID: f.owner, BookID: bookID, ConnectionID: f.connectionID, EntryIdentifier: entry,
+			OwnerID: f.owner, BookID: bookID,
 			Stage: domain.BookPreparationStageFetch,
 			Code:  domain.BookPreparationCodeSourceDownloadFailed,
 		}))
@@ -242,7 +242,7 @@ func TestListBookPreparationJobsPlacesAcquisitionFailureOnTheLatestJob(t *testin
 		"discarded", time.Date(2026, time.November, 10, 9, 0, 0, 0, time.UTC))
 	newest := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, twoAttempts, nil,
 		"discarded", time.Date(2026, time.November, 11, 9, 0, 0, 0, time.UTC))
-	recordFailure(twoAttempts, "entry-a")
+	recordFailure(twoAttempts)
 
 	// A cancelled older attempt under a live newest one: My Books shows the
 	// live job and hides the record, so no row states it.
@@ -251,7 +251,7 @@ func TestListBookPreparationJobsPlacesAcquisitionFailureOnTheLatestJob(t *testin
 		"cancelled", time.Date(2026, time.November, 10, 10, 0, 0, 0, time.UTC))
 	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, cancelledUnderLive, nil,
 		"running", time.Date(2026, time.November, 11, 10, 0, 0, 0, time.UTC))
-	recordFailure(cancelledUnderLive, "entry-b")
+	recordFailure(cancelledUnderLive)
 
 	// The latest attempt completed while the record still exists: the completed
 	// row states nothing, and the record stays visible as its own failed row,
@@ -259,7 +259,7 @@ func TestListBookPreparationJobsPlacesAcquisitionFailureOnTheLatestJob(t *testin
 	completedWithRecord := newBook("Completed with a failure record")
 	completed := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, completedWithRecord, nil,
 		"completed", time.Date(2026, time.November, 12, 10, 0, 0, 0, time.UTC))
-	recordFailure(completedWithRecord, "entry-c")
+	recordFailure(completedWithRecord)
 
 	jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
 	require.NoError(t, err)
