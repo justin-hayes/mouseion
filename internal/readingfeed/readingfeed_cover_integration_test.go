@@ -30,6 +30,7 @@ func (f *fixture) ownerOf(bookID string) string {
 }
 
 func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	withCover, _ := f.seed(f.owner, bookSpec{title: "With cover", language: "de", file: "current"})
 	f.seed(f.owner, bookSpec{title: "Without cover", language: "de", file: "current"})
@@ -67,6 +68,7 @@ func TestEntriesLinkACoverOnlyWhenTheBookHasOne(t *testing.T) {
 }
 
 func TestCoverRouteServesThePushedCoverAheadOfACatalogCover(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Covered", language: "de", file: "current"})
 	var connection string
@@ -95,6 +97,7 @@ func TestCoverRouteServesThePushedCoverAheadOfACatalogCover(t *testing.T) {
 }
 
 func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	other, err := f.store.CreateUser(f.ctx, "feed-bob", false)
 	require.NoError(t, err)
@@ -120,6 +123,7 @@ func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T
 }
 
 func TestCoverRouteWantsADeviceCredential(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Covered", language: "de", file: "current"})
 	f.pushCover(id, "image/png", "v", []byte("cover"))
@@ -144,6 +148,7 @@ func TestCoverRouteWantsADeviceCredential(t *testing.T) {
 }
 
 func TestACatalogEntryCoverAloneIsLinkedAndServed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Catalog covered", language: "de", file: "current"})
 	var connection string
