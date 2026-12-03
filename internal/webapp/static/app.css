@@ -7544,6 +7544,9 @@
   .book-analysis__actions :is(form, p, .analysis-update, .source-structure-update) {
     margin: 0;
   }
+  .book-analysis__remove {
+    margin: var(--space-3) 0 0;
+  }
   .book-analysis__technical dl {
     display: grid;
     gap: var(--space-1);
@@ -7563,6 +7566,9 @@
     overflow-wrap: anywhere;
   }
   @media (max-width: 767px) {
+    .book-analysis__remove {
+      display: none;
+    }
     .book-breadcrumb {
       display: none;
     }

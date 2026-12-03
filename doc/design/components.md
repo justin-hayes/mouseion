@@ -534,6 +534,9 @@ counts:
   the Book's main actions through `BookStateActions`, the partial Reading's
   attention rows use: the recovery (Retry, Restart, Start again), **How to push
   again** for a dead end only a new file fixes, and **Remove** or **Details**.
+  A cancelled re-analysis over a published analysis (the Book stays readable)
+  offers Start again and Details but never Remove; a stopped Book that is not
+  readable keeps Remove.
   The recovery and Remove return to Activity.
 - **In progress · N**: every Book in the Wait group, and a readable Book with
   a live job. A card shows "Usually takes …" for its job kind, **Step
@@ -1313,8 +1316,10 @@ optional enhancements in `static/book.js`. Design:
   how linked, last push; Unlink on links made by the learner), and Analysis
   (the evidence sentence with a dot: red when the Book needs action, blue while
   a job runs, green once analysed; recovery, updates and the CoNLL-U download;
-  codes and UTC times only behind **Technical details**). On compact screens
-  the side column follows the main column.
+  codes and UTC times only behind **Technical details**), then **Remove from
+  Reading** as a red text button (the same action as in the compact **More
+  actions** disclosure, which wide screens hide; each width shows it once). On
+  compact screens the side column follows the main column.
 
 ### Study overview (Lesepult)
 

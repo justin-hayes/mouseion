@@ -39,6 +39,7 @@ func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *
 	}
 	_, list, found := strings.Cut(body, `id="vocabulary-workflow"`)
 	require.True(t, found)
+	list, _, _ = strings.Cut(list, `class="book-page__side"`)
 	assert.Equal(t, 1, strings.Count(list, "<form"), "the word list holds only its GET search form while nothing is discarded")
 	assert.NotContains(t, list, `method="post"`)
 }
@@ -90,4 +91,20 @@ func TestBookDetailHostsTheBookRetryAction(t *testing.T) {
 	require.True(t, found)
 	assert.Contains(t, analysis, `action="/reading/books/fixture-failed/reanalyze"`, "the Book's retry lives on its detail page")
 	assert.Contains(t, analysis, `name="csrf_token"`)
+}
+
+func TestBookDetailOffersRemoveOncePerWidth(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL("fixture-failed"), nil, cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	compact, rest, found := strings.Cut(body, `id="book-detail-summary"`)
+	require.True(t, found)
+	assert.Equal(t, 1, strings.Count(compact, "Remove from Reading"), "compact: inside More actions")
+	assert.Contains(t, compact, `id="book-more-actions"`)
+	_, wide, found := strings.Cut(rest, `id="book-detail-analysis"`)
+	require.True(t, found)
+	assert.Equal(t, 1, strings.Count(wide, "Remove from Reading"), "wide: inside the Analysis card")
+	assert.Equal(t, 1, strings.Count(body, `id="book-more-actions"`))
 }

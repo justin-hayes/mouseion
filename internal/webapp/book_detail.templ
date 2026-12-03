@@ -62,7 +62,8 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 
 // BookMoreActions is the compact header's "More actions" disclosure: the
 // Book's secondary actions that wide screens show in place, the analysis retry
-// and Remove from Reading (a red text button). It is hidden on wide screens.
+// and Remove from Reading (a red text button). It is hidden on wide screens,
+// where the Analysis card carries the same Remove.
 templ BookMoreActions(book domain.MyBook, csrf string) {
 	<details id="book-more-actions" class="book-more">
 		<summary class="book-more__summary">More actions</summary>
@@ -286,6 +287,11 @@ templ BookDetailActions(book domain.MyBook, csrf string, canExport bool, now tim
 			@AnalysisUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")
 			@SourceStructureUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")
 		</div>
+		<form class="book-analysis__remove" method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="return_to" value={ myBookSearchURL(book) }/>
+			<button type="submit" class="button--danger-text">Remove from Reading</button>
+		</form>
 		if canExport {
 			<p><a href={ templ.SafeURL(bookAnalysisExportURL(book.Book.ID)) } data-analysis-export>Download analysis (CoNLL-U)</a></p>
 		}
