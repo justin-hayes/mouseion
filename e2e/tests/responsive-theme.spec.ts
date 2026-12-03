@@ -284,7 +284,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await expect(page.locator('ul.library-books').first()).toBeVisible();
     await expect(page.locator('ol.library-books')).toHaveCount(0);
-    await expect(page.locator('#primary-goal-section [data-current-reading-mature]').first()).toHaveText('37.0%');
+    await expect(page.locator('#primary-goal-section [data-comprehension-mature]').first()).toHaveText('37.0%');
     await expectNoPageOverflow(page);
     const chooserSummaries = await page.locator('.library-book details > summary:visible').evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
@@ -878,9 +878,16 @@ test.describe('responsive and theme regression coverage', () => {
 
   test('semantic status text, readable measures, and live theme tokens meet contrast targets', async ({ page }) => {
     await signIn(page);
-    // Completed-analysis result URLs redirect to the canonical Reading anchor;
-    // exercise the shared semantic status shapes on their current Reading surface.
+    // Reading shows each Book's state as a Status pill; its word meets text
+    // contrast on its tinted fill.
     await page.goto('/de/reading');
+    const pills = page.locator('.status-pill');
+    expect(await pills.count()).toBeGreaterThan(0);
+    for (const pill of await pills.all()) {
+      expect(await pill.evaluate(renderedTextContrast), await pill.innerText()).toBeGreaterThanOrEqual(4.5);
+    }
+    // The Book page keeps the shared semantic status shapes.
+    await page.goto('/books/fixture-book');
     const semantics = await page.locator('.status-badge').evaluateAll((nodes) => nodes.map((node) => ({
       text: node.textContent?.trim(), color: getComputedStyle(node).color, border: getComputedStyle(node).borderTopColor,
     })));

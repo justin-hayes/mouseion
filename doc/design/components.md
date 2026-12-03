@@ -47,7 +47,8 @@ markup.
 | Application shell | Consistent landmarks, primary navigation, and skip navigation              | Authenticated and anonymous                       | Every full page                                            |
 | `PageHeader`      | Establish the page goal, context, and highest-priority action              | Optional description, status, and actions         | My Books, Catalog, Jobs, Study, Vocabulary |
 | `Breadcrumb`      | Return from a nested resource to its parent context                        | One parent link in the focused-task/Job workflow | Catalog source management and Classical catalog work |
-| `StatusBadge`     | Compactly identify a resource state                                        | Neutral, information, success, warning, danger    | Book detail, My Books, Catalog, and Jobs                  |
+| `StatusBadge`     | Compactly identify a resource state                                        | Neutral, information, success, warning, danger    | Book detail, Catalog, and Jobs                  |
+| `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows (the Reading status) |
 | `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Jobs, Vocabulary         |
 | `EmptyState`      | Explain why a collection is empty and the next useful action               | With or without an action                         | My Books, Catalog, Jobs, Vocabulary                      |
 | `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | Book detail summary and My Books' current Book (page markup using the `resource-card` class) |
@@ -55,7 +56,8 @@ markup.
 | `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Book detail, Classical catalog, Vocabulary, and Jobs     |
 | `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis status on Jobs                  |
 | `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books and analysis or source-structure updates |
-| `CoverageBar` | Show the Mature share and the further share with words in study of one Book as one two-segment bar | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading |
+| `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading |
+| Row actions menu | Hold a row's less common actions behind one 44px icon button (Lesepult) | Closed or open; destructive items as red text | Reading rows |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
 
 ### Vocabulary Browse controls
@@ -304,21 +306,30 @@ link, and never make cover content or actions hover-only.
 **Answers:** Which Book is this, where does it sit in my reading life, and what
 can I do with it?
 
-Use a semantic list item with a reserved cover column on the left, full title
-and author directly beneath it in the text column, and contextual actions under
-that identity in the same column. Keep the right-hand margin visibly edged with
-a light rule or quiet surface; it carries one `StatusBadge` for the canonical
-visible bucket (**Started**, **On hold**, **To Read** or **Read**) and any concise reading-history note. Do not use a “Disposition:”
-label. Rows separate through whitespace and the margin edge, not an outer box
-or heavy list rule. On compact screens, keep the cover beside title and author,
-then place the margin note and actions below the text column.
+Reading (Lesepult, `doc/design/redesign/designs/Main.dc.html`) lists each
+section as one card (`--radius-lg`) whose header strip names the section and
+its count ("Started · 1"; the dot is hidden from assistive technology). Each
+row is a semantic list item laid out left to right: a 52px cover beside the
+title (Literata) and the author, without a "By" prefix; then a `StatusPill` for
+the canonical visible bucket (**Started**, **On hold**, **To Read** or
+**Read**) with how far the Book is read ("42% read" over a 6px simple progress
+bar, nothing without a position); then the coverage or evidence; then the row
+actions menu at the trailing edge. Do not use a “Disposition:” label. Rows are
+separated by a light rule inside the card, with no coloured side border. On
+compact screens the cover stays beside title and author, and the status,
+coverage and menu follow below in reading order.
 
-Use one labeled contextual action and a native **More actions** disclosure.
+The row's less common actions sit in the row actions menu, not a labelled
+**More actions** disclosure (see Row actions menu).
 **View in Reading** is primary for the current Book and To Read Books. Do not
 add standalone analysis/acquisition controls or next-action recommendations. Its
 margin note may state concise current evidence: analysis running, failed,
-unavailable, not yet analysed, or current token-weighted Known coverage and its
-gap to the next coverage band. Coverage annotates evidence; it is never
+unavailable, not yet analysed, or ready coverage as figures, "<Mature>%
+Mature · <In study>% in study" with the Mature and In study shares in
+`--mature` and `--in-study-text`, and its gap to the next coverage band
+("16 more words to reach 99%").
+In study there is the share in study but not yet Mature, so the two figures
+never overlap. Coverage annotates evidence; it is never
 readiness, recommendation, or failure framing. When there is no evidence, show
 no note rather than `0%`. A Read Book may show its latest completion date. Deck
 state is shown only for the current-reading Book. Failed-analysis and
@@ -873,49 +884,76 @@ Lead with book identity and Goal role. Present reading, Reserved vocabulary,
 artifact, and modeled-vocabulary facts independently. Pair current,
 after-Goal, and on-arrival evidence only when each condition is written in full.
 Do not use a destination flag, progress trophy, oversized metric, or generic
-success card. (This section is historical; the Current reading hero below is
-the one exception to the oversized-metric rule.)
+success card. (This section is historical.)
 
-### Hero figure (Current reading hero)
+### `ComprehensionBar` (Current reading hero)
 
-**Applies to:** the two coverage figures, Mature and With words in study, in the
-Current reading hero on Reading, and nowhere else. The hero is the page's one
-subject, and its coverage is the evidence the learner opens the page to see, so
-those two figures may be large; the exception exists for that surface only.
+**Answers:** How much of this Book can I read: how much of its running text is
+Mature, how much more is in study, and how far is the next coverage band?
 
-- Size comes from `--mouseion-font-size-hero-stat` (2.5rem; 1.75rem on compact
-  screens), set in the reading serif. Other surfaces keep
-  `--mouseion-font-size-stat` and no oversized metrics.
-- Exactly two figures: Mature in `--mature`, With words in study
-  in `--ink-blue`. Each has a caption beneath it. The other
-  counts, and the occurrences line, stay body-sized
-  below the Coverage bar.
-- A figure never reads zero or a dash for coverage it does not have: "Updating"
-  while the counts are updating, "Unavailable" otherwise, in the muted colour
-  and italic at 70% of the figure size, with "Coverage returns when the counts
-  are ready."
-- The figures never carry a trophy, delta arrow, band or recommendation.
+Partial: `ComprehensionBar` and `ComprehensionFigures` in
+`internal/webapp/comprehension_bar.templ`, fed by `newComprehensionView`
+(Mature occurrences, occurrences with words in study, analyzable occurrences).
+Design: `doc/design/redesign/designs/Main.dc.html` and `Components.dc.html`.
 
-### `CoverageBar`
+- One 12px bar, `role="img"`: Mature (`--mature`), then In study
+  (`--in-study`), the rest the empty track (`--track`). "With words in study"
+  includes Mature, so the In study segment is the difference, never the figure
+  itself. Widths are percentages of the analyzable occurrences, capped at 100.
+- Accessible name: all three shares, for example "37.0% Mature, 5.1% in study,
+  57.9% not yet studied". The segments are `aria-hidden`; the figures repeat
+  the values as text, so colour is never the only carrier.
+- Figures beneath the bar: Mature in `--mature` and In study in
+  `--in-study-text`, each captioned with its segment's swatch, then
+  "To reach <band>%" with the Mature occurrences still missing, absent at the
+  top band. Figures are 28px Commissioner 600 with tabular numerals (22px on
+  compact screens); they never carry a trophy, delta arrow or recommendation.
+- In the hero the block is headed "How much of this book you can read" with the
+  analyzable occurrences ("123,456 word occurrences") opposite.
+- States: shown only when coverage is ready. Without coverage the partials
+  render nothing (Degraded: no bar, no figures, never 0%); the hero instead
+  shows "Updating" or "Unavailable" in place of the two figures, muted and
+  italic, with "Coverage returns when the counts are ready."
+- Replaces the retired `CoverageBar` and the hero's large serif coverage
+  figures.
 
-**Answers:** How much of this Book's running text is Mature, and how much more
-has words in study?
+### `StatusPill`
 
-One two-segment bar under the hero figures. A native `<meter>` shows one value,
-so the bar is a `div` with `role="img"`.
+**Answers:** What state is this Book in, at a glance?
 
-- Segments: Mature (`--mature`), then the share in study beyond
-  Mature (`--ink-blue` at 55% over the track). "With words in
-  study" includes Mature, so the second segment is the difference, never the
-  figure itself. The track is `--fill`. All three tokens
-  have light and dark values in `mouseion.css`; segment widths are percentages
-  of the analyzable word occurrences, capped at 100.
-- Accessible name: both percentages, for example "Mature 37.0%; with words in
-  study 42.1%". The segments are `aria-hidden`; the figures and the occurrences
-  line repeat the values as text, so colour is never the only carrier.
-- States: shown only when coverage is ready. Updating and unavailable counts
-  show no bar.
-- Compact: the bar runs the full width of the hero beneath the figures.
+Partial: `StatusPill(label, tone)` in `internal/webapp/status_pill.templ`.
+One or two words and a 7px dot in a 999px pill, 13px semibold. The dot is
+`aria-hidden`; the word carries the state. Each tone is a text token on its tint,
+held to 4.5:1 in both themes by `TestBuildingBlockTextMeetsContrastInBothThemes`:
+
+| Tone | Text on fill | State groups (`doc/design/redesign/HANDOFF.md`, Book states) |
+| --- | --- | --- |
+| Blue | `--ink-blue` on `--blue-tint` | Started; Wait; Updates |
+| Green | `--mature` on `--mature-tint` | Read |
+| Neutral | `--text-2` on `--fill` | To Read, On hold; Dead end; Stopped |
+| Amber | `--in-study-text` on `--in-study-tint` | Maybe stuck (taking longer than usual); a failed re-analysis |
+| Red | `--danger` on `--danger-tint` | Retry; Maybe stuck (stopped unexpectedly, couldn't save) |
+| Grey | `--muted` on `--subtle` | A withdrawn preparation |
+
+Today a Reading row's pill names its Reading status: Started is blue, Read
+green, To Read and On hold neutral. On hold is always "On hold", never
+"Paused". The evidence groups' pills arrive with the Book states on Reading.
+Degraded states (cover or coverage unavailable) get no pill.
+
+### Row actions menu
+
+**Answers:** What else can I do with this Book?
+
+A native `details` disclosure whose `summary` is a 44px icon button (three
+dots) with the visually hidden name "More actions for <title>"; its panel is a
+popover (`--surface`, 12px radius, `--shadow-popover`) anchored to the
+trailing edge and kept inside the viewport. It is not an ARIA `menu`: Tab moves
+through its items, and, as for the account menu, Escape closes it and returns
+focus to the summary, and a click elsewhere closes it. Without JavaScript it
+still opens and closes natively. A destructive item such as **Remove from
+Reading** is a red text button (`.button--danger-text`), never a red fill;
+consequential items such as **Mark as previously read** keep their
+`Confirmation`.
 
 ### `JourneyOrder`
 

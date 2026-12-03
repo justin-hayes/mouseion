@@ -1,0 +1,7 @@
+package webapp
+
+// StatusPill names one state in one or two words with a dot in the state
+// group's colour. The dot is decoration: the word carries the state.
+templ StatusPill(label string, tone PillTone) {
+	<span class={ statusPillClass(tone) }><span class="status-pill__dot" aria-hidden="true"></span>{ label }</span>
+}

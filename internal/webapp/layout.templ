@@ -19,18 +19,24 @@ document.addEventListener('submit', function (evt) {
   var button = form.querySelector('button[type="submit"]');
   if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); button.textContent = 'Adding to Reading…'; }
 });
-// The account menu is a native disclosure; Escape and a click elsewhere also
-// close it, and Escape returns focus to its summary.
+// The account menu and each Book's actions menu are native disclosures;
+// Escape and a click elsewhere also close them, and Escape returns focus to
+// the summary.
+var openMenus = function () {
+  return document.querySelectorAll('.site-header__account[open], .row-menu[open]');
+};
 document.addEventListener('keydown', function (evt) {
   if (evt.key !== 'Escape') return;
-  var account = document.querySelector('.site-header__account[open]');
-  if (!account) return;
-  account.removeAttribute('open');
-  if (account.contains(document.activeElement)) account.querySelector('summary').focus();
+  openMenus().forEach(function (menu) {
+    var focused = menu.contains(document.activeElement);
+    menu.removeAttribute('open');
+    if (focused) menu.querySelector('summary').focus();
+  });
 });
 document.addEventListener('click', function (evt) {
-  var account = document.querySelector('.site-header__account[open]');
-  if (account && !account.contains(evt.target)) account.removeAttribute('open');
+  openMenus().forEach(function (menu) {
+    if (!menu.contains(evt.target)) menu.removeAttribute('open');
+  });
 });
 window.showConcordanceNetworkRecovery = function (ctx) {
   if (!ctx || !ctx.sourceElement || !ctx.sourceElement.closest('#concordance-workflow') || ctx.response) return;

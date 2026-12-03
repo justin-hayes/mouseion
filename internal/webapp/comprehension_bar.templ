@@ -1,0 +1,39 @@
+package webapp
+
+import "fmt"
+
+// ComprehensionBar is one Book's comprehension: Mature, then In study, the rest
+// empty. A native meter shows one value, so the bar is an image whose name
+// carries all three shares. A Book without coverage renders no bar at all.
+templ ComprehensionBar(view comprehensionView) {
+	if view.Ready {
+		<div class="comprehension-bar" role="img" aria-label={ view.Label }>
+			<span class="comprehension-bar__mature" aria-hidden="true" style={ comprehensionSegmentWidth(view.MaturePct) }></span>
+			<span class="comprehension-bar__study" aria-hidden="true" style={ comprehensionSegmentWidth(view.InStudyPct) }></span>
+		</div>
+	}
+}
+
+// ComprehensionFigures is the bar's legend: the Mature and In study shares as
+// text, each with its segment's swatch, and the words missing to the next
+// coverage band. It renders nothing for a Book without coverage.
+templ ComprehensionFigures(view comprehensionView) {
+	if view.Ready {
+		<div class="comprehension-figures">
+			<p class="comprehension-figures__stat">
+				<span class="comprehension-figures__caption"><span class="comprehension-swatch comprehension-swatch--mature" aria-hidden="true"></span>Mature</span>
+				<span class="comprehension-figures__figure comprehension-figures__figure--mature numeric" data-comprehension-mature>{ view.MatureText }</span>
+			</p>
+			<p class="comprehension-figures__stat">
+				<span class="comprehension-figures__caption"><span class="comprehension-swatch comprehension-swatch--study" aria-hidden="true"></span>In study</span>
+				<span class="comprehension-figures__figure comprehension-figures__figure--study numeric" data-comprehension-in-study>{ view.InStudyText }</span>
+			</p>
+			if view.GapTarget > 0 {
+				<p class="comprehension-figures__stat">
+					<span class="comprehension-figures__caption">{ fmt.Sprintf("To reach %d%%", view.GapTarget) }</span>
+					<span class="comprehension-figures__figure numeric" data-comprehension-gap>{ readingCoverageCount(view.Gap) } <span class="comprehension-figures__unit">words</span></span>
+				</p>
+			}
+		</div>
+	}
+}

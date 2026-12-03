@@ -32,17 +32,18 @@ test.describe('Reading pins the Current reading', () => {
     await expect(pinned.getByText('Currently reading', { exact: true })).toBeVisible();
     await expect(pinned.locator('.current-hero__status')).toHaveCount(0);
 
-    await expect(pinned.locator('[data-current-reading-mature]')).toHaveText('37.0%');
-    await expect(pinned.locator('[data-current-reading-in-study]')).toHaveText('42.1%');
-    await expect(pinned.getByRole('img', { name: 'Mature 37.0%; with words in study 42.1%' })).toBeVisible();
-    await expect(pinned).toContainText('45,678 of 123,456 word occurrences are Mature.');
+    await expect(pinned.locator('[data-comprehension-mature]')).toHaveText('37.0%');
+    await expect(pinned.locator('[data-comprehension-in-study]')).toHaveText('5.1%');
+    await expect(pinned.getByRole('img', { name: '37.0% Mature, 5.1% in study, 57.9% not yet studied' })).toBeVisible();
+    await expect(pinned).toContainText('123,456 word occurrences');
     await expect(pinned).not.toContainText('Target coverage');
 
     expect(await pinned.evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await expect(pinned.locator('form[action="/reading/finish"]')).toHaveCount(0);
     await expect(pinned.locator('form[action="/reading/end"]')).toHaveCount(0);
     await expect(pinned.getByRole('link', { name: 'Switch current reading' })).toHaveCount(0);
-    await expect(pinned.getByRole('link', { name: 'Open Book' })).toHaveAttribute('href', '/books/fixture-book');
+    await expect(pinned.getByRole('link', { name: 'Book details' })).toHaveAttribute('href', '/books/fixture-book');
+    await expect(pinned.getByRole('link', { name: 'Open Book' })).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expectNoPageOverflow(page);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });

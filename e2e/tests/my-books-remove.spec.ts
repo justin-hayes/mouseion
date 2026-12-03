@@ -28,7 +28,7 @@ test.describe('Remove from Reading', () => {
     await page.goto('/grc/reading');
     const row = page.locator('.library-book', { hasText: 'Odyssey' }).first();
     await expect(row).toBeVisible();
-    await row.getByText('More actions', { exact: true }).click();
+    await row.locator('summary', { hasText: 'More actions' }).click();
     await row.getByRole('button', { name: 'Remove from Reading', exact: true }).click();
     await expect(page).toHaveURL(/\/reading\?.*message=/);
     await expect(page.getByText(/Removed from Reading\. Its analysis and history are unchanged/)).toBeVisible();
@@ -52,7 +52,7 @@ test.describe('Remove from Reading', () => {
     await expect(current.locator('.library-book__membership')).toContainText('Started');
     const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
     await expect(hero).toBeVisible();
-    await current.getByText('More actions', { exact: true }).click();
+    await current.locator('summary', { hasText: 'More actions' }).click();
     const remove = current.getByRole('button', { name: 'Remove from Reading', exact: true });
     await expect(remove).toBeEnabled();
     await remove.click();
@@ -75,7 +75,7 @@ test.describe('Remove from Reading', () => {
     await expect(page.getByRole('button', { name: 'Remove the work', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Move the work to To Read', exact: true })).toHaveCount(0);
 
-    await first.getByText('More actions', { exact: true }).click();
+    await first.locator('summary', { hasText: 'More actions' }).click();
     await first.getByRole('button', { name: 'Remove from Reading', exact: true }).click();
     await expect(page).toHaveURL(/\/reading\?.*message=/);
     await expect(page.getByText(/This Reading unit is no longer in the Catalog, so it can't be added back\./)).toBeVisible();

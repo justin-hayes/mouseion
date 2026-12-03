@@ -37,11 +37,11 @@ func TestReadingPageIdentifiesCurrentReadingSinceAndKeepsLifecycleActionsWithBoo
 	currentReading.ReadingSince = time.Date(2026, time.January, 3, 12, 0, 0, 0, time.UTC)
 	html := renderReading(t, readingPageView{CurrentReading: &currentReading})
 
-	assert.Contains(t, html, "Reading since")
+	assert.Contains(t, html, "· reading since")
 	assert.Contains(t, html, `<time datetime="2026-01-03">January 3, 2026</time>`)
 	assert.Contains(t, html, "Der lange Weg nach Hause")
 	assert.NotContains(t, html, "By A. Reader", "the hero shows the author without a byline")
-	assert.Contains(t, html, `<p class="current-hero__author">A. Reader</p>`)
+	assert.Contains(t, html, `<span class="current-hero__author">A. Reader</span>`)
 	assert.NotContains(t, html, "Mark reading finished", "Finish is retired")
 	assert.NotContains(t, html, "Switch current reading", "the Switch page is retired")
 	assert.NotContains(t, html, "End current reading", "End is retired")

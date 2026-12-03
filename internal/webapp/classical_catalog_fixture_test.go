@@ -62,7 +62,7 @@ func TestClassicalCatalogFixtureJourney(t *testing.T) {
 		"Iliad, Book 1",
 		"Iliad, Book 2",
 		"Iliad, Book 3",
-		"By Homer",
+		`<span class="library-book__author">Homer</span>`,
 	} {
 		assert.Contains(t, library.Body.String(), want)
 	}
