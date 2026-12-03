@@ -1,6 +1,10 @@
 package webapp
 
-import "github.com/justin-hayes/mouseion/internal/domain"
+import (
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
 
 // Classical preparation learner labels reuse the existing Analysis evidence and
 // Reading wording. They never carry a stable code, a source detail or Greek.
@@ -15,6 +19,8 @@ const (
 	classicalRetryAcquisitionLabel = "Retry acquisition"
 	classicalRetryAnalysisLabel    = "Retry analysis"
 	classicalRetryPreparationLabel = "Retry preparation"
+	analysisRestartLabel           = "Restart analysis"
+	analysisStartAgainLabel        = "Start again"
 
 	classicalWithdrawnDescription = "This Book's Reading unit is no longer in the Classical catalog. It cannot be prepared, and no retry is available."
 
@@ -31,6 +37,17 @@ type classicalPreparationView struct {
 	Recovery    string
 	Actionable  bool
 	InProgress  bool
+	// Job is the live preparation job while InProgress.
+	Job domain.ActiveJob
+}
+
+// note is the margin sentence the preparation presents in Reading and Book
+// detail. A live job also says how long it has been queued or running at now.
+func (v classicalPreparationView) note(now time.Time) string {
+	if v.InProgress && v.Job.Active() {
+		return v.Label + ". " + bookJobActivityNote("Preparation", v.Job, now)
+	}
+	return v.Label + "."
 }
 
 // classicalPreparationFor returns the Book's preparation presentation, or
@@ -63,6 +80,7 @@ func classicalPreparationViewFor(classification domain.BookEvidenceClassificatio
 		view.Label = classicalAnalysisIncompleteLabel
 		view.Description = "Preparation is queued or running. No action is needed; this Book appears in Reading when its analysis is ready."
 		view.InProgress = true
+		view.Job = classification.Job
 	case domain.PreparationFetchFailed:
 		view.Label = classicalAssessmentUnavailable
 		view.Description = "The reviewed source could not be downloaded, so there is no assessment yet. Retry acquisition to prepare this Book."
@@ -93,6 +111,10 @@ func classicalRecoveryLabel(recovery domain.BookEvidenceRecovery) string {
 		return classicalRetryAnalysisLabel
 	case domain.RecoveryRetryPreparation:
 		return classicalRetryPreparationLabel
+	case domain.RecoveryRestartAnalysis:
+		return analysisRestartLabel
+	case domain.RecoveryStartAnalysisAgain:
+		return analysisStartAgainLabel
 	case domain.RecoveryNone:
 	}
 	return ""

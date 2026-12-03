@@ -1802,6 +1802,45 @@ func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
 		requireRetryHistory(t, "failed")
 	})
 
+	// Reading's Restart resubmits the Book rather than retrying the job, so a
+	// resubmission over an orphaned running run must requeue it too.
+	t.Run("resubmitting a running run without live work requeues it", func(t *testing.T) {
+		source := newSource(t, "resubmit-running-orphan")
+		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, source.ID)
+		require.NoError(t, submitErr)
+		_, execErr := pool.Exec(ctx, `UPDATE analysis_runs SET state='running',started_at=now() WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID)
+		require.NoError(t, execErr)
+		_, execErr = pool.Exec(ctx, `UPDATE analysis_run_attempts SET state='running',started_at=now() WHERE run_id=$1`, handle.RunID)
+		require.NoError(t, execErr)
+		_, execErr = pool.Exec(ctx, `DELETE FROM river_job WHERE id=$1`, handle.JobID)
+		require.NoError(t, execErr)
+
+		resubmitted, resubmitErr := service.SubmitAnalysis(ctx, owner.ID, source.ID)
+		require.NoError(t, resubmitErr)
+		assert.Equal(t, handle.RunID, resubmitted.RunID)
+		assert.NotEqual(t, handle.JobID, resubmitted.JobID, "a fresh River job replaces the missing one")
+		assert.Equal(t, "queued", runState(t, handle.RunID))
+		var attemptState, attemptCode string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT state,COALESCE(failure_code,'') FROM analysis_run_attempts WHERE run_id=$1 AND attempt_number=1`, handle.RunID).Scan(&attemptState, &attemptCode))
+		assert.Equal(t, "failed", attemptState)
+		assert.Equal(t, string(domain.BookPreparationCodeAnalysisInterrupted), attemptCode)
+		var live int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE id=$1 AND state='available'`, resubmitted.JobID).Scan(&live))
+		assert.Equal(t, 1, live, "the restarted run has live River work")
+	})
+
+	t.Run("resubmitting a running run with live work keeps it", func(t *testing.T) {
+		source := newSource(t, "resubmit-running-live")
+		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, source.ID)
+		require.NoError(t, submitErr)
+		_, execErr := pool.Exec(ctx, `UPDATE analysis_runs SET state='running',started_at=now() WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID)
+		require.NoError(t, execErr)
+		resubmitted, resubmitErr := service.SubmitAnalysis(ctx, owner.ID, source.ID)
+		require.NoError(t, resubmitErr)
+		assert.Equal(t, handle.JobID, resubmitted.JobID)
+		assert.Equal(t, "running", runState(t, handle.RunID))
+	})
+
 	t.Run("completed run replays publication", func(t *testing.T) {
 		source := newSource(t, "retry-completed")
 		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Retry publication", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})

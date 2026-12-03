@@ -611,6 +611,37 @@ completed, failed or cancelled), the stage it has reached, and, when it fails, a
 stable code.
 _Avoid_: job (the queue's unit, not the learner's), import, processing.
 
+**Taking longer than usual** (stuck threshold):
+A Book's analysis, EPUB acquisition or Classical preparation that has been
+running for at least its kind's stuck threshold, counted from when it started
+running: 20 minutes for analysis, 2 minutes for EPUB acquisition, 5 minutes for
+Classical preparation, each about twice its typical duration. Queued work never
+takes longer than usual, because every Book job queue has one worker and
+waiting behind another Book is normal. Reading presents it as a question beside
+the elapsed time and the typical duration, never as a failure. It is Maybe
+stuck, so the Book needs action, but it offers no action: the job may still
+finish.
+_Avoid_: stuck (as a settled verdict), hung, timed out (the job timeout is a
+separate, later limit).
+
+**Orphaned analysis run**:
+An analysis run that is still recorded as queued or running while no River job
+for it is in a live state: its job is gone, finalized, or discarded. Reading
+says it stopped unexpectedly and offers Restart, which fails the orphaned
+attempt with `analysis_interrupted` and queues the run again; the Jobs page
+reconciles it by the same rule. It is Maybe stuck, so the Book needs action. Only an analysis run can be orphaned: an EPUB
+acquisition's or Classical preparation's state is its River job's own state.
+_Avoid_: zombie job, lost job, stuck (it is not taking longer; it has stopped).
+
+**Analysis publication failure**:
+An analysis run that completed but whose result was never published, while no
+River job for it is live any more, so nothing will publish it. It is its own
+evidence state, "Couldn't save analysis", that needs the learner's action:
+Retry replays the publication without running the analysis again. While the
+run's River work is still live, the result is merely being published.
+_Avoid_: analysis in progress (for a publication nothing will finish),
+analysis failed (the analysis itself succeeded).
+
 **EPUB preparation**:
 The Book preparation of a Book added from a Catalog entry: it acquires the
 entry's Catalog file, then analyzes it. EPUB acquisition is its first stage, not
@@ -763,7 +794,10 @@ The learner's chosen Books, on one page per study language at
 `/{language}/reading`: the Current reading hero at the top with its coverage,
 then Started, On hold, To Read and Read. It owns Mark as previously read and
 Remove from Reading, but not finding texts (Catalog). A Book that needs action
-shows a status line, and a filter shows only those Books. To Read is in title
+shows a status line, and a filter shows only those Books. Needs action counts
+Retry (a failed analysis, acquisition or preparation, or an Analysis
+publication failure), Dead end, Stopped (a cancelled analysis) and Maybe stuck
+(an Orphaned analysis run, or work Taking longer than usual). To Read is in title
 order unless the learner chooses the optional **most readable** sort by Mature
 coverage, which the address keeps. It was called My Books until the rename. A
 separate, earlier Reading page that held the Current reading was retired by ADR

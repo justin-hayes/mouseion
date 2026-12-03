@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -26,13 +27,13 @@ func TestEPUBAcquisitionFailurePresentation(t *testing.T) {
 		{
 			name:     "queued",
 			status:   domain.EPUBAcquisitionStatus{State: domain.JobLifecycleQueued},
-			evidence: epubAcquisitionInProgressLabel + ".",
+			evidence: epubAcquisitionInProgressLabel + ". Preparation queued.",
 			recovery: "",
 		},
 		{
 			name:     "running",
 			status:   domain.EPUBAcquisitionStatus{State: domain.JobLifecycleRunning},
-			evidence: epubAcquisitionInProgressLabel + ".",
+			evidence: epubAcquisitionInProgressLabel + ". Preparation running.",
 			recovery: "",
 		},
 		{
@@ -76,7 +77,7 @@ func TestEPUBAcquisitionFailurePresentation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			book := acquisitionFailureBook(tt.status)
-			assert.Equal(t, tt.evidence, myBookMarginEvidence(book))
+			assert.Equal(t, tt.evidence, myBookMarginEvidence(book, time.Time{}))
 			assert.Equal(t, tt.recovery, myBookEvidenceRecovery(book))
 			if tt.recovery != "" {
 				assert.Equal(t, "/reading/books/book-1/reanalyze", myBookEvidenceRecoveryURL(book))
@@ -112,7 +113,7 @@ func TestEPUBAcquisitionInProgressReadsAsClassicalPreparation(t *testing.T) {
 			t.Parallel()
 			classical := classicalStatusBook(state.classical)
 			epub := acquisitionFailureBook(state.epub)
-			assert.Equal(t, myBookMarginEvidence(classical), myBookMarginEvidence(epub))
+			assert.Equal(t, myBookMarginEvidence(classical, time.Time{}), myBookMarginEvidence(epub, time.Time{}))
 			recovery := myBookEvidenceRecovery(epub)
 			assert.Equal(t, myBookEvidenceRecovery(classical), recovery)
 			assert.Empty(t, recovery)
@@ -129,7 +130,7 @@ func TestEPUBAcquisitionFailureDoesNotOverrideAnAnalysisInEffect(t *testing.T) {
 		Source:  domain.SourceMaterial{MediaType: "application/epub+zip"},
 		Signals: domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCompleted},
 	}
-	assert.NotEqual(t, epubAcquisitionDownloadFailedLabel, myBookMarginEvidence(book))
+	assert.NotEqual(t, epubAcquisitionDownloadFailedLabel, myBookMarginEvidence(book, time.Time{}))
 	assert.Empty(t, myBookEvidenceRecovery(book))
 }
 
@@ -139,10 +140,10 @@ func TestEPUBAcquisitionFailureDoesNotPresentOutsideToRead(t *testing.T) {
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	})
 	book.ReadingBucket = domain.ReadingBucketRead
-	assert.Empty(t, myBookMarginEvidence(book))
+	assert.Empty(t, myBookMarginEvidence(book, time.Time{}))
 	assert.Empty(t, myBookEvidenceRecovery(book))
 
 	book.CompletionCount = 1
-	assert.Empty(t, myBookMarginEvidence(book))
+	assert.Empty(t, myBookMarginEvidence(book, time.Time{}))
 	assert.Empty(t, myBookEvidenceRecovery(book))
 }

@@ -187,7 +187,7 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 	completed := myBooksBody()
 	assert.NotContains(t, completed, epubAcquisitionInProgressLabel+".", "a completed acquisition is no longer in progress")
 	assert.NotContains(t, completed, epubAcquisitionFileMissingLabel, "the later success clears the recorded failure")
-	assert.Contains(t, completed, "Analysis running.", "the Book shows its analysis state as today")
+	assert.Contains(t, completed, "Analysis queued for under a minute.", "the Book shows its queued analysis and how long it has waited")
 	assert.NotContains(t, completed, retryAction, "an analysis under way offers no Retry")
 }
 

@@ -37,20 +37,21 @@ func myBookEditionLabel(book domain.MyBook) string {
 
 // myBookMarginEvidence summarizes facts for the current source analysis only.
 // Empty evidence stays empty; it is never converted into a failure or 0%.
-func myBookMarginEvidence(book domain.MyBook) string {
+// A queued or running job says how long it has been waiting or running at now.
+func myBookMarginEvidence(book domain.MyBook, now time.Time) string {
 	if acquisition, ok := pendingLibraryFileAcquisitionFor(book); ok {
 		// A Read Book's new pushed file presents its failure ahead of the
 		// finished date, so its Retry has a reason beside it.
-		return acquisition.note()
+		return acquisition.note(now)
 	}
 	if book.WorkflowBucket() == domain.MyBookBucketRead && book.LatestCompletionAt != nil {
 		return "Finished " + myBooksCompletionDateLabel(book.LatestCompletionAt) + "."
 	}
 	if preparation, ok := classicalPreparationFor(book); ok {
-		return preparation.Label + "."
+		return preparation.note(now)
 	}
 	if acquisition, ok := epubAcquisitionFor(book); ok {
-		return acquisition.note()
+		return acquisition.note(now)
 	}
 	if book.AwaitingPreparation() {
 		return notPreparedYetNote
@@ -58,27 +59,29 @@ func myBookMarginEvidence(book domain.MyBook) string {
 	if book.Acquired == nil {
 		return ""
 	}
-	notes := myBookAnalysisMarginNotes(book)
+	notes := myBookAnalysisMarginNotes(book, now)
 	return strings.Join(notes, " ")
 }
 
 // myBookAnalysisMarginNotes describes the current analysis. It names the
 // re-analysis in flight first, then the published evidence it shadows.
-func myBookAnalysisMarginNotes(book domain.MyBook) []string {
+func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) []string {
 	classification := book.Classification()
 	var notes []string
-	if note := reanalysisMarginNote(classification); note != "" {
+	if note := reanalysisMarginNote(classification, now); note != "" {
 		notes = append(notes, note)
 	}
 	switch {
+	case classification.PublicationFailed():
+		notes = append(notes, analysisPublicationFailedLabel+". "+analysisPublicationFailedReason)
 	case classification.PublicationPending():
 		notes = append(notes, analysisPublicationPendingNote)
 	case classification.Phase == domain.PhaseAnalyzing:
-		notes = append(notes, "Analysis running.")
+		notes = append(notes, bookJobActivityNote("Analysis", classification.Job, now))
 	case classification.Phase == domain.PhaseFailed:
 		notes = append(notes, analysisFailureSentence(classification.FailureCode))
 	case classification.Phase == domain.PhaseCancelled:
-		notes = append(notes, "Analysis cancelled.")
+		notes = append(notes, "Analysis cancelled. "+analysisStoppedReason)
 	case classification.Phase == domain.PhaseStale:
 		notes = append(notes, "Analysis out of date.")
 	case classification.Phase == domain.PhaseAnalyzed:
@@ -116,15 +119,13 @@ func myBookCoverageMarginNote(book domain.MyBook) string {
 
 // reanalysisMarginNote names a newer run that a published analysis outlives.
 // The published analysis stays the evidence, so the note is secondary.
-func reanalysisMarginNote(classification domain.BookEvidenceClassification) string {
+func reanalysisMarginNote(classification domain.BookEvidenceClassification, now time.Time) string {
 	if !classification.ReAnalysisShadowed() {
 		return ""
 	}
 	switch classification.Run {
-	case domain.RunQueued:
-		return "Re-analysis queued."
-	case domain.RunRunning:
-		return "Re-analysis running."
+	case domain.RunQueued, domain.RunRunning:
+		return bookJobActivityNote("Re-analysis", classification.Job, now)
 	case domain.RunFailed:
 		if reason := analysisFailureReason(classification.FailureCode); reason != "" {
 			return "Re-analysis failed. " + reason
@@ -190,6 +191,8 @@ type MyBooksBrowseState struct {
 	// CurrentReading is the language's Current reading, pinned above the
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView
+	// Now is the time a queued or running job's elapsed time counts to.
+	Now time.Time
 }
 
 // myBooksFilteredURL is the one place the Reading page's search and filter
@@ -492,14 +495,14 @@ func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []doma
 }
 
 // myBookNeedsAction is the status line of a Book that needs the learner's
-// action, derived only from evidence the Book already carries. A Book with
-// nothing to do has no status line and is never listed by the needs-action
-// filter. The first applicable state wins, most basic first.
-func myBookNeedsAction(book domain.MyBook) (string, bool) {
+// action at now, derived only from evidence the Book already carries. A Book
+// with nothing to do has no status line and is never listed by the
+// needs-action filter. The first applicable state wins, most basic first.
+func myBookNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
 	if book.Book.LanguageState != domain.LanguageChosen {
 		return "Choose a Book language.", true
 	}
-	if status, ok := myBookEvidenceNeedsAction(book); ok {
+	if status, ok := myBookEvidenceNeedsAction(book, now); ok {
 		return status, true
 	}
 	if _, candidate := myBookAnalysisUpdate(book); candidate != nil {
@@ -511,9 +514,10 @@ func myBookNeedsAction(book domain.MyBook) (string, bool) {
 	return "", false
 }
 
-// myBookEvidenceNeedsAction reports a failed acquisition or preparation, and a
-// failed or stale analysis.
-func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
+// myBookEvidenceNeedsAction reports a failed acquisition or preparation, a
+// Book job that may be stuck at now, and a failed, unpublished, cancelled or
+// stale analysis.
+func myBookEvidenceNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
 	classification := book.Classification()
 	switch classification.Acquisition.State {
 	case domain.AcquisitionNone, domain.AcquisitionInProgress:
@@ -526,6 +530,9 @@ func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
 		return "Preparation failed.", true
 	case domain.PreparationNone, domain.PreparationQueued, domain.PreparationRunning, domain.PreparationCleared:
 	}
+	if label, _, ok := bookJobMaybeStuckStatus(classification.Job, now); ok {
+		return label + ".", true
+	}
 	if book.Acquired == nil {
 		return "", false
 	}
@@ -533,6 +540,10 @@ func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
 		switch attention {
 		case analysisAttentionFailed:
 			return "Analysis failed.", true
+		case analysisAttentionPublicationFailed:
+			return analysisPublicationFailedLabel + ".", true
+		case analysisAttentionCancelled:
+			return analysisStoppedLabel + ".", true
 		case analysisAttentionReAnalysisFailed:
 			return "Re-analysis failed.", true
 		case analysisAttentionStale:

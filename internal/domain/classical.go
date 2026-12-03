@@ -167,6 +167,9 @@ const (
 type ClassicalPreparationStatus struct {
 	// State is queued or running while a preparation job is live.
 	State ClassicalPreparationState
+	// Since is when the live job was queued, or when it started running. It
+	// is zero while no job is live, or when persistence did not read it.
+	Since time.Time
 	// Stage is the stage of a settled failure, empty while in progress.
 	Stage BookPreparationStage
 	// Code is the stable ASCII code recorded for a failure or job result.

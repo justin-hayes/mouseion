@@ -27,7 +27,8 @@ type readingBookView struct {
 	CountsUpdating          bool
 	// Position is the Book's Reading position, nil when it has none.
 	Position *domain.ReadingPosition
-	// Now is the time a device position's age counts from.
+	// Now is the time a device position's age and a job's running time count
+	// to.
 	Now time.Time
 	// LanguageMissing is true when the Book has no chosen Book language.
 	LanguageMissing bool

@@ -199,6 +199,10 @@ var (
 	publicationPendingSignals = domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedNone, LatestRun: domain.RunPublicationPending}
 	reAnalysisRunningSignals  = domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunRunning}
 	reAnalysisFailedSignals   = domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunFailed}
+	// An analysis run that says it is running while its River work is gone.
+	orphanedSignals = domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedNone, LatestRun: domain.RunRunning, RunWorkGone: true}
+	// A completed run awaiting publication whose River work is gone.
+	publicationFailedSignals = domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedNone, LatestRun: domain.RunPublicationPending, RunWorkGone: true}
 )
 
 // Fixture Books for the Analysis evidence situations that browser acceptance
@@ -209,7 +213,25 @@ const (
 	publicationPendingBookID = "fixture-publication-pending"
 	reAnalysisRunningBookID  = "fixture-reanalysis-running"
 	reAnalysisFailedBookID   = "fixture-reanalysis-failed"
+	orphanedBookID           = "fixture-orphaned"
+	publicationFailedBookID  = "fixture-publication-failed"
 )
+
+// startRunningFixtureJobs dates the running fixture analyses from the server's
+// start, so Reading shows how long each has run: the first-time analysis well
+// under its threshold, the re-analysis past it.
+func (s *Store) startRunningFixtureJobs(now time.Time) {
+	since := map[string]time.Time{
+		"fixture-running":       now.Add(-12 * time.Minute),
+		reAnalysisRunningBookID: now.Add(-25 * time.Minute),
+		orphanedBookID:          now.Add(-40 * time.Minute),
+	}
+	for i := range s.books {
+		if at, ok := since[s.books[i].Source.ID]; ok {
+			s.books[i].Signals.RunSince = at
+		}
+	}
+}
 
 func NewStore() *Store {
 	initialActiveLanguage := "de"
@@ -234,6 +256,8 @@ func NewStore() *Store {
 			{Source: domain.SourceMaterial{ID: publicationPendingBookID, OwnerID: OwnerID, Language: "de", Title: "Veröffentlichung ausstehend", MediaType: "application/epub+zip", ContentRevisionID: "fixture-publication-pending-revision", ContentSnapshotID: "fixture-publication-pending-snapshot"}, BookAuthor: "Lea Hahn", Signals: publicationPendingSignals},
 			{Source: domain.SourceMaterial{ID: reAnalysisRunningBookID, OwnerID: OwnerID, Language: "de", Title: "Neue Analyse läuft", MediaType: "application/epub+zip", ContentRevisionID: "fixture-reanalysis-running-revision", ContentSnapshotID: "fixture-reanalysis-running-snapshot"}, BookAuthor: "Oskar Ruhl", Signals: reAnalysisRunningSignals, AnalysisRunID: "fixture-reanalysis-running-run", CorpusID: "fixture-reanalysis-running-corpus"},
 			{Source: domain.SourceMaterial{ID: reAnalysisFailedBookID, OwnerID: OwnerID, Language: "de", Title: "Neue Analyse fehlgeschlagen", MediaType: "application/epub+zip", ContentRevisionID: "fixture-reanalysis-failed-revision", ContentSnapshotID: "fixture-reanalysis-failed-snapshot"}, BookAuthor: "Clara Vogt", Signals: reAnalysisFailedSignals, AnalysisRunID: "fixture-reanalysis-failed-run", CorpusID: "fixture-reanalysis-failed-corpus"},
+			{Source: domain.SourceMaterial{ID: orphanedBookID, OwnerID: OwnerID, Language: "de", Title: "Verwaiste Analyse", MediaType: "application/epub+zip", ContentRevisionID: "fixture-orphaned-revision", ContentSnapshotID: "fixture-orphaned-snapshot"}, BookAuthor: "Ida Brandt", Signals: orphanedSignals},
+			{Source: domain.SourceMaterial{ID: publicationFailedBookID, OwnerID: OwnerID, Language: "de", Title: "Gescheiterte Veröffentlichung", MediaType: "application/epub+zip", ContentRevisionID: "fixture-publication-failed-revision", ContentSnapshotID: "fixture-publication-failed-snapshot"}, BookAuthor: "Lena Fuchs", Signals: publicationFailedSignals},
 		},
 		jobs:      fixtureJobs(),
 		supported: []domain.SupportedLanguage{{Language: "de", DisplayName: "German"}, {Language: "it", DisplayName: "Italian"}},
@@ -281,6 +305,7 @@ func NewStore() *Store {
 		lemmaOccurrences:         fixtureCannedLemmaOccurrences(),
 		classicalDefinitions:     fixtureClassicalDefinitionsByKey(),
 	}
+	store.startRunningFixtureJobs(time.Now())
 	// Their entries stay browsable and offer Add.
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreSecond)] = struct{}{}

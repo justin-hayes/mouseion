@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // ContentSignal reports whether a Book has the acquired content that analysis
 // and Reading need. Persistence derives it from the source row.
 type ContentSignal string
@@ -35,7 +37,9 @@ const (
 // LatestRunSignal is the state of the Book's most recent analysis run.
 // Queued and running are kept apart because the lifecycle copy names them
 // differently. A run that completed but did not publish is kept apart from a
-// failed run because only the latter is presented as a failed analysis.
+// failed run because only the latter is presented as a failed analysis. A
+// completed, unpublished run is publication-pending while River work for it
+// is live and publication-failed once that work is gone.
 type LatestRunSignal string
 
 const (
@@ -66,6 +70,17 @@ type AnalysisSignals struct {
 	Content   ContentSignal
 	Published PublishedAnalysisSignal
 	LatestRun LatestRunSignal
+	// RunSince is when the latest run was queued, or when it started running.
+	// It is zero when the run is not queued or running, or when persistence did
+	// not read it.
+	RunSince time.Time
+	// RunWorkGone reports that no River job for the latest run is in a live
+	// state (available, pending, running, retryable or scheduled): the job is
+	// gone, finalized, or discarded. Persistence reads it for a queued,
+	// running, or publication-pending run; the rule is the one the Jobs page
+	// reconciles with. A publication-pending run whose work is gone is
+	// classified as publication-failed.
+	RunWorkGone bool
 	// FailureCode is the stable analysis failure code recorded on the latest
 	// run or its attempt. It is empty for a run that failed before codes were
 	// recorded, and presentation falls back to a generic sentence.
@@ -142,6 +157,13 @@ const (
 	RecoveryRetryAcquisition BookEvidenceRecovery = "retry-acquisition"
 	RecoveryRetryAnalysis    BookEvidenceRecovery = "retry-analysis"
 	RecoveryRetryPreparation BookEvidenceRecovery = "retry-preparation"
+	// RecoveryRestartAnalysis restarts an orphaned analysis run through the
+	// same retry path.
+	RecoveryRestartAnalysis BookEvidenceRecovery = "restart-analysis"
+	// RecoveryStartAnalysisAgain starts a cancelled analysis again through the
+	// same retry path. A cancellation is not an error, but the Book cannot be
+	// read until its analysis runs.
+	RecoveryStartAnalysisAgain BookEvidenceRecovery = "start-analysis-again"
 )
 
 // BookEvidenceClassification is the domain's reading of a Book's signals,
@@ -165,13 +187,24 @@ type BookEvidenceClassification struct {
 	Acquisition AcquisitionClassification
 	// Update is the Analysis update offer, which is independent of Evidence.
 	Update AnalysisUpdateOffer
+	// Job is the Book's queued or running job: its Classical preparation or
+	// EPUB acquisition while that applies, otherwise its latest analysis run.
+	Job ActiveJob
 }
 
-// PublicationPending reports a completed analysis run whose result is not yet
-// published and whose Book is not stale or failed.
+// PublicationPending reports a completed analysis run whose result is still
+// being published and whose Book is not stale or failed.
 func (c BookEvidenceClassification) PublicationPending() bool {
-	return (c.Run == RunPublicationPending || c.Run == RunPublicationFailed) &&
+	return c.Run == RunPublicationPending &&
 		(c.Phase == PhaseAnalyzing || c.Phase == PhaseNotAnalyzed)
+}
+
+// PublicationFailed reports a completed analysis run whose result was never
+// published and whose River work is gone, while no published analysis is in
+// effect. Retry publishes it again.
+func (c BookEvidenceClassification) PublicationFailed() bool {
+	return c.Run == RunPublicationFailed &&
+		(c.Phase == PhaseNotAnalyzed || c.Phase == PhaseStale)
 }
 
 // CompletedAnalysis reports a published analysis of the Book's current content
@@ -227,20 +260,24 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 	if content == "" {
 		content = ContentNotAcquired
 	}
+	signals.LatestRun = latestRun(signals)
 	evidencePhase := analysisPhase(signals)
 	phase := evidencePhase
 	evidence := evidenceState(content, evidencePhase)
 	recovery := recoveryAction(content, signals, evidencePhase)
+	job := analysisJob(signals)
 	preparation := classifyPreparation(signals.ClassicalPreparation)
 	acquisition := classifyEPUBAcquisition(signals.EPUBAcquisition)
 	if preparation.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
 		evidence = preparation.evidence
 		phase = preparation.phase
 		recovery = preparation.recovery
+		job = preparation.job
 	} else if acquisition.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
 		evidence = acquisition.evidence
 		phase = acquisition.phase
 		recovery = acquisition.recovery
+		job = acquisition.job
 	} else {
 		// A failure never applies beside an analysis in effect, and an empty
 		// status never presents a preparation or acquisition state.
@@ -258,7 +295,29 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 		Preparation: preparation.classification,
 		Acquisition: acquisition.classification,
 		Update:      analysisUpdateOffer(content, signals, toRead),
+		Job:         job,
 	}
+}
+
+// latestRun settles a publication-pending run whose River work is gone as
+// publication-failed: nothing will publish it any more.
+func latestRun(signals AnalysisSignals) LatestRunSignal {
+	if signals.LatestRun == RunPublicationPending && signals.RunWorkGone {
+		return RunPublicationFailed
+	}
+	return signals.LatestRun
+}
+
+// analysisJob is the latest analysis run while it is queued or running.
+func analysisJob(signals AnalysisSignals) ActiveJob {
+	switch signals.LatestRun {
+	case RunQueued:
+		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleQueued, Since: signals.RunSince, Orphaned: signals.RunWorkGone}
+	case RunRunning:
+		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: signals.RunSince, Orphaned: signals.RunWorkGone}
+	case RunNone, RunPublicationPending, RunPublicationFailed, RunFailed, RunCancelled, RunCompleted:
+	}
+	return ActiveJob{}
 }
 
 // preparationEvidence is the classification fragment a preparation state
@@ -268,6 +327,7 @@ type preparationEvidence struct {
 	evidence       BookEvidenceState
 	phase          AnalysisPhase
 	recovery       BookEvidenceRecovery
+	job            ActiveJob
 }
 
 // classifyPreparation maps durable classical preparation evidence onto the
@@ -278,32 +338,34 @@ func classifyPreparation(status *ClassicalPreparationStatus) preparationEvidence
 		return preparationEvidence{}
 	}
 	if status.Withdrawn {
-		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone, ActiveJob{}}
 	}
 	switch status.State {
 	case ClassicalPreparationQueued:
-		return preparationEvidence{PreparationClassification{State: PreparationQueued}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationQueued}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleQueued, Since: status.Since}}
 	case ClassicalPreparationRunning:
-		return preparationEvidence{PreparationClassification{State: PreparationRunning}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationRunning}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleRunning, Since: status.Since}}
 	case "":
 	}
 	switch status.Stage {
 	case BookPreparationStageFetch:
-		return preparationEvidence{PreparationClassification{State: PreparationFetchFailed}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
+		return preparationEvidence{PreparationClassification{State: PreparationFetchFailed}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition, ActiveJob{}}
 	case BookPreparationStageImport:
-		return preparationEvidence{PreparationClassification{State: PreparationImportFailed}, BookAcquiredUnassessed, PhaseFailed, RecoveryRetryAnalysis}
+		return preparationEvidence{PreparationClassification{State: PreparationImportFailed}, BookAcquiredUnassessed, PhaseFailed, RecoveryRetryAnalysis, ActiveJob{}}
 	case BookPreparationStageSource:
-		return preparationEvidence{PreparationClassification{State: PreparationSourceRefused}, BookAcquiredUnassessed, PhaseFailed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationSourceRefused}, BookAcquiredUnassessed, PhaseFailed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageWithdrawn:
-		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageCatalog:
-		return preparationEvidence{PreparationClassification{State: PreparationCatalogUnavailable}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationCatalogUnavailable}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageNone, BookPreparationStageEntry, BookPreparationStageAnalysis,
 		BookPreparationStageFinalize:
 		// Not a Classical preparation failure stage.
 	}
 	if status.Cleared {
-		return preparationEvidence{PreparationClassification{State: PreparationCleared}, BookAcquiredUnassessed, PhaseNotAnalyzed, RecoveryRetryPreparation}
+		return preparationEvidence{PreparationClassification{State: PreparationCleared}, BookAcquiredUnassessed, PhaseNotAnalyzed, RecoveryRetryPreparation, ActiveJob{}}
 	}
 	return preparationEvidence{}
 }
@@ -383,12 +445,20 @@ func recoveryAction(content ContentSignal, signals AnalysisSignals, phase Analys
 	if content == ContentNotAcquired {
 		return RecoveryNone
 	}
+	if analysisJob(signals).Orphaned {
+		return RecoveryRestartAnalysis
+	}
+	if signals.LatestRun == RunPublicationFailed && signals.Published != PublishedCurrent {
+		return RecoveryRetryAnalysis
+	}
 	if signals.Published == PublishedCurrent && retryableRun(signals.LatestRun) {
 		return RecoveryRetryAnalysis
 	}
 	switch phase {
-	case PhaseFailed, PhaseCancelled, PhaseStale:
+	case PhaseFailed, PhaseStale:
 		return RecoveryRetryAnalysis
+	case PhaseCancelled:
+		return RecoveryStartAnalysisAgain
 	case PhaseNotAnalyzed, PhaseAnalyzing, PhaseAnalyzed:
 	}
 	if content == ContentNoCurrentRevision {

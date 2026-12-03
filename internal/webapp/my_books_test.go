@@ -120,7 +120,7 @@ func TestMyBookMarginEvidenceUsesOnlyPresentCurrentEvidence(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := myBookMarginEvidence(tt.book)
+			got := myBookMarginEvidence(tt.book, time.Time{})
 			if tt.want != "" {
 				assert.Contains(t, got, tt.want)
 			}
@@ -139,7 +139,7 @@ func TestMyBookMarginEvidenceShowsLatestCompletionForReadBucket(t *testing.T) {
 		CompletionCount:    1,
 		LatestCompletionAt: &completedAt,
 	}
-	assert.Equal(t, "Finished 2 Aug 2026.", myBookMarginEvidence(book))
+	assert.Equal(t, "Finished 2 Aug 2026.", myBookMarginEvidence(book, time.Time{}))
 }
 
 func TestReanalysisMarginNoteNamesTheFailureReason(t *testing.T) {
@@ -147,9 +147,9 @@ func TestReanalysisMarginNoteNamesTheFailureReason(t *testing.T) {
 	shadowed := func(code domain.BookPreparationCode) domain.BookEvidenceClassification {
 		return domain.BookEvidenceClassification{Phase: domain.PhaseAnalyzed, Run: domain.RunFailed, FailureCode: code}
 	}
-	assert.Equal(t, "Re-analysis failed. Dependency parsing is unavailable.", reanalysisMarginNote(shadowed(domain.BookPreparationCodeDependencyParsingUnavailable)))
-	assert.Equal(t, "Re-analysis failed. The analysis was interrupted.", reanalysisMarginNote(shadowed(domain.BookPreparationCodeAnalysisInterrupted)))
-	assert.Equal(t, "Re-analysis failed.", reanalysisMarginNote(shadowed(domain.BookPreparationCodeAnalysisFailed)))
+	assert.Equal(t, "Re-analysis failed. Dependency parsing is unavailable.", reanalysisMarginNote(shadowed(domain.BookPreparationCodeDependencyParsingUnavailable), time.Time{}))
+	assert.Equal(t, "Re-analysis failed. The analysis was interrupted.", reanalysisMarginNote(shadowed(domain.BookPreparationCodeAnalysisInterrupted), time.Time{}))
+	assert.Equal(t, "Re-analysis failed.", reanalysisMarginNote(shadowed(domain.BookPreparationCodeAnalysisFailed), time.Time{}))
 }
 
 func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T) {
@@ -171,7 +171,7 @@ func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T)
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "the Current reading may retry its own analysis")
 	book.IsCurrentReading = false
 	book.Acquired.Signals = testCancelled
-	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))
+	assert.Equal(t, "Start again", myBookEvidenceRecovery(book), "a cancelled analysis starts again")
 	book.Acquired.Signals = testNotAnalyzed
 	book.Acquired.Signals = testNoContent
 	assert.Equal(t, "Retry acquisition", myBookEvidenceRecovery(book), "either missing content identity makes content unavailable")
@@ -520,10 +520,10 @@ func TestMyBookMarginEvidenceShowsRegisteredReadingUnit(t *testing.T) {
 		Book:        domain.Book{ID: "greek", Title: "Anabasis", Author: "Xenophon", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
 		ReadingUnit: &domain.BookReadingUnit{EditionLabel: "Marchant 1904"},
 	}
-	assert.Equal(t, notPreparedYetNote, myBookMarginEvidence(registered), "unprepared registered Book is called out")
+	assert.Equal(t, notPreparedYetNote, myBookMarginEvidence(registered, time.Time{}), "unprepared registered Book is called out")
 	assert.Equal(t, "Marchant 1904", myBookEditionLabel(registered))
 	assert.Empty(t, myBookEditionLabel(domain.MyBook{Book: domain.Book{ID: "ordinary", Title: "Ordinary"}}), "ordinary Book shows no edition")
-	assert.Empty(t, myBookMarginEvidence(domain.MyBook{Book: domain.Book{ID: "ordinary", Title: "Ordinary"}}), "ordinary metadata-only Book stays neutral")
+	assert.Empty(t, myBookMarginEvidence(domain.MyBook{Book: domain.Book{ID: "ordinary", Title: "Ordinary"}}, time.Time{}), "ordinary metadata-only Book stays neutral")
 }
 
 func TestMyBookRowRendersRegisteredEditionAndPreparation(t *testing.T) {
@@ -533,7 +533,7 @@ func TestMyBookRowRendersRegisteredEditionAndPreparation(t *testing.T) {
 		ReadingUnit: &domain.BookReadingUnit{EditionLabel: "Marchant 1904"},
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "").Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}).Render(context.Background(), &output))
 	html := output.String()
 	for _, want := range []string{"Anabasis", "By Xenophon", "Marchant 1904", notPreparedYetNote} {
 		assert.Contains(t, html, want, "registered Reading row missing %q: %s", want, html)

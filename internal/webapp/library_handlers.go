@@ -43,6 +43,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	browse := myBooksBrowseState(request.query, activeLanguage, activeLanguageLabel, result)
 	browse.NeedsAction = request.needsAction
 	browse.MostReadable = request.mostReadable
+	browse.Now = h.now()
 	if err = h.loadLibraryBrowsingExtras(r.Context(), u.ID, books); err != nil {
 		h.renderMyBooksFailure(w, r, u)
 		return
@@ -99,8 +100,9 @@ func (h *Handler) keptMyBooksFromPage(ctx context.Context, owner string, request
 		return nil, err
 	}
 	needing := make([]domain.MyBook, 0, len(books))
+	now := h.now()
 	for _, book := range books {
-		if _, needs := myBookNeedsAction(book); needs {
+		if _, needs := myBookNeedsAction(book, now); needs {
 			needing = append(needing, book)
 		}
 	}

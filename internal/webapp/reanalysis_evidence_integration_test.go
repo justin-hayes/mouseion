@@ -104,8 +104,11 @@ func seedNewerAnalysisRun(t *testing.T, ctx context.Context, store *persistence.
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`, owner, source.ID).Scan(&snapshotID))
 	var runID string
 	require.NoError(t, store.Pool().QueryRow(ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state) VALUES($1,$2,$3,$4,'test','1','reanalysis-newer','queued') RETURNING id::text`, owner, source.ID, source.ContentRevisionID, snapshotID).Scan(&runID))
+	// The run's River job is live, so the run is waiting or running rather
+	// than orphaned.
 	var jobID, displayNumber int64
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE(MAX(river_job_id),0)+1,COALESCE(MAX(display_number),0)+1 FROM analysis_jobs`).Scan(&jobID, &displayNumber))
+	require.NoError(t, store.Pool().QueryRow(ctx, `INSERT INTO river_job(kind,args,state,queue,max_attempts,priority,attempt) VALUES('analyze_corpus',jsonb_build_object('owner_id',$1::text,'run_id',$2::text),'available','analysis',1,1,0) RETURNING id`, owner, runID).Scan(&jobID))
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT COALESCE(MAX(display_number),0)+1 FROM analysis_jobs WHERE owner_id=$1`, owner).Scan(&displayNumber))
 	_, err := store.Pool().Exec(ctx, `INSERT INTO analysis_jobs(river_job_id,owner_id,source_material_id,content_hash,progress,display_number,analysis_run_id) VALUES($1,$2,$3,$4,0,$5,$6)`, jobID, owner, source.ID, source.ContentHash, displayNumber, runID)
 	require.NoError(t, err)
 	return runID
