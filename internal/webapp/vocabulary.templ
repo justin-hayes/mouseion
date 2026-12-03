@@ -1,9 +1,21 @@
 package webapp
 
 // VocabularyPageHeader titles the single Corpus destination. Concordance is
-// the only view left, so there is no peer-view navigation.
-templ VocabularyPageHeader() {
+// the only view left, so there is no peer-view navigation. The subtitle, when
+// given, says what the page is for.
+templ VocabularyPageHeader(subtitle string) {
 	<header class="vocabulary-page-header">
 		<h1>Corpus</h1>
+		if subtitle != "" {
+			<p class="vocabulary-page-header__subtitle">{ subtitle }</p>
+		}
 	</header>
+}
+
+templ iconSearch() {
+	<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+}
+
+templ iconPlus() {
+	<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"></path></svg>
 }

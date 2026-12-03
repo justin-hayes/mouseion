@@ -1210,11 +1210,12 @@ scoped AS MATERIALIZED (
    WHERE x.word_rank = 1
 ),
 forms AS MATERIALIZED (
-  -- The forms a lemma is found in, most frequent first, over the visible
+  -- The forms a lemma is found in, each as the way it is most often written,
+  -- most frequent first, over the visible
   -- matches of the whole lookup, never narrowed by the form filter itself.
   SELECT jsonb_agg(jsonb_build_object('form', f.form, 'count', f.matches)
                    ORDER BY f.matches DESC, f.form) AS forms
-    FROM (SELECT min(lower(x.form_surface)) AS form, count(*) AS matches
+    FROM (SELECT mode() WITHIN GROUP (ORDER BY x.form_surface) AS form, count(*) AS matches
             FROM scoped x
            WHERE $2::text = 'lemma' AND NOT x.in_toc
            GROUP BY x.form_key) f

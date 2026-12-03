@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -178,6 +180,9 @@ func (s *Store) ListVocabularyConcordance(ctx context.Context, owner, language s
 	}
 	if strings.EqualFold(strings.TrimSpace(query.Term), "fixture-books") {
 		return fixtureMultiBookConcordance(result), nil
+	}
+	if strings.EqualFold(strings.TrimSpace(query.Term), "fixture-forms") {
+		return fixtureFormsConcordance(result, query), nil
 	}
 	if strings.EqualFold(strings.TrimSpace(query.Term), "fixture-whole-line") {
 		return fixtureWholeLineConcordance(result), nil
@@ -802,4 +807,51 @@ func fixtureSyntaxLongStudy(book string, sentence, target int64, targetSurface s
 			{ConstructionID: "indirect_statement", SubtypeID: "infinitive", Anchor: 0, Extent: every(0, 40, 1)},
 		},
 	}
+}
+
+// fixtureFormsConcordance serves a lemma found in three forms, two matches of
+// it hidden in a table of contents, and one sentence long enough to be cut to a
+// snippet, so the lemma card, the form filter and the compact layout have
+// evidence to show.
+func fixtureFormsConcordance(result domain.ConcordanceResult, query domain.ConcordanceLookup) domain.ConcordanceResult {
+	result.Match, result.Term = domain.ConcordanceMatchLemma, "fixture-forms"
+	type row struct{ text, surface string }
+	rows := []row{
+		{"Zu Beginn schien der Krieg keine ernsthafte Kraftprobe zwischen England und Frankreich zu sein, und kaum jemand im ganzen Land rechnete damit, dass er ein Jahrhundert dauern würde, wie es die Chronisten später berichten sollten.", "Krieg"},
+		{"Werden die Kriege jemals enden?", "Kriege"},
+		{"Der Ursprung des Krieges lag nämlich laut Honoré Bonet im Streit um die Erbfolge.", "Krieges"},
+		{"Die Männer waren im Krieg getötet worden.", "Krieg"},
+		{"Als Kämpfer im Krieg.", "Krieg"},
+		{"Das Ende des Krieges kam plötzlich.", "Krieges"},
+	}
+	counts := map[string]int64{}
+	spelled := map[string]string{}
+	var order []string
+	var matches []domain.ConcordanceResultOccurrence
+	for i, r := range rows {
+		counts[strings.ToLower(r.surface)]++
+		spelled[strings.ToLower(r.surface)] = r.surface
+		if !slices.Contains(order, strings.ToLower(r.surface)) {
+			order = append(order, strings.ToLower(r.surface))
+		}
+		if query.Form != "" && !strings.EqualFold(query.Form, r.surface) {
+			continue
+		}
+		start := int64(utf8.RuneCountInString(r.text[:strings.Index(r.text, r.surface)]))
+		occurrence := fixtureConcordanceOccurrence("krieg", false, false)
+		occurrence.Surface, occurrence.CanonicalLemma, occurrence.RawLemma = r.surface, "krieg", "krieg"
+		occurrence.SentenceText = r.text
+		occurrence.SentenceStartOffset = start
+		occurrence.SentenceEndOffset = start + int64(utf8.RuneCountInString(r.surface))
+		occurrence.UnitStartOffset, occurrence.UnitEndOffset = occurrence.SentenceStartOffset, occurrence.SentenceEndOffset
+		occurrence.SentenceOrdinal, occurrence.TokenOrdinal = int64(i), int64(i)
+		matches = append(matches, occurrence)
+	}
+	slices.SortStableFunc(order, func(a, b string) int { return int(counts[b] - counts[a]) })
+	for _, form := range order {
+		result.Forms = append(result.Forms, domain.ConcordanceForm{Surface: spelled[form], Count: counts[form], Applied: strings.EqualFold(query.Form, form)})
+	}
+	result.TocHidden = 2
+	fixtureConcordancePage(&result, matches, max(query.Page, 1))
+	return result
 }

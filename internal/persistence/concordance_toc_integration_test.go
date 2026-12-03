@@ -74,15 +74,15 @@ func TestConcordanceReportsFormsAndFiltersByForm(t *testing.T) {
 	all, err := store.ListVocabularyConcordance(ctx, user.ID, "de", domain.ConcordanceLookup{Term: "Haus", Page: 1})
 	require.NoError(t, err)
 	assert.Len(t, all.Occurrences, 3)
-	assert.Equal(t, []domain.ConcordanceForm{{Surface: "haus", Count: 2}, {Surface: "hauses", Count: 1}}, all.Forms,
-		"counts leave the table of contents out and are lower-cased")
+	assert.Equal(t, []domain.ConcordanceForm{{Surface: "Haus", Count: 2}, {Surface: "Hauses", Count: 1}}, all.Forms,
+		"counts leave the table of contents out and name each form as it is written")
 
 	narrowed, err := store.ListVocabularyConcordance(ctx, user.ID, "de", domain.ConcordanceLookup{Term: "Haus", Form: "Hauses", Page: 1})
 	require.NoError(t, err)
 	require.Len(t, narrowed.Occurrences, 1)
 	assert.Equal(t, "Hauses", narrowed.Occurrences[0].Surface)
 	assert.Equal(t, int64(1), narrowed.TocHidden, "the hidden count follows the form filter")
-	assert.Equal(t, []domain.ConcordanceForm{{Surface: "haus", Count: 2}, {Surface: "hauses", Count: 1, Applied: true}}, narrowed.Forms)
+	assert.Equal(t, []domain.ConcordanceForm{{Surface: "Haus", Count: 2}, {Surface: "Hauses", Count: 1, Applied: true}}, narrowed.Forms)
 
 	form, err := store.ListVocabularyConcordance(ctx, user.ID, "de", domain.ConcordanceLookup{Term: "Haus", Match: domain.ConcordanceMatchForm, Form: "Hauses", Page: 1})
 	require.NoError(t, err)

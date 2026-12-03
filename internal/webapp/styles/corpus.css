@@ -1,0 +1,737 @@
+/* Corpus (doc/design/redesign/designs/Corpus.dc.html, CorpusMobile.dc.html): the
+ * search card, the lemma card with its forms, and the Concordance as key words
+ * in context. Wide screens give the key word its own column between its left
+ * and right context; compact screens show each hit as a sentence snippet with
+ * the key word marked. Only the form chips may scroll sideways. Every colour is
+ * a token. */
+
+body.corpus-shell > #main-content > .vocabulary-page-header {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 var(--space-6);
+  border-bottom: 0;
+  padding: var(--space-4) 0 0;
+}
+
+body.corpus-shell .vocabulary-page-header h1 {
+  font-family: var(--font-serif);
+  font-size: 2.5rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.vocabulary-page-header__subtitle {
+  max-width: 45rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+/* Search card */
+body.corpus-shell .concordance-query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: none;
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.concordance-query-term {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.concordance-query-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.concordance-query-field .icon {
+  position: absolute;
+  inset-inline-start: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+body.corpus-shell .concordance-query-field input {
+  width: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 14px 0 42px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+}
+
+body.corpus-shell .concordance-query-filter {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0 6px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+body.corpus-shell .concordance-query-filter input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink-blue);
+}
+
+body.corpus-shell .concordance-query .button {
+  min-height: 46px;
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.concordance-term-help {
+  max-width: 60rem;
+  margin: var(--space-2) 4px 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* Lemma card */
+.corpus-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: none;
+  margin-top: var(--space-6);
+}
+
+.corpus-lemma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-6) 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.corpus-lemma__main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 17.5rem;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.corpus-lemma__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* A parallels lookup is a phrase, not a lemma. */
+.corpus-lemma__heading:not(:has(.corpus-lemma__term)) {
+  font-size: 1.5rem;
+}
+
+.corpus-lemma__pos {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.corpus-lemma .concordance-encounters {
+  margin: 0;
+}
+
+.corpus-lemma .concordance-encounter {
+  font-size: 0.875rem;
+}
+
+.corpus-forms {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.corpus-forms__label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.corpus-forms__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The pill is 36px; the pseudo-element brings the target to 44px. */
+a.corpus-form {
+  position: relative;
+  display: inline-flex;
+  min-height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+a.corpus-form::after {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
+}
+
+a.corpus-form--all {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+a.corpus-form:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+a.corpus-form[aria-current="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 600;
+}
+
+/* Hits card */
+.corpus-hits {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.corpus-hits__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 18px 28px;
+  border-bottom: 1px solid var(--track);
+}
+
+.corpus-hits__head p,
+.corpus-hits p.concordance-results-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.corpus-note,
+.corpus-empty {
+  margin: 0;
+  padding: var(--space-3) 28px;
+  border-bottom: 1px solid var(--fill);
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.corpus-empty {
+  padding-block: var(--space-6);
+  border-bottom: 0;
+}
+
+.corpus-hits .concordance-parallels-nav,
+.corpus-hits .concordance-unsearched,
+.corpus-hits .concordance-tier {
+  margin-inline: 28px;
+}
+
+.corpus-hits .concordance-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.concordance-result {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-2);
+  padding: 0;
+  border-top: 1px solid var(--fill);
+}
+
+.concordance-result:first-child {
+  border-top: 0;
+}
+
+.concordance-result:hover,
+.concordance-result:has(details[open]) {
+  background: var(--subtle);
+}
+
+.concordance-result > * {
+  min-width: 0;
+}
+
+/* A quiet static label for the Book a group of hits comes from. Its title is
+   ellipsized on one line; the complete text stays in the DOM. */
+.concordance-source {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) 28px;
+  border-top: 1px solid var(--fill);
+  background: var(--subtle);
+}
+
+.concordance-result:first-child > .concordance-source {
+  border-top: 0;
+}
+
+.concordance-source-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.concordance-source-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.concordance-count-compact {
+  display: none;
+}
+
+.concordance-row {
+  grid-column: 1;
+  min-width: 0;
+  margin: 0;
+  padding-inline-start: 28px;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Key word in context: the left context set flush against the key word and cut
+   at its start, the key word in its own column, and the right context cut at
+   its end. The sentence parts keep their own spaces (white-space: pre stops a
+   boundary space collapsing), so punctuation after the key word stays attached
+   to it. */
+.concordance-row > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-height: 44px;
+  box-sizing: border-box;
+  padding-block: 10px;
+  color: var(--text-2);
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  line-height: 1.5;
+  list-style: none;
+  cursor: pointer;
+}
+
+.concordance-row > summary::-webkit-details-marker,
+.concordance-row > summary::before {
+  display: none;
+  content: none;
+}
+
+.concordance-row > summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.concordance-before,
+.concordance-after {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* Right-to-left overflow puts the ellipsis at the start of the left context;
+   the isolated inner span keeps the sentence itself in reading order. */
+.concordance-before {
+  direction: rtl;
+  text-align: right;
+}
+
+.concordance-before > span {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+mark.concordance-surface,
+.concordance-observed-target {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--blue-tint);
+  color: var(--ink-blue);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.concordance-observed-target {
+  background: none;
+  padding: 0;
+}
+
+.concordance-read {
+  min-width: 2.25rem;
+  color: var(--mature);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: end;
+}
+
+.concordance-result-end {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-inline-end: var(--space-2);
+}
+
+.concordance-location {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.concordance-study-link {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.concordance-study-link:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+/* Visually hidden beside the icon on wide screens; the link's name stays. */
+.concordance-study-link__text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A speaker-label occurrence stays as raw evidence instead of offering Study.
+   It is static metadata, not a disabled control. */
+.concordance-speaker-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.concordance-context {
+  max-width: 46rem;
+  padding: 0 var(--space-4) var(--space-4) 0;
+  font-family: var(--font-serif);
+  line-height: 1.6;
+}
+
+.concordance-context p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.corpus-hits__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 14px 28px;
+  border-top: 1px solid var(--track);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.corpus-hits__hint {
+  margin: 0;
+}
+
+.corpus-hits__foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
+.corpus-hits__foot nav a.button {
+  min-width: 6rem;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* Discarded: a quiet dashed card under the hits. */
+body.corpus-shell #study-discards {
+  margin-top: var(--space-6);
+  padding: 20px var(--space-6);
+  border: 1px dashed var(--control-line);
+  border-radius: var(--radius-lg);
+}
+
+body.corpus-shell #study-discards-heading {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+body.corpus-shell #study-discards > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Compact: the key word does not get a column. Each hit is a sentence snippet
+   with the key word marked; the row opens to its complete sentence and Study. */
+@media (max-width: 47.99rem) {
+  body.corpus-shell > #main-content > .vocabulary-page-header {
+    padding-top: 0;
+  }
+
+  body.corpus-shell .vocabulary-page-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .vocabulary-page-header__subtitle {
+    display: none;
+  }
+
+  body.corpus-shell .concordance-query {
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .concordance-query-term {
+    flex: 1 1 0;
+  }
+
+  body.corpus-shell .concordance-query .button {
+    padding-inline: var(--space-4);
+  }
+
+  body.corpus-shell .concordance-query-filter {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  .corpus-results {
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+  }
+
+  .corpus-lemma {
+    padding: var(--space-4);
+    gap: var(--space-3);
+    border-radius: 14px;
+  }
+
+  .corpus-lemma__main,
+  .corpus-forms {
+    flex: 1 0 100%;
+  }
+
+  .corpus-lemma__heading {
+    font-size: 1.75rem;
+  }
+
+  /* The one thing that scrolls sideways. */
+  .corpus-forms__list {
+    flex-wrap: nowrap;
+    margin-inline: calc(-1 * var(--space-4));
+    padding: 4px var(--space-4);
+    overflow-x: auto;
+  }
+
+  .corpus-hits {
+    border-radius: 14px;
+  }
+
+  .corpus-hits__head {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .corpus-note,
+  .corpus-empty {
+    padding-inline: var(--space-4);
+  }
+
+  .corpus-hits .concordance-parallels-nav,
+  .corpus-hits .concordance-unsearched,
+  .corpus-hits .concordance-tier {
+    margin-inline: var(--space-4);
+  }
+
+  .concordance-result {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .concordance-source {
+    padding: 10px var(--space-4);
+  }
+
+  .concordance-count-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .concordance-count-compact {
+    display: inline;
+  }
+
+  .concordance-row {
+    padding-inline-start: 0;
+  }
+
+  .concordance-row > summary {
+    display: block;
+    padding: 14px var(--space-4);
+    color: var(--ink);
+  }
+
+  .concordance-before,
+  .concordance-after {
+    display: inline;
+    overflow: visible;
+    direction: ltr;
+    text-align: start;
+    white-space: normal;
+  }
+
+  mark.concordance-surface {
+    padding: 0 3px;
+    border-radius: 3px;
+  }
+
+  .concordance-read {
+    display: block;
+    margin-top: 6px;
+    text-align: start;
+  }
+
+  .concordance-context {
+    padding: 0 var(--space-4) var(--space-3);
+  }
+
+  .concordance-result-end {
+    justify-content: flex-start;
+    padding: 0 var(--space-4) 14px;
+  }
+
+  .concordance-result:not(:has(details[open])) > .concordance-result-end {
+    display: none;
+  }
+
+  .concordance-study-link {
+    width: auto;
+    min-height: 44px;
+    padding-inline: var(--space-4);
+    background: var(--blue-tint);
+    color: var(--ink-blue);
+  }
+
+  .concordance-study-link .icon {
+    display: none;
+  }
+
+  .concordance-study-link__text {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .corpus-hits__foot {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .corpus-hits__hint {
+    display: none;
+  }
+
+  .corpus-hits__foot nav {
+    width: 100%;
+  }
+
+  .corpus-hits__foot nav a.button {
+    flex: 1 1 0;
+  }
+}
