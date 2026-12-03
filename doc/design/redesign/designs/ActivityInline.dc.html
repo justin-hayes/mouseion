@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Background activity in context · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4E9E}a:hover{color:#163A78}
+.btn{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1000px; position: relative; overflow: hidden; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5">
+
+<dc-import name="Header" active="reading" activity="error" hint-size="100%,69px"></dc-import>
+
+<section id="activity-pop" aria-label="Background activity" style="position: absolute; top: 76px; right: 222px; width: 420px; background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; box-shadow: 0 24px 60px -20px rgba(22,32,42,0.35); overflow: hidden; z-index: 2">
+<div style="padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #EEF0EC">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Background activity</h2>
+<a href="Activity.dc.html" style="font-size: 13px; font-weight: 600">See all</a>
+</div>
+
+<div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #EEF0EC">
+<div style="display: flex; gap: 12px; align-items: flex-start">
+<div aria-hidden="true" style="width: 32px; height: 46px; border-radius: 2px 4px 4px 2px; background: #6A3326; flex: 0 0 auto"></div>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 16px; font-weight: 600">Agricola</span>
+<span style="font-size: 13px; color: #4E5B66">Analysing text · step 2 of 3</span>
+</div>
+<span style="font-size: 13px; font-weight: 600; color: #1F4E9E; font-variant-numeric: tabular-nums">62%</span>
+</div>
+<div style="height: 6px; border-radius: 999px; background: #E6E9E4; overflow: hidden"><div style="height: 100%; width: 62%; background: #1F4E9E"></div></div>
+</div>
+
+<div style="padding: 16px 20px; display: flex; gap: 12px; align-items: flex-start; background: #FDF6F5; border-bottom: 1px solid #F3DEDB">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A3302A" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: 0 0 auto; margin-top: 2px"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 14px"><strong style="font-family: 'Literata', Georgia, serif; font-size: 16px">Tyll</strong> couldn't be prepared</span>
+<span style="font-size: 13px; color: #4E5B66">The pushed file isn't a usable EPUB. Push a DRM-free copy from Calibre.</span>
+<div style="display: flex; gap: 8px">
+<a href="Devices.dc.html#setup" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-size: 13px; font-weight: 600; text-decoration: none">How to push again</a>
+<a href="Activity.dc.html" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px; font-size: 13px; font-weight: 600">Details</a>
+</div>
+</div>
+</div>
+
+<div style="padding: 14px 20px; display: flex; gap: 12px; align-items: center">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F5E54" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+<span style="flex: 1 1 auto; font-size: 14px"><strong style="font-family: 'Literata', Georgia, serif; font-size: 15px">Der ferne Spiegel</strong> is ready</span>
+<span style="font-size: 12px; color: #4E5B66">Today, 08:13</span>
+</div>
+</section>
+
+<main style="max-width: 1240px; margin: 0 auto; padding: 40px 32px; display: flex; flex-direction: column; gap: 20px">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 34px; font-weight: 600">Reading</h1>
+<div style="height: 200px; border-radius: 16px; background: #FFFFFF; border: 1px solid #DCE0DC; opacity: 0.55" aria-hidden="true"></div>
+
+<h2 style="margin: 16px 0 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Your books</h2>
+<div style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; overflow: hidden">
+<div style="padding: 12px 24px; background: #F9FAF8; border-bottom: 1px solid #E6E9E4; font-size: 13px; font-weight: 600; color: #4E5B66">Preparing · 2</div>
+
+<div style="display: flex; align-items: center; gap: 20px; padding: 18px 24px; border-bottom: 1px solid #EEF0EC">
+<div aria-hidden="true" style="width: 52px; height: 76px; border-radius: 2px 4px 4px 2px; background: #6A3326; opacity: 0.6; flex: 0 0 auto"></div>
+<div style="flex: 2 1 220px; display: flex; flex-direction: column">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 19px; font-weight: 600">Agricola</span>
+<span style="font-size: 14px; color: #4E5B66">Tacitus</span>
+</div>
+<div style="flex: 3 1 360px; display: flex; flex-direction: column; gap: 8px">
+<ol aria-label="Preparation steps" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px">
+<li style="display: flex; flex-direction: column; gap: 4px"><span style="height: 4px; border-radius: 999px; background: #0F5E54"></span><span style="color: #0F5E54; font-weight: 600">Book file ✓</span></li>
+<li style="display: flex; flex-direction: column; gap: 4px"><span style="height: 4px; border-radius: 999px; background: linear-gradient(90deg, #1F4E9E 62%, #E6E9E4 62%)"></span><span style="color: #1F4E9E; font-weight: 600">Analysing text · 62%</span></li>
+<li style="display: flex; flex-direction: column; gap: 4px"><span style="height: 4px; border-radius: 999px; background: #E6E9E4"></span><span style="color: #4E5B66">Finishing</span></li>
+</ol>
+<span style="font-size: 13px; color: #4E5B66">You can read it as soon as this is done. We'll let you know.</span>
+</div>
+</div>
+
+<div style="display: flex; align-items: center; gap: 20px; padding: 18px 24px; background: #FDF6F5">
+<div aria-hidden="true" style="width: 52px; height: 76px; border-radius: 2px 4px 4px 2px; background: #C9CFD3; flex: 0 0 auto"></div>
+<div style="flex: 2 1 220px; display: flex; flex-direction: column">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 19px; font-weight: 600">Tyll</span>
+<span style="font-size: 14px; color: #4E5B66">Daniel Kehlmann</span>
+</div>
+<div style="flex: 3 1 360px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #F8E4E1; color: #A3302A; font-size: 13px; font-weight: 600">Couldn't prepare</span>
+<span style="flex: 1 1 200px; font-size: 13px; color: #3A4650">Not a usable EPUB. Push a DRM-free copy from Calibre.</span>
+<a href="Devices.dc.html#setup" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-size: 14px; font-weight: 600; text-decoration: none">How to push again</a>
+</div>
+</div>
+</div>
+</main>
+
+<div role="status" style="position: absolute; left: 32px; bottom: 32px; width: 400px; background: #16202A; color: #F5F6F3; border-radius: 14px; padding: 16px 18px; display: flex; gap: 14px; align-items: center; box-shadow: 0 20px 40px -16px rgba(22,32,42,0.5)">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7FCBB9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+<span style="flex: 1 1 auto; font-size: 14px"><strong style="font-family: 'Literata', Georgia, serif; font-size: 15px">Der ferne Spiegel</strong> is ready to read</span>
+<a href="Book.dc.html" style="color: #BFD1F0; font-size: 14px; font-weight: 600">View</a>
+<button class="btn" aria-label="Dismiss" style="width: 32px; height: 32px; border: none; background: transparent; color: #B9C3CB; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

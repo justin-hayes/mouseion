@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Devices &amp; sync · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F3}
+a{color:#1F4E9E}a:hover{color:#163A78}
+.nav-link{text-decoration:none;color:#4E5B66}.nav-link:hover{color:#16202A}
+.btn{cursor:pointer;font-family:inherit}
+.doc:hover{background:#FAFBF9}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5">
+
+<dc-import name="Header" active="none" activity="none" hint-size="100%,69px"></dc-import>
+
+<main id="main-content" style="max-width: 1240px; margin: 0 auto; padding: 48px 32px 80px; display: flex; flex-direction: column; gap: 40px">
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 6px; max-width: 680px">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 40px; font-weight: 600; letter-spacing: -0.015em">Devices &amp; sync</h1>
+<p style="margin: 0; font-size: 16px; color: #4E5B66">Your e-readers and libraries send reading positions, reading time, lookups and books to Mouseion. Each one has its own login, never your account password.</p>
+</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<a href="DeviceAdded.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 10px; background: {{accent}}; color: #FFFFFF; font-weight: 600; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add e-reader</a>
+<button class="btn" style="display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 10px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-size: 15px; font-weight: 600">Add Calibre library</button>
+</div>
+</div>
+
+<section aria-labelledby="connected" style="display: flex; flex-direction: column; gap: 16px">
+<h2 id="connected" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Connected</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px">
+
+<article style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 48px; height: 48px; border-radius: 12px; background: #EEF1EC; display: flex; align-items: center; justify-content: center; flex: 0 0 auto">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#16202A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6h8M8 9.5h8M8 13h5"/></svg>
+</div>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column">
+<h3 style="margin: 0; font-size: 18px; font-weight: 600">Justin's Palma 2</h3>
+<span style="font-size: 13px; color: #4E5B66">KOReader e-reader</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #E3F0EC; color: #0F5E54; font-size: 13px; font-weight: 600"><span style="width: 7px; height: 7px; border-radius: 999px; background: #0F5E54"></span>Active</span>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px">
+<dt style="color: #4E5B66">Last sync</dt><dd style="margin: 0; font-weight: 600">Today, 07:22</dd>
+<dt style="color: #4E5B66">Sends</dt><dd style="margin: 0">Reading position · reading time · lookups</dd>
+<dt style="color: #4E5B66">Login</dt><dd style="margin: 0"><code style="font-size: 13px; padding: 1px 6px; border-radius: 4px; background: #F1F3EF">justin-s-palma-2-5z32</code></dd>
+<dt style="color: #4E5B66">Added</dt><dd style="margin: 0">Dec 3, 2026</dd>
+</dl>
+<div style="display: flex; gap: 8px; padding-top: 14px; border-top: 1px solid #EEF0EC; flex-wrap: wrap">
+<a href="#setup" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid #CDD3CE; color: #16202A; font-size: 14px; font-weight: 600; text-decoration: none">Setup guide</a>
+<button class="btn" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: none; background: transparent; color: #A3302A; font-size: 14px; font-weight: 600">Revoke access</button>
+</div>
+</article>
+
+<article style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 48px; height: 48px; border-radius: 12px; background: #EEF1EC; display: flex; align-items: center; justify-content: center; flex: 0 0 auto">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#16202A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16M8.5 4v16M13 5l4.5 15M20 4v16"/></svg>
+</div>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column">
+<h3 style="margin: 0; font-size: 18px; font-weight: 600">Justin's Library</h3>
+<span style="font-size: 13px; color: #4E5B66">Calibre library</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #E3F0EC; color: #0F5E54; font-size: 13px; font-weight: 600"><span style="width: 7px; height: 7px; border-radius: 999px; background: #0F5E54"></span>Active</span>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px">
+<dt style="color: #4E5B66">Last push</dt><dd style="margin: 0; font-weight: 600">Today, 06:53</dd>
+<dt style="color: #4E5B66">Sends</dt><dd style="margin: 0">Books and their files</dd>
+<dt style="color: #4E5B66">Login</dt><dd style="margin: 0"><code style="font-size: 13px; padding: 1px 6px; border-radius: 4px; background: #F1F3EF">justin-s-library-dwg3</code></dd>
+<dt style="color: #4E5B66">Added</dt><dd style="margin: 0">Dec 3, 2026</dd>
+</dl>
+<div style="display: flex; gap: 8px; padding-top: 14px; border-top: 1px solid #EEF0EC; flex-wrap: wrap">
+<a href="#setup" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid #CDD3CE; color: #16202A; font-size: 14px; font-weight: 600; text-decoration: none">Setup guide</a>
+<button class="btn" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: none; background: transparent; color: #A3302A; font-size: 14px; font-weight: 600">Revoke access</button>
+</div>
+</article>
+
+<a href="DeviceAdded.dc.html" style="border: 1.5px dashed #CDD3CE; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: #3A4650; min-height: 200px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+<span style="font-weight: 600; color: #16202A">Connect another e-reader</span>
+<span style="font-size: 13px">KOReader on Kobo, Kindle, Android, PocketBook…</span>
+</a>
+</div>
+</section>
+
+<section aria-labelledby="documents" style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; overflow: hidden">
+<div style="padding: 24px 28px 0; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 4px; max-width: 680px">
+<h2 id="documents" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Documents from your e-reader</h2>
+<p style="margin: 0; font-size: 14px; color: #4E5B66">KOReader reported these files. Link each to a book in Reading to see its position and lookups there, or dismiss it if you don't study with it.</p>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #FBF1E2; color: #8A520A; font-size: 13px; font-weight: 600">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9.5"/></svg>20 need your attention</span>
+</div>
+<div role="tablist" aria-label="Document state" style="display: flex; gap: 4px; border-bottom: 1px solid #E6E9E4">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+<button class="btn" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="min-height: 44px; padding: 0 14px; border: none; background: transparent; font-size: 14px; font-weight: {{t.weight}}; color: {{t.color}}; border-bottom: 2px solid {{t.line}}; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 8px">{{t.label}}<span style="font-size: 12px; padding: 1px 7px; border-radius: 999px; background: {{t.countBg}}; color: {{t.countColor}}">{{t.count}}</span></button>
+</sc-for>
+</div>
+</div>
+
+<sc-if value="{{showUnlinked}}" hint-placeholder-val="{{ true }}">
+<ul style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{unlinked}}" as="d" hint-placeholder-count="6">
+<li class="doc" style="display: flex; align-items: center; gap: 20px; padding: 16px 28px; border-top: 1px solid #F0F2EE; flex-wrap: wrap">
+<div style="width: 34px; height: 48px; border-radius: 2px 4px 4px 2px; background: #E6E9E4; flex: 0 0 auto; display: flex; align-items: center; justify-content: center">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6A7680" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>
+</div>
+<div style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.title}}</span>
+<span style="font-size: 13px; color: #4E5B66">{{d.meta}}</span>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<label style="display: flex; align-items: center">
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Book to link {{d.title}} to</span>
+<select style="font-family: inherit; font-size: 14px; min-height: 40px; width: 220px; padding: 0 10px; border: 1px solid #CDD3CE; border-radius: 9px; background: #FFFFFF; color: #16202A"><option>Link to a book…</option><option>Der ferne Spiegel</option></select>
+</label>
+<button class="btn" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: none; background: #E8EEF8; color: #1F4E9E; font-size: 14px; font-weight: 600">Link</button>
+<button class="btn" aria-label="Dismiss {{d.title}}" style="width: 40px; height: 40px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: #6A7680; display: flex; align-items: center; justify-content: center">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+</li>
+</sc-for>
+</ul>
+<div style="padding: 14px 28px; border-top: 1px solid #EEF0EC; display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #4E5B66; flex-wrap: wrap; gap: 10px">
+<span>Showing 6 of 19</span>
+<button class="btn" style="min-height: 40px; padding: 0 16px; border: 1px solid #CDD3CE; border-radius: 10px; background: #FFFFFF; color: #16202A; font-size: 14px; font-weight: 600">Show all 19</button>
+</div>
+</sc-if>
+
+<sc-if value="{{showAmbiguous}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="border: 1px solid #EBCF9F; background: #FFFBF4; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 19px; font-weight: 600">Erlöste und Verdammte · Eine Geschichte der Reformation</span>
+<span style="font-size: 13px; color: #4E5B66">Thomas Kaufmann · no position yet</span>
+</div>
+<span style="align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: #FBF1E2; color: #8A520A; font-size: 13px; font-weight: 600">Matches 3 books</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 600; color: #3A4650">KOReader saved it under these titles</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<span style="padding: 4px 10px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E6E9E4; font-size: 13px">Der Hellenismus · Der Hof und die Welt</span>
+<span style="padding: 4px 10px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E6E9E4; font-size: 13px">Erlöste und Verdammte</span>
+<span style="padding: 4px 10px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E6E9E4; font-size: 13px">Tyll</span>
+</div>
+</div>
+<div style="display: flex; gap: 24px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid #F1E2C8">
+<div style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 14px; font-weight: 600">Fix it on the e-reader</span>
+<span style="font-size: 14px; color: #3A4650">In KOReader, open <strong>Book information → Reset settings</strong>, then open the book again.</span>
+</div>
+<div style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 14px; font-weight: 600">Or choose the right book here</span>
+<div style="display: flex; gap: 8px">
+<select aria-label="Book to link Erlöste und Verdammte to" style="font-family: inherit; font-size: 14px; min-height: 40px; flex: 1 1 auto; padding: 0 10px; border: 1px solid #CDD3CE; border-radius: 9px; background: #FFFFFF"><option>Link to a book…</option><option>Der ferne Spiegel</option></select>
+<button class="btn" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: none; background: #E8EEF8; color: #1F4E9E; font-size: 14px; font-weight: 600">Link</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{showLinked}}" hint-placeholder-val="{{ false }}">
+<ul style="list-style: none; margin: 0; padding: 0">
+<li style="display: flex; align-items: center; gap: 20px; padding: 16px 28px; border-top: 1px solid #F0F2EE; flex-wrap: wrap">
+<div role="img" aria-label="Cover: Der ferne Spiegel" style="width: 34px; height: 48px; border-radius: 2px 4px 4px 2px; background: #7A2E2A; flex: 0 0 auto"></div>
+<div style="flex: 1 1 280px; display: flex; flex-direction: column">
+<a href="Book.dc.html" style="font-family: 'Literata', Georgia, serif; font-size: 17px; font-weight: 600; color: #16202A; text-decoration: none">Der ferne Spiegel</a>
+<span style="font-size: 13px; color: #4E5B66">Document <code>40b3cc57</code> · linked by you</span>
+</div>
+<button class="btn" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: none; background: transparent; color: #A3302A; font-size: 14px; font-weight: 600">Unlink</button>
+</li>
+</ul>
+<p style="margin: 0; padding: 0 28px 20px; font-size: 13px; color: #4E5B66">Only links you confirmed are listed. Unlinking undoes the link.</p>
+</sc-if>
+</section>
+
+<section id="setup" aria-labelledby="setup-title" style="display: flex; flex-direction: column; gap: 16px">
+<h2 id="setup-title" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Set up</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px">
+
+<article style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">KOReader plugin</h3>
+<span style="font-size: 13px; color: #4E5B66">Syncs position, reading time and lookups</span>
+</div>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+<sc-for list="{{koSteps}}" as="s" hint-placeholder-count="4">
+<li style="display: grid; grid-template-columns: 26px 1fr; gap: 10px"><span style="width: 26px; height: 26px; border-radius: 999px; background: #EEF1EC; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{s.n}}</span><span style="padding-top: 2px">{{s.text}}</span></li>
+</sc-for>
+</ol>
+<a href="#" style="margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10px; border: 1px solid #CDD3CE; color: #16202A; font-weight: 600; font-size: 14px; text-decoration: none">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download plugin · v0.6.0</a>
+</article>
+
+<article style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Reading feed (OPDS)</h3>
+<span style="font-size: 13px; color: #4E5B66">Download books in Reading straight to KOReader</span>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #3A4650">Feed address
+<div style="display: flex; gap: 6px">
+<input readonly value="http://dev01.taildc9a7d.ts.net:8080/opds" style="flex: 1 1 auto; min-width: 0; font-family: ui-monospace, monospace; font-size: 13px; min-height: 42px; padding: 0 12px; border: 1px solid #CDD3CE; border-radius: 9px; background: #F9FAF8; color: #16202A">
+<button class="btn" type="button" style="min-height: 42px; padding: 0 14px; border-radius: 9px; border: none; background: #E8EEF8; color: #1F4E9E; font-size: 14px; font-weight: 600">Copy</button>
+</div>
+</label>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+<sc-for list="{{opdsSteps}}" as="s" hint-placeholder-count="3">
+<li style="display: grid; grid-template-columns: 26px 1fr; gap: 10px"><span style="width: 26px; height: 26px; border-radius: 999px; background: #EEF1EC; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{s.n}}</span><span style="padding-top: 2px">{{s.text}}</span></li>
+</sc-for>
+</ol>
+</article>
+
+<article style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Calibre plugin</h3>
+<span style="font-size: 13px; color: #4E5B66">Pushes books from your Calibre library</span>
+</div>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+<sc-for list="{{calSteps}}" as="s" hint-placeholder-count="3">
+<li style="display: grid; grid-template-columns: 26px 1fr; gap: 10px"><span style="width: 26px; height: 26px; border-radius: 999px; background: #EEF1EC; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{s.n}}</span><span style="padding-top: 2px">{{s.text}}</span></li>
+</sc-for>
+</ol>
+<a href="#" style="margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10px; border: 1px solid #CDD3CE; color: #16202A; font-weight: 600; font-size: 14px; text-decoration: none">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download plugin · v0.2.0</a>
+</article>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1F4E9E","options":["#1F4E9E","#0F5E54","#7A2E2A","#16202A"]},"$preview":{"width":1440,"height":2300}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'unlinked' };
+  }
+  renderVals() {
+    const tab = this.state.tab;
+    const defs = [['unlinked', 'Not linked', '19'], ['ambiguous', 'Matches several books', '1'], ['linked', 'Linked', '1']];
+    const tabs = defs.map(([id, label, count]) => {
+      const on = id === tab;
+      const warn = id !== 'linked';
+      return {
+        label, count, sel: on ? 'true' : 'false',
+        weight: on ? 600 : 500,
+        color: on ? '#16202A' : '#4E5B66',
+        line: on ? '#16202A' : 'transparent',
+        countBg: warn ? '#FBF1E2' : '#EEF1EC',
+        countColor: warn ? '#8A520A' : '#3A4650',
+        pick: () => this.setState({ tab: id })
+      };
+    });
+    const unlinked = [
+      ['Die Scherben der Erde', 'Adrian Tchaikovsky · Palma 2 · no position yet'],
+      ['Erlkönig-Probe', 'Unknown author · Palma 2 · no position yet'],
+      ['Wenn du erzählst, erblüht die Wüste', 'Rafik Schami · Palma 2 · no position yet'],
+      ['Das klassische Griechenland', 'Palma 2 · no position yet'],
+      ['Super Easy Greek for Beginners', 'Palma 2 · no position yet'],
+      ['Max Frisch: Tagebuch 1946–1949', '2 documents · Palma 2 · no position yet']
+    ].map(([title, meta]) => ({ title, meta }));
+    const n = (arr) => arr.map((text, i) => ({ n: i + 1, text }));
+    return {
+      accent: this.props.accent ?? '#1F4E9E',
+      tabs,
+      showUnlinked: tab === 'unlinked',
+      showAmbiguous: tab === 'ambiguous',
+      showLinked: tab === 'linked',
+      unlinked,
+      koSteps: n([
+        'Unzip the download and copy mouseion.koplugin into koreader/plugins/.',
+        'Restart KOReader.',
+        'Open Tools → Mouseion and enter this address plus an e-reader login.',
+        'Choose Test connection.'
+      ]),
+      opdsSteps: n([
+        'In KOReader: Search → OPDS catalog → +, then paste the feed address and an e-reader login.',
+        'Tick Sync catalog and choose a sync folder.',
+        'Before the first sync, raise “max files” above the number of books in Reading, or run Force sync once.'
+      ]),
+      calSteps: n([
+        'In Calibre: Preferences → Plugins → Load plugin from file, and choose the zip.',
+        'Restart Calibre and open the plugin settings.',
+        'Enter this address and a Calibre library login, then choose Test connection.'
+      ])
+    };
+  }
+}
+</script>
+</body>
+</html>

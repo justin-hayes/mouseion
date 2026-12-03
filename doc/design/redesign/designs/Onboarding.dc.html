@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F3}
+a{color:#1F4E9E}a:hover{color:#163A78}
+.btn{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5">
+<dc-import name="Header" active="reading" activity="{{headerActivity}}" hint-size="100%,69px"></dc-import>
+
+<main id="main-content" style="max-width: 1240px; margin: 0 auto; padding: 48px 32px 80px; display: flex; flex-direction: column; gap: 32px">
+
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 720px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #4E5B66">Welcome, justin</span>
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 44px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em">Let's set up your reading desk</h1>
+<p style="margin: 0; font-size: 17px; color: #3A4650">Three steps, a few minutes. You can skip the e-reader and do it later.</p>
+</div>
+
+<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start">
+
+<ol aria-label="Setup steps" style="list-style: none; margin: 0; padding: 0; flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+<li style="background: #FFFFFF; border: 1px solid {{s.border}}; border-radius: 16px; padding: 24px 28px; display: flex; gap: 20px; align-items: flex-start; opacity: {{s.opacity}}">
+<span aria-hidden="true" style="width: 36px; height: 36px; flex: 0 0 auto; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; background: {{s.badgeBg}}; color: {{s.badgeFg}}; border: 1.5px solid {{s.badgeLine}}">{{s.badge}}</span>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+<h2 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 21px; font-weight: 600">{{s.title}}</h2>
+<span style="font-size: 13px; font-weight: 600; color: {{s.tagColor}}">{{s.tag}}</span>
+</div>
+<p style="margin: 0; font-size: 15px; color: #3A4650">{{s.body}}</p>
+<sc-if value="{{s.showProgress}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #F9FAF8; margin-top: 4px">
+<div aria-hidden="true" style="width: 28px; height: 40px; border-radius: 2px 3px 3px 2px; background: #6A3326; flex: 0 0 auto"></div>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 14px"><strong style="font-family: 'Literata', Georgia, serif">Agricola</strong> <span style="color: #4E5B66">· {{s.progressLabel}}</span></span>
+<div style="height: 6px; border-radius: 999px; background: #E6E9E4; overflow: hidden"><div style="height: 100%; width: {{s.progressW}}; background: {{s.progressColor}}"></div></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{s.showActions}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px">
+<a href="{{s.primaryHref}}" style="display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 10px; background: {{s.primaryBg}}; color: {{s.primaryFg}}; border: 1px solid {{s.primaryLine}}; font-weight: 600; text-decoration: none">{{s.primary}}</a>
+<sc-if value="{{s.hasSecondary}}" hint-placeholder-val="{{ true }}">
+<a href="{{s.secondaryHref}}" style="display: inline-flex; align-items: center; min-height: 46px; padding: 0 16px; border-radius: 10px; color: #16202A; font-weight: 600; text-decoration: none; border: 1px solid #CDD3CE; background: #FFFFFF">{{s.secondary}}</a>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</li>
+</sc-for>
+</ol>
+
+<aside aria-labelledby="how" style="flex: 1 1 320px; min-width: 0; background: #16202A; color: #F5F6F3; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+<h2 id="how" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #B9C3CB">How Mouseion works</h2>
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px">
+<li style="display: grid; grid-template-columns: 28px 1fr; gap: 12px"><span style="font-family: 'Literata', Georgia, serif; font-size: 20px; font-weight: 600; color: #9FB3D6">1</span><span><strong style="font-weight: 600">Read</strong> a real book on your e-reader or anywhere you like.</span></li>
+<li style="display: grid; grid-template-columns: 28px 1fr; gap: 12px"><span style="font-family: 'Literata', Georgia, serif; font-size: 20px; font-weight: 600; color: #9FB3D6">2</span><span><strong style="font-weight: 600">See</strong> how much of it you already understand, word by word.</span></li>
+<li style="display: grid; grid-template-columns: 28px 1fr; gap: 12px"><span style="font-family: 'Literata', Georgia, serif; font-size: 20px; font-weight: 600; color: #9FB3D6">3</span><span><strong style="font-weight: 600">Study</strong> the words the book uses most, in its own sentences.</span></li>
+</ol>
+<div style="display: flex; flex-direction: column; gap: 8px; padding-top: 18px; border-top: 1px solid #2E3A45">
+<div role="img" aria-label="Illustration: a comprehension bar filling up as you study" style="height: 12px; border-radius: 999px; background: #2E3A45; overflow: hidden; display: flex"><span style="width: 38%; background: #3FA08F"></span><span style="width: 20%; background: #D08A2E"></span></div>
+<span style="font-size: 13px; color: #B9C3CB">The bar under every book fills up: green is what you know, amber what you're learning.</span>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"stage":{"editor":"enum","options":["new","preparing","ready"],"default":"new"},"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const stage = this.props.stage ?? 'new';
+    const done = (title, tag) => ({ badge: '✓', badgeBg: '#0F5E54', badgeFg: '#FFFFFF', badgeLine: '#0F5E54', border: '#DCE0DC', opacity: 1, tag, tagColor: '#0F5E54' });
+    const current = { badgeBg: '#1F4E9E', badgeFg: '#FFFFFF', badgeLine: '#1F4E9E', border: '#9FB3D6', opacity: 1, tagColor: '#1F4E9E', primaryBg: '#1F4E9E', primaryFg: '#FFFFFF', primaryLine: '#1F4E9E' };
+    const later = { badgeBg: '#FFFFFF', badgeFg: '#4E5B66', badgeLine: '#CDD3CE', border: '#DCE0DC', opacity: 1, tagColor: '#4E5B66', primaryBg: '#FFFFFF', primaryFg: '#16202A', primaryLine: '#CDD3CE' };
+    const locked = { badgeBg: '#F9FAF8', badgeFg: '#6A7680', badgeLine: '#DCE0DC', border: '#DCE0DC', opacity: 0.75, tagColor: '#4E5B66' };
+
+    const step1 = Object.assign(
+      { badge: '1', title: 'Add your first book', body: 'Pick a classic from the Catalog, or push your own books from Calibre.', primary: 'Browse the Catalog', primaryHref: 'Catalog.dc.html', secondary: 'Connect Calibre', secondaryHref: 'Devices.dc.html', hasSecondary: true, showActions: true, showProgress: false, tag: '' },
+      stage === 'new' ? current : done('', stage === 'ready' ? 'Ready to read' : 'Being prepared')
+    );
+    if (stage !== 'new') {
+      Object.assign(step1, {
+        showActions: false, showProgress: true,
+        body: stage === 'ready' ? 'Your book is analysed and ready.' : 'Mouseion is analysing the text. This can take a while for a long book; you can carry on meanwhile.',
+        progressLabel: stage === 'ready' ? 'ready to read' : 'analysing text · 62%',
+        progressW: stage === 'ready' ? '100%' : '62%',
+        progressColor: stage === 'ready' ? '#0F5E54' : '#1F4E9E'
+      });
+    }
+    const step2 = Object.assign(
+      { badge: '2', title: 'Connect your e-reader', tag: 'Optional', body: 'With the KOReader plugin, your reading position, reading time and the words you look up appear here automatically.', primary: 'Connect e-reader', primaryHref: 'DeviceAdded.dc.html', secondary: 'Skip for now', secondaryHref: '#', hasSecondary: true, showActions: true, showProgress: false },
+      stage === 'preparing' ? current : later
+    );
+    step2.tag = 'Optional';
+    const step3 = Object.assign(
+      { badge: '3', title: 'Learn your first words', body: stage === 'ready' ? 'Mouseion picked 10 words that appear most often in your book. Learn them in its own sentences.' : 'Once your book is ready, Mouseion picks the words that unlock it, and you learn them in its own sentences.', primary: 'Learn 10 words', primaryHref: 'StudySession.dc.html', hasSecondary: false, showActions: stage === 'ready', showProgress: false, tag: stage === 'ready' ? '' : 'After step 1' },
+      stage === 'ready' ? current : locked
+    );
+    return {
+      steps: [step1, step2, step3],
+      headerActivity: stage === 'preparing' ? 'running' : 'none'
+    };
+  }
+}
+</script>
+</body>
+</html>

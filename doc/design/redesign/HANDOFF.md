@@ -1,0 +1,127 @@
+# Mouseion redesign: implementation handoff
+
+Dec 3, 2026
+
+## Overview
+
+The "Lesepult" redesign changes three things above all: one consistent look built on CSS variables, a shared header with an account menu and a jobs indicator, and clear book states that separate "wait", "retry" and "dead end". Most pages need only template and CSS changes; backend work is limited to book states and jobs (see Book states).
+
+- **Designs:** `designs/` in this folder; rendered in the design canvas https://claude.ai/artifact/8gT4SsYY1yxiqF5UFCuCbm (desktop, mobile and dark).
+- **Values:** `tokens.css` / `tokens.json`; design system https://claude.ai/artifact/8Uj6DP5g4vRpRp4n1z7o6U.
+- **Principles:** no invented figures; local time (Europe/Berlin) instead of UTC; technical detail (codes, stages, UTC) only behind "Technical details"; reading happens in KOReader, the app has no reader.
+- **Sample data:** in the designs every book except "Der ferne Spiegel" is an example. Placeholders sit in square brackets, such as [duration].
+
+## Foundations in app.css
+
+Step one is replacing every colour in `static/app.css` with CSS variables (paste `tokens.css` at the top); after that every page gets dark mode for free.
+
+| Variable | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `--ground` | #F5F6F3 | #12181E | Page background |
+| `--surface` | #FFFFFF | #1A222A | Cards, header, inputs |
+| `--line` | #DCE0DC | #2C3640 | Borders, dividers |
+| `--ink` | #16202A | #E8ECEA | Text |
+| `--muted` | #4E5B66 | #9AA6AF | Meta lines, labels |
+| `--ink-blue` | #1F4E9E | #7FA6E8 | Primary buttons, links, "running" |
+| `--mature` | #0F5E54 | #5CC2AC | Known words, done |
+| `--in-study` | #D08A2E | #D99A45 | "In study" bars |
+| `--in-study-text` | #8A520A | #E0A65A | "In study" as text |
+| `--danger` | #A3302A | #F0877F | Errors, remove |
+| `--focus` | #16202A | #26323E | The one focus card per page |
+
+- **Dark mode:** `tokens.css` switches on `prefers-color-scheme: dark`, and `data-theme="light|dark"` on `<html>` overrides it (for a toggle in the account menu). In dark, primary buttons use dark text (`--ground`) on `--ink-blue`.
+- **Fonts:** Commissioner already lives in `static/vendor/fonts/`. Add Literata (titles, book text, words, Greek), also self-hosted as woff2 with Latin, Latin Extended and Greek subsets.
+- **Sizes:** buttons 40 / 46 / 50 px tall, touch targets at least 44 px; cards 16 px radius, buttons 10 px, pills 999 px.
+- **Remove:** the blue left border on cards and the green of the old progress bars.
+
+## Shared building blocks
+
+Build these first as template partials. Reference: `designs/Components.dc.html`.
+
+| Block | What it does | Design |
+| --- | --- | --- |
+| Header | Logo, four sections, study language, jobs pill (only while something runs or fails), account menu | `Header.dc.html` |
+| Account menu | Devices & sync, Activity, Reported words, Log out (replaces the devices icon and the logout link) | `Header.dc.html` |
+| Status pill | One word plus a dot; colour per state group (see Book states) | `Components.dc.html` |
+| Comprehension bar | One bar per book: Mature, then In study, the rest empty | `Main.dc.html` |
+| Step progress | Three steps (book file, analyse, finish) with percent and time elapsed | `Activity.dc.html` |
+| Empty state | Dashed outline, icon, one sentence, one action | `EmptyStates.dc.html` |
+
+- The jobs pill needs the count of running and failed jobs on every page load. With htmx it can refresh itself every few seconds while something is running.
+- When a book becomes ready, a short notice appears bottom left ("Der ferne Spiegel is ready to read · View").
+- Destructive actions (Revoke, Unlink, Remove) are red text buttons, never large red fills.
+
+## Page by page
+
+| Page | Route | What changes | Design |
+| --- | --- | --- | --- |
+| Reading | `/de/reading` | Current book as hero with comprehension bar; "Needs your attention" block; book list grouped by state; filter as segmented control (All / Needs action / Preparing); "Open Book" becomes "Book details"; "More actions" becomes a menu | `Main`, `ReadingAttention` |
+| Book | `/books/{id}` | Key-figure strip; chapter progress as one row of cells; lookups as quote cards; word list as a real table with state filter; side column for reading time, linked documents, analysis; KOReader hint instead of "Open book" | `Book` |
+| Study | `/study`, `/de/study` | Language card with review status and batches left; Acquiring / Maintaining / Paused as a mode switch, not tabs | `Study` |
+| Study session | `/de/study` (card flow) | Focus layout without main nav; 10-segment progress; large sentence with marked word; three equal grade buttons with keys 1–3; "Never study …" and "Something wrong with this card?" as quiet links; batch summary at the end | `StudySession` |
+| Corpus | `/de/corpus` | Lemma card with form chips; concordance with the keyword in its own column; table-of-contents hits hidden | `Corpus` |
+| Catalog | `/catalogs` | One filter bar; language as Greek / Latin buttons; generated covers showing the original title | `Catalog` |
+| Devices & sync | `/devices` | Device cards with local times; documents as a worklist with tabs (not linked / several matches / linked); setup guides as three numbered cards; credentials dialog after adding a device | `Devices`, `DeviceAdded` |
+| Activity | `/jobs`, `/jobs/{id}` | Renamed Activity; sections Needs attention / In progress / Done, grouped by book; timeline per book; technical table behind a disclosure | `Activity`, `ActivityInline` |
+| Sign in | `/login` | Split layout with wordmark and "Learn a language one book at a time." | `Login` |
+| New user | `/de/reading` with no books | Three-step checklist (add a book, connect e-reader, learn first words) | `Onboarding` |
+
+One content fix seen along the way: sentence splitting cuts at ordinals, so a study card ends "…die Zeitgenossen des 14." instead of the full sentence.
+
+## Book states and backend changes
+
+Book states are grouped by what the reader can do, and each group has one look; **Needs action** counts Retry, Dead end and Stopped. Full catalogue: `designs/BookStates.dc.html`.
+
+| Group | Pill colour | States (from the code) | Main action |
+| --- | --- | --- | --- |
+| Fine | blue / green | started, to read, finished | none |
+| Wait | blue | queued, running, acquisition/preparation incomplete, not analysed yet | Start now (only when no job) |
+| Maybe stuck | amber / red | running past a threshold, orphaned job, `analysis_interrupted`, publication failed | Restart / Retry |
+| Retry | red | acquisition failed, `analysis_failed`, classical preparation failed; re-analysis failed as an amber warning | Retry |
+| Dead end | grey | `AcquisitionSourceFormatUnknown`, `AcquisitionSourceRefused`, `AcquisitionSourceOversize`, `PreparationSourceRefused` | How to push again / Remove |
+| Stopped | grey | analysis cancelled | Start again |
+| Updates | blue, separate count | analysis update available, main-text update (then `PhaseStale`), `PreparationWithdrawn` | Re-analyse / Review |
+| Degraded | no pill | cover pending or unavailable, coverage unavailable | none |
+
+Backend changes, most important first:
+
+1. **Time spent and a stuck threshold.** Reading must know how long a job has run and when that is "longer than usual" (suggestion: twice the typical duration). Today queued and running look the same and never age.
+2. **Orphaned jobs on Reading.** Detect them in `ClassifyBookEvidence` (`internal/domain/book_evidence.go:225-262`), not only on the Jobs page.
+3. **Publication failed as its own state with Retry.** Today it shows "in progress" forever (`internal/webapp/analysis_evidence.go:5-11`).
+4. **Cancelled counts as needs action** (`internal/webapp/analysis_evidence.go:33-44`).
+5. **Refuse files over 100 MiB at push.** The server stores at most 100 MiB (`internal/epub/local_file.go:17`) but push accepts 512 MiB, so these files always fail later.
+6. **Counts per group** for the attention summary and the header pill; regroup the margin notes in `internal/webapp/library_browse.go:40-174,498-542`.
+7. **Copy:** dead-end messages talk about "the pushed file", not "the catalog file".
+
+Not designed on purpose (legacy only or rare): not on the server, no book language, classical catalog unavailable, old KOReader plugin. Pushed-file-missing and `dependency_parsing_unavailable` reuse the dead-end pattern; content unavailable falls back to "Couldn't prepare · Retry".
+
+## Mobile
+
+On phones the header's sections move into a bottom tab bar (Reading, Study, Corpus, Catalog); Book, Activity and Devices are sub-pages with a back arrow instead. Every main page has a mobile design (`*Mobile.dc.html`, 390 px).
+
+- **Breakpoint:** below about 768 px the tab bar replaces the header nav; the jobs pill shrinks to an icon with a count.
+- **Lists, not tables:** the book word list and the Devices documents become single-column lists; a row expands on tap to show its actions.
+- **Corpus:** the keyword column doesn't fit, so each hit is a sentence snippet with the keyword marked (`CorpusMobile`).
+- **Actions:** paired actions sit as two equal-width buttons; study grades sit at the bottom within thumb reach (`StudySessionMobile`).
+- **Horizontal scroll** only for chips and lookup cards, never for page content.
+
+## Open questions and assumptions
+
+- [ ] **Stuck threshold:** what is the typical duration per job type, so "Taking longer than usual" and "Usually takes [duration]" can be filled in?
+- [ ] **Study modes:** confirm what Acquiring, Maintaining and Paused do; the designs carry guessed one-line descriptions.
+- [ ] **Study day:** the empty state says the next Study day starts at 5:00, taken from the reading-day setting. Is that the same boundary for Study?
+- [ ] **Credentials dialog:** assumed that a device password is shown only once after creation.
+- [ ] **Content unavailable:** can a current import still leave a book without a revision? If not, drop it from the states.
+- [ ] **Reading status:** assumed Not started, Started and Finished ("I've read this"); no Paused state.
+- [ ] **Reading feed hint:** the Book page says the book arrives in KOReader through the OPDS feed. Is that true for every book in Reading?
+
+## Suggested order
+
+1. **Variables and fonts** in `app.css`, light and dark at once. Low risk, visible everywhere.
+2. **Header and account menu** as one partial on all desktop pages.
+3. **Reading and Book** pages, without the new states yet.
+4. **Backend: time spent, stuck threshold, orphaned jobs, publication failed.** The biggest gain for users; can start alongside step 1.
+5. **Book states on Reading:** attention block, grouped list, filter, then the Activity page that replaces `/jobs`.
+6. **Study session**, then Study, Corpus, Catalog and Devices.
+7. **Mobile layout** per page, then the onboarding checklist and empty states.
+8. **Refuse files over 100 MiB at push** in the Calibre plugin and server, whenever convenient.
