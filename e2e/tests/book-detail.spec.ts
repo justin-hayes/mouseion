@@ -45,7 +45,11 @@ test('Book detail hosts the analysis actions and lists the Book words by Study s
   const summary = page.locator('#book-detail-summary');
   await expect(summary.getByRole('heading', { level: 1, name: 'Der lange Weg nach Hause' })).toBeVisible();
   await expect(summary.locator('[data-book-language]')).toHaveAttribute('data-book-language', 'de');
-  await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Reading' })).toBeVisible();
+  // On compact screens the header's back link replaces the breadcrumb.
+  const back = page.viewportSize()!.width < 768
+    ? page.getByRole('banner').getByRole('link', { name: 'Back to Reading' })
+    : page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Reading' });
+  await expect(back).toBeVisible();
   await expect(page.locator('#book-detail-analysis').getByRole('heading', { name: 'Analysis', exact: true })).toBeVisible();
 
   const words = page.locator('#vocabulary-workflow');

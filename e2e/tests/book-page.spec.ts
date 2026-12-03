@@ -36,19 +36,21 @@ test('the title page offers Boost and the KOReader hint only for a Book the Read
   await expectNoPageOverflow(page, 'title page');
 });
 
-test('the breadcrumb returns to Reading, as a back arrow on compact screens', async ({ page }) => {
+test('the breadcrumb returns to Reading, as the header back arrow on compact screens', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
   const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
-  const back = breadcrumb.getByRole('link', { name: 'Reading' });
-  await expect(back).toBeVisible();
-  const current = breadcrumb.locator('[aria-current="page"]');
+  let back = breadcrumb.getByRole('link', { name: 'Reading' });
   if (isCompact(test.info().project.name)) {
-    await expect(current).toBeHidden();
+    // The shell's back link replaces the breadcrumb (see shell-mobile.spec.ts).
+    await expect(breadcrumb).toBeHidden();
+    back = page.getByRole('banner').getByRole('link', { name: 'Back to Reading' });
     expect((await back.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   } else {
-    await expect(current).toHaveText('Der lange Weg nach Hause');
+    await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('Der lange Weg nach Hause');
   }
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAttribute('href', /^\/de\/reading/);
   await back.click();
   await expect(page).toHaveURL(/\/de\/reading/);
 });

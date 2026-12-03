@@ -14,7 +14,7 @@ import (
 // timeline in local time, and its jobs' codes, stages and UTC times behind
 // Technical details. The actions are Reading's, through the same routes.
 templ ActivityPage(user domain.User, csrf string, view activityView, message, pageError string) {
-	@ShellLayout("Activity", &user, csrf, NavigationNone, shellStyleActivity) {
+	@ShellLayout("Activity", &user, csrf, NavigationNone, shellStyleActivity, shellParentReading(ctx)) {
 		<div class="activity-page">
 			<header class="activity-page__header">
 				<h1>Activity</h1>

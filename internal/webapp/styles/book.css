@@ -25,10 +25,6 @@
   text-decoration: underline;
 }
 
-.book-breadcrumb__back {
-  display: none;
-}
-
 .book-breadcrumb__current {
   min-width: 0;
   overflow: hidden;
@@ -952,22 +948,9 @@ button.book-words__apply {
 /* Compact screens: the title page stacks, the figures sit two by two, and the
    word table becomes a list whose rows expand on tap (HANDOFF, Mobile). */
 @media (max-width: 767px) {
+  /* The shell's back link to Reading replaces the breadcrumb. */
   .book-breadcrumb {
-    margin-bottom: var(--space-4);
-  }
-
-  .book-breadcrumb__back {
-    display: inline-block;
-  }
-
-  .book-breadcrumb__separator,
-  .book-breadcrumb__current {
     display: none;
-  }
-
-  .book-breadcrumb__parent {
-    color: var(--ink);
-    font-size: 0.9375rem;
   }
 
   .book-hero {

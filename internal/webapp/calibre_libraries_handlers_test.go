@@ -95,7 +95,11 @@ func TestCalibreLibraryAddRefusesBadInput(t *testing.T) {
 		assert.Contains(t, response.Body.String(), calibreLibraryNameError)
 		assert.NotContains(t, response.Body.String(), "will not be shown again")
 	}
-	assert.Contains(t, performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies).Body.String(), "Nothing connected yet")
+	devices := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies).Body.String()
+	assert.Contains(t, devices, "Nothing connected yet")
+	// Devices & sync is a sub-page of Reading: the compact header leads back there.
+	assert.Contains(t, devices, `class="site-header__back"`)
+	assert.Contains(t, devices, `aria-label="Back to Reading"`)
 }
 
 func TestCalibreLibraryStoreFailuresAreServerErrors(t *testing.T) {

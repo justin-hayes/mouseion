@@ -5,6 +5,7 @@
 @import "./tokens.css" layer(components);
 @import "./fonts.css" layer(components);
 @import "./mouseion.css" layer(components);
+@import "./shell.css" layer(components);
 @import "./building-blocks.css" layer(components);
 @import "./login.css" layer(components);
 @import "./my-books.css" layer(components);

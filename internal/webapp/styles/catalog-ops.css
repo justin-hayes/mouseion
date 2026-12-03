@@ -256,6 +256,30 @@
   .classical-work-page__edition {
     padding: var(--space-4);
   }
+
+  /* Add and I've read this span the card. */
+  .classical-work-page__edition .action-group {
+    align-self: stretch;
+  }
+
+  /* The contents (Book, Passage, Words) are three short columns: they fit
+     the card instead of scrolling sideways, with the count kept whole. */
+  .classical-work-page__edition .table-region {
+    align-self: stretch;
+  }
+
+  .classical-work-page__edition .table-region table {
+    min-width: 0;
+  }
+
+  .classical-work-page__edition .table-region :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
+  .classical-work-page__edition .table-region :is(th, td):last-child {
+    text-align: right;
+    white-space: nowrap;
+  }
 }
 
 .classical-work-page__summary {

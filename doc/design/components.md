@@ -111,12 +111,13 @@ The application shell is one top bar at every width, one shared partial
 document and keyboard order is wordmark, four destinations, study language,
 activity pill (only while Books are in preparation or need attention), then account. Wide screens
 show that same order on one horizontal bar when space permits, with the study
-language, activity pill and account at the trailing end. Compact screens
-intentionally use two visual rows: wordmark, active study language, activity
-pill and account menu first; the four destinations second. This visual
-arrangement keeps the destinations together and learner controls within easy
-reach while preserving the stable keyboard sequence. It remains one navigation
-landmark; long labels and enlarged text reflow without clipping. The wordmark is
+language, activity pill and account at the trailing end. Below 768px the
+header is one row (wordmark, active study language, activity pill as icon and
+count, account menu) and the four destinations become the bottom tab bar (see
+Application shell); the document and keyboard order stays the same, so it
+remains one navigation landmark. Long labels and enlarged text reflow without
+clipping: the study language yields first, and at enlarged text the header's
+tools wrap under the wordmark. The wordmark is
 “Mouseion” in Literata with the italic Greek sub-mark “Μουσεῖον”, hidden from
 assistive technology (it repeats the name) and dropped on compact screens. Do
 not add icon-only destinations, counters, or a second navigation system. The
@@ -137,7 +138,9 @@ the batch summary is shown) is the **Study session**, in a focus layout
 (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer (waiting, the
-New-word offer, Fluency, the Study run handoff) keeps the ordinary page.
+New-word offer, Fluency, the Study run handoff) keeps the ordinary page, with
+the tab bar on compact screens; the New-word offer's **Take these words** and
+**Not today** sit side by side, as two equal-width buttons on compact screens.
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); the segmented progress of
@@ -366,7 +369,10 @@ show a bucket, analysis or preparation state.
 
 The Work page repeats the generated cover (150px, 120px on compact) beside the
 title, original title, author, opening and length strip, then shows one card per
-Edition with its Add, I've read this and the read-only contents table.
+Edition with its Add, I've read this and the read-only contents table. On
+compact screens Add and I've read this span the card, and the contents table
+(Book, Passage, Words) drops its minimum width and fits the card, the word
+count right-aligned and kept whole, so it never scrolls sideways.
 
 There is one result-summary live region, in the section header ("5 texts from 1
 source"), which announces the number of results after every search, filter or
@@ -839,6 +845,46 @@ reading hero; the Catalog owns per-book acquisition. The shipped shell
 marks the current context while compatibility routes redirect without exposing
 Learning as a peer destination.
 
+**Compact shell: tab bar and back link.** Below 768px (`max-width:
+47.99rem`, `styles/shell.css`; `ReadingMobile.dc.html` and the other
+`*Mobile` artboards) the header's list of destinations is fixed to the foot
+of the screen as the **tab bar**: four equal columns, each a 56px link with a
+22px stroke icon (`aria-hidden`) above its 12px label, on `--surface` with a
+`--line` top border and the bottom safe-area inset as padding. The current
+destination keeps `aria-current="page"` and shows in `--ink-blue` at weight
+600 instead of the wide screens' filled tab (in forced colours a Highlight bar
+marks it). The Study due chip sits at the Study icon's top right and the link
+keeps its "Study, N reviews due" name. The tab bar is the same `nav` landmark
+as the header, not a second one, so the keyboard order is unchanged: skip
+link, wordmark or back link, the four tabs, study language, activity pill,
+account, then main. Main gets bottom padding for the tab bar's height plus the
+inset, the ready notices sit just above it, and the root's
+`scroll-padding-bottom` keeps a control scrolled into view by focus or a click
+above it, so nothing is ever covered; only the page scrolls, never sideways. The inset is 0 unless a browser draws
+the page under the home indicator (the viewport meta has no
+`viewport-fit=cover`, so Safari keeps the page above it); the padding is
+there for when it does. The tab bar stacks within the header (`z-index` 10),
+so the ready notices, the account panel and dialogs sit above it. The Study session's focus layout has no
+site header and therefore no tab bar.
+
+A **sub-page** passes a `shellParent` to `ShellLayout` (Book, Activity, Devices
+& sync); on compact screens its header shows a **back link** in place of the
+wordmark: a chevron (`aria-hidden`) and the parent's name ("Reading"), named
+"Back to Reading", a 44px target linking to the parent (the Book's Reading
+search for its title; otherwise `shellParentReading`, Reading in the Last study
+language). On wide screens the link is hidden and the Book page keeps its
+breadcrumb, which compact screens hide instead. Sub-pages keep the tab bar (the
+`BookMobile` and `ActivityMobile` artboards show it; `DevicesMobile` omits it
+but reserves the same room) and the account menu, which the artboards leave
+out of a sub-page header; the page title stays the page's own `h1` rather than
+moving into the header. The back link shows the parent's name on every
+sub-page, as `BookMobile` does, where `ActivityMobile` and `DevicesMobile`
+show the arrow alone named "Back": the visible name tells where it leads. Only
+these three pages are sub-pages; deeper pages in a section (Study reports, a
+Classical work, Sentence study) keep the wordmark and their own breadcrumb or
+links, since their section's tab is current and no artboard gives them a back
+arrow.
+
 **Account menu.** The account control is a native `details` disclosure, not an
 ARIA `menu`: its `summary` shows the learner's initial in an `--ink-blue` circle
 followed by a chevron, has the accessible name “Account: <username>” and a 44px
@@ -1087,6 +1133,9 @@ Design: `doc/design/redesign/designs/Main.dc.html` and `Components.dc.html`.
   compact screens); they never carry a trophy, delta arrow or recommendation.
 - In the hero the block is headed "How much of this book you can read" with the
   analyzable occurrences ("123,456 word occurrences") opposite.
+- Below the figures, on compact screens, **Book details** and **Boost** share
+  one full-width row two to one (`ReadingMobile`), with Boost's explanation
+  under both; Book details alone fills the row.
 - States: shown only when coverage is ready. Without coverage the partials
   render nothing (Degraded: no bar, no figures, never 0%); the hero instead
   shows "Updating" or "Unavailable" in place of the two figures, muted and
@@ -1147,8 +1196,8 @@ you've read, Analysis, word table), `book_lookups.templ`,
 optional enhancements in `static/book.js`. Design:
 `doc/design/redesign/designs/Book.dc.html` and `BookMobile.dc.html`.
 
-- **Breadcrumb.** "Reading / <title>"; on compact screens only a back arrow
-  and "Reading", a 44px target.
+- **Breadcrumb.** "Reading / <title>"; on compact screens the shell's back
+  link ("Back to Reading", to the same address) replaces it.
 - **Title page.** Cover, the Reading status `StatusPill` and the Book language
   by its English name in a neutral chip, the Literata title (52px, 30px
   compact) and author, then one muted line: "Pushed from <library> on <local
@@ -1304,8 +1353,8 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   text with a Copy button that appears only with JavaScript and a clipboard, the
   warning "This password will not be shown again.", a plugin download link and
   **Done**. Closing removes it and the password from the page.
-- **Not built.** The back arrow in the compact header belongs to the shell's
-  compact layout.
+- **Back link.** On compact screens the shell's header leads with "Back to
+  Reading" (see Application shell).
 
 ### Row actions menu
 

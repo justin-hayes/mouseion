@@ -16,10 +16,9 @@ import (
 // Document links and Analysis in the side column. Its writes are Boost, the
 // analysis actions, Unlink and Restore on a Discarded word.
 templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message string, pageError string) {
-	@ShellLayout(myBookDisplayTitle(view.Book), &user, csrf, NavigationReading, shellStyleReading) {
+	@ShellLayout(myBookDisplayTitle(view.Book), &user, csrf, NavigationReading, shellStyleReading, shellParent{Href: myBookSearchURL(view.Book), Label: "Reading"}) {
 		<nav class="book-breadcrumb" aria-label="Breadcrumb">
 			<a class="book-breadcrumb__parent" href={ templ.SafeURL(myBookSearchURL(view.Book)) }>
-				<svg class="book-breadcrumb__back" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"></path></svg>
 				Reading
 			</a>
 			<span class="book-breadcrumb__separator" aria-hidden="true">/</span>

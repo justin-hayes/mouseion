@@ -294,12 +294,17 @@ test.describe('native WebKit smoke journey', () => {
     expect(new Set(measurements.map(item => item.selectRadius)).size).toBe(1);
     expect(measurements.every(item => item.labelDirection === 'row')).toBe(true);
     expect(measurements.every(item => item.selectHeight >= 44)).toBe(true);
-    // The current destination is a quiet filled tab: the same fill everywhere,
-    // never the primary-button blue and never an accent rule.
+    // The current destination is the same everywhere and never an accent
+    // rule: a quiet filled tab on wide screens, never the primary-button
+    // blue; in the compact tab bar, blue text on no fill.
     expect(measurements.every(item => item.currentMarker === 'none')).toBe(true);
     expect(new Set(measurements.map(item => item.currentBackground)).size, JSON.stringify(measurements)).toBe(1);
-    expect(measurements.every(item => item.currentBackground !== 'rgba(0, 0, 0, 0)')).toBe(true);
-    expect(measurements.every(item => item.currentBackground !== 'rgb(31, 78, 158)')).toBe(true);
+    if (page.viewportSize()!.width < 768) {
+      expect(measurements.every(item => item.currentBackground === 'rgba(0, 0, 0, 0)')).toBe(true);
+    } else {
+      expect(measurements.every(item => item.currentBackground !== 'rgba(0, 0, 0, 0)')).toBe(true);
+      expect(measurements.every(item => item.currentBackground !== 'rgb(31, 78, 158)')).toBe(true);
+    }
     await expectNoHorizontalOverflow(page);
   });
 
