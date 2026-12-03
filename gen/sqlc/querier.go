@@ -214,10 +214,10 @@ type Querier interface {
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
 	GetBookByUnscopedAliasForUpdate(ctx context.Context, arg GetBookByUnscopedAliasForUpdateParams) (GetBookByUnscopedAliasForUpdateRow, error)
-	// A Book's cover lives on the Book in book_pushed_covers: the image a push
-	// gave it, or the image migration 124 copied from the Catalog entry it selected
-	// before OPDS catalog connections were retired (ADR 0147). Cover bytes are read
-	// only by the authenticated cover endpoint; every other projection is byte-free.
+	// A Book's cover lives on the Book in book_covers: the image a push gave it,
+	// or the image migration 124 copied from the Catalog entry it selected before
+	// OPDS catalog connections were retired (ADR 0147). Cover bytes are read only
+	// by the authenticated cover endpoint; every other projection is byte-free.
 	GetBookCover(ctx context.Context, arg GetBookCoverParams) (GetBookCoverRow, error)
 	// The Book's own cover row: a pushed image, or the image copied from the
 	// Catalog entry it selected (ADR 0147). No Catalog-entry lookup remains.

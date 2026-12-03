@@ -124,9 +124,13 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 		cover, err := store.GetBookCover(ctx, owner.ID, coverBook)
 		require.NoError(t, err)
 		assert.Equal(t, domain.BookCoverAvailable, cover.State)
-		resource, err := store.GetBookCoverResource(ctx, owner.ID, coverBook)
-		require.NoError(t, err)
-		assert.Equal(t, "image", string(resource.Bytes))
+		// This test builds before migration 127, when the per-Book table is
+		// still book_pushed_covers; the store's resource query names the
+		// renamed book_covers, so read the era's table directly.
+		var bytes []byte
+		require.NoError(t, pool.QueryRow(ctx, `SELECT bytes FROM book_pushed_covers
+			WHERE owner_id = $1 AND book_id = $2`, owner.ID, coverBook).Scan(&bytes))
+		assert.Equal(t, "image", string(bytes))
 	})
 }
 
