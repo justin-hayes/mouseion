@@ -24,6 +24,11 @@ import (
 // rows, one of them for a Book that has left Reading. The in-memory fixture
 // binds no River queue, so the acquisition rows never change.
 func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]domain.BookPreparationJob, error) {
+	return s.bookPreparationJobs(owner), nil
+}
+
+// bookPreparationJobs is the owner's fixed preparation history, newest first.
+func (s *Store) bookPreparationJobs(owner string) []domain.BookPreparationJob {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	books := s.myBooksForOwner(owner)
@@ -61,18 +66,14 @@ func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]doma
 		jobs = append(jobs, s.preparationJobs...)
 	}
 	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].CreatedAt.After(jobs[j].CreatedAt) })
-	return jobs, nil
+	return jobs
 }
 
 // BooksInPreparation is the owner's My Books whose fixture analysis job is
 // queued or running, the same jobs ListBookPreparationJobs shows, in id order.
-func (s *Store) BooksInPreparation(ctx context.Context, owner string) ([]string, error) {
-	jobs, err := s.ListBookPreparationJobs(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
+func (s *Store) BooksInPreparation(_ context.Context, owner string) ([]string, error) {
 	var ids []string
-	for _, job := range jobs {
+	for _, job := range s.bookPreparationJobs(owner) {
 		if job.BookID != "" && job.Lifecycle.Active() && !slices.Contains(ids, job.BookID) {
 			ids = append(ids, job.BookID)
 		}

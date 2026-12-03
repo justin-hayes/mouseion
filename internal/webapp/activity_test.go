@@ -421,3 +421,24 @@ func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {
 		assert.NotContains(t, activityKeys(view.Done), fixtures.BookID)
 	}
 }
+
+func TestActivityStepsReadThePendingLibraryFileAndAReadableBook(t *testing.T) {
+	t.Parallel()
+	view, now := fixtureActivity(t, false)
+	t.Run("a new pushed file being acquired is on its first step", func(t *testing.T) {
+		entry := view.Done[0]
+		book := *entry.Book
+		book.HasPendingLibraryFile = true
+		book.EPUBAcquisition = &domain.EPUBAcquisitionStatus{State: domain.JobLifecycleRunning, Since: now.Add(-3 * time.Minute)}
+		entry.Book = &book
+		require.Equal(t, 0, activityCurrentStep(entry))
+		require.Equal(t, "Running · 3 min", activityStepsFor(entry, now)[0].Detail)
+	})
+	t.Run("a readable Book with no live job is on no step", func(t *testing.T) {
+		require.Equal(t, -1, activityCurrentStep(view.Done[0]))
+	})
+	t.Run("a Book that needs action cancels nothing", func(t *testing.T) {
+		_, ok := activityCancellableJob(activityEntry(t, view.Attention, "fixture-failed"))
+		require.False(t, ok)
+	})
+}

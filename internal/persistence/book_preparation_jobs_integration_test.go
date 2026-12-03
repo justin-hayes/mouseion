@@ -728,6 +728,13 @@ func TestBooksInPreparationListsDistinctBooksWithLiveJobs(t *testing.T) {
 		assert.Equal(t, 2, count(t), "River settled the finalization the attempt row still calls running")
 	})
 
+	t.Run("a failed read reports the error", func(t *testing.T) {
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err := f.store.BooksInPreparation(cancelled, f.owner)
+		require.Error(t, err)
+	})
+
 	t.Run("another owner counts none of them", func(t *testing.T) {
 		other, err := f.store.CreateUser(ctx, "preparation-count-other-owner", false)
 		require.NoError(t, err)
