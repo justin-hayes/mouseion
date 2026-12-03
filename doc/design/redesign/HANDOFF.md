@@ -70,7 +70,7 @@ One content fix seen along the way: sentence splitting cuts at ordinals, so a st
 
 ## Book states and backend changes
 
-Book states are grouped by what the reader can do, and each group has one look; **Needs action** counts Retry, Dead end and Stopped. Full catalogue: `designs/BookStates.dc.html`.
+Book states are grouped by what the reader can do, and each group has one look; **Needs action** counts Retry, Dead end, Stopped and Maybe stuck (see Open questions). Full catalogue: `designs/BookStates.dc.html`.
 
 | Group | Pill colour | States (from the code) | Main action |
 | --- | --- | --- | --- |
@@ -107,13 +107,17 @@ On phones the header's sections move into a bottom tab bar (Reading, Study, Corp
 
 ## Open questions and assumptions
 
-- [ ] **Stuck threshold:** what is the typical duration per job type, so "Taking longer than usual" and "Usually takes [duration]" can be filled in?
-- [ ] **Study modes:** confirm what Acquiring, Maintaining and Paused do; the designs carry guessed one-line descriptions.
-- [ ] **Study day:** the empty state says the next Study day starts at 5:00, taken from the reading-day setting. Is that the same boundary for Study?
-- [ ] **Credentials dialog:** assumed that a device password is shown only once after creation.
-- [ ] **Content unavailable:** can a current import still leave a book without a revision? If not, drop it from the states.
-- [ ] **Reading status:** assumed Not started, Started and Finished ("I've read this"); no Paused state.
-- [ ] **Reading feed hint:** the Book page says the book arrives in KOReader through the OPDS feed. Is that true for every book in Reading?
+All questions below were resolved with the owner on Dec 3, 2026.
+
+- [x] **Stuck threshold:** derived from local production data (one 293k-token novel analysed in 567 s; one EPUB acquisition in 0.4 s; no Classical preparation history). Book analysis usually takes "about 10 minutes" and is taking longer than usual after 20 minutes running; EPUB acquisition "under a minute", after 2 minutes; Classical preparation "a few minutes", after 5 minutes (an assumption). Queued jobs never become stuck by time alone; only orphaned detection applies to them. The values live in one table in `internal/domain/book_job.go`; revisit them as analysis history grows.
+- [x] **Maybe stuck and Needs action:** **Needs action** counts Retry, Dead end, Stopped *and* Maybe stuck (orphaned job, publication failed, running past the threshold), because the learner has to act or nothing changes. Maybe stuck keeps its own look and copy. This amends the group definition under "Book states and backend changes".
+- [x] **Restart while still running:** a job past the threshold whose River job is still alive shows the "Taking longer than usual" hint with no action. The job timeout ends a truly hung job, which then becomes a Retry state. A cancel-and-restart path is out of scope.
+- [x] **Study modes:** use the glossary definitions (`CONTEXT.md`, Study status). **Acquiring:** Today offers New-word batches after the reviews. **Maintaining:** reviews and Fluency, no new words. **Paused:** no new words and left out of the cross-language counts; its reviews still fall due. Call the control "Study status", not "mode".
+- [x] **Study day:** 5:00 is right, but it is Study's own fixed boundary (`StudyDayStartHour` in `internal/domain/study_day.go`), not the reading-day setting.
+- [x] **Credentials dialog:** confirmed; a Device or Calibre password is shown only once, right after creation (`doc/features/devices.md`).
+- [x] **Content unavailable:** keep the "Couldn't prepare · Retry" fallback without a dedicated design rather than proving the state unreachable.
+- [x] **Reading status:** the domain has **On hold** (ADR 0153), set from KOReader and shown as its own Reading section. Show it as a Fine-group status labelled "On hold" (never "Paused"), beside Started, To Read and Read.
+- [x] **Reading feed hint:** the Reading feed lists every Book in Reading that has a Library file. Show the KOReader hint only for such Books; while acquisition runs say "Not available for e-readers yet", and show nothing for Books without a Library file (for example Classical works).
 
 ## Suggested order
 
