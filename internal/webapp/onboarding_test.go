@@ -99,6 +99,35 @@ func (failingOnboardingDevices) ListDevices(context.Context, string) ([]domain.D
 	return nil, errors.New("device store unavailable")
 }
 
+type failingOnboardingCalibre struct {
+	*auth.CalibreService
+}
+
+func (failingOnboardingCalibre) ListCalibreLibraries(context.Context, string) ([]domain.CalibreLibrary, error) {
+	return nil, errors.New("calibre store unavailable")
+}
+
+type failingOnboardingShell struct {
+	ShellStore
+}
+
+func (failingOnboardingShell) ListStudyProgressLanguages(context.Context, string) ([]domain.StudyLanguage, error) {
+	return nil, errors.New("study store unavailable")
+}
+
+func TestOnboardingForLeavesAStepUndoneWhenItsReadFails(t *testing.T) {
+	t.Parallel()
+	h, _, _, _ := readingFixtureSessionWith(t, func(s *Services) {
+		s.Store.Devices = auth.NewDeviceService(fixtures.NewDeviceStore())
+		s.Store.CalibreLibraries = failingOnboardingCalibre{auth.NewCalibreService(fixtures.NewCalibreLibraryStore())}
+		s.Store.Shell = failingOnboardingShell{s.Store.Shell}
+	})
+	view := requireHandler(t, h).onboardingFor(context.Background(), domain.User{ID: fixtures.OwnerID, Username: "justin"}, false)
+	require.NotNil(t, view)
+	assert.False(t, view.HasConnection)
+	assert.False(t, view.HasWords)
+}
+
 func TestReadingShowsTheChecklistToALearnerWithoutBooks(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
