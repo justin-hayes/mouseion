@@ -211,16 +211,17 @@ type Querier interface {
 	FindSourceMaterialForAcquisition(ctx context.Context, arg FindSourceMaterialForAcquisitionParams) (FindSourceMaterialForAcquisitionRow, error)
 	// As GetBookCoverResource, for an active member only.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
+	GetAliasBookForUpdate(ctx context.Context, arg GetAliasBookForUpdateParams) (string, error)
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
-	GetBookByUnscopedAliasForUpdate(ctx context.Context, arg GetBookByUnscopedAliasForUpdateParams) (GetBookByUnscopedAliasForUpdateRow, error)
-	// A Book's cover resolves through the Catalog entry it selected (ADR 0130).
-	// book_covers is only the selection pointer; the image and its retrieval state
-	// live in catalog_entry_covers. Cover bytes are read only by the authenticated
-	// cover endpoint; every other projection is byte-free.
+	GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAliasForUpdateParams) (GetBookByAliasForUpdateRow, error)
+	// A Book's cover lives on the Book in book_covers: the image a push gave it,
+	// or the image migration 124 copied from the Catalog entry it selected before
+	// OPDS catalog connections were retired (ADR 0147). Cover bytes are read only
+	// by the authenticated cover endpoint; every other projection is byte-free.
 	GetBookCover(ctx context.Context, arg GetBookCoverParams) (GetBookCoverRow, error)
-	// A pushed cover is preferred over the selected Catalog entry's image; a pushed
-	// Book never reads a Catalog entry's image (ADR 0144).
+	// The Book's own cover row: a pushed image, or the image copied from the
+	// Catalog entry it selected (ADR 0147). No Catalog-entry lookup remains.
 	GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error)
 	// The Book's current completed analysis, which Lookups resolve against.
 	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)
@@ -411,7 +412,6 @@ type Querier interface {
 	// writes study_progress or study_review_log.
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
-	GetUnscopedAliasBookForUpdate(ctx context.Context, arg GetUnscopedAliasBookForUpdateParams) (string, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
 	GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error)
 	// Concordance occurrence queries read from the shared occurrence model.
@@ -617,9 +617,6 @@ type Querier interface {
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
-	// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
-	// connection, locked. A Book appears once per connection that names it.
-	ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error)
 	ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapterUnitsForSnapshotParams) ([]ListChapterUnitsForSnapshotRow, error)
 	// The owner's confirmed Document links with the Book's title and the Device of
 	// the digest's last push, oldest link first.

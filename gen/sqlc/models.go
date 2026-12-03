@@ -84,22 +84,24 @@ type Book struct {
 }
 
 type BookAlias struct {
-	ID           string
-	OwnerID      string
-	BookID       string
-	AliasType    string
-	Namespace    string
-	Value        string
-	CreatedAt    time.Time
-	ConnectionID pgtype.UUID
+	ID        string
+	OwnerID   string
+	BookID    string
+	AliasType string
+	Namespace string
+	Value     string
+	CreatedAt time.Time
 }
 
 type BookCover struct {
-	OwnerID                  string
-	BookID                   string
-	SelectedConnectionID     string
-	SelectedSourceIdentifier string
-	UpdatedAt                time.Time
+	OwnerID     string
+	BookID      string
+	MediaType   string
+	Width       int
+	Height      int
+	ContentHash string
+	Bytes       []byte
+	UpdatedAt   time.Time
 }
 
 type BookCoverState struct {
@@ -132,8 +134,6 @@ type BookPreparationFailure struct {
 	BookID             string
 	ReadingUnitKey     pgtype.Text
 	DefinitionRevision pgtype.Int4
-	ConnectionID       pgtype.UUID
-	EntryIdentifier    pgtype.Text
 	Stage              string
 	Code               string
 	FailedAt           time.Time
@@ -144,17 +144,6 @@ type BookPushProvenance struct {
 	BookID           string
 	CalibreLibraryID string
 	PushedAt         time.Time
-}
-
-type BookPushedCover struct {
-	OwnerID     string
-	BookID      string
-	MediaType   string
-	Width       int
-	Height      int
-	ContentHash string
-	Bytes       []byte
-	UpdatedAt   time.Time
 }
 
 type BookReadingUnit struct {
@@ -194,45 +183,6 @@ type CalibreLibrary struct {
 	CreatedAt  time.Time
 	LastPushAt pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
-}
-
-type CatalogEntryCover struct {
-	OwnerID         string
-	ConnectionID    string
-	EntryIdentifier string
-	State           string
-	AdvertisedAt    time.Time
-	MediaType       pgtype.Text
-	Width           pgtype.Int4
-	Height          pgtype.Int4
-	ContentHash     pgtype.Text
-	Bytes           []byte
-	FetchedAt       pgtype.Timestamptz
-	FailureReason   pgtype.Text
-	UpdatedAt       time.Time
-}
-
-type CatalogueEntry struct {
-	ConnectionID    string
-	EntryIdentifier string
-	Title           string
-	Author          string
-	LanguageTag     string
-	CoverHref       string
-	CoverMediaType  string
-	EpubHref        string
-	LastSeenSync    time.Time
-}
-
-type CatalogueSyncStatus struct {
-	OwnerID      string
-	ConnectionID string
-	State        string
-	LastSyncedAt pgtype.Timestamptz
-	// Books added or updated by the most recent successful sync; zero means the collection was already current.
-	LastUpsertedCount int
-	LastError         string
-	UpdatedAt         time.Time
 }
 
 type ClassicalPreparedDefinition struct {
@@ -727,19 +677,6 @@ type OccurrenceLemmaCorrection struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	Excluded             bool
-}
-
-type OpdsConnection struct {
-	ID       string
-	Name     string
-	Url      string
-	Username string
-	// AES-256-GCM ciphertext (nonce prefixed), encrypted by MOUSEION_SECRET
-	PasswordEncrypted []byte
-	Language          string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	OwnerID           pgtype.UUID
 }
 
 type PageVisit struct {

@@ -139,16 +139,19 @@ func TestPutClassicalPreparationFailureRejectsOutOfRangeRevision(t *testing.T) {
 	require.Error(t, err, "a revision the database integer cannot hold is refused before the write")
 }
 
-func TestValidateEPUBAcquisitionFailureRequiresCatalogIdentityTogether(t *testing.T) {
+func TestValidateEPUBAcquisitionFailure(t *testing.T) {
 	t.Parallel()
 	valid := domain.EPUBAcquisitionFailureRecord{
-		OwnerID: "owner", BookID: "book", ConnectionID: "connection", EntryIdentifier: "entry",
+		OwnerID: "owner", BookID: "book",
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	}
 	require.NoError(t, validateEPUBAcquisitionFailure(valid))
 	for name, mutate := range map[string]func(*domain.EPUBAcquisitionFailureRecord){
-		"entry without connection": func(r *domain.EPUBAcquisitionFailureRecord) { r.ConnectionID = "" },
-		"connection without entry": func(r *domain.EPUBAcquisitionFailureRecord) { r.EntryIdentifier = "" },
+		"owner":         func(r *domain.EPUBAcquisitionFailureRecord) { r.OwnerID = "" },
+		"book":          func(r *domain.EPUBAcquisitionFailureRecord) { r.BookID = "" },
+		"stage":         func(r *domain.EPUBAcquisitionFailureRecord) { r.Stage = domain.BookPreparationStageNone },
+		"invalid stage": func(r *domain.EPUBAcquisitionFailureRecord) { r.Stage = domain.BookPreparationStageAnalysis },
+		"code":          func(r *domain.EPUBAcquisitionFailureRecord) { r.Code = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -157,15 +160,11 @@ func TestValidateEPUBAcquisitionFailureRequiresCatalogIdentityTogether(t *testin
 			assert.Error(t, validateEPUBAcquisitionFailure(record))
 		})
 	}
-	// A Library file's preparation has no Catalog entry at any stage.
-	libraryFile := valid
-	libraryFile.ConnectionID, libraryFile.EntryIdentifier = "", ""
-	require.NoError(t, validateEPUBAcquisitionFailure(libraryFile))
-	entry := valid
-	entry.Stage = domain.BookPreparationStageEntry
-	entry.ConnectionID, entry.EntryIdentifier = "", ""
 	t.Run("an unresolved entry-stage failure has no catalog identity", func(t *testing.T) {
-		assert.NoError(t, validateEPUBAcquisitionFailure(entry))
+		entry := valid
+		entry.Stage = domain.BookPreparationStageEntry
+		entry.Code = domain.BookPreparationCodeCatalogEntryMissing
+		require.NoError(t, validateEPUBAcquisitionFailure(entry))
 	})
 }
 

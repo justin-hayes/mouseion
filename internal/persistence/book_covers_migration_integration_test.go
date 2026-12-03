@@ -69,16 +69,27 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 	assert.Equal(t, availableRows, availableAgain)
 
 	moveApplicationMigrationsTo(t, databaseURL, bookCoversContractMigration)
-	// The store's cover queries also read the pushed-cover table (000093).
+	// The store's cover queries also read the pushed-cover table (000093). This
+	// test stops before migration 124, so it seeds the row that migration copies
+	// the selected entry image into; the resource query never reads the
+	// Catalog-entry selection.
 	moveApplicationMigrationsTo(t, databaseURL, bookPushedCoversMigration)
+	_, err = pool.Exec(ctx, `INSERT INTO book_pushed_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+		VALUES ($1, $2, 'image/png', 4, 6, 'hash-available', $3)`, owner.ID, available, []byte("image"))
+	require.NoError(t, err)
 	cover, err := store.GetBookCover(ctx, owner.ID, available)
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookCoverAvailable, cover.State)
 	assert.Equal(t, 4, cover.Width)
-	resource, err := store.GetBookCoverResource(ctx, owner.ID, available)
-	require.NoError(t, err)
-	assert.Equal(t, "image", string(resource.Bytes))
-	assert.Equal(t, "hash-available", resource.ContentHash)
+	// This test builds before migration 127, when the per-Book table is still
+	// book_pushed_covers; the store's resource query names the renamed
+	// book_covers, so read the era's table directly.
+	var contentHash string
+	var bytes []byte
+	require.NoError(t, pool.QueryRow(ctx, `SELECT content_hash, bytes FROM book_pushed_covers
+		WHERE owner_id = $1 AND book_id = $2`, owner.ID, available).Scan(&contentHash, &bytes))
+	assert.Equal(t, "image", string(bytes))
+	assert.Equal(t, "hash-available", contentHash)
 	for book, want := range map[string]string{pending: domain.BookCoverPending, unavailable: domain.BookCoverUnavailable, none: domain.BookCoverNone} {
 		cover, err := store.GetBookCover(ctx, owner.ID, book)
 		require.NoError(t, err)

@@ -27,20 +27,20 @@ func insertTestConnection(t *testing.T, ctx context.Context, pool *pgxpool.Pool,
 	return connection
 }
 
-// seedCatalogueBook seeds a To Read Book carrying the catalog-entry alias an
-// OPDS Add used to leave, so migration and read tests can start from that
-// legacy shape.
-func seedCatalogueBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, connectionID, identifier, title, author, language string) (domain.Book, error) {
+// seedAliasedBook seeds a To Read Book with a connectionless
+// strong-bibliographic alias for identifier, the shape the retired
+// catalog-entry alias left behind (spec #3020, ticket #3160).
+func seedAliasedBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, identifier, title, author, language string) error {
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title, Author: author, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
 		LanguageState: domain.LanguageChosen, LanguageTag: language,
 	})
 	if err != nil {
-		return domain.Book{}, err
+		return err
 	}
-	_, err = store.Pool().Exec(ctx, `INSERT INTO book_aliases(owner_id, book_id, connection_id, alias_type, namespace, value)
-		VALUES($1, $2, $3, $4, $5, $6)`, owner, book.ID, connectionID, domain.AliasCatalogEntry, domain.NamespaceSourceIdentifier, identifier)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
+		VALUES($1, $2, $3, $4, $5)`, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, identifier)
 	require.NoError(t, err)
-	return book, nil
+	return nil
 }

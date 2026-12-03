@@ -33,8 +33,6 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "books-bob", false)
 	require.NoError(t, err)
-	aliceConnection := insertTestConnection(t, ctx, pool, alice.ID, "Alice catalog")
-	bobConnection := insertTestConnection(t, ctx, pool, bob.ID, "Bob catalog")
 
 	legacySources := []struct {
 		owner, language, identifier, title string
@@ -49,14 +47,10 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 		legacyIDs = append(legacyIDs, id)
 	}
 	for i, source := range legacySources {
-		connectionID := aliceConnection.ID
-		if source.owner == bob.ID {
-			connectionID = bobConnection.ID
-		}
-		_, err = seedCatalogueBook(t, ctx, store, source.owner, connectionID, source.identifier, source.title, "", source.language)
+		err = seedAliasedBook(t, ctx, store, source.owner, source.identifier, source.title, "", source.language)
 		require.NoError(t, err)
 		var bookID string
-		err = pool.QueryRow(ctx, `SELECT book_id::text FROM book_aliases WHERE owner_id=$1 AND connection_id=$2 AND value=$3`, source.owner, connectionID, source.identifier).Scan(&bookID)
+		err = pool.QueryRow(ctx, `SELECT book_id::text FROM book_aliases WHERE owner_id=$1 AND value=$2`, source.owner, source.identifier).Scan(&bookID)
 		require.NoError(t, err)
 		err = store.LinkSourceToBook(ctx, source.owner, bookID, legacyIDs[i])
 		require.NoError(t, err)

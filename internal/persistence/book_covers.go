@@ -9,11 +9,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// A Book's cover is the cover its push gave it (book_pushed_covers, ADR 0144),
-// or the Catalog entry cover it selected before OPDS catalog connections were
-// retired (ADR 0130, ADR 0147); that selected cover stays until the follow-up
-// structural drop. book_covers holds only the selection; the retained image
-// lives in catalog_entry_covers.
+// A Book's cover lives on the Book in book_covers (ADR 0144): the image a push
+// gave it, or the image migration 124 copied from the Catalog entry it selected
+// before OPDS catalog connections were retired (ADR 0130, ADR 0147). A push
+// without a cover leaves the row in place.
 
 // GetBookCover returns only byte-free metadata for a collection projection.
 func (s *PostgresStore) GetBookCover(ctx context.Context, owner, bookID string) (domain.BookCover, error) {
@@ -41,7 +40,7 @@ func (s *PostgresStore) GetActiveBookCoverResource(ctx context.Context, owner, b
 	return bookCoverResource(err, row.OwnerID, row.BookID, row.MediaType, row.ContentHash, row.Width, row.Height, row.Bytes)
 }
 
-func bookCoverResource(err error, ownerID, bookID, mediaType, contentHash string, width, height int32, bytes []byte) (domain.BookCoverResource, error) {
+func bookCoverResource(err error, ownerID, bookID, mediaType, contentHash string, width, height int, bytes []byte) (domain.BookCoverResource, error) {
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.BookCoverResource{}, ErrNotFound
@@ -53,7 +52,7 @@ func bookCoverResource(err error, ownerID, bookID, mediaType, contentHash string
 	}
 	return domain.BookCoverResource{
 		OwnerID: ownerID, BookID: bookID, MediaType: mediaType, ContentHash: contentHash,
-		Bytes: bytes, Width: int(width), Height: int(height),
+		Bytes: bytes, Width: width, Height: height,
 	}, nil
 }
 

@@ -118,14 +118,6 @@ func TestEPUBAcquisitionWorkerPersistsPushGuidanceForANeverPushedBook(t *testing
 	assert.Equal(t, domain.RecoveryNone, detail.Classification().Recovery)
 	assert.Nil(t, detail.Acquired)
 	assert.Zero(t, h.analysis.calls)
-
-	var connectionID, entryIdentifier string
-	require.NoError(t, h.pool.QueryRow(context.Background(), `
-		SELECT COALESCE(connection_id::text, ''), COALESCE(entry_identifier, '')
-		FROM book_preparation_failures
-		WHERE owner_id = $1 AND book_id = $2`, h.owner.ID, h.bookID).Scan(&connectionID, &entryIdentifier))
-	assert.Empty(t, connectionID, "a never-pushed Book names no connection")
-	assert.Empty(t, entryIdentifier, "a never-pushed Book names no entry")
 }
 
 func TestEPUBAcquisitionWorkerSkipsAMissingBook(t *testing.T) {

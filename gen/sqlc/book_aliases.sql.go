@@ -31,6 +31,26 @@ func (q *Queries) ActivateBookMembership(ctx context.Context, arg ActivateBookMe
 	return err
 }
 
+const getAliasBookForUpdate = `-- name: GetAliasBookForUpdate :one
+SELECT (COALESCE(book_id::text, ''))::text AS book_id
+FROM book_aliases
+WHERE owner_id = $1 AND namespace = $2 AND value = $3
+FOR UPDATE
+`
+
+type GetAliasBookForUpdateParams struct {
+	OwnerID   string
+	Namespace string
+	Value     string
+}
+
+func (q *Queries) GetAliasBookForUpdate(ctx context.Context, arg GetAliasBookForUpdateParams) (string, error) {
+	row := q.db.QueryRow(ctx, getAliasBookForUpdate, arg.OwnerID, arg.Namespace, arg.Value)
+	var book_id string
+	err := row.Scan(&book_id)
+	return book_id, err
+}
+
 const getBook = `-- name: GetBook :one
 SELECT id::text, owner_id::text, title, author, metadata_provenance, language_state,
        COALESCE(language_tag, '') AS language_tag, created_at, updated_at
@@ -114,22 +134,22 @@ func (q *Queries) GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) 
 	return i, err
 }
 
-const getBookByUnscopedAliasForUpdate = `-- name: GetBookByUnscopedAliasForUpdate :one
+const getBookByAliasForUpdate = `-- name: GetBookByAliasForUpdate :one
 SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b.language_state,
        COALESCE(b.language_tag, '') AS language_tag, b.created_at, b.updated_at
 FROM books b
 JOIN book_aliases a ON a.owner_id = b.owner_id AND a.book_id = b.id
-WHERE a.owner_id = $1 AND a.namespace = $2 AND a.value = $3 AND a.connection_id IS NULL
+WHERE a.owner_id = $1 AND a.namespace = $2 AND a.value = $3
 FOR UPDATE OF b, a
 `
 
-type GetBookByUnscopedAliasForUpdateParams struct {
+type GetBookByAliasForUpdateParams struct {
 	OwnerID   string
 	Namespace string
 	Value     string
 }
 
-type GetBookByUnscopedAliasForUpdateRow struct {
+type GetBookByAliasForUpdateRow struct {
 	BID                string
 	BOwnerID           string
 	Title              string
@@ -141,9 +161,9 @@ type GetBookByUnscopedAliasForUpdateRow struct {
 	UpdatedAt          time.Time
 }
 
-func (q *Queries) GetBookByUnscopedAliasForUpdate(ctx context.Context, arg GetBookByUnscopedAliasForUpdateParams) (GetBookByUnscopedAliasForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, getBookByUnscopedAliasForUpdate, arg.OwnerID, arg.Namespace, arg.Value)
-	var i GetBookByUnscopedAliasForUpdateRow
+func (q *Queries) GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAliasForUpdateParams) (GetBookByAliasForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getBookByAliasForUpdate, arg.OwnerID, arg.Namespace, arg.Value)
+	var i GetBookByAliasForUpdateRow
 	err := row.Scan(
 		&i.BID,
 		&i.BOwnerID,
@@ -244,26 +264,6 @@ func (q *Queries) GetSourceMaterialBookForUpdate(ctx context.Context, arg GetSou
 	return book_id, err
 }
 
-const getUnscopedAliasBookForUpdate = `-- name: GetUnscopedAliasBookForUpdate :one
-SELECT (COALESCE(book_id::text, ''))::text AS book_id
-FROM book_aliases
-WHERE owner_id = $1 AND namespace = $2 AND value = $3 AND connection_id IS NULL
-FOR UPDATE
-`
-
-type GetUnscopedAliasBookForUpdateParams struct {
-	OwnerID   string
-	Namespace string
-	Value     string
-}
-
-func (q *Queries) GetUnscopedAliasBookForUpdate(ctx context.Context, arg GetUnscopedAliasBookForUpdateParams) (string, error) {
-	row := q.db.QueryRow(ctx, getUnscopedAliasBookForUpdate, arg.OwnerID, arg.Namespace, arg.Value)
-	var book_id string
-	err := row.Scan(&book_id)
-	return book_id, err
-}
-
 const insertBook = `-- name: InsertBook :one
 INSERT INTO books(owner_id, title, author, metadata_provenance, language_state, language_tag)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -319,7 +319,7 @@ func (q *Queries) InsertBook(ctx context.Context, arg InsertBookParams) (InsertB
 const insertBookAlias = `-- name: InsertBookAlias :one
 INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT(owner_id, namespace, value) WHERE connection_id IS NULL DO NOTHING
+ON CONFLICT(owner_id, namespace, value) DO NOTHING
 RETURNING id::text
 `
 

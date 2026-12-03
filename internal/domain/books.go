@@ -14,7 +14,6 @@ const (
 	LanguageChosen                  = "chosen"
 	MetadataProvenanceCatalogueSync = "catalog_sync"
 	MetadataProvenanceAcquisition   = "acquisition"
-	AliasCatalogEntry               = "catalog_entry"
 	AliasStrongBibliographic        = "strong_bibliographic"
 	// AliasCalibreBook names a Book by its Calibre book UUID. It belongs to no
 	// connection (ADR 0144).
@@ -72,8 +71,8 @@ type Book struct {
 }
 
 type BookAlias struct {
-	ID, OwnerID, BookID, ConnectionID, AliasType, Namespace, Value string
-	CreatedAt                                                      time.Time
+	ID, OwnerID, BookID, AliasType, Namespace, Value string
+	CreatedAt                                        time.Time
 }
 
 // BookCover is the byte-free cover projection used by collection views.
@@ -279,6 +278,8 @@ func (b Book) Validate() error {
 		return errors.New("domain: book metadata provenance is required")
 	}
 	switch b.MetadataProvenance {
+	// catalog_sync is kept only for Books added before ADR 0147 retired the
+	// Catalog; nothing writes it now.
 	case MetadataProvenanceCatalogueSync, MetadataProvenanceAcquisition, MetadataProvenanceBackfill, MetadataProvenanceOperatorRegistration:
 	default:
 		return errors.New("domain: invalid book metadata provenance")
@@ -305,7 +306,7 @@ func (a BookAlias) Validate() error {
 	if strings.TrimSpace(a.OwnerID) == "" || strings.TrimSpace(a.BookID) == "" {
 		return errors.New("domain: book alias identity is required")
 	}
-	if a.AliasType != AliasCatalogEntry && a.AliasType != AliasStrongBibliographic {
+	if a.AliasType != AliasStrongBibliographic {
 		return errors.New("domain: invalid book alias type")
 	}
 	if strings.TrimSpace(a.Namespace) == "" || strings.TrimSpace(a.Value) == "" {

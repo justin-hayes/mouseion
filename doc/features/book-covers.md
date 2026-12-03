@@ -53,36 +53,36 @@ chosen language is not listed in Reading.
 - A Book's cover is supplied by the Calibre push that sent it (ADR 0144):
   mutable Book metadata that a later push with a cover replaces. Mouseion does
   not infer an image from title, author, ISBN, or acquired EPUB content.
-- A pushed Book presents only its pushed cover. A Book with no pushed cover that
-  selected a Catalog-entry cover before the retirement keeps showing it until a
-  push gives it a cover of its own; a pushed Book never shows a Catalog entry's
-  cover.
+- A never-pushed Book keeps the Catalog-entry cover it had selected before the
+  retirement: migration 000124 copied that image onto the Book, so every
+  remaining cover is the Book's own. A push with a cover replaces it; a push
+  without one keeps it.
+- A Book whose selection was pending or unavailable when the Catalog-entry
+  store was retired has no cover and shows none.
 - Removing a Book from active Reading membership does not delete its retained
   cover, consistent with existing Book and artifact retention.
 
 ## Storage
 
-Retained cover images are keyed by Catalog entry, not by Book (ADR 0130). This
-section records the shape settled under ADR 0038 before any SQL.
+A Book's cover image is stored once per Book, in `book_covers`, keyed
+`(owner_id, book_id)`. This section records the shape settled under ADR 0038
+before any SQL.
 
-- **Entry store (retired).** `catalog_entry_covers` is keyed `(owner_id,
-  connection_id, entry_identifier)` and held the image a Catalog entry advertised.
-  Nothing retrieves, refreshes or deletes entry covers any more. Rows a Book
-  still selects remain readable; the rest are deleted with the connection data
-  (ADR 0147). The table has no foreign keys, so an image a Book uses outlives
-  its connection.
-- **Book reference.** `book_covers (owner_id, book_id)` is only the Book's
-  selection pointer into the entry store; nothing writes it any more. A Book's
-  presentation state is derived (the `book_cover_states` view, which
-  `my_books_evidence` joins): its pushed cover, else the selected entry's state,
-  else `none`.
-- **Pushed covers.** A push from Calibre may carry the book's cover (ADR 0144).
-  It is normalized under the same bounds as a Catalog cover and stored per Book
-  in `book_pushed_covers`, keyed `(owner_id, book_id)`. A Book with a pushed
-  cover presents it ahead of any Catalog-entry cover, in Reading, Book detail
-  and the cover endpoint. A later push with a cover replaces it; a push without
-  one, or with an oversize or undecodable one, leaves the Book's cover as it
-  was and still succeeds.
+- **One row per Book.** `book_covers` holds the Book's display raster:
+  `media_type`, `width`, `height`, `content_hash` and `bytes`. The
+  `book_cover_states` view, which `my_books_evidence` joins, reports the Book's
+  cover state and dimensions from this one row, or `none`.
+- **Catalog-entry store (retired).** `catalog_entry_covers` and the
+  `book_covers` selection pointer are gone (migration 000127). Migration 000124
+  had already copied every available selected image onto its Book, so each
+  surviving cover is the Book's own row; a pending or unavailable selection
+  copied nothing and now reports no cover.
+- **Push writes it.** A push from Calibre may carry the book's cover (ADR 0144).
+  It is normalized under the bounds in Retrieval and persistence below and
+  written to the Book's `book_covers` row. In Reading, Book detail and the
+  cover endpoint a Book presents that row, or no cover. A later push with a
+  cover replaces it; a push without one, or with an oversize or undecodable
+  one, leaves the Book's cover as it was and still succeeds.
 
 ## Retrieval and persistence
 
