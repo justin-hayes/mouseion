@@ -11,8 +11,8 @@ const isCompact = () => test.info().project.name.includes('compact');
 const mainPages = [
   '/de/reading',
   '/books/fixture-book',
-  '/study',
-  '/de/study',
+  // /study and /de/study are the Study focus layout (the New-word offer), which
+  // has no tab bar.
   '/de/study/reports',
   '/de/corpus',
   '/de/corpus/concordance?term=Haus',
