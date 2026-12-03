@@ -9,8 +9,8 @@ test('locally served fonts shape Latin and Greek text on the sign-in page', asyn
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByLabel('Username')).toBeVisible();
-  await page.locator('main').evaluate((main) => {
-    main.insertAdjacentHTML('beforeend', '<p id="font-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
+  await page.locator('body').evaluate((body) => {
+    body.insertAdjacentHTML('beforeend', '<p id="font-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
   });
 
   const proof = await page.locator('#font-proof').evaluate(async (element) => {
@@ -159,8 +159,8 @@ test('loads self-hosted Literata italic only for italic Book labels', async ({ p
 test('sign-in and Greek text remain visible and usable when local font requests fail', async ({ page }) => {
   await page.route('**/*.woff2', (route) => route.abort());
   await page.goto('/login');
-  await page.locator('main').evaluate((main) => {
-    main.insertAdjacentHTML('beforeend', '<p id="fallback-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
+  await page.locator('body').evaluate((body) => {
+    body.insertAdjacentHTML('beforeend', '<p id="fallback-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
   });
 
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();

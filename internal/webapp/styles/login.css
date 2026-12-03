@@ -178,7 +178,7 @@ body.login-shell {
 @media (max-width: 40rem) {
   /* Compact: the brand panel shrinks to a header band. */
   .login-brand {
-    flex: 0 0 auto;
+    flex: 1 1 100%;
     min-height: 0;
     gap: var(--space-3);
     padding: var(--space-4) var(--space-6);
