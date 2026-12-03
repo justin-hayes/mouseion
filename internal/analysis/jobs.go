@@ -475,10 +475,22 @@ func (s *Service) createAnalysisRun(ctx context.Context, tx pgx.Tx, owner string
 	return Handle{ID: inserted.Job.ID, JobID: inserted.Job.ID, DisplayNumber: display, RunID: runID}, nil
 }
 
-func (s *Service) Get(ctx context.Context, owner string, id int64) (Status, error) {
+// Get reads the handle, its run and the run's attempt from one snapshot, so a
+// worker committing between the reads cannot pair an earlier handle progress
+// with a later run state.
+func (s *Service) Get(ctx context.Context, owner string, id int64) (_ Status, err error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return Status{}, fmt.Errorf("begin analysis status read: %w", err)
+	}
+	defer func() {
+		if rollbackErr := txcleanup.Rollback(ctx, tx); rollbackErr != nil {
+			err = errors.Join(err, rollbackErr)
+		}
+	}()
 	var status Status
 	var runID string
-	err := s.pool.QueryRow(ctx, `SELECT river_job_id,display_number,source_material_id::text,progress,COALESCE(corpus_id::text,''),created_at,COALESCE(analysis_run_id::text,'') FROM analysis_jobs WHERE owner_id=$1 AND river_job_id=$2`, owner, id).
+	err = tx.QueryRow(ctx, `SELECT river_job_id,display_number,source_material_id::text,progress,COALESCE(corpus_id::text,''),created_at,COALESCE(analysis_run_id::text,'') FROM analysis_jobs WHERE owner_id=$1 AND river_job_id=$2`, owner, id).
 		Scan(&status.ID, &status.DisplayNumber, &status.SourceMaterialID, &status.Progress, &status.CorpusID, &status.CreatedAt, &runID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Status{}, ErrNotFound
@@ -489,7 +501,7 @@ func (s *Service) Get(ctx context.Context, owner string, id int64) (Status, erro
 	if runID == "" {
 		return s.legacyJobStatus(ctx, status, id)
 	}
-	return s.snapshotJobStatus(ctx, owner, status, runID)
+	return s.snapshotJobStatus(ctx, tx, owner, status, runID)
 }
 
 // analysisRunState is the durable state of one analysis run, read by status,
@@ -544,8 +556,8 @@ func (s *Service) loadRunState(ctx context.Context, q analysisQueryer, owner, ru
 
 // snapshotJobStatus projects the durable run state of a snapshot-bound analysis
 // onto a status.
-func (s *Service) snapshotJobStatus(ctx context.Context, owner string, status Status, runID string) (Status, error) {
-	run, err := s.loadRunState(ctx, s.pool, owner, runID, false)
+func (s *Service) snapshotJobStatus(ctx context.Context, q analysisQueryer, owner string, status Status, runID string) (Status, error) {
+	run, err := s.loadRunState(ctx, q, owner, runID, false)
 	if err != nil {
 		return Status{}, err
 	}
@@ -570,7 +582,7 @@ func (s *Service) snapshotJobStatus(ctx context.Context, owner string, status St
 		applyFinalizationStatus(&status, attempt)
 	}
 	if run.State == "completed" || run.State == "failed" || run.State == "cancelled" {
-		if err := s.pool.QueryRow(ctx, `SELECT finalized_at FROM analysis_run_attempts WHERE run_id=$1 AND attempt_number=$2`, runID, attempt.Number).Scan(&status.FinalizedAt); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err := q.QueryRow(ctx, `SELECT finalized_at FROM analysis_run_attempts WHERE run_id=$1 AND attempt_number=$2`, runID, attempt.Number).Scan(&status.FinalizedAt); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Status{}, fmt.Errorf("get analysis finalization time: %w", err)
 		}
 	}
