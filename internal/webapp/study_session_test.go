@@ -114,7 +114,7 @@ func TestStudySessionIsAFocusLayoutWithTheBatchProgressAndThreeGrades(t *testing
 		assert.Contains(t, page, `<kbd class="study-key">`+key+`</kbd>`)
 		assert.Contains(t, page, label)
 	}
-	assert.Contains(t, page, `<span>Never study <strong lang="de">Krieg</strong> (noun)`)
+	assert.Contains(t, page, `<span>Never study <strong lang="de">Krieg</strong> (noun)<span class="sr-only"> everywhere</span>`)
 	assert.Contains(t, page, "Something wrong with this card?")
 	assert.Contains(t, page, "The highlighted word isn&#39;t Krieg")
 	assert.Contains(t, page, `data-study-report-cancel hidden`, "Cancel needs the script, so it starts hidden")

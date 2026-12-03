@@ -19,7 +19,7 @@ test.describe('Study discards', () => {
     if (await take.count()) await take.click();
     await page.getByRole('button', { name: 'Show answer' }).click();
     const discard = page.locator('#study-discard');
-    const label = (await discard.innerText()).replace(/^Never study /, '');
+    const label = (await discard.innerText()).replace(/^Never study /, '').replace(/ everywhere$/, '');
     await discard.click();
 
     await page.goto('/de/corpus');

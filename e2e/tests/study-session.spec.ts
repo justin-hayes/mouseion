@@ -77,7 +77,8 @@ test('the Study session grades a batch with keyboard shortcuts and ends with its
   await expectNoOverflow(page);
 
   // Quiet controls: Never study and the Report disclosure.
-  await expect(page.locator('#study-discard')).toHaveText(/^Never study .+ \(.+\)$/);
+  await expect(page.locator('#study-discard')).toHaveText(/^Never study .+ \(.+\) everywhere$/);
+  await expect(page.locator('#study-discard')).toHaveAccessibleName(/everywhere$/);
   expect(await contrast(page.locator('#study-discard'))).toBeGreaterThanOrEqual(4.5);
   const report = page.locator('#study-report');
   await report.locator('summary').click();

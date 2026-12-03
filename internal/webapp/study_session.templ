@@ -82,6 +82,8 @@ templ studySessionHeader(view studyPageView) {
 					<span class="study-session-header__long">{ studySessionLabel(view) }</span>
 					<span class="study-session-header__short">{ progress.Short() }</span>
 				</p>
+			} else if view.Reported != nil && view.Remaining == 0 {
+				<p class="study-session-header__label">Reported</p>
 			} else if view.Remaining > 0 {
 				<p class="study-session-header__label"><span id="study-remaining">{ studyRemainingText(view.Remaining) }</span></p>
 			} else {

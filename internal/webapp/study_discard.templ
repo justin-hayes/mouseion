@@ -4,8 +4,9 @@ import "fmt"
 
 // studyDiscardForm is the Discard control of a word's card, "Never study
 // <word> (<part of speech>)", a quiet button beside Report and not in its place
-// (ADR 0146). A discard is an answer, never a grade: the word leaves the batch
-// and Study never offers it again, in any Book.
+// (ADR 0146). Its accessible name ends "everywhere", as ADR 0146 asks, so it is
+// not read as a skip. A discard is an answer, never a grade: the word leaves the
+// batch and Study never offers it again, in any Book.
 templ studyDiscardForm(csrf string, view studyPageView) {
 	<form class="study-card__discard" method="post" action="/study/discards">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
@@ -14,7 +15,7 @@ templ studyDiscardForm(csrf string, view studyPageView) {
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
 		@studyRunFields(view)
-		<button id="study-discard" class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.Card.DiscardName }</strong> ({ view.Card.DiscardPartOfSpeech })</span></button>
+		<button id="study-discard" class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.Card.DiscardName }</strong> ({ view.Card.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
 	</form>
 }
 

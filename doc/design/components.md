@@ -136,7 +136,8 @@ New-word offer, Fluency, the Study run handoff) keeps the ordinary page.
   the screen within thumb reach (`StudySessionMobile`); the page keeps room
   under its content for it, and while Report is open the grades step back into
   the page so the bar never covers the form.
-- **Batch summary:** the answer that completes the current batch returns to
+- **Batch summary:** the answer that completes the current batch (a grade, an
+  Already-known answer or a discard of its last unanswered word) returns to
   Today with `batch=done`, which shows the summary once: "Batch done", how many
   words (and Idioms) the batch added to study, and each word's first answer
   counted as Again, Got it or Already known, read from the review log (an
@@ -178,7 +179,9 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
 - **Discard** is a quiet button beside Report under the grades of a word's or
   Idiom's introduction and review card, in its own CSRF form. Its label names
   the item and its part of speech ("Never study **31er** (noun)"; an Idiom is
-  "(idiom)"). It is not offered on a card of an item already held.
+  "(idiom)"), and its accessible name ends with a visually hidden
+  "everywhere", so it is not mistaken for a skip (ADR 0146). It is not offered
+  on a card of an item already held.
 - **Undo** is a status line (`role="status"`) on the next card, naming the
   discarded item, with an outline **Undo** button. Any other Study action ends
   the offer. There is no confirmation.
