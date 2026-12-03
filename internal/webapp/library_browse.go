@@ -81,7 +81,7 @@ func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) []string {
 	case classification.Phase == domain.PhaseFailed:
 		notes = append(notes, analysisFailureSentence(classification.FailureCode))
 	case classification.Phase == domain.PhaseCancelled:
-		notes = append(notes, "Analysis cancelled.")
+		notes = append(notes, "Analysis cancelled. "+analysisStoppedReason)
 	case classification.Phase == domain.PhaseStale:
 		notes = append(notes, "Analysis out of date.")
 	case classification.Phase == domain.PhaseAnalyzed:
@@ -538,6 +538,8 @@ func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
 			return "Analysis failed.", true
 		case analysisAttentionPublicationFailed:
 			return analysisPublicationFailedLabel + ".", true
+		case analysisAttentionCancelled:
+			return analysisStoppedLabel + ".", true
 		case analysisAttentionReAnalysisFailed:
 			return "Re-analysis failed.", true
 		case analysisAttentionStale:

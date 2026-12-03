@@ -246,7 +246,7 @@ func TestClassifyBookEvidenceReproducesPresentationStates(t *testing.T) {
 			name:    "cancelled analysis",
 			signals: with(PublishedNone, RunCancelled),
 			toRead:  true, language: "de",
-			evidence: BookAcquiredUnassessed, phase: PhaseCancelled, eligibility: CurrentReadingCancelled, recovery: RecoveryRetryAnalysis,
+			evidence: BookAcquiredUnassessed, phase: PhaseCancelled, eligibility: CurrentReadingCancelled, recovery: RecoveryStartAnalysisAgain,
 		},
 		{
 			name:    "stale publication",
@@ -361,9 +361,10 @@ func TestClassifyBookEvidenceHoldsForEverySignalCombination(t *testing.T) {
 
 						shadowedRetry := published == PublishedCurrent && (run == RunFailed || run == RunCancelled)
 						publicationFailed := run == RunPublicationFailed && published != PublishedCurrent
-						retryAnalysis := got.Phase == PhaseFailed || got.Phase == PhaseCancelled || got.Phase == PhaseStale || shadowedRetry || publicationFailed
+						retryAnalysis := got.Phase == PhaseFailed || got.Phase == PhaseStale || shadowedRetry || publicationFailed
 						if content != ContentNotAcquired {
 							assert.Equal(t, retryAnalysis, got.Recovery == RecoveryRetryAnalysis, "recovery for %+v", signals)
+							assert.Equal(t, got.Phase == PhaseCancelled, got.Recovery == RecoveryStartAnalysisAgain, "start again for %+v", signals)
 						}
 						hasRevision := content != ContentNotAcquired && content != ContentNoCurrentRevision
 						assert.Equal(t, got.Phase == PhaseAnalyzed && hasRevision, got.Evidence == BookAnalyzed, "evidence for %+v", signals)

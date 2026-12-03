@@ -47,6 +47,10 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 		{"main-text selection", mainText, "Main-text selection update available."},
 		{"healthy analysed Book", needsActionBook(testAnalyzed), ""},
 		{"analysis running is not action", needsActionBook(testRunning), ""},
+		{"analysis cancelled", needsActionBook(testCancelled), "Analysis stopped."},
+		{"re-analysis cancelled over a current publication is not action", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), ""},
+		{"publication failed", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunPublicationPending, RunWorkGone: true}), "Couldn't save analysis."},
+		{"orphaned run is maybe stuck, not action", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunWorkGone: true}), ""},
 		{"metadata only Book", domain.MyBook{Book: domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"}}, ""},
 	}
 	for _, tt := range tests {

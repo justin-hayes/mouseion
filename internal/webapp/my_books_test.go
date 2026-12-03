@@ -171,7 +171,7 @@ func TestMyBookEvidenceRecoveryHonorsToReadAndCurrentReadingPolicy(t *testing.T)
 	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book), "the Current reading may retry its own analysis")
 	book.IsCurrentReading = false
 	book.Acquired.Signals = testCancelled
-	assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))
+	assert.Equal(t, "Start again", myBookEvidenceRecovery(book), "a cancelled analysis starts again")
 	book.Acquired.Signals = testNotAnalyzed
 	book.Acquired.Signals = testNoContent
 	assert.Equal(t, "Retry acquisition", myBookEvidenceRecovery(book), "either missing content identity makes content unavailable")

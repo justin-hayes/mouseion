@@ -19,6 +19,14 @@ const (
 	analysisPublicationFailedReason = "The analysis finished but publishing it failed."
 )
 
+// analysisStoppedLabel and analysisStoppedReason present a cancelled
+// analysis. A cancellation is not an error, but the Book cannot be used until
+// its analysis is started again.
+const (
+	analysisStoppedLabel  = "Analysis stopped"
+	analysisStoppedReason = "Start it again when you want to read this book."
+)
+
 // analysisReadyForReading reports whether a Book's published analysis can be
 // opened in Reading. A newer run that is queued, running, failed, or cancelled
 // does not withdraw the published analysis while it still matches the content.
@@ -35,19 +43,22 @@ type analysisAttention int
 const (
 	analysisAttentionFailed analysisAttention = iota + 1
 	analysisAttentionPublicationFailed
+	analysisAttentionCancelled
 	analysisAttentionReAnalysisFailed
 	analysisAttentionStale
 )
 
 // analysisAttentionFor reports whether the Book's analysis failed, could not
-// be published, is out of date, or has a failed re-analysis shadowed by a
-// published one. Missing statistics alone need no action.
+// be published, was cancelled, is out of date, or has a failed re-analysis
+// shadowed by a published one. Missing statistics alone need no action.
 func analysisAttentionFor(c domain.BookEvidenceClassification) (analysisAttention, bool) {
 	switch {
 	case c.Phase == domain.PhaseFailed:
 		return analysisAttentionFailed, true
 	case c.PublicationFailed():
 		return analysisAttentionPublicationFailed, true
+	case c.Phase == domain.PhaseCancelled:
+		return analysisAttentionCancelled, true
 	case c.ReAnalysisShadowed() && c.Run == domain.RunFailed:
 		return analysisAttentionReAnalysisFailed, true
 	case c.Phase == domain.PhaseStale:

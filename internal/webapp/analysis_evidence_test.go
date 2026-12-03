@@ -85,3 +85,27 @@ func TestAnalysisReadyForReadingRequiresCompletedPublishedAnalysisAndCorpus(t *t
 	stale.Signals = testStale
 	assert.False(t, analysisReadyForReading(stale))
 }
+
+// TestCancelledAnalysisNeedsActionAndStartsAgain checks that a cancelled
+// analysis is no longer a quiet note: it needs action and offers Start again
+// through the one retry route, on Reading, the Book page and the hero.
+func TestCancelledAnalysisNeedsActionAndStartsAgain(t *testing.T) {
+	t.Parallel()
+	book := publicationBook(testCancelled)
+	assert.Equal(t, "Analysis cancelled. Start it again when you want to read this book.", myBookMarginEvidence(book, time.Time{}))
+	assert.Equal(t, "Start again", myBookEvidenceRecovery(book))
+	status, needs := myBookNeedsAction(book)
+	assert.True(t, needs)
+	assert.Equal(t, "Analysis stopped.", status)
+
+	var detail bytes.Buffer
+	require.NoError(t, BookDetailActions(book, "csrf", false, time.Time{}).Render(context.Background(), &detail))
+	assert.Contains(t, detail.String(), ">Start again</button>")
+	assert.Contains(t, detail.String(), `action="/reading/books/book/reanalyze"`)
+
+	item := readingBookView{Book: *book.Acquired}
+	hero, ok := currentReadingHeroStatusFor(item)
+	require.True(t, ok)
+	assert.Equal(t, "Analysis stopped.", hero.Label)
+	assert.Equal(t, analysisStoppedReason, hero.Description)
+}

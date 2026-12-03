@@ -60,10 +60,15 @@ per study language), showing the others in neutral title order.
    is not moved back to To Read by hand: a Device's Reading status starts it
    again. Finishing claims no mastery and has no vocabulary effect.
 7. A Book that needs action shows a **status line** on its entry: a failed
-   acquisition or preparation, a failed or out-of-date analysis, an Analysis
-   update or a main-text selection update available, or a missing Book
-   language. A **needs action** filter (`?needs=…`) lists only those Books; a
-   Book with nothing to do has no status line.
+   acquisition or preparation, a failed, cancelled ("Start again") or
+   out-of-date analysis, an analysis whose publication failed ("Couldn't save
+   analysis"), an Analysis update or a main-text selection update available, or
+   a missing Book language. A **needs action** filter (`?needs=…`) lists only
+   those Books; a Book with nothing to do has no status line. A queued or
+   running analysis, EPUB acquisition or Classical preparation says how long it
+   has been queued or running; a running one past its threshold is **Taking
+   longer than usual**, and an **Orphaned analysis run** offers Restart. Neither
+   is a status line: waiting may still finish.
 8. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
    update), shows its Book language and its bucket, holds its **Reading

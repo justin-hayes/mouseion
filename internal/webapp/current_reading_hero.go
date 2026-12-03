@@ -37,6 +37,8 @@ func currentReadingHeroStatusFor(item readingBookView) (currentReadingHeroStatus
 		return currentReadingHeroStatus{Label: "Analysis failed.", Description: "The last analysis failed."}, true
 	case analysisAttentionPublicationFailed:
 		return currentReadingHeroStatus{Label: analysisPublicationFailedLabel + ".", Description: analysisPublicationFailedReason}, true
+	case analysisAttentionCancelled:
+		return currentReadingHeroStatus{Label: analysisStoppedLabel + ".", Description: analysisStoppedReason}, true
 	case analysisAttentionStale:
 		return currentReadingHeroStatus{Label: "Analysis out of date.", Description: "The content no longer matches this analysis."}, true
 	default: // analysisAttentionReAnalysisFailed, the last state analysisAttentionFor reports.

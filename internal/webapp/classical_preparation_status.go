@@ -20,6 +20,7 @@ const (
 	classicalRetryAnalysisLabel    = "Retry analysis"
 	classicalRetryPreparationLabel = "Retry preparation"
 	analysisRestartLabel           = "Restart analysis"
+	analysisStartAgainLabel        = "Start again"
 
 	classicalWithdrawnDescription = "This Book's Reading unit is no longer in the Classical catalog. It cannot be prepared, and no retry is available."
 
@@ -112,6 +113,8 @@ func classicalRecoveryLabel(recovery domain.BookEvidenceRecovery) string {
 		return classicalRetryPreparationLabel
 	case domain.RecoveryRestartAnalysis:
 		return analysisRestartLabel
+	case domain.RecoveryStartAnalysisAgain:
+		return analysisStartAgainLabel
 	case domain.RecoveryNone:
 	}
 	return ""

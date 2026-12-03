@@ -160,6 +160,10 @@ const (
 	// RecoveryRestartAnalysis restarts an orphaned analysis run through the
 	// same retry path.
 	RecoveryRestartAnalysis BookEvidenceRecovery = "restart-analysis"
+	// RecoveryStartAnalysisAgain starts a cancelled analysis again through the
+	// same retry path. A cancellation is not an error, but the Book cannot be
+	// read until its analysis runs.
+	RecoveryStartAnalysisAgain BookEvidenceRecovery = "start-analysis-again"
 )
 
 // BookEvidenceClassification is the domain's reading of a Book's signals,
@@ -451,8 +455,10 @@ func recoveryAction(content ContentSignal, signals AnalysisSignals, phase Analys
 		return RecoveryRetryAnalysis
 	}
 	switch phase {
-	case PhaseFailed, PhaseCancelled, PhaseStale:
+	case PhaseFailed, PhaseStale:
 		return RecoveryRetryAnalysis
+	case PhaseCancelled:
+		return RecoveryStartAnalysisAgain
 	case PhaseNotAnalyzed, PhaseAnalyzing, PhaseAnalyzed:
 	}
 	if content == ContentNoCurrentRevision {

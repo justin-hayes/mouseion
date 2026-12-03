@@ -65,4 +65,17 @@ test.describe('Book job states on Reading and the Book page', () => {
     await page.goto('/de/reading?needs=action');
     await expect(page.locator('#book-row-fixture-publication-failed')).toHaveCount(1);
   });
+
+  test('a cancelled analysis needs action and starts again', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/reading?needs=action');
+    const row = page.locator('#book-row-fixture-cancelled');
+    await expect(row.locator('[data-needs-action]')).toHaveText('Analysis stopped.');
+    await expect(row.locator('.library-book__evidence')).toHaveText(
+      'Analysis cancelled. Start it again when you want to read this book.',
+    );
+    const startAgain = row.getByRole('button', { name: 'Start again', exact: true });
+    await expect(startAgain).toBeVisible();
+    await expect(startAgain.locator('xpath=..')).toHaveAttribute('action', '/reading/books/fixture-cancelled/reanalyze');
+  });
 });
