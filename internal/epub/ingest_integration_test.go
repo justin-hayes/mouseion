@@ -18,6 +18,7 @@ import (
 )
 
 func TestImportPostgresOwnerIsolationHistoryAndDeletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, url)
@@ -107,6 +108,7 @@ func TestImportPostgresOwnerIsolationHistoryAndDeletion(t *testing.T) {
 }
 
 func TestImportReimportRestoresPreviousRevision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, url)
@@ -154,6 +156,7 @@ func TestImportReimportRestoresPreviousRevision(t *testing.T) {
 }
 
 func TestImportMainTextFixturePreservesAllDeclaredUnits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, url)
@@ -180,6 +183,7 @@ func TestImportMainTextFixturePreservesAllDeclaredUnits(t *testing.T) {
 // snapshot with its role spans and heading resets, and analyses the whole
 // snapshot because the edition declares no main-text landmark.
 func TestImportForAcquisitionWritesV2SnapshotAndRetainsBytes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, url)
@@ -276,6 +280,7 @@ func mustExtractedUnits(t *testing.T, store *persistence.PostgresStore, owner, s
 // TestImportLocalFileMatchesAcquisitionOfTheSameBytes calls the reusable step
 // directly with a fixture EPUB on disk.
 func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, url)

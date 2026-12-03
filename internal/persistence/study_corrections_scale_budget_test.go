@@ -25,7 +25,6 @@ const studyCorrectionCheckBudget = 100 * time.Millisecond
 // the same for it as for a rare word, and that the search for another valid
 // occurrence stops at the first it finds.
 func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
-	// Not parallel: it holds queries to wall-clock budgets, which concurrent tests would distort.
 	if testing.Short() {
 		t.Skip("seeds a large corpus")
 	}

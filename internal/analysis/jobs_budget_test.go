@@ -16,7 +16,6 @@ import (
 )
 
 func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *testing.T) {
-	// Not parallel: it holds a decision to a wall-clock budget, which concurrent tests would distort.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)

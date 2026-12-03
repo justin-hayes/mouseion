@@ -136,6 +136,7 @@ func minimalEPUB(t *testing.T, body string) []byte {
 }
 
 func TestSourceStructureCheckUnchangedProseIsNoOp(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)
@@ -161,6 +162,7 @@ func TestSourceStructureCheckUnchangedProseIsNoOp(t *testing.T) {
 }
 
 func TestSourceStructureCheckRetainedEPUBReportsUnchanged(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)
@@ -186,6 +188,7 @@ func TestSourceStructureCheckRetainedEPUBReportsUnchanged(t *testing.T) {
 }
 
 func TestSourceStructureCheckDetectsChangedV1Text(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)
@@ -205,6 +208,7 @@ func TestSourceStructureCheckDetectsChangedV1Text(t *testing.T) {
 }
 
 func TestSourceStructureCheckMissingBytesIsOriginalUnavailable(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)
@@ -227,6 +231,7 @@ func TestSourceStructureCheckMissingBytesIsOriginalUnavailable(t *testing.T) {
 }
 
 func TestSourceStructureCheckExcludesImportedAnalysis(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)
@@ -247,6 +252,7 @@ func TestSourceStructureCheckExcludesImportedAnalysis(t *testing.T) {
 }
 
 func TestSourceStructureCheckRoleOnlyChangeIsUpdateAvailable(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, _ := openStore(t, ctx)
@@ -282,6 +288,7 @@ func (s *failingRecordStore) RecordSourceStructureCheck(ctx context.Context, che
 }
 
 func TestSourceStructureCheckFailureRetryAndExactKeyReuse(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)
@@ -333,6 +340,7 @@ func TestSourceStructureCheckFailureRetryAndExactKeyReuse(t *testing.T) {
 }
 
 func TestSourceStructureStartupScanSkipsCurrentTargetAndRepeats(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)
@@ -351,6 +359,7 @@ func TestSourceStructureStartupScanSkipsCurrentTargetAndRepeats(t *testing.T) {
 }
 
 func TestSourceStructureCheckRejectsMismatchedExtractor(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, _ := openStore(t, ctx)
@@ -371,6 +380,7 @@ func TestSourceStructureCheckRejectsMismatchedExtractor(t *testing.T) {
 }
 
 func TestSourceStructureCheckObsoleteEvidenceIsNotRecorded(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, _ := openStore(t, ctx)
@@ -386,6 +396,7 @@ func TestSourceStructureCheckObsoleteEvidenceIsNotRecorded(t *testing.T) {
 }
 
 func TestSourceStructureServiceRequiresConfiguration(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	require.NoError(t, (*Service)(nil).EnqueueStartupChecks(ctx))
 	require.NoError(t, (*Service)(nil).EnqueueSourceStructureCheck(ctx, "owner", "source"))
@@ -398,6 +409,7 @@ func TestSourceStructureServiceRequiresConfiguration(t *testing.T) {
 }
 
 func TestSourceStructureCheckCandidatesRejectInvalidLimitsAndPropagateFailures(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	store, pool := openStore(t, ctx)

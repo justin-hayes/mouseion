@@ -26,7 +26,6 @@ const concordanceScaleBudget = 2 * time.Second
 // whole corpus before applying the lemma or form filter, or that rescans the
 // candidates once per small-table row, takes many seconds here.
 func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
-	// Not parallel: it holds queries to wall-clock budgets, which concurrent tests would distort.
 	if testing.Short() {
 		t.Skip("seeds a large corpus")
 	}

@@ -16,6 +16,7 @@ import (
 // manual report is refused, the printed-page columns and their CHECK are gone,
 // and a progress sync and a statistics report still insert and read back.
 func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)

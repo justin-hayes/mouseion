@@ -18,6 +18,7 @@ import (
 )
 
 func TestFirstAccountAuthLifecycleAgainstPostgres(t *testing.T) {
+	t.Parallel()
 	_, service, _ := setup(t)
 	ctx := context.Background()
 	exists, err := service.HasUsers(ctx)
@@ -55,6 +56,7 @@ func request(t *testing.T, h http.Handler, method, path, body string, cookie *ht
 	return w
 }
 func TestAuthenticationAndAuthorizationAgainstPostgres(t *testing.T) {
+	t.Parallel()
 	store, s, h := setup(t)
 	ctx := context.Background()
 	for _, path := range []string{"/admin/bootstrap", "/admin/users", "/admin/users/someone/reset-password"} {
