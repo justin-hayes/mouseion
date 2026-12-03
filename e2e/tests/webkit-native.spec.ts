@@ -76,6 +76,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('Vocabulary Browse retains native controls and recovery without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       viewport: { width: 375, height: 812 },
@@ -200,6 +201,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('job recovery remains native without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       colorScheme: test.info().project.use.colorScheme,
@@ -392,6 +394,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('Concordance lookup, context, and study navigation work without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       viewport: test.info().project.use.viewport,
@@ -439,6 +442,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('server-rendered sign-in and authenticated native forms work without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       viewport: test.info().project.use.viewport,
